@@ -24,6 +24,7 @@
 
 mod blocks;
 pub(crate) mod builtins;
+pub(crate) use builtins::builtin_constant;
 mod builtins_essl1;
 mod count;
 mod decl;

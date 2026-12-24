@@ -5051,11 +5051,12 @@ findings to the area where they belong.
     in the tests and in the Khronos pages of `conformance2/buffers`.
 - WebGL transform feedback (ADR 0181 section 4), what is left
   (2026-12-24):
-  - A deleted buffer leaves the binding points of every transform
-    feedback object. OpenGL ES (appendix D.1.2) and Chrome keep it at
-    the points of the objects that are not bound, and a capture can
-    write into it (3 assertions of the Khronos page
-    `transform_feedback/transform_feedback.html`). To follow them,
+  - A deleted buffer stays at the binding points of the transform
+    feedback objects that are not bound, for the queries (ADR 0181
+    section 6; the Khronos page
+    `transform_feedback/transform_feedback.html` passes). No capture
+    begins with it; in OpenGL ES (appendix D.1.2) and Chrome a capture
+    can write into it. To follow them,
     `swb-gl-ffi` must keep a deleted buffer alive in the driver while a
     transform feedback object holds it, and do itself what the driver
     does at a delete (the unbinds of the context and of the bound vertex
@@ -5084,7 +5085,7 @@ findings to the area where they belong.
     159 (`transform_feedback.html` did not finish headless: 62 pass, no
     failure), 9 in swb with the uniform blocks and the GLSL ES 1.00
     shaders of ADR 0180 (8 before them). `transform_feedback.html` has
-    121 passes and 3 failures in swb: the deleted buffer above.
+    124 passes and no failure in swb (ADR 0181 section 6).
     `conformance2/buffers`: 13 of 13 in swb (Chrome 12; 3 before the
     uniform buffers), `conformance2/reading`: 5 of 5.
 - WebGL drawing buffer and extensions (ADR 0181 section 5), what is left
@@ -5092,8 +5093,10 @@ findings to the area where they belong.
   - A `display-p3` drawing buffer is shown as sRGB. An `RGBA16F` drawing buffer is shown clamped to
     [0, 1] (no extended range).
   - `drawingBufferStorage` with a size over the area bound of a drawing
-    buffer (2^25 pixels) or over the page's memory is `OUT_OF_MEMORY`.
-    Chrome's answer for such sizes is not measured.
+    buffer (2^25 pixels) or over the page's memory gives a smaller
+    buffer without an error (ADR 0181 sections 5 and 6). Chrome 159 gave
+    the whole 16384 x 16384 buffer in one context and `INVALID_OPERATION`
+    in another: its answer follows the memory of the machine.
   - Three extensions of Chrome's list that OpenGL 4.1 could carry are not
     done: `WEBGL_provoking_vertex` (`glProvokingVertex`),
     `WEBGL_polygon_mode` (`glPolygonMode`, `POLYGON_OFFSET_LINE`; the
@@ -5110,6 +5113,37 @@ findings to the area where they belong.
     and `WEBGL_multi_draw` (`gl_DrawID`) need work in the shader checker
     first. three.js draws a `BatchedMesh` in a loop without
     `WEBGL_multi_draw`.
+- WebGL copies, blits and framebuffers (ADR 0181 section 6), what is
+  left (2026-12-24):
+  - `blitFramebuffer` with `NEAREST` and a source point exactly between
+    two pixels of the read buffer: the driver chooses the pixel. Chrome
+    and Apple's two renderers differ by one pixel there.
+  - A capture into a deleted buffer that a transform feedback object
+    kept does not begin (the item of transform feedback above).
+  - Chrome records the format of a `renderbufferStorageMultisample` that
+    fails for too many samples on a renderbuffer without storage. swb
+    changes no state.
+  - A context has 6 draw buffers (`MAX_DRAW_BUFFERS`; Chrome on the Mac:
+    8). Shaders now see 6 in `gl_MaxDrawBuffers` too.
+  - Apple's software renderer gives 8 bits of alpha for an `RGB10_A2`
+    buffer that is read as `RGBA`, `UNSIGNED_BYTE`, not the 2 bits of
+    the format (seen in the blit probes; not followed up, and no page of
+    the group depends on it).
+  - The clear after each delete of a texture or a renderbuffer on macOS
+    (`gl-ffi/src/mac/deletes.rs`) cures a fault of Apple's accelerated
+    renderer that no document describes. If a page shows stale pixels
+    after it deleted an image that a framebuffer still has, look there
+    first.
+  - Apple's software renderer only, the same before section 6 (the
+    accelerated renderer passes them): the WebGL 2 pages
+    `invalidate-framebuffer`, `instanced-arrays` (6 failures),
+    `multisampling-fragment-evaluation`, `clipping-wide-points` and
+    `tex-srgb-mipmap` (11 failures: the mipmaps that the driver generates
+    for an sRGB texture have other values) fail, and
+    `rgb-format-support` ends with 17 of 20 checks.
+  - None of section 6 was compiled or run on Linux: the shared rules of
+    the browser side and of the shader emitter change the answers there
+    too, and Mesa's blits and mipmap ranges were not measured.
 - WebGL on macOS, found with the tests of the review fixes of ADR 0181
   (2026-12-24): Apple's OpenGL answers `INVALID_OPERATION` to
   `glCompressedTexSubImage2D` for a compressed image at a level above 0

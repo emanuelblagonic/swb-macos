@@ -72,8 +72,6 @@ const ABOVE_ALPHA: &str = "a premultiplied drawing buffer whose color is above i
 
 const EMPTY_RANGE: &str = "`TEXTURE_MAX_LEVEL` below `TEXTURE_BASE_LEVEL`: no level is in the range (OpenGL ES 3.0.6 §4.4.4.1; the Khronos page `immutable-tex-render-feedback` expects this); Chrome takes the base level";
 
-const BASE_MIPMAP: &str = "`generateMipmap` of a texture whose base level is above 0 and whose lower levels have no image: Apple's driver leaves the texture incomplete (roadmap backlog, WebGL)";
-
 const TRANSFERRED: &str = "`drawImage` of an `OffscreenCanvas` in the task of its `transferToImageBitmap()`: the canvas has its new, cleared drawing buffer (HTML; `readPixels` gives the same in both); Chrome still draws the image that it gave away";
 
 const FRAME_MICROTASKS: &str = "the animation frame callbacks of a worker: swb has a microtask checkpoint after each callback, as in a window (HTML \"run the animation frame callbacks\" invokes each callback); Chrome runs the microtasks of a worker after all callbacks of the frame";
@@ -126,8 +124,6 @@ const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
     ("mip-level-ranges", 0, "[5][1][1]", INCOMPLETE, EMPTY_RANGE),
     ("mip-level-ranges", 0, "[7][1][2]", INCOMPLETE, EMPTY_RANGE),
     ("mip-level-ranges", 0, "[15][1][1]", INCOMPLETE, EMPTY_RANGE),
-    ("mip-level-ranges", 0, "[32][1][0]", "0", BASE_MIPMAP),
-    ("mip-level-ranges", 0, "[33][1][0]", "0", BASE_MIPMAP),
     (
         "premultiplied-canvas",
         0,

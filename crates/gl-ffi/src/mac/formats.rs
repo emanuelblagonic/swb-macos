@@ -40,19 +40,15 @@ use crate::context::GlContext;
 use crate::data::{Bytes, BytesMut};
 use crate::loader::GlFunctions;
 use crate::mac::consts::{
-    GL_BLUE, GL_GREEN, GL_ONE, GL_R8, GL_RG8, GL_RGB5_A1, GL_RGB565, GL_RGBA4,
-    GL_TEXTURE_IMMUTABLE_FORMAT, GL_TEXTURE_SWIZZLE_A, GL_TEXTURE_SWIZZLE_R, GL_ZERO,
+    GL_BLUE, GL_GREEN, GL_ONE, GL_R8, GL_RG8, GL_RGB5_A1, GL_RGB565, GL_RGBA4, GL_TEXTURE_CUBE_MAP,
+    GL_TEXTURE_CUBE_MAP_NEGATIVE_Z, GL_TEXTURE_CUBE_MAP_POSITIVE_X, GL_TEXTURE_IMMUTABLE_FORMAT,
+    GL_TEXTURE_SWIZZLE_A, GL_TEXTURE_SWIZZLE_R, GL_ZERO,
 };
 use crate::pixels::PixelLayout;
 
 /// The most bytes that a copy into an `ALPHA` or `LUMINANCE_ALPHA`
 /// texture reads at once (whole rows; at least one row).
 const COPY_BAND_BYTES: u32 = 4 << 20;
-
-/// `GL_TEXTURE_CUBE_MAP` and the first and last of its face targets.
-const GL_TEXTURE_CUBE_MAP: u32 = 0x8513;
-const GL_TEXTURE_CUBE_MAP_POSITIVE_X: u32 = 0x8515;
-const GL_TEXTURE_CUBE_MAP_NEGATIVE_Z: u32 = 0x851A;
 
 /// The internal format that the driver gets for the internal format
 /// `internal` of an upload of the type `kind`.
@@ -91,7 +87,7 @@ fn swizzle(internal: u32) -> [u32; 4] {
 }
 
 /// The target of the texture that the image target `target` belongs to.
-fn texture_target(target: u32) -> u32 {
+pub(super) fn texture_target(target: u32) -> u32 {
     match target {
         GL_TEXTURE_CUBE_MAP_POSITIVE_X..=GL_TEXTURE_CUBE_MAP_NEGATIVE_Z => GL_TEXTURE_CUBE_MAP,
         other => other,

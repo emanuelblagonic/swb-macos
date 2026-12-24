@@ -1131,29 +1131,52 @@ pub(super) fn convert_rgba8(pixels: &[u8], format: u32, kind: u32) -> Option<Vec
     Some(out)
 }
 
+/// The floating-point formats that a context copies into
+/// ([`copy_format`]): those that its extensions make color-renderable,
+/// and with them the three-component formats of the same bits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct FloatCopies {
+    /// `EXT_color_buffer_half_float` or `EXT_color_buffer_float`: the
+    /// 16-bit formats.
+    pub(super) half: bool,
+    /// `EXT_color_buffer_float`: the 32-bit formats and `R11F_G11F_B10F`.
+    pub(super) float: bool,
+}
+
 /// The internal formats of `copyTexImage2D` (Chromium, measured: probe
-/// case `copy-tex-calls`; the others, among them the float, signed
-/// normalized and depth formats, are `INVALID_ENUM`).
-pub(super) fn copy_format(internal: u32) -> Option<TexFormat> {
+/// cases `copy-tex-calls` and `copy-formats`): the unsized formats, the
+/// normalized and the integer formats of OpenGL ES 3.0, and the
+/// floating-point formats of `floats`. The others, among them `RGB9_E5`,
+/// the signed normalized and the depth formats, are `INVALID_ENUM`.
+pub(super) fn copy_format(internal: u32, floats: FloatCopies) -> Option<TexFormat> {
+    use SizedFormat as S;
     match InternalFormat::from_gl(internal)? {
         InternalFormat::Unsized(format) => Some(TexFormat::Unsized(format, UNSIGNED_BYTE)),
         InternalFormat::Sized(format) => {
-            let info = format_info(format);
-            // The formats of `EXT_texture_norm16` are not in the measured
-            // set.
-            (matches!(info.kind, Kind::Unorm | Kind::Int | Kind::Uint)
-                && format.extension().is_none())
-            .then_some(TexFormat::Sized(format))
+            let taken = match format_info(format).kind {
+                // The formats of `EXT_texture_norm16` are not in the
+                // measured set.
+                Kind::Unorm | Kind::Int | Kind::Uint => format.extension().is_none(),
+                Kind::Float => match format {
+                    S::R16f | S::Rg16f | S::Rgb16f | S::Rgba16f => floats.half,
+                    S::R32f | S::Rg32f | S::Rgb32f | S::Rgba32f | S::R11fG11fB10f => floats.float,
+                    _ => false,
+                },
+                _ => false,
+            };
+            taken.then_some(TexFormat::Sized(format))
         }
     }
 }
 
 /// True if a copy from a read buffer of `source` into an image of
-/// `dest` is allowed (OpenGL ES 3.0.6 §3.8.5; Chromium, measured): the
-/// destination's components are among the source's (luminance reads red),
-/// both are normalized or both integers of one sign, a sized destination
-/// has the source's bits in each of its components, and the sRGB encoding
-/// agrees.
+/// `dest` is allowed (OpenGL ES 3.0.6 §3.8.5; Chromium, measured: probe
+/// cases `copy-tex-calls` and `copy-formats`): the destination's
+/// components are among the source's (luminance reads red), both are
+/// normalized, both floating-point or both integers of one sign, a sized
+/// destination has the source's bits in each of its components, an
+/// unsized destination takes a source of at most 8 bits a component
+/// (`RGB10_A2` copies only into `RGB10_A2`), and the sRGB encoding agrees.
 pub(super) fn copy_compatible(dest: TexFormat, source: &FormatInfo) -> bool {
     if matches!(dest, TexFormat::Compressed(_)) {
         // No copy into a compressed image (the WebGL compressed texture
@@ -1167,19 +1190,21 @@ pub(super) fn copy_compatible(dest: TexFormat, source: &FormatInfo) -> bool {
     }
     let classes_agree = matches!(
         (to.kind, source.kind),
-        (Kind::Unorm, Kind::Unorm) | (Kind::Int, Kind::Int) | (Kind::Uint, Kind::Uint)
+        (Kind::Unorm, Kind::Unorm)
+            | (Kind::Float, Kind::Float)
+            | (Kind::Int, Kind::Int)
+            | (Kind::Uint, Kind::Uint)
     );
     if !classes_agree || to.srgb != source.srgb {
         return false;
     }
-    if let TexFormat::Sized(_) = dest {
-        for (i, bit) in [R, G, B, A].iter().enumerate() {
-            if wanted & bit != 0 && to.bits[i] != source.bits[i] {
-                return false;
-            }
-        }
+    match dest {
+        TexFormat::Sized(_) => [R, G, B, A]
+            .iter()
+            .enumerate()
+            .all(|(i, bit)| wanted & bit == 0 || to.bits[i] == source.bits[i]),
+        _ => source.bits.iter().all(|&bits| bits <= 8),
     }
-    true
 }
 
 #[cfg(test)]
@@ -1235,7 +1260,7 @@ mod tests {
             &format_info(SizedFormat::Rgba8)
         ));
         assert_eq!(image_source_pairs(compressed), []);
-        assert_eq!(copy_format(0x805B), None, "RGBA16");
+        assert_eq!(copy_format(0x805B, FloatCopies::default()), None, "RGBA16");
         let rgba = TexFormat::Unsized(UnsizedFormat::Rgba, UNSIGNED_SHORT_4_4_4_4);
         assert_eq!(rgba.effective(), Some(SizedFormat::Rgba4));
         assert!(rgba.same_as(TexFormat::Sized(SizedFormat::Rgba4)));
@@ -1311,8 +1336,73 @@ mod tests {
             TexFormat::Sized(SizedFormat::Rgba16ui),
             &rgba8ui
         ));
-        assert!(copy_format(0x8814).is_none(), "RGBA32F");
-        assert!(copy_format(RED).is_none());
-        assert!(copy_format(0x8058).is_some(), "RGBA8");
+        let none = FloatCopies::default();
+        assert!(copy_format(0x8814, none).is_none(), "RGBA32F");
+        assert!(copy_format(RED, none).is_none());
+        assert!(copy_format(0x8058, none).is_some(), "RGBA8");
+    }
+
+    /// Chrome's answers of probe case `copy-formats`.
+    #[test]
+    fn copy_rules_of_the_float_formats() {
+        use SizedFormat as S;
+        const RGBA16F: u32 = 0x881A;
+        const RGB16F: u32 = 0x881B;
+        const RGBA32F: u32 = 0x8814;
+        const RGB32F: u32 = 0x8815;
+        const R11F_G11F_B10F: u32 = 0x8C3A;
+        const RGB9_E5: u32 = 0x8C3D;
+        let half = FloatCopies {
+            half: true,
+            float: false,
+        };
+        let both = FloatCopies {
+            half: true,
+            float: true,
+        };
+        for format in [RGBA16F, RGB16F] {
+            assert!(copy_format(format, half).is_some());
+        }
+        for format in [RGBA32F, RGB32F, R11F_G11F_B10F] {
+            assert!(copy_format(format, half).is_none());
+            assert!(copy_format(format, both).is_some());
+        }
+        assert!(copy_format(RGB9_E5, both).is_none());
+        let to = |dest: SizedFormat, source: SizedFormat| {
+            copy_compatible(TexFormat::Sized(dest), &format_info(source))
+        };
+        // The components of the destination are among the source's, with
+        // the same bits.
+        assert!(to(S::Rgba16f, S::Rgba16f));
+        assert!(to(S::Rgb16f, S::Rgba16f));
+        assert!(to(S::R16f, S::Rg16f));
+        assert!(!to(S::Rg16f, S::R16f));
+        assert!(!to(S::Rgba32f, S::Rgba16f));
+        assert!(!to(S::Rgba16f, S::Rgba32f));
+        assert!(to(S::R32f, S::Rgba32f));
+        assert!(to(S::R11fG11fB10f, S::R11fG11fB10f));
+        assert!(!to(S::Rgb16f, S::R11fG11fB10f));
+        assert!(!to(S::R11fG11fB10f, S::Rgba16f));
+        // No copy between floating-point and normalized images.
+        assert!(!to(S::Rgba8, S::Rgba16f));
+        assert!(!to(S::Rgba16f, S::Rgba8));
+        let base = |f| TexFormat::Unsized(f, UNSIGNED_BYTE);
+        assert!(!copy_compatible(
+            base(UnsizedFormat::Rgba),
+            &format_info(S::Rgba16f)
+        ));
+        // An unsized destination: a source of at most 8 bits.
+        assert!(copy_compatible(
+            base(UnsizedFormat::Rgba),
+            &format_info(S::Rgba4)
+        ));
+        assert!(copy_compatible(
+            base(UnsizedFormat::Rgb),
+            &format_info(S::Rgb565)
+        ));
+        for format in [UnsizedFormat::Rgba, UnsizedFormat::Alpha] {
+            assert!(!copy_compatible(base(format), &format_info(S::Rgb10A2)));
+        }
+        assert!(to(S::Rgb10A2, S::Rgb10A2));
     }
 }

@@ -16,6 +16,7 @@
 //!   [`ContextInfo::robust_access`] reports.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
 
@@ -49,6 +50,13 @@ pub(crate) struct MacState {
     /// off (a WebGL 1 context): the maximum of the index type is a vertex,
     /// and the index check of the draws counts it.
     pub(crate) no_restart: Cell<bool>,
+    /// The target of each texture that was bound (its first target, which
+    /// the driver keeps), by the driver's name: a blit of the layer finds
+    /// the size of an attached image with it (`mac/blits.rs`).
+    pub(crate) texture_targets: RefCell<HashMap<u32, u32>>,
+    /// The layer's own framebuffer for the draw after the delete of an
+    /// image (`mac/deletes.rs`).
+    pub(crate) elsewhere: crate::images::mac_deletes::Elsewhere,
 }
 
 impl GlContext {

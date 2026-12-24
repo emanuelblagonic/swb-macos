@@ -660,7 +660,9 @@ pub(crate) fn essl1_builtin_var(
     }
 }
 
-fn builtin_constant(name: &str, l: &Limits) -> Option<(&'static str, i32)> {
+/// The built-in constant `name` of GLSL ES 3.00 (§7.3) and its value in a
+/// context of the limits `l`.
+pub(crate) fn builtin_constant(name: &str, l: &Limits) -> Option<(&'static str, i32)> {
     let list: [(&'static str, i64); 11] = [
         ("gl_MaxVertexAttribs", l.max_vertex_attribs.into()),
         (

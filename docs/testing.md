@@ -3666,8 +3666,8 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
 - The extension list of a context follows the driver: `one_list_of_extensions_in_chromes_order` checks that swb's
   list is Chrome's list without the names that swb does not have (`NOT_IN_WEBGL1`, and `NOT_IN_SWB` of
   `webgl_chrome_mac.rs`), in the same order.
-- The case `mip-level-ranges` has two rows that fail on Apple's driver (`generateMipmap` with a base level above
-  0); they are departures with the reason `BASE_MIPMAP`.
+- The case `mip-level-ranges` has two rows with `generateMipmap` and a base level above 0: Apple's driver leaves the
+  texture incomplete there, and the layer derives the levels itself (ADR 0181 section 6).
 - `crates/swb/tests/gpu_process_levels.rs` (in `just test-webgl`) sends records with `TEXTURE_BASE_LEVEL` and
   `TEXTURE_MAX_LEVEL` outside a texture's storage to a GPU process, as a page process that does not clamp would,
   and reads the result of `generateMipmap` and of a draw.
@@ -3725,6 +3725,47 @@ The same shaders are a page for a run by hand in Chrome and in the headless brow
 and `array-in-complex-expression`, `array-length-side-effects`, `loops-with-side-effects`,
 `short-circuiting-in-loop-condition`, `tricky-loop-conditions`, `vector-dynamic-indexing` of `conformance2/glsl3`) pass
 on both renderers.
+
+### WebGL copies, mipmap levels, blits and framebuffers against Chrome on macOS (ADR 0181 section 6)
+
+The cases are in `tools/probes/webgl-framebuffers.json` (the form of `webgl-design.json`), Chrome's answers in
+`crates/engine/tests/data/webgl-framebuffers-chrome-mac.json` (Chrome 159 on the port's Mac, recorded as in the
+section above). `crates/engine/tests/webgl_framebuffers_mac.rs` runs them in swb with a GPU process and compares,
+with a list of departures (7) by the rule of `webgl.rs`:
+
+```sh
+cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --test webgl_framebuffers_mac
+```
+
+- `copy-formats`, `copy-float-pixels`: `copyTexImage2D` and `copyTexSubImage2D` with the float formats.
+- `blit-outside`: the pixels that `blitFramebuffer` writes when the source rectangle leaves the read buffer. The
+  answers are equal on both Apple renderers. `NEAREST` has no case whose source point lies exactly between two
+  pixels: there the driver chooses (ADR 0181 section 6, known differences).
+- `blit-srgb`: blits between sRGB buffers and other buffers. The test allows a difference of 1 for the numbers of
+  this case (`TOLERANT`): the values are filtered and converted pixels, and Chrome's GPU rounds in its own way.
+- `depth-stencil-points`: the queries of `DEPTH_STENCIL_ATTACHMENT` with one image, two images of one texture and
+  two objects.
+- `renderbuffer-depth-stencil`: `renderbufferStorageMultisample` with `DEPTH_STENCIL` and with too many samples.
+  The case reports a sample count as `enough` or `max`, not as a number: Apple's software renderer gives 4 samples
+  where the accelerated one gives 1. Two departures (the format after a call that failed).
+- `shader-limits`: each built-in constant of a shader against `getParameter`.
+- `tf-deleted-buffer`: a buffer that is deleted while transform feedback objects have it. The case gives a promise
+  (it waits for a query result). Five departures: swb begins no capture with such a buffer.
+- `deleted-attachments`: images that are deleted while a framebuffer that is not bound has them.
+
+`drawingBufferStorage` with the largest size has no case: Chrome's answer follows the free memory of the machine
+(it gave the whole size in one context and `INVALID_OPERATION` in the next one). Unit tests of
+`crates/web/src/webgl/drawing_storage.rs` hold swb's rule.
+
+**Driver tests** of what the layer does in place of Apple's driver, on both renderers
+(`SWB_DRIVER_TESTS_ON_GPU=1` for the accelerated one): `crates/gl-ffi/tests/macos/levels.rs` (mipmap generation
+from a base level above 0, images below the base level) and `tests/macos/blits.rs` (blits that leave the read
+buffer, the scissor box, blits between encodings with one and several draw buffers, a blit of many bands, every
+kind of attached image). The expected values of `blits.rs` are Chrome's. Each of these tests fails with the
+driver's own call. The arithmetic of the blits has unit tests (`src/mac/blit_math.rs`, `src/mac/blits.rs`).
+`tests/macos/deletes.rs` draws into images that were deleted while a framebuffer had them, and checks the state of
+the page after a delete; `a_framebuffer_draws_into_its_deleted_image` fails on the accelerated renderer without
+the layer's clear (`src/mac/deletes.rs`), and passes on the software renderer either way.
 
 ### Media: test files, real files and probes (M14)
 

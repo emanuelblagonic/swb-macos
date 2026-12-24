@@ -28,8 +28,11 @@ CGLSetCurrentContext	CGLError	CGLContextObj
 glGetActiveAttrib	void	GLuint	GLuint	GLsizei	GLsizei *	GLint *	GLenum *	GLchar *
 glGetAttribLocation	GLint	GLuint	const GLchar *
 glGetBufferParameteri64v	void	GLenum	GLenum	GLint64 *
+glGetFramebufferAttachmentParameteriv	void	GLenum	GLenum	GLenum	GLint *
 glGetInteger64i_v	void	GLenum	GLuint	GLint64 *
 glGetIntegeri_v	void	GLenum	GLuint	GLint *
+glGetRenderbufferParameteriv	void	GLenum	GLenum	GLint *
+glGetTexLevelParameteriv	void	GLenum	GLint	GLenum	GLint *
 glGetTexParameteriv	void	GLenum	GLenum	GLint *
 glGetVertexAttribPointerv	void	GLuint	GLenum	void * *
 glPrimitiveRestartIndex	void	GLuint

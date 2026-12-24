@@ -559,8 +559,9 @@ leave a choice.
   `INVALID_ENUM`. The two kinds of binding points are independent: a bind
   of a uniform binding point is no error during a capture, the begin of a
   capture is no error with a buffer in two roles (its draws are), and a
-  deleted buffer leaves the points of both kinds (probe case
-  `tf-uniform-buffers`: all 73 rows equal Chrome's).
+  deleted buffer leaves the uniform binding points and the points of the
+  bound transform feedback object (probe case `tf-uniform-buffers`: all
+  73 rows equal Chrome's).
 - **WebGL 1.** A context of version 1 has no transform feedback and no
   pixel buffers: its interface has none of the members, and the filter
   of ADR 0180 section 6 answers the names, the targets and
@@ -666,9 +667,17 @@ call does nothing, and `drawingBufferWidth`, `drawingBufferHeight` and
 The memory rule of ADR 0060 section 6 holds: the buffer is charged to
 the page as at a resize, and an `RGBA16F` buffer costs 4 more bytes for
 each sample and for the resolve target. A buffer that the page's budget
-or the area bound of a drawing buffer does not hold is `OUT_OF_MEMORY`,
-and the old buffer stays (a resize by the canvas scales the size down;
-a size that the page names is not changed).
+or the area bound of a drawing buffer does not hold becomes smaller, by
+the rule of a resize by the canvas: the sides keep their ratio, and
+`drawingBufferWidth` and `drawingBufferHeight` give the real size. Only
+when not one pixel fits is the call `OUT_OF_MEMORY`, and the old buffer
+stays. (Until section 6 such a call was `OUT_OF_MEMORY` always. WebGL 1.0
+§2.2 does not promise the size that a page asks for, and the conformance
+test `conformance2/canvas/drawingbuffer-storage-test` wants no error for
+`MAX_RENDERBUFFER_SIZE` on both sides and a size that is not larger. In
+Chrome 159 that call gave the whole size in one context and
+`INVALID_OPERATION` in another one of the same page: the answer follows
+the memory of the machine, so no probe case records it.)
 
 The command is `ExtCommand::DrawingFormat` (operation 145). The decoder
 takes the three formats only, and `Command::extensions` names the two
@@ -755,10 +764,12 @@ names; "Known differences" has the result.
   error.
 - `MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS` is 64, the limit of
   Apple's OpenGL 4.1 (Chrome: 128).
-- A deleted buffer leaves the binding points of every transform feedback
-  object. In Chrome (and in OpenGL ES, appendix D.1.2) it stays at the
-  points of the objects that are not bound. `swb-gl-ffi` forgets a
-  deleted buffer at once, so that no capture can write into it.
+- A deleted buffer stays at the binding points of the transform feedback
+  objects that are not bound, as in Chrome and in OpenGL ES (appendix
+  D.1.2), but for the queries only (section 6): no capture begins with it
+  (`INVALID_OPERATION`). In Chrome the capture begins and its draws write
+  into the deleted buffer. `swb-gl-ffi` forgets a deleted buffer at once,
+  so that no capture can write into it.
 - A program that captures a member of a struct does not link (Chrome
   links it). Arrays and array elements fail in both.
 - Chrome keeps a wrong state after a `beginTransformFeedback` that fails
@@ -851,3 +862,277 @@ names; "Known differences" has the result.
   unit test of `ScriptWaits`.
 - A compressed image after a `LUMINANCE` or an `ALPHA` image of the same
   texture: a driver test on macOS (`crates/gl-ffi/tests/macos/bounds.rs`).
+
+## 6. Copies, mipmap levels, blits and framebuffers
+
+Added after the first full run of the Khronos conformance suite. Each rule
+was measured in Chrome 159 on the port's Mac with the probe cases of
+`tools/probes/webgl-framebuffers.json`, or on Apple's two renderers with
+driver tests of `swb-gl-ffi`.
+
+### Copies from the read framebuffer
+
+`copyTexImage2D`, `copyTexSubImage2D` and `copyTexSubImage3D` of a WebGL 2
+context:
+
+- **The internal formats of `copyTexImage2D`.** The unsized formats and
+  the sized normalized and integer formats, as before. New: `R16F`,
+  `RG16F`, `RGB16F` and `RGBA16F` with `EXT_color_buffer_half_float` or
+  `EXT_color_buffer_float`; `R32F`, `RG32F`, `RGB32F`, `RGBA32F` and
+  `R11F_G11F_B10F` with `EXT_color_buffer_float`. Every other value is
+  `INVALID_ENUM` (`RGB9_E5`, the signed normalized formats, the depth
+  formats).
+- **Which source a destination takes** (`formats.rs::copy_compatible`).
+  The destination's components are in the source, both formats are of one
+  kind (normalized, float, signed integer, unsigned integer), both are
+  sRGB or neither is, a sized destination has the source's bits in each of
+  its components, and an unsized destination takes a source of at most 8
+  bits a component. So a float image copies only into a float format of
+  the same width, `R11F_G11F_B10F` only into itself, and `RGB10_A2` only
+  into `RGB10_A2` (before, swb copied it into the unsized formats). A pair
+  that fails is `INVALID_OPERATION`. A float never copies into a
+  normalized format or back.
+- **The order of the checks**, which changed in one place: a read
+  framebuffer that is not complete (`INVALID_FRAMEBUFFER_OPERATION`) comes
+  after the target, the internal format, the negative values and the
+  border, and before every check against the texture (the limits of the
+  level and the size, the image of the level, the region, an immutable
+  texture, the formats).
+
+The driver copies float values as they are on both renderers; the GPU
+process did not change.
+
+### Mipmap levels on Apple's driver
+
+Two faults of the driver, found with driver tests on both renderers
+(`crates/gl-ffi/tests/macos/levels.rs`); the layer hides both
+(`crates/gl-ffi/src/mac/levels.rs`):
+
+- **`glGenerateMipmap` and the level range.** OpenGL ES 3.0.6 §3.8.14
+  derives the levels from the base level + 1 to the last level of the
+  range (the maximum level, or the end of the chain) from the base level,
+  and changes no other level. Apple's accelerated renderer derives every
+  level of the texture from level 0, whatever the two parameters say, and
+  writes zeros when level 0 has no image: it destroys the base level of
+  the page. The software renderer follows the range, but the texture then
+  samples as incomplete when the levels below the base level have no
+  images. When the range is not the whole chain from level 0, the layer
+  generates the levels itself: it copies the base level into level 0 of a
+  texture of its own, has the driver generate the mipmaps of that texture
+  (a call that the driver does right), and copies the levels back into the
+  levels of the range (`glCopyTexSubImage2D`, `glCopyTexSubImage3D`
+  through a framebuffer of the layer, for each face, layer and slice). The
+  images stay in the driver. The layer restores the texture binding and
+  the read framebuffer binding. It does this for the 16 sized formats that
+  WebGL 2 generates mipmaps for; a texture of another format, and a
+  framebuffer that the driver does not take, leave the call to the driver.
+  A texture with storage uses its last level as the base level when the
+  parameter is above it, and the layer does the same. The cost is one more
+  copy of the base level and of each derived level.
+- **An image below the base level.** After a `glTexImage2D` at level 0 of
+  a texture whose base level is 2, the texture can sample as incomplete
+  until the base level is set again (the size at level 0 decides: a size
+  that does not fit the chain of the base level). After each new image at
+  a level below the base level, the layer sets the base level to 0 and
+  back. This costs one query of the base level for each new image.
+
+The layer needs `glGetTexLevelParameteriv` for the sizes and the format of
+a level (in `MacGlFunctions`, declared in `tests/data/macos-commands.txt`).
+Linux does not compile any of this: Mesa follows the range.
+
+### Blits on Apple's driver
+
+OpenGL ES 3.0.6 §4.3.3 has two rules that `glBlitFramebuffer` of Apple's
+driver does not follow, on both renderers
+(`crates/gl-ffi/tests/macos/blits.rs`):
+
+- **sRGB.** The values of an sRGB read buffer are decoded before the
+  filter, and encoded again for each sRGB draw buffer. Apple's driver
+  copies the stored values, and `LINEAR` mixes the stored values. So a
+  blit between an sRGB buffer and another buffer is wrong with both
+  filters, and a `LINEAR` blit between two sRGB buffers of different
+  rectangle sizes is wrong too (by up to 14 of 255 in the probe).
+- **The pixels outside the read buffer.** A destination pixel whose
+  source point is outside the read buffer keeps its value. With `LINEAR`
+  and rectangles of different sizes, Apple's driver writes those pixels
+  with the color of the nearest edge. `NEAREST`, and `LINEAR` with equal
+  sizes, are right.
+
+Chrome 159 follows both rules. The measured edge rule
+(`blit-outside`): the blit writes the destination pixels between the
+rounded images of the two edges of the read buffer, where a half rounds
+up. A pixel whose centre is exactly the image of an edge is therefore
+written at the high edge of the written pixels and not at the low one.
+The scale of the blit is that of the rectangles as the page gave them.
+With several draw buffers each one gets its own encoding
+(`blit-srgb`, `mixed`).
+
+**The blit of a page is `GlContext::blit`**, new in `swb-gl-ffi`; the GPU
+process uses it for the command `BlitFramebuffer`. On Linux it is the
+driver's call. On macOS (`crates/gl-ffi/src/mac/blits.rs`, the arithmetic
+in `mac/blit_math.rs`) the layer asks the driver for the image of the read
+buffer and the images of the draw buffers (encoding, size, component type,
+samples) and chooses:
+
+- **The driver's blit**, when it is right: no color buffer in the mask,
+  `NEAREST` between buffers of one encoding, `LINEAR` between buffers that
+  are not sRGB when no written pixel is outside, a multisampled read
+  buffer (its format is that of the draw buffers), integer buffers.
+- **The driver's blit under a scissor box** for the second fault alone:
+  the box is the rectangle of the pixels that the blit writes, cut with
+  the page's box when the scissor test is on. The scissor state is the
+  page's again afterwards.
+- **A conversion in memory** for the first fault. The layer reads the
+  rows of the read buffer that the blit needs (`RGBA` bytes of an sRGB
+  buffer, `RGBA` floats of another one), decodes them, filters them with
+  the taps of each destination column and row, and uploads the result
+  into a texture of its own: `SRGB8_ALPHA8` with the encoded bytes for
+  the sRGB draw buffers, `RGBA32F` for the others. The driver then copies
+  that texture into the draw buffers pixel for pixel, which it does
+  right, and which follows the scissor test of the page. When the draw
+  buffers have both encodings, each copy has only the draw buffers of its
+  encoding (`glDrawBuffers`), and the page's draw buffers come back
+  afterwards. The work goes in bands of rows whose pixels hold at most
+  4 MiB in memory (a band of one destination row reads two rows of the
+  read buffer, at most 1 MiB). The depth and stencil buffers of the same
+  call stay with the driver. The layer restores the read framebuffer
+  binding and the texture binding of the unit.
+
+`GlContext::blit_framebuffer` stays the driver's call. The GPU process
+uses it for its own blits of the drawing buffer (resolve, flip): those are
+`NEAREST` between buffers of one encoding, inside the buffers, and need no
+queries.
+
+**Safety.** The sizes come from the driver, not from the page or the
+browser: the layer never reads outside the read buffer, and the rectangle
+of a conversion is cut to the draw buffers and the scissor box, so the
+time of a blit follows the size of the page's own images. The memory of a
+blit is bounded by the band. The reads and the uploads go through the
+layer's checked functions (`read_pixels`, `tex_image_2d`); the new unsafe
+calls are queries of one or four integers and binds of names that the
+driver gave. Two functions are new in `MacGlFunctions`
+(`glGetFramebufferAttachmentParameteriv`, `glGetRenderbufferParameteriv`).
+The layer now records the target of each texture at its first bind
+(`MacState::texture_targets`): OpenGL 4.1 has no query of the size of a
+texture by its name. An image whose size the layer cannot find (a texture
+that it never bound) leaves the blit to the driver.
+
+**Cost.** A color blit costs some 10 to 30 state queries. A conversion
+costs a read, the arithmetic of each destination pixel on the CPU, and an
+upload; it happens only for blits between different encodings and for
+`LINEAR` blits of sRGB buffers to another size.
+
+**Known differences from Chrome.**
+
+- A filtered or converted value can be 1 off (Chrome's GPU rounds the
+  filter weights and the sRGB conversion in its own way). The engine test
+  allows 1 for the case `blit-srgb`; the Khronos pages allow more.
+- `NEAREST` with a source point exactly on the edge between two pixels
+  of the read buffer (for example a blit to exactly half the size from an
+  odd offset): the driver chooses the pixel, and at an edge of the read
+  buffer whether the pixel is written. Chrome, Apple's two renderers and
+  the layer's own conversion (which takes the pixel above the point) can
+  differ by one pixel there. The probe has no such case for `NEAREST`;
+  for `LINEAR` the layer decides and equals Chrome (`edges`).
+
+### Framebuffers and their images
+
+- **The queries of `DEPTH_STENCIL_ATTACHMENT`**
+  (`getFramebufferAttachmentParameter`, probe case
+  `depth-stencil-points`). Chrome 159: with nothing at both points the
+  type is `NONE`; with two objects, or an object at one point only, every
+  name is `INVALID_OPERATION`; with the same image at both points the
+  answers are those of the image. Two images of one texture (another
+  level, layer or cube face) are a case of their own: `OBJECT_TYPE` is
+  `TEXTURE` and `OBJECT_NAME` the texture without an error, and every
+  other name is `INVALID_OPERATION` with the value 0 (`null` for
+  `COMPONENT_TYPE`). swb compared the images, so it gave an error for the
+  type and the name too. The framebuffer is `FRAMEBUFFER_UNSUPPORTED`
+  in that case, in both.
+- **`renderbufferStorageMultisample` with `DEPTH_STENCIL`** (probe case
+  `renderbuffer-depth-stencil`). The unsized format of WebGL 1 is valid
+  with 0 samples (`INTERNAL_FORMAT` is `DEPTH_STENCIL`, 24 and 8 bits)
+  and `INVALID_OPERATION` with more; a negative count is `INVALID_VALUE`
+  for every format. swb gave `INVALID_ENUM`. Known difference: in Chrome
+  a call with more samples than the format has, on a renderbuffer without
+  storage, gives `INVALID_OPERATION` and still makes `INTERNAL_FORMAT`
+  the format of the call. In swb a call that fails changes no state.
+- **An image that is deleted while a framebuffer has it** (probe case
+  `deleted-attachments`). A framebuffer that is not bound keeps a deleted
+  renderbuffer, texture or layer and draws into it (OpenGL ES 3.0.6
+  appendix D.1.2; Chrome, measured); the deleted object attaches nowhere
+  again (`INVALID_OPERATION`). swb had these rules. Apple's accelerated
+  renderer has a fault there (`crates/gl-ffi/tests/macos/deletes.rs`;
+  the conformance test `conformance/misc/object-deletion-behaviour` found
+  it): when the framebuffer of the deleted image is the last one that the
+  driver drew into before the delete and the next one after it, the draws
+  after the delete are lost: a read gives the old pixels. A draw into
+  another framebuffer between the two, before or after the delete, makes
+  the driver right. A flush, or a read of another framebuffer, does not.
+  The software renderer is right. So on macOS the layer clears a
+  framebuffer of its own (one `RGBA8` pixel, made at the first delete)
+  after each `glDeleteTextures` and `glDeleteRenderbuffers`
+  (`crates/gl-ffi/src/mac/deletes.rs`). It saves and restores the draw
+  framebuffer binding, the scissor test, the rasterizer discard and the
+  color mask, and at the first use the renderbuffer binding. The cost is
+  some 12 driver calls for each delete. The cure is empirical: the tests
+  cover a renderbuffer of two formats, a texture, a layer of an array
+  texture, two deletes in a row and an image of two framebuffers, and
+  each failing sequence that was found is right with it. The other way,
+  to keep the driver's object until no framebuffer has it, needs a record
+  of every attachment in the layer and was not taken. Linux does not
+  compile this.
+
+### The built-in constants of the shaders
+
+In Chrome 159 each built-in constant of a shader is the limit that
+`getParameter` gives (probe case `shader-limits`: `gl_MaxDrawBuffers`,
+`gl_MaxCombinedTextureImageUnits` and the others, in both stages). The
+checker had the right values for constant expressions, but the emitted
+text of a GLSL ES 3.00 shader kept the name, and the driver's compiler
+has its own numbers: 8 draw buffers on Apple's driver, where a context
+of swb has 6. A shader that compared `gl_MaxDrawBuffers` with the
+uniform of `MAX_DRAW_BUFFERS` saw two numbers
+(`conformance2/rendering/draw-buffers`). The emitter now writes every
+built-in constant of GLSL ES 3.00 as its value, in both dialects
+(`Target::constant` in `crates/glsl/src/emit/apple.rs`, with the table of
+the checker); before, it did so only for the four that Apple's GLSL 4.10
+lacks. GLSL ES 1.00 shaders had their values already.
+
+### A deleted buffer at transform feedback points
+
+Chrome 159 (probe case `tf-deleted-buffer`), as OpenGL ES 3.0.6 appendix
+D.1.2 says: `deleteBuffer` takes the buffer from the generic binding
+point and from the points of the bound transform feedback object. The
+objects that are not bound, the context's own object among them, keep it
+with its range: `getIndexedParameter` gives the buffer object, the start
+and the size, also when the object is bound again. `isBuffer` is false,
+a bind of the buffer is `INVALID_OPERATION` and leaves the point as it
+was, and a bind of `null` or of another buffer takes it from the point.
+swb cleared every point (the conformance test
+`conformance2/transform_feedback/transform_feedback` reads the point
+back).
+
+swb now keeps the buffer at those points for the queries. The state and
+the script object of the buffer live while a point has it, as they do for
+a vertex array that is not bound; the GPU process deletes its buffer at
+once as before. For every other rule the point has no buffer, so
+`beginTransformFeedback` is `INVALID_OPERATION` (see "Known differences
+from Chrome" above). The reason is safety: the layer computes the room of
+each capture from the buffers that it knows, and `swb-gl-ffi` forgets a
+deleted buffer at once.
+
+### Tests of the framebuffers, the constants and the deleted buffers
+
+- The probe cases above with Chrome's answers:
+  `crates/engine/tests/webgl_framebuffers_mac.rs`, with 7 departures (2
+  for the format after a failed `renderbufferStorageMultisample`, 5 for
+  the capture into a deleted buffer).
+- Unit tests in `crates/web/src/webgl/` (`tests_transform_feedback.rs`:
+  the points that keep a deleted buffer, the uses of the buffer, no
+  capture; `drawing_storage.rs`: the size that the page can pay) and in
+  `crates/glsl/src/emit/apple.rs` (the constants in both dialects).
+- Driver tests `crates/gl-ffi/tests/macos/deletes.rs` on both renderers:
+  draws into a deleted image, several images, and the state of the page
+  after a delete. The first one fails on the accelerated renderer without
+  the layer's clear.

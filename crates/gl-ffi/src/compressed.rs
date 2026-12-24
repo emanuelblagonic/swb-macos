@@ -195,6 +195,8 @@ impl GlContext {
             };
         }
         end_unpack(gl, data);
+        #[cfg(target_os = "macos")]
+        self.image_below_the_base_level(gl, target, level);
         Ok(())
     }
 
