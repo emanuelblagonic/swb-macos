@@ -220,6 +220,7 @@ impl FrameSettings {
         View {
             viewport,
             scale: self.view.scale,
+            zoom: self.view.zoom,
             indicators: false,
             color_scheme: self.view.color_scheme,
         }

@@ -420,6 +420,8 @@ impl Page {
         // The pointer stays where it is; the next mouse movement updates the
         // hover state for the new document.
         self.input = self.input.for_new_document();
+        // The document starts at the zoom of its host, with no `resize`.
+        self.start_document_zoom(&url);
         self.state = LoadState::Complete;
         let mut doc = DocumentState::new(DocumentInit {
             dom: parsed.dom,

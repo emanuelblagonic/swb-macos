@@ -433,11 +433,11 @@ impl g::window::WindowImpl for WebState {
     }
 
     fn outer_width(cx: &mut Cx<'_>, _this: Platform) -> b::Result<i32> {
-        Ok(crate::cssom_view::viewport_size(cx.rt)?.0)
+        Ok(crate::cssom_view::window_size(cx.rt)?.0)
     }
 
     fn outer_height(cx: &mut Cx<'_>, _this: Platform) -> b::Result<i32> {
-        Ok(crate::cssom_view::viewport_size(cx.rt)?.1)
+        Ok(crate::cssom_view::window_size(cx.rt)?.1)
     }
 
     fn device_pixel_ratio(cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {

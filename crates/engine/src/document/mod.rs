@@ -108,12 +108,29 @@ pub(crate) use scripts::{decode_script, script_type_is_refused};
 pub(crate) struct View {
     /// The viewport size in CSS px.
     pub(crate) viewport: Size,
-    /// The device pixel ratio.
+    /// The device pixel ratio (the desktop's scale times the zoom).
     pub(crate) scale: f32,
+    /// The page zoom (1 is 100 %): the window's size in CSS px at zoom 1
+    /// is the viewport times this.
+    pub(crate) zoom: f32,
     /// True to draw overlay scroll indicators (the GUI).
     pub(crate) indicators: bool,
     /// `prefers-color-scheme` (light unless an embedder sets it).
     pub(crate) color_scheme: swb_css::ColorScheme,
+}
+
+impl View {
+    /// The view of a window at zoom 1, with no scroll indicators and the light
+    /// color scheme.
+    pub(crate) fn new(viewport: Size, scale: f32) -> View {
+        View {
+            viewport,
+            scale,
+            zoom: 1.0,
+            indicators: false,
+            color_scheme: swb_css::ColorScheme::Light,
+        }
+    }
 }
 
 /// The layout products that a pending targeted restyle may put back
@@ -1422,12 +1439,14 @@ impl swb_web::EngineHost for DocumentState {
                 width: 0.0,
                 height: 0.0,
                 scale: f64::from(self.view.scale),
+                zoom: f64::from(self.view.zoom),
             };
         }
         swb_web::Viewport {
             width: f64::from(self.view.viewport.width),
             height: f64::from(self.view.viewport.height),
             scale: f64::from(self.view.scale),
+            zoom: f64::from(self.view.zoom),
         }
     }
 

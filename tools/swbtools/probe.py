@@ -164,8 +164,10 @@ A case file is JSON (committed ones are in `tools/probes/`):
   Chromium with a window on a private Xvfb, with input through the X server, so that the
   browser's own shortcuts (zoom) see it. Extra steps: `xkey`, `xkeydown`, `xkeyup`, `xwheel`,
   `xnumlock`, `goto`, `reload`; `record` keeps a value as a row. Placeholders `$LOCALHOST`,
-  `$LOCALHOST_OTHER`, `$FILEDIR`; the keys `fixture` and `fixture_js` load a fixture. Not run in
-  swb. See `probe_window.py` and docs/testing.md.
+  `$LOCALHOST_OTHER`, `$FILEDIR`; the keys `fixture` and `fixture_js` load a fixture. With
+  `--with-swb` swb runs the case with the same steps (`swb_automation::run_steps` has the window
+  steps: `xkey` and the others go through `input.browserKey` and `input.zoomWheel`; a case with
+  a fixture is skipped). See `probe_window.py` and docs/testing.md.
 
 Chromium has the settings of the other tools (`browser.py`: bundled fonts,
 JavaScript disabled unless the case sets `javascript`, scale 1). The page is a
@@ -939,12 +941,17 @@ def parse_swb_value(line: str) -> str:
 
 
 def attach_swb_values(result: CaseResult, answers: list[str]) -> None:
-    """Sets swb's value on each `js` row of the result, from the `--eval`
-    answer lines in order. Raises `ProbeError` if the number of answers is
-    wrong."""
-    rows = [row for row in result.rows if row.kind == "js"]
+    """Sets swb's value on each `record` row (the answers of the `record` steps, which swb
+    prints while it runs its steps) and each `js` row (the `--eval` answers, after them) of
+    the result, from the answer lines in order. Raises `ProbeError` if the number of
+    answers is wrong."""
+    rows = [row for row in result.rows if row.kind == "record"]
+    rows += [row for row in result.rows if row.kind == "js"]
     if len(answers) != len(rows):
-        raise ProbeError(f"swb printed {len(answers)} answers for {len(rows)} --eval expressions")
+        raise ProbeError(
+            f"swb printed {len(answers)} answers for {len(rows)} record steps "
+            "and --eval expressions"
+        )
     for row, answer in zip(rows, answers, strict=True):
         text = parse_swb_value(answer)
         if "error" in row.data:
@@ -1009,7 +1016,9 @@ def _compare_with_swb(
     runs with `--js` and `--eval` for its `js` queries."""
     extra = [JS_OPTION] if case.javascript else []
     extra += swb.scale_option(case.scale)
-    viewport = scaled_viewport(case.viewport, case.scale)
+    # The viewport of a window case is the page area in CSS px at 100 % (the desktop's scale
+    # does not divide it, and swb's zoom steps come from the case's own `xkey` steps).
+    viewport = case.viewport if case.window else scaled_viewport(case.viewport, case.scale)
     if case.now is not None:
         extra += ["--now", str(int(case.now.timestamp() * 1000))]
         if case.now_frozen:
@@ -1038,8 +1047,9 @@ def _compare_with_swb(
         result.swb_error = str(error)
 
 
-WINDOW_SKIPPED = "skipped: a window case does not run in swb (no browser zoom in headless runs)"
-"""What the output says for a window case with `--with-swb`."""
+WINDOW_SKIPPED = "skipped: a window case with a fixture does not run in swb"
+"""What the output says for a window case of a fixture with `--with-swb` (the other window
+cases run in swb with the same steps: `xkey` and the other window steps are swb's own)."""
 
 
 async def _run_window_case(
@@ -1099,8 +1109,13 @@ async def _probe_all(
             if case.window:
                 assert runner is not None and server is not None
                 result = await _run_window_case(runner, case, number, directory, server, shots)
-                if binary is not None:
+                if binary is not None and runner.swb_target is None:
                     result.swb_skipped = WINDOW_SKIPPED
+                elif binary is not None:
+                    target, target_path, target_url = runner.swb_target
+                    _compare_with_swb(
+                        result, target, binary, tolerance, target_path, directory, target_url
+                    )
                 result.renderer = browser.RENDERER
                 results.append(result)
                 continue

@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-24: M24 step 3, the zoom in the engine
+
+- The engine has page zoom (`page/zoom.rs`): the steps, the zoom per
+  host, the document's viewport and scale from the window at zoom 1, the
+  zoom keys after the page's `keydown`, Ctrl + wheel after the page's
+  `wheel` event. The automation API has methods for them, and the probe
+  tool runs Chromium's window cases in swb.
+- A new Rust test runs 48 of Chromium's window cases in swb and compares
+  the answers. At 100 % nothing changes (`just snapshot` equal).
+- The map of hosts moved from the GUI (ADR 0063 as written) to the page:
+  only the page sees every navigation before the first layout of the new
+  document. ADR 0063 sections 1 to 4 are amended.
+- Learned: Chromium keeps `scrollY` across a zoom step, not the visible
+  paragraph (no scroll anchoring), and makes the offset whole device px;
+  `innerHeight` is rounded to 1/64 px and then down. `innerWidth` follows
+  no rule found yet (backlog).
+- The review found a hang: Ctrl + wheel with a huge delta (from the
+  automation API) looped forever in `f32`. Fixed, with a test.
+- Next: step 4 (layout at the device scale); the timing run (owner's
+  agreement).
+
 ## 2026-12-24: M24 step 1, the zoom survey
 
 - Tools: window cases of the probe tool (Chromium with a window on a

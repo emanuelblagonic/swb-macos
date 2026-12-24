@@ -197,6 +197,9 @@ pub struct Viewport {
     pub height: f64,
     /// Device pixels per CSS px.
     pub scale: f64,
+    /// The page zoom (1 is 100 %): `outerWidth`, `outerHeight` and
+    /// `screen` do not change with it, so they are the viewport times it.
+    pub zoom: f64,
 }
 
 /// The `position` of an element, as the observers need it to find the
@@ -2126,6 +2129,7 @@ pub trait EngineHost: Any {
             width: 0.0,
             height: 0.0,
             scale: 1.0,
+            zoom: 1.0,
         }
     }
 

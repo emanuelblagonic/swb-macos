@@ -1383,6 +1383,16 @@ runtime (ADR 0028 section 15).
   limits.
 - `page/scroll.rs`: scrolling by the user (wheel, keys) and the scroll
   calls of the front ends, with the hover state after a scroll.
+- `page/zoom.rs` (ADR 0063, M24 step 3): page zoom. The steps (25 to
+  500 %), the map from host to zoom for the life of the page (a new
+  document starts at its host's zoom, before its first layout, without
+  `resize`), the document's view (`Page::set_viewport` is the window at
+  zoom 1; the document gets the viewport divided by Z and the scale
+  times Z; frames take the top document's zoom), a zoom step (restyle,
+  `resize`, `scroll`, the document's scroll offset kept in whole device
+  px), the zoom keys after the page's `keydown`
+  (`Page::browser_key_down`) and Ctrl + wheel (`Page::zoom_wheel`: a
+  `wheel` event with `ctrlKey`, then one step per notch).
 - `page/script.rs`: the script runtime of the document: its creation at
   the commit and the start of the parse, the delivery of fetched scripts,
   the `load` event and the unload, the lending of the state for a task,
@@ -1522,7 +1532,8 @@ runtime (ADR 0028 section 15).
   order (`TreeOrder::key`), and the display list is rebuilt when the DOM's
   selection generation changes the visible selection.
 - `input.rs` (the input event types `Key`, `Modifiers`, `MouseButton`, and
-  the attributes that keyboard events show for a key),
+  the attributes that keyboard events show for a key; `Key::Keypad` is a
+  numpad key with the Num Lock state, `location` 3),
   `hit_test.rs`, `history.rs`, `boxes.rs`.
 
 ## Testing

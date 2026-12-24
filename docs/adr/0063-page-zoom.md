@@ -1,6 +1,6 @@
 # ADR 0063: Page zoom
 
-- Status: accepted (M24 step 2).
+- Status: accepted (M24 step 2); sections 1 to 4 amended in step 3.
 - Date: 2026-12-24
 - Changes the statement of `docs/architecture.md`, "Units", that only the
   raster uses the device pixel ratio (section 5; `architecture.md` changes
@@ -42,13 +42,18 @@ The facts that this ADR builds on:
 
 The page scale is the desktop's scale factor D (winit's `scale_factor`)
 times the zoom Z, both in `f32` as Chromium has them
-(`devicePixelRatio` 1.100000023841858 at 110 %). The engine gets the CSS
-viewport and the page scale through `Page::set_viewport` as today, and the
-zoom on its own, for the values that Chromium does not zoom:
-`outerWidth` and `outerHeight` (in swb the viewport times Z, desktop px),
-`screen.*`, and the wheel deltas (below). Headless runs keep `--scale` and
-`page.setViewport` as the device scale. An automation method sets the
-zoom for tests (step 3); headless runs have no zoom keys.
+(`devicePixelRatio` 1.100000023841858 at 110 %). `Page::set_viewport`
+keeps its meaning: the window at zoom 1 (the viewport in CSS px at D, and
+D). The page keeps the zoom itself (`crates/engine/src/page/zoom.rs`,
+step 3) and gives the document the viewport divided by `f32(Z)` and the
+scale times `f32(Z)`; at Z = 1 these are the values of today. The zoom
+also gives the values that Chromium does not zoom: `outerWidth` and
+`outerHeight` (in swb the viewport times Z, desktop px), `screen.*` (the
+same), and the wheel deltas (below). Headless runs keep `--scale` and
+`page.setViewport` as the device scale. The automation methods
+`page.zoom`, `page.setZoom`, `input.browserKey` and `input.zoomWheel` set
+the zoom or send zoom input through the rules of section 2
+(`docs/automation.md`).
 
 ### 2. The steps and the input
 
@@ -60,21 +65,32 @@ zoom for tests (step 3); headless runs have no zoom keys.
   `keydown` keeps its zoom. `keypress` and `keyup` do not zoom, a repeat
   of a held key does not zoom (one step per press), and the page gets no
   `keypress` for these keys. As F5 and Ctrl+R today (`reload_key`), the
-  GUI asks the engine whether the page cancelled the event.
+  GUI asks the engine whether the page cancelled the event: it calls
+  `Page::browser_key_down`, which sends the `keydown` and then zooms. The
+  numpad keys reach the engine as `Key::Keypad` (with the Num Lock state;
+  `location` 3, `code` `NumpadAdd` and others, as measured).
 - Ctrl + wheel: one step per notch (line delta), after the page: a
   `wheel` event with `ctrlKey` and the notch's delta divided by the zoom
   (Chromium: `deltaY` 120 / Z); if a non-passive listener cancels it, the
   zoom stays; else the zoom changes and the page does not scroll. Pixel
   deltas (touchpads) add up, one step per 120 desktop px; Chromium's rule
   for them was not measured (XTEST has wheel buttons only), so the owner's
-  try checks it.
+  try checks it. `Page::zoom_wheel` applies these rules for the GUI and
+  the automation. Step 3 found that Chromium's `wheel` event shows the
+  zoom from before or from after its notch (it varies between runs:
+  `deltaY` 40 or 60 for the notch from 300 to 250 %); swb always uses the
+  zoom from before the notch.
 - When the address field has the focus, the keys zoom the page without
   sending it the key (not measured in Chromium).
 
 ### 3. The zoom per host
 
-The GUI keeps a map from host name to zoom while it runs; nothing is
-written to disk. The key is the host of the top-level document's URL,
+The page (`Page`, one per window) keeps a map from host name to zoom for
+its life; nothing is written to disk. Amended in step 3: the ADR first
+gave the map to the GUI, but a new document must get its zoom in
+`Page::set_document`, before its first layout, and only the page sees
+every navigation (also a script's, Back, Forward and Reload). The GUI
+reads `Page::zoom()` for its button. The key is the host of the top-level document's URL,
 without scheme and port (two ports of 127.0.0.1 share a zoom; `localhost`
 is another host). A URL without a host (`file:`, `data:`, `about:blank`)
 keeps its zoom only for its document; a new document of such a URL starts
@@ -87,16 +103,30 @@ hosts.
 ### 4. What the page sees
 
 At a step, as in Chromium: `innerWidth` and `innerHeight` are the CSS
-viewport rounded, the layout uses the fractional one; `devicePixelRatio`
-is the page scale; `outerWidth`, `outerHeight`, `screen.*` and
-`visualViewport.scale` (1) do not change. The events of one step, in
-Chromium's order: `resize`, `visualViewport` `resize`, `scroll`, the
-`matchMedia` changes, then `ResizeObserver`; images from `srcset` are
-chosen again for the new density. `scrollY` (CSS px) stays, limited to
-the new maximum. swb has no scroll anchoring; step 3 measures whether
-Chromium keeps an anchor across a step on a page whose text wraps
-differently, and if so, swb keeps the first visible element at its offset
-for a zoom step only.
+viewport made whole, the layout uses the fractional one;
+`devicePixelRatio` is the page scale; `outerWidth`, `outerHeight`,
+`screen.*` and `visualViewport.scale` (1) do not change. Step 3 measured
+the rounding: `innerHeight` (and the root's `clientHeight`) is the height
+rounded to 1/64 px and then down (727 for 727.27, 888 for 888.89, but 1200
+for 1199.9994 under a device scale of 0.666667; also at zoom 1 with a
+fractional viewport); for `innerWidth` no rule of the value fits (1164 for
+1163.64, 426 for 426.67), and swb rounds it to the nearest (6 of 8).
+
+The events of one step, in Chromium's order: `resize`, `visualViewport`
+`resize`, `scroll`, the `matchMedia` changes, then `ResizeObserver`;
+images from `srcset` are chosen again for the new density. The document
+gets `scroll` at each step when it is scrolled, also when `scrollY` does
+not change, and frames get `resize` also when their size in CSS px does
+not change. swb has no `visualViewport` (backlog).
+
+`scrollY` (CSS px) stays, limited to the new maximum. Under a zoom, scroll
+offsets are whole device px: after a step, `scrollY` is
+`round(scrollY * Z) / Z` (5013 becomes 5012.727 at 110 %), and the end of
+the page is rounded down to a device px. Chromium does not keep an anchor
+across a step: on a page whose paragraphs wrap differently at each zoom
+(case `scroll-wrapped`), `scrollY` stays 3000 and the first visible
+paragraph changes. swb adds no scroll anchoring. Scroll containers of
+elements keep whole CSS px offsets (step 4 checks Chromium's rule).
 
 ### 5. Layout at the device scale
 
@@ -148,7 +178,7 @@ time budget.
 ## Consequences
 
 - `architecture.md`: layout depends on the page scale through the
-  roundings of section 5; the GUI keeps the zoom per host.
+  roundings of section 5; the page keeps the zoom per host.
 - Comparisons at a zoom use a real device scale factor in Chromium
   (`compare --scale Z`, the probe key `scale`); the scale effect (the
   score at Z minus the width-only score) is the measure of works item 6.

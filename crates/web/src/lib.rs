@@ -185,6 +185,7 @@ mod workers;
 mod xhr;
 
 pub use clock::{ClockMode, ClockSeed, PageClock};
+pub use cssom_view::inner_height;
 pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, modifiers};
 pub use fetch::WaitedFetch;
 pub use file_api::BlobUrlStore;

@@ -476,6 +476,29 @@ impl DocumentState {
         None
     }
 
+    /// The viewport as the client area of the root element: its height
+    /// made whole as `innerHeight` is ([`swb_web::inner_height`]; the
+    /// viewport is fractional under a zoom).
+    pub(crate) fn client_viewport(&self) -> Size {
+        let v = self.view.viewport;
+        Size::new(v.width, swb_web::inner_height(f64::from(v.height)) as f32)
+    }
+
+    /// The scrolling area of the viewport: the content, which is as high as
+    /// the client area if it does not fill it.
+    pub(crate) fn viewport_scroll_size(&self) -> Size {
+        let client = self.client_viewport();
+        let content = self
+            .fragments
+            .as_ref()
+            .map_or(self.view.viewport, |f| f.scroll_size);
+        if content.height <= self.view.viewport.height {
+            Size::new(content.width, client.height)
+        } else {
+            content
+        }
+    }
+
     /// True if `node` reports the viewport as its client area: the root
     /// element in standards mode, the body in quirks mode (CSSOM View
     /// `clientWidth`).
@@ -496,7 +519,7 @@ impl DocumentState {
         }
         let viewport = self
             .has_viewport_client_area(node)
-            .then_some(self.view.viewport);
+            .then(|| self.client_viewport());
         let Some(g) = self.box_geometry(node) else {
             return match viewport {
                 Some(v) => [0, 0, whole(v.width), whole(v.height)],
@@ -536,9 +559,7 @@ impl DocumentState {
             self.quirks() && self.dom.body() == Some(node) && self.scrollers.get(node).is_none();
         let size = if root || quirks_body {
             // The viewport's scrolling area.
-            self.fragments
-                .as_ref()
-                .map_or(self.view.viewport, |f| f.scroll_size)
+            self.viewport_scroll_size()
         } else if let Some(b) = self.scrollers.get(node) {
             b.scroll_size
         } else {

@@ -352,26 +352,18 @@ impl Page {
         Ok(pixmap)
     }
 
-    /// Changes the viewport size (CSS px) and scale factor.
+    /// Changes the viewport size (CSS px) and scale factor, those of the
+    /// window at zoom 1: with a page zoom the document sees the viewport
+    /// divided by the zoom and the scale times it (`zoom.rs`).
     pub fn set_viewport(&mut self, viewport: Size, scale: f32) {
-        if viewport == self.view.viewport && (scale - self.view.scale).abs() < f32::EPSILON {
+        if viewport == self.zoom.base_viewport
+            && (scale - self.zoom.base_scale).abs() < f32::EPSILON
+        {
             return;
         }
-        let resized = viewport != self.view.viewport;
-        self.view.viewport = viewport;
-        self.view.scale = scale;
-        // Image sources (selected at the next style computation) and media
-        // queries may change, so styles are recomputed.
-        if let Some(doc) = self.doc.as_deref_mut() {
-            doc.set_view(self.view);
-        }
-        // The next frame fires `resize` and evaluates the media queries of
-        // scripts.
-        self.input.resized |= resized;
-        self.request_frame();
-        if resized {
-            self.note_hover_stale();
-        }
+        self.zoom.base_viewport = viewport;
+        self.zoom.base_scale = scale;
+        self.apply_view();
     }
 
     /// Changes `prefers-color-scheme` (light by default). The styles are

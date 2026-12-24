@@ -722,11 +722,11 @@ Steps:
    width-only baseline, the causes of the gaps. The timing run of works
    item 7 waits for the owner's agreement.
 2. ADR 0063, page zoom (done): the page scale is the desktop's scale times
-   the zoom; the steps and the input rules of step 1; the zoom per host in
-   the GUI; what the page sees; layout at the device scale (each of swb's
+   the zoom; the steps and the input rules of step 1; the zoom per host
+   (in the GUI; step 3 moved it to the page); what the page sees; layout at the device scale (each of swb's
    roundings that copy Chromium at scale 1 is made in device px); the
    toolbar at the desktop's scale; the limits.
-3. The engine (`implementer`): the zoom in the engine API (the page
+3. The engine (`implementer`, done; results below): the zoom in the engine API (the page
    scale is the desktop's scale times the zoom; `devicePixelRatio`,
    `innerWidth` and the fractional layout width, `outerWidth` and
    `screen.width` without the zoom), the events of a step in Chromium's
@@ -747,13 +747,22 @@ Steps:
    levels (its geometry drops by 0.59 at 1024 and at 1422 to 2560 CSS px at
    scale 1); fix what is small, the rest to the backlog with the owner's
    agreement. The split and the agent of each part can change after the
-   ADR.
+   ADR. Step 3 adds to 4a: the departures of `crates/automation/tests/
+   zoom.rs` that are layout (`bw` and `ResizeObserver` widths in 1/64 px,
+   the line layout of the scroll cases at 80, 90 and 110 %) become equal,
+   and the scroll offsets of scroll containers of elements, which keep
+   whole CSS px, follow Chromium under a zoom (measure first; the
+   document's are whole device px since step 3).
 5. The GUI (`implementer`): the keys and the wheel (the page first),
    the steps, the zoom per host, the page at the zoomed scale under the
    toolbar and the status bubble at the desktop's scale (the composer
    with two scales; this takes in the backlog item on thin toolbar lines
    at scales below 1, "GUI and input"), the percent button, the input
-   coordinates; `swbtools gui-zoom` on Xvfb (keys, wheel, button, the
+   coordinates, the numpad keys as `Key::Keypad` (winit's
+   `KeyLocation::Numpad` and the Num Lock state) through
+   `Page::browser_key_down`, Ctrl + wheel through `Page::zoom_wheel`, the
+   scroll indicator under a zoom (`swb_paint::scroll_indicator` uses the
+   range without the zoom's device-px rounding: less than 1 CSS px); `swbtools gui-zoom` on Xvfb (keys, wheel, button, the
    per-host rule, the scroll rule) with `gui_checks.py`.
 6. Exit: the hostile cases of item 8, the comparisons of item 6, the
    exit test `crates/automation/tests/m24_exit.rs`, the owner's try.
@@ -839,6 +848,49 @@ The numbers of the works items:
   the remaining effect; a target that the device-pixel rules cannot reach
   goes to the owner.
 - Item 7: after the timing run (owner's agreement).
+
+### M24 step 3: results (2026-12-24)
+
+The zoom is in the engine (`crates/engine/src/page/zoom.rs`, ADR 0063
+sections 1 to 4, amended) and in the automation API (`page.zoom`,
+`page.setZoom`, `input.browserKey`, `input.zoomWheel`, `zoom` in
+`page.info`; `docs/automation.md`). The probe tool runs the window cases
+in swb (`--with-swb`). Data: `out/m24/notes-3.md` (local).
+
+- `crates/automation/tests/zoom.rs`: 48 window cases of
+  `tools/probes/zoom-chromium.json` run in swb with their steps; every
+  answer equals Chromium's apart from the departures that its module
+  comment lists, each compared by a rule (`docs/testing.md`, "Probe page
+  zoom"). Works items 1 (keys and wheel), 4 (per host) and 5 (scroll) hold
+  in the engine; the GUI follows in step 5.
+- At 100 %: `just snapshot` before and after equal (418 files); `just
+  check` green.
+- The map of hosts is in the page, not in the GUI: a new document gets
+  its zoom before its first layout, and only the page sees every
+  navigation (ADR 0063 section 3, amended).
+- Scroll anchoring: Chromium keeps none across a zoom step. On 150
+  paragraphs that wrap differently at each zoom (`scroll-wrapped`, three
+  equal runs), `scrollY` stays 3000 and the first visible paragraph
+  changes (P75 at 100 %, P62 at 125 %, P84 at 75 %). swb keeps `scrollY`
+  too and adds no anchoring.
+- Under a zoom, Chromium's scroll offsets are whole device px: after a
+  step `scrollY` is `round(scrollY * Z) / Z` (5013 becomes 5012.727 at
+  110 %), and the end of the page is rounded down to a device px. swb
+  does the same for the document; scroll containers of elements keep
+  whole CSS px (step 4).
+- `innerHeight` (and the root's `clientHeight`) is the height rounded to
+  1/64 px and then down (8 of 8 values under a zoom, and 1200 for 1199.9994
+  under a device scale of 0.666667; swb rounded to the nearest). For `innerWidth` no rule of the value
+  fits (1164 for 1163.64, 426 for 426.67); swb rounds to the nearest, and
+  the test allows 1 px (backlog).
+- A zoom step fires `scroll` at a scrolled document also when `scrollY`
+  does not change, and `resize` in frames also when their CSS size does
+  not change. Chromium's `wheel` event shows the zoom from before or from
+  after its notch (it varies between runs); swb uses the zoom from before.
+- Fixed: `(resolution: Ndpi)` was false at 90 % (an `f32` rounding in the
+  parse; a value in dpi or dpcm now equals the ratio within 2 ulp).
+- Review: Ctrl + wheel with a huge delta hung the page (an `f32` loop that
+  never ended); a call now makes at most the steps to the end of the list.
 
 ## Backlog
 
@@ -3599,11 +3651,13 @@ findings to the area where they belong.
   `fetch` and `XMLHttpRequest`). Tests count requests in their fetcher
   instead; `plog.py moments` request times have no swb counterpart. (M22
   step 3.1, M20 step 6b, M15 step 6b)
-- `web`: no `window.visualViewport` (Chromium has it). `behavior: 'smooth'`
+- `web`: no `window.visualViewport` (Chromium has it; a zoom step fires
+  its `resize`, and the probe cases of M24 read `width`, `height` and
+  `scale`; `crates/automation/tests/zoom.rs` gives the pages a stand-in). `behavior: 'smooth'`
   is instant (Chromium animates). There is no `scrollIntoViewIfNeeded`
   (Chromium only, used by some sites), `caretPositionFromPoint` or
   `caretRangeFromPoint`; `Screen` has no `onchange` or `isExtended`;
-  `screen` is the viewport, also in the GUI. The table's `clientWidth` and
+  `screen` is the viewport times the zoom (M24 step 3), also in the GUI. The table's `clientWidth` and
   `clientHeight` are not the wrapper box's (Chromium includes the caption).
   (M8 feature 7b1 and its review) `screen.orientation.lock` is missing too
   (the probe rows read it and `visualViewport`; the test defines a stand-in
@@ -4766,6 +4820,16 @@ findings to the area where they belong.
 
 ### GUI and input
 
+- Page zoom (M24 step 3): `innerWidth` under a zoom: Chromium's value is
+  not the rounded CSS width in every case (1164 for 1163.64 and 889 for
+  888.89, but 426 for 426.67 and 1706 for 1706.67); swb rounds. Probe
+  cases at more zooms and window widths (1000 to 1300) would give the
+  rule. A held Ctrl+= gives the page `keydown` and `keypress` with
+  `repeat` for each repeat in Chromium; swb gives no `keypress` for a key
+  with Ctrl (unchecked for Ctrl + letter). `Page::zoom_wheel` sends the
+  `wheel` event to the element under the pointer in the top document
+  only, not into a frame; pixel deltas (touchpads) add up per 120 units,
+  not measured in Chromium.
 - Pointer lock in the GUI (ADR 0062 section 8): no sensitivity or
   acceleration setting (swb's motion is unaccelerated, Chromium's is
   accelerated); a grab that the system ends without a focus change is

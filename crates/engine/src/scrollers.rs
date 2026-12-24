@@ -260,6 +260,30 @@ pub(crate) fn snap_scroll_offset(offset: Point, max: Point) -> Point {
     clamp_scroll_offset(Point::new(offset.x.round(), offset.y.round()), max)
 }
 
+/// The viewport's offset in whole device px under a page zoom (ADR 0063;
+/// measured in Chromium 148: a zoom keeps the scroll offset in device px
+/// where it keeps whole CSS px at zoom 1): the offset in CSS px is a
+/// multiple of `1 / zoom`, rounded to the nearest and clamped to `0..=max`.
+/// At zoom 1 it is [`snap_scroll_offset`].
+pub(crate) fn snap_scroll_offset_zoomed(offset: Point, max: Point, zoom: f32) -> Point {
+    let snap = |v: f32| (v * zoom).round() / zoom;
+    clamp_scroll_offset(Point::new(snap(offset.x), snap(offset.y)), max)
+}
+
+/// The viewport's largest scroll offset under a page zoom: as
+/// `swb_layout::scroll_range`, in whole device px (the sizes times the zoom
+/// are rounded; a page of 21593.7 device px in a viewport of 800 gives
+/// 20794, which is 23104.44 CSS px at 90 %).
+pub(crate) fn scroll_range_zoomed(content: Size, port: Size, zoom: f32) -> Point {
+    let range = |content: f32, port: f32| {
+        ((content * zoom).round() - (port * zoom).round()).max(0.0) / zoom
+    };
+    Point::new(
+        range(content.width, port.width),
+        range(content.height, port.height),
+    )
+}
+
 /// The page step of Page Up, Page Down and Space for a scrollport of
 /// `length` px, as Chromium computes it (`ScrollableArea::PageStep`):
 /// 87.5 % of the length in whole pixels, truncated, at least 1.

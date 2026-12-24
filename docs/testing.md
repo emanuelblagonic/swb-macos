@@ -112,7 +112,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | NodeIterator tests     | `crates/web/tests/node_iterator.rs` (M9 feature 15a, ADR 0028 "Feature 15a": every case of `tools/probes/web-node-iterator.json` (41 cases, 104 queries) with Chromium's values in `node_iterator/cases.rs` (`swbtools web-cases`, `tools/swbtools/web_cases.py`; three equal runs of `swbtools probe --json`, then `just fmt`): the objects and descriptors of `NodeFilter` and `NodeIterator`, the arguments and conversions, each `SHOW_*` mask over documents, elements, fragments, detached subtrees and templates, `nextNode` and `previousNode` in many orders, the filter's results, `this`, errors and re-entry, the pre-removing steps for each way a node leaves (`remove`, `removeChild`, `replaceChild`, `replaceWith`, `innerHTML`, `outerHTML`, `textContent`, `innerText`, `replaceChildren`, `normalize`, moves with `appendChild`, `insertBefore`, `before`, `after`, `append`, `adoptNode`, a fragment's children) on a fixed tree, and on every tree of up to five nodes (every node, pointer before and after), roots that move to other documents, the parser's moves (adoption agency, foster parenting), DOMPurify's loops; `SWB_VALUES` lists the 6 departures with reasons; tests of the collector (an iterator with no other reference to its root, a moved reference across collections), 1,000,000 iterators made and dropped, 100,000 live iterators); `crates/engine/tests/frames/node_iterator.rs` (the 15 cases of `tools/probes/web-node-iterator-frames.json` with the values in `tests/data/web-node-iterator-frames.json`: realms of the iterator, its wrappers and its errors, filters of another realm, a removal in a frame, roots and nodes that move between documents, a frame that leaves the tree or navigates, a filter that removes its own frame, and (the fix round) a reference or a candidate that moves to a frame, a parser document or a `createHTMLDocument` document (3 equal runs: the reference stays the reference, `nextNode` returns it in its new document), a filter that moves the root to another document (the accepted node is the reference, the walk goes on in the new document) and a root that moves while the reference is outside its tree; `DEPARTURES` lists one row); unit tests in `crates/dom/src/iterator/tests.rs` (the rule of the steps, the index against the scan of the pointers, moves between arenas, pointers that leave for another arena and come back, a candidate in another arena, work counting, a removal far from the pointers that does not walk their ancestors, the entries of dead iterators, a chain of 200,000 levels); `crates/web/tests/node_iterator.rs` also holds Chromium's values for a filter that catches the error of its own nested call (`NESTED_CATCH_CHROMIUM`: Chromium's walk ends there; a longer form of the page crashes its renderer); hostile cases `node-iterator-*` (8) | no |
 | JavaScript engine tests | `crates/js/tests/vm.rs` (scripts and their expected output, compared with Node.js 22), `vm_limits.rs` (limits, termination, the time limit), `gc.rs` (the collector, roots, weak tables, accounting), `limits.rs` (the heap limit, no-GC regions, kind payloads), `objects.rs` (shapes, elements, the internal methods), with `tests/common/`. Each case runs with and without `HeapConfig::stress` (a collection at every safepoint) and fails if a collection finds a stale root. Front end: unit tests in `crates/js-syntax/src/`, `js-text` and `js-regexp`; regular expressions: `crates/js-regexp/tests/` (see "Regular expression tests") and the `RegExp` built-in: `crates/js/tests/builtins_regexp.rs`, `regexp_hostile.rs` (see "RegExp built-in tests"); `Proxy`: `builtins_proxy.rs`, `proxy_hostile.rs` (see "Proxy tests"); the weak collections: `builtins_weak.rs`, `weak.rs`, `weak_hostile.rs` (see "Weak collection tests"); `BigInt`: `builtins_bigint.rs`, `bigint_hostile.rs` (see "BigInt tests"); `ArrayBuffer` and `DataView`: `builtins_binary.rs`, `binary_hostile.rs` (see "ArrayBuffer and DataView tests"); the typed arrays: `builtins_typed.rs`, `typed_hostile.rs` (see "Typed array tests"); `Date`: `builtins_date.rs`, `date_hostile.rs` (see "Date tests"); `Intl`: `builtins_intl.rs` (see "Intl tests"); unit tests of the Python generators in `tools/tests/test_js_unicode_tables.py`, `test_js_time_zone_names.py` and `test_js_intl_data.py` | no |
 | test262 (ratchet)      | `crates/js/test262/` (`subset.txt`, `scores.json`; parse-only mode: `parse-skip.txt`, `parse-scores.json`); `just test262`, `just test262 --parse-only`, not part of `just check` | no |
-| Automation API tests   | `crates/automation/tests/headless.rs`; the engine's input as DOM events against Chromium's values: `crates/automation/tests/real_input.rs` (cases of `tools/probes/web-input-real.json`), the simple dialogs, `print()` and `navigator.clipboard`: `crates/automation/tests/window_dialogs.rs` (cases of `tools/probes/web-window-dialogs.json`, M8 feature 11c2, ADR 0028 section 13), forms from scripts: `crates/automation/tests/forms_script.rs` (cases of `tools/probes/web-forms-script.json` and `web-forms-selection.json`), the small DOM gaps of M9 feature 1: `crates/automation/tests/small_gaps.rs` (cases of `tools/probes/web-small-gaps.json`), the gaps of openstreetmap.org (M12 feature 2): `crates/automation/tests/osm_gaps.rs` (cases of `tools/probes/web-osm-gaps.json`; the hostile cases in `crates/web/tests/osm_gaps_limits.rs`), and the Ars Technica features: `crates/automation/tests/ars_technica.rs` (local fixture; with M9 feature 2 also its `document.write` requests), and the BBC features: `crates/automation/tests/bbc.rs` (local fixture; M9 feature 8; the links of the side menu: `bbc_menu_*`), the nesting of links, buttons and labels: `crates/automation/tests/nested_activation.rs` (see its row); Python client: `tools/tests/test_automation.py` | no |
+| Automation API tests   | `crates/automation/tests/headless.rs`; the engine's input as DOM events against Chromium's values: `crates/automation/tests/real_input.rs` (cases of `tools/probes/web-input-real.json`), the simple dialogs, `print()` and `navigator.clipboard`: `crates/automation/tests/window_dialogs.rs` (cases of `tools/probes/web-window-dialogs.json`, M8 feature 11c2, ADR 0028 section 13), forms from scripts: `crates/automation/tests/forms_script.rs` (cases of `tools/probes/web-forms-script.json` and `web-forms-selection.json`), the small DOM gaps of M9 feature 1: `crates/automation/tests/small_gaps.rs` (cases of `tools/probes/web-small-gaps.json`), the gaps of openstreetmap.org (M12 feature 2): `crates/automation/tests/osm_gaps.rs` (cases of `tools/probes/web-osm-gaps.json`; the hostile cases in `crates/web/tests/osm_gaps_limits.rs`), and the Ars Technica features: `crates/automation/tests/ars_technica.rs` (local fixture; with M9 feature 2 also its `document.write` requests), and the BBC features: `crates/automation/tests/bbc.rs` (local fixture; M9 feature 8; the links of the side menu: `bbc_menu_*`), the nesting of links, buttons and labels: `crates/automation/tests/nested_activation.rs` (see its row), page zoom (M24 step 3, ADR 0063): `crates/automation/tests/zoom.rs` (window cases of `tools/probes/zoom-chromium.json`; see "Probe page zoom"); Python client: `tools/tests/test_automation.py` | no |
 | Web API binding tests  | `crates/web/tests/bindings.rs` (the glue of the test IDL), `crates/web/tests/lazy_interfaces.rs` (the glue of the browser's IDL), unit tests in `crates/web/src/bindings/`; the generator: unit tests in `crates/webidl/src/`, the freshness test `crates/webidl/tests/freshness.rs` (see "Web API bindings") | no |
 | DOM change tests       | `crates/engine/tests/dom_changes.rs` (the change API of the engine, `Page::change_dom`: inserted and removed style sheets, attribute and text changes, removed elements, changed image sources; the parse in steps with JavaScript on renders as the parse without pauses) | no |
 | BBC link tests         | `crates/engine/tests/bbc_links.rs` (target 5: links that wrap blocks, the logo link with an inline SVG, chevron links, links in the open `details` menu, the `:hover` rules of the BBC style sheet) | no |
@@ -2775,17 +2775,49 @@ desktop's display), with input through XTEST (`xinput.XDisplay`); the code is
   (`fixtures/pages/NAME` or `fixtures/js/NAME`) with every request answered
   from it (`Replayer`), Chromium offline, the page clock at the capture
   time, and the waits of `reference --js`. The timing cases use it.
-- With `--with-swb` a window case does not run in swb (swb's headless runs
-  have no browser zoom): the output has `CASE  swb    skipped: ...`
-  (`swb_skipped` in JSON), and the last line is `swb: N window case(s)
-  skipped`. The exit status does not change.
+- With `--with-swb` (M24 step 3) a window case runs in swb headless with
+  `--steps`: `xkey`, `xkeydown` and `xkeyup` go through
+  `input.browserKey` (the X names map to DOM keys and numpad codes;
+  `xnumlock` sets the Num Lock state of the numpad keys), `xwheel`
+  through `input.zoomWheel` (the point divided by the zoom, as the pointer
+  stays at its place on the screen), `goto` and `reload` through
+  `page.navigate` and `page.reload`; `settle` (at most 50 ms of page time)
+  and `interval_ms` are accepted; an `xwheel` step has at most 100 notches. `record` rows come from both browsers
+  (`attach_swb_values`). A window case with a `fixture` is still skipped:
+  the output has `CASE  swb    skipped: ...` (`swb_skipped` in JSON), and
+  the last line is `swb: N window case(s) skipped`. The exit status does
+  not change.
 
 Tests: `tools/tests/test_probe_zoom.py` (the keys and steps and their
 errors, the key order on a fake display, the wheel, the command lines and
 paths at scale 1 and at other scales, the placeholders, and window runs
 when Xvfb and Chromium are there).
 
-**The case files.** `tools/probes/zoom-chromium.json` (66 window cases,
+**The Rust test** (M24 step 3): `crates/automation/tests/zoom.rs` runs 48
+window cases of `zoom-chromium.json` (all but `timing-*` and `z9-*`, whose
+boxes and pixels are step 4's) in swb with their steps
+(`swb_automation::run_steps_recording`) against a simulated server on
+`127.0.0.1` and `localhost`, two ports, and compares the `js` and `record`
+answers with Chromium's in `crates/automation/tests/data/zoom-chromium.json`
+(the rows of `out/m24/chromium-zoom-run1.json` plus `scroll-wrapped`;
+regenerate with `uv run --project tools swbtools probe --json
+tools/probes/zoom-chromium.json`, about 3 minutes, and keep the same
+cases). `ZOOM_CASE=NAME` runs one case, `ZOOM_DUMP=1` prints swb's
+answers; 26 s. The pages call `visualViewport`, which swb lacks: the test
+gives each page a stand-in and leaves out `vw`, `vh`, `vs` and the `vv-*`
+events on both sides. The module comment lists the other departures, each
+compared by a rule: `outerHeight` (Chromium's window has 87 px of
+interface) and `screen.*` (the X screen); `bw` and `ResizeObserver` widths
+within 1/64 px and the line layout of the scroll cases at 80, 90 and 110 %
+(step 4); `innerWidth` and `clientWidth` within 1 px (Chromium's rule is
+not known); the `deltaY` of a `wheel` event by its sign (Chromium shows
+the zoom from before or after the notch); the repeats of a held key; the
+order of the frames' messages; timestamps, ports and paths. The second
+test, `srcset_candidates_follow_the_zoom`, checks that a zoom step chooses
+the `srcset` candidate again. Unit tests of the steps, the keys, the hosts
+and the view are in `crates/engine/src/page/zoom.rs`.
+
+**The case files.** `tools/probes/zoom-chromium.json` (67 window cases,
 JavaScript on, 1280 x 800 unless a case says otherwise; the browser's own
 zoom), `tools/probes/zoom-scale.json` (the 15 `z9-*` pages as headless
 cases with `scale`, which give the same answers as the window cases, and
@@ -2805,6 +2837,7 @@ values at eight scales).
 | `wheel-top-*`, `wheel-scrolled-*` (8), `wheel-steps`, `wheel-plain` | Ctrl + wheel: 1 and 3 notches, up and down, at the top and scrolled; the `wheel` events and the scroll |
 | `events` | `resize`, `visualViewport` `resize` and `scroll`, `matchMedia` `change`, `ResizeObserver`, `scroll` per step, in order |
 | `scroll-*` (6) | a page of 24,000 px of numbered lines: `scrollY` and the first visible line after each step, at 5,000 px, at the top, at the end, a short page, `overflow-anchor: none`, 13 px into a line |
+| `scroll-wrapped` | 150 paragraphs whose text wraps differently at each zoom, scrolled to 3,000 px: `scrollY` and the first visible paragraph and its offset after each step (scroll anchoring; M24 step 3) |
 | `host-*` (5) | the zoom per host: navigations (the same host, the other port, `localhost` on both ports), independence, Back, Forward, Reload, `about:blank` and `file:`, frames of other hosts |
 | `z9-*` (15) | text, borders and a rounded box, an image and a gradient at 67, 90, 110, 125 and 150 % by keys: `boxes`, `pixels`, `ink` |
 | `desktop-scale-2` | `scale: 2`: `ctrl+equal`, `ctrl+minus` twice |

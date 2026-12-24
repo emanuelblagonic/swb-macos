@@ -54,6 +54,7 @@ fn state_with(
         view: View {
             viewport: Size::new(1280.0, 800.0),
             scale: 1.0,
+            zoom: 1.0,
             indicators: false,
             color_scheme: swb_css::ColorScheme::Light,
         },

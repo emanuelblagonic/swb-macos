@@ -15,9 +15,9 @@ from PIL import Image
 
 from swbtools import browser, cli, paths, probe_window, swb
 from swbtools.compare import Options, output_dir, reference_path
-from swbtools.probe import WINDOW_SKIPPED, ink_in, pixels_in, probe
+from swbtools.probe import WINDOW_SKIPPED, attach_swb_values, ink_in, pixels_in, probe
 from swbtools.probe_cases import ProbeError, parse_cases, parse_steps
-from swbtools.probe_format import CaseResult, Row, format_json, format_text
+from swbtools.probe_format import CaseResult, Row, SwbValue, format_json, format_text
 from swbtools.probe_server import CaseServer
 from swbtools.reference import effective, scaled_viewport, width_only_viewport
 from swbtools.xinput import parse_keys
@@ -745,7 +745,7 @@ def test_a_window_case_reads_device_pixels_under_a_zoom(chromium, tmp_path):
 
 
 @pytest.mark.skipif(not _can_run_windows(), reason="Xvfb is not installed")
-def test_a_window_case_is_skipped_with_swb_and_counted(chromium, tmp_path, capsys):
+def test_a_window_case_with_a_fixture_is_skipped_with_swb_and_counted(chromium, tmp_path, capsys):
     document = {
         "viewport": [800, 500],
         "javascript": True,
@@ -753,19 +753,41 @@ def test_a_window_case_is_skipped_with_swb_and_counted(chromium, tmp_path, capsy
             {
                 "name": "w",
                 "window": True,
-                "html": "<p>x",
+                "fixture": "senko-net",
                 "measure": [{"js": "devicePixelRatio"}],
             }
         ],
     }
     path = tmp_path / "skip.json"
     path.write_text(json.dumps(document))
-    # The binary is never started for a window case.
+    # The binary is never started for a window case with a fixture.
     status = probe([path], [], tmp_path / "no-swb", 1.0, False)
     out = capsys.readouterr().out
     assert status == 0
     assert f"w  swb    {WINDOW_SKIPPED}" in out
     assert out.splitlines()[-1] == "swb: 1 window case(s) skipped"
+
+
+def test_swb_answers_go_to_the_record_rows_and_then_the_js_rows():
+    result = CaseResult(
+        "z",
+        (1280, 800),
+        [
+            Row("js", "__log", {"value": [1]}),
+            Row("record", "#1 a", {"value": [1.5, 2]}),
+            Row("record", "#2 b", {"value": "x"}),
+        ],
+    )
+    # swb prints the answers of its `record` steps while it runs the steps, and the `--eval`
+    # answers at the end.
+    answers = ['{"value": [1.5, 2]}', '{"value": "y"}', '{"value": [1]}']
+    attach_swb_values(result, answers)
+    js, first, second = result.rows
+    assert first.swb_value == SwbValue("[1.5, 2]", outside=False)
+    assert second.swb_value == SwbValue('"y"', outside=True)
+    assert js.swb_value == SwbValue("[1]", outside=False)
+    with pytest.raises(ProbeError, match="3 record steps and --eval"):
+        attach_swb_values(result, answers[:2])
 
 
 @pytest.mark.skipif(not _can_run_windows(), reason="Xvfb is not installed")

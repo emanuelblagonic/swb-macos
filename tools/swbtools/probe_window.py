@@ -317,6 +317,10 @@ class WindowRunner:
         self._name = ""
         self._playwright_manager = async_playwright()
         self._playwright: Playwright | None = None
+        self.swb_target: tuple[Case, Path, str | None] | None = None
+        """What swb needs to run the case that ran last (`--with-swb`): the case with its
+        placeholders replaced, the page's path and its URL if it is served (`None`: the
+        file). `None` for a case with a fixture, which swb does not replay here."""
 
     async def __aenter__(self) -> "WindowRunner":
         try:
@@ -358,6 +362,7 @@ class WindowRunner:
         if self._playwright is None or self._display is None:
             raise ProbeError("the window runner is not started")
         folder = f"case-{number}"
+        self.swb_target = None
         file_dir = _case_directory(case, number, directory, server)
         case = substitute_case(
             case,
@@ -481,11 +486,13 @@ class WindowRunner:
         self, page: Page, case: Case, number: int, directory: Path, server: CaseServer
     ) -> None:
         if case.resources or case.http:
-            _, url = _serve_case(case, number, directory, server)
+            path, url = _serve_case(case, number, directory, server)
+            self.swb_target = (case, path, url)
             await page.goto(url + case.query, wait_until="load")
             return
         path = directory / f"case-{number}.html"
         _write_case_files(case, directory)
+        self.swb_target = (case, path, None)
         await browser.load_html(
             page, path, server.substitute(case.html, f"case-{number}"), case.query
         )
