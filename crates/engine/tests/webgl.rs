@@ -345,9 +345,14 @@ fn a_small_read_into_a_large_view_writes_only_its_pixel() {
             const gl = c.getContext('webgl2'); const v = new Uint8Array(62 << 20).fill(9); \
             gl.pixelStorei(gl.PACK_ROW_LENGTH, 256); gl.pixelStorei(gl.PACK_SKIP_ROWS, 60000); \
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, v); \
-            const at = 60000 * 1024; let nine = 0; for (let i = 0; i < v.length; i++) { if (v[i] === 9) nine++; } \
-            return [gl.getError(), v.length - nine, v[at], v[at - 1], v[at + 4]]; })()";
-        assert_eq!(answer(&mut page, js), json!([0, 4, 0, 9, 9]));
+            const words = new Float64Array(v.buffer), nines = words[0], changed = []; \
+            for (let i = 0; i < words.length; i++) { if (words[i] !== nines) changed.push(i * 8); } \
+            const at = 60000 * 1024; \
+            return [gl.getError(), changed.map(i => i - at), Array.from(v.subarray(at, at + 8))]; })()";
+        assert_eq!(
+            answer(&mut page, js),
+            json!([0, [0], [0, 0, 0, 0, 9, 9, 9, 9]])
+        );
     });
 }
 
@@ -624,6 +629,75 @@ fn svg_images_upload_at_the_size_of_the_element() {
                 "both, one attribute": format!("0 100x40 {quarters}"),
                 "box, attributes": format!("0 50x100 {quarters}"),
                 "box, one attribute": format!("0 75x100 {}", "255 0 0 255,0 0 0 0,0 0 0 0,0 0 255 255"),
+            })
+        );
+    });
+}
+
+/// How an SVG image fills a texture of another ratio, with the answers of Chrome 159 (the same page
+/// ran there): the box of the pixels of a rectangle of 20 by 10, by the size that the element has.
+#[test]
+fn svg_images_stretch_to_the_size_of_the_element() {
+    const JS: &str = r#"(async () => {
+        const g = document.createElement('canvas').getContext('webgl2');
+        const load = attributes => new Promise((done, fail) => {
+            const i = new Image(); i.onload = () => done(i); i.onerror = fail;
+            i.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" ' + attributes
+                + '><rect width="20" height="10" fill="lime"/></svg>');
+        });
+        const filled = i => {
+            const [w, h] = [i.width, i.height];
+            g.bindTexture(g.TEXTURE_2D, g.createTexture());
+            g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, i);
+            g.bindFramebuffer(g.FRAMEBUFFER, g.createFramebuffer());
+            g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, g.getParameter(g.TEXTURE_BINDING_2D), 0);
+            const p = new Uint8Array(w * h * 4);
+            g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, p);
+            let [x0, y0, x1, y1] = [w, h, -1, -1];
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (p[(y * w + x) * 4 + 3] > 127) {
+                x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+            }
+            return [g.getError(), w, h, x0, y0, x1, y1].join(' ');
+        };
+        const box = 'viewBox="0 0 20 10"';
+        const out = {};
+        for (const [name, attributes] of [['none', ''], ['box', box], ['both', 'width="20" height="10"'],
+            ['both and box', 'width="20" height="10" ' + box], ['width', 'width="20"'], ['width and box', 'width="20" ' + box],
+            ['another ratio', 'width="40" height="40" ' + box]]) {
+            const image = await load(attributes);
+            image.width = 60; image.height = 80;
+            out[name] = filled(image);
+        }
+        return out;
+    })()"#;
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let site = CaseSite::new("<!DOCTYPE html><p>x</p>", HashMap::new()).with_data_urls();
+        let mut page = open_site(site, swb_engine::Size::new(400.0, 300.0), &host);
+        answer(
+            &mut page,
+            &format!(
+                "{JS}.then(v => {{ window.__value = v; }}, e => {{ window.__value = 'error: ' + e; }}), 1"
+            ),
+        );
+        until(
+            &mut page,
+            "window.__value !== undefined",
+            Duration::from_secs(30),
+            |page| {
+                page.pump();
+            },
+        );
+        assert_eq!(
+            answer(&mut page, "window.__value"),
+            serde_json::json!({
+                "none": "0 60 80 0 0 19 9",
+                "box": "0 60 80 0 0 59 79",
+                "both": "0 60 80 0 0 59 79",
+                "both and box": "0 60 80 0 0 59 79",
+                "width": "0 60 80 0 0 59 9",
+                "width and box": "0 60 80 0 0 59 79",
+                "another ratio": "0 60 80 0 20 59 59",
             })
         );
     });

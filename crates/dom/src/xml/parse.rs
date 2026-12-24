@@ -11,11 +11,14 @@
 //!
 //! - Nothing is read from outside the string: no external subset, no
 //!   external entity.
-//! - No entity of a document type is expanded, so a short document cannot
-//!   grow. A reference to an entity that the internal subset declares is
-//!   an error. The predefined entities and character references work, and
-//!   the entities of HTML in a document whose type has a public identifier
-//!   of XHTML (the HTML Standard gives that list).
+//! - Of the entities that the internal subset declares only those of plain
+//!   text are expanded (drawing programs write the namespaces of an SVG
+//!   file so): a value of at most [`MAX_ENTITY_TEXT`] bytes without markup
+//!   and without references, and at most [`MAX_EXPANSION`] bytes in one
+//!   document, so a short document cannot grow. A reference to another
+//!   one is an error. The predefined entities and character references
+//!   work, and the entities of HTML in a document whose type has a public
+//!   identifier of XHTML (the HTML Standard gives that list).
 //! - Elements nest at most [`MAX_DEPTH`] deep; a deeper start tag is an
 //!   error.
 //! - The events and their bytes are at most the [`Room`] of the caller.
@@ -49,6 +52,12 @@ const MAX_BINDINGS: usize = 256;
 /// Up to this count the attributes of a tag are compared one with
 /// another; a tag with more uses a set.
 const SCANNED_ATTRIBUTES: usize = 8;
+
+/// The longest value of an entity of the internal subset that is expanded.
+const MAX_ENTITY_TEXT: usize = 1024;
+
+/// The bytes that the entities of the internal subset can give a document.
+const MAX_EXPANSION: usize = 1 << 20;
 
 /// The public identifiers whose documents may use the entities of HTML.
 /// <https://html.spec.whatwg.org/multipage/xhtml.html#parsing-xhtml-documents>
@@ -153,14 +162,28 @@ struct Doctype {
 }
 
 /// A general entity of the internal subset.
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Declared {
-    /// Its text is in the declaration. swb does not expand it.
+    /// Its value is this text, with the line breaks of XML 1.0 §2.11.
+    Text(String),
+    /// Its value is in the declaration and has markup or references, or is
+    /// long. swb does not expand it.
     Internal,
     /// A parsed entity of another resource. swb does not read it.
     External,
     /// An unparsed entity (`NDATA`): no reference may name it.
     Unparsed,
+}
+
+/// The value of an entity declaration, whose rest is `rest`, if it is plain
+/// text that can stand in content and in an attribute value.
+fn plain_value(rest: &str) -> Option<String> {
+    let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let (value, _) = rest.get(1..)?.split_once(quote)?;
+    let plain = value.len() <= MAX_ENTITY_TEXT
+        && !value.contains(['<', '&', '%'])
+        && !value.contains("]]>")
+        && value.chars().all(is_char);
+    plain.then(|| value.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
 struct Parser<'a> {
@@ -179,6 +202,8 @@ struct Parser<'a> {
     /// For each open element, the count of the declarations outside it.
     scopes: Vec<usize>,
     doctype: Option<Doctype>,
+    /// The bytes that entities of the document type gave so far.
+    expanded: usize,
 }
 
 /// Parses `input` as an XML document.
@@ -198,6 +223,7 @@ pub(crate) fn parse(input: &str, room: Room) -> Result<Parsed, OverLimit> {
         bindings: Vec::new(),
         scopes: Vec::new(),
         doctype: None,
+        expanded: 0,
     };
     let failure = match parser.document() {
         Ok(()) => None,
@@ -565,8 +591,8 @@ impl<'a> Parser<'a> {
     }
 
     /// `intSubset` (XML 1.0 §2.8), after `[`: the declarations are passed
-    /// over. Only the names of the general entities are kept, and whether
-    /// there is a parameter entity reference.
+    /// over. Only the general entities are kept, and whether there is a
+    /// parameter entity reference.
     fn internal_subset(&mut self, facts: &mut Doctype) -> Step<()> {
         loop {
             self.skip_space();
@@ -593,9 +619,10 @@ impl<'a> Parser<'a> {
                 self.skip_space();
                 let rest = self.rest();
                 let external = rest.starts_with("SYSTEM") || rest.starts_with("PUBLIC");
+                let text = plain_value(rest);
                 let unparsed = self.declaration_end("NDATA")?;
                 let kind = match (external, unparsed) {
-                    (false, _) => Declared::Internal,
+                    (false, _) => text.map_or(Declared::Internal, Declared::Text),
                     (true, false) => Declared::External,
                     (true, true) => Declared::Unparsed,
                 };
@@ -787,6 +814,22 @@ impl<'a> Parser<'a> {
             return fail(self.pos, format!("the entity {name} is not defined"));
         };
         let message = match doctype.declared.get(name) {
+            Some(Declared::Text(text)) => {
+                self.expanded = self.expanded.saturating_add(text.len());
+                if self.expanded > MAX_EXPANSION {
+                    return fail(
+                        self.pos,
+                        "the entities of the document type give too much text",
+                    );
+                }
+                if attribute {
+                    // XML 1.0 §3.3.3: literal white space becomes a space.
+                    out.extend(text.chars().map(|c| if c < ' ' { ' ' } else { c }));
+                } else {
+                    out.push_str(text);
+                }
+                return Ok(());
+            }
             Some(Declared::Internal) => format!(
                 "the entity {name} is declared in the document type; swb does not expand such entities"
             ),

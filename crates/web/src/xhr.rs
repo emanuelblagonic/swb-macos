@@ -952,20 +952,19 @@ impl g::xml_http_request::XMLHttpRequestImpl for WebState {
             // XHR "responseType", step 1 of the setter.
             return Ok(());
         }
+        if matches!(xhr_mut(cx.rt, this.object)?.state, 3 | 4) {
+            return Err(Exception::dom(
+                "InvalidStateError",
+                "The response type cannot be set if the object's state is LOADING or DONE.",
+            ));
+        }
         if of_a_waiting_document(cx.rt, this.object)? {
             return Err(Exception::dom(
                 "InvalidAccessError",
                 "The response type cannot be changed for synchronous requests made from a document.",
             ));
         }
-        let s = xhr_mut(cx.rt, this.object)?;
-        if matches!(s.state, 3 | 4) {
-            return Err(Exception::dom(
-                "InvalidStateError",
-                "The response type cannot be set if the object's state is LOADING or DONE.",
-            ));
-        }
-        s.response_type = value;
+        xhr_mut(cx.rt, this.object)?.response_type = value;
         Ok(())
     }
 

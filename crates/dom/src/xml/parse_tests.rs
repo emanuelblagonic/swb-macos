@@ -288,7 +288,54 @@ fn references() {
     }
 }
 
-/// No entity of a document type is expanded and nothing is loaded.
+/// Entities of plain text are expanded in content and in attribute values
+/// (the answers are Chrome's), up to a limit for the document.
+#[test]
+fn entities_of_plain_text() {
+    let with = |value: &str, rest: &str| dump(&format!("<!DOCTYPE a [<!ENTITY e {value}>]>{rest}"));
+    assert_eq!(
+        with("'http://www.w3.org/2000/svg'", "<svg xmlns=\"&e;\"/>"),
+        dump("<!DOCTYPE a><svg xmlns=\"http://www.w3.org/2000/svg\"/>")
+    );
+    assert_eq!(
+        with("\"hi\r\n\tthere\"", "<a b=\"1&e;2\">x&e;y</a>"),
+        dump("<!DOCTYPE a><a b=\"1hi  there2\">xhi\n\tthere\u{79}</a>")
+    );
+    assert_eq!(
+        with("\"a'b>\"", "<a b='&e;'/>"),
+        dump("<!DOCTYPE a><a b=\"a'b>\"/>")
+    );
+    assert_eq!(with("''", "<a>x&e;y</a>"), dump("<!DOCTYPE a><a>xy</a>"));
+    // Two declarations: the first binds.
+    assert_eq!(
+        with("'one'><!ENTITY e 'two'", "<a>&e;</a>"),
+        dump("<!DOCTYPE a><a>one</a>")
+    );
+    // Not in a comment or a CDATA section.
+    assert_eq!(
+        with("'x'", "<a><![CDATA[&e;]]><!--&e;--></a>"),
+        dump("<!DOCTYPE a><a><![CDATA[&e;]]><!--&e;--></a>")
+    );
+    // Values that are no plain text (some of them Chrome expands).
+    let long = format!("'{}'", "x".repeat(super::MAX_ENTITY_TEXT + 1));
+    for value in ["'a]]>b'", "'50%'", "'&#65;'", "'&f;'", "'a\u{1}'", &long] {
+        let text = format!("<!DOCTYPE a [<!ENTITY e {value}>]><a>&e;</a>");
+        assert!(error(&text).is_some(), "{value:.20}");
+    }
+    // The limit of a document.
+    let value = "x".repeat(super::MAX_ENTITY_TEXT);
+    let many = |count: usize| {
+        let references = "&e;".repeat(count);
+        error(&format!(
+            "<!DOCTYPE a [<!ENTITY e '{value}'>]><a>{references}</a>"
+        ))
+    };
+    let fits = super::MAX_EXPANSION / super::MAX_ENTITY_TEXT;
+    assert_eq!(many(fits), None);
+    assert!(many(fits + 1).is_some());
+}
+
+/// No entity with markup is expanded and nothing is loaded.
 #[test]
 fn entities_of_a_document_type() {
     // Declared in the internal subset: an error, not an expansion.
@@ -316,7 +363,10 @@ fn entities_of_a_document_type() {
     assert!(error(&format!("{unparsed}<a>&e;</a>")).is_some());
     let first = "<!DOCTYPE a [<!ENTITY e SYSTEM 's'><!ENTITY e 'x'><!ENTITY f 'NDATA'><!ENTITY f SYSTEM 's'>]>";
     assert_eq!(error(&format!("{first}<a>&e;</a>")), None);
-    assert!(error(&format!("{first}<a>&f;</a>")).is_some());
+    assert_eq!(
+        dump(&format!("{first}<a>&f;</a>")),
+        "<!a||><{}a>T\"NDATA\"</>"
+    );
     // A parameter entity is not one that content names.
     assert_eq!(
         dump("<!DOCTYPE a [<!ENTITY % e \"x\">]><a>&e;</a>"),

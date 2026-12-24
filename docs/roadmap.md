@@ -4032,11 +4032,10 @@ findings to the area where they belong.
     yet (it needs the encoding of the XML declaration and a document
     that is `null` when the text is not well-formed). A `Document` as the
     body of `send()` is sent as its string. (M8 features 6a, 6b and 10b)
-  - No entity of a document type is expanded: a reference to an entity of
-    the internal subset is a `parsererror` (Chrome expands). Some SVG
-    files of Adobe Illustrator declare their namespaces as entities
-    (`xmlns="&ns_svg;"`). Wanted: an expansion with a bound on the
-    expanded bytes and on the depth, and no recursion.
+  - An entity of the internal subset whose value has markup, a reference
+    or more than 1,024 bytes is not expanded: a reference to it is a
+    `parsererror` (Chrome expands). Plain text is expanded (the namespaces
+    of the SVG files of Adobe Illustrator).
   - `CDATASection` nodes do not exist: the parser makes text nodes and
     `createCDATASection` always throws (M20 step 2).
   - Not done: default attributes of `ATTLIST` declarations, the comments
@@ -4566,6 +4565,25 @@ findings to the area where they belong.
   one compressed texture suite; Chromium lists 29 to 32 extensions
   (`WEBGL_lose_context`, `EXT_color_buffer_float`, the compressed
   formats). (M23 step 3)
+- From the reviews of the sources of textures and of transform feedback
+  (2026-12-24; Chrome 159 is the reference):
+  - Animated WebP and APNG images lose the colors under a low alpha in a
+    texture without `UNPACK_PREMULTIPLY_ALPHA_WEBGL`, and in an
+    `ImageBitmap` with `premultiplyAlpha: 'none'`: the frames of an
+    animation exist premultiplied only (`Images::start_animation`). Still
+    PNG and WebP images keep them.
+  - `drawImage` of a WebGL canvas whose drawing buffer is larger than the
+    canvas (`drawingBufferStorage`): swb scales the buffer to the canvas,
+    Chrome draws its top left part without scaling.
+  - `gl_DepthRange` counts as one uniform vector of a fragment shader,
+    Chrome counts three: with 1,022 or 1,023 other vectors swb links the
+    program and Chrome does not.
+  - SVG images as textures: a side of 16,384 px is `INVALID_VALUE` (over
+    the canvas budget; Chrome uploads), and a size that no texture has is
+    `INVALID_VALUE` (Chrome: `OUT_OF_MEMORY`).
+  - An SVG image with `foreignObject` and an image of another origin taints
+    a canvas in Chrome. swb draws neither of the two and loads nothing for
+    them, so nothing leaks; it matters when swb draws `foreignObject`.
 - Canvases in messages and workers, WebGL in workers (ADR 0183 section
   3), what is open:
   - The Khronos page

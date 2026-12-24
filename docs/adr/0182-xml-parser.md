@@ -61,9 +61,8 @@ characters is copied in one piece.
   type declaration.
 - The document type: its name and its public and system identifiers make
   the `DocumentType` node. The internal subset is passed over with its
-  quoted literals, comments and processing instructions. Only the names
-  of its general entities are kept, and whether it has a parameter
-  entity reference.
+  quoted literals, comments and processing instructions. Only its general
+  entities are kept, and whether it has a parameter entity reference.
 - Elements, attributes (the value normalization of XML 1.0 section
   3.3.3 for `CDATA` attributes: a literal tab, line feed or carriage
   return is a space; a character reference to one stays), character
@@ -80,17 +79,22 @@ characters is copied in one piece.
   attributes with the same expanded name. As in Chrome, the declaration
   `xmlns:xml` with the right name makes no attribute.
 
-### 3. Entities: nothing is expanded, nothing is loaded
+### 3. Entities: only plain text is expanded, nothing is loaded
 
 - The five predefined entities and character references work.
 - A document type with one of the nine public identifiers of XHTML that
   the HTML Standard lists has the named character references of HTML
   (`&nbsp;`), from the table of html5ever. Chrome does the same.
-- A reference to an entity that the internal subset declares with a
-  value is an **error**. swb does not expand entities of a document
-  type: the expansion is the way a short text makes a document of any
-  size ("billion laughs"), and a bounded expansion is more code than
-  the pages of the targets need. Chrome expands them.
+- An entity that the internal subset declares with **plain text** as its
+  value is expanded, in content and in attribute values (2026-12-24;
+  Adobe Illustrator writes the namespaces of its SVG files so:
+  `xmlns="&ns_svg;"`). Plain text has at most 1,024 bytes and no `<`,
+  `&`, `%` or `]]>`, so an expansion holds no other expansion and no
+  markup. All expansions of a document give at most 1 MiB of text; past
+  that is an error.
+- A reference to an entity with any other value is an **error**: the
+  nested expansion is the way a short text makes a document of any size
+  ("billion laughs"). Chrome expands these too.
 - A reference in content to an entity that the internal subset declares
   with `SYSTEM` or `PUBLIC` gives nothing, without an error (section
   4.4.3 lets a parser that does not validate leave it out). In an

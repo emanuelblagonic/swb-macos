@@ -282,8 +282,10 @@ fn element_source(
 }
 
 /// An SVG image as a texture: Chromium draws it at the `width` and the `height` of the element,
-/// if the image has a size or the element has one of the two attributes (measured). `None` for
-/// an image without a size, and for one that is too large for the canvas budget.
+/// if the image has a size or the element has one of the two attributes (measured). The image
+/// is laid out at its own size, with the element's for what it does not say, and that stretches
+/// to the texture (`preserveAspectRatio` does not keep the ratio). `None` for an image without
+/// a size, and for one that is too large for the canvas budget.
 fn vector_image(
     cx: &mut Cx<'_>,
     node: swb_dom::NodeId,
@@ -297,18 +299,18 @@ fn vector_image(
     }
     let width = <crate::state::WebState as HTMLImageElementImpl>::width(cx, node)?;
     let height = <crate::state::WebState as HTMLImageElementImpl>::height(cx, node)?;
-    let vector = crate::VectorDraw {
-        width: width as f32,
-        height: height as f32,
-        ..vector
+    let size = (width, height);
+    let default_size = (width as f32, height as f32);
+    let engine = crate::state::engine_mut(cx.rt)?;
+    let crate::ImageDraw::Vector(vector) = engine.image_pixels(node, default_size) else {
+        return Ok(None);
     };
-    let image = crate::state::engine_mut(cx.rt)?.vector_pixels(node, vector, (width, height));
+    let image = engine.vector_pixels(node, vector, size);
     // A large image takes long.
     cx.rt.check_time()?;
     let Some(mut image) = image else {
         return Ok(None);
     };
-    let size = (image.width, image.height);
     let pixels = Arc::clone(&image.pixels);
     let Some(pixels) = crate::canvas_source::at_size(cx.rt, pixels, size, false)? else {
         return Ok(None);
