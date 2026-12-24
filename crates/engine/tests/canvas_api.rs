@@ -646,3 +646,33 @@ fn dropped_canvases_make_room() {
         assert_eq!(got, json!([120, 255, 255, 255]));
     });
 }
+
+/// A canvas that only a `WeakRef` or a `FinalizationRegistry` still names is
+/// gone for them when its bitmap goes: `deref()` never gives a canvas that
+/// lost its pixels.
+#[test]
+fn weak_references_forget_dropped_canvases() {
+    on_page_thread(|| {
+        let (mut page, _site) = open(PAGE);
+        let got = run(
+            &mut page,
+            "return (async () => { const make = () => { const k = document.createElement('canvas'); \
+               k.width = 2048; k.height = 2048; \
+               const g = k.getContext('2d'); g.fillStyle = '#f00'; g.fillRect(5, 5, 1, 1); \
+               return g; }; \
+             const weak = [], gone = []; \
+             window.registry = new FinalizationRegistry(name => gone.push(name)); \
+             const note = (name, c) => { weak.push(new WeakRef(c)); registry.register(c, name); return c; }; \
+             (() => { note(0, make().canvas); note(1, make().canvas); })(); \
+             window.held = note(2, make().canvas); \
+             const later = () => new Promise(r => setTimeout(r, 0)); \
+             await later(); \
+             for (let i = 0; i < 40; i++) make(); \
+             const back = weak.map(w => w.deref()) \
+               .map(c => c ? px(5, 5, c.getContext('2d'))[0] : 'gone'); \
+             await later(); await later(); \
+             return [back, gone.sort()]; })();",
+        );
+        assert_eq!(got, json!([["gone", "gone", 255], [0, 1]]));
+    });
+}

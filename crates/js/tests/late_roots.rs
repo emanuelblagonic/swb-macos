@@ -54,6 +54,71 @@ impl HostState for HeldBack {
     }
 }
 
+/// One object that nothing else reaches, which the host marks at the end.
+#[derive(Default)]
+struct Settling {
+    object: Option<Gc<Object>>,
+    /// Whether the host settles the weak targets first.
+    settle: bool,
+    done: RefCell<bool>,
+}
+
+impl HostState for Settling {
+    fn has_late_roots(&self) -> bool {
+        self.object.is_some()
+    }
+
+    fn trace_late(&self, tracer: &mut Tracer<'_>) -> bool {
+        let Some(object) = self.object.filter(|_| !self.done.replace(true)) else {
+            return false;
+        };
+        if self.settle {
+            tracer.settle_weak_targets();
+        }
+        tracer.object(object);
+        true
+    }
+}
+
+/// After [`Tracer::settle_weak_targets`] an object that the host keeps is
+/// dead for the weak references, and so is what only it reaches.
+#[test]
+fn settled_weak_targets_die() {
+    for settle in [false, true] {
+        let mut rt = Runtime::new(RuntimeConfig::default()).unwrap();
+        rt.set_host_data(Settling::default());
+        let object = rt
+            .eval(
+                "var kept = {}, gone = [], object = { inner: {} }; \
+                 var refs = [new WeakRef(object), new WeakRef(object.inner), new WeakRef(kept)]; \
+                 var registry = new FinalizationRegistry((name) => gone.push(name)); \
+                 registry.register(object, 'object'); registry.register(kept, 'kept'); object",
+            )
+            .unwrap();
+        let Value::Object(object) = object else {
+            panic!("an object");
+        };
+        rt.eval("object = null").unwrap();
+        rt.run_jobs().unwrap();
+        let host = rt.host_data_mut::<Settling>().unwrap();
+        host.object = Some(object);
+        host.settle = settle;
+        rt.collect();
+        while rt.run_finalization_cleanup().unwrap() {}
+        let got = rt
+            .eval("refs.map((r) => r.deref() !== undefined).join()")
+            .unwrap();
+        let want = if settle {
+            "false,false,true"
+        } else {
+            "true,true,true"
+        };
+        assert_eq!(rt.display(got), want, "settle {settle}");
+        let got = rt.eval("gone.join()").unwrap();
+        assert_eq!(rt.display(got), if settle { "object" } else { "" });
+    }
+}
+
 #[test]
 fn held_back_objects_are_found_through_each_other() {
     let mut rt = Runtime::new(RuntimeConfig::default()).unwrap();

@@ -246,7 +246,8 @@ axis-aligned (`rotate(1e-9)` fills whole pixels in Chromium).
   wrapper of an element lives as long as the document, so a collection alone
   frees no canvas element. A search (`web/src/reach.rs`, that of ADR 0044
   section 24) finds the canvas elements outside the document that no script
-  can reach, and drops their contexts and bitmaps. `getContext('2d')` runs it
+  can reach, and drops their contexts and bitmaps; a `WeakRef` to such a
+  canvas gives `undefined` from then on. `getContext('2d')` runs it
   when half of the budget is in use and an eighth of it was taken since the
   last collection, and when a bitmap does not fit; `getContext` of WebGL does
   the same with its own counts (ADR 0183 section 2).

@@ -42,6 +42,7 @@ use swb_gpu_ipc::{
 
 use super::context::{BufferKind, Context, ObjectKind, ObjectRef, Param};
 use super::programs::ActiveEntry;
+use super::uniform_buffers::range_error;
 
 /// The most transform feedback objects of a context (ADR 0060 section 6).
 pub(crate) const MAX_FEEDBACKS: usize = 65_536;
@@ -591,14 +592,12 @@ impl Context {
             self.error(ErrorCode::InvalidValue);
             return;
         }
+        if let Some(error) = range.and_then(|(offset, size)| range_error(offset, size)) {
+            self.error(error);
+            return;
+        }
         let range = match (id, range) {
             (Some(_), Some((offset, size))) => {
-                // Chromium's limit, and the order of its errors (measured).
-                let limit = i64::from(i32::MAX);
-                if offset >= 0 && (offset > limit || size > limit) {
-                    self.error(ErrorCode::InvalidOperation);
-                    return;
-                }
                 let whole = |v: i64| u64::try_from(v).ok().filter(|v| v % 4 == 0);
                 let (Some(offset), Some(size)) = (whole(offset), whole(size).filter(|&s| s > 0))
                 else {

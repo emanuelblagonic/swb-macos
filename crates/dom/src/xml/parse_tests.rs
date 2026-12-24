@@ -322,6 +322,13 @@ fn entities_of_plain_text() {
         let text = format!("<!DOCTYPE a [<!ENTITY e {value}>]><a>&e;</a>");
         assert!(error(&text).is_some(), "{value:.20}");
     }
+    // No declaration of a value: Chrome refuses them too.
+    for rest in ["'x' zz", "'x' 'y'", "'x' NDATA g", "'x'y"] {
+        let text = format!("<!DOCTYPE a [<!ENTITY e {rest}>]><a>&e;</a>");
+        assert!(error(&text).is_some(), "{rest}");
+    }
+    assert!(error("<!DOCTYPE a [<!ENTITY e'x'>]><a>&e;</a>").is_some());
+    assert_eq!(with("'x' \n", "<a>&e;</a>"), dump("<!DOCTYPE a><a>x</a>"));
     // The limit of a document.
     let value = "x".repeat(super::MAX_ENTITY_TEXT);
     let many = |count: usize| {

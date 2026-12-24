@@ -182,6 +182,20 @@ fn left_side_first() {
     );
 }
 
+/// An index with an effect is evaluated before a right side that can see
+/// the effect. With a stable right side the order does not show, and the
+/// assignment stays as it is.
+#[test]
+fn left_effect_before_the_right_side() {
+    assert_eq!(
+        stmts(
+            "",
+            "int a[4]; a[g++] = g; a[g++] = 2; a[g++] += g; a[u] = g++;"
+        ),
+        "mediump int _l4[4] = _z0(); mediump int _w0 = _l3++; _l4[clamp(_w0, 0, 3)] = _l3; _l4[clamp(_l3++, 0, 3)] = 2; mediump int _w1 = _l3++; mediump int _w2 = _l4[clamp(_w1, 0, 3)]; _l4[clamp(_w1, 0, 3)] = _w2 + _l3; _l4[clamp(_uu, 0, 3)] = _l3++;"
+    );
+}
+
 /// A compound assignment reads its left side before the right side runs.
 #[test]
 fn compound_assignment_reads_first() {
@@ -513,7 +527,7 @@ fn the_text_of_glsl_es_stays() {
 #[test]
 fn a_shader_without_such_an_expression_keeps_its_text() {
     let source = format!(
-        "{HEAD}void main() {{ bool a = f() && t; int n = t ? u : g; int x[2]; x[g++] = n; for (int i = 0; i < 2 || a; i++) {{ g += t ? 1 : 2; }} o = vec4(a ? float(x.length()) : 0.0); }}\n"
+        "{HEAD}void main() {{ bool a = f() && t; int n = t ? u : g; int x[2]; x[g++] = u; x[n] = g; for (int i = 0; i < 2 || a; i++) {{ g += t ? 1 : 2; }} o = vec4(a ? float(x.length()) : 0.0); }}\n"
     );
     let apple = emitted(&source, &apple());
     let es = emitted(&source, &Limits::default());

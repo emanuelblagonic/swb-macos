@@ -101,6 +101,21 @@ impl UniformBuffers {
     }
 }
 
+/// The error of an offset and a size of `bindBufferRange` that no buffer can
+/// have, also when the buffer is `null` (Chrome 159, measured for both
+/// targets): a negative offset, then a number that 31 bits do not hold, then
+/// a negative size.
+pub(super) fn range_error(offset: i64, size: i64) -> Option<ErrorCode> {
+    let limit = i64::from(i32::MAX);
+    if offset < 0 {
+        Some(ErrorCode::InvalidValue)
+    } else if offset > limit || size > limit {
+        Some(ErrorCode::InvalidOperation)
+    } else {
+        (size < 0).then_some(ErrorCode::InvalidValue)
+    }
+}
+
 impl Context {
     /// The number of binding points (`MAX_UNIFORM_BUFFER_BINDINGS`).
     fn uniform_binding_points(&self) -> u32 {
@@ -186,12 +201,11 @@ impl Context {
         self.bind_uniform_point(index, buffer, None);
     }
 
-    /// `bindBufferRange` of `UNIFORM_BUFFER`. With a buffer: a size of 0
-    /// or less, a negative offset and an offset that is not a multiple of
-    /// `UNIFORM_BUFFER_OFFSET_ALIGNMENT` are `INVALID_VALUE`; a value that
-    /// 31 bits do not hold is `INVALID_OPERATION` (Chrome, measured for
-    /// the size). The range may end after the buffer: the draws check it.
-    /// Without a buffer the offset and the size are not checked.
+    /// `bindBufferRange` of `UNIFORM_BUFFER`: the numbers that no range has
+    /// ([`range_error`]); then, with a buffer, a size of 0 and an offset
+    /// that is not a multiple of `UNIFORM_BUFFER_OFFSET_ALIGNMENT` are
+    /// `INVALID_VALUE`. The range may end after the buffer: the draws check
+    /// it.
     pub(crate) fn bind_buffer_range(
         &mut self,
         target: u32,
@@ -203,17 +217,16 @@ impl Context {
         let Ok(buffer) = self.indexed_binding_args(target, index, buffer) else {
             return;
         };
+        if let Some(error) = range_error(offset, size) {
+            self.error(error);
+            return;
+        }
         if buffer.is_none() {
             self.bind_uniform_point(index, None, None);
             return;
         }
         let alignment = self.limits.int(UNIFORM_BUFFER_OFFSET_ALIGNMENT).max(1);
-        if size > i64::from(i32::MAX) || offset > i64::from(i32::MAX) {
-            // Chromium's limit, before the other checks (measured).
-            self.error(ErrorCode::InvalidOperation);
-            return;
-        }
-        if size <= 0 || offset < 0 || offset % alignment != 0 {
+        if size == 0 || offset % alignment != 0 {
             self.error(ErrorCode::InvalidValue);
             return;
         }

@@ -337,7 +337,7 @@ impl<T> Arena<T> {
 }
 
 /// Mark bits beside an arena: one bit per slot.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct MarkBits {
     words: Vec<u64>,
 }

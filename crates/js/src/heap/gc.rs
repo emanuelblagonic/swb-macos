@@ -137,6 +137,9 @@ struct Ephemerons {
     sets: Vec<u32>,
     /// The live `WeakRef` and `FinalizationRegistry` objects.
     holders: Vec<u32>,
+    /// The marks that decide about the targets of the holders, if a host
+    /// settled them ([`Tracer::settle_weak_targets`]).
+    settled: Option<TargetMarks>,
     /// Key → the first node of its list of waiting values.
     waiting: HandleMap<WeakKey, u32>,
     /// The nodes: a value and the next node of its list.
@@ -147,11 +150,34 @@ struct Ephemerons {
     bits_ready: bool,
 }
 
+/// The marks of the objects and the symbols at one moment of the marking.
+struct TargetMarks {
+    objects: MarkBits,
+    symbols: MarkBits,
+}
+
+impl TargetMarks {
+    fn has(&self, key: WeakKey) -> bool {
+        match key {
+            WeakKey::Object(object) => self.objects.get(object.index() as usize),
+            WeakKey::Symbol(symbol) => self.symbols.get(symbol.index() as usize),
+        }
+    }
+}
+
 /// The weak objects that the marking found alive.
 struct WeakFound {
     maps: Vec<u32>,
     sets: Vec<u32>,
     holders: Vec<u32>,
+    settled: Option<TargetMarks>,
+}
+
+impl WeakFound {
+    /// Whether a holder keeps the target `key`.
+    fn target_live(&self, arenas: &Arenas, marks: &Marks, key: WeakKey) -> bool {
+        weak_live(arenas, marks, key) && self.settled.as_ref().is_none_or(|s| s.has(key))
+    }
 }
 
 /// Marks things during a collection. Root sources and generic data report
@@ -191,6 +217,19 @@ impl Tracer<'_> {
     /// True if `object` is marked: the collection reached it.
     pub fn is_marked(&self, object: Gc<Object>) -> bool {
         weak_live(self.arenas, self.marks, WeakKey::Object(object))
+    }
+
+    /// The targets of every `WeakRef` and `FinalizationRegistry` that are
+    /// not marked now die for them, also when the host marks them after
+    /// this call. A host that found a group of its objects unreachable, and
+    /// that changes them, calls it before it reports the group: no script
+    /// comes back to them then. Only for
+    /// [`crate::HostState::trace_late`].
+    pub fn settle_weak_targets(&mut self) {
+        self.weak.settled = Some(TargetMarks {
+            objects: self.marks.objects.clone(),
+            symbols: self.marks.symbols.clone(),
+        });
     }
 
     /// Marks `value` once `key` is marked, as an entry of a `WeakMap` does.
@@ -700,6 +739,7 @@ impl Heap {
             maps: tracer.weak.maps,
             sets: tracer.weak.sets,
             holders: tracer.weak.holders,
+            settled: tracer.weak.settled,
         };
 
         // The cleanup queue holds its registries weakly.
@@ -845,7 +885,8 @@ fn sweep_weak_objects(
         };
         match &record.kind {
             ObjectKind::WeakRef(data) => {
-                let alive = data.target.is_some_and(|key| weak_live(arenas, marks, key));
+                let live = |key| found.target_live(arenas, marks, key);
+                let alive = data.target.is_some_and(live);
                 if !alive
                     && let Some(record) = arenas.objects.at_mut(index)
                     && let ObjectKind::WeakRef(data) = &mut record.kind
@@ -854,7 +895,7 @@ fn sweep_weak_objects(
                 }
             }
             ObjectKind::FinalizationRegistry(_) => {
-                sweep_registry(arenas, marks, index, cleanup);
+                sweep_registry(arenas, marks, found, index, cleanup);
             }
             _ => {}
         }
@@ -865,6 +906,7 @@ fn sweep_weak_objects(
 fn sweep_registry(
     arenas: &mut Arenas,
     marks: &Marks,
+    weak: &WeakFound,
     index: u32,
     cleanup: &mut VecDeque<Gc<Object>>,
 ) {
@@ -878,7 +920,7 @@ fn sweep_registry(
         return;
     };
     let mut registry = std::mem::replace(registry, Box::new(Registry::empty()));
-    let found = registry.sweep(|key| weak_live(arenas, marks, key));
+    let found = registry.sweep(|key| weak.target_live(arenas, marks, key));
     // A failed reservation only delays this cleanup job (a later
     // collection that finds a dead target queues it).
     if found && !registry.queued && cleanup.try_reserve(1).is_ok() {

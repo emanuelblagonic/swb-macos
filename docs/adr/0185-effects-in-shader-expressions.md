@@ -75,8 +75,9 @@ of a node come before it in the arena, so the pass needs no stack):
 - **unfold**: it must be written as statements. These are: `&&` and `||`
   with an effect in the right operand; `?:` with an effect in a branch;
   `?:` without a result; `.length()` of an object with an effect; a call
-  with an `inout` argument that has an effect; and every expression with
-  such an operand.
+  with an `inout` argument that has an effect; an assignment with an
+  effect in its left side, unless the right side is stable; and every
+  expression with such an operand.
 - **stable**: its value cannot change while the shader runs: literals,
   constants, uniforms, inputs, `const` parameters, and operators,
   constructors and built-in functions of those.
@@ -108,6 +109,7 @@ too.
 | `c ? a : b` | `T _w0; if (c) { _w0 = a; } else { _w0 = b; }` |
 | `x.length()` | `x;` and the size as a literal |
 | `f(v[g()])`, `inout` | `int _w0 = g(); f(v[_w0]);` |
+| `v[n++] = e` | `int _w0 = n++; v[_w0] = e;` |
 
 A chain `a && b && c` uses one temporary. A statement that needs no value
 has no temporary: `a && f();` is `if (a) { f(); }`, and a branch that
@@ -177,6 +179,12 @@ parser allows.
   they fail for 49 and for 41 shaders. The same shaders ran as a page in
   Chrome 159 and in the headless browser on both renderers.
 
+- `left-effect-*` in the same test: `v[n++] = float(n)` (2026-12-24, found by
+  a review). Apple's compiler evaluates the index after the right side on
+  both renderers, for an element, a swizzle and a call; Chrome 159 before
+  it. An index that only reads (`a[i] = i++`) Chrome reads after the right
+  side too, and swb leaves it as it is.
+
 ## Results
 
 The 123 shaders: wrong before on the software renderer 49, on the M1
@@ -216,6 +224,9 @@ Chrome reads the variable after the write:
 - the operands of `+`, the two indices of `m[i][j]`, and the read of
   `x += c ? (x = 5) : 0` (the specification gives no order; swb keeps left
   to right).
+
+An argument list without statements (`f(i, i = 3, i)`) keeps its text, and
+Apple's compiler and Chrome give the same values.
 
 Four more shaders Chrome cannot run: the link of a `?:` without a result
 fails with an empty log when the condition is not constant, and the

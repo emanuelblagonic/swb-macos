@@ -25,7 +25,9 @@
 //! In doubt a tree counts as reachable: with a node that a live range or an
 //! observer names, in the contents of a template, or with an element whose
 //! events come from outside (a load) and that has a listener. A `WeakRef` does
-//! not count.
+//! not count: it forgets the objects of an unreachable tree in this collection,
+//! and a `FinalizationRegistry` runs its cleanup for them
+//! ([`Tracer::settle_weak_targets`]).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -187,6 +189,12 @@ impl Search {
         }
         if more {
             return true;
+        }
+        if self.trees.iter().any(|tree| !tracer.is_marked(tree.first)) {
+            // Before the trees are marked again: a `WeakRef` to an object
+            // of an unreachable tree, or to one that only such a tree
+            // reaches, must not give it back without its canvas.
+            tracer.settle_weak_targets();
         }
         for tree in &self.trees {
             if !tracer.is_marked(tree.first) {

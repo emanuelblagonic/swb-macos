@@ -174,12 +174,17 @@ enum Declared {
     Unparsed,
 }
 
-/// The value of an entity declaration, whose rest is `rest`, if it is plain
-/// text that can stand in content and in an attribute value.
+/// The value of an entity declaration, whose rest after the name and the
+/// white space is `rest`, if it is plain text that can stand in content and
+/// in an attribute value and nothing follows it in the declaration.
 fn plain_value(rest: &str) -> Option<String> {
     let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
-    let (value, _) = rest.get(1..)?.split_once(quote)?;
-    let plain = value.len() <= MAX_ENTITY_TEXT
+    let (value, after) = rest.get(1..)?.split_once(quote)?;
+    let ends = after
+        .trim_start_matches([' ', '\t', '\r', '\n'])
+        .starts_with('>');
+    let plain = ends
+        && value.len() <= MAX_ENTITY_TEXT
         && !value.contains(['<', '&', '%'])
         && !value.contains("]]>")
         && value.chars().all(is_char);
@@ -616,10 +621,10 @@ impl<'a> Parser<'a> {
                 let parameter = self.eat("%");
                 self.skip_space();
                 let name = self.name("the name of an entity")?;
-                self.skip_space();
+                let spaced = self.skip_space();
                 let rest = self.rest();
                 let external = rest.starts_with("SYSTEM") || rest.starts_with("PUBLIC");
-                let text = plain_value(rest);
+                let text = plain_value(rest).filter(|_| spaced);
                 let unparsed = self.declaration_end("NDATA")?;
                 let kind = match (external, unparsed) {
                     (false, _) => text.map_or(Declared::Internal, Declared::Text),

@@ -566,16 +566,21 @@ fn buffer_ranges_past_the_limit() {
            return ranges.map(([offset, size]) => { \
              gl.bindBufferRange(to, 0, b, offset, size); return gl.getError(); }); }; \
          const G = 2 ** 32; \
+         const none = to => [[G, 4], [-4, G], [0, G], [3, 4], [0, 0]].map(([offset, size]) => { \
+           gl.bindBufferRange(to, 0, null, offset, size); return gl.getError(); }); \
          return [errors(gl.TRANSFORM_FEEDBACK_BUFFER, [[G, 4], [0, G], [G + 2, 4], [0, G / 2], \
              [0, G / 2 - 4], [G / 2 - 4, 4], [2 ** 40, 2 ** 40], [-1, G], [G, -4], [G, 0], [-4, 4]]), \
            errors(gl.UNIFORM_BUFFER, [[G, 4], [0, G], [G + 2, 4], [-1, G], [-4, 4], [0, G / 2], \
-             [G / 2 - 256, 4]]), gl.isContextLost()]; })()",
+             [G / 2 - 256, 4]]), \
+           none(gl.TRANSFORM_FEEDBACK_BUFFER), none(gl.UNIFORM_BUFFER), gl.isContextLost()]; })()",
     );
     assert_eq!(
         errors,
         serde_json::json!([
             [1282, 1282, 1282, 1282, 0, 0, 1282, 1281, 1282, 1282, 1281],
-            [1282, 1282, 1282, 1282, 1281, 1282, 0],
+            [1282, 1282, 1282, 1281, 1281, 1282, 0],
+            [1282, 1281, 1282, 0, 0],
+            [1282, 1281, 1282, 0, 0],
             false
         ])
     );

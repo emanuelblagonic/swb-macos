@@ -2903,8 +2903,11 @@ only with 500 candidates or more. So its cost is a share of the cost of the
 animations, and up to about 1,000 lost animations stay. A tree counts as
 reachable when a live range or an observer names one of its nodes, when it is
 in the contents of a template, or when an element of it can load something and
-has a listener. A `WeakRef` to the element does not keep the animation, but in
-swb it still gives the element. The node wrappers stay, as before.
+has a listener. A `WeakRef` to a node of the tree does not keep the animation: it
+forgets the node in the collection that finds the tree, and a
+`FinalizationRegistry` runs its cleanup (`Tracer::settle_weak_targets`). So a
+script never gets a node back whose animation or canvas is gone. The node
+wrappers stay, as before.
 
 **A CSS effect that a script changes.** `updateTiming()` overrides single
 timing properties; the others still follow the style. `setKeyframes()`,

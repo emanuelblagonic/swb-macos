@@ -400,7 +400,11 @@ impl Emitter<'_> {
                     Op::Push(size.to_string(), Kind::Settled),
                 ]);
             }
-            ExprKind::Assign(op, l, r) if self.unfolds(*r) => assignment(*op, *l, *r, min, m),
+            ExprKind::Assign(op, l, r)
+                if self.unfolds(*r) || (self.effect(*l) && !self.stable(*r)) =>
+            {
+                assignment(*op, *l, *r, min, m);
+            }
             ExprKind::Index(..) | ExprKind::Field(..) => m.then([Op::Place(e, false)]),
             ExprKind::Call {
                 callee: Callee::Function(_),
@@ -704,9 +708,9 @@ impl Emitter<'_> {
     }
 }
 
-/// An assignment whose right side needs statements: the place of the
-/// left side first (GLSL ES 3.00 §5.8), and for a compound assignment
-/// its value.
+/// An assignment whose right side needs statements, or whose left side
+/// has an effect that the right side can see: the place of the left side
+/// first (GLSL ES 3.00 §5.8), and for a compound assignment its value.
 fn assignment(op: AssignOp, l: ExprId, r: ExprId, min: u8, m: &mut Machine) {
     let wrap = min > ASSIGN;
     match compound(op) {

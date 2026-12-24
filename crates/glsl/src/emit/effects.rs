@@ -20,7 +20,10 @@
 //!   3.00 §5.9: the right operand of `&&` and `||`, the second and third
 //!   of `?:`) has an effect, when the object of `.length()` has one, and
 //!   when an `inout` argument has one. A `?:` without a result (GLSL ES
-//!   1.00 has it for calls) is one too: Apple's compiler refuses it. An
+//!   1.00 has it for calls) is one too: Apple's compiler refuses it. And
+//!   an assignment whose left side has an effect (`v[n++] = float(n)`):
+//!   Apple's compiler evaluates the index after the right side, unless
+//!   the right side is stable, where the order does not show. An
 //!   expression with such an operand needs statements too.
 //! - **stable**: its value cannot change while the shader runs and it has
 //!   no effect: literals, constants, uniforms, inputs, `const` parameters,
@@ -380,7 +383,12 @@ fn facts(
             join(&[*a, *b]) | if effect(b) { UNFOLD } else { 0 }
         }
         ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) => join(&[*a, *b]),
-        ExprKind::Assign(_, l, r) => EFFECT | ((of(l) | of(r)) & UNFOLD),
+        ExprKind::Assign(_, l, r) => {
+            // Apple's compiler evaluates an index of the left side after
+            // the right side: `v[n++] = float(n)` read the old `n`.
+            let order = effect(l) && of(r) & STABLE == 0;
+            EFFECT | ((of(l) | of(r)) & UNFOLD) | if order { UNFOLD } else { 0 }
+        }
         ExprKind::Ternary(c, a, b) => {
             // Apple's compiler refuses a `?:` without a result ("void not
             // allowed except as return type"), which GLSL ES 1.00 has.

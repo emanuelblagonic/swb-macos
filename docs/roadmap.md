@@ -4588,9 +4588,12 @@ findings to the area where they belong.
   - A page that keeps 16 contexts of 2048 by 2048 px reaches its limit of
     1 GiB (`context-creation-and-destruction`, 3 checks): the call is
     `OUT_OF_MEMORY`. Chrome loses the oldest context only by the count.
-  - `drawingBufferStorage` of the largest size (16,384 by 16,384 px) is
-    `OUT_OF_MEMORY`; Chrome makes a smaller drawing buffer
-    (`drawingbuffer-storage-test`, 1 check).
+  - A canvas that moves to another document of the page (`appendChild` into
+    the document of an `iframe`) loses its bitmap and its context; Chrome
+    keeps both. The move of a node (`web/src/state/moved.rs`) would have to
+    take the canvas of the engine, its place in the memory budget and the
+    node of its context along (2D and WebGL). Not new: it was so before
+    WebGL on macOS.
   - Images with 16 bits for each channel are decoded to 8 bits, also for a
     texture of `RGB10_A2` (`tex-image-10bpc`).
   - The alpha of a VP8 or VP9 video is not decoded
