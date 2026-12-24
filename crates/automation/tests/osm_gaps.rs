@@ -41,8 +41,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str, &str)] = &[
         "canvas-2d-context",
         0,
         "names",
-        r#""constructor,getContext,height,toBlob,toDataURL,width""#,
-        "captureStream and transferControlToOffscreen are not in swb (ADR 0167)",
+        r#""constructor,getContext,height,toBlob,toDataURL,transferControlToOffscreen,width""#,
+        "captureStream is not in swb (ADR 0167; transferControlToOffscreen is there since ADR 0183)",
     ),
     (
         "webgl-detection",
