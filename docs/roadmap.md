@@ -6550,6 +6550,13 @@ findings to the area where they belong.
     bug, fixed in M15 step 7b2.
   - Still open for all tests below: real-time waits in tests and completions
     in the order of the network threads.
+  - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache`
+    (found with ADR 0181): on the Mac 9 of 120 runs alone and 1 of 12 runs
+    of the whole crate fail before the changes of that ADR, 4 of 60 and 3
+    of 12 after them. The test expects exactly the 3 whole
+    blocks; the reader can also get the bytes of the block that did not
+    complete, before the retry drops them (the same race that
+    `a_server_that_always_closes_early_fails_the_resource` allows for).
   - `craigslist_posting` (5 s task limit; failed once in a full parallel
     workspace run, M8 feature 12b); `test_probe_reads_pixels_in_chromium`
     (`KeyError: 'pixels'`, next to a cargo build);

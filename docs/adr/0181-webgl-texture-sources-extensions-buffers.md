@@ -127,12 +127,39 @@ of the media pipeline (ADR 0047 section 6) matter:
   reduced). The upload scales it to the natural size on a canvas of the
   document's budget.
 
-Origin (HTML "CORS-same-origin" of a media resource): the frames of a
-`MediaSource` are the page's own; a request with `crossorigin` passed its
-CORS check; any other resource is clean when the URL of its response,
-after the redirects, has the document's origin (`Fetch::origin_clean`,
-`MediaHandle::final_url`). The rule is that of images
-(`response_origin_clean`).
+Origin (HTML "CORS-same-origin" of a media resource). A media resource
+is not one response: the byte source (`swb_net::media`) reads it with many
+`Range` requests, and a server can redirect each of them on its own. So
+the URL of one response does not say whose bytes the frames are made of:
+a page's server could answer the first range itself and send the next one
+to a file of another site. The rule is HTML's "verify a media response",
+in the byte source (`crates/net/src/media/origin.rs`), for each response
+before a byte of its body is read:
+
+- The resource has an origin: that of its responses. A response of
+  another origin than the earlier ones is refused when the page may not
+  read it (an opaque response: a request without `crossorigin` that left
+  the document's origin at any redirect). The resource fails; the bytes
+  that it has stay playable. When the page may read the response (it
+  passed the CORS check), the origins may mix.
+- Whether the page may read every response is a fact of the resource that
+  never goes back (`MediaHandle::cors_same_origin`): false from the first
+  opaque response, and from a refused one. `Fetch::origin_clean` takes it;
+  it also compares the URL of the first response with the origin of the
+  document that reads, as for an image (`response_origin_clean`).
+- Stricter than the standard in two places: a 200 response (a server that
+  ignores `Range`) records its origin as a 206 does, and a refused
+  response makes the resource unreadable for the page.
+- A new load of the element is a new resource and starts clean. A `data:`
+  URL has no requests and is the page's own; the packets of a
+  `MediaSource` come from the page's buffers; a `file:` URL is never
+  clean. A `blob:` URL of a `Blob` is not a media resource in swb (the
+  load fails).
+
+The frame that a script gets was decoded from bytes that were admitted
+before, and the fact is read after the frame is taken, so a frame is
+never cleaner than its bytes. An `ImageBitmap` or a canvas keeps the
+answer of the moment when it took the frame.
 
 `drawImage` of Canvas 2D and `createImageBitmap` take the same frame (a
 video drew nothing before). A video that is not origin-clean taints the
@@ -161,3 +188,12 @@ Without the feature `media` a video never has a frame: every upload is
   depend on the renderer.
 - Unit tests of the straight pixels (`canvas_bitmap.rs`,
   `swb_paint::decode_straight`).
+- The origins of a video's ranges: `crates/net/src/media/origin.rs` (the
+  rule), `crates/net/src/media/tests.rs` (a later range that a server
+  redirects to another origin, the reverse order, CORS responses of two
+  origins; against the local test server), `crates/engine/tests/
+  media_origin.rs` (every way of Canvas 2D, `ImageBitmap` and
+  `OffscreenCanvas` to the pixels of such a video throws a
+  `SecurityError`; a new load, a `data:` URL and a `MediaSource` are
+  readable) and `webgl_chrome_mac.rs` (the uploads of such a video and of
+  what was made of it).

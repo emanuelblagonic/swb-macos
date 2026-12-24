@@ -3530,6 +3530,12 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
 - **Video frames** are compared with a tolerance of 4 of 255 for each channel (the decoder's conversion to RGB), at
   points that lie inside the color fields of the first frame of `fixtures/media/webm-vp8-vorbis.webm`.
 - **Without the feature `media`** the video case does not run; one test checks that a video uploads nothing then.
+- **Videos with ranges of two origins** (ADR 0181 section 1): the media test site can send the later ranges of a
+  file to another URL (`Detour` of `common/media_site.rs`: the first body ends early, the next request gets a 302).
+  `webgl_chrome_mac.rs` checks the uploads of such a video, `media_origin.rs` (feature `media` only) the ways of
+  Canvas 2D to its pixels. The video of these tests is in the document: a video without a box converts its first
+  frame at the first read, which is too late once the resource has failed. The byte source's own tests use the local
+  test server (`Route::redirecting_after`).
 - **Recording.** Each case is one page: the case's `html` and a script that evaluates the `js` rows and writes the
   values as JSON into `<pre id=__out>`. Chrome ran it headless (`--headless=new --virtual-time-budget=20000
   --dump-dom`, its own profile folder) from a local HTTP server, and the JSON went into the answers file. The scripts

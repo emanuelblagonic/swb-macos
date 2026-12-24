@@ -365,6 +365,12 @@ impl Job {
                 Ok((streamed.head, streamed.body))
             })?;
         let head = fetched.response;
+        // Before a byte of the body is read: the response may mix origins
+        // (each request has its own redirects).
+        inner
+            .lock()
+            .origins
+            .admit(inner.template.initiator.as_ref(), fetched.kind, &head.url)?;
         let range = check_response(&head, block, size, first_open, ignores)?;
         let claimed = claimed_length(&head).filter(|_| range.is_none());
         if ignores && range.is_none() && claimed != size {

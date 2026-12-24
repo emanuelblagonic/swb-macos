@@ -832,19 +832,28 @@ impl Fetch {
 
     /// Whether a script may read the frames of this resource in the
     /// document of origin `document` (HTML "CORS-same-origin" of a media
-    /// resource): the packets of a `MediaSource` are the page's own; a CORS
-    /// request passed its check at each response; any other resource is
-    /// clean by the URL of its response after the redirects, as an image
-    /// is ([`crate::resources::response_origin_clean`]).
+    /// resource): the packets of a `MediaSource` are the page's own. A
+    /// resource of the network is clean when the page may read every
+    /// response that gave its bytes: each `Range` request has its own
+    /// redirects, so the byte source keeps that fact for all of them
+    /// ([`MediaHandle::cors_same_origin`]); the URL of one response does not
+    /// say it. The URL of the first response is compared as well, as for an
+    /// image ([`crate::resources::response_origin_clean`]): that check is
+    /// against the document that reads now. A `data:` URL is clean, a
+    /// `file:` URL is not.
     pub(crate) fn origin_clean(&self, document: &swb_net::Origin) -> bool {
         let Some((url, cors)) = &self.request else {
             return true;
         };
-        if *cors {
-            return true;
+        let by_url = |url: &swb_net::Url| crate::resources::response_origin_clean(document, url);
+        let Some(handle) = &self.handle else {
+            return by_url(url);
+        };
+        match handle.cors_same_origin() {
+            Some(false) => false,
+            Some(true) => *cors || by_url(&handle.final_url().unwrap_or_else(|| url.clone())),
+            None => by_url(url),
         }
-        let response = self.handle.as_ref().and_then(MediaHandle::final_url);
-        crate::resources::response_origin_clean(document, response.as_ref().unwrap_or(url))
     }
 
     /// Whether the video is painted: frames that are not are decoded

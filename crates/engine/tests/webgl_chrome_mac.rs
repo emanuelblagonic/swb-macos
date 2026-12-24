@@ -24,6 +24,7 @@
 mod common;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -195,17 +196,26 @@ fn compare(case: &str, swb: &Value, chrome: &Value, tolerance: i64) -> Vec<Strin
 /// `files` (name, path from the repository root) next to it, loaded in
 /// virtual time.
 fn open(case: &Value, files: &[(&str, &str)], host: &WebGlHost) -> Page {
+    open_site(site_of(case, files), host).0
+}
+
+/// The server of the page of `case` with `files`.
+fn site_of(case: &Value, files: &[(&str, &str)]) -> MediaSite {
     let mut site = MediaSite::new(FOLDER, case["html"].as_str().unwrap());
     site.data_urls = true;
     for (name, path) in files {
         site.add_file(name, path);
     }
+    site
+}
+
+/// The page of `site`, loaded in virtual time, with WebGL on `host`.
+fn open_site(site: MediaSite, host: &WebGlHost) -> (Page, Arc<MediaSite>) {
     let host = host.clone();
     open_page(site, VIEW, ClockMode::Virtual, move |page| {
         page.set_javascript(true);
         page.set_webgl_host(Some(host));
     })
-    .0
 }
 
 /// Runs the `js` rows of the case `name` (each can be a promise) and
@@ -312,6 +322,114 @@ fn a_cross_origin_video_is_not_uploaded() {
                 "ok"
             ])
         );
+    });
+}
+
+/// The uploads of the video `v` and of what was made of it (an
+/// `ImageBitmap`, an `OffscreenCanvas` and a canvas that drew it, the
+/// bitmap of that `OffscreenCanvas`), as the names of their exceptions,
+/// then `getError()`.
+#[cfg(feature = "media")]
+const UPLOADS_OF_V: &str = "(async () => { const gl = window.gl, T = gl.TEXTURE_2D; \
+    const name = f => { try { f(); return 'ok'; } catch (e) { return e.name; } }; \
+    const up = s => name(() => gl.texImage2D(T, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, s)); \
+    const bitmap = await createImageBitmap(v); \
+    const off = () => { const o = new OffscreenCanvas(8, 8); o.getContext('2d').drawImage(v, 0, 0); return o; }; \
+    const canvas = document.createElement('canvas'); canvas.getContext('2d').drawImage(v, 0, 0); \
+    return [up(v), name(() => gl.texSubImage2D(T, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, v)), \
+      name(() => gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, v)), \
+      up(bitmap), up(off()), up(off().transferToImageBitmap()), up(canvas), gl.getError()]; })()";
+
+/// Makes the context, binds textures and loads `src` into the video `v`
+/// in the document (after `loadeddata` or `error`); gives whether the
+/// video has data. The video has a box, so that its first frame is
+/// converted before the resource fails (see `media_origin.rs`).
+#[cfg(feature = "media")]
+fn load_video_js(src: &str) -> String {
+    format!(
+        "(async () => {{ const gl = window.gl = __gl(); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); \
+         gl.bindTexture(gl.TEXTURE_3D, gl.createTexture()); \
+         const v = window.v = document.createElement('video'); v.muted = true; v.preload = 'auto'; document.body.append(v); \
+         await new Promise(res => {{ v.addEventListener('loadeddata', res, {{once: true}}); v.addEventListener('error', res, {{once: true}}); v.src = '{src}'; }}); \
+         return v.readyState >= 2; }})()"
+    )
+}
+
+/// Evaluates `js` until it gives `expected` (a response arrives on a
+/// network thread), at most 10 s, and returns the last value.
+#[cfg(feature = "media")]
+fn eventually(page: &mut Page, js: &str, expected: &Value) -> Value {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let value = common::media_probe::evaluate(page, js);
+        if value == *expected || std::time::Instant::now() >= deadline {
+            return value;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Each `Range` request of a video has its own redirects (ADR 0181 section
+/// 1, HTML "verify a media response"). The first range is the page's own
+/// and the server sends the next one to another origin, or the reverse:
+/// the video is not origin-clean, whatever the URL of its first response
+/// is. Every upload of it, and of a bitmap or canvas made of it, throws a
+/// `SecurityError` and sets no WebGL error. (`media_origin.rs` has the same
+/// videos with Canvas 2D.)
+#[cfg(feature = "media")]
+#[test]
+fn a_video_with_ranges_of_two_origins_is_not_uploaded() {
+    use common::media_site::Detour;
+    use std::sync::atomic::Ordering;
+    const OTHER: &str = "http://other.test/case-1/video.webm";
+    const OWN: &str = "http://main.test/case-1/video.webm";
+    // One block of the byte source: the header and the first frames.
+    const CUT: usize = 65_536;
+    on_page_thread(|| {
+        let cases = cases();
+        let (case, _) = cases["video-sources"];
+        let host = host();
+        let files = [("video.webm", "fixtures/media/webm-vp8-vorbis.webm")];
+        let s = "SecurityError";
+        let refused = serde_json::json!([s, s, s, s, s, s, s, 0]);
+        let orders: [(&str, Vec<Detour>); 2] = [
+            (
+                "video.webm",
+                vec![Detour::new(("main.test", "video.webm"), 1, CUT, OTHER)],
+            ),
+            (
+                "hop.webm",
+                vec![
+                    Detour::new(("other.test", "video.webm"), 1, CUT, OWN),
+                    Detour::new(("main.test", "hop.webm"), 0, 0, OTHER),
+                ],
+            ),
+        ];
+        for (src, detours) in orders {
+            let mut site = site_of(case, &files);
+            site.detours = detours;
+            let (mut page, site) = open_site(site, &host);
+            let loaded = common::media_probe::evaluate(&mut page, &load_video_js(src));
+            assert_eq!(loaded, serde_json::json!(true), "{src}");
+            // The range after the cut was asked for, and redirected.
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            while site.detours[0].seen.load(Ordering::Relaxed) < 2 {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "{src}: no later range"
+                );
+                page.run_event_loop(Duration::from_millis(1), Duration::from_secs(1));
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(
+                eventually(&mut page, UPLOADS_OF_V, &refused),
+                refused,
+                "{src}"
+            );
+            page.run_event_loop(Duration::from_millis(200), Duration::from_secs(10));
+            let later = common::media_probe::evaluate(&mut page, UPLOADS_OF_V);
+            assert_eq!(later, refused, "{src}");
+        }
     });
 }
 

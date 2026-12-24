@@ -13,6 +13,7 @@
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -154,6 +155,40 @@ pub(crate) struct Logged {
     pub(crate) sent: usize,
 }
 
+/// A server that sends ranges of a file to another URL (ADR 0181 section
+/// 1): the first `bodies` requests for `name` on `host` get the file with a
+/// body that ends after `cut` bytes (the headers claim the whole range),
+/// and each later one a 302 to `to`. The media byte source asks again where
+/// a body ended, so the next range comes from `to`.
+pub(crate) struct Detour {
+    pub(crate) host: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) bodies: usize,
+    pub(crate) cut: usize,
+    pub(crate) to: &'static str,
+    /// The requests that it answered.
+    pub(crate) seen: AtomicUsize,
+}
+
+impl Detour {
+    /// A detour that answered no request.
+    pub(crate) fn new(
+        (host, name): (&'static str, &'static str),
+        bodies: usize,
+        cut: usize,
+        to: &'static str,
+    ) -> Detour {
+        Detour {
+            host,
+            name,
+            bodies,
+            cut,
+            to,
+            seen: AtomicUsize::new(0),
+        }
+    }
+}
+
 /// The server of one case.
 pub(crate) struct MediaSite {
     pub(crate) folder: String,
@@ -167,6 +202,8 @@ pub(crate) struct MediaSite {
     pub(crate) slow: Option<(usize, Duration)>,
     /// `data:` URLs are fetched (the WebGL cases make images of them).
     pub(crate) data_urls: bool,
+    /// Files whose ranges go to another URL.
+    pub(crate) detours: Vec<Detour>,
 }
 
 /// A body that arrives in pieces (see [`MediaSite::slow`]).
@@ -219,6 +256,7 @@ impl MediaSite {
             log: Mutex::new(Vec::new()),
             slow: None,
             data_urls: false,
+            detours: Vec::new(),
         }
     }
 
@@ -435,8 +473,23 @@ impl Fetcher for MediaSite {
                 Value::Array(entries).to_string().into_bytes(),
             ));
         }
+        let host = request.url.host_str().unwrap_or_default();
+        let detour = self
+            .detours
+            .iter()
+            .find(|d| d.name == name && d.host == host);
+        if let Some(detour) = detour
+            && detour.seen.fetch_add(1, Ordering::Relaxed) >= detour.bodies
+        {
+            let location = ("location".to_owned(), detour.to.to_owned());
+            return Ok(MediaSite::reply(request, 302, vec![location], Vec::new()));
+        }
         if let Some(file) = self.files.get(name) {
-            return Ok(self.serve_file(request, name, file));
+            let mut response = self.serve_file(request, name, file);
+            if let Some(detour) = detour {
+                response.body.truncate(detour.cut);
+            }
+            return Ok(response);
         }
         self.log.lock().unwrap().push(Logged {
             path: name.to_owned(),

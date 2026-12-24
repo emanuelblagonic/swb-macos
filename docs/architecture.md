@@ -1220,7 +1220,11 @@ ADR 0181. What it adds to the parts above:
    `Media::script_frame`): the first read marks the element as read by
    scripts, so that a video without a box converts its frames from then
    on. `drawImage` of Canvas 2D and `createImageBitmap` take the same
-   frame.
+   frame. Whether a script may read the frame is a fact of the media
+   byte source, not of one URL: each `Range` request has its own
+   redirects, so `net/src/media/origin.rs` checks each response before
+   its body is read (HTML "verify a media response") and keeps whether
+   the page may read all of them (`MediaHandle::cors_same_origin`).
 
 ## The JavaScript setting
 
