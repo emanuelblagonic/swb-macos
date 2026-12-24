@@ -64,3 +64,91 @@ fn shared_references_and_cycles_keep_their_shape() {
         );
     });
 }
+
+/// A runtime of an empty page with a canvas budget (an `ImageBitmap` needs
+/// one).
+fn runtime_with_canvases() -> swb_web::ScriptRuntime {
+    let mut doc = common::TestDocument::parsing("<!DOCTYPE html><body>");
+    doc.canvases = Some(swb_canvas::DocumentCanvasState::default());
+    common::load_with(doc, false, swb_web::ClockMode::Virtual)
+}
+
+/// What the tests of bitmaps share: a bitmap of one color, the first pixel
+/// of an image source, and the name and message of an error.
+const BITMAPS: &str = "const bmp = (css) => { const c = new OffscreenCanvas(2, 2); const x = c.getContext('2d'); \
+     x.fillStyle = css; x.fillRect(0, 0, 2, 2); return c.transferToImageBitmap(); }; \
+     const look = (s) => { const c = new OffscreenCanvas(2, 2); const x = c.getContext('2d'); x.drawImage(s, 0, 0); \
+     return Array.from(x.getImageData(0, 0, 1, 1).data); }; \
+     const msg = (f) => { try { f(); return 'no error'; } catch (e) { return e.name + ': ' + e.message; } };";
+
+/// HTML "`ImageBitmap`", serialization and transfer steps (ADR 0183 section
+/// 3): a clone is a new bitmap with the same pixels; a transfer closes the
+/// source, also when the message does not hold it; the clone keeps shared
+/// references. Chrome 159 measured (`bitmap-messages`).
+#[test]
+fn an_image_bitmap_clones_and_moves() {
+    let mut rt = runtime_with_canvases();
+    let got = answer(
+        &mut rt,
+        &format!(
+            "(() => {{ {BITMAPS} const b = bmp('rgb(255, 0, 0)'); const c = structuredClone(b); \
+             const first = [c !== b, String(c), c.width, c.height, look(c), b.width]; \
+             const m = structuredClone({{x: b, y: [b]}}, {{transfer: [b]}}); \
+             const moved = [m.x === m.y[0], m.x.width, look(m.x), b.width, b.height]; \
+             const d = bmp('rgb(0, 0, 255)'); structuredClone(1, {{transfer: [d]}}); \
+             return [first, moved, [d.width, d.height]]; }})()"
+        ),
+    );
+    assert_eq!(
+        got,
+        expected(
+            r#"[[true, "[object ImageBitmap]", 2, 2, [255, 0, 0, 255], 2],
+                [true, 2, [255, 0, 0, 255], 0, 0], [0, 0]]"#
+        )
+    );
+}
+
+/// The errors of a bitmap in a message, with Chrome's words: a closed
+/// bitmap in the message comes before a closed one in the transfer list,
+/// and a failed call moves nothing.
+#[test]
+fn a_closed_image_bitmap_does_not_clone() {
+    let mut rt = runtime_with_canvases();
+    let got = answer(
+        &mut rt,
+        &format!(
+            "(() => {{ {BITMAPS} const b = bmp('red'); b.close(); const live = bmp('red'); \
+             return [msg(() => structuredClone(b)), msg(() => structuredClone(1, {{transfer: [b]}})), \
+               msg(() => structuredClone({{b}}, {{transfer: [b]}})), \
+               msg(() => structuredClone(1, {{transfer: [live, live]}})), live.width, \
+               msg(() => structuredClone(live, {{transfer: [live, b]}})), live.width]; }})()"
+        ),
+    );
+    let prefix = "DataCloneError: Failed to execute 'structuredClone' on 'Window': ";
+    assert_eq!(
+        got,
+        serde_json::json!([
+            format!("{prefix}An ImageBitmap is detached and could not be cloned."),
+            format!("{prefix}ImageBitmap at index 0 is already detached."),
+            format!("{prefix}An ImageBitmap is detached and could not be cloned."),
+            format!("{prefix}ImageBitmap at index 1 is a duplicate of an earlier ImageBitmap."),
+            2,
+            format!("{prefix}ImageBitmap at index 1 is already detached."),
+            2,
+        ])
+    );
+}
+
+/// The state of a history entry takes a bitmap: the session history is in
+/// memory (Chrome 159, measured).
+#[test]
+fn the_state_of_a_history_entry_takes_an_image_bitmap() {
+    let mut rt = runtime_with_canvases();
+    let got = answer(
+        &mut rt,
+        &format!(
+            "(() => {{ {BITMAPS} return msg(() => history.replaceState({{b: bmp('rgb(0, 255, 0)')}}, '')); }})()"
+        ),
+    );
+    assert_eq!(got, expected(r#""no error""#));
+}

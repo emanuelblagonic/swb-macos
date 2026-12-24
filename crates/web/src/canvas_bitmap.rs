@@ -126,6 +126,91 @@ fn new_bitmap_of(
     Ok(Some(rt.new_host_object(realm, g::IMAGE_BITMAP, data)?))
 }
 
+/// What an `ImageBitmap` holds, for a message (`structured.rs`): the pixels
+/// never change, so a clone of the bitmap shares them.
+#[derive(Clone)]
+pub(crate) struct Shared {
+    pub(crate) pixels: Arc<Pixmap>,
+    pub(crate) straight: Option<Arc<Vec<u8>>>,
+    pub(crate) origin_clean: bool,
+}
+
+impl Shared {
+    /// The bytes that it keeps alive.
+    pub(crate) fn byte_len(&self) -> usize {
+        self.pixels.data().len() + self.straight.as_ref().map_or(0, |s| s.len())
+    }
+}
+
+/// What an `ImageBitmap` object holds.
+pub(crate) enum Held {
+    /// Nothing: after `close()` or a transfer.
+    Closed,
+    Pixels(Shared),
+}
+
+/// What a value that is an `ImageBitmap` holds, `None` for another value.
+pub(crate) fn held_of(rt: &Runtime, value: Value) -> Option<Held> {
+    if !rt.implements(value, g::IMAGE_BITMAP) {
+        return None;
+    }
+    let (_, swb_js::HostData::Generic(handle)) = rt.host_object(value)? else {
+        return None;
+    };
+    let data = rt.heap().generic::<BitmapData>(handle).ok()?;
+    Some(match &data.pixels {
+        Some((pixels, origin_clean)) => Held::Pixels(Shared {
+            pixels: Arc::clone(pixels),
+            straight: data.straight.clone(),
+            origin_clean: *origin_clean,
+        }),
+        None => Held::Closed,
+    })
+}
+
+/// A new `ImageBitmap` of `shared` in `realm` (the bitmap of a message);
+/// `None` when the canvas budget is full.
+pub(crate) fn new_shared(
+    rt: &mut Runtime,
+    realm: u32,
+    shared: Shared,
+) -> b::Result<Option<Gc<Object>>> {
+    let Some(budget) = engine_mut(rt)?.canvas_budget() else {
+        return Ok(None);
+    };
+    let Some(charge) = canvas_source::charge(rt, &budget, shared.pixels.data().len() as u64) else {
+        return Ok(None);
+    };
+    let straight_charge = match &shared.straight {
+        Some(bytes) => match canvas_source::charge(rt, &budget, bytes.len() as u64) {
+            Some(charge) => Some(charge),
+            None => return Ok(None),
+        },
+        None => None,
+    };
+    let data = rt.alloc_host_data(BitmapData {
+        pixels: Some((shared.pixels, shared.origin_clean)),
+        straight: shared.straight,
+        charge: Some(charge),
+        straight_charge,
+    })?;
+    Ok(Some(rt.new_host_object(realm, g::IMAGE_BITMAP, data)?))
+}
+
+/// `close()` of the `ImageBitmap` object `bitmap` (also the end of a
+/// transfer); nothing for another object.
+pub(crate) fn close(rt: &mut Runtime, bitmap: Gc<Object>) {
+    let Some((_, swb_js::HostData::Generic(handle))) = rt.host_object(bitmap.into()) else {
+        return;
+    };
+    if let Ok(data) = rt.heap_mut().generic_mut::<BitmapData>(handle) {
+        data.pixels = None;
+        data.straight = None;
+        data.charge = None;
+        data.straight_charge = None;
+    }
+}
+
 /// The pixels of an `ImageBitmap` with their origin-clean flag; `None` after
 /// `close()`.
 pub(crate) type Contents = Option<(Arc<Pixmap>, bool)>;

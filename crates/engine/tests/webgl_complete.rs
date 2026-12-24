@@ -20,7 +20,9 @@
 //! - WebGL on an `OffscreenCanvas` in a window (`offscreen-webgl-basics`,
 //!   `-reads`, `-sources`, `-loss`, `-limit`): the context and its
 //!   canvas, the size, the reads of the drawing buffer,
-//!   `transferToImageBitmap`, the context events, the context limit.
+//!   `transferToImageBitmap`, the context events, the context limit;
+//! - an `ImageBitmap` in a message (`bitmap-messages`): clone and transfer
+//!   in `structuredClone()`, a window, a `MessagePort` and a worker.
 //!
 //! The cases run on macOS only: the lists and the formats follow the
 //! driver. The GPU process is the `swb` binary next to the test binary's
@@ -379,4 +381,13 @@ fn the_context_events_of_an_offscreen_canvas() {
 #[test]
 fn offscreen_canvases_count_in_the_context_limit() {
     check("offscreen-webgl-limit");
+}
+
+/// Probe case `bitmap-messages`: an `ImageBitmap` in `structuredClone()`
+/// and in the messages of a window, of a `MessagePort` and of a worker, as a
+/// clone and in the transfer list; the errors of a closed bitmap and of a
+/// duplicate; a bitmap of straight pixels keeps them.
+#[test]
+fn an_image_bitmap_in_a_message() {
+    check("bitmap-messages");
 }

@@ -249,6 +249,37 @@ too. `OffscreenCanvas` has the attributes `oncontextlost` and
 `oncontextrestored`; they get no event, because a 2D context of swb is
 never lost.
 
+## 3. Canvases and bitmaps in messages and in workers
+
+### `ImageBitmap` in a message
+
+An `ImageBitmap` is a serializable and a transferable object (HTML
+"ImageBitmap", serialization steps and transfer steps). `structured.rs`
+has an item for it. The pixels of a bitmap never change, so the record
+shares them with the source (an `Arc`): a clone costs no copy, on the
+same thread or on another one. The record counts the bytes that it keeps
+alive, as it does for a `Blob`. The new bitmap counts in the canvas
+budget of the document or worker that reads the message; when that
+budget is full, the read fails (`messageerror`).
+
+- A clone is a new object with the same pixels; the source stays.
+- A bitmap of the transfer list is closed in the sender after the
+  serialization, also when the message does not hold it.
+- A closed bitmap does not clone (`DataCloneError`). Chrome reports a
+  closed bitmap of the message before a closed bitmap of the transfer
+  list, and a duplicate of the list before both; swb does the same, with
+  Chrome's messages.
+- A bitmap that is not origin-clean does not clone and does not move
+  (`DataCloneError`: HTML, and Chrome 159 measured with a `file:` image).
+  So no pixels of another origin reach a worker or another window, and the
+  record needs no flag.
+- A bitmap of straight pixels (`premultiplyAlpha: "none"`) keeps them.
+- The state of a history entry takes a bitmap, up to the size limit of a
+  state (the session history is in memory). A database (`IndexedDB`)
+  does not: `DataCloneError`.
+
+Probe case `bitmap-messages`.
+
 ## Known differences from Chrome
 
 - `copyTexImage2D` and `copyTexSubImage2D` between a floating-point

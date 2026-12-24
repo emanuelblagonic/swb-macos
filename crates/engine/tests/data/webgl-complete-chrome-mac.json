@@ -9364,6 +9364,231 @@
      ]
     }
    ]
+  },
+  {
+   "name": "bitmap-messages",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": [
+      [
+       "(b = bmp(255, 0, 0, 1), c = structuredClone(b), [c !== b, Object.prototype.toString.call(c), c.width, c.height, of2d(c), b.width])",
+       [
+        true,
+        "[object ImageBitmap]",
+        2,
+        2,
+        [
+         255,
+         0,
+         0,
+         255
+        ],
+        2
+       ]
+      ],
+      [
+       "(c2 = structuredClone(b, {transfer: [b]}), [c2.width, of2d(c2), b.width, b.height])",
+       [
+        2,
+        [
+         255,
+         0,
+         0,
+         255
+        ],
+        0,
+        0
+       ]
+      ],
+      [
+       "msg(() => structuredClone(b))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': An ImageBitmap is detached and could not be cloned."
+      ],
+      [
+       "msg(() => structuredClone(1, {transfer: [b]}))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': ImageBitmap at index 0 is already detached."
+      ],
+      [
+       "msg(() => structuredClone({b}, {transfer: [b]}))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': An ImageBitmap is detached and could not be cloned."
+      ],
+      [
+       "(b = bmp(0, 255, 0, 1), msg(() => structuredClone(1, {transfer: [b, b]})))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': ImageBitmap at index 1 is a duplicate of an earlier ImageBitmap."
+      ],
+      [
+       "b.width",
+       2
+      ],
+      [
+       "(structuredClone(1, {transfer: [b]}), [b.width, b.height])",
+       [
+        0,
+        0
+       ]
+      ],
+      [
+       "(b = bmp(0, 255, 0, 1), b.close(), msg(() => structuredClone(b)))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': An ImageBitmap is detached and could not be cloned."
+      ],
+      [
+       "msg(() => structuredClone(1, {transfer: [b]}))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': ImageBitmap at index 0 is already detached."
+      ],
+      [
+       "(b = bmp(0, 0, 255, 0.5), r = structuredClone({x: b, y: [b]}), [r.x === r.y[0], r.x !== b, of2d(r.x)])",
+       [
+        true,
+        true,
+        [
+         0,
+         0,
+         255,
+         128
+        ]
+       ]
+      ],
+      [
+       "(r = structuredClone({x: b, y: [b]}, {transfer: [b]}), [r.x === r.y[0], r.x.width, b.width])",
+       [
+        true,
+        2,
+        0
+       ]
+      ],
+      [
+       "(b = bmp(0, 0, 255, 1), viaChannel(b).then((r) => [r.width, of2d(r), b.width]))",
+       [
+        2,
+        [
+         0,
+         0,
+         255,
+         255
+        ],
+        2
+       ]
+      ],
+      [
+       "viaChannel({x: b}, [b]).then((r) => [r.x.width, of2d(r.x), b.width])",
+       [
+        2,
+        [
+         0,
+         0,
+         255,
+         255
+        ],
+        0
+       ]
+      ],
+      [
+       "(b = bmp(255, 0, 255, 1), viaWindow(b).then((r) => [r.width, of2d(r), b.width]))",
+       [
+        2,
+        [
+         255,
+         0,
+         255,
+         255
+        ],
+        2
+       ]
+      ],
+      [
+       "viaWindow(b, [b]).then((r) => [r.width, of2d(r), b.width])",
+       [
+        2,
+        [
+         255,
+         0,
+         255,
+         255
+        ],
+        0
+       ]
+      ],
+      [
+       "(b = bmp(255, 255, 0, 1), ask(echo, {echo: b}).then((r) => [r.info, r.back.width, of2d(r.back), b.width]))",
+       [
+        [
+         "[object ImageBitmap]",
+         2,
+         2
+        ],
+        2,
+        [
+         255,
+         255,
+         0,
+         255
+        ],
+        2
+       ]
+      ],
+      [
+       "ask(echo, {echo: b, move: true}, [b]).then((r) => [r.info, r.back.width, of2d(r.back), b.width])",
+       [
+        [
+         "[object ImageBitmap]",
+         2,
+         2
+        ],
+        2,
+        [
+         255,
+         255,
+         0,
+         255
+        ],
+        0
+       ]
+      ],
+      [
+       "msg(() => echo.postMessage({echo: b}))",
+       "DataCloneError: Failed to execute 'postMessage' on 'Worker': An ImageBitmap is detached and could not be cloned."
+      ],
+      [
+       "(b = bmp(1, 2, 3, 1), msg(() => echo.postMessage(1, [b, b])))",
+       "DataCloneError: Failed to execute 'postMessage' on 'Worker': ImageBitmap at index 1 is a duplicate of an earlier ImageBitmap."
+      ],
+      [
+       "b.width",
+       2
+      ],
+      [
+       "createImageBitmap(new ImageData(new Uint8ClampedArray([255, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 2, 2), {premultiplyAlpha: 'none'}).then((s) => { const g = new OffscreenCanvas(2, 2).getContext('webgl'); const t = (x) => { g.bindTexture(g.TEXTURE_2D, g.createTexture()); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, x); const f = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, g.getParameter(g.TEXTURE_BINDING_2D), 0); return px(g); }; return [t(s), t(structuredClone(s))]; })",
+       [
+        [
+         255,
+         0,
+         0,
+         128
+        ],
+        [
+         255,
+         0,
+         0,
+         128
+        ]
+       ]
+      ],
+      [
+       "new Promise((res) => { const bc = new BroadcastChannel('x'); try { bc.postMessage(bmp(1, 1, 1, 1)); res('sent'); } catch (e) { res(e.name + ': ' + e.message); } })",
+       "sent"
+      ],
+      [
+       "msg(() => history.replaceState(bmp(1, 1, 1, 1), ''))",
+       "no error"
+      ]
+     ]
+    }
+   ]
   }
  ]
 }

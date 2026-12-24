@@ -3658,6 +3658,11 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
   systems): it can count the contexts of the sink, so it has the test of a dropped canvas
   (`a_dropped_offscreen_canvas_frees_its_context`). A collection frees the context for the page at once; the sink
   ends it at the end of the next task, so the test runs one script before it counts.
+- The case `bitmap-messages` (ADR 0183 section 3) has an `ImageBitmap` in `structuredClone()` and in the messages of
+  a window, a `MessagePort` and a worker. The worker of a case comes from a Blob URL: a `file:` page of Chrome cannot
+  start one from a file. A bitmap that is not origin-clean is not in the case (it needs a second origin); Chrome's
+  answer for it was measured by hand with a `file:` image (`DataCloneError`). `crates/web/tests/structured_clone.rs`
+  has the same rules without an engine.
 
 ### Media: test files, real files and probes (M14)
 
