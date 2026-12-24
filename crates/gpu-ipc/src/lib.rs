@@ -26,7 +26,9 @@
 //! The GPU process itself is the crate `swb-gpu`.
 
 mod command;
+mod compressed;
 mod enums;
+mod extensions;
 mod host;
 mod limits;
 mod message;
@@ -35,12 +37,13 @@ mod socket;
 mod wire;
 
 pub use command::{
-    BufferSource, ClearValue, Command, Data, Decoder, Encoder, INLINE_DATA_MAX, IdKind, Ids,
-    MAX_3D_TEXTURE_SIZE, MAX_DRAW_BUFFERS, MAX_LEVELS, MAX_SAMPLES, MAX_SHADER_SOURCE, MAX_STRIDE,
-    MAX_TEXTURE_SIZE, MAX_TEXTURE_UNITS, MAX_UNIFORM_ELEMENTS, MAX_UNIFORM_LIST, MAX_UNIFORM_NAME,
-    MAX_UNIFORM_VALUES, MAX_UNIFORMS, MAX_VERTEX_ATTRIBS, PixelStore, UniformName, UniformValues,
-    Vec4Value, decode_uniform_names, encode_uniform_names,
+    BufferSource, ClearValue, Command, Data, Decoder, Encoder, ExtCommand, INLINE_DATA_MAX, IdKind,
+    Ids, MAX_3D_TEXTURE_SIZE, MAX_DRAW_BUFFERS, MAX_LEVELS, MAX_SAMPLES, MAX_SHADER_SOURCE,
+    MAX_STRIDE, MAX_TEXTURE_SIZE, MAX_TEXTURE_UNITS, MAX_UNIFORM_ELEMENTS, MAX_UNIFORM_LIST,
+    MAX_UNIFORM_NAME, MAX_UNIFORM_VALUES, MAX_UNIFORMS, MAX_VERTEX_ATTRIBS, PixelStore,
+    UniformName, UniformValues, Vec4Value, decode_uniform_names, encode_uniform_names,
 };
+pub use compressed::CompressedFormat;
 pub use enums::{
     Attachment, AttribType, BlendEquation, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS,
     Capability, ColorBuffer, CompareFunc, DrawMode, ErrorCode, Face, FramebufferTarget, FrontFace,
@@ -48,6 +51,7 @@ pub use enums::{
     QueryTarget, RenderbufferFormat, ShaderKind, SizedFormat, StencilAction, TextureImageTarget,
     TextureParameter, TextureTarget, UnsizedFormat,
 };
+pub use extensions::{Extension, ExtensionSet};
 pub use host::{
     Channel, DEADLINE, Event, GPU_BINARY_ENV, GpuHost, HostConfig, HostError, Loss,
     PAGE_BLAME_LIMIT, PROCESS_END_LIMIT, TEST_DEADLINE, TEST_EGL_VENDOR_FILE_ENV, browser_binary,

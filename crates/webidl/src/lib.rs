@@ -928,6 +928,22 @@ mod tests {
         );
     }
 
+    /// `[LegacyNoInterfaceObject]` (the WebGL extension objects): no
+    /// global has the interface object, and the class and its members are
+    /// generated.
+    #[test]
+    fn an_interface_without_an_interface_object() {
+        let idl = "[LegacyNoInterfaceObject] interface E { const long C = 1; undefined f(); };\n[Exposed=Window] interface Q {};";
+        let module = file(idl, "mod.rs");
+        assert!(module.contains("b::glue::GlobalName { name: \"Q\", class: Q,"));
+        assert!(!module.contains("b::glue::GlobalName { name: \"E\""));
+        assert!(module.contains("b::glue::define_class(rt, swb_js::ClassSpec::new(\"E\"), E)?;"));
+        assert!(module.contains("        E => e::define::<H>(rt, realm)?,"));
+        let e = file(idl, "e.rs");
+        assert!(e.contains("fn f(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;"));
+        assert!(e.contains("\"C\""));
+    }
+
     /// `[SwbFeature=name]` (ADR 0060 section 9): the module of a gated
     /// interface, its `mod` line, its class registration, its global name
     /// and its dispatch carry `#[cfg]`; its class number follows every

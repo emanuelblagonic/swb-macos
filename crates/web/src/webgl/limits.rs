@@ -164,6 +164,11 @@ pub(crate) struct Limits {
     /// The driver's sample counts of each renderbuffer format (`Ready`),
     /// largest first; `None` without a driver.
     samples: Option<Vec<(RenderbufferFormat, Vec<u32>)>>,
+    /// The extensions that the driver can serve (`Ready`); without a
+    /// driver (tests with a recorder) every one that needs a driver.
+    pub(crate) extensions: swb_gpu_ipc::ExtensionSet,
+    /// `MAX_TEXTURE_MAX_ANISOTROPY_EXT`; 16 without a driver.
+    pub(crate) max_anisotropy: f32,
 }
 
 /// The precision formats without a driver (tests with a recorder):
@@ -228,6 +233,11 @@ impl Limits {
             values,
             precisions,
             samples,
+            extensions: ready.map_or_else(
+                || swb_gpu_ipc::ExtensionSet::from_bits(u64::MAX),
+                |r| r.extensions,
+            ),
+            max_anisotropy: ready.map_or(16.0, |r| r.max_anisotropy),
         };
         // OpenGL ES 3.0.6 Table 6.32: the combined uniform components are
         // the blocks' words plus the default block's components; Chromium

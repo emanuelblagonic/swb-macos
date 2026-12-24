@@ -36,9 +36,8 @@ impl Samplers {
 
 /// The parameters that a sampler takes: those of a texture without the
 /// levels (OpenGL ES 3.0.6 Table 6.11).
-fn sampler_parameter(pname: u32) -> Option<TextureParameter> {
-    TextureParameter::from_gl(pname)
-        .filter(|p| !matches!(p, TextureParameter::BaseLevel | TextureParameter::MaxLevel))
+fn sampler_parameter(parameter: Option<TextureParameter>) -> Option<TextureParameter> {
+    parameter.filter(|p| !matches!(p, TextureParameter::BaseLevel | TextureParameter::MaxLevel))
 }
 
 impl Context {
@@ -134,7 +133,7 @@ impl Context {
         let Some(id) = self.sampler_arg(sampler) else {
             return;
         };
-        let Some(parameter) = sampler_parameter(pname) else {
+        let Some(parameter) = sampler_parameter(self.texture_parameter_name(pname)) else {
             self.error(ErrorCode::InvalidEnum);
             return;
         };
@@ -168,7 +167,7 @@ impl Context {
         let Some(id) = self.sampler_arg(sampler) else {
             return Param::Null;
         };
-        let Some(parameter) = sampler_parameter(pname) else {
+        let Some(parameter) = sampler_parameter(self.texture_parameter_name(pname)) else {
             self.error(ErrorCode::InvalidEnum);
             return Param::Null;
         };

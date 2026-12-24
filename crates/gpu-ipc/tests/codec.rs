@@ -8,12 +8,13 @@ use std::collections::HashSet;
 use swb_gpu_ipc::{
     Area, Attachment, AttribType, BlendEquation, BlendFactor, BufferSource, BufferTarget,
     BufferUsage, Capability, ClearValue, ColorBuffer, Command, CompareFunc, ContextAttributes,
-    Data, Decoder, DrawMode, Encoder, Error, ErrorCode, Face, FormatSamples, FramebufferTarget,
-    FrontFace, HintMode, HintTarget, IdKind, Ids, ImageTarget, IndexType, InternalFormat, Limit,
-    LimitValues, LossReason, Message, PixelFormat, PixelStore, PixelType, Precision, QueryResult,
-    QueryTarget, ReadRequest, Ready, RenderbufferFormat, ShaderKind, SizedFormat, StencilAction,
-    TextureImageTarget, TextureParameter, TextureTarget, ToBrowser, ToGpu, UniformName,
-    UniformValues, UnsizedFormat, Vec4Value, decode_uniform_names, encode_uniform_names,
+    Data, Decoder, DrawMode, Encoder, Error, ErrorCode, Extension, ExtensionSet, Face,
+    FormatSamples, FramebufferTarget, FrontFace, HintMode, HintTarget, IdKind, Ids, ImageTarget,
+    IndexType, InternalFormat, Limit, LimitValues, LossReason, Message, PixelFormat, PixelStore,
+    PixelType, Precision, QueryResult, QueryTarget, ReadRequest, Ready, RenderbufferFormat,
+    ShaderKind, SizedFormat, StencilAction, TextureImageTarget, TextureParameter, TextureTarget,
+    ToBrowser, ToGpu, UniformName, UniformValues, UnsizedFormat, Vec4Value, decode_uniform_names,
+    encode_uniform_names,
 };
 
 /// The ids of a test: a set that the commands change as the GPU process
@@ -1515,8 +1516,8 @@ fn hostile_framebuffer_records() -> Vec<(&'static str, Vec<u8>, Matcher)> {
             |e| matches!(e, E::BadEnum { .. }),
         ),
         (
-            "a float renderbuffer format",
-            rec(83, &[3, 0, 0x8814, 1, 1]),
+            "a renderbuffer format that no extension makes renderable (RGB16F)",
+            rec(83, &[3, 0, 0x881B, 1, 1]),
             |e| matches!(e, E::BadEnum { .. }),
         ),
         (
@@ -1728,6 +1729,10 @@ fn ready() -> Ready {
                 counts: Vec::new(),
             },
         ],
+        extensions: ExtensionSet::EMPTY
+            .with(Extension::ColorBufferFloat)
+            .with(Extension::CompressedTextureS3tc),
+        max_anisotropy: 16.0,
     }
 }
 
@@ -1914,12 +1919,20 @@ fn hostile_messages_give_their_errors() {
         bytes.extend_from_slice(&0u32.to_le_bytes());
         bytes
     };
-    // The offset of the sample format count: before the count and the two
-    // formats of `ready` (8 bytes, 3 counts; 8 bytes, none).
-    let samples_at = ready_bytes.len() - (4 + 8 + 3 * 4 + 8);
+    // The offset of the sample format count: before the count, the two
+    // formats of `ready` (8 bytes, 3 counts; 8 bytes, none) and the tail
+    // (the extension bits and the largest anisotropy, 8 bytes each).
+    let tail_at = ready_bytes.len() - 16;
+    let samples_at = tail_at - (4 + 8 + 3 * 4 + 8);
     let with_samples = |entries: &[u32]| {
         let mut bytes = ready_bytes[..samples_at].to_vec();
         bytes.extend_from_slice(&words(entries));
+        bytes.extend_from_slice(&ready_bytes[tail_at..]);
+        bytes
+    };
+    let with_anisotropy = |value: f64| {
+        let mut bytes = ready_bytes[..tail_at + 8].to_vec();
+        bytes.extend_from_slice(&value.to_le_bytes());
         bytes
     };
     let cases: Vec<(&str, Option<Error>, Matcher)> = vec![
@@ -2071,9 +2084,24 @@ fn hostile_messages_give_their_errors() {
             |e| matches!(e, E::Duplicate("sample format")),
         ),
         (
-            "a float sample format",
-            browser(102, with_samples(&[1, 0x8814, 0])),
+            "a sample format that no extension makes renderable (RGB16F)",
+            browser(102, with_samples(&[1, 0x881B, 0])),
             |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "an anisotropy that is not a number",
+            browser(102, with_anisotropy(f64::NAN)),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a negative anisotropy",
+            browser(102, with_anisotropy(-1.0)),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a Ready without its tail",
+            browser(102, ready_bytes[..tail_at].to_vec()),
+            |e| matches!(e, E::Truncated { .. }),
         ),
         (
             "17 sample counts",
@@ -2082,7 +2110,10 @@ fn hostile_messages_give_their_errors() {
         ),
         (
             "too many sample formats",
-            browser(102, with_samples(&[35])),
+            browser(
+                102,
+                with_samples(&[RenderbufferFormat::ALL.len() as u32 + 1]),
+            ),
             |e| matches!(e, E::OutOfRange { .. }),
         ),
         ("4097 query results", browser(111, words(&[1, 4097])), |e| {

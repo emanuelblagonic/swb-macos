@@ -182,6 +182,26 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
 - Tests: a table of macOS values in `engine/tests/webgl.rs` (the Linux values stay), `cfg` parts in the GPU process
   tests of `swb`.
 
+### WebGL extensions and texture sources (ADR 0181)
+
+New features in shared code, written on the Mac; **nobody compiled or ran them for Linux**.
+
+- `Ready` of the GPU protocol has two new fields (the extensions of the driver, the largest anisotropy), so a
+  browser and a GPU process of different builds do not fit (the build id already refuses that pair).
+- The GPU process tests the driver for the extensions when it starts (`gpu/src/extensions.rs`). On macOS three of
+  them are core in OpenGL 4.1; on Linux the code reads the names of the driver's extension string
+  (`GL_OES_texture_float_linear`, `GL_EXT_float_blend`, `GL_EXT_depth_clamp`, `GL_EXT_texture_filter_anisotropic`)
+  and makes the same test textures. What llvmpipe answers is not known.
+- A context on Linux now offers extensions too (before: none), and sample counts for float renderbuffer formats.
+  Recorded answers of Chromium on llvmpipe that name extensions were not changed; the tests that read them run with
+  a recorder in place of a driver (`web/tests/webgl.rs`: two departures changed).
+- `justfile`: `test-webgl` runs the new test `gpu_process_compressed`. The extension cases of
+  `engine/tests/webgl_chrome_mac.rs` are `cfg(target_os = "macos")`.
+- `swb-webidl`: the extended attribute `[LegacyNoInterfaceObject]`. Every generated file changed in its first line
+  (the list of IDL files).
+- `crates/gl-ffi/tests/data/khronos-commands.txt` was edited by hand (four `glCompressedTex*` lines); the tool that
+  writes it needs a download.
+
 ### Drawing
 
 - After a scroll, kept pixels can differ from a full raster by up to 2 levels in at most 1 % of the pixels. The damage

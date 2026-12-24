@@ -1225,6 +1225,21 @@ ADR 0181. What it adds to the parts above:
    redirects, so `net/src/media/origin.rs` checks each response before
    its body is read (HTML "verify a media response") and keeps whether
    the page may read all of them (`MediaHandle::cors_same_origin`).
+2. Extensions. `swb_gpu_ipc::Extension` is the closed list. The GPU
+   process tests the driver when it starts (`gpu/src/extensions.rs`) and
+   names the extensions that it serves in `Ready`. A context offers
+   those and the browser's own, and keeps what the page enabled
+   (`web/src/webgl/extensions.rs`): enums of an extension resolve through
+   the context and are `INVALID_ENUM` while it is off. The extension
+   objects are interfaces of `web/idl/webgl-extensions.idl`
+   (`[LegacyNoInterfaceObject]`), made by
+   `web/src/webgl/extension_bindings.rs`. Compressed textures have their
+   own commands (`gpu-ipc/src/command/ext.rs`, numbers from 128), checks
+   on the browser side (`web/src/webgl/compressed.rs`) and again in the
+   GPU process, which keeps the format and size of each compressed level
+   (`gpu/src/execute/compressed.rs`); the block sizes are in
+   `gpu-ipc/src/compressed.rs` and, for the last check before the
+   driver, in `gl-ffi/src/compressed.rs`.
 
 ## The JavaScript setting
 

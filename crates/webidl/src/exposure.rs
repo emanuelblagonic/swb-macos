@@ -181,9 +181,19 @@ fn own_exposure(attrs: &ExtAttrs) -> Result<(Option<Exposure>, bool), Error> {
 }
 
 /// The exposure of an interface. Web IDL wants `[Exposed]` on each one; one
-/// without it is exposed in `Window`.
+/// without it is exposed in `Window`. An interface with
+/// `[LegacyNoInterfaceObject]` (the WebGL extension objects; the attribute
+/// is no longer in Web IDL, and the WebGL extension registry still uses
+/// it) is exposed nowhere: no global has its interface object, and its
+/// objects have its prototype with its members.
 pub(crate) fn of_interface(attrs: &ExtAttrs) -> Result<Exposure, Error> {
     let (globals, secure) = own_exposure(attrs)?;
+    if attrs.has("LegacyNoInterfaceObject") {
+        return Ok(Exposure {
+            secure,
+            ..Exposure::NOWHERE
+        });
+    }
     Ok(Exposure {
         secure,
         ..globals.unwrap_or(Exposure::WINDOW)

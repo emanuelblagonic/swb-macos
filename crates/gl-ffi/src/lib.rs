@@ -88,6 +88,7 @@
 //! sync::<swb_gl_ffi::PixelLayout>();
 //! ```
 
+mod compressed;
 mod consts;
 mod context;
 mod data;
@@ -112,6 +113,7 @@ mod declarations;
 #[cfg(test)]
 mod lint_tables;
 
+pub use compressed::compressed_block;
 pub use consts::*;
 pub use context::{ContextInfo, FLOAT_LIMITS, GlContext, INTEGER_LIMITS};
 pub use data::{Bytes, BytesMut};

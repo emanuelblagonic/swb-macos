@@ -337,6 +337,10 @@ impl Context {
     /// The checks of the state that every draw makes after its arguments,
     /// with their errors: the framebuffer, the attributes, the samplers.
     fn draw_state(&mut self, (id, link): (u32, Rc<Program>)) -> bool {
+        if self.float_blend_missing() {
+            self.error(ErrorCode::InvalidOperation);
+            return false;
+        }
         if !self.draw_framebuffer_complete() {
             self.error(ErrorCode::InvalidFramebufferOperation);
             return false;

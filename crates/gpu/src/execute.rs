@@ -31,6 +31,8 @@ use swb_gpu_ipc::{
 
 use crate::drawing::{DrawingBuffer, PageBindings, PageState};
 
+mod compressed;
+
 /// The size of the parts in which `BufferData::Zeroed` fills its zeros.
 pub(crate) const ZERO_PART: usize = 1 << 20;
 
@@ -47,6 +49,12 @@ pub(crate) struct DriverLimits {
     pub(crate) texture_units: u32,
     pub(crate) draw_buffers: u32,
     pub(crate) color_attachments: u32,
+    /// The extensions of `Ready`: the process refuses the enums of every
+    /// other one (ADR 0181 section 2).
+    pub(crate) extensions: swb_gpu_ipc::ExtensionSet,
+    /// The largest anisotropy of a texture or sampler; 0 without the
+    /// extension.
+    pub(crate) max_anisotropy: u32,
 }
 
 impl Default for DriverLimits {
@@ -63,6 +71,8 @@ impl Default for DriverLimits {
             texture_units: 32,
             draw_buffers: 4,
             color_attachments: 4,
+            extensions: swb_gpu_ipc::ExtensionSet::EMPTY,
+            max_anisotropy: 0,
         }
     }
 }
@@ -177,6 +187,8 @@ struct Objects {
     in_use: Option<InUse>,
     /// The id of the program in use.
     current: Option<u32>,
+    /// The texture bindings and the compressed images (ADR 0181).
+    compressed: compressed::Shadow,
 }
 
 /// A context that the driver has.
@@ -377,10 +389,17 @@ impl Live {
         env: &mut Env<'_>,
     ) -> Result<(), Lost> {
         let limits = env.limits;
+        let needed = command.extensions();
+        if !needed.is_empty() && !needed.iter().any(|e| limits.extensions.has(*e)) {
+            return Err(refuse(
+                "an enum of an extension that the driver does not have",
+            ));
+        }
         let gl = &mut self.gl;
         let objects = &mut self.objects;
         match command {
             Command::UseContext { .. } => {}
+            Command::Ext(command) => objects.compressed.execute(gl, command, env)?,
             Command::CreateBuffer { buffer } => {
                 objects.buffers.insert(*buffer, gl.create_buffer()?);
             }
@@ -393,6 +412,7 @@ impl Live {
                 objects.textures.insert(*texture, gl.create_texture()?);
             }
             Command::DeleteTexture { texture } => {
+                objects.compressed.delete(*texture);
                 if let Some(handle) = objects.textures.remove(texture) {
                     gl.delete_texture(handle)?;
                 }
@@ -619,9 +639,11 @@ impl Live {
                     return Err(refuse("a texture unit past the driver's limit"));
                 }
                 gl.active_texture(*unit)?;
+                objects.compressed.active(*unit);
             }
             Command::BindTexture { target, texture } => {
                 let handle = optional(&objects.textures, *texture)?;
+                objects.compressed.bind(*target, *texture);
                 gl.bind_texture(target.gl(), handle)?;
             }
             Command::TexParameter {
@@ -633,7 +655,11 @@ impl Live {
                 target,
                 parameter,
                 value,
-            } => gl.tex_parameterf(target.gl(), parameter.gl(), *value)?,
+            } => gl.tex_parameterf(
+                target.gl(),
+                parameter.gl(),
+                float_parameter(*parameter, *value, limits),
+            )?,
             Command::TexStorage2d {
                 target,
                 levels,
@@ -649,6 +675,7 @@ impl Live {
                 if *width > max || *height > max {
                     return Err(refuse("a texture larger than the driver's limit"));
                 }
+                objects.compressed.stored(*target);
                 gl.tex_storage_2d(
                     target.gl(),
                     *levels as i32,
@@ -690,6 +717,7 @@ impl Live {
                 if !fits {
                     return Err(refuse("a texture larger than the driver's limit"));
                 }
+                objects.compressed.stored(*target);
                 gl.tex_storage_3d(
                     target.gl(),
                     *levels as i32,
@@ -1056,6 +1084,7 @@ impl Live {
                 pixels,
             } => {
                 check_image_size(*target, *size, limits)?;
+                objects.compressed.replaced(*target, *level);
                 let data = match pixels {
                     Some(data) => Some(bytes(data, env.transfer)?),
                     None => None,
@@ -1185,7 +1214,8 @@ impl Live {
             } => {
                 let handle = optional(&objects.samplers, Some(*sampler))?
                     .ok_or_else(|| refuse("sampler"))?;
-                gl.sampler_parameterf(handle, parameter.gl(), *value)?;
+                let value = float_parameter(*parameter, *value, limits);
+                gl.sampler_parameterf(handle, parameter.gl(), value)?;
             }
             other => return self.execute_framebuffers(other, env),
         }
@@ -1580,6 +1610,22 @@ fn optional<T>(map: &HashMap<u32, T>, id: Option<u32>) -> Result<Option<&T>, Los
     match id {
         None => Ok(None),
         Some(id) => map.get(&id).map(Some).ok_or_else(|| refuse("object")),
+    }
+}
+
+/// The float value of a texture or sampler parameter for the driver: an
+/// anisotropy is at most the driver's largest (the decoder checked that
+/// it is at least 1).
+fn float_parameter(
+    parameter: swb_gpu_ipc::TextureParameter,
+    value: f32,
+    limits: &DriverLimits,
+) -> f32 {
+    if parameter == swb_gpu_ipc::TextureParameter::MaxAnisotropy {
+        #[allow(clippy::cast_precision_loss, reason = "at most 64")]
+        value.min(limits.max_anisotropy.max(1) as f32)
+    } else {
+        value
     }
 }
 

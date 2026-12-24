@@ -195,6 +195,11 @@ function_table!(GlFunctions {
     tex_sub_image_2d: c"glTexSubImage2D" => fn(u32, i32, i32, i32, i32, i32, u32, u32, *const c_void);
     copy_tex_sub_image_2d: c"glCopyTexSubImage2D" => fn(u32, i32, i32, i32, i32, i32, i32, i32);
     copy_tex_sub_image_3d: c"glCopyTexSubImage3D" => fn(u32, i32, i32, i32, i32, i32, i32, i32, i32);
+    // Compressed images (`compressed.rs`).
+    compressed_tex_image_2d: c"glCompressedTexImage2D" => fn(u32, i32, u32, i32, i32, i32, i32, *const c_void);
+    compressed_tex_image_3d: c"glCompressedTexImage3D" => fn(u32, i32, u32, i32, i32, i32, i32, i32, *const c_void);
+    compressed_tex_sub_image_2d: c"glCompressedTexSubImage2D" => fn(u32, i32, i32, i32, i32, i32, u32, i32, *const c_void);
+    compressed_tex_sub_image_3d: c"glCompressedTexSubImage3D" => fn(u32, i32, i32, i32, i32, i32, i32, i32, u32, i32, *const c_void);
     // Samplers.
     gen_samplers: c"glGenSamplers" => fn(i32, *mut u32);
     delete_samplers: c"glDeleteSamplers" => fn(i32, *const u32);

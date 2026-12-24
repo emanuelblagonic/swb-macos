@@ -747,7 +747,7 @@ impl Context {
             }
             Some(ImageFacts {
                 size: [image.size[0], image.size[1]],
-                info: image.format.info(),
+                info: self.extended_info(image.format.effective(), image.format.info()),
                 samples: 0,
                 format: image
                     .format
@@ -920,19 +920,13 @@ impl Context {
             .is_none_or(|id| self.framebuffer_status(id) == FRAMEBUFFER_COMPLETE)
     }
 
-    /// The read buffer of the read framebuffer for `readPixels` (OpenGL ES
-    /// 3.0.6 §4.3.2): its size and the class of its values (the drawing
-    /// buffer is normalized fixed point). Errors: an incomplete read
-    /// framebuffer (`INVALID_FRAMEBUFFER_OPERATION`), a multisampled one, a
-    /// read buffer `NONE` or one without an image (`INVALID_OPERATION`).
-    pub(super) fn read_source(&self) -> Result<([u32; 2], ValueClass), ErrorCode> {
-        self.read_image().map(|(size, info, _)| (size, info.class))
-    }
-
-    /// The image of the read buffer (the copies, OpenGL ES 3.0.6 §3.8.5):
-    /// its size, its format facts (the drawing buffer is `RGBA8`, or `RGB8`
-    /// with `alpha: false`, read resolved) and the attachment; the errors of
-    /// [`Context::read_source`].
+    /// The image of the read buffer of the read framebuffer (`readPixels`,
+    /// OpenGL ES 3.0.6 §4.3.2, and the copies, §3.8.5): its size, its
+    /// format facts (the drawing buffer is `RGBA8`, or `RGB8` with
+    /// `alpha: false`, read resolved) and the attachment. Errors: an
+    /// incomplete read framebuffer (`INVALID_FRAMEBUFFER_OPERATION`), a
+    /// multisampled one, a read buffer `NONE` or one without an image
+    /// (`INVALID_OPERATION`).
     pub(super) fn read_image(&self) -> Result<([u32; 2], FormatInfo, Option<Attached>), ErrorCode> {
         let Some(id) = self.shadow.framebuffers.read else {
             if self.shadow.framebuffers.default_read == ColorBuffer::None {

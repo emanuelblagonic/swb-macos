@@ -28,6 +28,7 @@
 
 mod drawing;
 mod execute;
+mod extensions;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]

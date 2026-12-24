@@ -4680,6 +4680,38 @@ findings to the area where they belong.
     (`tex-image-10bpc`); `OffscreenCanvas.getContext('webgl2')` is not
     there; `videoHeight` of the 1920 x 1080 H.264 file of
     `npot-video-sizing` is 1112 (a media finding).
+- WebGL extensions (ADR 0181 section 2), what is left (2026-12-24):
+  - Chrome 159 offers 37 extensions on the Mac, swb 14. Cheap to add:
+    `WEBGL_provoking_vertex`, `WEBGL_polygon_mode` (both are OpenGL 4.1
+    core calls). They need the shader checker: `WEBGL_multi_draw`
+    (`gl_DrawID`), `WEBGL_clip_cull_distance`,
+    `WEBGL_blend_func_extended`, `EXT_conservative_depth`,
+    `OES_sample_variables`, `OES_shader_multisample_interpolation`,
+    `NV_shader_noperspective_interpolation`. More work:
+    `OES_draw_buffers_indexed` (blend state for each draw buffer).
+    BPTC, ETC and ASTC textures need a decoder in software on macOS
+    (Chrome has one); the code offers them where the driver decodes.
+  - A 32-bit float texture with a `LINEAR` filter and without
+    `OES_texture_float_linear` is filtered; in Chrome it is incomplete
+    (opaque black). The driver of macOS filters every float format, so
+    the draw would have to bind no texture in its place.
+  - The 16-bit normalized formats (`EXT_texture_norm16`): no uploads of
+    images, canvases and videos, and no `copyTexImage2D`. Chrome's
+    `texStorage2D` takes the formats without the extension.
+  - `IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` follow the read
+    buffer for float and 16-bit normalized formats; the pair that a
+    Linux driver takes for them can differ (then `readPixels` gives the
+    driver's error).
+  - On Linux the extensions come from the driver's extension string and
+    the same tests of formats. Nobody ran this code on Linux.
+  - Khronos `conformance2/extensions`, 30 pages: 27 pass in Chrome 159,
+    23 in swb. Six of the seven others use GLSL ES 1.00 shaders, and
+    `oes-draw-buffers-indexed` asks `getIndexedParameter` for an enum
+    that swb answers with `INVALID_OPERATION` (the member is not done).
+  - `a_small_read_into_a_large_view_writes_only_its_pixel`
+    (`crates/engine/tests/webgl.rs`) ran into the time limit of scripts
+    once when the 11 tests of the file ran together on the Mac (a loop
+    over 62 MiB in a debug build); alone it takes 4.8 s and passes.
 - Found during the macOS port of WebGL, in code of the original
   (2026-12-24): the GPU process on Linux never enables
   `PRIMITIVE_RESTART_FIXED_INDEX`, though WebGL 2 has primitive restart

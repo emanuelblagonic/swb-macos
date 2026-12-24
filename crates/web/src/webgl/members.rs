@@ -15,8 +15,10 @@
 use swb_js::{Gc, Object, Value};
 
 use super::bindings::{self as w, not_done};
+use super::compressed::{CompressedImage, CompressedRegion};
 use super::context::ObjectKind;
 use super::draws::Elements;
+use super::extension_bindings as x;
 use super::object_bindings as o;
 use super::query_bindings as q;
 use super::state::ClearInput;
@@ -96,7 +98,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
 
     /// `sequence<DOMString>? getSupportedExtensions()`.
     fn get_supported_extensions(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Vec<String>>> {
-        w::get_supported_extensions(cx, this)
+        x::get_supported_extensions(cx, this)
     }
 
     /// `object? getExtension(DOMString name)`.
@@ -105,7 +107,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         this: Platform,
         name: String,
     ) -> b::Result<Option<Gc<Object>>> {
-        w::get_extension(cx, this, name)
+        x::get_extension(cx, this, &name)
     }
 
     /// `undefined drawingBufferStorage(GLenum sizedFormat, unsigned long width, unsigned long height)`: not done.
@@ -1564,17 +1566,23 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         cx: &mut Cx<'_>,
         this: Platform,
         target: u32,
-        _level: i32,
-        _internalformat: u32,
-        _width: i32,
-        _height: i32,
-        _depth: i32,
-        _border: i32,
+        level: i32,
+        internalformat: u32,
+        width: i32,
+        height: i32,
+        depth: i32,
+        border: i32,
         _image_size: i32,
         _offset: i64,
     ) -> b::Result<()> {
-        w::ctx(cx, this)?.compressed_tex(target, true, true);
-        Ok(())
+        let image = CompressedImage {
+            target,
+            level,
+            format: internalformat,
+            size: [width, height, depth],
+            border,
+        };
+        x::compressed_tex_image(cx, this, (image, true), None)
     }
 
     /// `undefined compressedTexImage3D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`
@@ -1582,18 +1590,29 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         cx: &mut Cx<'_>,
         this: Platform,
         target: u32,
-        _level: i32,
-        _internalformat: u32,
-        _width: i32,
-        _height: i32,
-        _depth: i32,
-        _border: i32,
-        _src_data: Gc<Object>,
-        _src_offset: u64,
-        _src_length_override: u32,
+        level: i32,
+        internalformat: u32,
+        width: i32,
+        height: i32,
+        depth: i32,
+        border: i32,
+        src_data: Gc<Object>,
+        src_offset: u64,
+        src_length_override: u32,
     ) -> b::Result<()> {
-        w::ctx(cx, this)?.compressed_tex(target, true, false);
-        Ok(())
+        let image = CompressedImage {
+            target,
+            level,
+            format: internalformat,
+            size: [width, height, depth],
+            border,
+        };
+        x::compressed_tex_image(
+            cx,
+            this,
+            (image, true),
+            Some((src_data, src_offset, src_length_override)),
+        )
     }
 
     /// `undefined compressedTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLsizei imageSize, GLintptr offset)`
@@ -1601,19 +1620,25 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         cx: &mut Cx<'_>,
         this: Platform,
         target: u32,
-        _level: i32,
-        _xoffset: i32,
-        _yoffset: i32,
-        _zoffset: i32,
-        _width: i32,
-        _height: i32,
-        _depth: i32,
-        _format: u32,
+        level: i32,
+        xoffset: i32,
+        yoffset: i32,
+        zoffset: i32,
+        width: i32,
+        height: i32,
+        depth: i32,
+        format: u32,
         _image_size: i32,
         _offset: i64,
     ) -> b::Result<()> {
-        w::ctx(cx, this)?.compressed_tex(target, true, true);
-        Ok(())
+        let region = CompressedRegion {
+            target,
+            level,
+            offset: [xoffset, yoffset, zoffset],
+            size: [width, height, depth],
+            format,
+        };
+        x::compressed_tex_sub_image(cx, this, (region, true), None)
     }
 
     /// `undefined compressedTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`
@@ -1621,20 +1646,31 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         cx: &mut Cx<'_>,
         this: Platform,
         target: u32,
-        _level: i32,
-        _xoffset: i32,
-        _yoffset: i32,
-        _zoffset: i32,
-        _width: i32,
-        _height: i32,
-        _depth: i32,
-        _format: u32,
-        _src_data: Gc<Object>,
-        _src_offset: u64,
-        _src_length_override: u32,
+        level: i32,
+        xoffset: i32,
+        yoffset: i32,
+        zoffset: i32,
+        width: i32,
+        height: i32,
+        depth: i32,
+        format: u32,
+        src_data: Gc<Object>,
+        src_offset: u64,
+        src_length_override: u32,
     ) -> b::Result<()> {
-        w::ctx(cx, this)?.compressed_tex(target, true, false);
-        Ok(())
+        let region = CompressedRegion {
+            target,
+            level,
+            offset: [xoffset, yoffset, zoffset],
+            size: [width, height, depth],
+            format,
+        };
+        x::compressed_tex_sub_image(
+            cx,
+            this,
+            (region, true),
+            Some((src_data, src_offset, src_length_override)),
+        )
     }
 
     /// `GLint getFragDataLocation(WebGLProgram program, DOMString name)`
@@ -2794,16 +2830,22 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         cx: &mut Cx<'_>,
         this: Platform,
         target: u32,
-        _level: i32,
-        _internalformat: u32,
-        _width: i32,
-        _height: i32,
-        _border: i32,
+        level: i32,
+        internalformat: u32,
+        width: i32,
+        height: i32,
+        border: i32,
         _image_size: i32,
         _offset: i64,
     ) -> b::Result<()> {
-        w::ctx(cx, this)?.compressed_tex(target, false, true);
-        Ok(())
+        let image = CompressedImage {
+            target,
+            level,
+            format: internalformat,
+            size: [width, height, 1],
+            border,
+        };
+        x::compressed_tex_image(cx, this, (image, false), None)
     }
 
     /// `undefined compressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`
@@ -2811,17 +2853,28 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         cx: &mut Cx<'_>,
         this: Platform,
         target: u32,
-        _level: i32,
-        _internalformat: u32,
-        _width: i32,
-        _height: i32,
-        _border: i32,
-        _src_data: Gc<Object>,
-        _src_offset: u64,
-        _src_length_override: u32,
+        level: i32,
+        internalformat: u32,
+        width: i32,
+        height: i32,
+        border: i32,
+        src_data: Gc<Object>,
+        src_offset: u64,
+        src_length_override: u32,
     ) -> b::Result<()> {
-        w::ctx(cx, this)?.compressed_tex(target, false, false);
-        Ok(())
+        let image = CompressedImage {
+            target,
+            level,
+            format: internalformat,
+            size: [width, height, 1],
+            border,
+        };
+        x::compressed_tex_image(
+            cx,
+            this,
+            (image, false),
+            Some((src_data, src_offset, src_length_override)),
+        )
     }
 
     /// `undefined compressedTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, GLintptr offset)`
@@ -2829,17 +2882,23 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         cx: &mut Cx<'_>,
         this: Platform,
         target: u32,
-        _level: i32,
-        _xoffset: i32,
-        _yoffset: i32,
-        _width: i32,
-        _height: i32,
-        _format: u32,
+        level: i32,
+        xoffset: i32,
+        yoffset: i32,
+        width: i32,
+        height: i32,
+        format: u32,
         _image_size: i32,
         _offset: i64,
     ) -> b::Result<()> {
-        w::ctx(cx, this)?.compressed_tex(target, false, true);
-        Ok(())
+        let region = CompressedRegion {
+            target,
+            level,
+            offset: [xoffset, yoffset, 0],
+            size: [width, height, 1],
+            format,
+        };
+        x::compressed_tex_sub_image(cx, this, (region, false), None)
     }
 
     /// `undefined compressedTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`
@@ -2847,18 +2906,29 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         cx: &mut Cx<'_>,
         this: Platform,
         target: u32,
-        _level: i32,
-        _xoffset: i32,
-        _yoffset: i32,
-        _width: i32,
-        _height: i32,
-        _format: u32,
-        _src_data: Gc<Object>,
-        _src_offset: u64,
-        _src_length_override: u32,
+        level: i32,
+        xoffset: i32,
+        yoffset: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        src_data: Gc<Object>,
+        src_offset: u64,
+        src_length_override: u32,
     ) -> b::Result<()> {
-        w::ctx(cx, this)?.compressed_tex(target, false, false);
-        Ok(())
+        let region = CompressedRegion {
+            target,
+            level,
+            offset: [xoffset, yoffset, 0],
+            size: [width, height, 1],
+            format,
+        };
+        x::compressed_tex_sub_image(
+            cx,
+            this,
+            (region, false),
+            Some((src_data, src_offset, src_length_override)),
+        )
     }
 
     /// `undefined uniform1fv(WebGLUniformLocation? location, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`

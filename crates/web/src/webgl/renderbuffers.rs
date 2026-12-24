@@ -262,7 +262,7 @@ impl Context {
         let format = if internal == DEPTH_STENCIL {
             Some(RenderbufferFormat::Depth24Stencil8)
         } else {
-            RenderbufferFormat::from_gl(internal)
+            self.renderbuffer_format(internal)
         };
         let Some(format) = format else {
             self.error(ErrorCode::InvalidEnum);
@@ -395,7 +395,8 @@ impl Context {
         let counts = if internal == RGBA {
             Some(Vec::new())
         } else {
-            RenderbufferFormat::from_gl(internal).map(|f| self.limits.sample_counts(f))
+            self.renderbuffer_format(internal)
+                .map(|f| self.limits.sample_counts(f))
         };
         let Some(counts) = counts.filter(|_| pname == SAMPLES) else {
             self.error(ErrorCode::InvalidEnum);

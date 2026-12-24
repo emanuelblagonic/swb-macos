@@ -65,7 +65,8 @@ protocol_enum!(
 
 protocol_enum!(
     /// The capabilities of `enable` and `disable` (OpenGL ES 3.0.6 Table
-    /// 6.13 and the others that WebGL 2 allows).
+    /// 6.13 and the others that WebGL 2 allows), and `DEPTH_CLAMP_EXT` of
+    /// `EXT_depth_clamp` (ADR 0181).
     Capability {
         CullFace = 0x0B44 ("CULL_FACE"),
         DepthTest = 0x0B71 ("DEPTH_TEST"),
@@ -77,6 +78,7 @@ protocol_enum!(
         SampleAlphaToCoverage = 0x809E ("SAMPLE_ALPHA_TO_COVERAGE"),
         SampleCoverage = 0x80A0 ("SAMPLE_COVERAGE"),
         RasterizerDiscard = 0x8C89 ("RASTERIZER_DISCARD"),
+        DepthClamp = 0x864F ("DEPTH_CLAMP_EXT"),
     }
 );
 
@@ -350,7 +352,9 @@ protocol_enum!(
 
 protocol_enum!(
     /// The parameters of `texParameteri` (OpenGL ES 3.0.6 Table 3.17;
-    /// the swizzles and the immutable ones are not in step 5a).
+    /// the swizzles and the immutable ones are not in step 5a), and
+    /// `TEXTURE_MAX_ANISOTROPY_EXT` of `EXT_texture_filter_anisotropic`
+    /// (ADR 0181), which travels as a float.
     TextureParameter {
         MagFilter = 0x2800 ("TEXTURE_MAG_FILTER"),
         MinFilter = 0x2801 ("TEXTURE_MIN_FILTER"),
@@ -363,6 +367,7 @@ protocol_enum!(
         MaxLevel = 0x813D ("TEXTURE_MAX_LEVEL"),
         CompareMode = 0x884C ("TEXTURE_COMPARE_MODE"),
         CompareFunc = 0x884D ("TEXTURE_COMPARE_FUNC"),
+        MaxAnisotropy = 0x84FE ("TEXTURE_MAX_ANISOTROPY_EXT"),
     }
 );
 
@@ -382,14 +387,26 @@ impl TextureParameter {
             TextureParameter::BaseLevel | TextureParameter::MaxLevel => value >= 0,
             TextureParameter::CompareMode => matches!(value_u32, 0 | 0x884E),
             TextureParameter::CompareFunc => (0x0200..=0x0207).contains(&value_u32),
+            TextureParameter::MaxAnisotropy => false,
+        }
+    }
+
+    /// True if the float `value` is a value of the parameter: a level of
+    /// detail, or an anisotropy of at least 1
+    /// (`EXT_texture_filter_anisotropic`).
+    pub fn allows_float(self, value: f32) -> bool {
+        match self {
+            TextureParameter::MinLod | TextureParameter::MaxLod => value.is_finite(),
+            TextureParameter::MaxAnisotropy => value.is_finite() && value >= 1.0,
+            _ => false,
         }
     }
 }
 
 protocol_enum!(
     /// The sized internal formats of `texStorage*` (OpenGL ES 3.0.6 Tables
-    /// 3.13 and 3.14; compressed formats need extensions, which swb does
-    /// not offer).
+    /// 3.13 and 3.14), and the 8 formats of `EXT_texture_norm16` (ADR
+    /// 0181). The compressed formats are [`crate::CompressedFormat`].
     SizedFormat {
         R8 = 0x8229 ("R8"),
         R8Snorm = 0x8F94 ("R8_SNORM"),
@@ -445,10 +462,36 @@ protocol_enum!(
         DepthComponent32f = 0x8CAC ("DEPTH_COMPONENT32F"),
         Depth24Stencil8 = 0x88F0 ("DEPTH24_STENCIL8"),
         Depth32fStencil8 = 0x8CAD ("DEPTH32F_STENCIL8"),
+        R16 = 0x822A ("R16_EXT"),
+        Rg16 = 0x822C ("RG16_EXT"),
+        Rgb16 = 0x8054 ("RGB16_EXT"),
+        Rgba16 = 0x805B ("RGBA16_EXT"),
+        R16Snorm = 0x8F98 ("R16_SNORM_EXT"),
+        Rg16Snorm = 0x8F99 ("RG16_SNORM_EXT"),
+        Rgb16Snorm = 0x8F9A ("RGB16_SNORM_EXT"),
+        Rgba16Snorm = 0x8F9B ("RGBA16_SNORM_EXT"),
     }
 );
 
 impl SizedFormat {
+    /// The extension that the format belongs to; `None` for a format of
+    /// OpenGL ES 3.0.
+    pub fn extension(self) -> Option<crate::Extension> {
+        use SizedFormat as S;
+        matches!(
+            self,
+            S::R16
+                | S::Rg16
+                | S::Rgb16
+                | S::Rgba16
+                | S::R16Snorm
+                | S::Rg16Snorm
+                | S::Rgb16Snorm
+                | S::Rgba16Snorm
+        )
+        .then_some(crate::Extension::TextureNorm16)
+    }
+
     /// The first format and type of OpenGL ES 3.0.6 Table 3.2 for the
     /// format: the GPU process fills new images with zeros of this pair
     /// (WebGL 2 §3.7.6: `texStorage*` images are zero).
@@ -500,6 +543,14 @@ impl SizedFormat {
             S::Rgba8Snorm => (F::Rgba, T::Byte),
             S::Rgb10A2 => (F::Rgba, T::UnsignedInt2101010Rev),
             S::Rgba16f | S::Rgba32f => (F::Rgba, T::Float),
+            S::R16 => (F::Red, T::UnsignedShort),
+            S::Rg16 => (F::Rg, T::UnsignedShort),
+            S::Rgb16 => (F::Rgb, T::UnsignedShort),
+            S::Rgba16 => (F::Rgba, T::UnsignedShort),
+            S::R16Snorm => (F::Red, T::Short),
+            S::Rg16Snorm => (F::Rg, T::Short),
+            S::Rgb16Snorm => (F::Rgb, T::Short),
+            S::Rgba16Snorm => (F::Rgba, T::Short),
         }
     }
 }
@@ -628,10 +679,34 @@ protocol_enum!(
         Depth24Stencil8 = 0x88F0 ("DEPTH24_STENCIL8"),
         Depth32fStencil8 = 0x8CAD ("DEPTH32F_STENCIL8"),
         StencilIndex8 = 0x8D48 ("STENCIL_INDEX8"),
+        R16f = 0x822D ("R16F"),
+        Rg16f = 0x822F ("RG16F"),
+        Rgba16f = 0x881A ("RGBA16F"),
+        R32f = 0x822E ("R32F"),
+        Rg32f = 0x8230 ("RG32F"),
+        Rgba32f = 0x8814 ("RGBA32F"),
+        R11fG11fB10f = 0x8C3A ("R11F_G11F_B10F"),
+        R16 = 0x822A ("R16_EXT"),
+        Rg16 = 0x822C ("RG16_EXT"),
+        Rgba16 = 0x805B ("RGBA16_EXT"),
     }
 );
 
 impl RenderbufferFormat {
+    /// The extensions of which one makes the format a renderbuffer format
+    /// (ADR 0181: the half float formats with either float extension);
+    /// empty for a format of OpenGL ES 3.0.
+    pub fn extensions(self) -> &'static [crate::Extension] {
+        use crate::Extension as E;
+        use RenderbufferFormat as F;
+        match self {
+            F::R16f | F::Rg16f | F::Rgba16f => &[E::ColorBufferFloat, E::ColorBufferHalfFloat],
+            F::R32f | F::Rg32f | F::Rgba32f | F::R11fG11fB10f => &[E::ColorBufferFloat],
+            F::R16 | F::Rg16 | F::Rgba16 => &[E::TextureNorm16],
+            _ => &[],
+        }
+    }
+
     /// The value class of a color format: `Some(true)` for an unsigned
     /// integer format, `Some(false)` for a signed one, `None` for the
     /// others (which a new image clears with `glClear`).
@@ -732,7 +807,18 @@ mod tests {
         for kind in PixelType::ALL {
             assert_eq!(PixelType::from_gl(kind.gl()), Some(*kind));
         }
-        assert_eq!(SizedFormat::ALL.len(), 54);
+        // The 54 formats of OpenGL ES 3.0 and the 8 of `EXT_texture_norm16`.
+        assert_eq!(SizedFormat::ALL.len(), 62);
+        let core = SizedFormat::ALL.iter().filter(|f| f.extension().is_none());
+        assert_eq!(core.count(), 54);
+        assert!(TextureParameter::MaxAnisotropy.allows_float(1.0));
+        assert!(!TextureParameter::MaxAnisotropy.allows_float(0.5));
+        assert!(!TextureParameter::MaxAnisotropy.allows_float(f32::NAN));
+        assert!(!TextureParameter::MaxAnisotropy.allows(4));
+        assert!(TextureParameter::MinLod.allows_float(-3.5));
+        assert!(!TextureParameter::WrapS.allows_float(1.0));
+        assert_eq!(super::RenderbufferFormat::Rgba8.extensions(), []);
+        assert_eq!(super::RenderbufferFormat::R32f.extensions().len(), 1);
         assert_eq!(BufferTarget::from_gl(0x88EB), None, "PIXEL_PACK_BUFFER");
         assert_eq!(BufferTarget::from_gl(0x8A11), None, "UNIFORM_BUFFER");
         assert!(AttribType::Int.is_integer() && !AttribType::Float.is_integer());

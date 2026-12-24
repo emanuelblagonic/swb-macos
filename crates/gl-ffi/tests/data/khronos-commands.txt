@@ -52,6 +52,10 @@ glClearStencil	void	GLint
 glClientWaitSync	GLenum	GLsync	GLbitfield	GLuint64
 glColorMask	void	GLboolean	GLboolean	GLboolean	GLboolean
 glCompileShader	void	GLuint
+glCompressedTexImage2D	void	GLenum	GLint	GLenum	GLsizei	GLsizei	GLint	GLsizei	const void *
+glCompressedTexImage3D	void	GLenum	GLint	GLenum	GLsizei	GLsizei	GLsizei	GLint	GLsizei	const void *
+glCompressedTexSubImage2D	void	GLenum	GLint	GLint	GLint	GLsizei	GLsizei	GLenum	GLsizei	const void *
+glCompressedTexSubImage3D	void	GLenum	GLint	GLint	GLint	GLint	GLsizei	GLsizei	GLsizei	GLenum	GLsizei	const void *
 glCopyBufferSubData	void	GLenum	GLenum	GLintptr	GLintptr	GLsizeiptr
 glCopyTexSubImage2D	void	GLenum	GLint	GLint	GLint	GLint	GLint	GLsizei	GLsizei
 glCopyTexSubImage3D	void	GLenum	GLint	GLint	GLint	GLint	GLint	GLint	GLsizei	GLsizei

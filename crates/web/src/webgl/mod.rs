@@ -43,10 +43,13 @@
 mod bindings;
 mod blits;
 mod buffers;
+mod compressed;
 mod context;
 mod drawing;
 mod draws;
 mod errors;
+mod extension_bindings;
+mod extensions;
 mod formats;
 mod framebuffers;
 mod limits;
@@ -64,6 +67,8 @@ mod sink;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_extensions;
 #[cfg(test)]
 mod tests_framebuffers;
 #[cfg(test)]
@@ -305,6 +310,10 @@ fn queue_lost_events(rt: &mut Runtime) -> VmResult<()> {
 /// it and the loss can be undone, the restore follows in a task.
 pub(crate) fn fire_context_lost(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
     let not_canceled = fire_context_event(rt, node, "webglcontextlost", true, "")?;
+    // A loss by `WEBGL_lose_context` waits for `restoreContext`.
+    if context_data(rt, node)?.is_some_and(|d| d.ctx.shared.manual_loss_event(!not_canceled)) {
+        return Ok(());
+    }
     if !not_canceled && restorable(rt, node)? {
         crate::event_loop::queue_task(rt, crate::event_loop::Task::WebGlContextRestore(node))?;
     }
@@ -358,7 +367,7 @@ pub(crate) fn restore_context(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
     };
     present::attach_canvas(rt, node, &ctx)?;
     if let Some(data) = context_data(rt, node)? {
-        *data = ContextData::new(ctx, node);
+        data.restore(ctx);
     }
     queue_lost_events(rt)?;
     fire_context_event(rt, node, "webglcontextrestored", false, "").map(drop)

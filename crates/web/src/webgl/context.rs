@@ -206,6 +206,8 @@ pub(crate) struct Context {
     pub(crate) page: Rc<PageGl>,
     pub(crate) attributes: Attributes,
     pub(crate) limits: Limits,
+    /// The extensions that the page enabled (`extensions.rs`).
+    pub(super) extensions: swb_gpu_ipc::ExtensionSet,
     /// The drawing buffer's size.
     size: (u32, u32),
     errors: ErrorFlags,
@@ -254,6 +256,7 @@ impl Context {
             page,
             attributes,
             limits,
+            extensions: swb_gpu_ipc::ExtensionSet::EMPTY,
             size,
             errors: ErrorFlags::default(),
             seen_loss: false,
@@ -436,7 +439,7 @@ impl Context {
         if !self.live() {
             return;
         }
-        let Some(capability) = Capability::from_gl(cap) else {
+        let Some(capability) = self.capability(cap) else {
             self.error(ErrorCode::InvalidEnum);
             return;
         };
@@ -459,7 +462,7 @@ impl Context {
         if !self.live() {
             return false;
         }
-        if let Some(capability) = Capability::from_gl(cap) {
+        if let Some(capability) = self.capability(cap) {
             return self.shadow.caps & cap_bit(capability) != 0;
         }
         self.error(ErrorCode::InvalidEnum);
@@ -1016,8 +1019,11 @@ impl Context {
                 }
             };
         }
-        if let Some(capability) = Capability::from_gl(pname) {
+        if let Some(capability) = self.capability(pname) {
             return Param::Bool(self.shadow.caps & cap_bit(capability) != 0);
+        }
+        if let Some(param) = self.extension_parameter(pname) {
+            return param;
         }
         if let Some(param) = self.fixed_parameter(pname) {
             return param;

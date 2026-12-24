@@ -2,7 +2,7 @@
 //! §5.14.8, OpenGL ES 3.0.6 §3.8.3 to §3.8.6): `texImage2D`, `texImage3D`,
 //! `texSubImage2D`, `texSubImage3D` from an `ArrayBufferView` (or `null`)
 //! and from image sources, `copyTexImage2D`, `copyTexSubImage2D`,
-//! `copyTexSubImage3D`, and the compressed calls, which without extensions
+//! `copyTexSubImage3D` (the compressed calls are in `compressed.rs`), which without extensions
 //! give `INVALID_ENUM` (WebGL 1 §6.19, ADR 0060 section 10).
 //!
 //! The checks run in Chromium's order (probe cases `tex-image-calls`,
@@ -18,8 +18,8 @@
 //! Outside the Framebuffer").
 
 use swb_gpu_ipc::{
-    Command, ErrorCode, ImageTarget, InternalFormat, PixelFormat, PixelStore, PixelType,
-    TextureTarget, UnsizedFormat,
+    Command, ErrorCode, ImageTarget, PixelFormat, PixelStore, PixelType, TextureTarget,
+    UnsizedFormat,
 };
 
 use super::context::{Context, MAX_BUFFER_DATA};
@@ -165,7 +165,7 @@ enum PixelsError {
 
 /// The target of a `texImage2D`-like call (`TEXTURE_2D` or a cube face) or
 /// of a 3D call (`TEXTURE_3D`, `TEXTURE_2D_ARRAY`).
-fn image_target(target: u32, three_d: bool) -> Option<ImageTarget> {
+pub(super) fn image_target(target: u32, three_d: bool) -> Option<ImageTarget> {
     ImageTarget::from_gl(target).filter(|t| t.is_3d() == three_d)
 }
 
@@ -362,13 +362,23 @@ impl Context {
         // case `image-sources`).
         let Some(internal) = u32::try_from(spec.internal)
             .ok()
-            .and_then(InternalFormat::from_gl)
+            .and_then(|value| self.internal_format(value))
             .filter(|&f| {
                 source != SourceKind::Image
                     || !image_source_pairs(TexFormat::new(f, spec.kind)).is_empty()
             })
         else {
-            self.error(ErrorCode::InvalidValue);
+            // A compressed format of an enabled extension is
+            // `INVALID_OPERATION` (Chromium, measured: probe case
+            // `ext-compressed`).
+            let compressed = u32::try_from(spec.internal)
+                .ok()
+                .and_then(|value| self.compressed_format(value));
+            self.error(if compressed.is_some() {
+                ErrorCode::InvalidOperation
+            } else {
+                ErrorCode::InvalidValue
+            });
             return None;
         };
         let (Some(format), Some(kind)) = (
@@ -460,10 +470,13 @@ impl Context {
             (Some(_), true) => store,
             (Some(_), false) => flat(store),
         };
+        let Some(internal) = format.internal() else {
+            return;
+        };
         self.record(&Command::TexImage {
             target: checked.target,
             level: checked.level,
-            internal: format.internal(),
+            internal,
             size: checked.size,
             format: checked.format,
             kind: checked.kind,
@@ -862,11 +875,16 @@ impl Context {
         let (zero_format, zero_kind) = match format {
             TexFormat::Sized(sized) => sized.upload_pair(),
             TexFormat::Unsized(base, _) => (unsized_pixel_format(base), PixelType::UnsignedByte),
+            // `copyTexImage2D` takes no compressed format.
+            TexFormat::Compressed(_) => return,
+        };
+        let Some(internal) = format.internal() else {
+            return;
         };
         self.record(&Command::TexImage {
             target,
             level,
-            internal: format.internal(),
+            internal,
             size,
             format: zero_format,
             kind: zero_kind,
@@ -1000,30 +1018,6 @@ impl Context {
             y: y as u32,
             width,
             height,
-        });
-    }
-
-    /// The compressed calls (`compressedTex*Image*`): without extensions
-    /// no compressed format exists (WebGL 1 §6.19, ADR 0060 section 10), so
-    /// after the target (`INVALID_ENUM`), the bound texture and, for the
-    /// pixel buffer forms, the missing pixel unpack buffer
-    /// (`INVALID_OPERATION`), every call is `INVALID_ENUM` (Chromium,
-    /// measured: probe case `compressed-calls`).
-    pub(crate) fn compressed_tex(&mut self, target: u32, three_d: bool, buffer_form: bool) {
-        if !self.live() {
-            return;
-        }
-        let Some(target) = image_target(target, three_d) else {
-            self.error(ErrorCode::InvalidEnum);
-            return;
-        };
-        if self.bound_of(target.texture_target()).is_none() {
-            return;
-        }
-        self.error(if buffer_form {
-            ErrorCode::InvalidOperation
-        } else {
-            ErrorCode::InvalidEnum
         });
     }
 }

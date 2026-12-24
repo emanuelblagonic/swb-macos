@@ -10,9 +10,13 @@
 //! The form with a `PIXEL_PACK_BUFFER` offset gives `INVALID_OPERATION`:
 //! no buffer can be bound there in M23 (ADR 0060 section 10).
 
-use swb_gpu_ipc::{ErrorCode, PixelFormat, PixelStore, PixelType, ReadRequest};
+use swb_gpu_ipc::{ErrorCode, PixelFormat, PixelStore, PixelType, ReadRequest, SizedFormat};
 
 use super::context::Context;
+use super::extensions::read_pairs;
+use super::formats::{
+    FLOAT, HALF_FLOAT, UNSIGNED_INT_2_10_10_10_REV, UNSIGNED_INT_10F_11F_11F_REV, UNSIGNED_SHORT,
+};
 use super::textures::{group_size, transfer_size};
 use super::uniforms::ValueClass;
 
@@ -68,7 +72,9 @@ fn view_matches(kind: u32, element: Option<&str>) -> bool {
     let names: &[&str] = match kind {
         UNSIGNED_BYTE => &["Uint8", "Uint8Clamped"],
         INT => &["Int32"],
-        UNSIGNED_INT => &["Uint32"],
+        UNSIGNED_INT | UNSIGNED_INT_2_10_10_10_REV | UNSIGNED_INT_10F_11F_11F_REV => &["Uint32"],
+        UNSIGNED_SHORT | HALF_FLOAT => &["Uint16"],
+        FLOAT => &["Float32"],
         _ => &[],
     };
     element.is_some_and(|e| names.contains(&e))
@@ -88,7 +94,23 @@ fn pair_of(class: ValueClass) -> (u32, u32) {
     }
 }
 
+/// The size of a read buffer and the `format` and `type` pairs that a read
+/// from it takes.
+type ReadSource = ([u32; 2], Vec<(u32, u32)>);
+
 impl Context {
+    /// The [`ReadSource`] of the read buffer (`extensions::read_pairs` for
+    /// the floating-point and normalized formats); the errors of
+    /// [`Context::read_image`].
+    fn read_source_pairs(&self) -> Result<ReadSource, ErrorCode> {
+        let (size, info, attached) = self.read_image()?;
+        let sized = attached
+            .and_then(|a| self.attached_image(a))
+            .and_then(|facts| SizedFormat::from_gl(facts.format));
+        let pairs = read_pairs(&info, sized).unwrap_or_else(|| vec![pair_of(info.class)]);
+        Ok((size, pairs))
+    }
+
     /// `readPixels(x, y, width, height, format, type, dstData[, dstOffset])`:
     /// the checks, then the read. `None` when nothing is written (an error,
     /// a lost context, an empty rectangle).
@@ -122,14 +144,14 @@ impl Context {
             self.error(ErrorCode::InvalidValue);
             return None;
         };
-        let (size, class) = match self.read_source() {
+        let (size, pairs) = match self.read_source_pairs() {
             Ok(source) => source,
             Err(code) => {
                 self.error(code);
                 return None;
             }
         };
-        if pair_of(class) != (format, kind) || !view_matches(kind, element) {
+        if !pairs.contains(&(format, kind)) || !view_matches(kind, element) {
             self.error(ErrorCode::InvalidOperation);
             return None;
         }

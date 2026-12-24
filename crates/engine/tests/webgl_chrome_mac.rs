@@ -11,7 +11,12 @@
 //! - `HTMLVideoElement` as a texture source (`video-sources`, with the
 //!   feature `media`): a video without data, the first frame of a video with
 //!   and without a box, the unpack flags, the sizes, the formats, and
-//!   `drawImage` of Canvas 2D.
+//!   `drawImage` of Canvas 2D;
+//! - the extensions (`extension-list`, `ext-float`, `ext-misc`,
+//!   `ext-compressed`, `ext-compressed-2`; macOS only, because the list
+//!   follows the driver): the names and the objects, what each changes
+//!   before and after `getExtension`, the compressed texture calls with
+//!   their checks, `WEBGL_lose_context`.
 //!
 //! The answers do not depend on the renderer: the cases read back what they
 //! upload. The pages are served from `http://main.test/` (a video of a
@@ -75,7 +80,210 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         RESIZED_NONE,
         "a resized bitmap with `premultiplyAlpha: 'none'` is made from the premultiplied pixels (the resize runs on them), so its transparent pixels are black",
     ),
+    (
+        "extension-list",
+        ".count",
+        "14",
+        "the extensions that the Apple renderers have and swb implements (Chrome: 37)",
+    ),
+    ("extension-list", ".names", EXTENSIONS, "see `NOT_IN_SWB`"),
+    (
+        "extension-list",
+        ".order",
+        EXTENSIONS,
+        "see `NOT_IN_SWB`; Chrome's order is not that of the names",
+    ),
+    (
+        "ext-float",
+        ".norm16Before",
+        "1280",
+        "a 16-bit normalized format needs `EXT_texture_norm16`, as the extension says (Chrome's `texStorage2D` takes the formats without it)",
+    ),
+    (
+        "ext-float",
+        ".linear[0][1][1]",
+        "[128,128,128,128]",
+        "a 32-bit float texture with a `LINEAR` filter and without `OES_texture_float_linear` is filtered: OpenGL 4.1 filters every float format (Chrome: incomplete, opaque black)",
+    ),
+    (
+        "ext-float",
+        ".linear[0][5][1]",
+        "[128,0,0,255]",
+        "as the row above, for R32F",
+    ),
+    (
+        "ext-misc",
+        ".renderer[5]",
+        "\"WebGL 2.0 (OpenGL ES 3.0 swb)\"",
+        "the version names swb (ADR 0060 section 10)",
+    ),
+    (
+        "ext-misc",
+        ".renderer[6]",
+        "\"WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 swb)\"",
+        "the version names swb (ADR 0060 section 10)",
+    ),
+    ("ext-misc", ".mirror", "null", NOT_OFFERED),
+    ("ext-misc", ".polygon", "null", NOT_OFFERED),
+    ("ext-misc", ".provoking", "null", NOT_OFFERED),
+    (
+        "ext-compressed",
+        ".family[4]",
+        "[\"EXT_texture_compression_bptc\",36492,null]",
+        NO_FORMATS,
+    ),
+    (
+        "ext-compressed",
+        ".family[5]",
+        "[\"WEBGL_compressed_texture_etc\",37496,null]",
+        NO_FORMATS,
+    ),
+    (
+        "ext-compressed",
+        ".family[6]",
+        "[\"WEBGL_compressed_texture_etc\",37488,null]",
+        NO_FORMATS,
+    ),
+    (
+        "ext-compressed",
+        ".family[7]",
+        "[\"WEBGL_compressed_texture_astc\",37808,null]",
+        NO_FORMATS,
+    ),
+    (
+        "ext-compressed",
+        ".family[8]",
+        "[\"WEBGL_compressed_texture_astc\",37813,null]",
+        NO_FORMATS,
+    ),
+    (
+        "ext-compressed",
+        ".family[9]",
+        "[\"WEBGL_compressed_texture_astc\",37853,null]",
+        NO_FORMATS,
+    ),
+    ("ext-compressed", ".lists[4][1]", "null", NO_FORMATS),
+    ("ext-compressed", ".lists[4][2]", "0", NO_FORMATS),
+    ("ext-compressed", ".lists[4][3]", COMPRESSED, NO_FORMATS),
+    ("ext-compressed", ".lists[5][1]", "null", NO_FORMATS),
+    ("ext-compressed", ".lists[5][2]", "0", NO_FORMATS),
+    ("ext-compressed", ".lists[5][3]", COMPRESSED, NO_FORMATS),
+    ("ext-compressed", ".lists[6]", "[]", NO_FORMATS),
+    ("ext-compressed", ".lists[7][1]", "null", NO_FORMATS),
+    ("ext-compressed", ".lists[7][2]", "0", NO_FORMATS),
+    ("ext-compressed", ".lists[7][3]", COMPRESSED, NO_FORMATS),
+    ("ext-compressed", ".lists[8]", "null", NO_FORMATS),
+    ("ext-compressed", ".lists[9]", "[]", NO_FORMATS),
 ];
+
+/// The departures of `case`: (path of the value, swb's value). Those of
+/// [`DEPARTURES`], and for each extension of [`NOT_IN_SWB`] the rows of
+/// `extension-list` (`chrome` is the answer of the row).
+fn departures_of(case: &str, chrome: &Value) -> Vec<(String, String)> {
+    let mut all: Vec<(String, String)> = DEPARTURES
+        .iter()
+        .filter(|d| d.0 == case)
+        .map(|d| (d.1.to_owned(), d.2.to_owned()))
+        .collect();
+    if case != "extension-list" {
+        return all;
+    }
+    for (name, _) in NOT_IN_SWB {
+        // No object, and `getExtension` of the name is null.
+        all.push((format!(".objects.{name}"), "null".to_owned()));
+        let unknown = chrome["unknown"].as_array().unwrap();
+        if let Some(row) = unknown.iter().position(|row| row[0] == *name) {
+            all.push((format!(".unknown[{row}][1]"), "null".to_owned()));
+        }
+    }
+    all
+}
+
+/// The extensions that Chrome 159 offers on this Mac and swb does not, with
+/// the reason (ADR 0181 section 2).
+const NOT_IN_SWB: &[(&str, &str)] = &[
+    (
+        "EXT_clip_control",
+        "not asked for; needs `glClipControl` (OpenGL 4.5)",
+    ),
+    (
+        "EXT_conservative_depth",
+        "a shader extension: the checker does not know it",
+    ),
+    (
+        "EXT_disjoint_timer_query_webgl2",
+        "a timer for timing attacks",
+    ),
+    (
+        "EXT_polygon_offset_clamp",
+        "not asked for; needs OpenGL 4.6",
+    ),
+    ("EXT_render_snorm", "not asked for"),
+    (
+        "EXT_texture_compression_bptc",
+        "neither Apple renderer has the formats",
+    ),
+    (
+        "EXT_texture_mirror_clamp_to_edge",
+        "only the software renderer has it",
+    ),
+    (
+        "NV_shader_noperspective_interpolation",
+        "a shader extension",
+    ),
+    (
+        "OES_draw_buffers_indexed",
+        "needs the blend state for each draw buffer",
+    ),
+    ("OES_sample_variables", "a shader extension"),
+    ("OES_shader_multisample_interpolation", "a shader extension"),
+    (
+        "WEBGL_blend_func_extended",
+        "a shader extension with blend factors",
+    ),
+    ("WEBGL_clip_cull_distance", "a shader extension"),
+    (
+        "WEBGL_compressed_texture_astc",
+        "neither Apple renderer has the formats",
+    ),
+    (
+        "WEBGL_compressed_texture_etc",
+        "neither Apple renderer has the formats",
+    ),
+    (
+        "WEBGL_compressed_texture_etc1",
+        "not asked for (a format of WebGL 1 pages)",
+    ),
+    (
+        "WEBGL_compressed_texture_pvrtc",
+        "not asked for (formats of old iPhones)",
+    ),
+    (
+        "WEBGL_multi_draw",
+        "needs `gl_DrawID` in the shader checker",
+    ),
+    ("WEBGL_polygon_mode", "not asked for"),
+    ("WEBGL_provoking_vertex", "not asked for"),
+    ("WEBGL_render_shared_exponent", "not asked for"),
+    ("WEBGL_shader_pixel_local_storage", "a draft"),
+    ("WEBGL_stencil_texturing", "needs OpenGL 4.3"),
+];
+
+/// swb's extensions on both Apple renderers (`getSupportedExtensions`
+/// gives them in the order of their names).
+const EXTENSIONS: &str = "[\"EXT_color_buffer_float\",\"EXT_color_buffer_half_float\",\"EXT_depth_clamp\",\"EXT_float_blend\",\"EXT_texture_compression_rgtc\",\"EXT_texture_filter_anisotropic\",\"EXT_texture_norm16\",\"KHR_parallel_shader_compile\",\"OES_texture_float_linear\",\"WEBGL_compressed_texture_s3tc\",\"WEBGL_compressed_texture_s3tc_srgb\",\"WEBGL_debug_renderer_info\",\"WEBGL_debug_shaders\",\"WEBGL_lose_context\"]";
+
+/// The compressed formats of the extensions that swb has on macOS (S3TC,
+/// S3TC sRGB, RGTC).
+const COMPRESSED: &str =
+    "[33776,33777,33778,33779,35916,35917,35918,35919,36283,36284,36285,36286]";
+
+/// Why a row of `ext-compressed` has no answer.
+const NO_FORMATS: &str =
+    "neither Apple renderer has the formats of the extension, so swb does not offer it";
+
+/// Why a row of `ext-misc` has no answer.
+const NOT_OFFERED: &str = "swb does not offer the extension (see `NOT_IN_SWB`)";
 
 /// Why the colors of the transparent pixels of an `img` element are lost.
 const NO_STRAIGHT_IMAGE: &str = "`createImageBitmap` of an `img` element with `premultiplyAlpha: 'none'` takes the engine's decoded image, which is premultiplied: a pixel of alpha 0 is black (Chrome keeps its color; a `Blob` and an `ImageData` keep it in swb too)";
@@ -168,24 +376,23 @@ fn compare(case: &str, swb: &Value, chrome: &Value, tolerance: i64) -> Vec<Strin
                 .strip_prefix(departure)
                 .is_some_and(|rest| rest.starts_with(['[', '.']))
     };
-    let departures = || DEPARTURES.iter().filter(|d| d.0 == case);
+    let all = departures_of(case, chrome);
+    let departures = || all.iter();
     let mut failures: Vec<String> = found
         .iter()
-        .filter(|(path, _, _)| !departures().any(|d| covers(d.1, path)))
+        .filter(|(path, _, _)| !departures().any(|d| covers(&d.0, path)))
         .map(|(path, swb, chrome)| format!("{case}{path}: swb {swb}, Chrome {chrome}"))
         .collect();
     for departure in departures() {
-        if !found.iter().any(|(path, _, _)| covers(departure.1, path)) {
+        let (path, value) = departure;
+        if !found.iter().any(|(at, _, _)| covers(path, at)) {
             failures.push(format!(
-                "{case}{}: equals Chrome now; remove the departure",
-                departure.1
+                "{case}{path}: equals Chrome now; remove the departure"
             ));
-        } else if path_value(swb, departure.1) != departure.2 {
+        } else if path_value(swb, path) != *value {
             failures.push(format!(
-                "{case}{}: swb gives {}, the departure says {}",
-                departure.1,
-                path_value(swb, departure.1),
-                departure.2
+                "{case}{path}: swb gives {}, the departure says {value}",
+                path_value(swb, path),
             ));
         }
     }
@@ -267,6 +474,57 @@ fn bitmaps_and_offscreen_canvases_upload_their_pixels() {
 fn a_source_without_pixels_is_the_first_error() {
     on_page_thread(|| {
         let failures = run_case("source-check-order", &[], 0);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `extension-list`: `getSupportedExtensions` names what the
+/// driver has, `getExtension` gives one object for each name without regard
+/// to ASCII case, with the class and the constants that Chrome's has, and
+/// null for every other name and on a lost context.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_extensions_and_their_objects() {
+    on_page_thread(|| {
+        let failures = run_case("extension-list", &[], 0);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `ext-float`: which formats are textures, color-renderable,
+/// filterable and renderbuffer formats with each of the float and 16-bit
+/// extensions, the pairs of `readPixels`, a blended draw to a float
+/// attachment, the anisotropy.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_float_extensions_change_the_formats() {
+    on_page_thread(|| {
+        let failures = run_case("ext-float", &[], 0);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `ext-misc`: the strings of `WEBGL_debug_renderer_info`,
+/// `WEBGL_debug_shaders`, `KHR_parallel_shader_compile`, the states of
+/// `WEBGL_lose_context` with its events, `EXT_depth_clamp`.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_extensions_of_the_browser() {
+    on_page_thread(|| {
+        let failures = run_case("ext-misc", &[], 0);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe cases `ext-compressed` and `ext-compressed-2`: the compressed
+/// texture calls of each family, with the checks of sizes, blocks, data
+/// lengths, offsets and targets, and the pixels that a draw samples.
+#[cfg(target_os = "macos")]
+#[test]
+fn compressed_textures_follow_the_rules_of_their_family() {
+    on_page_thread(|| {
+        let mut failures = run_case("ext-compressed", &[], 0);
+        failures.extend(run_case("ext-compressed-2", &[], 0));
         assert!(failures.is_empty(), "{failures:#?}");
     });
 }
