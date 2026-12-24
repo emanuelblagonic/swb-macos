@@ -1,4 +1,4 @@
-//! M23 step 9b, the exit test: each of the 9 works items of M23 (`docs/roadmap.md`, "M23 plan":
+//! M23 step 9b, the exit test: each of the 9 works items of M23 (`docs/milestone-records.md`, "M23 plan":
 //! WebGL2 and the voxel game "Sunvale"; target 16, `https://senko.net/vibecode-bench/2026/voxel-gpt-6.3-astra.html`)
 //! against its tests, one module per item, with the verdict of the item. A module starts with the
 //! map: the tests, the probe files and cases with the answer files, the tool runs (with the step
@@ -25,10 +25,10 @@
 //! | 3. llvmpipe, headless | met: `voxel_game.rs` compares the 11 + 7 cases on a real GPU process on llvmpipe with Chromium on llvmpipe (the ten views and the title frames: grid mean at most 0.5 and 1 % over 16, water views 3 and 7 %; measured bit for bit equal); `webgl.rs` of the engine compares 14 probe cases with 8 listed departures |
 //! | 4. The shader checker and the Khronos score | met with departures: 762 of 769 compile statuses, 297 of 297 first error lines, 26 of 26 GLSL ES 1.00 rejections, 430 of 434 link statuses and the reflection (the ratchet `khronos-glsl3-scores.json`, a guard); the probe's shaders and programs equal Chromium's except 8 listed departures of ADR 0061 (GLSL ES 1.00, uniform blocks, `invariant` after a use, nesting 256); the page's shaders compile and link; 1,487 of 1,487 emitted shaders compile in Chromium and in the driver |
 //! | 5. Robustness | met: 10 WebGL hostile cases (`webgl.py`, in `just check-webgl`), the GPU process tests (bad files and messages, context and channel limits, a channel that does not read, crash, hang and restart), the host's deadlines and blames, the memory limits, context loss and restore, the hostile inputs of the codec and the checker; not run on the GPU: the endless shader and the draw of 2^31-1 vertices |
-//! | 6. The feature | met: default builds have no WebGL (`swb --gpu-process` exits with status 2, no WebGL names, `webgl` is not a default feature); the owner's decision on the default is open (item 9 records it later) |
+//! | 6. The feature | met: default builds have no WebGL (`swb --gpu-process` exits with status 2, no WebGL names, `webgl` is not a default feature); the owner keeps the feature off by default (2026-12-24, item 9) |
 //! | 7. The other targets | met: JavaScript off, all fixtures equal in the builds of 2c206756, of a7e2ced6 and of its `webgl` build and at or above `fixtures/scores.json`; JavaScript on, no fixture lower than at 2c206756, except the noise listed in the map; `js-osm-zagreb` sometimes gives an empty map under load, in the build of 2c206756 too (step 9c: 1 of 50 runs against 5 of 50, p = 0.20), so it is older than M23 and not WebGL code (backlog, "Flaky tests") |
 //! | 8. The hostile set and the checks | met: the whole set at a7e2ced6 (step 9a): 859 cases, 814 ok, the 1 known failure (`nest-div-100000`), 43 skipped (media and WebGL; `just hostile-webgl` runs the 10 WebGL cases in `just check-webgl`), and `canvas-stroke-curve-spans` inactive at the 5 s limit in the full run and ok in 3 of 3 runs alone (it takes 4.5 to 4.8 s; load-sensitive); `just check` and `just check-webgl` of this commit pass, `just check-media` with one load-sensitive failure that passed alone (`an_abort_controller_cancels_a_late_fetch`; the roadmap's flaky list) |
-//! | 9. The owner's try | open: not yet; the owner tries after this step (the GUI with the NVIDIA GPU, mouse look on Wayland, the decision on the default) |
+//! | 9. The owner's try | met: the owner played the game in the GUI on the Wayland desktop (the release `webgl` build of a7e2ced6) and accepted target 16 (2026-12-24); the frame log: median 31 frames per second at 1280 x 860 after the first 35 s, 10 to 18 in the first 30 s (backlog, "Performance"); the feature stays off by default |
 //!
 //! # The tests of this file
 //!
@@ -860,7 +860,7 @@ mod item5_robustness {
 mod item6_feature {
     //! Works item 6: WebGL is a Cargo feature, as `media` is; default builds have no WebGL and
     //! behave as today; the owner decides at the end of M23 whether the feature is on by default.
-    //! Verdict: **met**; the owner's decision is open (item 9 records it).
+    //! Verdict: **met**; the owner keeps the feature off by default (2026-12-24, item 9).
     //!
     //! What shows it. The feature `webgl` of `swb` is `["dep:swb-gpu", "swb-engine/webgl"]` and no
     //! default feature turns it on ([`super::guards::webgl_is_not_a_default_feature`]); `swb-web`
@@ -877,9 +877,10 @@ mod item6_feature {
     //! 0060 section 9 and CLAUDE.md say. The targets' scores in a default build did not change
     //! (item 7).
     //!
-    //! Departures: none. The decision on the default is the owner's and stays open: a build with
+    //! Departures: none. The owner keeps the feature off by default, as `media`: a build with
     //! `webgl` needs EGL and an OpenGL ES 3.0 driver at run time (a build without a driver gets no
-    //! context: `getContext` returns `null`).
+    //! context: `getContext` returns `null`). `just build-full` and `just run-full` build with
+    //! every feature of `swb`, `webgl` included.
     //!
     //! What no test checks: a default build on a machine without a driver is not different from
     //! one with; the build of the release package with the feature (not made).
@@ -1043,8 +1044,8 @@ mod item8_hostile {
     //! The checks of the commit of this exit test: `just check` and `just check-webgl` pass;
     //! `just check-media` passes except `slow_replay.rs`
     //! `an_abort_controller_cancels_a_late_fetch`, a load-sensitive test of the roadmap's flaky
-    //! list that passed alone (CLAUDE.md, "Checks"). The commit message and the roadmap's step 9
-    //! results record them; this file reads files and cannot check them.
+    //! list that passed alone (CLAUDE.md, "Checks"). The commit message of 65d5e0a3 records them;
+    //! this file reads files and cannot check them.
     //!
     //! What no test checks: the result of the run (a timing run of the release binary), and
     //! the WebGL cases in the default hostile run (skipped there).
@@ -1068,12 +1069,14 @@ mod item8_hostile {
 // ----- Item 9: the owner's try -----
 
 mod item9_owner {
-    //! Works item 9: the owner's try in the GUI. Verdict: **open**: not yet. The owner tries
-    //! after step 9b: the voxel page in the GUI of a `webgl` build on the NVIDIA GPU, mouse look
-    //! (the sign, the speed, the edge) on X11 and on Wayland, mining, placing and the menus by
-    //! hand, a reload with the saved world, the frame rate, and the decision whether the feature
-    //! `webgl` is on by default. What the owner finds goes to the backlog; the result decides
-    //! about M23. The parts of items 1 and 2 that no test checks are in their maps.
+    //! Works item 9: the owner's try in the GUI. Verdict: **met**: the owner played the voxel
+    //! page in the GUI of the release `webgl` build of a7e2ced6 on the Wayland desktop and found
+    //! that it works; the owner accepted target 16 on 2026-12-24 and keeps the feature `webgl`
+    //! off by default (item 6). The GUI's frame log of the try (`RUST_LOG=swb::gui=debug`):
+    //! after the first 35 s a median of 31 frames per second at 1280 x 860 (21 to 41 apart from
+    //! two seconds), render median 8.6 ms; in the first 30 s 10 to 18, with the page's own work
+    //! at about 80 % of the time (backlog, "Performance"). The parts of items 1 and 2 that no
+    //! test checks are in their maps; the try covers them as far as the owner played.
 }
 
 /// The probe cases of M23 with their answers and covers (items 2, 3, 4 and 5).

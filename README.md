@@ -99,12 +99,13 @@ See `swb --help` for all options.
 
 Early development.
 
-- Fifteen [target pages](docs/targets.md) work and match Chromium:
+- Sixteen [target pages](docs/targets.md) work and match Chromium:
   senko.net, Hacker News, a Wikipedia article, a Craigslist posting, the
   Ars Technica and BBC front pages, the GitHub page of this repository,
   an OpenStreetMap map, the videojs.org player, a live radio stream on
   1.fm, a clock, two canvas games, the YouTube watch page with playback,
-  and git.kernel.org behind its proof-of-work challenge. Most of them
+  git.kernel.org behind its proof-of-work challenge, and a WebGL 2 voxel
+  game. Most of them
   also work with JavaScript on, with the interactions that the targets
   list names.
 - swb has its own JavaScript engine (`crates/js*`); 41,877 tests of its
@@ -112,8 +113,11 @@ Early development.
 - Audio and video play in a build with the `media` feature (FFmpeg and
   PipeWire, ADR 0047). Dedicated workers run (classic and module,
   nested).
+- WebGL 2 runs in a build with the `webgl` feature (the system's OpenGL
+  ES driver in a GPU process, ADR 0060); `just run-full` builds with
+  every optional feature.
 - Not done: `SharedWorker` and service workers, `window.open` and tabs,
-  WebGL (the next milestone, M23), CSS anchor positioning.
+  WebGL 1 contexts, Web Audio, CSS anchor positioning.
 
 The [roadmap](docs/roadmap.md) lists the milestones, what each one
 includes, and the backlog. The [development log](docs/devlog.md) has the

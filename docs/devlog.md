@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-24: M23 done, target 16 accepted
+
+- The owner accepted target 16 after the try in the GUI. The exit test
+  records items 6 (WebGL off by default) and 9 (the try) as met; items
+  1 to 9 are met, 2 and 4 with listed departures.
+- The roadmap keeps a short summary of M23. The plan with the works list
+  and the results of steps 1 and 2, which ADR 0060 and the exit test
+  cite, are in `docs/milestone-records.md`; the other step results are in
+  the roadmap at 16768761 and in the commit messages.
+- The slow first 30 s of the owner's try: the GUI thread was busy all
+  the time, about 80 % of it in the page's own work (about 50 ms per
+  frame, 23 ms later). Backlog, "Performance".
+- Next: the owner picks the next milestone.
+
 ## 2026-12-24: M23 maintenance, full builds
 
 - The owner tried the voxel game in the GUI (works item 9): it works.
