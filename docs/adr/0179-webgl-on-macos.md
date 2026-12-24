@@ -259,14 +259,16 @@ footprint at the start plus 5 GiB. The browser treats this end as any
 crash of the GPU process (ADR 0060 section 5). 5 GiB: the 2 GiB that the
 browser counts for the pages' objects, twice (the software renderer
 keeps two copies of a texture), and 1 GiB for the driver and the process
-as on Linux.
+as on Linux. The bounds check keeps a copy of each index buffer that a
+draw used; the copies count in the footprint (not measured).
 
 The process ends itself with `SIGKILL`, also for the test command
 `TestCrash`: an abort would write a crash report for each end.
 
 ### 9. The browser's side
 
-The browser's code is the code of Linux. Three places know macOS:
+The browser's code is the code of Linux. Four places know macOS (the fourth
+is the version text of `crates/swb/src/about.rs`):
 
 - `checker_limits` (`crates/web/src/webgl/programs.rs`) gives the
   checker the dialect of the system (`Dialect::native()`).

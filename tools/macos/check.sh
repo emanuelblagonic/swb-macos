@@ -1,6 +1,6 @@
 #!/bin/bash
 # The checks of the macOS port: format, clippy, licenses, and the tests of the
-# given crates. `just check` cannot run on macOS (crates for Linux only).
+# given crates. `just check` cannot run on macOS (its recipes need tools of Linux).
 #
 # Usage: tools/macos/check.sh CRATE...     (without the prefix swb-, for example: text layout engine)
 #        tools/macos/check.sh all          (every crate that builds on macOS)
@@ -21,7 +21,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PATH="$HOME/.cargo/bin:$PATH" TMPDIR="$PWD/tmp" ROOT="$PWD"
 target=(--target aarch64-apple-darwin --locked)
-[ $# -gt 0 ] || { sed -n '2,12s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,19s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 if [ "$1" = all ]; then
     set -- automation canvas css dom engine gl-ffi glsl gpu gpu-ipc idb js js-regexp js-syntax \
         js-text layout macos media media-ffi net paint style swb text wasm web webidl

@@ -181,13 +181,15 @@ float _mg(uint _mx) {
 
 /// The text of one component of a folded value. A float that is not
 /// finite has no literal: it is written by its bits, which Apple's
-/// compiler takes as a constant expression.
+/// compiler takes as a constant expression. Every NaN has the same bits:
+/// the sign of a computed NaN depends on the processor.
 fn component(value: Value) -> String {
     match value {
         Value::Bool(v) => v.to_string(),
         Value::Int(v) => int_literal(v),
         Value::Uint(v) => format!("{v}u"),
         Value::Float(v) if v.is_finite() => float_literal(v),
+        Value::Float(v) if v.is_nan() => "uintBitsToFloat(0x7fc00000u)".to_owned(),
         Value::Float(v) => format!("uintBitsToFloat(0x{:08x}u)", v.to_bits()),
     }
 }

@@ -251,11 +251,20 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
   1,467 passed.
 - The hostile-page set, the Python tools and the security advisories of
   cargo-deny (its checks of licenses, bans and sources pass).
+- WebGL in the window by eye, and on any other Mac than the one of the port
+  (Apple silicon, macOS 26).
 
 ## Open problems
 
 Found on the way and not fixed:
 
+- **WebGL 2 pages that need what the original does not have.** Of 9 public
+  WebGL 2 pages (three.js examples, MapLibre, get.webgl.org), tried headless on
+  2026-12-24, 3 were right, 2 showed dark models and 4 stayed empty. The causes
+  found are in shared code: no uniform blocks (MapLibre), no GLSL ES 1.00 in a
+  WebGL 2 context (ocean, bloom), no `ImageBitmap` as a texture source (dark
+  models), no XML in `DOMParser` (the glTF loader). They are in the roadmap
+  ("WebGL" in the backlog) or need a decision.
 - **Small differences at 2 device pixels per CSS pixel** (Retina). Animated
   border widths still snap to whole CSS pixels. The outline of a `circle`
   list symbol is up to half a device pixel off. With an explicit

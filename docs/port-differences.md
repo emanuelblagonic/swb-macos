@@ -31,10 +31,10 @@ original would have to look at each of them, above all at "What changes on Linux
 | System fonts | `crates/text/src/source/coretext.rs`, selected in `text/src/source/mod.rs:14` and `context.rs:1011` | Core Text (crate `core-text` 20.1) instead of fontconfig. Before, macOS had no fonts at all | ccc5d334 | 0006 |
 | Line height of Times, Helvetica, Courier | `text/src/metrics.rs:190` | +15 % ascent, as Chrome on macOS | 2b70716f | 0006 |
 | Optical size and tracking of the system font; `opsz` of web fonts | `text/src/system_ui.rs` | Off on Linux | ebc2fe8f, 88484747 | 0006 |
-| Width axis (`font-stretch`), `ch` and `ex` of the system font by size | `text/src/context.rs`, `style/src/font_units.rs` | Off on Linux | this commit | 0006 |
-| Fallback by the first font of the text, Times first | `text/src/source/coretext.rs` (`FallbackBase`), `text/src/itemize.rs` | Linux keeps one order for all text | this commit | 0006 |
-| `-apple-system` is no family | `style/src/values/mod.rs` (`APPLE_SYSTEM_IS_GENERIC`) | Linux: the system font | this commit | 0006 |
-| Composed text in text fields, the address field and the find bar; place of the candidates; no input methods in password fields | `engine/src/edit.rs`, `swb/src/gui/mod.rs` (`place_candidates`, `sync_input_method`), `macos/src/input_method.rs` | The code is for all systems; only macOS turns input methods on | this commit | 0168 §7 |
+| Width axis (`font-stretch`), `ch` and `ex` of the system font by size | `text/src/context.rs`, `style/src/font_units.rs` | Off on Linux | c830ee81 | 0006 |
+| Fallback by the first font of the text, Times first | `text/src/source/coretext.rs` (`FallbackBase`), `text/src/itemize.rs` | Linux keeps one order for all text | c830ee81 | 0006 |
+| `-apple-system` is no family | `style/src/values/mod.rs` (`APPLE_SYSTEM_IS_GENERIC`) | Linux: the system font | c830ee81 | 0006 |
+| Composed text in text fields, the address field and the find bar; place of the candidates; no input methods in password fields | `engine/src/edit.rs`, `swb/src/gui/mod.rs` (`place_candidates`, `sync_input_method`), `macos/src/input_method.rs` | The code is for all systems; only macOS turns input methods on | c830ee81 | 0168 §7 |
 | Emoji in color | `text/src/color_bitmap.rs`, gate `context.rs:776` | Reads Apple's `sbix` pictures. Linux still draws no color glyphs | 975e2978 | 0006 |
 | Weight of text | `text/src/smoothing.rs:24` | Thicker outline and coverage curves, only with the system fonts | ac85ce0d | 0006 |
 | Device pixels on Retina | `text/src/context.rs:316`, `style/src/cascade.rs:1973` | Line metrics and borders round to device pixels; Linux keeps CSS pixels | 975e2978 | 0006, 0007 |
@@ -47,7 +47,7 @@ original would have to look at each of them, above all at "What changes on Linux
 | User agent | `net/src/network/mod.rs:44` | `Macintosh; Intel Mac OS X 10_15_7`; the Linux string is the same as before | 1b6290d9 | 0030 |
 | Showing frames | `crates/macos/src/surface.rs`, `swb/src/gui/screen.rs` | `IOSurface` buffers instead of softbuffer. The crate has `unsafe` code | ec4716dc | 0162 |
 | Large images on several threads | `paint/src/raster/parallel.rs:15` (`IMAGE_BANDS`) | Off on Linux, because single pixels differ by one level | ec4716dc | 0162 |
-| WebGL 2 | `gl-ffi/src/mac/` (CGL, the bounds check of draws, formats, shared memory, the memory reading), `gpu/src/mac.rs` (memory watch), `gpu-ipc/src/mac/`, `glsl/src/emit/apple.rs` (GLSL 4.10), `tools/macos/bundle.sh` | The system's OpenGL 4.1 core profile in place of EGL and OpenGL ES 3.0; Linux code unchanged in behaviour, but see "What changes on Linux" | 41ac0dd4 and the two after it | 0179 |
+| WebGL 2 | `gl-ffi/src/mac/` (CGL, the bounds check of draws, formats, shared memory, the memory reading), `gpu/src/mac.rs` (memory watch), `gpu-ipc/src/mac/`, `glsl/src/emit/apple.rs` (GLSL 4.10), `tools/macos/bundle.sh` | The system's OpenGL 4.1 core profile in place of EGL and OpenGL ES 3.0; Linux code unchanged in behaviour, but see "What changes on Linux" | 41ac0dd4, 9ab25cb5, f9a68f32, ed8a7e46 | 0179 |
 
 Target: Apple silicon only (`bundle.sh` builds `aarch64-apple-darwin`; `Info.plist` says macOS 11.0, but only macOS 26
 was used; older versions were not tried).
