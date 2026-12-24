@@ -1325,6 +1325,9 @@ fn uniform_blocks_read_the_buffers_of_their_binding_points() {
 #[path = "macos/bounds.rs"]
 mod macos;
 #[cfg(target_os = "macos")]
+#[path = "macos/levels.rs"]
+mod macos_levels;
+#[cfg(target_os = "macos")]
 #[path = "macos/uniform_blocks.rs"]
 mod macos_uniform_blocks;
 

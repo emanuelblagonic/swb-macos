@@ -34,6 +34,12 @@ use crate::pixels::{PixelLayout, transfer_size};
 #[path = "mac/formats.rs"]
 mod mac;
 
+// macOS: the mipmap levels that the driver handles wrongly (ADR 0181
+// section 7).
+#[cfg(target_os = "macos")]
+#[path = "mac/levels.rs"]
+mod mac_levels;
+
 /// macOS: gives the texture of the image target `target` the identity
 /// swizzle, for a new image whose format the core profile has (a
 /// compressed one, `compressed.rs`): the swizzle of an earlier `LUMINANCE`
@@ -389,6 +395,8 @@ impl GlContext {
             );
         };
         end_unpack(gl, pixels);
+        #[cfg(target_os = "macos")]
+        self.image_below_the_base_level(gl, target, level);
         Ok(())
     }
 
@@ -468,6 +476,8 @@ impl GlContext {
             );
         };
         end_unpack(gl, pixels);
+        #[cfg(target_os = "macos")]
+        self.image_below_the_base_level(gl, target, level);
         Ok(())
     }
 
@@ -661,9 +671,15 @@ impl GlContext {
         Ok(())
     }
 
-    /// `glGenerateMipmap`.
+    /// `glGenerateMipmap`. macOS: the layer derives the levels itself when
+    /// the base level and the maximum level of the texture do not give its
+    /// whole chain (`mac/levels.rs`).
     pub fn generate_mipmap(&self, target: u32) -> Result<(), Error> {
         let gl = self.gl()?;
+        #[cfg(target_os = "macos")]
+        if self.generate_range(gl, target) {
+            return Ok(());
+        }
         // SAFETY: one enum.
         unsafe { (gl.generate_mipmap)(target) };
         Ok(())

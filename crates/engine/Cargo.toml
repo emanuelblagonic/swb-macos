@@ -61,3 +61,9 @@ required-features = ["webgl"]
 [[test]]
 name = "webgl_chrome_mac"
 required-features = ["webgl"]
+
+# Copies, mipmaps, blits and framebuffers against Chrome's answers on
+# macOS (ADR 0181 section 6).
+[[test]]
+name = "webgl_framebuffers_mac"
+required-features = ["webgl"]

@@ -18,16 +18,17 @@
 //! Outside the Framebuffer").
 
 use swb_gpu_ipc::{
-    Command, ErrorCode, ImageTarget, PixelFormat, PixelStore, PixelType, TextureTarget,
+    Command, ErrorCode, Extension, ImageTarget, PixelFormat, PixelStore, PixelType, TextureTarget,
     UnsizedFormat,
 };
 
 use super::context::{Context, MAX_BUFFER_DATA};
 use super::formats::{
-    FLOAT_32_UNSIGNED_INT_24_8_REV, LUMINANCE_ALPHA, RGBA, TexFormat, UNSIGNED_BYTE, convert_rgba8,
-    copy_compatible, copy_format, group_size, image_source_pairs, strides, transfer_size,
-    view_types,
+    FLOAT_32_UNSIGNED_INT_24_8_REV, FloatCopies, LUMINANCE_ALPHA, RGBA, TexFormat, UNSIGNED_BYTE,
+    convert_rgba8, copy_compatible, copy_format, group_size, image_source_pairs, strides,
+    transfer_size, view_types,
 };
+use super::framebuffers::FRAMEBUFFER_COMPLETE;
 use super::textures::Image;
 
 /// The pixels of an upload call (the bindings convert the overloads).
@@ -813,11 +814,12 @@ impl Context {
 
     /// `copyTexImage2D` (OpenGL ES 3.0.6 §3.8.5, WebGL 1 §5.14.6), in
     /// Chromium's order: the target (`INVALID_ENUM`), the bound texture
-    /// (`INVALID_OPERATION`), the internal format (`INVALID_ENUM`), the
-    /// level, size and border (`INVALID_VALUE`), an immutable texture
-    /// (`INVALID_OPERATION`), the read framebuffer
-    /// (`INVALID_FRAMEBUFFER_OPERATION`), its read buffer, the formats and
-    /// a feedback loop (`INVALID_OPERATION`).
+    /// (`INVALID_OPERATION`), the internal format (`INVALID_ENUM`; the
+    /// floating-point formats need their extension), a negative level or
+    /// size and the border (`INVALID_VALUE`), a read framebuffer that is
+    /// not complete (`INVALID_FRAMEBUFFER_OPERATION`), a level or a size
+    /// over the limits (`INVALID_VALUE`), an immutable texture, the read
+    /// buffer, the formats and a feedback loop (`INVALID_OPERATION`).
     #[allow(clippy::too_many_arguments, reason = "the arguments of copyTexImage2D")]
     pub(crate) fn copy_tex_image_2d(
         &mut self,
@@ -837,13 +839,16 @@ impl Context {
         let Some(texture) = self.bound_of(target.texture_target()) else {
             return;
         };
-        let Some(format) = copy_format(internal) else {
+        let Some(format) = copy_format(internal, self.float_copies()) else {
             self.error(ErrorCode::InvalidEnum);
             return;
         };
         let [x, y, width, height] = rect;
         if level < 0 || width < 0 || height < 0 || border != 0 {
             self.error(ErrorCode::InvalidValue);
+            return;
+        }
+        if self.read_framebuffer_is_incomplete() {
             return;
         }
         let level = level.cast_unsigned();
@@ -896,8 +901,9 @@ impl Context {
     }
 
     /// `copyTexSubImage2D` and `copyTexSubImage3D` (OpenGL ES 3.0.6
-    /// §3.8.5): the order of `copyTexImage2D` with the region
-    /// (`INVALID_VALUE`) in the place of the format. A missing level of a
+    /// §3.8.5): the order of `copyTexImage2D` without the format, and with
+    /// the region in the image (`INVALID_VALUE`) after the read
+    /// framebuffer. A missing level of a
     /// 2D texture has the size 0 x 0 (`INVALID_VALUE` for a region that is
     /// not empty); a missing level of a 3D texture is no error and copies
     /// nothing (Chromium, measured).
@@ -923,6 +929,9 @@ impl Context {
             || region.size.iter().any(|&v| v < 0)
         {
             self.error(ErrorCode::InvalidValue);
+            return;
+        }
+        if self.read_framebuffer_is_incomplete() {
             return;
         }
         let level = region.level.cast_unsigned();
@@ -959,6 +968,34 @@ impl Context {
             [size[0], size[1], 1],
             read_size,
         );
+    }
+
+    /// The floating-point formats that `copyTexImage2D` takes: those of
+    /// the enabled float color buffer extensions (Chromium, measured: probe
+    /// case `copy-formats`).
+    fn float_copies(&self) -> FloatCopies {
+        let float = self.extensions.has(Extension::ColorBufferFloat);
+        FloatCopies {
+            half: float || self.extensions.has(Extension::ColorBufferHalfFloat),
+            float,
+        }
+    }
+
+    /// True, with `INVALID_FRAMEBUFFER_OPERATION`, if the read framebuffer
+    /// of a copy is not complete. Chromium checks this after the values
+    /// that are wrong on their own (a negative level, offset or size, a
+    /// border) and before every check against the texture (measured:
+    /// probe case `copy-float-pixels`).
+    fn read_framebuffer_is_incomplete(&mut self) -> bool {
+        let incomplete = self
+            .shadow
+            .framebuffers
+            .read
+            .is_some_and(|id| self.framebuffer_status(id) != FRAMEBUFFER_COMPLETE);
+        if incomplete {
+            self.error(ErrorCode::InvalidFramebufferOperation);
+        }
+        incomplete
     }
 
     /// The read framebuffer of a copy into an image of `format` (the

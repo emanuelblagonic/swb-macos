@@ -820,3 +820,80 @@ names; "Known differences" has the result.
   unit test of `ScriptWaits`.
 - A compressed image after a `LUMINANCE` or an `ALPHA` image of the same
   texture: a driver test on macOS (`crates/gl-ffi/tests/macos/bounds.rs`).
+
+## 6. Copies, mipmap levels, blits and framebuffers
+
+Added after the first full run of the Khronos conformance suite. Each rule
+was measured in Chrome 159 on the port's Mac with the probe cases of
+`tools/probes/webgl-framebuffers.json`, or on Apple's two renderers with
+driver tests of `swb-gl-ffi`.
+
+### Copies from the read framebuffer
+
+`copyTexImage2D`, `copyTexSubImage2D` and `copyTexSubImage3D` of a WebGL 2
+context:
+
+- **The internal formats of `copyTexImage2D`.** The unsized formats and
+  the sized normalized and integer formats, as before. New: `R16F`,
+  `RG16F`, `RGB16F` and `RGBA16F` with `EXT_color_buffer_half_float` or
+  `EXT_color_buffer_float`; `R32F`, `RG32F`, `RGB32F`, `RGBA32F` and
+  `R11F_G11F_B10F` with `EXT_color_buffer_float`. Every other value is
+  `INVALID_ENUM` (`RGB9_E5`, the signed normalized formats, the depth
+  formats).
+- **Which source a destination takes** (`formats.rs::copy_compatible`).
+  The destination's components are in the source, both formats are of one
+  kind (normalized, float, signed integer, unsigned integer), both are
+  sRGB or neither is, a sized destination has the source's bits in each of
+  its components, and an unsized destination takes a source of at most 8
+  bits a component. So a float image copies only into a float format of
+  the same width, `R11F_G11F_B10F` only into itself, and `RGB10_A2` only
+  into `RGB10_A2` (before, swb copied it into the unsized formats). A pair
+  that fails is `INVALID_OPERATION`. A float never copies into a
+  normalized format or back.
+- **The order of the checks**, which changed in one place: a read
+  framebuffer that is not complete (`INVALID_FRAMEBUFFER_OPERATION`) comes
+  after the target, the internal format, the negative values and the
+  border, and before every check against the texture (the limits of the
+  level and the size, the image of the level, the region, an immutable
+  texture, the formats).
+
+The driver copies float values as they are on both renderers; the GPU
+process did not change.
+
+### Mipmap levels on Apple's driver
+
+Two faults of the driver, found with driver tests on both renderers
+(`crates/gl-ffi/tests/macos/levels.rs`); the layer hides both
+(`crates/gl-ffi/src/mac/levels.rs`):
+
+- **`glGenerateMipmap` and the level range.** OpenGL ES 3.0.6 §3.8.14
+  derives the levels from the base level + 1 to the last level of the
+  range (the maximum level, or the end of the chain) from the base level,
+  and changes no other level. Apple's accelerated renderer derives every
+  level of the texture from level 0, whatever the two parameters say, and
+  writes zeros when level 0 has no image: it destroys the base level of
+  the page. The software renderer follows the range, but the texture then
+  samples as incomplete when the levels below the base level have no
+  images. When the range is not the whole chain from level 0, the layer
+  generates the levels itself: it copies the base level into level 0 of a
+  texture of its own, has the driver generate the mipmaps of that texture
+  (a call that the driver does right), and copies the levels back into the
+  levels of the range (`glCopyTexSubImage2D`, `glCopyTexSubImage3D`
+  through a framebuffer of the layer, for each face, layer and slice). The
+  images stay in the driver. The layer restores the texture binding and
+  the read framebuffer binding. It does this for the 16 sized formats that
+  WebGL 2 generates mipmaps for; a texture of another format, and a
+  framebuffer that the driver does not take, leave the call to the driver.
+  A texture with storage uses its last level as the base level when the
+  parameter is above it, and the layer does the same. The cost is one more
+  copy of the base level and of each derived level.
+- **An image below the base level.** After a `glTexImage2D` at level 0 of
+  a texture whose base level is 2, the texture can sample as incomplete
+  until the base level is set again (the size at level 0 decides: a size
+  that does not fit the chain of the base level). After each new image at
+  a level below the base level, the layer sets the base level to 0 and
+  back. This costs one query of the base level for each new image.
+
+The layer needs `glGetTexLevelParameteriv` for the sizes and the format of
+a level (in `MacGlFunctions`, declared in `tests/data/macos-commands.txt`).
+Linux does not compile any of this: Mesa follows the range.
