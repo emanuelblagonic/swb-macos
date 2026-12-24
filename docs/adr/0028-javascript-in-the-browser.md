@@ -5042,7 +5042,14 @@ window on macOS): the total falls by half a second in each second that passes
 (`swb_web::LongTaskTime`), its limit is 60 s for a runtime and 120 s for the
 page, and a task that reached its time limit is forgotten after a minute. So
 only a page that keeps more than half of the thread busy for minutes stops:
-one that is always busy stops after two minutes. A task has 15 s, not 5: the
+one that is always busy stops after two minutes. The page and its frames have
+sums of their own (`AgentShared::long_task_time`): the sums of the runtimes
+fall also while another runtime is busy, so two runtimes that take turns
+would never reach a limit, whatever is added up (found by a review). So the
+frames stop when they have used what the top level's runtime leaves of the
+page's limit, and at most four minutes of work that never pauses end the
+scripts of the page. An animation frame callback counts when it takes more
+than 5 s, the limit of a task elsewhere. A task has 15 s, not 5: the
 three.js example `webgl_volume_cloud` computes 128 x 128 x 128 values of noise
 before its first picture, 6.5 to 6.9 s here (measured on a loaded machine).
 The window does not answer during such a task, as during one of 5 s before.

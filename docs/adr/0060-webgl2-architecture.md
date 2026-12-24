@@ -1046,7 +1046,13 @@ channels (`swb-gpu-ipc`, `host/`). These facts change or add to sections
   outstanding and can take the blame of a later page's hang (backlog).
 - **Kill and reap** (section 5): after `SIGKILL` the host waits at most 2 s
   for the child to exit; a child that does not exit (stuck in the driver)
-  is logged and reaped later. The browser never waits without a bound.
+  is logged and reaped later. The browser never waits without a bound: once
+  a message of the GPU process has begun, the whole message must come within
+  1 s (one end time, not a timeout for each read: until 2026-12-24 a process
+  that sent a byte now and then held the page's thread); a process that keeps
+  sending other messages than the reply is late 1 s after the deadline; and
+  the events without a request that a page has not taken (errors, program
+  logs, query results) may have 16 MiB, then the process ends.
 - **Test commands** (section 11): `TestCrash` is the message kind 99 on a
   channel; the process makes itself not dumpable and aborts (no core
   file). A normal `cargo build -p swb --features webgl` does not enable

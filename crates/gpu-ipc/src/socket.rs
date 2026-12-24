@@ -13,11 +13,13 @@
 //! flag (`MSG_CMSG_CLOEXEC`). The functions block; the GPU process and the
 //! browser call them from their I/O handling.
 
-use std::io::{IoSlice, IoSliceMut};
+use std::io::{ErrorKind, IoSlice, IoSliceMut};
 use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::time::{Duration, Instant};
 
 use rustix::io::Errno;
+use rustix::net::sockopt::{Timeout, set_socket_timeout};
 use rustix::net::{
     RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags, SendAncillaryBuffer,
     SendAncillaryMessage, SendFlags,
@@ -25,6 +27,9 @@ use rustix::net::{
 
 use crate::Error;
 use crate::message::{MAX_PAYLOAD, Message};
+
+/// The shortest socket timeout (`SO_RCVTIMEO` and `SO_SNDTIMEO` of 0 mean "none").
+pub(crate) const MIN_TIMEOUT: Duration = Duration::from_millis(1);
 
 /// The flags of every `sendmsg`: no `SIGPIPE` for a closed peer.
 #[cfg(not(target_os = "macos"))]
@@ -165,7 +170,21 @@ pub fn send_raw(
 /// Receives one message of type `M` and its descriptors (blocking).
 /// [`Error::Closed`] at the end of the stream between messages.
 pub fn receive<M: Message>(socket: impl AsFd) -> Result<Received<M>, Error> {
-    let (kind, payload, files) = receive_frame(socket)?;
+    decode_frame(receive_frame(socket)?)
+}
+
+/// [`receive`], but the whole message must come until `end`; else the error is a timeout of the
+/// socket. It changes the socket's receive timeout.
+pub(crate) fn receive_until_end<M: Message>(
+    socket: impl AsFd,
+    end: Instant,
+) -> Result<Received<M>, Error> {
+    decode_frame(read_frame(socket.as_fd(), Some(end))?)
+}
+
+fn decode_frame<M: Message>(
+    (kind, payload, files): (u32, Vec<u8>, Vec<OwnedFd>),
+) -> Result<Received<M>, Error> {
     let message = M::decode(kind, &payload)?;
     if files.len() != message.descriptors() {
         return Err(Error::Descriptors {
@@ -178,32 +197,48 @@ pub fn receive<M: Message>(socket: impl AsFd) -> Result<Received<M>, Error> {
 
 /// Receives one frame: the kind, the payload and the descriptors.
 pub fn receive_frame(socket: impl AsFd) -> Result<(u32, Vec<u8>, Vec<OwnedFd>), Error> {
-    let socket = socket.as_fd();
+    read_frame(socket.as_fd(), None)
+}
+
+fn read_frame(
+    socket: BorrowedFd<'_>,
+    end: Option<Instant>,
+) -> Result<(u32, Vec<u8>, Vec<OwnedFd>), Error> {
     let mut files = Vec::new();
     let mut header = [0u8; HEADER_LEN];
-    receive_exact(socket, &mut header, &mut files, true)?;
+    receive_exact(socket, &mut header, &mut files, true, end)?;
     let kind = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
     let len = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
     if len as usize > MAX_PAYLOAD {
         return Err(Error::PayloadTooLarge(u64::from(len)));
     }
     let mut payload = vec![0u8; len as usize];
-    receive_exact(socket, &mut payload, &mut files, false)?;
+    receive_exact(socket, &mut payload, &mut files, false, end)?;
     Ok((kind, payload, files))
 }
 
 /// Fills `buffer` from the socket and adds the descriptors that come with
 /// the bytes to `files`. At the end of the stream: [`Error::Closed`] if
 /// nothing of a message was read (`at_start`), else
-/// [`Error::Truncated`].
+/// [`Error::Truncated`]. With `end`, the last byte must come until then: the timeout of the
+/// socket alone starts again with each byte, so that a slow sender could hold the caller.
 fn receive_exact(
     socket: BorrowedFd<'_>,
     buffer: &mut [u8],
     files: &mut Vec<OwnedFd>,
     at_start: bool,
+    end: Option<Instant>,
 ) -> Result<(), Error> {
     let mut filled = 0;
     while filled < buffer.len() {
+        if let Some(end) = end {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(Error::Io(ErrorKind::TimedOut.into()));
+            }
+            set_socket_timeout(socket, Timeout::Recv, Some(left.max(MIN_TIMEOUT)))
+                .map_err(|errno| Error::Io(errno.into()))?;
+        }
         let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(RECEIVE_ROOM))];
         let mut control = RecvAncillaryBuffer::new(&mut space);
         let mut slices = [IoSliceMut::new(&mut buffer[filled..])];

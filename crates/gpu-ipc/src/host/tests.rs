@@ -3,6 +3,7 @@
 //! misbehaves as a test asks. Deadlines, kills, restarts and blame counts,
 //! without a driver.
 
+use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use super::process::Launcher;
 use super::{Channel, Event, GpuHost, HostConfig, HostError, Loss};
+use crate::enums::ErrorCode;
 use crate::message::{ContextAttributes, Ready, ToBrowser, ToGpu};
 use crate::{BUILD_ID, Command, PROTOCOL_VERSION, ReadRequest, receive, send};
 
@@ -32,6 +34,10 @@ enum Behavior {
     HangThenCrashOnPresent,
     /// Makes a context, then never reads its channel again.
     StopReading,
+    /// Sends the answer to a present byte by byte, one each 200 ms.
+    SlowPresent,
+    /// Sends errors without an end in place of the answer to a present.
+    FloodOnPresent,
     /// Ends a channel at its first message, as the GPU process ends every
     /// channel (a shutdown of the socket); the process goes on.
     #[cfg(target_os = "macos")]
@@ -145,6 +151,27 @@ fn serve_channel(fake: &Fake, socket: &UnixStream) {
             },
             ToGpu::Present { .. } if fake.behavior == Behavior::HangThenCrashOnPresent => {
                 fake.end();
+                return;
+            }
+            ToGpu::Present { context, sequence } if fake.behavior == Behavior::SlowPresent => {
+                let answer = ToBrowser::Presented { context, sequence };
+                let (mut out, end) = UnixStream::pair().expect("a pair");
+                send(&end, &answer, &[]).expect("a send");
+                drop(end);
+                let mut bytes = Vec::new();
+                out.read_to_end(&mut bytes).expect("the bytes");
+                for byte in bytes {
+                    if (&*socket).write_all(&[byte]).is_err() {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                Vec::new()
+            }
+            ToGpu::Present { context, .. } if fake.behavior == Behavior::FloodOnPresent => {
+                let codes = vec![ErrorCode::InvalidOperation];
+                let flood = ToBrowser::Errors { context, codes };
+                while send(socket, &flood, &[]).is_ok() {}
                 return;
             }
             ToGpu::Present { context, sequence } => {
@@ -544,6 +571,46 @@ fn another_build_is_refused() {
     let (host, _) = host(Behavior::OtherBuild);
     let text = host.ready().expect_err("another build").to_string();
     assert!(text.contains("different build"), "{text}");
+}
+
+/// A message must come as a whole within a second: a byte now and then does not hold the page.
+#[test]
+fn a_message_that_comes_slowly_ends_the_process() {
+    for wait in [true, false] {
+        let (host, _) = host(Behavior::SlowPresent);
+        let mut page = Channel::new(&host);
+        let ctx = context(&mut page);
+        let sequence = page.present(ctx).expect("a present");
+        let started = Instant::now();
+        if wait {
+            assert!(page.wait_presented(ctx, sequence).is_err());
+        } else {
+            while lost(&page.poll()).is_empty() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        // The answer has 20 bytes: 4 s.
+        assert!(started.elapsed() < Duration::from_secs(3));
+        assert_eq!(host.process_ends(), 1);
+    }
+}
+
+/// A process that sends events without an end holds the page neither for long nor with much
+/// memory.
+#[test]
+fn a_flood_of_events_ends_the_process() {
+    let (host, _) = host(Behavior::FloodOnPresent);
+    let mut page = Channel::new(&host);
+    let ctx = context(&mut page);
+    let sequence = page.present(ctx).expect("a present");
+    let started = Instant::now();
+    assert!(page.wait_presented(ctx, sequence).is_err());
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_eq!(host.process_ends(), 1);
+    // About 100 bytes for each event of 16 MiB.
+    let events = page.take_events();
+    assert!(events.len() < 400_000, "{}", events.len());
+    assert_eq!(lost(&events), [(ctx, Loss::ProcessEnded)]);
 }
 
 #[test]

@@ -234,6 +234,8 @@ pub struct ScriptRuntime {
     failed: bool,
     /// The real time of the document's long tasks so far.
     long_task_time: LongTaskTime,
+    /// True for a runtime of a page other than its top level's.
+    of_frames: bool,
     /// The most real time that long tasks may take per document.
     script_budget: Duration,
     /// True while an animation frame callback runs as a task: a rendering update follows it, so
@@ -321,7 +323,10 @@ impl ScriptRuntime {
         let mut config = RuntimeConfig::default();
         config.heap.limit = HEAP_LIMIT;
         let around = Surroundings::of_page(shared, frame);
-        ScriptRuntime::build(config, clock, FirstGlobal::Window { frame, secure }, around)
+        let mut runtime =
+            ScriptRuntime::build(config, clock, FirstGlobal::Window { frame, secure }, around)?;
+        runtime.of_frames = true;
+        Ok(runtime)
     }
 
     /// The runtime of a dedicated worker named `name` (ADR 0057 section 3):
@@ -528,6 +533,7 @@ impl ScriptRuntime {
             stopped: false,
             failed: false,
             long_task_time: LongTaskTime::new(0.0),
+            of_frames: false,
             script_budget: SCRIPT_BUDGET,
             in_animation_frame: false,
         })
@@ -1470,10 +1476,18 @@ impl ScriptRuntime {
     /// Adds the time of a long task to the document's total; stops the
     /// document's scripts when the total reaches the budget.
     fn count_time(&mut self, elapsed: Duration) {
-        if elapsed < LONG_TASK || self.in_animation_frame || self.time_limit.is_none() {
+        // An animation can keep the thread busy as long as each frame is short. A callback that
+        // takes longer than a task may by default counts, where a window allows it more time.
+        let least = if self.in_animation_frame {
+            TASK_TIME_LIMIT
+        } else {
+            LONG_TASK
+        };
+        if elapsed < least || self.time_limit.is_none() {
             return;
         }
         self.long_task_time.add(elapsed);
+        self.shared.add_long_task(elapsed, self.of_frames);
         let total = self.long_task_time.get();
         if total >= self.script_budget && !self.stopped {
             log::warn!(

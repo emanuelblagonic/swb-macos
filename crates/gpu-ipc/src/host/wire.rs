@@ -5,8 +5,8 @@
 //! The socket blocks; a receive first peeks one byte with the socket's
 //! receive timeout set to the time left, so that the wait ends at the
 //! deadline without losing a byte of a message. Once a message has begun,
-//! the rest is read with a fixed timeout ([`MESSAGE_TIMEOUT`]), not the
-//! time left: a process that stops in the middle of a message is
+//! the whole rest must come within a fixed time ([`MESSAGE_TIMEOUT`]), not
+//! the time left: a process that stops in the middle of a message is
 //! malformed (the caller ends it), and a message that began before the
 //! deadline is not cut by it.
 //!
@@ -24,7 +24,8 @@ use rustix::net::RecvFlags;
 
 use crate::host::EndCause;
 use crate::message::{Message, ToBrowser};
-use crate::{Error, receive, send};
+use crate::socket::{MIN_TIMEOUT, receive_until_end};
+use crate::{Error, send};
 
 /// The result of a receive.
 #[derive(Debug)]
@@ -40,9 +41,6 @@ pub(crate) enum Receive {
     Bad(Error),
 }
 
-/// The shortest socket timeout (`SO_RCVTIMEO` and `SO_SNDTIMEO` of 0 mean
-/// "none").
-const MIN_TIMEOUT: Duration = Duration::from_millis(1);
 /// How long the rest of a message may take once its first byte is there.
 pub(crate) const MESSAGE_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -87,11 +85,14 @@ pub(crate) fn try_receive(socket: &UnixStream) -> Receive {
     }
 }
 
-/// Reads a message whose first byte is there, with [`MESSAGE_TIMEOUT`].
+/// Reads a message whose first byte is there; the last one must come within
+/// [`MESSAGE_TIMEOUT`].
 fn read_rest(socket: &UnixStream) -> Receive {
-    match socket.set_read_timeout(Some(MESSAGE_TIMEOUT)) {
-        Ok(()) => read_message(socket),
-        Err(error) => Receive::Bad(Error::Io(error)),
+    match receive_until_end::<ToBrowser>(socket, Instant::now() + MESSAGE_TIMEOUT) {
+        Ok(received) => Receive::Message(received.message),
+        Err(Error::Closed) => Receive::Closed,
+        Err(Error::Io(error)) if error.kind() == ErrorKind::ConnectionReset => Receive::Closed,
+        Err(error) => Receive::Bad(error),
     }
 }
 
@@ -118,15 +119,5 @@ pub(crate) fn end_cause(error: &Error) -> EndCause {
             EndCause::Deadline
         }
         _ => EndCause::Crashed,
-    }
-}
-
-/// Reads one whole message that has begun.
-fn read_message(socket: &UnixStream) -> Receive {
-    match receive::<ToBrowser>(socket) {
-        Ok(received) => Receive::Message(received.message),
-        Err(Error::Closed) => Receive::Closed,
-        Err(Error::Io(error)) if error.kind() == ErrorKind::ConnectionReset => Receive::Closed,
-        Err(error) => Receive::Bad(error),
     }
 }

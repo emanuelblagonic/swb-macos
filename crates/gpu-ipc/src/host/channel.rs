@@ -32,7 +32,7 @@ use crate::command::{Command, Data, Encoder, MAX_TEXTURE_SIZE};
 use crate::enums::ErrorCode;
 #[cfg(not(target_os = "macos"))]
 use crate::host::wire::receive_until;
-use crate::host::wire::{Receive, end_cause, send_within, try_receive};
+use crate::host::wire::{MESSAGE_TIMEOUT, Receive, end_cause, send_within, try_receive};
 use crate::host::{
     Connection, EndCause, GpuHost, HostError, PAGE_BLAME_LIMIT, SharedPage, lock_page,
 };
@@ -87,6 +87,44 @@ pub enum Event {
         /// The results.
         results: Vec<QueryResult>,
     },
+}
+
+/// The most bytes that the events without a request ([`Events::push_unasked`]) may have when the
+/// page did not take them yet.
+const MAX_UNASKED: usize = 16 << 20;
+
+/// The events that the page has not taken yet.
+#[derive(Debug, Default)]
+struct Events {
+    queue: VecDeque<Event>,
+    /// About the bytes of the events without a request.
+    unasked: usize,
+}
+
+impl Events {
+    /// An event that the page's requests bound: a reply, or the loss of a context.
+    fn push(&mut self, event: Event) {
+        self.queue.push_back(event);
+    }
+
+    /// An event that the process sends when it likes, with `bytes` bytes of data. False if too
+    /// many wait: the process floods the page.
+    fn push_unasked(&mut self, event: Event, bytes: usize) -> bool {
+        self.unasked = self
+            .unasked
+            .saturating_add(bytes)
+            .saturating_add(size_of::<Event>());
+        if self.unasked > MAX_UNASKED {
+            return false;
+        }
+        self.queue.push_back(event);
+        true
+    }
+
+    fn take(&mut self) -> Vec<Event> {
+        self.unasked = 0;
+        self.queue.drain(..).collect()
+    }
 }
 
 /// Why a context was lost.
@@ -183,7 +221,7 @@ pub struct Channel {
     info: SharedPage,
     next_context: u32,
     link: Option<Link>,
-    events: VecDeque<Event>,
+    events: Events,
 }
 
 impl std::fmt::Debug for Channel {
@@ -206,7 +244,7 @@ impl Channel {
             info,
             next_context: 1,
             link: None,
-            events: VecDeque::new(),
+            events: Events::default(),
         }
     }
 
@@ -658,10 +696,11 @@ impl Channel {
     /// Handles the messages that are there and checks the deadlines,
     /// without waiting; gives the events since the last call.
     pub fn poll(&mut self) -> Vec<Event> {
+        let started = Instant::now();
         while let Some(link) = self.link.as_ref() {
             match try_receive(&link.socket) {
                 Receive::Message(message) => {
-                    if self.handle(message).is_err() {
+                    if self.handle(message).is_err() || started.elapsed() > MESSAGE_TIMEOUT {
                         break;
                     }
                 }
@@ -686,16 +725,22 @@ impl Channel {
                 }
             }
         }
-        self.events.drain(..).collect()
+        self.events.take()
     }
 
     /// Handles the messages that are already in the socket, without waiting
     /// and without checking deadlines (before a send, so that the replies
     /// of a page that does not wait never pile up in the socket).
     fn read_ready(&mut self) -> Result<(), HostError> {
+        let started = Instant::now();
         while let Some(link) = self.link.as_ref() {
             match try_receive(&link.socket) {
-                Receive::Message(message) => self.handle(message)?,
+                Receive::Message(message) => {
+                    self.handle(message)?;
+                    if started.elapsed() > MESSAGE_TIMEOUT {
+                        break;
+                    }
+                }
                 Receive::Timeout => return Ok(()),
                 Receive::Closed => return Err(self.end(End::Crashed)),
                 Receive::Bad(error) => {
@@ -709,7 +754,7 @@ impl Channel {
 
     /// The events since the last call, without handling messages.
     pub fn take_events(&mut self) -> Vec<Event> {
-        self.events.drain(..).collect()
+        self.events.take()
     }
 
     /// The result of a send: a failure means that the process ended.
@@ -730,6 +775,7 @@ impl Channel {
     /// Handles messages until `done`, the earliest deadline of a pending
     /// reply, or the process's end.
     fn wait_for(&mut self, done: impl Fn(&Link) -> bool) -> Result<(), HostError> {
+        let started = Instant::now();
         loop {
             let link = self.link.as_ref().ok_or(HostError::ProcessEnded)?;
             if done(link) {
@@ -744,7 +790,15 @@ impl Channel {
             #[cfg(target_os = "macos")]
             let received = self.receive_until(link, due);
             match received {
-                Receive::Message(message) => self.handle(message)?,
+                Receive::Message(message) => {
+                    self.handle(message)?;
+                    // Messages that came before the deadline are taken after it, but a process
+                    // that keeps sending others than the reply is late.
+                    let late = due.max(started) + MESSAGE_TIMEOUT;
+                    if Instant::now() > late && !self.link.as_ref().is_some_and(&done) {
+                        return Err(self.end(End::Deadline));
+                    }
+                }
                 Receive::Timeout => return Err(self.end(End::Deadline)),
                 Receive::Closed => return Err(self.end(End::Crashed)),
                 Receive::Bad(error) => {
@@ -770,7 +824,7 @@ impl Channel {
             ToBrowser::Completed { sequence } => {
                 let ok = link.answer(Reply::Completed(sequence));
                 if ok {
-                    self.events.push_back(Event::Completed { sequence });
+                    self.events.push(Event::Completed { sequence });
                 }
                 ok
             }
@@ -800,10 +854,11 @@ impl Channel {
                 ok
             }
             ToBrowser::Errors { context, codes } => {
-                if link.contexts.contains_key(&context) {
-                    self.events.push_back(Event::Errors { context, codes });
-                }
-                true
+                let bytes = size_of_val(codes.as_slice());
+                !link.contexts.contains_key(&context)
+                    || self
+                        .events
+                        .push_unasked(Event::Errors { context, codes }, bytes)
             }
             ToBrowser::ProgramFailed {
                 context,
@@ -811,15 +866,14 @@ impl Channel {
                 shader_log,
                 link_log,
             } => {
-                if link.contexts.contains_key(&context) {
-                    self.events.push_back(Event::ProgramFailed {
-                        context,
-                        program,
-                        shader_log,
-                        link_log,
-                    });
-                }
-                true
+                let bytes = shader_log.len() + link_log.len();
+                let event = Event::ProgramFailed {
+                    context,
+                    program,
+                    shader_log,
+                    link_log,
+                };
+                !link.contexts.contains_key(&context) || self.events.push_unasked(event, bytes)
             }
             ToBrowser::ContextLost { context, reason } => {
                 {
@@ -834,7 +888,7 @@ impl Channel {
                 for (&id, c) in &mut link.contexts {
                     if !c.lost && context.is_none_or(|lost| lost == id) {
                         c.lost = true;
-                        self.events.push_back(Event::ContextLost {
+                        self.events.push(Event::ContextLost {
                             context: id,
                             loss: Loss::Gpu(reason),
                         });
@@ -843,11 +897,11 @@ impl Channel {
                 true
             }
             ToBrowser::QueryResults { context, results } => {
-                if link.contexts.contains_key(&context) {
-                    self.events
-                        .push_back(Event::QueryResults { context, results });
-                }
-                true
+                let bytes = size_of_val(results.as_slice());
+                !link.contexts.contains_key(&context)
+                    || self
+                        .events
+                        .push_unasked(Event::QueryResults { context, results }, bytes)
             }
             ToBrowser::Hello { .. } | ToBrowser::Ready(_) => false,
         };
@@ -880,7 +934,7 @@ impl Channel {
             .collect();
         lost.sort_unstable();
         for context in lost {
-            self.events.push_back(Event::ContextLost {
+            self.events.push(Event::ContextLost {
                 context,
                 loss: Loss::ProcessEnded,
             });

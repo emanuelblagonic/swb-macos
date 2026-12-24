@@ -91,7 +91,9 @@ impl AgentLimits {
     /// The limits for a window that a person uses, where a page can stay open for hours: a task
     /// has 15 s (a page that computes a volume of 128 x 128 x 128 values before its first
     /// picture needs 5 to 7 s), and the time of long tasks falls by half of the time that
-    /// passes. So only a page that keeps more than half of the thread busy for minutes stops.
+    /// passes, for each runtime and for the page as a whole. So only a page that keeps more
+    /// than half of the thread busy for minutes stops: one that is always busy after two
+    /// minutes, or after at most four if its tasks run in several runtimes.
     /// Between two tasks the window handles its input: a person can close such a page.
     pub fn for_a_window() -> AgentLimits {
         let task = Some(Duration::from_secs(15));
@@ -196,6 +198,7 @@ impl Agents {
             .databases
             .get_or_insert_with(swb_web::databases_in_memory);
         shared.set_databases(databases);
+        shared.set_long_task_refill(self.limits.long_task_refill);
         self.shared = Some(shared);
     }
 
@@ -214,6 +217,9 @@ impl Page {
     pub fn set_agent_limits(&mut self, limits: AgentLimits) {
         self.agents.limits = limits;
         self.agents.spent = LongTaskTime::new(limits.long_task_refill);
+        if let Some(shared) = &self.agents.shared {
+            shared.set_long_task_refill(limits.long_task_refill);
+        }
     }
 
     /// Sets the limits of the page's workers (tests).
@@ -625,7 +631,8 @@ impl Page {
             .chain(self.agents.others.iter().map(|a| (a.id, &a.runtime)))
     }
 
-    /// Past the page's cap on long tasks, all runtimes stop (ADR 0031 section 11).
+    /// Past the page's cap on long tasks, all runtimes stop (ADR 0031 section 11). The runtimes
+    /// other than the top level's stop before it, when they used what the top level's leaves.
     #[inline]
     pub(super) fn check_page_long_tasks(&mut self) {
         if !self.agents.others.is_empty() {
@@ -635,25 +642,38 @@ impl Page {
 
     #[cold]
     fn check_long_tasks_of_all(&mut self) {
-        let spent = self.agents.spent.get();
-        let total = self.all_runtimes().fold(spent, |sum, runtime| {
-            sum.saturating_add(runtime.long_task_time())
-        });
-        if total < self.agents.limits.page_long_tasks {
+        let Some(shared) = &self.agents.shared else {
             return;
-        }
-        if !std::mem::replace(&mut self.agents.stopped_warned, true) {
-            log::warn!(
-                "the scripts of the page stop: its long tasks ran for {:.1} s",
-                total.as_secs_f64()
-            );
-        }
+        };
+        let limits = self.agents.limits;
+        let total = shared.long_task_time();
+        let of_frames = shared.long_task_time_of_frames();
+        let left = limits.page_long_tasks.saturating_sub(limits.long_tasks);
+        let (all, time) = if total >= limits.page_long_tasks {
+            (true, total)
+        } else if self.script.is_some() && of_frames >= left {
+            (false, of_frames)
+        } else {
+            return;
+        };
+        let top = self.agents.top;
         for agent in self.agent_ids() {
-            if let Some(runtime) = self.runtime_of_mut(agent)
+            // A frame that had no part in it goes on.
+            let part = |runtime: &ScriptRuntime| all || !runtime.long_task_time().is_zero();
+            if (all || agent != top)
+                && let Some(runtime) = self.runtime_of_mut(agent)
                 && !runtime.stopped()
+                && part(runtime)
             {
                 runtime.stop_scripts();
                 self.finish_stopped_scripts(agent);
+                if !std::mem::replace(&mut self.agents.stopped_warned, true) {
+                    log::warn!(
+                        "the scripts of {} stop: the long tasks ran for {:.1} s",
+                        if all { "the page" } else { "its frames" },
+                        time.as_secs_f64()
+                    );
+                }
             }
         }
     }

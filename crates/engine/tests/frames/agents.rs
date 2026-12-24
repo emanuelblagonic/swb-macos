@@ -554,6 +554,45 @@ fn the_time_of_long_tasks_falls_again_in_a_window() {
     assert!(run(0).0);
 }
 
+/// Runtimes that take turns stop as well in a window: while one is busy, the time of the other
+/// one falls, but the page and its frames have sums of their own.
+#[test]
+fn runtimes_that_take_turns_stop_in_a_window() {
+    let limits = AgentLimits {
+        long_tasks: Duration::from_millis(400),
+        page_long_tasks: Duration::from_millis(800),
+        ..AgentLimits::for_a_window()
+    };
+    let work = "const end = performance.now() + 60; while (performance.now() < end); n++;";
+    let run = move |html: String, child: String| {
+        on_page_thread(move || {
+            let (mut page, _sim) = open(&html, &[("/case/x.html", Res::html(&child))], true);
+            page.set_agent_limits(limits);
+            page.reload();
+            page.run_event_loop(Duration::from_millis(5_200), Duration::from_secs(20));
+            let top_runs = !page.script_runtime_mut().unwrap().stopped();
+            let f = evaluate_in(&mut page, "f", "n");
+            (top_runs, f.as_str().is_some_and(|e| e.contains("stopped")))
+        })
+    };
+    // The top level and a frame: both stop at the page's cap.
+    let ball = format!(
+        "window.n = 0; onmessage = (e) => {{ {work} (e.source || parent).postMessage(1, '*'); }};"
+    );
+    let html = format!(
+        "<!DOCTYPE html><title>top</title><script>{ball}</script><iframe id=f src='http://a.localhost:8001/case/x.html'></iframe>"
+    );
+    let child = format!("<!DOCTYPE html><script>{ball} parent.postMessage(1, '*');</script>");
+    assert_eq!(run(html, child), (false, true));
+    // Two frames through the top level, which only passes the message on: they stop, and it
+    // goes on.
+    let html = "<!DOCTYPE html><title>top</title><script>onmessage = (e) => { const to = e.source === f.contentWindow ? g : f; to.contentWindow.postMessage(1, '*'); };</script><iframe id=f src='http://a.localhost:8001/case/x.html'></iframe><iframe id=g src='http://b.localhost:8001/case/x.html'></iframe>";
+    let child = format!(
+        "<!DOCTYPE html><script>window.n = 0; onmessage = () => {{ {work} parent.postMessage(1, '*'); }}; onload = () => setTimeout(() => parent.postMessage(1, '*'), 100);</script>"
+    );
+    assert_eq!(run(html.to_owned(), child), (true, true));
+}
+
 /// Frames share what the top level's runtime leaves of the page's long tasks: two busy
 /// frames stop, and the top level goes on. Each alone stays inside a runtime's limit,
 /// and together they would reach the page's cap, which stops all runtimes.

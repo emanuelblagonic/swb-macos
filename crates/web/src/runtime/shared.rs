@@ -6,10 +6,12 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use swb_js::TerminationHandle;
 
 use super::console::{ConsoleBuffer, ConsoleMessage};
+use crate::long_tasks::LongTaskTime;
 use crate::message_port::{MessageBudget, PortHub, PortMail, PortMailbox};
 use crate::messaging::{Mail, PageMail};
 use crate::page_budget::{ByteCount, PageBudgets};
@@ -74,9 +76,54 @@ pub struct AgentShared {
     pub(super) page: PageShared,
     pub(super) task_counter: Rc<Cell<u64>>,
     pub(super) mail: Rc<PageMail>,
+    pub(super) long_tasks: Rc<Cell<LongTaskSums>>,
+}
+
+/// The time of the long tasks of the runtimes on the page's thread.
+///
+/// These are sums of their own, not additions of
+/// [`ScriptRuntime::long_task_time`](crate::ScriptRuntime::long_task_time): when the times fall
+/// again, each of those falls also while another runtime is busy, and runtimes that take turns
+/// would never reach a limit.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct LongTaskSums {
+    /// All runtimes.
+    page: LongTaskTime,
+    /// The runtimes other than the top level's.
+    frames: LongTaskTime,
 }
 
 impl AgentShared {
+    /// The real time of the long tasks of all runtimes on the page's thread, also of those that
+    /// have gone.
+    pub fn long_task_time(&self) -> Duration {
+        self.long_tasks.get().page.get()
+    }
+
+    /// The part of [`AgentShared::long_task_time`] of the runtimes other than the top level's.
+    pub fn long_task_time_of_frames(&self) -> Duration {
+        self.long_tasks.get().frames.get()
+    }
+
+    /// Starts the sums of the long tasks anew; they fall by `part` seconds in each second
+    /// ([`LongTaskTime::new`]).
+    pub fn set_long_task_refill(&self, part: f64) {
+        self.long_tasks.set(LongTaskSums {
+            page: LongTaskTime::new(part),
+            frames: LongTaskTime::new(part),
+        });
+    }
+
+    /// Counts a long task of the top level's runtime, or of another one (`of_frames`).
+    pub(super) fn add_long_task(&self, time: Duration, of_frames: bool) {
+        let mut sums = self.long_tasks.get();
+        sums.page.add(time);
+        if of_frames {
+            sums.frames.add(time);
+        }
+        self.long_tasks.set(sums);
+    }
+
     /// The part that the threads of the page's workers may have.
     pub fn page(&self) -> &PageShared {
         &self.page

@@ -257,6 +257,9 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   itself). `BufferTarget` of the protocol has the two targets, and five new commands (131 to 135). `justfile`:
   `test-webgl` runs the new test `gpu_process_pixel_buffers`.
 
+- The messages of the GPU process have bounds for a process that misbehaves: 1 s for a whole message, 16 MiB for the
+  events that the page did not ask for (`gpu-ipc/src/host/wire.rs`, `channel.rs`; ADR 0060 section 11).
+
 ### Script
 
 - `a[i] = v` and `a[0] = v` have a short path in the interpreter, and so have the reads of a typed array

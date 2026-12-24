@@ -7,8 +7,10 @@
 //! - an image that only elements outside the document have (`new Image()`) can still be drawn
 //!   into a canvas, also after its URL was revoked. When such images have more than
 //!   [`MAX_DETACHED_PIXELS`], the pixels of those that were not used for the longest time go,
-//!   and come back from the file ([`ImageState::Packed`]). Past [`MAX_DETACHED_FILES`] the
-//!   files go too: a script never tells when it is done with an element.
+//!   and come back from the file ([`ImageState::Packed`]). The image that was used last keeps
+//!   its pixels at any size, so that a script that draws one large image again and again does
+//!   not decode it each time. Past [`MAX_DETACHED_FILES`] the files go too: a script never
+//!   tells when it is done with an element.
 //!
 //! The search for these images costs a pass over the images of the document. It runs when the
 //! images that came since the last one have [`SWEEP_PIXELS`] or are [`SWEEP_IMAGES`].
@@ -185,7 +187,7 @@ impl Images {
         // The last used first.
         detached.sort_unstable_by_key(|(used, _)| std::cmp::Reverse(*used));
         let (mut pixels, mut files) = (0_usize, 0_usize);
-        for (_, key) in detached {
+        for (used, key) in detached {
             let file = self.blobs.images.get(&key).and_then(|i| i.file.as_ref());
             let Some(file) = file.map(|(body, _)| body.len()) else {
                 // A vector or animated image stays: there is nothing to make it from.
@@ -202,7 +204,10 @@ impl Images {
                 continue;
             }
             pixels = pixels.saturating_add(self.pixels_of(&key));
+            // `max_pixels` is 0 when the page needs the room.
+            let last = used == self.blobs.uses && max_pixels > 0;
             if pixels > max_pixels
+                && !last
                 && let Some(ImageState::Loaded(image)) = self.by_url.get(&key)
             {
                 let size = image.natural_size();
@@ -300,6 +305,10 @@ mod tests {
             states(&images),
             ["loaded", "loaded", "gone", "loaded", "packed"]
         );
+
+        // The last used one keeps its pixels, however large it is.
+        images.sweep_blobs_to(&named, PIXELS / 2, 10 * file);
+        assert_eq!(state(&images, &old), "loaded");
 
         // Past the limit of the files the oldest goes.
         images.sweep_blobs_to(&named, PIXELS, file);
