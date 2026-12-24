@@ -61,3 +61,8 @@ required-features = ["webgl"]
 [[test]]
 name = "webgl_chrome_mac"
 required-features = ["webgl"]
+
+# The rest of WebGL against Chrome's answers on macOS (ADR 0183).
+[[test]]
+name = "webgl_complete"
+required-features = ["webgl"]

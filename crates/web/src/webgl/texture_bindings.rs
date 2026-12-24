@@ -157,6 +157,9 @@ enum Pixels {
     ImageData(crate::image_data::DataSource),
     /// The straight pixels of an `ImageBitmap` of this width.
     Straight(Arc<Vec<u8>>, u32),
+    /// The straight pixels of a WebGL canvas with
+    /// `premultipliedAlpha: false`, of this width.
+    StraightCanvas(Arc<Vec<u8>>, u32),
     /// No pixels (the size is 0 x 0).
     None,
 }
@@ -212,6 +215,13 @@ impl ImageSource {
                 bytes
             }
             Pixels::Straight(data, width) => crate::canvas_2d::crop_rgba(data, *width, source),
+            Pixels::StraightCanvas(data, width) => {
+                let mut bytes = crate::canvas_2d::crop_rgba(data, *width, source);
+                if premultiply {
+                    premultiply_in_place(&mut bytes);
+                }
+                bytes
+            }
             Pixels::None => Vec::new(),
         };
         if flip {
@@ -266,13 +276,16 @@ fn load_source(cx: &mut Cx<'_>, this: Platform, source: &Source) -> b::Result<Op
         Source::HTMLCanvasElement(node) => {
             if super::has_context(cx.rt, node)? {
                 let image = super::canvas_image(cx.rt, node)?;
-                match image.and_then(|i| i.pixels) {
-                    Some(pixmap) => (
+                match image.map(|i| (i.pixels, i.straight)) {
+                    Some((Some(pixmap), straight)) => (
                         pixmap.width(),
                         pixmap.height(),
-                        Pixels::Premultiplied(pixmap),
+                        match straight {
+                            Some(straight) => Pixels::StraightCanvas(straight, pixmap.width()),
+                            None => Pixels::Premultiplied(pixmap),
+                        },
                     ),
-                    None => (0, 0, Pixels::None),
+                    _ => (0, 0, Pixels::None),
                 }
             } else {
                 let canvas = crate::canvas_2d::canvas_source(cx.rt, node)?;
@@ -452,6 +465,14 @@ pub(crate) fn tex_sub_image_view(
     )
 }
 
+/// True if the image source is a canvas.
+pub(crate) fn is_canvas(source: &Source) -> bool {
+    matches!(
+        source,
+        Source::HTMLCanvasElement(_) | Source::OffscreenCanvas(_)
+    )
+}
+
 /// `texSubImage2D` and `texSubImage3D` with an image source; `sized` is
 /// false for the form without a size.
 pub(crate) fn tex_sub_image_source(
@@ -475,6 +496,11 @@ pub(crate) fn tex_sub_image_source(
     let info = SourceInfo::Image {
         width: image.width,
         height: image.height,
+    };
+    let format_type = if !three_d && is_canvas(source) {
+        ctx(cx, this)?.canvas_sub_image_pair(target, region.level, format_type)
+    } else {
+        format_type
     };
     let need = ctx(cx, this)?.tex_sub_image_need((target, region), format_type, three_d, info);
     let Some(Need::Window(window)) = need else {

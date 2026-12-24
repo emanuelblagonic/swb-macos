@@ -7,10 +7,13 @@
 //! An extension object has no state of its own: it names its context, and
 //! its constants are on its prototype. `getExtension` returns the same
 //! object each time (WebGL 1 §5.14.14); the context's data keeps them.
+//! Both versions of WebGL use this one table (ADR 0183 section 1); the
+//! members of the extensions that only WebGL 1 has are in
+//! `webgl1_extensions.rs`.
 //!
 //! <https://registry.khronos.org/webgl/specs/latest/1.0/#5.14.14>
 
-use swb_gpu_ipc::Extension;
+use swb_gpu_ipc::{ErrorCode, Extension};
 use swb_js::{ClassId, Gc, GenericData, Object, Slots, Tracer, Value};
 
 use super::bindings::{ContextData, ctx, data, object_ref};
@@ -20,9 +23,12 @@ use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::state::WebState;
 
-/// The data of an extension object: the object of its context.
+/// The data of an extension object: the object of its context, and the
+/// key of the context that enabled it (a restored context has another
+/// key, and the objects of the lost one stay without effect).
 pub(crate) struct ExtensionObject {
     context: Gc<Object>,
+    key: u64,
 }
 
 impl GenericData for ExtensionObject {
@@ -61,6 +67,17 @@ fn class_of(extension: Extension) -> ClassId {
         E::TextureHalfFloat => g::OES_TEXTURE_HALF_FLOAT,
         E::TextureHalfFloatLinear => g::OES_TEXTURE_HALF_FLOAT_LINEAR,
         E::WebglColorBufferFloat => g::WEB_GL_COLOR_BUFFER_FLOAT,
+        E::VertexArrayObject => g::OES_VERTEX_ARRAY_OBJECT,
+        E::InstancedArrays => g::ANGLE_INSTANCED_ARRAYS,
+        E::ElementIndexUint => g::OES_ELEMENT_INDEX_UINT,
+        E::StandardDerivatives => g::OES_STANDARD_DERIVATIVES,
+        E::ShaderTextureLod => g::EXT_SHADER_TEXTURE_LOD,
+        E::FragDepth => g::EXT_FRAG_DEPTH,
+        E::DrawBuffers => g::WEB_GL_DRAW_BUFFERS,
+        E::BlendMinmax => g::EXT_BLEND_MIN_MAX,
+        E::Srgb => g::EX_TS_RGB,
+        E::DepthTexture => g::WEB_GL_DEPTH_TEXTURE,
+        E::FboRenderMipmap => g::OES_FBO_RENDER_MIPMAP,
     }
 }
 
@@ -83,9 +100,6 @@ pub(crate) fn get_supported_extensions(
     cx: &mut Cx<'_>,
     this: Platform,
 ) -> b::Result<Option<Vec<String>>> {
-    if ctx(cx, this)?.webgl1() {
-        return super::webgl1_extensions::supported(cx, this);
-    }
     let names = ctx(cx, this)?.supported_extensions();
     Ok(names.map(|names| names.into_iter().map(str::to_owned).collect()))
 }
@@ -98,9 +112,6 @@ pub(crate) fn get_extension(
     this: Platform,
     name: &str,
 ) -> b::Result<Option<Gc<Object>>> {
-    if ctx(cx, this)?.webgl1() {
-        return super::webgl1_extensions::get(cx, this, name);
-    }
     let data = data(cx, this)?;
     let Some(extension) = data.ctx.enable_extension(name) else {
         return Ok(None);
@@ -108,24 +119,41 @@ pub(crate) fn get_extension(
     if let Some(object) = data.extensions.get(&extension) {
         return Ok(Some(*object));
     }
+    let key = data.ctx.key();
     let realm = cx.realm();
     let host = cx.rt.alloc_host_data(ExtensionObject {
         context: this.object,
+        key,
     })?;
     let object = cx.rt.new_host_object(realm, class_of(extension), host)?;
     self::data(cx, this)?.extensions.insert(extension, object);
     Ok(Some(object))
 }
 
-/// The context object of the extension object `this`.
+/// The context object of the extension object `this`: a
+/// `WebGL2RenderingContext` or a `WebGLRenderingContext`.
 fn context_of(cx: &mut Cx<'_>, this: Platform) -> b::Result<Platform> {
-    let context = b::glue::generic_data::<ExtensionObject>(cx.rt, this)?.context;
-    b::convert::platform(
-        cx.rt,
-        Value::Object(context),
-        g::WEB_GL2_RENDERING_CONTEXT,
-        "WebGL2RenderingContext",
-    )
+    let object = b::glue::generic_data::<ExtensionObject>(cx.rt, this)?.context;
+    match cx.rt.host_object(Value::Object(object)) {
+        Some((_, data)) => Ok(Platform { object, data }),
+        None => Err(Exception::NotOfType("WebGLRenderingContext".into())),
+    }
+}
+
+/// The context object of the extension object `this` for a member that
+/// draws or changes objects. `None`, with `INVALID_OPERATION` on the
+/// context, when the context was lost after the extension was enabled
+/// (also when it was restored since: the page must enable the extension
+/// again).
+pub(super) fn live_context_of(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Platform>> {
+    let key = b::glue::generic_data::<ExtensionObject>(cx.rt, this)?.key;
+    let context = context_of(cx, this)?;
+    let ctx = ctx(cx, context)?;
+    if ctx.key() != key || !ctx.live() {
+        ctx.error(ErrorCode::InvalidOperation);
+        return Ok(None);
+    }
+    Ok(Some(context))
 }
 
 impl g::web_gl_lose_context::WebGLLoseContextImpl for WebState {

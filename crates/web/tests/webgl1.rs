@@ -173,20 +173,19 @@ fn check_case(name: &str, notes: &Notes, prepare: &dyn Fn(&mut Value)) {
     assert!(out.is_empty(), "{}", out.join("\n"));
 }
 
-/// The 11 extensions of swb's WebGL 1 context (ADR 0180 section 6), in the
-/// order of `getSupportedExtensions`, with the class names of Chrome.
-const EXTENSIONS: [(&str, &str); 11] = [
-    ("ANGLE_instanced_arrays", "ANGLEInstancedArrays"),
-    ("EXT_blend_minmax", "EXTBlendMinMax"),
-    ("EXT_frag_depth", "EXTFragDepth"),
-    ("EXT_shader_texture_lod", "EXTShaderTextureLOD"),
-    ("EXT_sRGB", "EXTsRGB"),
-    ("OES_element_index_uint", "OESElementIndexUint"),
-    ("OES_fbo_render_mipmap", "OESFboRenderMipmap"),
-    ("OES_standard_derivatives", "OESStandardDerivatives"),
-    ("OES_vertex_array_object", "OESVertexArrayObject"),
-    ("WEBGL_depth_texture", "WebGLDepthTexture"),
-    ("WEBGL_draw_buffers", "WebGLDrawBuffers"),
+/// The extensions of Chrome's WebGL 1 context on this Mac that swb does
+/// not have (ADR 0183 section 1). swb has the other 30 with a driver that
+/// has every format, in Chrome's order.
+const NOT_IN_SWB: [&str; 9] = [
+    "EXT_clip_control",
+    "EXT_disjoint_timer_query",
+    "EXT_polygon_offset_clamp",
+    "EXT_texture_mirror_clamp_to_edge",
+    "WEBGL_blend_func_extended",
+    "WEBGL_compressed_texture_etc1",
+    "WEBGL_compressed_texture_pvrtc",
+    "WEBGL_multi_draw",
+    "WEBGL_polygon_mode",
 ];
 
 const LIMIT: &str = "a limit of swb";
@@ -201,13 +200,11 @@ fn the_context_and_its_interface() {
         let before = methods.len();
         methods.retain(|m| m != "texElementSubImage2D");
         assert_eq!(methods.len() + 1, before);
-        // Chrome has 39 extensions; swb has those whose features its
-        // WebGL 2 context has.
-        let extensions = expected[0]["extensions"].as_array().unwrap();
-        for (name, _) in EXTENSIONS {
-            assert!(extensions.iter().any(|e| e == name), "{name}");
-        }
-        expected[0]["extensions"] = EXTENSIONS.iter().map(|(name, _)| *name).collect();
+        // Chrome has 39 extensions; swb has 30 of them, in Chrome's order.
+        let extensions = expected[0]["extensions"].as_array_mut().unwrap();
+        assert_eq!(extensions.len(), 39);
+        extensions.retain(|e| !NOT_IN_SWB.iter().any(|name| e == name));
+        assert_eq!(extensions.len(), 30);
     });
 }
 
@@ -261,12 +258,7 @@ fn tex_image_formats() {
 /// `texSubImage2D`, depth textures.
 #[test]
 fn texture_rules() {
-    let notes = Notes::default().depart(
-        "0.44.2",
-        "1282",
-        "the format of a sub-image is the image's (OpenGL ES 2.0.25 §3.7.2), as in Chrome from an ImageData; Chrome converts from a canvas",
-    );
-    check_case("webgl1-textures", &notes, &|_| {});
+    check_case("webgl1-textures", &Notes::default(), &|_| {});
 }
 
 /// The three depth and stencil attachment points, the completeness rules
@@ -276,7 +268,8 @@ fn framebuffer_rules() {
     check_case("webgl1-framebuffers", &Notes::default(), &|_| {});
 }
 
-/// The extension objects and what each one turns on.
+/// The extension objects, with the class names of Chrome, and what each
+/// one turns on.
 #[test]
 fn extensions() {
     let mut notes = Notes::default()
@@ -291,18 +284,7 @@ fn extensions() {
     if !cfg!(target_os = "macos") {
         notes = notes.depart("1.40.2", "0", ROBUST);
     }
-    check_case("webgl1-extensions", &notes, &|expected| {
-        // The class string of an extension object is the name of its
-        // interface in the specification of the extension (Web IDL §3.7.6);
-        // Chrome has names of its own.
-        let text = serde_json::to_string(&expected[0]).unwrap();
-        let text = EXTENSIONS.iter().fold(text, |text, (name, chrome)| {
-            let class = format!("[object {chrome}]");
-            assert!(text.contains(&class), "{class}");
-            text.replace(&class, &format!("[object {name}]"))
-        });
-        expected[0] = serde_json::from_str(&text).unwrap();
-    });
+    check_case("webgl1-extensions", &notes, &|_| {});
 }
 
 const ROBUST: &str =
@@ -310,7 +292,9 @@ const ROBUST: &str =
 
 /// Draws: instances, the index types, arrays that are too small; the bits
 /// of a framebuffer, the clamp of `blendColor`, the lengths of names;
-/// `texSubImage2D` from image sources. Row 1 (the largest index of a type
+/// `texSubImage2D` from image sources (an `ImageData` must have the
+/// format and type of the image; a canvas is copied whatever the call
+/// names). Row 1 (the largest index of a type
 /// is a vertex) reads pixels and row 4 (info logs) is
 /// [`info_logs_start_as_chromes`].
 #[test]
@@ -325,25 +309,7 @@ fn draws() {
             notes = notes.depart(&format!("3.{version}.{draw}"), "0", ROBUST);
         }
     }
-    check_case("webgl1-draws", &notes, &|expected| {
-        // Row 6: the format and type of a sub-image are those of the
-        // image (OpenGL ES 2.0.25 §3.7.2). Chrome has this rule for an
-        // `ImageData`; from a canvas with a 2D context it takes other
-        // formats and types. swb has the rule for every source.
-        let rows = expected[6].as_array_mut().unwrap();
-        let mut changed = 0;
-        for i in 0..rows.len() {
-            let name = rows[i][0].as_str().unwrap().to_owned();
-            if !name.contains(" <- canvas ") {
-                continue;
-            }
-            let strict = name.replace(" <- canvas ", " <- imageData ");
-            let rule = rows.iter().find(|r| r[0] == strict.as_str()).unwrap()[1].clone();
-            changed += usize::from(rows[i][1] != rule);
-            rows[i][1] = rule;
-        }
-        assert_eq!(changed, 144, "the rows where Chrome's canvas path differs");
-    });
+    check_case("webgl1-draws", &notes, &|_| {});
 }
 
 /// The info log of a shader that fails: swb gives the first error of

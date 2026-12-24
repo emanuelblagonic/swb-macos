@@ -554,7 +554,7 @@ impl Context {
             return;
         };
         // WebGL 1 takes level 0 only, without `OES_fbo_render_mipmap`.
-        if level != 0 && self.lacks(super::webgl1::Extension::FboRenderMipmap) {
+        if level != 0 && self.lacks(swb_gpu_ipc::Extension::FboRenderMipmap) {
             self.error(ErrorCode::InvalidValue);
             return;
         }
@@ -751,7 +751,10 @@ impl Context {
 
     /// The facts of an attached image; `None` if it has no image (no image
     /// at the level or face, a layer past the depth of the level, a
-    /// renderbuffer without storage, a deleted object's state gone).
+    /// renderbuffer without storage, a deleted object's state gone), and
+    /// for an image that no framebuffer can use
+    /// ([`super::textures::TextureState::attachable`]; Chromium, measured
+    /// in both versions: probe case `fbo-rules`).
     pub(super) fn attached_image(&self, a: Attached) -> Option<ImageFacts> {
         let texture_facts = |texture: u32, face: u32, level: u32, layer: Option<u32>| {
             let state = self.shadow.textures.textures.get(&texture)?;
@@ -759,9 +762,12 @@ impl Context {
             if layer.is_some_and(|l| l >= image.size[2]) {
                 return None;
             }
+            if !state.attachable(level) {
+                return None;
+            }
             Some(ImageFacts {
                 size: [image.size[0], image.size[1]],
-                info: self.extended_info(image.format.effective(), image.format.info()),
+                info: self.texture_info(image.format),
                 samples: 0,
                 format: image
                     .format

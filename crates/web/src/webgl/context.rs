@@ -225,8 +225,6 @@ pub(crate) struct Context {
     pub(super) warned: HashSet<&'static str>,
     /// WebGL 1 or WebGL 2 (`webgl1.rs`).
     pub(crate) version: super::webgl1::Version,
-    /// The WebGL 1 extensions that the page enabled.
-    pub(super) enabled: super::webgl1::Enabled,
 }
 
 impl std::fmt::Debug for Context {
@@ -273,7 +271,6 @@ impl Context {
             next_id: HashMap::new(),
             warned: HashSet::new(),
             version: super::webgl1::Version::default(),
-            enabled: super::webgl1::Enabled::default(),
         }
     }
 
@@ -564,7 +561,9 @@ impl Context {
             return;
         }
         if mask != 0 {
+            let masked = self.webgl1_mask_alpha();
             self.record(&Command::Clear { mask });
+            self.webgl1_unmask_alpha(masked);
         }
     }
 

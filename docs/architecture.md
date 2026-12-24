@@ -1311,6 +1311,25 @@ ADR 0181. What it adds to the parts above:
    a pack tells the bounds of draws that the buffer changed
    (`gl-ffi/src/mac/bounds.rs`).
 
+## WebGL: one extension list, `OffscreenCanvas`, workers
+
+ADR 0183. What it changes in the parts above:
+
+1. Both versions of WebGL use the list `swb_gpu_ipc::Extension` and the
+   table of `web/src/webgl/extensions.rs` (which extension a version
+   offers, what an extension enables with it, Chrome's order of the
+   names). `web/src/webgl/webgl1.rs` says which values of the
+   enumerations an enabled extension adds to a WebGL 1 context;
+   `webgl1_extensions.rs` has the eleven extensions whose features
+   WebGL 2 has.
+2. Floating-point textures of WebGL 1 (`webgl1_textures.rs`,
+   `formats.rs`, `uploads.rs`): the shadow keeps the unsized format of
+   the page, the driver stores `RGBA32F` or `RGBA16F`, and the browser
+   side expands the pixels. Both back ends get the same records.
+3. The GPU process clamps the level range of an immutable texture
+   before the driver gets it (`gpu/src/execute/levels.rs`), because
+   OpenGL 4.1 does not.
+
 ## The JavaScript setting
 
 `Page` holds the setting (`set_javascript`, off by default; command line

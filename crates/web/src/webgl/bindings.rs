@@ -37,11 +37,8 @@ pub(crate) struct ContextData {
     /// (the drawing buffer is sRGB).
     color_spaces: [PredefinedColorSpace; 2],
     /// The objects of the extensions that `getExtension` returned (ADR
-    /// 0181 section 2).
+    /// 0181 section 2, ADR 0183 section 1).
     pub(super) extensions: HashMap<swb_gpu_ipc::Extension, Gc<Object>>,
-    /// The objects of the WebGL 1 extensions whose features WebGL 2 has
-    /// (`webgl1_extensions.rs`).
-    pub(super) webgl1_extensions: Vec<(super::webgl1::Extension, Gc<Object>)>,
 }
 
 impl ContextData {
@@ -54,7 +51,6 @@ impl ContextData {
             pending: HashSet::new(),
             color_spaces: [PredefinedColorSpace::Srgb; 2],
             extensions: HashMap::new(),
-            webgl1_extensions: Vec::new(),
         }
     }
 }
@@ -62,9 +58,6 @@ impl ContextData {
 impl GenericData for ContextData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         for object in self.objects.values().chain(self.extensions.values()) {
-            tracer.object(*object);
-        }
-        for (_, object) in &self.webgl1_extensions {
             tracer.object(*object);
         }
     }

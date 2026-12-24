@@ -28,7 +28,7 @@ use super::framebuffers::{
     Attached, DEPTH_POINT, FRAMEBUFFER_COMPLETE, FramebufferState, ImageFacts, STENCIL_POINT,
     WEBGL1_POINTS,
 };
-use super::webgl1::Extension;
+use swb_gpu_ipc::Extension;
 
 const INCOMPLETE_ATTACHMENT: u32 = 0x8CD6;
 const INCOMPLETE_MISSING_ATTACHMENT: u32 = 0x8CD7;
@@ -203,6 +203,7 @@ impl Context {
         const TEXTURE_LEVEL: u32 = 0x8CD2;
         const TEXTURE_CUBE_MAP_FACE: u32 = 0x8CD3;
         const COLOR_ENCODING: u32 = 0x8210;
+        const COMPONENT_TYPE: u32 = 0x8211;
         let Some(a) = self.attachment_arg(attachment) else {
             return Param::Null;
         };
@@ -246,6 +247,15 @@ impl Context {
             (Some(a), COLOR_ENCODING) if !self.lacks(Extension::Srgb) => {
                 let srgb = self.attached_image(a).is_some_and(|f| f.info.srgb);
                 int(if srgb { 0x8C40 } else { 0x2601 })
+            }
+            // `WEBGL_color_buffer_float`, `EXT_color_buffer_half_float`:
+            // FLOAT or UNSIGNED_NORMALIZED_EXT (the member layer lets the
+            // name through with one of them).
+            (Some(a), COMPONENT_TYPE) => {
+                let float = self
+                    .attached_image(a)
+                    .is_some_and(|f| f.info.kind == super::formats::Kind::Float);
+                int(if float { 0x1406 } else { 0x8C17 })
             }
             _ => None,
         };

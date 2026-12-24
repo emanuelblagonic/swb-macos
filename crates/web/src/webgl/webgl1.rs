@@ -1,6 +1,8 @@
 //! WebGL 1 (`getContext('webgl')`, ADR 0180 section 6): what a
 //! `WebGLRenderingContext` has less than a `WebGL2RenderingContext`, and
-//! the WebGL 1 extensions whose features WebGL 2 has.
+//! which values of the enumerations the extensions of a WebGL 1 context
+//! add (ADR 0183 section 1): the extensions whose features WebGL 2 has,
+//! and those of both versions.
 //!
 //! A WebGL 1 context is a [`Context`] of [`Version::WebGl1`]: the same
 //! shadow, the same records, the same driver context (OpenGL ES 3.0 or
@@ -10,6 +12,8 @@
 //! (<https://registry.khronos.org/webgl/specs/latest/1.0/>), OpenGL ES
 //! 2.0.25, and the extension specifications of the Khronos registry
 //! (<https://registry.khronos.org/webgl/extensions/>).
+
+use swb_gpu_ipc::{Extension, ExtensionSet};
 
 use super::context::Context;
 
@@ -21,80 +25,6 @@ pub(crate) enum Version {
     /// `getContext('webgl2')`.
     #[default]
     WebGl2,
-}
-
-/// A WebGL 1 extension of this module.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Extension {
-    /// `OES_vertex_array_object`.
-    VertexArrayObject,
-    /// `ANGLE_instanced_arrays`.
-    InstancedArrays,
-    /// `OES_element_index_uint`.
-    ElementIndexUint,
-    /// `OES_standard_derivatives`.
-    StandardDerivatives,
-    /// `EXT_shader_texture_lod`.
-    ShaderTextureLod,
-    /// `EXT_frag_depth`.
-    FragDepth,
-    /// `WEBGL_draw_buffers`.
-    DrawBuffers,
-    /// `EXT_blend_minmax`.
-    BlendMinmax,
-    /// `EXT_sRGB`.
-    Srgb,
-    /// `WEBGL_depth_texture`.
-    DepthTexture,
-    /// `OES_fbo_render_mipmap`.
-    FboRenderMipmap,
-}
-
-impl Extension {
-    /// The extensions with their names, in the order of
-    /// `getSupportedExtensions`.
-    pub(crate) const ALL: [(Extension, &'static str); 11] = [
-        (Extension::InstancedArrays, "ANGLE_instanced_arrays"),
-        (Extension::BlendMinmax, "EXT_blend_minmax"),
-        (Extension::FragDepth, "EXT_frag_depth"),
-        (Extension::ShaderTextureLod, "EXT_shader_texture_lod"),
-        (Extension::Srgb, "EXT_sRGB"),
-        (Extension::ElementIndexUint, "OES_element_index_uint"),
-        (Extension::FboRenderMipmap, "OES_fbo_render_mipmap"),
-        (Extension::StandardDerivatives, "OES_standard_derivatives"),
-        (Extension::VertexArrayObject, "OES_vertex_array_object"),
-        (Extension::DepthTexture, "WEBGL_depth_texture"),
-        (Extension::DrawBuffers, "WEBGL_draw_buffers"),
-    ];
-
-    /// The extension of `name`; the letters' case does not count (WebGL 1
-    /// §5.14.14).
-    pub(crate) fn of_name(name: &str) -> Option<Extension> {
-        Self::ALL
-            .iter()
-            .find(|(_, n)| n.eq_ignore_ascii_case(name))
-            .map(|(e, _)| *e)
-    }
-
-    fn bit(self) -> u16 {
-        1 << self as u16
-    }
-}
-
-/// The extensions that a context enabled.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Enabled(u16);
-
-impl Enabled {
-    /// True if `getExtension` enabled `extension`.
-    pub(crate) fn has(self, extension: Extension) -> bool {
-        self.0 & extension.bit() != 0
-    }
-
-    /// Enables `extension`.
-    pub(crate) fn set(&mut self, extension: Extension) {
-        self.0 |= extension.bit();
-    }
 }
 
 /// A value that no enumeration of WebGL has. A member of
@@ -172,8 +102,10 @@ const PARAMETERS: [u32; 89] = [
 ];
 
 /// True if WebGL 1 with the extensions `enabled` has `value` in `role`
-/// (WebGL 1 §5.14, OpenGL ES 2.0.25, and the extension specifications).
-pub(crate) fn has(enabled: Enabled, role: Role, value: u32) -> bool {
+/// (WebGL 1 §5.14, OpenGL ES 2.0.25, and the extension specifications;
+/// Chromium, measured: probe cases `webgl1-enums`, `webgl1-extensions`,
+/// `webgl1-float` and `webgl1-ext-misc`).
+pub(crate) fn has(enabled: ExtensionSet, role: Role, value: u32) -> bool {
     let ext = |extension: Extension| enabled.has(extension);
     match role {
         // ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER.
@@ -199,8 +131,11 @@ pub(crate) fn has(enabled: Enabled, role: Role, value: u32) -> bool {
         // TEXTURE_2D, TEXTURE_CUBE_MAP.
         Role::TextureTarget => matches!(value, 0x0DE1 | 0x8513),
         // TEXTURE_MAG_FILTER, TEXTURE_MIN_FILTER, TEXTURE_WRAP_S,
-        // TEXTURE_WRAP_T.
-        Role::TextureParameter => matches!(value, 0x2800..=0x2803),
+        // TEXTURE_WRAP_T; TEXTURE_MAX_ANISOTROPY_EXT.
+        Role::TextureParameter => match value {
+            0x84FE => ext(Extension::TextureFilterAnisotropic),
+            _ => matches!(value, 0x2800..=0x2803),
+        },
         // BYTE, UNSIGNED_BYTE, SHORT, UNSIGNED_SHORT, FLOAT.
         Role::AttribType => matches!(value, 0x1400..=0x1403 | 0x1406),
         // All of WebGL 2 but VERTEX_ATTRIB_ARRAY_INTEGER;
@@ -215,10 +150,11 @@ pub(crate) fn has(enabled: Enabled, role: Role, value: u32) -> bool {
             _ => matches!(value, 0x1401 | 0x1403),
         },
         // DELETE_STATUS, LINK_STATUS, VALIDATE_STATUS, ATTACHED_SHADERS,
-        // ACTIVE_UNIFORMS, ACTIVE_ATTRIBUTES.
-        Role::ProgramParameter => {
-            matches!(value, 0x8B80 | 0x8B82 | 0x8B83 | 0x8B85 | 0x8B86 | 0x8B89)
-        }
+        // ACTIVE_UNIFORMS, ACTIVE_ATTRIBUTES; COMPLETION_STATUS_KHR.
+        Role::ProgramParameter => match value {
+            0x91B1 => ext(Extension::ParallelShaderCompile),
+            _ => matches!(value, 0x8B80 | 0x8B82 | 0x8B83 | 0x8B85 | 0x8B86 | 0x8B89),
+        },
         // FRAMEBUFFER.
         Role::FramebufferTarget => value == 0x8D40,
         // COLOR_ATTACHMENT0, DEPTH_ATTACHMENT, STENCIL_ATTACHMENT,
@@ -228,15 +164,21 @@ pub(crate) fn has(enabled: Enabled, role: Role, value: u32) -> bool {
             _ => matches!(value, 0x8CE0 | 0x8D00 | 0x8D20 | 0x821A),
         },
         // RGBA4, RGB5_A1, RGB565, DEPTH_COMPONENT16, STENCIL_INDEX8,
-        // DEPTH_STENCIL; SRGB8_ALPHA8_EXT.
+        // DEPTH_STENCIL; SRGB8_ALPHA8_EXT; RGBA32F_EXT; RGBA16F_EXT
+        // (`RGB16F_EXT` is a constant of the extension and no format of a
+        // renderbuffer in Chromium).
         Role::RenderbufferFormat => match value {
             0x8C43 => ext(Extension::Srgb),
+            0x8814 => ext(Extension::WebglColorBufferFloat),
+            0x881A => ext(Extension::ColorBufferHalfFloat),
             _ => matches!(value, 0x8056 | 0x8057 | 0x8D62 | 0x81A5 | 0x8D48 | 0x84F9),
         },
         // OBJECT_TYPE, OBJECT_NAME, TEXTURE_LEVEL, TEXTURE_CUBE_MAP_FACE;
-        // FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING_EXT.
+        // FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING_EXT;
+        // FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE_EXT.
         Role::AttachmentParameter => match value {
             0x8210 => ext(Extension::Srgb),
+            0x8211 => ext(Extension::WebglColorBufferFloat) || ext(Extension::ColorBufferHalfFloat),
             _ => matches!(value, 0x8CD0..=0x8CD3),
         },
         // All of WebGL 2 but RENDERBUFFER_SAMPLES.
@@ -245,15 +187,27 @@ pub(crate) fn has(enabled: Enabled, role: Role, value: u32) -> bool {
         Role::CopyFormat => matches!(value, 0x1906..=0x190A),
         // ALPHA, RGB, RGBA (OpenGL ES 2.0.25 §4.3.1).
         Role::ReadFormat => matches!(value, 0x1906..=0x1908),
-        // UNSIGNED_BYTE and the three packed types.
-        Role::ReadType => matches!(value, 0x1401 | 0x8363 | 0x8033 | 0x8034),
+        // UNSIGNED_BYTE and the three packed types; FLOAT with a
+        // floating-point texture extension, HALF_FLOAT_OES with
+        // `OES_texture_half_float` (`HALF_FLOAT` of WebGL 2 is no value).
+        Role::ReadType => match value {
+            0x1406 => ext(Extension::TextureFloat) || ext(Extension::TextureHalfFloat),
+            HALF_FLOAT_OES => ext(Extension::TextureHalfFloat),
+            _ => matches!(value, 0x1401 | 0x8363 | 0x8033 | 0x8034),
+        },
         Role::Parameter => parameter(enabled, value),
     }
 }
 
 /// [`has`] for the names of `getParameter`.
-fn parameter(enabled: Enabled, value: u32) -> bool {
+fn parameter(enabled: ExtensionSet, value: u32) -> bool {
     match value {
+        // MAX_TEXTURE_MAX_ANISOTROPY_EXT.
+        0x84FF => enabled.has(Extension::TextureFilterAnisotropic),
+        // DEPTH_CLAMP_EXT.
+        0x864F => enabled.has(Extension::DepthClamp),
+        // UNMASKED_VENDOR_WEBGL, UNMASKED_RENDERER_WEBGL.
+        0x9245 | 0x9246 => enabled.has(Extension::DebugRendererInfo),
         // VERTEX_ARRAY_BINDING_OES.
         0x85B5 => enabled.has(Extension::VertexArrayObject),
         // FRAGMENT_SHADER_DERIVATIVE_HINT_OES.
@@ -265,20 +219,29 @@ fn parameter(enabled: Enabled, value: u32) -> bool {
     }
 }
 
+/// `HALF_FLOAT_OES` of `OES_texture_half_float`: the type of 16-bit
+/// floating-point pixels in WebGL 1. The shared code knows the type as
+/// `HALF_FLOAT` of WebGL 2 ([`HALF_FLOAT`]).
+pub(crate) const HALF_FLOAT_OES: u32 = 0x8D61;
+/// `HALF_FLOAT` of WebGL 2, which is no value in WebGL 1.
+pub(crate) const HALF_FLOAT: u32 = 0x140B;
+
 /// `value` for the shared code: itself if WebGL 1 has it in `role`, else
-/// [`NO_ENUM`].
-pub(crate) fn only(enabled: Enabled, role: Role, value: u32) -> u32 {
-    if has(enabled, role, value) {
-        value
-    } else {
+/// [`NO_ENUM`]. `HALF_FLOAT_OES` becomes `HALF_FLOAT`.
+pub(crate) fn only(enabled: ExtensionSet, role: Role, value: u32) -> u32 {
+    if !has(enabled, role, value) {
         NO_ENUM
+    } else if role == Role::ReadType && value == HALF_FLOAT_OES {
+        HALF_FLOAT
+    } else {
+        value
     }
 }
 
 impl Context {
     /// The extensions that the page enabled.
-    pub(crate) fn enabled(&self) -> Enabled {
-        self.enabled
+    pub(crate) fn enabled(&self) -> ExtensionSet {
+        self.extensions
     }
 
     /// True for a WebGL 1 context.
@@ -289,12 +252,7 @@ impl Context {
     /// True for a WebGL 1 context that did not enable `extension`: the
     /// feature of WebGL 2 that the extension stands for is not there.
     pub(crate) fn lacks(&self, extension: Extension) -> bool {
-        self.webgl1() && !self.enabled.has(extension)
-    }
-
-    /// `getExtension` of `extension`.
-    pub(super) fn enable(&mut self, extension: Extension) {
-        self.enabled.set(extension);
+        self.webgl1() && !self.extensions.has(extension)
     }
 }
 
@@ -353,7 +311,7 @@ impl Context {
         if !self.webgl1() {
             return defaults;
         }
-        let has = |extension: Extension| self.enabled.has(extension);
+        let has = |extension: Extension| self.extensions.has(extension);
         swb_glsl::Limits {
             webgl1: true,
             token_length: 256,
@@ -372,10 +330,10 @@ impl Context {
 mod tests {
     use super::*;
 
-    fn with(extensions: &[Extension]) -> Enabled {
-        let mut enabled = Enabled::default();
+    fn with(extensions: &[Extension]) -> ExtensionSet {
+        let mut enabled = ExtensionSet::EMPTY;
         for &extension in extensions {
-            enabled.set(extension);
+            enabled.insert(extension);
         }
         enabled
     }
@@ -389,7 +347,7 @@ mod tests {
     /// Values that only WebGL 2 has become [`NO_ENUM`]; the others pass.
     #[test]
     fn values_of_webgl_2_are_no_values() {
-        let none = Enabled::default();
+        let none = ExtensionSet::EMPTY;
         for (role, webgl1, webgl2) in [
             (Role::BufferTarget, 0x8892, 0x8A11), // ARRAY_BUFFER, UNIFORM_BUFFER
             (Role::BufferUsage, 0x88E4, 0x88E5),  // STATIC_DRAW, STATIC_READ
@@ -421,8 +379,38 @@ mod tests {
             (Extension::Srgb, Role::RenderbufferFormat, 0x8C43),
             (Extension::Srgb, Role::AttachmentParameter, 0x8210),
             (Extension::VertexArrayObject, Role::Parameter, 0x85B5),
+            (
+                Extension::TextureFilterAnisotropic,
+                Role::TextureParameter,
+                0x84FE,
+            ),
+            (Extension::TextureFilterAnisotropic, Role::Parameter, 0x84FF),
+            (Extension::DepthClamp, Role::Parameter, 0x864F),
+            (Extension::DebugRendererInfo, Role::Parameter, 0x9246),
+            (
+                Extension::ParallelShaderCompile,
+                Role::ProgramParameter,
+                0x91B1,
+            ),
+            (
+                Extension::WebglColorBufferFloat,
+                Role::RenderbufferFormat,
+                0x8814,
+            ),
+            (
+                Extension::ColorBufferHalfFloat,
+                Role::RenderbufferFormat,
+                0x881A,
+            ),
+            (
+                Extension::ColorBufferHalfFloat,
+                Role::AttachmentParameter,
+                0x8211,
+            ),
+            (Extension::TextureFloat, Role::ReadType, 0x1406),
+            (Extension::TextureHalfFloat, Role::ReadType, HALF_FLOAT_OES),
         ] {
-            assert!(!has(Enabled::default(), role, value), "{extension:?}");
+            assert!(!has(ExtensionSet::EMPTY, role, value), "{extension:?}");
             assert!(has(with(&[extension]), role, value), "{extension:?}");
             // Another extension does not add it.
             let other = if extension == Extension::FragDepth {
@@ -434,16 +422,20 @@ mod tests {
         }
     }
 
-    /// Every extension has its name and its bit.
+    /// The type of 16-bit floats has its own value in WebGL 1; the shared
+    /// code gets the value of WebGL 2, which a page cannot pass.
     #[test]
-    fn the_extensions_have_their_names() {
-        for (extension, name) in Extension::ALL {
-            assert_eq!(Extension::of_name(name), Some(extension));
-            let mut enabled = Enabled::default();
-            assert!(!enabled.has(extension));
-            enabled.set(extension);
-            assert!(enabled.has(extension));
-        }
-        assert_eq!(Extension::of_name("EXT_color_buffer_float"), None);
+    fn the_half_float_type_of_webgl_1() {
+        let half = with(&[Extension::TextureHalfFloat]);
+        assert_eq!(only(half, Role::ReadType, HALF_FLOAT_OES), HALF_FLOAT);
+        assert_eq!(only(half, Role::ReadType, HALF_FLOAT), NO_ENUM);
+        assert_eq!(only(half, Role::ReadType, 0x1406), 0x1406);
+        // `RGB16F_EXT` is no format of a renderbuffer.
+        let both = with(&[
+            Extension::ColorBufferHalfFloat,
+            Extension::WebglColorBufferFloat,
+        ]);
+        assert!(!has(both, Role::RenderbufferFormat, 0x881B));
+        assert!(!has(both, Role::RenderbufferFormat, 0x8815));
     }
 }

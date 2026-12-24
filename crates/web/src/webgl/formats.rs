@@ -591,24 +591,93 @@ pub(super) fn format_info(format: SizedFormat) -> FormatInfo {
     }
 }
 
-/// The pairs of an unsized format (OpenGL ES 3.0.6 Table 3.3).
-fn unsized_pairs(format: UnsizedFormat) -> &'static [(u32, u32)] {
-    match format {
-        UnsizedFormat::Rgba => &[
+/// The pairs of an unsized format (OpenGL ES 3.0.6 Table 3.3). An image
+/// of a floating-point type (`kind` is `FLOAT` or `HALF_FLOAT`; a WebGL 1
+/// context with `OES_texture_float` or `OES_texture_half_float` makes
+/// them) takes its format with that type only. Chrome 159 on macOS takes
+/// only the pairs of the effective format in a WebGL 2 context (an image
+/// of `RGBA` with `UNSIGNED_BYTE` refuses `UNSIGNED_SHORT_4_4_4_4`: probe
+/// case `tex-sub-image-sources`); Chromium 148 on Linux takes the pairs of
+/// the table (probe case `tex-image-calls`), and so does swb.
+fn unsized_pairs(format: UnsizedFormat, kind: u32) -> &'static [(u32, u32)] {
+    match (format, kind) {
+        (UnsizedFormat::Rgba, FLOAT) => &[(RGBA, FLOAT)],
+        (UnsizedFormat::Rgb, FLOAT) => &[(RGB, FLOAT)],
+        (UnsizedFormat::LuminanceAlpha, FLOAT) => &[(LUMINANCE_ALPHA, FLOAT)],
+        (UnsizedFormat::Luminance, FLOAT) => &[(LUMINANCE, FLOAT)],
+        (UnsizedFormat::Alpha, FLOAT) => &[(ALPHA, FLOAT)],
+        (UnsizedFormat::Rgba, HALF_FLOAT) => &[(RGBA, HALF_FLOAT)],
+        (UnsizedFormat::Rgb, HALF_FLOAT) => &[(RGB, HALF_FLOAT)],
+        (UnsizedFormat::LuminanceAlpha, HALF_FLOAT) => &[(LUMINANCE_ALPHA, HALF_FLOAT)],
+        (UnsizedFormat::Luminance, HALF_FLOAT) => &[(LUMINANCE, HALF_FLOAT)],
+        (UnsizedFormat::Alpha, HALF_FLOAT) => &[(ALPHA, HALF_FLOAT)],
+        (UnsizedFormat::Rgba, _) => &[
             (RGBA, UNSIGNED_BYTE),
             (RGBA, UNSIGNED_SHORT_4_4_4_4),
             (RGBA, UNSIGNED_SHORT_5_5_5_1),
         ],
-        UnsizedFormat::Rgb => &[(RGB, UNSIGNED_BYTE), (RGB, UNSIGNED_SHORT_5_6_5)],
-        UnsizedFormat::LuminanceAlpha => &[(LUMINANCE_ALPHA, UNSIGNED_BYTE)],
-        UnsizedFormat::Luminance => &[(LUMINANCE, UNSIGNED_BYTE)],
-        UnsizedFormat::Alpha => &[(ALPHA, UNSIGNED_BYTE)],
+        (UnsizedFormat::Rgb, _) => &[(RGB, UNSIGNED_BYTE), (RGB, UNSIGNED_SHORT_5_6_5)],
+        (UnsizedFormat::LuminanceAlpha, _) => &[(LUMINANCE_ALPHA, UNSIGNED_BYTE)],
+        (UnsizedFormat::Luminance, _) => &[(LUMINANCE, UNSIGNED_BYTE)],
+        (UnsizedFormat::Alpha, _) => &[(ALPHA, UNSIGNED_BYTE)],
     }
+}
+
+/// The sized format in which the driver stores an unsized image of the
+/// floating-point type `kind` (ADR 0183 section 1): four 32-bit or 16-bit
+/// floats for every format. OpenGL ES 2.0 with `OES_texture_float` stores
+/// floats for the unsized formats; OpenGL ES 3.0 and OpenGL 4.1 store them
+/// only for sized formats, and have no floating-point luminance or alpha
+/// format. So the browser sends every such image as `RGBA` pixels
+/// ([`float_rgba`]): what a sampler reads is then what OpenGL ES 3.0.6
+/// Table 3.24 says for the format of the page. `None` for another type.
+pub(super) fn float_storage(kind: u32) -> Option<SizedFormat> {
+    match kind {
+        FLOAT => Some(SizedFormat::Rgba32f),
+        HALF_FLOAT => Some(SizedFormat::Rgba16f),
+        _ => None,
+    }
+}
+
+/// Tightly packed pixels of the unsized format `format` with a
+/// floating-point type of `element` bytes (4: `FLOAT`, 2: `HALF_FLOAT`) as
+/// `RGBA` pixels of the same type: red, green and blue are the luminance
+/// (0 for `ALPHA`), alpha is 1 for a format without alpha.
+pub(super) fn float_rgba(pixels: &[u8], format: UnsizedFormat, element: usize) -> Vec<u8> {
+    let one: &[u8] = if element == 4 {
+        &[0, 0, 0x80, 0x3F]
+    } else {
+        &[0, 0x3C]
+    };
+    let zero = &[0u8; 4][..element];
+    let components = match format {
+        UnsizedFormat::Rgba => return pixels.to_vec(),
+        UnsizedFormat::Rgb => 3,
+        UnsizedFormat::LuminanceAlpha => 2,
+        UnsizedFormat::Luminance | UnsizedFormat::Alpha => 1,
+    };
+    let group = components * element;
+    let mut out = Vec::with_capacity(pixels.len() / group.max(1) * 4 * element);
+    for p in pixels.chunks_exact(group) {
+        let part = |i: usize| &p[i * element..(i + 1) * element];
+        let rgba: [&[u8]; 4] = match format {
+            UnsizedFormat::Rgb => [part(0), part(1), part(2), one],
+            UnsizedFormat::LuminanceAlpha => [part(0), part(0), part(0), part(1)],
+            UnsizedFormat::Luminance => [part(0), part(0), part(0), one],
+            UnsizedFormat::Alpha | UnsizedFormat::Rgba => [zero, zero, zero, part(0)],
+        };
+        for value in rgba {
+            out.extend_from_slice(value);
+        }
+    }
+    out
 }
 
 /// The internal format of a texture image: sized, or unsized with the type
 /// of the call that made it (its effective format, OpenGL ES 3.0.6 Table
-/// 3.12).
+/// 3.12). An unsized format with the type `FLOAT` or `HALF_FLOAT` is an
+/// image of `OES_texture_float` or `OES_texture_half_float` of a WebGL 1
+/// context ([`float_storage`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TexFormat {
     Sized(SizedFormat),
@@ -633,8 +702,22 @@ impl TexFormat {
     pub(super) fn internal(self) -> Option<InternalFormat> {
         match self {
             TexFormat::Sized(format) => Some(InternalFormat::Sized(format)),
-            TexFormat::Unsized(format, _) => Some(InternalFormat::Unsized(format)),
+            TexFormat::Unsized(format, kind) => Some(match float_storage(kind) {
+                Some(storage) => InternalFormat::Sized(storage),
+                None => InternalFormat::Unsized(format),
+            }),
             TexFormat::Compressed(_) => None,
+        }
+    }
+
+    /// The unsized format and the bytes of a component of a
+    /// floating-point image of WebGL 1 ([`float_storage`]); `None` for
+    /// another image.
+    pub(super) fn unsized_float(self) -> Option<(UnsizedFormat, usize)> {
+        match self {
+            TexFormat::Unsized(format, FLOAT) => Some((format, 4)),
+            TexFormat::Unsized(format, HALF_FLOAT) => Some((format, 2)),
+            _ => None,
         }
     }
 
@@ -649,6 +732,9 @@ impl TexFormat {
             TexFormat::Unsized(UnsizedFormat::Rgba, UNSIGNED_SHORT_5_5_5_1) => {
                 Some(SizedFormat::Rgb5A1)
             }
+            // The floating-point images of WebGL 1: what the driver
+            // stores.
+            TexFormat::Unsized(_, kind @ (FLOAT | HALF_FLOAT)) => float_storage(kind),
             TexFormat::Unsized(UnsizedFormat::Rgba, _) => Some(SizedFormat::Rgba8),
             TexFormat::Unsized(UnsizedFormat::Rgb, UNSIGNED_SHORT_5_6_5) => {
                 Some(SizedFormat::Rgb565)
@@ -661,6 +747,10 @@ impl TexFormat {
     /// True if two images have the same effective format (cube and mipmap
     /// completeness, OpenGL ES 3.0.6 §3.8.13).
     pub(super) fn same_as(self, other: TexFormat) -> bool {
+        // Floating-point images of WebGL 1 share their storage format.
+        if self.unsized_float().is_some() || other.unsized_float().is_some() {
+            return self.unsized_float() == other.unsized_float();
+        }
         match (self.effective(), other.effective()) {
             (Some(a), Some(b)) => a == b,
             (None, None) => match (self, other) {
@@ -676,8 +766,11 @@ impl TexFormat {
         match self {
             TexFormat::Sized(format) => format_info(format),
             TexFormat::Compressed(format) => compressed_info(format),
+            TexFormat::Unsized(format, kind) if float_storage(kind).is_some() => {
+                unsized_float_info(format, kind)
+            }
             TexFormat::Unsized(format, kind) => {
-                let pairs = unsized_pairs(format);
+                let pairs = unsized_pairs(format, kind);
                 let luminance = |bytes: u32, components: u8| FormatInfo {
                     bytes,
                     kind: Kind::Unorm,
@@ -713,6 +806,36 @@ impl TexFormat {
     }
 }
 
+/// The facts of an unsized image of the floating-point type `kind` (a
+/// WebGL 1 context with `OES_texture_float` or `OES_texture_half_float`):
+/// the bytes of its storage ([`float_storage`]), the components and bits
+/// of the format of the page. Not color-renderable and, with 32 bits, not
+/// filterable: the extensions add that (`Context::texture_info`).
+fn unsized_float_info(format: UnsizedFormat, kind: u32) -> FormatInfo {
+    let bits = if kind == FLOAT { 32 } else { 16 };
+    let components = match format {
+        UnsizedFormat::Rgba => R | G | B | A,
+        UnsizedFormat::Rgb => R | G | B,
+        UnsizedFormat::LuminanceAlpha => L | R | A,
+        UnsizedFormat::Luminance => L | R,
+        UnsizedFormat::Alpha => A,
+    };
+    let bit = |component: u8| if components & component != 0 { bits } else { 0 };
+    FormatInfo {
+        bytes: u32::from(bits) / 2,
+        kind: Kind::Float,
+        class: ValueClass::Float,
+        color_renderable: false,
+        filterable: kind == HALF_FLOAT,
+        depth: false,
+        stencil: false,
+        components,
+        bits: [bit(R), bit(G), bit(B), bit(A)],
+        srgb: false,
+        uploads: unsized_pairs(format, kind),
+    }
+}
+
 /// The facts of a compressed format: filterable, never color-renderable,
 /// no uploads from pixels, and no bytes per texel (an image's bytes are
 /// those of its blocks, `CompressedFormat::image_size`). The formats with
@@ -739,7 +862,7 @@ pub(super) fn image_source_pairs(format: TexFormat) -> &'static [(u32, u32)] {
     use SizedFormat as S;
     let TexFormat::Sized(format) = format else {
         return match format {
-            TexFormat::Unsized(f, _) => unsized_pairs(f),
+            TexFormat::Unsized(f, kind) => unsized_pairs(f, kind),
             TexFormat::Sized(_) | TexFormat::Compressed(_) => &[],
         };
     };
@@ -870,9 +993,23 @@ pub(super) fn view_types(kind: u32) -> &'static [&'static str] {
     }
 }
 
-/// An IEEE half float of `value` (round to nearest even; the values of
-/// image conversions are in [0, 1]).
-fn half(value: f32) -> u16 {
+/// The value of the IEEE half float `bits`.
+pub(super) fn half_value(bits: u16) -> f32 {
+    let exponent = i32::from((bits >> 10) & 0x1f);
+    let mantissa = f32::from(bits & 0x3ff);
+    let value = match exponent {
+        0 => mantissa * 2f32.powi(-24),
+        31 if mantissa == 0.0 => f32::INFINITY,
+        31 => f32::NAN,
+        e => (1.0 + mantissa / 1024.0) * 2f32.powi(e - 15),
+    };
+    if bits & 0x8000 == 0 { value } else { -value }
+}
+
+/// An IEEE half float of `value` (round to nearest even; a value below
+/// the normal range of half floats is 0: the values of image conversions
+/// are in [0, 1] from 8 bits).
+pub(super) fn half(value: f32) -> u16 {
     let bits = value.to_bits();
     let sign = ((bits >> 16) & 0x8000) as u16;
     let exponent = ((bits >> 23) & 0xff) as i32 - 127 + 15;

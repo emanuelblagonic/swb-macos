@@ -156,24 +156,56 @@ pub(crate) fn canvas_image(rt: &mut Runtime, node: NodeId) -> VmResult<Option<Ca
     };
     let ctx = &mut data.ctx;
     let canvas = ctx.shared.canvas.borrow().upgrade();
-    let pixels = if ctx.live() {
+    let (pixels, straight) = if ctx.live() {
         read_drawing_buffer(ctx)
     } else {
-        None
+        (None, None)
     };
-    Ok(Some(CanvasImage { pixels, canvas }))
+    Ok(Some(CanvasImage {
+        pixels,
+        straight,
+        canvas,
+    }))
 }
 
 /// What [`canvas_image`] gives.
 pub(crate) struct CanvasImage {
     /// The drawing buffer's pixels.
     pub(crate) pixels: Option<Arc<Pixmap>>,
+    /// The straight pixels of a drawing buffer with alpha and
+    /// `premultipliedAlpha: false`, as the page drew them: a texture
+    /// upload takes these, because the premultiplied form loses the
+    /// colors of a low alpha (Chromium, measured: the Khronos page
+    /// `premultiplyalpha-test`).
+    pub(crate) straight: Option<Arc<Vec<u8>>>,
     /// The canvas bitmap (for its document's budgets).
     pub(crate) canvas: Option<Rc<RefCell<Canvas>>>,
 }
 
+/// The premultiplied and, for a context with straight colors, the straight
+/// pixels of a drawing buffer.
+type Read = (Option<Arc<Pixmap>>, Option<Arc<Vec<u8>>>);
+
 /// Reads the drawing buffer of `ctx` (the records of the task first).
-fn read_drawing_buffer(ctx: &mut Context) -> Option<Arc<Pixmap>> {
+fn read_drawing_buffer(ctx: &mut Context) -> Read {
+    let (width, height) = ctx.size();
+    let Some(mut bytes) = drawing_buffer_bytes(ctx) else {
+        return (None, None);
+    };
+    let straight = (ctx.attributes.alpha && !ctx.attributes.premultiplied_alpha)
+        .then(|| Arc::new(bytes.clone()));
+    premultiply_frame(
+        &mut bytes,
+        ctx.attributes.premultiplied_alpha,
+        !ctx.attributes.alpha,
+    );
+    let pixels = pixmap_from_rgba(width, height, bytes).map(Arc::new);
+    (pixels, straight)
+}
+
+/// The bytes of the drawing buffer of `ctx` as the GPU process has them
+/// (RGBA, top row first).
+fn drawing_buffer_bytes(ctx: &mut Context) -> Option<Vec<u8>> {
     let (width, height) = ctx.size();
     let len = u64::from(width) * u64::from(height) * 4;
     if len > swb_gpu_ipc::AREA_MAX {
@@ -191,17 +223,11 @@ fn read_drawing_buffer(ctx: &mut Context) -> Option<Arc<Pixmap>> {
         Ok(mut sink) => sink.read_drawing_buffer(ctx.shared.id, len),
         Err(_) => return None,
     };
-    let mut bytes = match read {
-        Ok(bytes) => bytes,
+    match read {
+        Ok(bytes) => Some(bytes),
         Err(error) => {
             log::debug!("WebGL: no read of the canvas: {error}");
-            return None;
+            None
         }
-    };
-    premultiply_frame(
-        &mut bytes,
-        ctx.attributes.premultiplied_alpha,
-        !ctx.attributes.alpha,
-    );
-    pixmap_from_rgba(width, height, bytes).map(Arc::new)
+    }
 }

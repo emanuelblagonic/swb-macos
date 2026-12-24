@@ -18,7 +18,6 @@ use swb_gpu_ipc::{
 };
 
 use super::context::Context;
-use super::extensions::read_pairs;
 use super::formats::{
     BYTE, DEPTH_COMPONENT, DEPTH_STENCIL, FLOAT, FLOAT_32_UNSIGNED_INT_24_8_REV, HALF_FLOAT,
     LUMINANCE, LUMINANCE_ALPHA, SHORT, UNSIGNED_INT_2_10_10_10_REV, UNSIGNED_INT_10F_11F_11F_REV,
@@ -120,7 +119,9 @@ impl Context {
         let sized = attached
             .and_then(|a| self.attached_image(a))
             .and_then(|facts| SizedFormat::from_gl(facts.format));
-        let pairs = read_pairs(&info, sized).unwrap_or_else(|| vec![pair_of(info.class)]);
+        let pairs = self
+            .read_pairs_of(&info, sized)
+            .unwrap_or_else(|| vec![pair_of(info.class)]);
         Ok((size, pairs))
     }
 

@@ -3628,6 +3628,29 @@ devlog entry of ADR 0181 and in the ADR. Two things limit what the counts say: h
 budget does not finish the pages that wait for a video, and swb ran the pages with a script that gives the name
 `WebGLRenderingContext` (the pages' utility script reads it) until the WebGL 1 interface is there.
 
+### WebGL against Chrome on macOS (ADR 0183)
+
+The cases of ADR 0183 are in `tools/probes/webgl-complete.json`, and Chrome 159's answers on the port's Mac in
+`crates/engine/tests/data/webgl-complete-chrome-mac.json`. `crates/engine/tests/webgl_complete.rs` (macOS only) runs
+them as `webgl_chrome_mac.rs` runs its cases; the two files share the helpers of `tests/common/webgl_cases.rs`
+(the page host with a GPU process, the comparison, the departures). Its departures are one table (`DEPARTURES`:
+case, row, path, swb's value, reason); a departure that equals Chrome fails.
+
+```sh
+cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --test webgl_complete
+```
+
+- A case has several rows (`js` entries): one page for each, so a case can run in a WebGL 1 and in a WebGL 2
+  context.
+- The extension list of a context follows the driver: `one_list_of_extensions_in_chromes_order` checks that swb's
+  list is Chrome's list without the names that swb does not have (`NOT_IN_WEBGL1`, and `NOT_IN_SWB` of
+  `webgl_chrome_mac.rs`), in the same order.
+- The case `mip-level-ranges` has two rows that fail on Apple's driver (`generateMipmap` with a base level above
+  0); they are departures with the reason `BASE_MIPMAP`.
+- `crates/swb/tests/gpu_process_levels.rs` (in `just test-webgl`) sends records with `TEXTURE_BASE_LEVEL` and
+  `TEXTURE_MAX_LEVEL` outside a texture's storage to a GPU process, as a page process that does not clamp would,
+  and reads the result of `generateMipmap` and of a draw.
+
 ### Media: test files, real files and probes (M14)
 
 **Test media** (`fixtures/media/`, committed, about 5.0 MB, 78 files; the

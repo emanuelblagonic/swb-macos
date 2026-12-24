@@ -8,10 +8,14 @@
 //! An extension is off until `getExtension` returns its object (WebGL 1
 //! §5.14.14); before that, its enums are `INVALID_ENUM` as for a context
 //! that does not have it. The GPU process names the extensions that the
-//! driver can serve (`Ready`); four are the browser's own. The rules that
+//! driver can serve (`Ready`); the others are the browser's own, or name a
+//! feature that every driver of swb has. Both versions of WebGL use this
+//! one table (ADR 0183 section 1); `webgl1.rs` says which values of the
+//! enumerations an extension adds to a WebGL 1 context. The rules that
 //! the extension specifications leave open are Chromium's, measured: probe
 //! cases `extension-list`, `ext-float` and `ext-misc` of
-//! tools/probes/webgl-design.json.
+//! tools/probes/webgl-design.json, and `webgl1-extension-list`,
+//! `webgl1-float` and `webgl1-ext-misc` of tools/probes/webgl-complete.json.
 //!
 //! <https://registry.khronos.org/webgl/extensions/>
 
@@ -20,10 +24,12 @@ use swb_gpu_ipc::{
     RenderbufferFormat, SizedFormat, TextureParameter,
 };
 
+use swb_gpu_ipc::UnsizedFormat;
+
 use super::context::{Context, ObjectRef, Param};
 use super::formats::{
     BYTE, FLOAT, FormatInfo, HALF_FLOAT, INT, Kind, RED, RED_INTEGER, RG, RG_INTEGER, RGB, RGBA,
-    RGBA_INTEGER, SHORT, UNSIGNED_BYTE, UNSIGNED_INT, UNSIGNED_INT_2_10_10_10_REV,
+    RGBA_INTEGER, SHORT, TexFormat, UNSIGNED_BYTE, UNSIGNED_INT, UNSIGNED_INT_2_10_10_10_REV,
     UNSIGNED_INT_10F_11F_11F_REV, UNSIGNED_SHORT, UNSIGNED_SHORT_4_4_4_4, UNSIGNED_SHORT_5_5_5_1,
     UNSIGNED_SHORT_5_6_5,
 };
@@ -44,11 +50,22 @@ pub(super) const COMPLETION_STATUS: u32 = 0x91B1;
 
 /// The extensions that only a WebGL 1 context names: a WebGL 2 context
 /// has what they add without an extension.
-const WEBGL1_ONLY: [Extension; 4] = [
+const WEBGL1_ONLY: [Extension; 15] = [
     Extension::TextureFloat,
     Extension::TextureHalfFloat,
     Extension::TextureHalfFloatLinear,
     Extension::WebglColorBufferFloat,
+    Extension::VertexArrayObject,
+    Extension::InstancedArrays,
+    Extension::ElementIndexUint,
+    Extension::StandardDerivatives,
+    Extension::ShaderTextureLod,
+    Extension::FragDepth,
+    Extension::DrawBuffers,
+    Extension::BlendMinmax,
+    Extension::Srgb,
+    Extension::DepthTexture,
+    Extension::FboRenderMipmap,
 ];
 
 /// The extensions that only a WebGL 2 context names.
@@ -80,6 +97,48 @@ pub(super) fn offered(driver: ExtensionSet, version: u8) -> ExtensionSet {
         }
     }
     set
+}
+
+/// The class string of the objects of `extension` (Chromium's, measured:
+/// probe cases `extension-list` and `webgl1-extension-list`); the IDL
+/// interfaces of `webgl-extensions.idl` have these names, and
+/// `getSupportedExtensions` sorts by them.
+pub(super) fn class_name(extension: Extension) -> &'static str {
+    use Extension as E;
+    match extension {
+        E::ColorBufferFloat => "EXTColorBufferFloat",
+        E::ColorBufferHalfFloat => "EXTColorBufferHalfFloat",
+        E::FloatBlend => "EXTFloatBlend",
+        E::TextureFloatLinear => "OESTextureFloatLinear",
+        E::TextureFilterAnisotropic => "EXTTextureFilterAnisotropic",
+        E::TextureNorm16 => "EXTTextureNorm16",
+        E::CompressedTextureS3tc => "WebGLCompressedTextureS3TC",
+        E::CompressedTextureS3tcSrgb => "WebGLCompressedTextureS3TCsRGB",
+        E::TextureCompressionRgtc => "EXTTextureCompressionRGTC",
+        E::TextureCompressionBptc => "EXTTextureCompressionBPTC",
+        E::CompressedTextureEtc => "WebGLCompressedTextureETC",
+        E::CompressedTextureAstc => "WebGLCompressedTextureASTC",
+        E::DepthClamp => "EXTDepthClamp",
+        E::LoseContext => "WebGLLoseContext",
+        E::DebugRendererInfo => "WebGLDebugRendererInfo",
+        E::DebugShaders => "WebGLDebugShaders",
+        E::ParallelShaderCompile => "KHRParallelShaderCompile",
+        E::TextureFloat => "OESTextureFloat",
+        E::TextureHalfFloat => "OESTextureHalfFloat",
+        E::TextureHalfFloatLinear => "OESTextureHalfFloatLinear",
+        E::WebglColorBufferFloat => "WebGLColorBufferFloat",
+        E::VertexArrayObject => "OESVertexArrayObject",
+        E::InstancedArrays => "ANGLEInstancedArrays",
+        E::ElementIndexUint => "OESElementIndexUint",
+        E::StandardDerivatives => "OESStandardDerivatives",
+        E::ShaderTextureLod => "EXTShaderTextureLOD",
+        E::FragDepth => "EXTFragDepth",
+        E::DrawBuffers => "WebGLDrawBuffers",
+        E::BlendMinmax => "EXTBlendMinMax",
+        E::Srgb => "EXTsRGB",
+        E::DepthTexture => "WebGLDepthTexture",
+        E::FboRenderMipmap => "OESFboRenderMipmap",
+    }
 }
 
 /// How far a loss by `WEBGL_lose_context` is (`ContextShared::manual`).
@@ -207,19 +266,18 @@ impl Context {
         offered(self.limits.extensions, self.webgl_version())
     }
 
-    /// `getSupportedExtensions`: the names, sorted; `None` when the
-    /// context is lost.
+    /// `getSupportedExtensions`: the names in Chromium's order, which is
+    /// that of the class strings of the extension objects (measured: probe
+    /// cases `extension-list` and `webgl1-extension-list`; `EXT_sRGB`, an
+    /// `EXTsRGB`, comes after `EXT_texture_mirror_clamp_to_edge`). `None`
+    /// when the context is lost.
     pub(crate) fn supported_extensions(&mut self) -> Option<Vec<&'static str>> {
         if !self.live() {
             return None;
         }
-        let mut names: Vec<&'static str> = self
-            .offered_extensions()
-            .iter()
-            .map(Extension::name)
-            .collect();
-        names.sort_unstable();
-        Some(names)
+        let mut extensions: Vec<Extension> = self.offered_extensions().iter().collect();
+        extensions.sort_unstable_by_key(|&e| class_name(e));
+        Some(extensions.into_iter().map(Extension::name).collect())
     }
 
     /// `getExtension(name)`: enables the extension and names it; `None`
@@ -227,16 +285,30 @@ impl Context {
     /// name matches without regard to ASCII case (WebGL 1 §5.14.14).
     /// `EXT_color_buffer_float` enables `EXT_float_blend` with it
     /// (Chromium, measured: a blended draw to `RGBA32F` works with it
-    /// alone).
+    /// alone). In a WebGL 1 context `OES_texture_float` enables
+    /// `WEBGL_color_buffer_float` (its specification says so; Chromium,
+    /// measured: probe case `webgl1-float`), and that one
+    /// `EXT_float_blend`.
     pub(crate) fn enable_extension(&mut self, name: &str) -> Option<Extension> {
         if !self.live() {
             return None;
         }
         let offered = self.offered_extensions();
         let extension = Extension::from_name(name).filter(|&e| offered.has(e))?;
-        self.extensions.insert(extension);
-        if extension == Extension::ColorBufferFloat && offered.has(Extension::FloatBlend) {
-            self.extensions.insert(Extension::FloatBlend);
+        let mut enable = |extension: Extension| {
+            if offered.has(extension) {
+                self.extensions.insert(extension);
+            }
+            offered.has(extension)
+        };
+        enable(extension);
+        let renders_floats = match extension {
+            Extension::TextureFloat => enable(Extension::WebglColorBufferFloat),
+            Extension::ColorBufferFloat | Extension::WebglColorBufferFloat => true,
+            _ => false,
+        };
+        if renders_floats {
+            enable(Extension::FloatBlend);
         }
         Some(extension)
     }
@@ -267,9 +339,22 @@ impl Context {
 
     /// The renderbuffer format `value`, if the context has it: the
     /// floating-point and 16-bit formats only with an extension that
-    /// makes them color-renderable.
+    /// makes them color-renderable. `WEBGL_color_buffer_float` of a WebGL
+    /// 1 context stands for `EXT_color_buffer_float` (the enumeration
+    /// filter of WebGL 1 lets only `RGBA32F_EXT` through for it).
     pub(super) fn renderbuffer_format(&self, value: u32) -> Option<RenderbufferFormat> {
-        RenderbufferFormat::from_gl(value).filter(|f| self.any_enabled(f.extensions()))
+        RenderbufferFormat::from_gl(value).filter(|f| {
+            let needed = f.extensions();
+            self.any_enabled(needed)
+                || (needed.contains(&Extension::ColorBufferFloat) && self.renders_floats())
+        })
+    }
+
+    /// True if the 32-bit floating-point formats are color-renderable:
+    /// `EXT_color_buffer_float`, or `WEBGL_color_buffer_float` of WebGL 1.
+    fn renders_floats(&self) -> bool {
+        self.extensions.has(Extension::ColorBufferFloat)
+            || self.extensions.has(Extension::WebglColorBufferFloat)
     }
 
     /// The compressed format `value`, if its extension is enabled.
@@ -308,7 +393,7 @@ impl Context {
         let Some(format) = sized else {
             return info;
         };
-        let float = self.extensions.has(Extension::ColorBufferFloat);
+        let float = self.renders_floats();
         let half = self.extensions.has(Extension::ColorBufferHalfFloat);
         match format {
             S::R16f | S::Rg16f | S::Rgba16f => info.color_renderable = float || half,
@@ -319,6 +404,53 @@ impl Context {
             info.filterable = self.extensions.has(Extension::TextureFloatLinear);
         }
         info
+    }
+
+    /// The facts of the texture image format `format` with what the
+    /// enabled extensions add ([`Context::extended_info`]). A
+    /// floating-point image of WebGL 1 (`OES_texture_float`,
+    /// `OES_texture_half_float`) with the format `RGBA` or `RGB` is
+    /// color-renderable: a 32-bit one with `WEBGL_color_buffer_float`, a
+    /// 16-bit one where the driver renders to 16-bit floats, with no
+    /// further extension. The luminance and alpha formats are not. A
+    /// 32-bit one is filterable with `OES_texture_float_linear`.
+    /// (Chromium, measured: probe case `webgl1-float`.)
+    pub(super) fn texture_info(&self, format: TexFormat) -> FormatInfo {
+        let mut info = self.extended_info(format.effective(), format.info());
+        let Some((base, element)) = format.unsized_float() else {
+            return info;
+        };
+        let color = matches!(base, UnsizedFormat::Rgba | UnsizedFormat::Rgb);
+        if element == 4 {
+            info.color_renderable = color && self.renders_floats();
+            info.filterable = self.extensions.has(Extension::TextureFloatLinear);
+        } else {
+            let driver = self.limits.extensions;
+            info.color_renderable = color
+                && (driver.has(Extension::ColorBufferHalfFloat)
+                    || driver.has(Extension::ColorBufferFloat));
+            info.filterable = true;
+        }
+        info
+    }
+
+    /// [`read_pairs`] for this context. A WebGL 1 context reads a
+    /// floating-point buffer as `RGBA` only, with `FLOAT`, and a 16-bit
+    /// one with `HALF_FLOAT_OES` first (Chromium, measured: probe case
+    /// `webgl1-float`).
+    pub(super) fn read_pairs_of(
+        &self,
+        info: &FormatInfo,
+        sized: Option<SizedFormat>,
+    ) -> Option<Vec<(u32, u32)>> {
+        if self.webgl1() && info.kind == Kind::Float {
+            return Some(if info.bits[0] == 16 || info.bits[3] == 16 {
+                vec![(RGBA, HALF_FLOAT), (RGBA, FLOAT)]
+            } else {
+                vec![(RGBA, FLOAT)]
+            });
+        }
+        read_pairs(info, sized)
     }
 
     /// True if a blended draw would write a 32-bit floating-point color
@@ -364,9 +496,11 @@ impl Context {
                 let sized = attached
                     .and_then(|a| self.attached_image(a))
                     .and_then(|facts| SizedFormat::from_gl(facts.format));
-                let (format, kind) = read_pairs(&info, sized)?.first().copied()?;
+                let (format, kind) = self.read_pairs_of(&info, sized)?.first().copied()?;
                 let value = if pname == IMPLEMENTATION_COLOR_READ_FORMAT {
                     format
+                } else if self.webgl1() && kind == HALF_FLOAT {
+                    super::webgl1::HALF_FLOAT_OES
                 } else {
                     kind
                 };

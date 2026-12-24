@@ -249,6 +249,29 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   itself). `BufferTarget` of the protocol has the two targets, and five new commands (131 to 135). `justfile`:
   `test-webgl` runs the new test `gpu_process_pixel_buffers`.
 
+### WebGL: one extension list (ADR 0183 section 1)
+
+New features in shared code, written on the Mac; **nobody compiled or ran them for Linux**.
+
+- `swb_gpu_ipc::Extension` has 11 new names (the extensions of ADR 0180; they need nothing of the driver). The
+  set is a `u64` in `Ready`, so the message did not change.
+- A WebGL 1 context on Linux now offers the extensions of the general table too. Floating-point textures of
+  WebGL 1 are stored as `RGBA32F` or `RGBA16F` with pixels that the browser side expands (`web/src/webgl/formats.rs`,
+  `uploads.rs`), so the Linux driver gets sized formats of OpenGL ES 3.0 only.
+- The IDL interfaces of the extensions have Chrome's class names (`OESVertexArrayObject`); four generated files
+  have new names (`web/src/generated/`).
+- The GPU process clamps `TEXTURE_BASE_LEVEL` and `TEXTURE_MAX_LEVEL` of an immutable texture
+  (`gpu/src/execute/levels.rs`, hunks in `gpu/src/execute.rs`), on both back ends. On Linux the driver clamps
+  itself (OpenGL ES 3.0.6 section 3.8.13); the values that it gets are now the clamped ones.
+- Rules that changed for both versions, on both systems (ADR 0183 section 1, "Rules of both versions"): an
+  incomplete cube map or a level outside the mipmap range as an attachment, `generateMipmap` of a base level
+  without pixels, the feedback loop check,
+  `texSubImage2D` from a canvas, the unpack flags with the packed 16-bit types, the pixels of a canvas with
+  `premultipliedAlpha: false` as a texture source. Recorded answers of Chromium on llvmpipe were not changed, and
+  `web/tests/webgl.rs` and `engine/tests/webgl.rs` pass with them on the Mac.
+- `justfile`: `test-webgl` runs the new test `gpu_process_levels`. `engine/tests/webgl_complete.rs` is
+  `cfg(target_os = "macos")`; the helpers of `webgl_chrome_mac.rs` moved to `engine/tests/common/webgl_cases.rs`.
+
 ### Drawing
 
 - An image at its own size in device pixels (a canvas, a video, a picture) is copied in place of sampled

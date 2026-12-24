@@ -557,7 +557,7 @@ impl WebGLRenderingContextImpl for WebState {
         pixels: Option<Gc<Object>>,
     ) -> b::Result<()> {
         let (format, type_) =
-            w::ctx(cx, this)?.webgl1_sub_image_format(target, level, (format, type_));
+            w::ctx(cx, this)?.webgl1_sub_image_format(target, level, (format, type_), false);
         <WebState as V2>::tex_sub_image2_d_1(
             cx, this, target, level, xoffset, yoffset, width, height, format, type_, pixels,
         )
@@ -574,8 +574,9 @@ impl WebGLRenderingContextImpl for WebState {
         type_: u32,
         source: ImageSource,
     ) -> b::Result<()> {
+        let canvas = super::texture_bindings::is_canvas(&source);
         let (format, type_) =
-            w::ctx(cx, this)?.webgl1_sub_image_format(target, level, (format, type_));
+            w::ctx(cx, this)?.webgl1_sub_image_format(target, level, (format, type_), canvas);
         <WebState as V2>::tex_sub_image2_d_2(
             cx, this, target, level, xoffset, yoffset, format, type_, source,
         )
