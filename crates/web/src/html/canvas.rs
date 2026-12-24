@@ -22,13 +22,19 @@
 //! `webgl-detection` in `tools/probes/web-osm-gaps.json`): the context id
 //! is required and converted to a string; the options are read for `2d`
 //! (`alpha`, the settings of `getContextAttributes()`) and ignored for the
-//! other ids. `getContext` is the only member of the
-//! `HTMLCanvasElement` prototype besides the reflected `width` and `height`.
+//! other ids.
+//!
+//! `transferControlToOffscreen()` (ADR 0183 section 3) makes the element the
+//! placeholder of an `OffscreenCanvas` (`crate::canvas_offscreen`): it gets
+//! no context after that, and `width` and `height` cannot be set (the
+//! content attributes can; measured in Chrome 159, probe case
+//! `offscreen-transfer` of `tools/probes/webgl-complete.json`).
 
 use swb_dom::NodeId;
 use swb_js::{Gc, Object, Value};
 
-use crate::bindings::{self as b, Cx};
+use crate::bindings::reflect::UnsignedLimit;
+use crate::bindings::{self as b, Cx, Exception};
 use crate::events::{DispatchTarget, TrustedEvent, fire_trusted};
 use crate::generated as g;
 use crate::state::WebState;
@@ -40,7 +46,74 @@ fn is_webgl(context_id: &str) -> bool {
     matches!(context_id, "webgl" | "webgl2" | "experimental-webgl")
 }
 
+/// The `InvalidStateError` of a new size for a canvas that transferred its
+/// control (HTML; the words are Chrome's).
+fn check_resizable(cx: &mut Cx<'_>, node: NodeId) -> b::Result<()> {
+    if crate::canvas_offscreen::is_placeholder(cx.rt, node)? {
+        return Err(Exception::dom(
+            "InvalidStateError",
+            "Cannot resize canvas after call to transferControlToOffscreen().",
+        ));
+    }
+    Ok(())
+}
+
 impl g::html_canvas_element::HTMLCanvasElementImpl for WebState {
+    fn width(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {
+        b::reflect::get_unsigned_long::<WebState>(cx, this, "width", UnsignedLimit::None, Some(300))
+    }
+
+    fn set_width(cx: &mut Cx<'_>, this: NodeId, value: u32) -> b::Result<()> {
+        check_resizable(cx, this)?;
+        let limit = UnsignedLimit::None;
+        b::reflect::set_unsigned_long::<WebState>(cx, this, "width", limit, Some(300), value)
+    }
+
+    fn height(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {
+        b::reflect::get_unsigned_long::<WebState>(
+            cx,
+            this,
+            "height",
+            UnsignedLimit::None,
+            Some(150),
+        )
+    }
+
+    fn set_height(cx: &mut Cx<'_>, this: NodeId, value: u32) -> b::Result<()> {
+        check_resizable(cx, this)?;
+        let limit = UnsignedLimit::None;
+        b::reflect::set_unsigned_long::<WebState>(cx, this, "height", limit, Some(150), value)
+    }
+
+    /// `transferControlToOffscreen()` (HTML): the element becomes the
+    /// placeholder of a new `OffscreenCanvas` of its size. A canvas with a
+    /// context, and one that did this before, is an `InvalidStateError`
+    /// (the words are Chrome's).
+    fn transfer_control_to_offscreen(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Gc<Object>> {
+        if crate::canvas_offscreen::is_placeholder(cx.rt, this)? {
+            return Err(Exception::dom(
+                "InvalidStateError",
+                "Cannot transfer control from a canvas for more than one time.",
+            ));
+        }
+        let has_2d =
+            crate::state::side_object(cx.rt, this, crate::state::Slot::Canvas2d)?.is_some();
+        #[cfg(feature = "webgl")]
+        let has_webgl = crate::webgl::has_context(cx.rt, this)?;
+        #[cfg(not(feature = "webgl"))]
+        let has_webgl = false;
+        if has_2d || has_webgl {
+            return Err(Exception::dom(
+                "InvalidStateError",
+                "Cannot transfer control from a canvas that has a rendering context.",
+            ));
+        }
+        let size = crate::state::dom(cx.rt)?
+            .element(this)
+            .map_or((300, 150), swb_dom::canvas_size);
+        crate::canvas_offscreen::transfer_control(cx, this, size)
+    }
+
     /// For a WebGL context id the canvas gets a `webglcontextcreationerror`
     /// event first, as the WebGL specification says when the context cannot
     /// be created (§5.2.1, "fire a WebGL context event named
@@ -57,6 +130,12 @@ impl g::html_canvas_element::HTMLCanvasElementImpl for WebState {
         context_id: String,
         options: Value,
     ) -> b::Result<Option<Gc<Object>>> {
+        if crate::canvas_offscreen::is_placeholder(cx.rt, this)? {
+            return Err(Exception::dom(
+                "InvalidStateError",
+                "Cannot get context from a canvas that has transferred its control to offscreen.",
+            ));
+        }
         let has_2d =
             crate::state::side_object(cx.rt, this, crate::state::Slot::Canvas2d)?.is_some();
         #[cfg(feature = "webgl")]

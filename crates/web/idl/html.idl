@@ -1327,8 +1327,10 @@ dictionary AssignedNodesOptions {
 [Exposed=Window]
 interface HTMLCanvasElement : HTMLElement {
   [HTMLConstructor] constructor();
-  [CEReactions, Reflect, ReflectDefault=300] attribute unsigned long width;
-  [CEReactions, Reflect, ReflectDefault=150] attribute unsigned long height;
+  // Reflected by hand (crates/web/src/html/canvas.rs): the setters throw for
+  // a canvas that transferred its control (ADR 0183 section 3).
+  [CEReactions] attribute unsigned long width;
+  [CEReactions] attribute unsigned long height;
 
   // M18 step 2a: swb has the 2D context only (ADR 0051), so the type is
   // object? (the standard's RenderingContext? union has the other context
@@ -1336,8 +1338,8 @@ interface HTMLCanvasElement : HTMLElement {
   object? getContext(DOMString contextId, optional any options = null);
 
   // PNG, JPEG and WebP; another `type` gives a PNG, as the standard says.
-  // `toBlob` is in canvas.idl. No `captureStream` or
-  // `transferControlToOffscreen` (ADR 0167).
+  // `toBlob` and `transferControlToOffscreen` are in canvas.idl. No
+  // `captureStream` (ADR 0167).
   DOMString toDataURL(optional DOMString type = "image/png", optional any quality);
 };
 

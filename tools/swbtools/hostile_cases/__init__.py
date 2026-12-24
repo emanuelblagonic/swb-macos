@@ -74,6 +74,7 @@ MODULES = (
     "outline_radius",
     "webgl",
     "webgl1",
+    "offscreen",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

@@ -87,8 +87,8 @@ const MISSING: &str = "\
     WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback \
     WebGLUniformLocation WebGLVertexArrayObject WebSocketError WebSocketStream \
     WebTransport WebTransportBidirectionalStream WebTransportDatagramDuplexStream \
-    WebTransportError cancelAnimationFrame onrtctransform \
-    requestAnimationFrame webkitRequestFileSystem webkitRequestFileSystemSync \
+    WebTransportError onrtctransform \
+    webkitRequestFileSystem webkitRequestFileSystemSync \
     webkitResolveLocalFileSystemSyncURL webkitResolveLocalFileSystemURL";
 
 /// The members of `WorkerGlobalScope.prototype` and `WorkerNavigator.prototype`
@@ -129,12 +129,6 @@ const NO_API: &str = "the API is missing";
 /// swb's value, and why.
 const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
-    (
-        "timers-in-worker",
-        "/0",
-        "\"undefinedfunctionfunctionnumber\"",
-        "no requestAnimationFrame in workers",
-    ),
     (
         "worker-timers-and-microtasks",
         "/4",

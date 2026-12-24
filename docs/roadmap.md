@@ -4547,6 +4547,25 @@ findings to the area where they belong.
   (`WEBGL_lose_context`, `EXT_color_buffer_float`, the compressed
   formats). (M23 step 3)
 - WebGL in workers (WebGL on an `OffscreenCanvas` in a window: ADR 0183 section 2). (M23 step 3)
+- Canvases in messages and workers (ADR 0183 section 3), what is open:
+  - `createImageBitmap` of a canvas without pixels (a size of 0, or a
+    detached `OffscreenCanvas`): the error is Chrome's
+    (`InvalidStateError`), the message is not ("The image source's
+    height is 0." in Chrome 159).
+  - An error of a member of `OffscreenCanvasRenderingContext2D` names
+    `CanvasRenderingContext2D` in its message.
+  - The animation frame callbacks of a worker have a microtask
+    checkpoint after each callback (HTML); Chrome 159 runs the
+    microtasks after all callbacks of a frame.
+  - No `ImageBitmapRenderingContext` (`getContext('bitmaprenderer')` is
+    `null`), in windows and in workers.
+  - An `OffscreenCanvas` has its bitmap from its creation, also without
+    a context and after a transfer (ADR 0167): 100 canvases of 2048 by
+    2048 that go to a worker fill its canvas budget before one draw.
+    Chrome makes the bitmap with the context.
+  - The hostile cases `offscreen-*` (4) were never run by
+    `swbtools hostile` and never on Linux (the port's machine has no
+    `uv`); they ran by hand in a debug build on macOS.
 - An asynchronous present in the GUI: show the previous image when the
   GPU process is late. Now a shader that does not end freezes the window
   for up to the 5 s deadline (ADR 0060 section 4). (M23 step 3)
@@ -6842,6 +6861,9 @@ findings to the area where they belong.
     `a_small_read_into_a_large_view_writes_only_its_pixel` (the time limit of a script) and
     `query_results_and_syncs_come_in_a_later_task` (its wait of 30 s; alone it takes 18 s on
     Apple's software renderer); both 3 of 3 alone.
+  - macOS, 2026-12-24, the tests of ADR 0183 section 3 beside two other builds:
+    `engine/tests/webgl.rs` `a_small_read_into_a_large_view_writes_only_its_pixel` again
+    (the time limit of a script; 1 of 2 alone, in 4.9 s of the 5 s).
   - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
     once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,

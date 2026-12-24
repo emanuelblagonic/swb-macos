@@ -233,6 +233,17 @@ impl WorkerPool {
         self.threads.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// What another thread calls when it made work for the page (a mail, a
+    /// frame of a placeholder canvas): it wakes the page's loop. In virtual
+    /// time it also ends the turn of the worker that made the work.
+    pub(crate) fn page_waker(self: &Arc<Self>) -> Arc<dyn Fn() + Send + Sync> {
+        let pool = Arc::clone(self);
+        Arc::new(move || {
+            pool.turns.page_has_work();
+            (pool.wake)();
+        })
+    }
+
     /// Starts the worker `start` of a document of `origin`, and returns at once. A worker
     /// that cannot run gets its `error` event.
     pub(crate) fn start(
@@ -551,11 +562,7 @@ impl PageWorkers {
     /// What a mail of another thread for the page calls: it wakes the page's loop. In virtual
     /// time it also ends the turn of the worker that posted.
     pub(crate) fn waker(&self) -> Arc<dyn Fn() + Send + Sync> {
-        let pool = Arc::clone(&self.pool);
-        Arc::new(move || {
-            pool.turns.page_has_work();
-            (pool.wake)();
-        })
+        self.pool.page_waker()
     }
 
     /// The pool, for the documents.

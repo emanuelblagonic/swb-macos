@@ -354,6 +354,12 @@ fn load_source(cx: &mut Cx<'_>, this: Platform, source: &Source) -> b::Result<Op
         }
         Source::OffscreenCanvas(canvas) => {
             match crate::canvas_offscreen::texture_pixels(cx.rt, canvas)? {
+                // A canvas that was transferred has no pixels, as a canvas
+                // of the size 0.
+                (OffscreenPixels::Detached, _) => {
+                    ctx(cx, this)?.error(ErrorCode::InvalidValue);
+                    return Ok(None);
+                }
                 (OffscreenPixels::WebGl(context, _), _) => {
                     // Chromium, measured: the canvas of a lost context is
                     // an `INVALID_OPERATION`.

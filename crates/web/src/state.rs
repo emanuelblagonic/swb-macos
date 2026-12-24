@@ -416,6 +416,9 @@ pub(crate) struct DocState {
     pub(crate) adopted: crate::adopted::AdoptedArrays,
     /// The window's map of animation frame callbacks.
     pub(crate) animation_frames: crate::animation_frames::AnimationFrames,
+    /// The canvases of the document that have a placeholder canvas element
+    /// or are one (`canvas_offscreen.rs`).
+    pub(crate) placeholders: crate::canvas_offscreen::Placeholders,
     /// The calls of `WebAssembly.compile()` and the like that wait (`wasm/`).
     pub(crate) wasm_jobs: crate::wasm::Jobs,
     /// The `MediaQueryList` objects with listeners by their order of
@@ -487,6 +490,11 @@ impl WebState {
     /// The documents of the runtime besides the current one.
     pub(crate) fn docs_iter(&self) -> impl Iterator<Item = &DocState> {
         self.docs.iter().flatten().map(|doc| &**doc)
+    }
+
+    /// The documents of the runtime besides the current one, to change.
+    pub(crate) fn docs_iter_mut(&mut self) -> impl Iterator<Item = &mut DocState> {
+        self.docs.iter_mut().filter_map(|doc| doc.as_deref_mut())
     }
 }
 

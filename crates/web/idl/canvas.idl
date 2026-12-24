@@ -15,8 +15,8 @@
 // swb cut this file to what it implements (ADR 0051, 0052, 0167): `ImageData`,
 // the 2D context without the members that are listed as missing below,
 // `CanvasGradient`, `CanvasPattern`, `TextMetrics`, `Path2D`, `ImageBitmap`
-// with `createImageBitmap`, `OffscreenCanvas` with its 2D context, and
-// `canvas.toBlob`. Missing: the `ImageBitmapRenderingContext`,
+// with `createImageBitmap`, `OffscreenCanvas` with its 2D context,
+// `canvas.toBlob` and `canvas.transferControlToOffscreen`. Missing: the `ImageBitmapRenderingContext`,
 // `drawElementImage` and the other
 // experimental members, `getImageData` of float pixels, and `filter` with
 // `url()`. A member that is not here does not exist for scripts.
@@ -205,6 +205,7 @@ callback BlobCallback = undefined (Blob? blob);
 
 partial interface HTMLCanvasElement {
   undefined toBlob(BlobCallback _callback, optional DOMString type = "image/png", optional any quality);
+  OffscreenCanvas transferControlToOffscreen();
 };
 
 enum CanvasLineCap { "butt", "round", "square" };

@@ -1341,6 +1341,24 @@ ADR 0183. What it changes in the parts above:
    by a number in a table that does not keep the object alive
    (`PageGl::offscreen`), so a dropped canvas is collected and its
    context leaves the limits of ADR 0060 section 6.
+5. Messages carry an `ImageBitmap` (the record shares the pixels) and an
+   `OffscreenCanvas` without a context (`web/src/structured.rs`).
+6. A canvas element that called `transferControlToOffscreen()` shows the
+   frames of an `OffscreenCanvas` of its page or of a worker. The link
+   is `swb_canvas::PlaceholderFrames`, a slot for the newest frame that
+   both threads reach. The canvas side fills it at the end of a
+   rendering update (`ScriptRuntime::push_canvas_frames`); the element
+   side is a frame source of the element's canvas in
+   `engine/src/document/canvases.rs`, which a flag of the document and a
+   wake of the page's loop bring to the next render. Neither thread
+   waits for the other. The frames that wait in the slots of a document
+   count in `swb_canvas::FramesInTransit` (512 MiB for a document); a
+   frame past it comes without pixels. The element's canvas has no
+   bitmap of its own: it shows the pixels of the frame.
+7. The loop of a worker (`engine/src/workers/thread.rs`) has rendering
+   updates: the callbacks of `requestAnimationFrame`, then the frames of
+   its canvases, at most 60 a second of page time, and only when one of
+   the two is there. A task runs between two updates.
 
 ## The JavaScript setting
 

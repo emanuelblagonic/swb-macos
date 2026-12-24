@@ -280,6 +280,123 @@ budget is full, the read fails (`messageerror`).
 
 Probe case `bitmap-messages`.
 
+### `OffscreenCanvas` in a message
+
+An `OffscreenCanvas` is a transferable object and not a serializable one
+(HTML "the `OffscreenCanvas` interface", transfer steps). The record
+carries the size of the canvas and its link to a placeholder element, if
+it has one (see below). It carries no pixels: a canvas with a context
+does not move, and a canvas without a context is transparent.
+
+- A canvas that is not in the transfer list does not clone
+  (`DataCloneError`).
+- A canvas with a context, 2D or WebGL, does not move
+  (`InvalidStateError`).
+- The source is detached after the serialization, also when the message
+  does not hold it: its size is 0, `getContext`,
+  `transferToImageBitmap` and `convertToBlob` are an
+  `InvalidStateError`, and it is no image source. An assignment to
+  `width` or `height` of a detached canvas stores the number and does
+  nothing else (Chrome 159, measured).
+- The reader makes a new canvas of the same size in its own canvas
+  budget. In `structuredClone()` the source is detached before the
+  clone is made (ports too; buffers after it), so that the clone of a
+  large canvas finds the memory of its source free.
+- The errors have Chrome's order and Chrome's words: a canvas of the
+  message that cannot move is reported before one of the transfer list,
+  a duplicate of the list before both.
+
+Probe case `offscreen-transfer`.
+
+### The placeholder canvas
+
+`HTMLCanvasElement.transferControlToOffscreen()` returns an
+`OffscreenCanvas` of the element's size. The element is its placeholder
+from then on:
+
+- `getContext` of the element is an `InvalidStateError`. The page's
+  script never gets a context for the pixels of the other canvas.
+- An assignment to `width` or `height` of the element is an
+  `InvalidStateError`; `setAttribute` works, as in Chrome 159. So the
+  IDL attributes are not `[Reflect]` any more; `html/canvas.rs`
+  reflects them by hand.
+- A second call, and a call for an element with a context, is an
+  `InvalidStateError`.
+- The element is an image source and has `toDataURL` and `toBlob`: they
+  give the last frame, with the origin-clean flag of that frame (a frame
+  that is not origin-clean makes `toDataURL` a `SecurityError` and
+  taints a canvas that it is drawn into).
+
+The link is `swb_canvas::PlaceholderFrames` (`canvas/src/placeholder.rs`):
+one slot for the newest frame (the pixels behind an `Arc`, the size, the
+origin-clean flag), a counter, and a wake function. It is `Send` and
+`Sync`; the canvas and the element can be on different threads. The
+element's document makes it (`EngineHost::placeholder_frames`).
+
+- **The canvas side** (`web/src/canvas_offscreen.rs`). A canvas with a
+  link is in a list of its document or worker. At the end of a
+  rendering update, `ScriptRuntime::push_canvas_frames` gives the slot
+  the bitmap of each canvas that changed since its last frame, as a
+  snapshot (the bitmap of a canvas is copy-on-write, so this is no
+  copy), and calls the wake function. Nothing waits. A draw in a task
+  reaches the element at the next update and not before, as in Chrome.
+  The list keeps a canvas until the update after its object was
+  collected, so the last pixels of a canvas that no script holds any
+  more reach the element.
+- **The element side.** The element's canvas in the engine
+  (`document/canvases.rs`) has a frame source that takes the newest
+  frame from the slot (`PlaceholderSource`). The wake function sets two
+  flags of the document and wakes the page's loop. The first flag makes
+  the frame outdated: the next render takes the frame into the
+  document's images, as it takes the bitmap of a 2D canvas. The second
+  flag makes a rendering update due, which gives the element the size of
+  the frame in its `width` and `height` content attributes (Chrome 159,
+  measured: the attributes follow at a frame, not at the assignment to
+  the `OffscreenCanvas`). A read of the element by a script
+  (`drawImage`, `toDataURL`) takes the newest frame at once.
+- The page's thread never waits for the thread of the canvas, and the
+  thread of the canvas never waits for the page: each side holds the
+  lock of the slot only to swap a pointer.
+- The slot holds one frame, until the element takes it. A canvas that
+  draws faster than the page paints replaces the frame; the page shows
+  the newest.
+- The pixels of a frame are shared between the canvas and the element.
+  The element's document counts them in its canvas budget when the
+  element takes them; a frame that does not fit shows as a transparent
+  image of its size.
+- The frames that wait in the slots of a document's placeholders count
+  in a budget of that document that both threads reach
+  (`swb_canvas::FramesInTransit`, 512 MiB as the canvas budget). The
+  canvas budget itself belongs to one thread. A frame past the limit
+  comes without pixels. Without this a worker could draw, resize its
+  canvas and draw on the next one while the page's thread is busy, and
+  leave a frame of any size in each slot.
+- The link moves with the canvas in a transfer. The element keeps the
+  last frame when the canvas or its worker ends.
+
+Probe cases `offscreen-transfer` (a canvas in the window) and
+`offscreen-worker-2d` (a canvas in a worker).
+
+### Rendering updates of a worker
+
+`DedicatedWorkerGlobalScope` has `requestAnimationFrame` and
+`cancelAnimationFrame` (HTML `AnimationFrameProvider`); the map of
+callbacks is the one of a window (`web/src/animation_frames.rs`).
+
+The loop of a worker (`engine/src/workers/thread.rs`) runs a rendering
+update when one is due (HTML "event loop processing model", "update the
+rendering of that dedicated worker"): the animation frame callbacks with
+the time of the update, then the frames of the canvases. An update is
+due when callbacks wait or a canvas with a placeholder changed, at the
+earliest one frame length (1/60 s of page time) after the last one. The
+loop looks for a due update before it takes a task, so tasks without
+end do not hold frames back; and it takes a task between two updates,
+so callbacks that take longer than a frame do not hold tasks (and
+messages) back. A frame that is due counts as a timer of
+the worker: for the wait of the loop, for the turns in virtual time, and
+for the page's test whether its workers can still act. A worker with
+callbacks that wait is not done (it is not collected).
+
 ## Known differences from Chrome
 
 - `copyTexImage2D` and `copyTexSubImage2D` between a floating-point
@@ -306,6 +423,13 @@ Probe case `bitmap-messages`.
   image that it gave away.
 - `getContext('bitmaprenderer')` gives `null`: swb has no
   `ImageBitmapRenderingContext`.
+- The animation frame callbacks of a worker have a microtask checkpoint
+  after each callback, as those of a window (HTML invokes each callback
+  as a callback function). Chrome 159 runs the microtasks of a worker
+  after all callbacks of the frame.
+- A frame reaches the placeholder element at the end of the rendering
+  update of the canvas. In Chrome it comes through the compositor, one
+  frame later or more; no rule fixes the delay.
 
 ## Tests
 
@@ -317,6 +441,22 @@ Probe case `bitmap-messages`.
   the GPU process: one context for a canvas, the size, the reads, the
   transfer, the events, the context limit, and the end of a canvas that
   the script dropped (its context leaves the sink and the page's count).
+- `crates/web/tests/structured_clone.rs`: section 3 without an engine:
+  bitmaps and canvases in `structuredClone()`, the detached canvas, the
+  placeholder element with the calls of a rendering update.
+- `crates/engine/tests/canvas_api.rs`
+  (`a_placeholder_canvas_paints_the_frames_of_a_worker`): the render of
+  a page shows the frames that a worker drew in a task and in an
+  animation frame callback, and the last frame after `terminate()`.
+- `crates/engine/tests/canvas_taint.rs`
+  (`a_placeholder_canvas_is_as_clean_as_its_frames`).
+- Hostile cases `offscreen-frame-floods`,
+  `offscreen-frames-past-the-limit`, `offscreen-transfer-loops` and
+  `offscreen-worker-frame-callbacks`
+  (`tools/swbtools/hostile_cases/offscreen.py`). The third one found
+  that a detached canvas with a large size counted as 32 MiB in the
+  heap; the fourth, that slow callbacks kept the messages of a worker
+  from running.
 - `crates/web/tests/webgl1.rs`: the cases of ADR 0180 with the new
   list, Chrome's class names and Chrome's rule for a canvas source (three
   departures are gone).

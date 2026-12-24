@@ -1273,6 +1273,10 @@ impl swb_web::EngineHost for DocumentState {
         Some(self.canvases.budget())
     }
 
+    fn placeholder_frames(&mut self) -> Arc<swb_canvas::PlaceholderFrames> {
+        DocumentState::placeholder_frames(self)
+    }
+
     fn canvas_filter(
         &mut self,
         value: &str,

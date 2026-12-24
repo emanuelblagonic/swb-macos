@@ -5,11 +5,27 @@
 //! workers. It is an `EventTarget`; its only events are those of a WebGL
 //! context (`webglcontextlost`, `webglcontextrestored`,
 //! `webglcontextcreationerror`).
+//!
+//! **A placeholder canvas element** (ADR 0183 section 3).
+//! `HTMLCanvasElement.transferControlToOffscreen()` gives an
+//! `OffscreenCanvas` whose pixels the element shows. The two share a
+//! `swb_canvas::PlaceholderFrames`. At the rendering update of its window or
+//! worker, a canvas that changed gives its bitmap to the link
+//! ([`push_frames`]); the canvas of the element takes the newest frame when
+//! the page paints or reads it ([`element_canvas`]).
+//!
+//! **Transfer.** An `OffscreenCanvas` without a context is a transferable
+//! object (`structured.rs`): the record carries its size and its link, and
+//! the source is detached. A detached canvas has a size of 0 and gives no
+//! context and no pixels.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
-use swb_canvas::{Canvas, DocumentCanvasState};
+use swb_canvas::{Canvas, DocumentCanvasState, PlaceholderFrames, PlaceholderSource};
+use swb_dom::{LocalName, NodeId, QualName, ns};
 use swb_js::{Gc, Object, Runtime, Tracer, Value};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
@@ -18,7 +34,310 @@ use crate::canvas_source;
 use crate::events::TargetData;
 use crate::generated as g;
 use crate::generated::types::ImageEncodeOptions;
-use crate::state::{WebState, engine_mut};
+use crate::state::{Slot, WebState, engine_mut, side_object, state, state_mut};
+
+/// An `OffscreenCanvas` with a placeholder canvas element: what the
+/// rendering update needs of it.
+#[derive(Debug)]
+pub(crate) struct Linked {
+    frames: Arc<PlaceholderFrames>,
+    /// The bitmap of the canvas.
+    canvas: Rc<RefCell<Canvas>>,
+    /// The canvas was transferred: another object has the link now.
+    moved: Cell<bool>,
+}
+
+impl Linked {
+    /// True if the bitmap changed since the last frame.
+    fn changed(&self) -> bool {
+        !self.moved.get() && self.canvas.try_borrow().is_ok_and(|c| c.changed())
+    }
+
+    /// Gives the placeholder the bitmap, if it changed since the last
+    /// frame.
+    fn push(&self) {
+        if self.moved.get() {
+            return;
+        }
+        let Ok(mut canvas) = self.canvas.try_borrow_mut() else {
+            return;
+        };
+        // The frame of a WebGL context comes into the bitmap first.
+        canvas.request_frame();
+        canvas.fill_frame();
+        if canvas.take_changed() {
+            let size = (canvas.width(), canvas.height());
+            self.frames
+                .push(canvas.snapshot(), size, canvas.origin_clean());
+        }
+    }
+}
+
+/// A canvas element that transferred its control.
+#[derive(Debug)]
+struct Placeholder {
+    /// The frames that the element shows.
+    canvas: Rc<RefCell<Canvas>>,
+    /// The size that the `width` and `height` content attributes got last
+    /// from a frame (at first, the size of the element at the transfer).
+    size: (u32, u32),
+}
+
+/// The placeholder canvases of a document: the two ends that the document
+/// has.
+#[derive(Debug, Default)]
+pub(crate) struct Placeholders {
+    /// The canvas elements that transferred their control.
+    elements: HashMap<NodeId, Placeholder>,
+    /// The `OffscreenCanvas` objects with a placeholder that were made or
+    /// received here. An entry goes at the rendering update after its
+    /// object went, so that the last pixels of a canvas that no script
+    /// holds any more reach the element.
+    linked: Vec<Rc<Linked>>,
+}
+
+impl Placeholders {
+    /// True if a canvas has pixels that its placeholder does not have yet.
+    pub(crate) fn has_frames(&self) -> bool {
+        self.linked.iter().any(|linked| linked.changed())
+    }
+
+    /// Each canvas gives its placeholder the bitmap, if it changed; the
+    /// entries of the canvases that are gone or were transferred go.
+    fn push_frames(&mut self) {
+        self.linked.retain(|linked| {
+            linked.push();
+            !linked.moved.get() && Rc::strong_count(linked) > 1
+        });
+    }
+}
+
+/// The last step of a rendering update for the documents of the runtime
+/// (HTML "update the rendering" and the event loop of a worker): each
+/// `OffscreenCanvas` with a placeholder canvas element gives it its bitmap,
+/// if it changed.
+pub(crate) fn push_frames(rt: &mut Runtime) {
+    let Ok(state) = state_mut(rt) else {
+        return;
+    };
+    state.doc.placeholders.push_frames();
+    for doc in state.docs_iter_mut() {
+        doc.placeholders.push_frames();
+    }
+}
+
+/// The canvas of the canvas element `node` with pixels to read: that of its
+/// 2D context, or, after `transferControlToOffscreen()`, that of the
+/// placeholder with the newest frame of its `OffscreenCanvas`.
+pub(crate) fn element_canvas(
+    rt: &mut Runtime,
+    node: NodeId,
+) -> swb_js::VmResult<Option<Rc<RefCell<Canvas>>>> {
+    let placeholder = state(rt)?.doc.placeholders.elements.get(&node);
+    if let Some(canvas) = placeholder.map(|p| Rc::clone(&p.canvas)) {
+        let shows = canvas.try_borrow_mut().is_ok_and(|mut canvas| {
+            canvas.fill_frame();
+            canvas.snapshot().is_some()
+        });
+        // Without a frame, or with a frame without pixels, the element is
+        // as a canvas without a context: transparent, of its own size.
+        return Ok(shows.then_some(canvas));
+    }
+    Ok(side_object(rt, node, Slot::Canvas2d)?
+        .and_then(|context| crate::canvas_2d::canvas_of_context(rt, context)))
+}
+
+/// A step of the rendering update of the current document: each placeholder
+/// canvas element whose `OffscreenCanvas` gave a frame of a new size gets
+/// that size in its `width` and `height` content attributes (Chrome 159,
+/// measured, case `offscreen-transfer`: the attributes follow at a frame,
+/// not at the assignment to the `OffscreenCanvas`). An attribute that a
+/// script set in between stays until the next frame of another size.
+pub(crate) fn sync_placeholder_sizes(rt: &mut Runtime) -> b::Result<()> {
+    let mut changes = Vec::new();
+    for (&node, placeholder) in &mut state_mut(rt)?.doc.placeholders.elements {
+        let Ok(mut canvas) = placeholder.canvas.try_borrow_mut() else {
+            continue;
+        };
+        canvas.fill_frame();
+        let size = (canvas.width(), canvas.height());
+        if size != placeholder.size {
+            placeholder.size = size;
+            changes.push((node, size));
+        }
+    }
+    for (node, (width, height)) in changes {
+        for (name, value) in [("width", width), ("height", height)] {
+            let name = QualName::new(None, ns!(), LocalName::from(name));
+            crate::dom::set_attribute(rt, node, &name, &value.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// True if the canvas element `node` transferred its control.
+pub(crate) fn is_placeholder(rt: &Runtime, node: NodeId) -> swb_js::VmResult<bool> {
+    Ok(state(rt)?.doc.placeholders.elements.contains_key(&node))
+}
+
+/// `transferControlToOffscreen()` of the canvas element `node` of `size`
+/// (HTML): a new `OffscreenCanvas` whose frames the element shows. The
+/// caller checked that the element has no context and is no placeholder.
+pub(crate) fn transfer_control(
+    cx: &mut Cx<'_>,
+    node: NodeId,
+    size: (u32, u32),
+) -> b::Result<Gc<Object>> {
+    let engine = engine_mut(cx.rt)?;
+    // The element's canvas has a size and no bitmap until a frame comes: it
+    // takes no memory of the canvas budget for pixels that nobody draws.
+    let Some(canvas) = engine.new_canvas(node, (0, 0), false) else {
+        return Err(unavailable());
+    };
+    let frames = engine.placeholder_frames();
+    if let Ok(mut canvas) = canvas.try_borrow_mut() {
+        canvas.show_frame(None, size, true);
+        let source = PlaceholderSource::new(Arc::clone(&frames));
+        canvas.set_frame_source(Some(Rc::new(source)));
+    }
+    let placeholder = Placeholder { canvas, size };
+    let placeholders = &mut state_mut(cx.rt)?.doc.placeholders;
+    placeholders.elements.insert(node, placeholder);
+    let realm = cx.realm();
+    let size = (u64::from(size.0), u64::from(size.1));
+    new_object(cx.rt, realm, size, Some(frames))
+}
+
+fn unavailable() -> Exception {
+    Exception::dom(
+        "NotSupportedError",
+        "OffscreenCanvas is not available here.",
+    )
+}
+
+/// A new `OffscreenCanvas` of `size` in `realm`, with the link to its
+/// placeholder canvas element if it has one.
+fn new_object(
+    rt: &mut Runtime,
+    realm: u32,
+    size: (u64, u64),
+    frames: Option<Arc<PlaceholderFrames>>,
+) -> b::Result<Gc<Object>> {
+    let Some(budget) = engine_mut(rt)?.canvas_budget() else {
+        return Err(unavailable());
+    };
+    let bitmap = (clamp(size.0), clamp(size.1));
+    let canvas = Rc::new(RefCell::new(canvas_source::new_canvas(
+        rt, &budget, bitmap, false,
+    )));
+    let linked = frames.map(|frames| {
+        Rc::new(Linked {
+            frames,
+            canvas: Rc::clone(&canvas),
+            moved: Cell::new(false),
+        })
+    });
+    if let Some(linked) = &linked {
+        let placeholders = &mut state_mut(rt)?.doc.placeholders;
+        placeholders.linked.push(Rc::clone(linked));
+    }
+    let mut target = TargetData::default();
+    target.offscreen = Some(Box::new(OffscreenData {
+        canvas,
+        budget,
+        size,
+        context: None,
+        webgl: false,
+        linked,
+        detached: false,
+    }));
+    let data = rt.alloc_host_data(target)?;
+    Ok(rt.new_host_object(realm, g::OFFSCREEN_CANVAS, data)?)
+}
+
+/// What a message needs of an `OffscreenCanvas` (HTML, its transfer steps).
+pub(crate) enum TransferState {
+    /// It was transferred before.
+    Detached,
+    /// It has a context: it cannot move.
+    HasContext,
+    /// It can move.
+    Free(Moving),
+}
+
+/// An `OffscreenCanvas` on its way to another realm: its size and the link
+/// to its placeholder canvas element.
+#[derive(Clone, Debug)]
+pub(crate) struct Moving {
+    size: (u64, u64),
+    frames: Option<Arc<PlaceholderFrames>>,
+}
+
+impl Moving {
+    /// True for the same canvas.
+    pub(crate) fn same(&self, other: &Moving) -> bool {
+        self.size == other.size
+            && match (&self.frames, &other.frames) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
+}
+
+/// The transfer state of a value that is an `OffscreenCanvas`; `None` for
+/// another value.
+pub(crate) fn transfer_state(rt: &Runtime, value: Value) -> Option<TransferState> {
+    if !rt.implements(value, g::OFFSCREEN_CANVAS) {
+        return None;
+    }
+    let (_, swb_js::HostData::Generic(handle)) = rt.host_object(value)? else {
+        return None;
+    };
+    let data = rt.heap().generic::<TargetData>(handle).ok()?;
+    let data = data.offscreen.as_ref()?;
+    Some(if data.detached {
+        TransferState::Detached
+    } else if data.context.is_some() {
+        TransferState::HasContext
+    } else {
+        TransferState::Free(Moving {
+            size: data.size,
+            frames: data.linked.as_ref().map(|l| Arc::clone(&l.frames)),
+        })
+    })
+}
+
+/// Detaches the `OffscreenCanvas` object `canvas` after its transfer: no
+/// size, no bitmap, no placeholder. Nothing for another object.
+pub(crate) fn detach(rt: &mut Runtime, canvas: Gc<Object>) {
+    let Some((_, swb_js::HostData::Generic(handle))) = rt.host_object(canvas.into()) else {
+        return;
+    };
+    let resized = rt
+        .heap_mut()
+        .generic_resized::<TargetData, _>(handle, |target| {
+            if let Some(data) = target.offscreen.as_deref_mut() {
+                data.detached = true;
+                data.size = (0, 0);
+                if let Some(linked) = data.linked.take() {
+                    linked.moved.set(true);
+                }
+                if let Ok(mut canvas) = data.canvas.try_borrow_mut() {
+                    canvas.set_size(0, 0);
+                }
+            }
+        });
+    if resized.is_err() {
+        log::debug!("an OffscreenCanvas without its data was transferred");
+    }
+}
+
+/// The `OffscreenCanvas` of `moving` in `realm`: the other end of a
+/// transfer.
+pub(crate) fn new_moved(rt: &mut Runtime, realm: u32, moving: &Moving) -> b::Result<Gc<Object>> {
+    new_object(rt, realm, moving.size, moving.frames.clone())
+}
 
 /// The state of an `OffscreenCanvas` object, in its [`TargetData`].
 #[derive(Debug)]
@@ -32,10 +351,17 @@ pub(crate) struct OffscreenData {
     /// The context is a WebGL context: the canvas has no bitmap then (its
     /// pixels are the drawing buffer of the context).
     webgl: bool,
+    /// The link to the placeholder canvas element
+    /// (`transferControlToOffscreen`).
+    linked: Option<Rc<Linked>>,
+    /// HTML's `[[Detached]]`: the canvas was transferred.
+    detached: bool,
 }
 
 /// What an `OffscreenCanvas` gives as an image source.
 pub(crate) enum OffscreenPixels {
+    /// Nothing: the canvas was transferred.
+    Detached,
     /// The bitmap of the canvas.
     Canvas(Rc<RefCell<Canvas>>),
     /// The drawing buffer of the WebGL context (the context object), for a
@@ -52,8 +378,12 @@ impl OffscreenData {
     }
 
     /// The bitmap counts in the canvas budget; the heap sees a part of it,
-    /// so that a loop that makes canvases collects them.
+    /// so that a loop that makes canvases collects them. A detached canvas
+    /// has no bitmap, whatever its size says.
     pub(crate) fn heap_size(&self) -> usize {
+        if self.detached {
+            return size_of::<OffscreenData>();
+        }
         let bytes = self.size.0.saturating_mul(self.size.1).saturating_mul(4);
         let bytes = bytes.min(swb_canvas::DOCUMENT_BYTES);
         size_of::<OffscreenData>() + usize::try_from(bytes / 16).unwrap_or(0)
@@ -67,6 +397,9 @@ impl OffscreenData {
 
     /// What the canvas gives as an image source.
     fn pixels(&self) -> OffscreenPixels {
+        if self.detached {
+            return OffscreenPixels::Detached;
+        }
         #[cfg(feature = "webgl")]
         if let Some(context) = self.gl_context() {
             return OffscreenPixels::WebGl(context, (clamp(self.size.0), clamp(self.size.1)));
@@ -139,6 +472,7 @@ fn resize(
 ) -> b::Result<()> {
     let data = data_of(rt, this)?;
     let canvas = Rc::clone(&data.canvas);
+    let detached = data.detached;
     #[cfg(feature = "webgl")]
     let gl = data.gl_context();
     let swb_js::HostData::Generic(handle) = this.data else {
@@ -157,6 +491,11 @@ fn resize(
         .ok()
         .flatten()
         .ok_or_else(b::glue::illegal_invocation)?;
+    if detached {
+        // Chromium, measured: a detached canvas takes the number and has
+        // no bitmap.
+        return Ok(());
+    }
     #[cfg(feature = "webgl")]
     if let Some(context) = gl {
         crate::webgl::offscreen_resized(rt, context, (clamp(size.0), clamp(size.1)));
@@ -177,25 +516,8 @@ fn resize(
 
 impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
     fn constructor(cx: &mut Cx<'_>, width: u64, height: u64) -> b::Result<Gc<Object>> {
-        let Some(budget) = engine_mut(cx.rt)?.canvas_budget() else {
-            return Err(Exception::dom(
-                "NotSupportedError",
-                "OffscreenCanvas is not available here.",
-            ));
-        };
-        let size = (clamp(width), clamp(height));
-        let canvas = canvas_source::new_canvas(cx.rt, &budget, size, false);
-        let mut target = TargetData::default();
-        target.offscreen = Some(Box::new(OffscreenData {
-            canvas: Rc::new(RefCell::new(canvas)),
-            budget,
-            size: (width, height),
-            context: None,
-            webgl: false,
-        }));
-        let data = cx.rt.alloc_host_data(target)?;
         let realm = cx.realm();
-        Ok(cx.rt.new_host_object(realm, g::OFFSCREEN_CANVAS, data)?)
+        new_object(cx.rt, realm, (width, height), None)
     }
 
     fn width(cx: &mut Cx<'_>, this: Platform) -> b::Result<u64> {
@@ -220,6 +542,9 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
         context_id: String,
         options: Value,
     ) -> b::Result<Option<Gc<Object>>> {
+        if data_of(cx.rt, this)?.detached {
+            return Err(detached_error("OffscreenCanvas object is detached"));
+        }
         match context_id.as_str() {
             "2d" => {}
             "webgl" | "webgl2" => {
@@ -268,6 +593,11 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
 
     fn transfer_to_image_bitmap(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         let data = data_of(cx.rt, this)?;
+        if data.detached {
+            return Err(detached_error(
+                "Cannot transfer an ImageBitmap from a detached OffscreenCanvas",
+            ));
+        }
         if data.context.is_none() {
             return Err(Exception::dom(
                 "InvalidStateError",
@@ -302,6 +632,9 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
         options: ImageEncodeOptions,
     ) -> b::Result<Gc<Object>> {
         let data = data_of(cx.rt, this)?;
+        if data.detached {
+            return Err(detached_error("OffscreenCanvas object is detached."));
+        }
         let canvas = Rc::clone(&data.canvas);
         let realm = cx.realm();
         #[cfg(feature = "webgl")]
@@ -313,6 +646,11 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
         let blob = crate::canvas_blob::offscreen_blob(cx.rt, realm, &canvas, &options)?;
         b::convert::promise(cx.rt, realm, Value::Object(blob))
     }
+}
+
+/// The `InvalidStateError` of a detached canvas, with Chrome's words.
+fn detached_error(message: &'static str) -> Exception {
+    Exception::dom("InvalidStateError", message)
 }
 
 /// `getContext("webgl" | "webgl2")`: the context of `version` (HTML's

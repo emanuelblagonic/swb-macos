@@ -1,5 +1,5 @@
 {
- "source": "tools/probes/webgl-complete.json, Chrome 159.0.8154.113 on macOS 26.4 (Apple M1 Max), headless (--headless=new, the machine's GPU): the cases of ADR 0183 (the extensions of WebGL 1, WebGL on OffscreenCanvas, canvases in workers). The values are those of the `js` rows.",
+ "source": "tools/probes/webgl-complete.json, Chrome 159.0.8154.113 on macOS 26.4 (Apple M1 Max), headless (--headless=new, the machine's GPU): the cases of ADR 0183 (the extensions of WebGL 1, WebGL on OffscreenCanvas, canvases in workers). The values are those of the `js` rows. The cases with a worker or a placeholder canvas (`bitmap-messages`, `offscreen-transfer`, `offscreen-worker-*`) ran in real time from a local server: with a virtual time budget, headless Chrome runs one frame and does not order the replies of a worker.",
  "cases": [
   {
    "name": "webgl1-extension-list",
@@ -9585,6 +9585,571 @@
       [
        "msg(() => history.replaceState(bmp(1, 1, 1, 1), ''))",
        "no error"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "offscreen-transfer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": [
+      [
+       "(c = document.createElement('canvas'), c.width = 6, c.height = 4, document.body.append(c), oc = c.transferControlToOffscreen(), [String(oc), oc.width, oc.height, c.width, c.height])",
+       [
+        "[object OffscreenCanvas]",
+        6,
+        4,
+        6,
+        4
+       ]
+      ],
+      [
+       "msg(() => c.getContext('2d'))",
+       "InvalidStateError: Failed to execute 'getContext' on 'HTMLCanvasElement': Cannot get context from a canvas that has transferred its control to offscreen."
+      ],
+      [
+       "msg(() => c.getContext('webgl'))",
+       "InvalidStateError: Failed to execute 'getContext' on 'HTMLCanvasElement': Cannot get context from a canvas that has transferred its control to offscreen."
+      ],
+      [
+       "msg(() => c.getContext('bitmaprenderer'))",
+       "InvalidStateError: Failed to execute 'getContext' on 'HTMLCanvasElement': Cannot get context from a canvas that has transferred its control to offscreen."
+      ],
+      [
+       "msg(() => c.transferControlToOffscreen())",
+       "InvalidStateError: Failed to execute 'transferControlToOffscreen' on 'HTMLCanvasElement': Cannot transfer control from a canvas for more than one time."
+      ],
+      [
+       "msg(() => { c.width = 10; })",
+       "InvalidStateError: Failed to set the 'width' property on 'HTMLCanvasElement': Cannot resize canvas after call to transferControlToOffscreen()."
+      ],
+      [
+       "msg(() => { c.height = 10; })",
+       "InvalidStateError: Failed to set the 'height' property on 'HTMLCanvasElement': Cannot resize canvas after call to transferControlToOffscreen()."
+      ],
+      [
+       "[c.width, c.height]",
+       [
+        6,
+        4
+       ]
+      ],
+      [
+       "msg(() => c.setAttribute('width', '12'))",
+       "no error"
+      ],
+      [
+       "[c.width, c.getAttribute('width'), oc.width]",
+       [
+        12,
+        "12",
+        6
+       ]
+      ],
+      [
+       "(c.setAttribute('width', '6'), c.toDataURL().length > 20)",
+       true
+      ],
+      [
+       "at(c)",
+       [
+        0,
+        0,
+        0,
+        0
+       ]
+      ],
+      [
+       "(d = document.createElement('canvas'), d.getContext('2d'), msg(() => d.transferControlToOffscreen()))",
+       "InvalidStateError: Failed to execute 'transferControlToOffscreen' on 'HTMLCanvasElement': Cannot transfer control from a canvas that has a rendering context."
+      ],
+      [
+       "(d = document.createElement('canvas'), d.getContext('webgl'), msg(() => d.transferControlToOffscreen()))",
+       "InvalidStateError: Failed to execute 'transferControlToOffscreen' on 'HTMLCanvasElement': Cannot transfer control from a canvas that has a rendering context."
+      ],
+      [
+       "(x = oc.getContext('2d'), x.fillStyle = 'rgb(255, 0, 0)', x.fillRect(0, 0, 6, 4), [at(c), at(oc)])",
+       [
+        [
+         0,
+         0,
+         0,
+         0
+        ],
+        [
+         255,
+         0,
+         0,
+         255
+        ]
+       ]
+      ],
+      [
+       "tick().then(() => at(c))",
+       [
+        0,
+        0,
+        0,
+        0
+       ]
+      ],
+      [
+       "frame().then(frame).then(() => at(c))",
+       [
+        255,
+        0,
+        0,
+        255
+       ]
+      ],
+      [
+       "(x.fillStyle = 'rgb(0, 0, 255)', x.fillRect(0, 0, 6, 4), frame().then(frame).then(() => at(c)))",
+       [
+        0,
+        0,
+        255,
+        255
+       ]
+      ],
+      [
+       "(oc.width = 8, [oc.width, c.width, at(oc)])",
+       [
+        8,
+        6,
+        [
+         0,
+         0,
+         0,
+         0
+        ]
+       ]
+      ],
+      [
+       "frame().then(() => [c.width, c.height, c.getAttribute('width'), at(c)])",
+       [
+        8,
+        4,
+        "8",
+        [
+         0,
+         0,
+         0,
+         0
+        ]
+       ]
+      ],
+      [
+       "(x.fillStyle = 'rgb(0, 255, 0)', x.fillRect(0, 0, 8, 4), frame().then(frame).then(() => [c.width, c.getAttribute('width'), at(c)]))",
+       [
+        8,
+        "8",
+        [
+         0,
+         255,
+         0,
+         255
+        ]
+       ]
+      ],
+      [
+       "(o2 = new OffscreenCanvas(3, 2), r = structuredClone(o2, {transfer: [o2]}), [String(r), r !== o2, r.width, r.height, o2.width, o2.height])",
+       [
+        "[object OffscreenCanvas]",
+        true,
+        3,
+        2,
+        0,
+        0
+       ]
+      ],
+      [
+       "msg(() => o2.getContext('2d'))",
+       "InvalidStateError: Failed to execute 'getContext' on 'OffscreenCanvas': OffscreenCanvas object is detached"
+      ],
+      [
+       "msg(() => o2.getContext('webgl'))",
+       "InvalidStateError: Failed to execute 'getContext' on 'OffscreenCanvas': OffscreenCanvas object is detached"
+      ],
+      [
+       "msg(() => o2.transferToImageBitmap())",
+       "InvalidStateError: Failed to execute 'transferToImageBitmap' on 'OffscreenCanvas': Cannot transfer an ImageBitmap from a detached OffscreenCanvas"
+      ],
+      [
+       "o2.convertToBlob().then(() => 'no error', (e) => e.name + ': ' + e.message)",
+       "InvalidStateError: Failed to execute 'convertToBlob' on 'OffscreenCanvas': OffscreenCanvas object is detached."
+      ],
+      [
+       "msg(() => { o2.width = 5; })",
+       "no error"
+      ],
+      [
+       "[o2.width, o2.height]",
+       [
+        5,
+        0
+       ]
+      ],
+      [
+       "msg(() => at(o2))",
+       "InvalidStateError: Failed to execute 'drawImage' on 'CanvasRenderingContext2D': The image source is detached"
+      ],
+      [
+       "createImageBitmap(o2).then((b) => [b.width, b.height], (e) => e.name)",
+       "InvalidStateError"
+      ],
+      [
+       "msg(() => structuredClone(o2, {transfer: [o2]}))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': An OffscreenCanvas could not be transferred because it was detached."
+      ],
+      [
+       "msg(() => structuredClone(1, {transfer: [o2]}))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': OffscreenCanvas at index 0 is already detached."
+      ],
+      [
+       "msg(() => structuredClone(new OffscreenCanvas(1, 1)))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': An OffscreenCanvas could not be cloned because it was not transferred."
+      ],
+      [
+       "msg(() => structuredClone({o: new OffscreenCanvas(1, 1)}))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': An OffscreenCanvas could not be cloned because it was not transferred."
+      ],
+      [
+       "(o3 = new OffscreenCanvas(2, 2), o3.getContext('2d'), msg(() => structuredClone(o3, {transfer: [o3]})))",
+       "InvalidStateError: Failed to execute 'structuredClone' on 'Window': An OffscreenCanvas could not be transferred because it had a rendering context."
+      ],
+      [
+       "msg(() => structuredClone(1, {transfer: [o3]}))",
+       "InvalidStateError: Failed to execute 'structuredClone' on 'Window': OffscreenCanvas at index 0 has an associated context."
+      ],
+      [
+       "o3.width",
+       2
+      ],
+      [
+       "(o3 = new OffscreenCanvas(2, 2), o3.getContext('webgl'), msg(() => structuredClone(o3, {transfer: [o3]})))",
+       "InvalidStateError: Failed to execute 'structuredClone' on 'Window': An OffscreenCanvas could not be transferred because it had a rendering context."
+      ],
+      [
+       "(o4 = new OffscreenCanvas(2, 2), msg(() => structuredClone(1, {transfer: [o4, o4]})))",
+       "DataCloneError: Failed to execute 'structuredClone' on 'Window': OffscreenCanvas at index 1 is a duplicate of an earlier OffscreenCanvas."
+      ],
+      [
+       "(o5 = new OffscreenCanvas(2, 2), structuredClone(1, {transfer: [o5]}), [o5.width, o5.height])",
+       [
+        0,
+        0
+       ]
+      ],
+      [
+       "(r.getContext('2d').fillRect(0, 0, 3, 2), [at(r), r.width])",
+       [
+        [
+         0,
+         0,
+         0,
+         255
+        ],
+        3
+       ]
+      ],
+      [
+       "(r2 = structuredClone({a: oc}, {transfer: [oc]}).a, [r2.width, r2.height, oc.width, msg(() => oc.getContext('2d'))])",
+       "throws InvalidStateError"
+      ],
+      [
+       "(c2 = document.createElement('canvas'), c2.width = 4, c2.height = 4, document.body.append(c2), oc2 = c2.transferControlToOffscreen(), r2 = structuredClone(oc2, {transfer: [oc2]}), x = r2.getContext('2d'), x.fillStyle = 'rgb(9, 8, 7)', x.fillRect(0, 0, 4, 4), frame().then(frame).then(() => at(c2)))",
+       [
+        9,
+        8,
+        7,
+        255
+       ]
+      ],
+      [
+       "viaChannel(new OffscreenCanvas(5, 3)).then(() => 'no error', (e) => e.name + ': ' + e.message)",
+       "DataCloneError: Failed to execute 'postMessage' on 'MessagePort': An OffscreenCanvas could not be cloned because it was not transferred."
+      ],
+      [
+       "(o5 = new OffscreenCanvas(5, 3), viaChannel({o: o5}, [o5]).then((v) => [String(v.o), v.o.width, v.o.height, o5.width]))",
+       [
+        "[object OffscreenCanvas]",
+        5,
+        3,
+        0
+       ]
+      ],
+      [
+       "(o5 = new OffscreenCanvas(5, 3), viaWindow(o5, [o5]).then((v) => [String(v), v.width, v.height, o5.width]))",
+       [
+        "[object OffscreenCanvas]",
+        5,
+        3,
+        0
+       ]
+      ],
+      [
+       "(d = document.createElement('canvas'), d.width = 2, d.height = 2, o5 = d.transferControlToOffscreen(), x = o5.getContext('2d'), x.fillStyle = 'rgb(1, 2, 3)', x.fillRect(0, 0, 2, 2), frame().then(frame).then(() => at(d)))",
+       [
+        1,
+        2,
+        3,
+        255
+       ]
+      ],
+      [
+       "(d.remove(), o5.width = 7, frame().then(() => [d.width, 'transferControlToOffscreen' in d, typeof HTMLCanvasElement.prototype.transferControlToOffscreen]))",
+       [
+        7,
+        true,
+        "function"
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "offscreen-worker-2d",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": [
+      [
+       "(c = document.createElement('canvas'), c.width = 6, c.height = 4, document.body.append(c), oc = c.transferControlToOffscreen(), call(w, {canvas: oc}, [oc]))",
+       [
+        "[object OffscreenCanvas]",
+        6,
+        4
+       ]
+      ],
+      [
+       "[oc.width, oc.height, c.width]",
+       [
+        0,
+        0,
+        6
+       ]
+      ],
+      [
+       "run(\"[typeof requestAnimationFrame, typeof cancelAnimationFrame, typeof OffscreenCanvas, typeof ImageBitmap, typeof createImageBitmap, typeof OffscreenCanvasRenderingContext2D, typeof CanvasRenderingContext2D, typeof HTMLCanvasElement, typeof Path2D, typeof ImageData]\")",
+       [
+        "function",
+        "function",
+        "function",
+        "function",
+        "function",
+        "function",
+        "undefined",
+        "undefined",
+        "function",
+        "function"
+       ]
+      ],
+      [
+       "run(\"(x = oc.getContext('2d'), String(x))\")",
+       "[object OffscreenCanvasRenderingContext2D]"
+      ],
+      [
+       "run(\"[x.canvas === oc, oc.getContext('2d') === x, oc.getContext('webgl')]\")",
+       [
+        true,
+        true,
+        null
+       ]
+      ],
+      [
+       "run(\"(x.fillStyle = 'rgb(255, 0, 0)', x.fillRect(0, 0, 6, 4), Array.from(x.getImageData(0, 0, 1, 1).data))\")",
+       [
+        255,
+        0,
+        0,
+        255
+       ]
+      ],
+      [
+       "frame().then(frame).then(() => at(c))",
+       [
+        255,
+        0,
+        0,
+        255
+       ]
+      ],
+      [
+       "run(\"new Promise((r) => requestAnimationFrame((t) => r([typeof t, t > 0, t <= performance.now()])))\")",
+       [
+        "number",
+        true,
+        true
+       ]
+      ],
+      [
+       "run(\"new Promise((r) => { const s = []; const a = requestAnimationFrame(() => s.push('a')); const b = requestAnimationFrame(() => s.push('b')); cancelAnimationFrame(b); const k = requestAnimationFrame(() => { s.push('c'); r([s, b - a, k - b]); }); })\")",
+       [
+        [
+         "a",
+         "c"
+        ],
+        1,
+        1
+       ]
+      ],
+      [
+       "run(\"new Promise((r) => { const s = []; requestAnimationFrame((t1) => { s.push('one'); Promise.resolve().then(() => s.push('micro')); requestAnimationFrame((t2) => { s.push('next'); r([s, t2 > t1]); }); }); requestAnimationFrame(() => s.push('two')); })\")",
+       [
+        [
+         "one",
+         "two",
+         "micro",
+         "next"
+        ],
+        true
+       ]
+      ],
+      [
+       "run(\"new Promise((r) => { requestAnimationFrame(() => { x.fillStyle = 'rgb(0, 0, 255)'; x.fillRect(0, 0, 6, 4); r('drawn'); }); })\")",
+       "drawn"
+      ],
+      [
+       "frame().then(frame).then(() => at(c))",
+       [
+        0,
+        0,
+        255,
+        255
+       ]
+      ],
+      [
+       "run(\"(oc.width = 8, x.fillStyle = 'rgb(0, 255, 0)', x.fillRect(0, 0, 8, 4), [oc.width, oc.height])\")",
+       [
+        8,
+        4
+       ]
+      ],
+      [
+       "frame().then(frame).then(() => [c.width, c.height, at(c), at(c, 3, 3)])",
+       [
+        8,
+        4,
+        [
+         0,
+         255,
+         0,
+         255
+        ],
+        [
+         0,
+         255,
+         0,
+         255
+        ]
+       ]
+      ],
+      [
+       "run(\"(() => { const b = oc.transferToImageBitmap(); return [b.width, b.height, Array.from(x.getImageData(0, 0, 1, 1).data)]; })()\")",
+       [
+        8,
+        4,
+        [
+         0,
+         0,
+         0,
+         0
+        ]
+       ]
+      ],
+      [
+       "frame().then(frame).then(() => at(c))",
+       [
+        0,
+        0,
+        0,
+        0
+       ]
+      ],
+      [
+       "run(\"oc.convertToBlob().then((b) => [b.type, b.size > 20])\")",
+       [
+        "image/png",
+        true
+       ]
+      ],
+      [
+       "run(\"(() => { const o = new OffscreenCanvas(2, 2); const y = o.getContext('2d'); y.fillStyle = 'rgb(7, 8, 9)'; y.fillRect(0, 0, 2, 2); x.drawImage(o, 0, 0); return createImageBitmap(o).then((b) => { x.drawImage(b, 2, 0); return [Array.from(x.getImageData(0, 0, 1, 1).data), Array.from(x.getImageData(2, 0, 1, 1).data)]; }); })()\")",
+       [
+        [
+         7,
+         8,
+         9,
+         255
+        ],
+        [
+         7,
+         8,
+         9,
+         255
+        ]
+       ]
+      ],
+      [
+       "run(\"(() => { const o = new OffscreenCanvas(2, 2); o.getContext('2d').fillRect(0, 0, 2, 2); const b = o.transferToImageBitmap(); postMessage(['bitmap', b.width], [b]); return b.width; })()\")",
+       0
+      ],
+      [
+       "run(\"new Promise((r) => { const h = requestAnimationFrame(() => r('ran')); cancelAnimationFrame(h); setTimeout(() => r('canceled'), 100); })\")",
+       "canceled"
+      ],
+      [
+       "run(\"(() => { const o = new OffscreenCanvas(3, 3); try { postMessage(o, [o]); return [o.width, 'sent']; } catch (e) { return e.name; } })()\")",
+       [
+        0,
+        "sent"
+       ]
+      ],
+      [
+       "extras.splice(0)",
+       [
+        [
+         "bitmap",
+         2
+        ],
+        "[object OffscreenCanvas]"
+       ]
+      ],
+      [
+       "run(\"msgOf(() => postMessage(oc, [oc]))\")",
+       "InvalidStateError: Failed to execute 'postMessage' on 'DedicatedWorkerGlobalScope': An OffscreenCanvas could not be transferred because it had a rendering context."
+      ],
+      [
+       "run(\"(() => { const o = new OffscreenCanvas(3, 3); o.getContext('2d').fillRect(0, 0, 3, 3); return msgOf(() => postMessage(o, [o])); })()\")",
+       "InvalidStateError: Failed to execute 'postMessage' on 'DedicatedWorkerGlobalScope': An OffscreenCanvas could not be transferred because it had a rendering context."
+      ],
+      [
+       "run(\"[typeof self.onrequestanimationframe, Object.getOwnPropertyNames(DedicatedWorkerGlobalScope.prototype).filter((n) => /nimation/.test(n)).sort().join()]\")",
+       [
+        "undefined",
+        ""
+       ]
+      ],
+      [
+       "(w.terminate(), frame().then(() => at(c)))",
+       [
+        7,
+        8,
+        9,
+        255
+       ]
       ]
      ]
     }

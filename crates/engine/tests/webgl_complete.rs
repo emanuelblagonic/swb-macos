@@ -22,7 +22,12 @@
 //!   canvas, the size, the reads of the drawing buffer,
 //!   `transferToImageBitmap`, the context events, the context limit;
 //! - an `ImageBitmap` in a message (`bitmap-messages`): clone and transfer
-//!   in `structuredClone()`, a window, a `MessagePort` and a worker.
+//!   in `structuredClone()`, a window, a `MessagePort` and a worker;
+//! - `transferControlToOffscreen()` and an `OffscreenCanvas` in a message
+//!   (`offscreen-transfer`): the placeholder element, its frames and its
+//!   size, the detached canvas, the errors;
+//! - a 2D canvas in a dedicated worker (`offscreen-worker-2d`): the
+//!   transfer, `requestAnimationFrame`, the frames of the placeholder.
 //!
 //! The cases run on macOS only: the lists and the formats follow the
 //! driver. The GPU process is the `swb` binary next to the test binary's
@@ -61,6 +66,8 @@ const EMPTY_RANGE: &str = "`TEXTURE_MAX_LEVEL` below `TEXTURE_BASE_LEVEL`: no le
 const BASE_MIPMAP: &str = "`generateMipmap` of a texture whose base level is above 0 and whose lower levels have no image: Apple's driver leaves the texture incomplete (roadmap backlog, WebGL)";
 
 const TRANSFERRED: &str = "`drawImage` of an `OffscreenCanvas` in the task of its `transferToImageBitmap()`: the canvas has its new, cleared drawing buffer (HTML; `readPixels` gives the same in both); Chrome still draws the image that it gave away";
+
+const FRAME_MICROTASKS: &str = "the animation frame callbacks of a worker: swb has a microtask checkpoint after each callback, as in a window (HTML \"run the animation frame callbacks\" invokes each callback); Chrome runs the microtasks of a worker after all callbacks of the frame";
 
 /// `FRAMEBUFFER_INCOMPLETE_ATTACHMENT`.
 const INCOMPLETE: &str = "36054";
@@ -162,6 +169,13 @@ const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
     ("offscreen-webgl-reads", 5, "[8][1][1]", BLACK, TRANSFERRED),
     ("offscreen-webgl-reads", 6, "[8][1][1]", CLEAR, TRANSFERRED),
     ("offscreen-webgl-reads", 7, "[8][1][1]", CLEAR, TRANSFERRED),
+    (
+        "offscreen-worker-2d",
+        0,
+        "[9][1][0]",
+        r#"["one","micro","two","next"]"#,
+        FRAME_MICROTASKS,
+    ),
 ];
 
 /// A transparent pixel, and the pixel of a cleared buffer without alpha.
@@ -390,4 +404,26 @@ fn offscreen_canvases_count_in_the_context_limit() {
 #[test]
 fn an_image_bitmap_in_a_message() {
     check("bitmap-messages");
+}
+
+/// Probe case `offscreen-transfer`: `transferControlToOffscreen()` (the
+/// element gets no context and no size from its IDL attributes), the
+/// frames and the size that the placeholder takes at a rendering update,
+/// an `OffscreenCanvas` in the transfer list of `structuredClone()`, of a
+/// `MessagePort` and of a window, the detached canvas, the errors with
+/// Chrome's words.
+#[test]
+fn a_canvas_transfers_its_control_and_an_offscreen_canvas_moves() {
+    check("offscreen-transfer");
+}
+
+/// Probe case `offscreen-worker-2d`: a canvas whose control went to a
+/// dedicated worker. The worker draws in a task and in animation frame
+/// callbacks; the page reads the frames from the placeholder element;
+/// `requestAnimationFrame` and `cancelAnimationFrame` of the worker; a new
+/// size, `transferToImageBitmap()` and `convertToBlob()` in the worker;
+/// the last frame stays after `terminate()`.
+#[test]
+fn a_2d_canvas_in_a_worker_feeds_its_placeholder() {
+    check("offscreen-worker-2d");
 }

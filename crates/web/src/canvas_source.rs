@@ -16,7 +16,7 @@ use swb_js::{Runtime, Value};
 use crate::bindings::{self as b, Exception};
 use crate::canvas_offscreen::OffscreenPixels;
 use crate::generated as g;
-use crate::state::{Slot, dom, engine_mut, side_object};
+use crate::state::{dom, engine_mut};
 
 /// The type that Chromium names in the `TypeError` of a `drawImage` source
 /// that is no image source.
@@ -123,6 +123,7 @@ pub(crate) fn source_of(rt: &Runtime, value: Value) -> b::Result<Source> {
         return Ok(Source::Bitmap(bitmap));
     }
     match crate::canvas_offscreen::pixels_of(rt, value) {
+        Some(OffscreenPixels::Detached) => return Ok(Source::Bitmap(None)),
         Some(OffscreenPixels::Canvas(canvas)) => return Ok(Source::Offscreen(canvas)),
         #[cfg(feature = "webgl")]
         Some(OffscreenPixels::WebGl(context, size)) => {
@@ -270,9 +271,7 @@ fn of_element(
     if let Some(image) = crate::webgl::canvas_image(rt, node)? {
         return Ok(of_drawing_buffer(Some(image), natural));
     }
-    let canvas = side_object(rt, node, Slot::Canvas2d)?
-        .and_then(|context| crate::canvas_2d::canvas_of_context(rt, context));
-    match canvas {
+    match crate::canvas_offscreen::element_canvas(rt, node)? {
         Some(canvas) => of_canvas(&canvas, own),
         // A canvas that never made a context is transparent.
         None => Ok(resolved(Pixels::Transparent)),

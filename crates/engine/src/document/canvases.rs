@@ -12,15 +12,26 @@
 //! context drew (at the end of a rendering update and at the start of a
 //! render); [`DocumentState::sync_canvas_images`], when the render needs
 //! the images, waits for them and reads them into the bitmaps.
+//!
+//! A canvas that transferred its control (ADR 0183 section 3) shows the
+//! frames of an `OffscreenCanvas`, which can be in a worker. Its frame
+//! source is a `swb_canvas::PlaceholderSource`; the thread that gives a
+//! frame calls the wake function of the link
+//! ([`DocumentState::placeholder_frames`]), which sets two flags here and
+//! wakes the page's loop. The page never waits for the other thread. The
+//! frames that wait in the links count in `Canvases::transit`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use swb_canvas::{Canvas, DocumentCanvasState};
+use swb_canvas::{Canvas, DocumentCanvasState, FramesInTransit, PlaceholderFrames};
 use swb_dom::NodeId;
 
 use super::DocumentState;
+use crate::workers::WorkerPool;
 
 /// The canvases of a document and their shared budgets.
 #[derive(Debug, Default)]
@@ -32,6 +43,14 @@ pub(crate) struct Canvases {
     /// A canvas outside the document changed since the last frame: its
     /// pixels are taken when it is connected.
     detached_changed: bool,
+    /// A placeholder canvas got a frame that no render took yet. Set from
+    /// the thread of the `OffscreenCanvas`.
+    news: Arc<AtomicBool>,
+    /// A placeholder canvas got a frame since the rendering update last
+    /// gave the placeholders their sizes.
+    sizes_due: Arc<AtomicBool>,
+    /// The bytes of the frames that wait for the placeholder canvases.
+    transit: Arc<FramesInTransit>,
 }
 
 impl Canvases {
@@ -66,7 +85,19 @@ impl Canvases {
     /// frame is outdated. A canvas outside the document does not count
     /// after that frame.
     pub(crate) fn drawn(&self) -> bool {
-        self.budget.changed()
+        self.budget.changed() || self.news.load(Ordering::Acquire)
+    }
+
+    /// True if a placeholder canvas got a frame since the last call of
+    /// [`Canvases::take_sizes_due`].
+    pub(crate) fn sizes_due(&self) -> bool {
+        self.sizes_due.load(Ordering::Acquire)
+    }
+
+    /// True, once, if a placeholder canvas got a frame: the rendering
+    /// update gives the placeholder elements the sizes of their frames.
+    pub(crate) fn take_sizes_due(&self) -> bool {
+        self.sizes_due.swap(false, Ordering::AcqRel)
     }
 
     /// The bytes of the bitmaps.
@@ -82,6 +113,24 @@ impl Canvases {
 }
 
 impl DocumentState {
+    /// A link for a placeholder canvas of this document and its
+    /// `OffscreenCanvas`. After each frame, from the thread of the
+    /// `OffscreenCanvas`, the document knows that it has a frame to show,
+    /// and the page's loop wakes.
+    pub(crate) fn placeholder_frames(&self) -> Arc<PlaceholderFrames> {
+        let news = Arc::clone(&self.canvases.news);
+        let sizes_due = Arc::clone(&self.canvases.sizes_due);
+        let wake = self.workers.as_ref().map(WorkerPool::page_waker);
+        let wake = Arc::new(move || {
+            news.store(true, Ordering::Release);
+            sizes_due.store(true, Ordering::Release);
+            if let Some(wake) = &wake {
+                wake();
+            }
+        });
+        PlaceholderFrames::new(wake, Arc::clone(&self.canvases.transit))
+    }
+
     /// Step 1 of the present of the WebGL canvases (ADR 0060 section 4):
     /// each connected canvas whose context drew since its last present asks
     /// the GPU process for its frame. A canvas outside the document is not
@@ -110,7 +159,10 @@ impl DocumentState {
         // document that is not the current one of a task (a script draws
         // into the canvas of another document) does not stay out of work.
         self.canvases.begin_task();
-        if !self.canvases.budget.take_changed() && !self.canvases.detached_changed {
+        // Before the bitmaps are read: a frame that comes during the loop
+        // sets the flag again.
+        let news = self.canvases.news.swap(false, Ordering::AcqRel);
+        if !self.canvases.budget.take_changed() && !self.canvases.detached_changed && !news {
             return;
         }
         let mut detached_changed = false;
@@ -119,11 +171,14 @@ impl DocumentState {
                 detached_changed = true;
                 continue;
             };
+            // The frame of a WebGL canvas that was asked for, or the newest
+            // frame of a placeholder canvas (also outside the document: it
+            // shows when the canvas is connected).
+            canvas.fill_frame();
             if !self.dom.is_connected(node) {
                 detached_changed |= canvas.changed();
                 continue;
             }
-            canvas.fill_frame();
             if canvas.take_changed() {
                 self.images.set_canvas(node, canvas.snapshot());
             }

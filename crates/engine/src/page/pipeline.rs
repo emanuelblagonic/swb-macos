@@ -185,6 +185,20 @@ impl Page {
                     .any(|id| self.doc_of(id).is_some_and(|d| d.canvases.drawn()))
     }
 
+    /// True if a placeholder canvas of a document of the page got a frame
+    /// since the last rendering update: the update gives the element the
+    /// size of the frame (ADR 0183 section 3).
+    pub(super) fn placeholder_sizes_due(&self) -> bool {
+        self.doc.as_deref().is_some_and(|d| d.canvases.sizes_due())
+            || self.frames.count() > 0
+                && self
+                    .frames
+                    .tree_order()
+                    .into_iter()
+                    .skip(1)
+                    .any(|id| self.doc_of(id).is_some_and(|d| d.canvases.sizes_due()))
+    }
+
     /// Step 1 of the present of the WebGL canvases of the page's documents
     /// (ADR 0060 section 4): the GPU process starts to copy the frames of
     /// the contexts that drew. At the start of a render and at the end of a

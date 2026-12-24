@@ -21,6 +21,12 @@ pub trait DedicatedWorkerGlobalScopeImpl: b::Host {
     /// `undefined close()`.
     fn close(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
 
+    /// `unsigned long requestAnimationFrame(FrameRequestCallback callback)`.
+    fn request_animation_frame(cx: &mut b::Cx<'_>, this: b::Platform, callback: super::types::FrameRequestCallback) -> b::Result<u32>;
+
+    /// `undefined cancelAnimationFrame(unsigned long handle)`.
+    fn cancel_animation_frame(cx: &mut b::Cx<'_>, this: b::Platform, handle: u32) -> b::Result<()>;
+
 }
 
 fn get_name<H: DedicatedWorkerGlobalScopeImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
@@ -119,6 +125,28 @@ fn op_close<H: DedicatedWorkerGlobalScopeImpl>(rt: &mut swb_js::Runtime, call: &
     })
 }
 
+fn op_request_animation_frame<H: DedicatedWorkerGlobalScopeImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("DedicatedWorkerGlobalScope", "requestAnimationFrame"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::DEDICATED_WORKER_GLOBAL_SCOPE)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = super::types::FrameRequestCallback::from_js(rt, v).map_err(|e| e.argument(0))?;
+        let result = <H as DedicatedWorkerGlobalScopeImpl>::request_animation_frame(&mut b::Cx::new(rt, call, super::DEDICATED_WORKER_GLOBAL_SCOPE), this, a0)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
+    })
+}
+
+fn op_cancel_animation_frame<H: DedicatedWorkerGlobalScopeImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("DedicatedWorkerGlobalScope", "cancelAnimationFrame"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::DEDICATED_WORKER_GLOBAL_SCOPE)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(0))?;
+        <H as DedicatedWorkerGlobalScopeImpl>::cancel_animation_frame(&mut b::Cx::new(rt, call, super::DEDICATED_WORKER_GLOBAL_SCOPE), this, a0)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 /// Creates the interface object and the prototype of `DedicatedWorkerGlobalScope` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: DedicatedWorkerGlobalScopeImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
@@ -128,8 +156,10 @@ pub fn define<H: DedicatedWorkerGlobalScopeImpl>(rt: &mut swb_js::Runtime, realm
     rt.define_accessor(realm, target, "name", (Some(get_name::<H> as swb_js::NativeFn), Some(set_name::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "onmessage", (Some(get_onmessage::<H> as swb_js::NativeFn), Some(set_onmessage::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "onmessageerror", (Some(get_onmessageerror::<H> as swb_js::NativeFn), Some(set_onmessageerror::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "cancelAnimationFrame", 1, op_cancel_animation_frame::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "close", 0, op_close::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "postMessage", 1, op_post_message::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "requestAnimationFrame", 1, op_request_animation_frame::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

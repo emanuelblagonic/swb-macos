@@ -576,7 +576,7 @@ pub(crate) fn canvas_source(rt: &mut Runtime, node: NodeId) -> b::Result<CanvasS
     let (w, h) = dom(rt)?
         .element(node)
         .map_or((300, 150), swb_dom::canvas_size);
-    let canvas = side_object(rt, node, Slot::Canvas2d)?.and_then(|c| canvas_of_context(rt, c));
+    let canvas = crate::canvas_offscreen::element_canvas(rt, node)?;
     let Some(canvas) = canvas else {
         return Ok(CanvasSource {
             width: w,

@@ -16,7 +16,7 @@ use crate::canvas_source;
 use crate::event_loop::{Task, queue_task};
 use crate::file_api::{BlobBytes, BlobData, new_blob_object};
 use crate::generated::types::{BlobCallback, ImageEncodeOptions};
-use crate::state::{Slot, dom, engine_mut, side_object, state_mut};
+use crate::state::{dom, engine_mut, state_mut};
 
 /// What a serialization reads.
 enum Subject {
@@ -68,8 +68,7 @@ fn element_subject(rt: &mut Runtime, node: NodeId) -> b::Result<Option<Subject>>
             _ => Subject::Blank(size),
         }));
     }
-    let canvas = side_object(rt, node, Slot::Canvas2d)?
-        .and_then(|c| crate::canvas_2d::canvas_of_context(rt, c));
+    let canvas = crate::canvas_offscreen::element_canvas(rt, node)?;
     Ok(Some(canvas.map_or(Subject::Blank(size), Subject::Canvas)))
 }
 

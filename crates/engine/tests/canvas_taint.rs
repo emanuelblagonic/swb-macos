@@ -176,3 +176,39 @@ fn a_sandboxed_frame_has_an_opaque_origin_and_is_tainted_by_its_own_site() {
         );
     });
 }
+
+/// ADR 0183 section 3: the frames of an `OffscreenCanvas` carry its
+/// origin-clean flag to the placeholder canvas element. A canvas that drew
+/// an image of another origin gives frames that the page cannot export, and
+/// that taint a canvas they are drawn into; the frames of a clean canvas
+/// do neither.
+#[test]
+fn a_placeholder_canvas_is_as_clean_as_its_frames() {
+    on_page_thread(|| {
+        let (mut page, _site) = open(
+            "<!DOCTYPE html><canvas id=clean width=8 height=8></canvas>\
+             <canvas id=far width=8 height=8></canvas>\
+             <img id=same src=same.png><img id=direct src=http://b.test/direct.png>\
+             <script>const name = f => { try { f(); return 'clean'; } catch (e) { return e.name; } };\
+             const read = id => { const p = document.getElementById(id); \
+               const c = document.createElement('canvas'); const x = c.getContext('2d'); \
+               return [name(() => p.toDataURL()), name(() => { x.drawImage(p, 0, 0); x.getImageData(0, 0, 1, 1); })]; };\
+             addEventListener('load', () => { for (const [id, image] of [['clean', 'same'], ['far', 'direct']]) {\
+               const o = document.getElementById(id).transferControlToOffscreen();\
+               o.getContext('2d').drawImage(document.getElementById(image), 0, 0); }\
+               requestAnimationFrame(() => requestAnimationFrame(() => { window.shown = true; })); });\
+             </script>",
+        );
+        // The placeholders have the frames after a rendering update.
+        common::until(
+            &mut page,
+            "window.shown === true",
+            Duration::from_secs(20),
+            |page| page.run_event_loop(Duration::from_millis(50), Duration::from_secs(5)),
+        );
+        assert_eq!(
+            answer(&mut page, "[read('clean'), read('far')]"),
+            serde_json::json!([["clean", "clean"], ["SecurityError", "SecurityError"]])
+        );
+    });
+}

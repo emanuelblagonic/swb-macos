@@ -3663,6 +3663,19 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
   start one from a file. A bitmap that is not origin-clean is not in the case (it needs a second origin); Chrome's
   answer for it was measured by hand with a `file:` image (`DataCloneError`). `crates/web/tests/structured_clone.rs`
   has the same rules without an engine.
+- The cases `offscreen-transfer` and `offscreen-worker-2d` (ADR 0183 section 3) have a canvas that transferred its
+  control, in the window and in a worker. Their steps wait for animation frames (`frame()`), and the page asks the
+  worker for each step and waits for a tagged reply. Chrome's answers for them, and for `bitmap-messages`, come from
+  a run in real time, with the pages from a local HTTP server that holds the load event until the script is done:
+  with a virtual time budget, headless Chrome runs one frame and gives the replies of a worker to the wrong steps.
+  A step never reads the placeholder one frame after a draw: Chrome brings the frame through its compositor, one
+  frame later or more. `crates/engine/tests/canvas_api.rs` and `canvas_taint.rs` have the render of a placeholder
+  and its origin-clean flag.
+- The hostile cases `offscreen-*` (`tools/swbtools/hostile_cases/offscreen.py`, 4 cases) are canvases in workers
+  and in transfers: floods of frames, frames past the limit of those that wait (the case expects the warning of
+  `swb_canvas::placeholder`), transfers in loops, and animation frame callbacks without end. On the port's Mac
+  `swbtools hostile` does not run (no `uv`, Python 3.9); the pages ran there by hand with the options of the
+  cases, in a debug build.
 
 ### Media: test files, real files and probes (M14)
 

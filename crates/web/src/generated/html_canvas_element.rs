@@ -9,6 +9,18 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `HTMLCanvasElement`.
 pub trait HTMLCanvasElementImpl: b::Host {
+    /// `attribute unsigned long width`.
+    fn width(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<u32>;
+
+    /// The setter of `attribute unsigned long width`.
+    fn set_width(cx: &mut b::Cx<'_>, this: b::NodeId, value: u32) -> b::Result<()>;
+
+    /// `attribute unsigned long height`.
+    fn height(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<u32>;
+
+    /// The setter of `attribute unsigned long height`.
+    fn set_height(cx: &mut b::Cx<'_>, this: b::NodeId, value: u32) -> b::Result<()>;
+
     /// `object? getContext(DOMString contextId, optional any options)`.
     fn get_context(cx: &mut b::Cx<'_>, this: b::NodeId, context_id: String, options: swb_js::Value) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
 
@@ -18,12 +30,15 @@ pub trait HTMLCanvasElementImpl: b::Host {
     /// `undefined toBlob(BlobCallback callback, optional DOMString type, optional any quality)`.
     fn to_blob(cx: &mut b::Cx<'_>, this: b::NodeId, callback: super::types::BlobCallback, type_: String, quality: swb_js::Value) -> b::Result<()>;
 
+    /// `OffscreenCanvas transferControlToOffscreen()`.
+    fn transfer_control_to_offscreen(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
 }
 
 fn get_width<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Getter("HTMLCanvasElement", "width"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::HTML_CANVAS_ELEMENT)?;
-        let result = b::reflect::get_unsigned_long::<H>(&mut b::Cx::new(rt, call, super::HTML_CANVAS_ELEMENT), this, "width", b::reflect::UnsignedLimit::None, Some(300))?;
+        let result = <H as HTMLCanvasElementImpl>::width(&mut b::Cx::new(rt, call, super::HTML_CANVAS_ELEMENT), this)?;
         Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
     })
 }
@@ -33,7 +48,7 @@ fn set_width<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::
         let this = b::glue::this_node(rt, call, super::HTML_CANVAS_ELEMENT)?;
         let v = rt.arg(call, 0);
         let value = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(b::Exception::nested)?;
-        b::ce::scope(rt, |rt| b::reflect::set_unsigned_long::<H>(&mut b::Cx::new(rt, call, super::HTML_CANVAS_ELEMENT), this, "width", b::reflect::UnsignedLimit::None, Some(300), value))?;
+        b::ce::scope(rt, |rt| <H as HTMLCanvasElementImpl>::set_width(&mut b::Cx::new(rt, call, super::HTML_CANVAS_ELEMENT), this, value))?;
         Ok(swb_js::Value::Undefined)
     })
 }
@@ -41,7 +56,7 @@ fn set_width<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::
 fn get_height<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Getter("HTMLCanvasElement", "height"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::HTML_CANVAS_ELEMENT)?;
-        let result = b::reflect::get_unsigned_long::<H>(&mut b::Cx::new(rt, call, super::HTML_CANVAS_ELEMENT), this, "height", b::reflect::UnsignedLimit::None, Some(150))?;
+        let result = <H as HTMLCanvasElementImpl>::height(&mut b::Cx::new(rt, call, super::HTML_CANVAS_ELEMENT), this)?;
         Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
     })
 }
@@ -51,7 +66,7 @@ fn set_height<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js:
         let this = b::glue::this_node(rt, call, super::HTML_CANVAS_ELEMENT)?;
         let v = rt.arg(call, 0);
         let value = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(b::Exception::nested)?;
-        b::ce::scope(rt, |rt| b::reflect::set_unsigned_long::<H>(&mut b::Cx::new(rt, call, super::HTML_CANVAS_ELEMENT), this, "height", b::reflect::UnsignedLimit::None, Some(150), value))?;
+        b::ce::scope(rt, |rt| <H as HTMLCanvasElementImpl>::set_height(&mut b::Cx::new(rt, call, super::HTML_CANVAS_ELEMENT), this, value))?;
         Ok(swb_js::Value::Undefined)
     })
 }
@@ -105,6 +120,14 @@ fn op_to_blob<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js:
     })
 }
 
+fn op_transfer_control_to_offscreen<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("HTMLCanvasElement", "transferControlToOffscreen"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_CANVAS_ELEMENT)?;
+        let result = <H as HTMLCanvasElementImpl>::transfer_control_to_offscreen(&mut b::Cx::new(rt, call, super::HTML_CANVAS_ELEMENT), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
 /// Creates the interface object and the prototype of `HTMLCanvasElement` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
@@ -116,6 +139,7 @@ pub fn define<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, realm: u32) ->
     rt.define_method(realm, target, "getContext", 1, op_get_context::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "toBlob", 1, op_to_blob::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "toDataURL", 0, op_to_data_url::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "transferControlToOffscreen", 0, op_transfer_control_to_offscreen::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }
