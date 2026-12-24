@@ -196,7 +196,9 @@ fn uniform_list_fits(result: &Program) -> bool {
 }
 
 impl Context {
-    /// The checker's limits: the context's (ADR 0060 section 6).
+    /// The checker's limits: the context's (ADR 0060 section 6), and the
+    /// dialect of the emitted text that the system's driver takes (GLSL ES
+    /// 3.00; on macOS GLSL 4.10, ADR 0179 section 6).
     fn checker_limits(&self) -> swb_glsl::Limits {
         let count = |pname: u32| self.limits.count(pname);
         let int = |pname: u32| i32::try_from(self.limits.int(pname)).unwrap_or(0);
@@ -213,6 +215,7 @@ impl Context {
             max_draw_buffers: count(0x8824),
             min_program_texel_offset: int(0x8904),
             max_program_texel_offset: int(0x8905),
+            dialect: swb_glsl::Dialect::native(),
             ..swb_glsl::Limits::default()
         }
     }

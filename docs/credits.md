@@ -534,6 +534,15 @@ Format: source, license (for code), what it influenced.
   (https://registry.khronos.org/OpenGL/extensions/KHR/KHR_robust_buffer_access_behavior.txt)
   — the display, the contexts with robust access and reset detection, and
   `eglGetProcAddress` in the GPU process (ADR 0060 sections 1, 5, 7 and 8).
+- OpenGL 4.1 core profile specification
+  (https://registry.khronos.org/OpenGL/specs/gl/glspec41.core.pdf), the
+  OpenGL Shading Language 4.10
+  (https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.10.pdf) and
+  the public headers of the macOS SDK (`OpenGL/gl3.h`, `OpenGL/OpenGL.h`,
+  `OpenGL/CGLTypes.h`, `libproc.h`: names, types and parameter order of
+  the functions that `swb-gl-ffi` declares itself) — the backend of WebGL
+  on macOS (ADR 0179). What Apple's drivers and compiler do is measured;
+  no code from Chromium, ANGLE, Mesa or any other project.
 - Architecture decision records 0060 (WebGL2 architecture) and 0061 (GLSL
   ES 3.00 shader checker): written for M23 from the documents above and
   from black-box measurements of Chromium; no code from Chromium, ANGLE or

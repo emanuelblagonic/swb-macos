@@ -3411,6 +3411,102 @@ WebGL call count of the 67 snapshots equals Chromium's, and the page logs no con
 (debug build, 4 cases at once). The init script reads the WebGL canvas with `readPixels`, which step 5a4b added for
 this test.
 
+### WebGL on macOS (ADR 0179)
+
+On macOS the GPU process draws with the system's OpenGL 4.1 (ADR 0179), and every WebGL test runs on Apple's software
+renderer, as the tests of Linux run on llvmpipe. `just check-webgl` and its recipes do not run there (they look for EGL
+and Mesa and use the Python tools). The check of a WebGL change on macOS:
+
+```sh
+just check-macos webgl        # tools/macos/check.sh webgl: gl-ffi glsl gpu gpu-ipc swb web engine automation
+```
+
+`tools/macos/check.sh` builds everything with the WebGL features (`swb/webgl`, `swb-automation/webgl`; for clippy
+and the tests also `swb-gl-ffi/driver-tests` and `gpu-test-commands`; `WEBGL=0` turns them off), builds the binary
+first (the tests start it as their GPU process, and a GPU process of other sources is refused by its build id), and
+sets `SWB_WEBGL_RENDERER=software`. By hand, one crate at a time:
+
+```sh
+cargo build -p swb --features webgl --target aarch64-apple-darwin
+SWB_WEBGL_RENDERER=software cargo test -p swb-gl-ffi --features driver-tests --target aarch64-apple-darwin
+cargo test -p swb-gpu -p swb-gpu-ipc --all-features --target aarch64-apple-darwin
+cargo test -p swb --features webgl --target aarch64-apple-darwin --test gpu_process --test gpu_process_hostile \
+    --test gpu_process_shaders --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag
+cargo test -p swb-web --features webgl --target aarch64-apple-darwin
+cargo test -p swb-engine --features webgl --target aarch64-apple-darwin --test webgl
+cargo test -p swb-automation --features webgl --target aarch64-apple-darwin --test voxel_game
+```
+
+- **The renderer.** `GpuHost::for_tests` gives its GPU process `SWB_WEBGL_RENDERER=software` and panics unless the
+  renderer string names "Apple Software Renderer". The driver tests of `swb-gl-ffi` (`tests/driver.rs`, with the
+  macOS cases of `tests/macos/bounds.rs`) do the same; `SWB_WEBGL_RENDERER=accelerated SWB_DRIVER_TESTS_ON_GPU=1`
+  runs them on the machine's GPU (by hand only).
+- **Values of macOS.** The answers of the tests are Chromium's on llvmpipe. Where Apple's software renderer gives
+  another value, the test keeps the Linux value and has a macOS value with the reason: `MAC_DEPARTURES` in
+  `crates/engine/tests/webgl.rs` (11 values: the bits of the 16-bit renderbuffer formats and `RGB10_A2`, `RGBA8UI`
+  above 255, five pixels on an edge in a multisampled buffer, two sRGB values; the rule of `DEPARTURES` holds: a
+  departure that equals Chromium fails), and `limits()` in `crates/swb/tests/gpu_process_shaders.rs` (16 texture units
+  a stage, so the two recorded programs with 32 samplers are checked by the checker only). That test also compiles 86
+  shaders with constant expressions that exist only on macOS (`constant_cases`).
+- **The voxel game** (`voxel_game.rs`) compares with Chromium on llvmpipe with the tolerances of Linux; no value was
+  changed. Apple's software renderer draws about one frame of the game a second, so on macOS the pages get one hour
+  for their long tasks (300 s elsewhere), an `eval` step waits for its promise as long as the test's patience (600 s),
+  and the test takes about 10 minutes on a quiet machine (the three longest cases 6 to 8.5 minutes each, side by side).
+- **What does not run on macOS.** `just check-webgl`, `just test-webgl`, `just hostile-webgl`, `just probe` and
+  `swbtools gui-voxel`: they need EGL and Mesa, Python 3.13 with `uv` and Playwright's Chromium, `/proc` (the memory of
+  the child processes) or Xvfb. `just tools khronos-registry` does not write
+  `crates/gl-ffi/tests/data/macos-commands.txt` (hand-written from the SDK headers). No test was removed or
+  weakened for macOS; the Linux values are unchanged, but nobody ran the tests on Linux after the port's changes.
+
+Results, 2026-12-24, macOS 26.4, Apple M1 Max, debug build, software renderer:
+
+| Tests | Result |
+|---|---|
+| `swb-gl-ffi`: unit tests, driver tests | 41 and 27 pass (the driver tests also on the accelerated renderer) |
+| `swb-gpu`, `swb-gpu-ipc` (all features) | 8, and 29 + 8 + 5 pass |
+| `swb-glsl` | 118 + 3 + 19 + 2 + 2 pass |
+| `swb`: the six GPU process test programs | 30 pass; the driver test of the checker: 1,104 cases (465 programs, 639 single shaders), 0 failures |
+| `swb-web --features webgl`, the tests with `webgl` in their name | 97 pass |
+| `swb-engine --test webgl` | 11 pass (with the 11 macOS values) |
+| `swb-automation --test voxel_game` | 2 pass: 11 cases and the 7 cases with the pointer lock, no difference |
+
+**The hostile WebGL cases on macOS.** The runner does not run there, so a scratch runner with the rules of
+`hostile.classify` ran the 10 cases of `hostile_cases/webgl.py` (the memory is the resident memory of swb and its child
+processes, sampled every 50 ms). Debug build, software renderer: 10 of 10 ok (the slowest: `webgl-resizes-in-a-loop`
+16.2 s of 40 and 1,281 MiB of 3,072; `webgl-lost-and-restored-in-a-loop` 12.2 s of 40). Release build, accelerated
+renderer: 8 of 10; `webgl-endless-shader` and `webgl-lost-and-restored-in-a-loop` expect the loss of the context at the
+deadline, and on the accelerated renderer the system ends the GPU's work after about a second ("Caused GPU Hang
+Error"), so the draw returns and the context lives on (ADR 0179, "Known differences").
+
+**Comparison with Chrome on the same Mac.** The pages of the cases of `tools/probes/webgl-design.json` (and one
+page with the 86 constant shaders) ran in Chrome 159 (headless, `--dump-dom`) and in swb on both renderers; the
+values of each page were compared as JSON. Of 68 pages, 31 are equal as a
+whole on the accelerated renderer; the others differ in what swb limits or does not have by design (the limits,
+the extension lists, `WEBGL_lose_context`), in the texts of info logs and in rounding. For the 13 pages whose
+answers from Chromium on llvmpipe are recorded (`crates/engine/tests/data/webgl-llvmpipe.json`: the drawing buffer
+sizes, `present-*`, `read-pixels`, `texture-pixels`, `blit-pixels`, `image-sources`, `context-loss`), 2,228 values
+were compared three ways: 2,184 are the same in swb, in Chrome on this Mac and in Chromium on Linux; 12 are the
+same in swb and Chrome on this Mac only (the driver's values); 2 in swb and on Linux only; 30 differ in swb only: 19
+of `context-loss` (swb has no `WEBGL_lose_context`), 4 of `drawing-buffer-5000x5000` (swb's memory rule), 1 of
+`read-pixels` (`readBuffer(NONE)`, a known difference of the original) and 6 values that differ by rounding in the
+driver (1 to 8 of 255). Software and accelerated renderer in swb: 63 of 70 pages equal. The scripts of this
+comparison were scratch files; the probe tool is the tracked way, once it runs on macOS.
+
+**Speed.** A page that draws 500 rotating triangles with a depth test into a canvas of 2560 x 1600 (1280 x 800
+at scale 2, antialias on), release build, accelerated renderer (Apple M1 Max):
+
+| Mode | Frames a second | CPU time |
+|---|---|---|
+| headless, real time | 60 (also with 20,000 and 200,000 triangles) | browser about 1 % of a core, GPU process 20 % |
+| the window (`open -g`, 2560 x 1800) | 58 to 60 | browser 2.2 cores, GPU process 19 % |
+| headless, software renderer | 12 | GPU process 1 core |
+
+60 frames a second is the frame clock: the GPU is not the limit. 28 % of the GPU process's main thread is the
+read-back of the frame into shared memory (`glReadPixels`, 16 MB a frame; a canvas of 640 x 400 takes 5 % of a core
+in all), the rest waits. In the window the cost is the browser's CPU compositor, which draws the canvas bitmap into
+the frame of the window: 2.2 cores. The bounds check of the draws does not show in the samples (2 of 3,487 on the
+voxel game).
+
 ### Media: test files, real files and probes (M14)
 
 **Test media** (`fixtures/media/`, committed, about 5.0 MB, 78 files; the

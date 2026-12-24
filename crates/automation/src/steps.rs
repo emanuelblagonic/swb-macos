@@ -39,6 +39,9 @@ use crate::methods::{Outcome, execute};
 /// How long the due tasks after a step may run, in real time ([`run_steps`]).
 const STEP_PATIENCE: Duration = Duration::from_secs(5);
 
+/// How long an `eval` step waits for a promise at least: the limit of `Page::evaluate`.
+const EVALUATION_LIMIT: Duration = Duration::from_secs(30);
+
 /// Runs the steps in order. Returns the first error with its step number.
 /// The tasks that are due run after each step, as they do in Chromium while
 /// Playwright waits for its next call (a `javascript:` URL of a link, a
@@ -48,8 +51,9 @@ pub fn run_steps(page: &mut Page, steps: &[Value]) -> Result<(), String> {
 }
 
 /// [`run_steps`], where the due tasks after a step may run for `patience` of real time (and a
-/// `wait` step for that much more than its own time). A test of a slow page gives more than the
-/// default, so that a busy machine does not end a step early.
+/// `wait` step for that much more than its own time, and the promise of an `eval` step for
+/// `patience` when that is more than 30 s). A test of a slow page gives more than the default, so
+/// that a busy machine does not end a step early.
 pub fn run_steps_within(
     page: &mut Page,
     steps: &[Value],
@@ -341,7 +345,11 @@ fn run_step(page: &mut Page, step: &Value, patience: Duration) -> Result<(), Str
         }
         "eval" => {
             let source = argument.as_str().ok_or("eval needs an expression")?;
-            page.evaluate(source, JsonForm::Strict);
+            // A promise gets the 30 s of `Page::evaluate`, or the caller's patience when that is
+            // longer: the frames of a WebGL page on a slow software renderer (Apple's draws
+            // about one frame of the voxel game a second, ADR 0179) take more.
+            let limit = patience.max(EVALUATION_LIMIT);
+            page.evaluate_with_timeout(source, JsonForm::Strict, limit);
         }
         "record" => {
             let source = argument.as_str().ok_or("record needs an expression")?;

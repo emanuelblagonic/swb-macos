@@ -25,7 +25,20 @@ const LIMIT: u32 = 64;
 struct Gpu {
     child: Child,
     control: UnixStream,
+    /// macOS: the GPU process's ends of the channel sockets. macOS damages
+    /// a socket in transit whose sender has closed it (ADR 0179 section
+    /// 7), so the test keeps them. The GPU process ends a channel with a
+    /// shutdown, which these copies do not hide.
+    #[cfg(target_os = "macos")]
+    sent: std::cell::RefCell<Vec<UnixStream>>,
 }
+
+/// The renderer of the tests.
+const RENDERER: &str = if cfg!(target_os = "macos") {
+    "Apple Software Renderer"
+} else {
+    "llvmpipe"
+};
 
 impl Gpu {
     /// Starts the process (with or without `--gpu-test-commands`) and does
@@ -45,7 +58,12 @@ impl Gpu {
             .envs(config.env.iter().map(|(k, v)| (k, v)))
             .spawn()
             .expect("the GPU process starts");
-        let gpu = Gpu { child, control };
+        let gpu = Gpu {
+            child,
+            control,
+            #[cfg(target_os = "macos")]
+            sent: std::cell::RefCell::default(),
+        };
         gpu.control
             .set_read_timeout(Some(Duration::from_secs(30)))
             .expect("a timeout");
@@ -62,7 +80,7 @@ impl Gpu {
         assert!(matches!(hello.message, ToBrowser::Hello { .. }));
         let ready: Received<ToBrowser> = receive(&gpu.control).expect("Ready");
         match ready.message {
-            ToBrowser::Ready(ready) => assert!(ready.renderer.contains("llvmpipe")),
+            ToBrowser::Ready(ready) => assert!(ready.renderer.contains(RENDERER)),
             other => panic!("{other:?} instead of Ready"),
         }
         gpu
@@ -72,6 +90,8 @@ impl Gpu {
     fn open(&self, channel: u32) -> UnixStream {
         let (mine, theirs) = UnixStream::pair().expect("a socket pair");
         send(&self.control, &ToGpu::Open { channel }, &[theirs.as_fd()]).expect("Open");
+        #[cfg(target_os = "macos")]
+        self.sent.borrow_mut().push(theirs);
         mine.set_read_timeout(Some(Duration::from_secs(30)))
             .expect("a timeout");
         mine
@@ -139,6 +159,7 @@ fn works(channel: &UnixStream, context: u32) -> bool {
 }
 
 /// A memfd with sealing allowed, not sealed.
+#[cfg(not(target_os = "macos"))]
 fn unsealed(len: u64) -> OwnedFd {
     let fd = rustix::fs::memfd_create(
         "hostile",
@@ -147,6 +168,24 @@ fn unsealed(len: u64) -> OwnedFd {
     .expect("a memfd");
     rustix::fs::ftruncate(&fd, len).expect("a size");
     fd
+}
+
+/// macOS has no memfd and no seals: a file that its owner can truncate is
+/// a regular file (here one without a name), which the GPU process refuses
+/// as it refuses a memfd without seals (ADR 0179 section 4).
+#[cfg(target_os = "macos")]
+fn unsealed(len: u64) -> OwnedFd {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("hostile-unsealed-{}-{len}", std::process::id()));
+    let file = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .expect("a temporary file");
+    std::fs::remove_file(&path).expect("the name goes");
+    file.set_len(len).expect("a size");
+    file.into()
 }
 
 fn command_buffer(len: u64) -> ToGpu {
@@ -319,6 +358,12 @@ fn a_channel_that_does_not_read_ends_alone() {
     let other = gpu.open(2);
     assert_eq!(create(&deaf, 1), Ok(()));
     assert!(works(&other, 1));
+    // Both channels answered: the GPU process holds its ends, and the
+    // copies go, as in the browser (`Link::peer_has_its_end` of
+    // `swb-gpu-ipc`). While a copy of the GPU process's end is open, macOS
+    // does not fail a send to a socket that the GPU process shut down.
+    #[cfg(target_os = "macos")]
+    gpu.sent.borrow_mut().clear();
     let mut ended_at = None;
     for sequence in 1..=500_000u64 {
         let sent = send(

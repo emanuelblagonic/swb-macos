@@ -4616,6 +4616,60 @@ findings to the area where they belong.
   "Broken pipe" warning when a page closes while a reply is on its way
   (could be a debug message). The voxel page's HUD canvas (Canvas 2D)
   differs from Chromium at one grid point by 75. (M23 step 5a4b)
+- WebGL on macOS (ADR 0179), what is left (macOS port, 2026-12-24):
+  - The canvas frame of a WebGL context goes from the GPU to shared
+    memory (a read-back of 16 MB for 2560 x 1600) and then through the
+    CPU compositor of the window: 60 frames a second, with about 2.2
+    cores of the browser process for a full-window canvas. A path that
+    keeps the frame on the GPU (an `IOSurface` that the window shows)
+    is the next step for speed.
+  - Apple's software renderer draws about one frame of the voxel game
+    a second, so the voxel game test takes many minutes on macOS and
+    reaches no time limit only on a quiet machine.
+  - A scaling blit whose rectangle has a side near 2^31 does not end on
+    Apple's software renderer (the deadline ends the GPU process). The
+    layer could clip the rectangles to the buffers first.
+  - A program of 20 nested functions that each call the one before
+    twice takes the accelerated renderer more than the deadline of 5 s
+    to compile; the page loses its context and is blamed.
+  - A draw of points by a program that does not write `gl_PointSize`
+    makes the accelerated renderer fall back to software for that draw.
+  - An endless shader on the accelerated renderer is ended by the
+    system after about a second ("Caused GPU Hang Error"); the page is
+    not blamed and can repeat it. What many such hangs do to the
+    machine is not measured.
+  - The probe tool and the hostile runner do not run on macOS as they
+    are: they need Python 3.13, `uv` and Playwright's Chromium (not
+    installed on the port's machine), the runner reads `/proc` for the
+    memory of the child processes, and both give the GPU process the
+    environment of llvmpipe. The hostile WebGL cases ran with a scratch
+    runner (docs/testing.md, "WebGL on macOS").
+  - `tools/swbtools/khronos_registry.py` does not write
+    `crates/gl-ffi/tests/data/macos-commands.txt`; its lines were
+    written by hand from the SDK headers.
+  - The shared files that the port changed (`cfg` hooks in
+    `crates/gl-ffi`, `crates/gpu`, `crates/gpu-ipc`; the dialect in
+    `crates/glsl`; `copy_tex_sub_image_2d` and `_3d` take `&mut self`)
+    were never compiled for Linux: the port's machine has only the
+    macOS target.
+  - The 86 constant-expression shaders of
+    `crates/swb/tests/gpu_process_shaders.rs` run on macOS only; they
+    could run on llvmpipe too.
+  - Apple has deprecated OpenGL. If it is removed, the backend must
+    become ANGLE or Metal (ADR 0179 section 1).
+- Found during the macOS port of WebGL, in code of the original
+  (2026-12-24): the GPU process on Linux never enables
+  `PRIMITIVE_RESTART_FIXED_INDEX`, though WebGL 2 has primitive restart
+  always on and the browser's index check assumes it. The emitter of
+  `swb-glsl` writes the built-in constants (`gl_MaxDrawBuffers`, ...) by
+  name, so the driver's value counts at run time, not the value that
+  the checker used. A `switch` whose last statement is a declaration
+  that the emitter drops (a struct definition) ends with a label in the
+  emitted GLSL ES text, which is an error. `rustix` 1.1.5
+  (`RecvAncillaryBuffer`) trusts the `cmsg_len` of a control message
+  that the kernel cut (macOS leaves the full length there): a panic in
+  a debug build; the port never reads a cut message. It is not
+  reported to the project yet.
 
 ### Media
 

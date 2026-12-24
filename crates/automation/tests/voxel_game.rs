@@ -38,6 +38,10 @@
 //! `SWB_VOXEL_REPORT=1` prints the measure of every view and row and does not fail;
 //! `SWB_VOXEL_CASES=a,b` runs only those cases; `SWB_VOXEL_WORKERS=n` sets the number of cases that
 //! run at once. Run with `just test-webgl` (it needs EGL and llvmpipe).
+//!
+//! On macOS (ADR 0179) the GPU process runs on Apple's software renderer, and the answers are
+//! still Chromium's on llvmpipe: the same tolerances hold. That renderer is slow (about one frame
+//! of the game a second), so the test takes about 10 minutes there.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -210,10 +214,30 @@ fn open(probe: &Value, case: &Value, results: &Value, host: &WebGlHost) -> Page 
     page.set_webgl_host(Some(host.clone()));
     page.set_javascript(true);
     page.set_clock(PageClock::new(ClockMode::Virtual, None));
-    page.set_agent_limits(AgentLimits::for_tests());
+    page.set_agent_limits(agent_limits());
     page.navigate(Url::parse(CASE_PAGE).unwrap());
     assert!(page.wait_until_loaded(CASE_TIME));
     page
+}
+
+/// The limits of a case page: those of the tests that compare values.
+#[cfg(not(target_os = "macos"))]
+fn agent_limits() -> AgentLimits {
+    AgentLimits::for_tests()
+}
+
+/// The limits of a case page on macOS: those of the tests that compare values, with one hour for
+/// the long tasks. Apple's software renderer draws about one frame of the game a second (ADR
+/// 0179), and the task of a frame waits for it, so the long tasks of a case of 300 frames add up
+/// to more than the 300 s of the other tests.
+#[cfg(target_os = "macos")]
+fn agent_limits() -> AgentLimits {
+    let long_tasks = Duration::from_secs(3600);
+    AgentLimits {
+        long_tasks,
+        page_long_tasks: 2 * long_tasks,
+        ..AgentLimits::for_tests()
+    }
 }
 
 /// The steps of the case without the probe tool's `shot` steps, with a frame's time after each

@@ -21,12 +21,6 @@ fn a_default_build_has_no_gpu_process() {
         String::from_utf8_lossy(&output.stderr),
         "swb: this build has no WebGL (no GPU process)\n"
     );
-}
-
-/// The host side does not exist on macOS (`Cargo.toml`).
-#[cfg(not(any(feature = "webgl", target_os = "macos")))]
-#[test]
-fn a_host_on_a_default_build_names_the_cause() {
     let host = swb_gpu_ipc::GpuHost::new(swb_gpu_ipc::HostConfig::new(
         env!("CARGO_BIN_EXE_swb").into(),
     ));

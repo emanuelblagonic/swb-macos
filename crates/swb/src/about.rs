@@ -11,7 +11,9 @@ const NOTICES: &str = include_str!("../../../THIRD_PARTY_NOTICES.md");
 
 /// The line of `--version` that says whether the build has WebGL (ADR 0060
 /// section 9; the hostile-page set reads it to run its WebGL cases).
-const WEBGL_LINE: &str = if cfg!(feature = "webgl") {
+const WEBGL_LINE: &str = if cfg!(all(feature = "webgl", target_os = "macos")) {
+    "webgl: in this build (the GPU process: the system's OpenGL 4.1, ADR 0179)"
+} else if cfg!(feature = "webgl") {
     "webgl: in this build (the GPU process: the system's EGL and OpenGL ES driver)"
 } else {
     "webgl: not in this build (built without the `webgl` feature)"

@@ -14,14 +14,14 @@ those of this repository.
 | | Original (Linux) | This port (macOS) |
 |---|---|---|
 | Window, fonts, keyboard, sound, video, JavaScript | yes | yes |
-| WebGL 2 | in work, for EGL and OpenGL ES | @@WEBGL@@ |
+| WebGL 2 | in work, for EGL and OpenGL ES | yes, the same scope, on the OpenGL 4.1 of macOS (ADR 0179) |
 | Pointer lock | yes | yes, from the original |
 | Tabs, history, bookmarks, downloads, menus, find, zoom | no | yes, on macOS only |
 | `WebSocket`, IndexedDB, WebAssembly, `contenteditable`, columns and more | no | yes, on all systems |
 | Tested on | Linux | macOS; **nothing of the port ran on Linux** |
 
 So this is more than a port: the code that only macOS uses is about 3,000 lines without
-WebGL, and most of the branch is new browser features in shared code. A merge into the
+WebGL and about 4,100 lines for WebGL (with its tests), and most of the branch is new browser features in shared code. A merge into the
 original would have to look at each of them, above all at "What changes on Linux" below.
 
 ## The port: what macOS needed
@@ -43,6 +43,7 @@ original would have to look at each of them, above all at "What changes on Linux
 | User agent | `net/src/network/mod.rs:44` | `Macintosh; Intel Mac OS X 10_15_7`; the Linux string is the same as before | 1b6290d9 | 0030 |
 | Showing frames | `crates/macos/src/surface.rs`, `swb/src/gui/screen.rs` | `IOSurface` buffers instead of softbuffer. The crate has `unsafe` code | ec4716dc | 0162 |
 | Large images on several threads | `paint/src/raster/parallel.rs:15` (`IMAGE_BANDS`) | Off on Linux, because single pixels differ by one level | ec4716dc | 0162 |
+| WebGL 2 | `gl-ffi/src/mac/` (CGL, the bounds check of draws, formats, shared memory, the memory reading), `gpu/src/mac.rs` (memory watch), `gpu-ipc/src/mac/`, `glsl/src/emit/apple.rs` (GLSL 4.10), `tools/macos/bundle.sh` | The system's OpenGL 4.1 core profile in place of EGL and OpenGL ES 3.0; Linux code unchanged in behaviour, but see "What changes on Linux" | 41ac0dd4 and the two after it | 0179 |
 
 Target: Apple silicon only (`bundle.sh` builds `aarch64-apple-darwin`; `Info.plist` says macOS 11.0, but only macOS 26
 was used; older versions were not tried).
@@ -159,6 +160,23 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - English `Intl` results of existing calls: `notation: 'compact'` and `dayPeriod` had no effect before and act now.
   `Intl` is created at its first read.
 
+### WebGL (shared files that the port of WebGL changed)
+
+The port's machine cannot build for Linux, so **nobody compiled these changes for Linux**.
+
+- `swb-gl-ffi`: `cfg(target_os = "macos")` hooks in `context.rs`, `vertex.rs`, `images.rs`, `program.rs`, `loader.rs`,
+  `shm.rs`, `declarations.rs`, `lib.rs`. One signature changed on all systems: `copy_tex_sub_image_2d` and
+  `copy_tex_sub_image_3d` take `&mut self`. A new error value, `Error::OutOfRange`, that only macOS makes.
+- `swb-gpu`: a refused draw gives the context `INVALID_OPERATION` (`execute.rs`; never happens on Linux); `cfg` lines for
+  the memory watch and the test crash.
+- `swb-gpu-ipc`: `cfg` hooks in `socket.rs`, `shared.rs`, `host/`; on macOS it depends on `swb-gl-ffi`.
+- `swb-glsl`: a new field `Limits::dialect` (default: GLSL ES 3.00, the text of Linux, which the tests show unchanged) and
+  `Dialect`; `Info` carries the values of constant calls only for the macOS dialect.
+- `swb-automation`: an `eval` step waits for its promise as long as the caller's patience when that is more than 30 s
+  (only the game tests give more).
+- Tests: a table of macOS values in `engine/tests/webgl.rs` (the Linux values stay), `cfg` parts in the GPU process
+  tests of `swb`.
+
 ### Drawing
 
 - After a scroll, kept pixels can differ from a full raster by up to 2 levels in at most 1 % of the pixels. The damage
@@ -223,7 +241,7 @@ One thread for open sockets, up to 6 for handshakes (`net/src/websocket/mod.rs:6
 
 | Topic | State on macOS |
 |---|---|
-| WebGL (feature `webgl`, crates `gl-ffi`, `gpu`, `gpu-ipc`, GPU process) | Does not build: needs EGL, OpenGL ES and Linux APIs. The dev-dependencies are off (`swb/Cargo.toml:68`), one test of `gpu_process_flag.rs:27` too |
+| WebGL (feature `webgl`, crates `gl-ffi`, `gpu`, `gpu-ipc`, `glsl`, GPU process) | Works on another backend (ADR 0179): CGL and OpenGL 4.1 core in place of EGL and OpenGL ES 3.0, a bounds check of every draw in place of robust buffer access, POSIX shared memory in place of sealed memfds, a watch of the physical footprint (5 GiB) in place of `RLIMIT_DATA` (3 GiB), shaders in GLSL 4.10. What a page sees is the same but the driver's limits (16 texture units a stage; Mesa 32) and the differences that ADR 0179 lists. The tests run on Apple's software renderer in place of llvmpipe; the probe tool, the hostile runner and `just check-webgl` do not run (docs/testing.md, "WebGL on macOS") |
 | PipeWire | Replaced by Core Audio. `media-ffi/tests/pipewire.rs` is off; `coreaudio.rs` has 1 test, run by hand |
 | Sanitizers (`just media-asan`, part of `just check-media`) | Not usable; the sound output alone was checked by hand |
 | `just check` | Not usable (macos-port.md:60); test crate by crate |

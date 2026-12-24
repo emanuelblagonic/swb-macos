@@ -8,6 +8,13 @@
 # The test programs of all crates share one queue, six at a time (JOBS=n
 # changes it). Logs go to tmp/check/CRATE/. A test that fails here can depend on
 # the load: repeat it alone (CLAUDE.md "Checks").
+#
+# Everything is built with WebGL (the feature `webgl`, ADR 0179), as the
+# application is; WEBGL=0 builds without it. The WebGL tests (the driver tests
+# of gl-ffi, the GPU process tests of swb, the tests of web, engine and
+# automation with a GPU process) run on Apple's software renderer only, as
+# `just check-webgl` runs them on llvmpipe: `tools/macos/check.sh webgl` is the
+# crates of that recipe.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -15,15 +22,42 @@ export PATH="$HOME/.cargo/bin:$PATH" TMPDIR="$PWD/tmp" ROOT="$PWD"
 target=(--target aarch64-apple-darwin --locked)
 [ $# -gt 0 ] || { sed -n '2,12s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 if [ "$1" = all ]; then
-    set -- automation canvas css dom engine idb js js-regexp js-syntax js-text layout macos media \
-        media-ffi net paint style swb text wasm web webidl
+    set -- automation canvas css dom engine gl-ffi glsl gpu gpu-ipc idb js js-regexp js-syntax \
+        js-text layout macos media media-ffi net paint style swb text wasm web webidl
+elif [ "$1" = webgl ]; then
+    set -- gl-ffi glsl gpu gpu-ipc swb web engine automation
 fi
-media=()
+webgl=${WEBGL:-1}
+# The features of the workspace build (clippy, the binary) and of the crates' test builds.
+all=() media=0
 if ls out/ffmpeg/*/swb-build.txt > /dev/null 2>&1; then
-    media=(--features swb/media)
+    all+=(swb/media) media=1
 else
     echo "check: no FFmpeg build, so without media (just ffmpeg)" >&2
 fi
+if [ "$webgl" = 1 ]; then
+    all+=(swb/webgl swb-automation/webgl)
+    # The GPU process of the tests: Apple's software renderer only.
+    export SWB_WEBGL_RENDERER=software
+fi
+join() { local IFS=,; echo "$*"; }
+workspace=()
+[ ${#all[@]} -eq 0 ] || workspace=(--features "$(join "${all[@]}")")
+# The features of the test build of crate $1, as cargo arguments.
+features_of() {
+    local list=()
+    case "$1" in
+        swb | engine) [ "$media" = 0 ] || list+=(media) ;;
+    esac
+    if [ "$webgl" = 1 ]; then
+        case "$1" in
+            swb | engine | web | automation) list+=(webgl) ;;
+            gl-ffi) list+=(driver-tests) ;;
+            gpu | gpu-ipc) list+=(gpu-test-commands) ;;
+        esac
+    fi
+    [ ${#list[@]} -eq 0 ] || echo "--features $(join "${list[@]}")"
+}
 
 cargo fmt --all --check
 cargo deny check licenses bans sources
@@ -34,21 +68,35 @@ for crate in "$@"; do
         *) packages+=(-p "swb-$crate") ;;
     esac
 done
-# `-p swb` is always there, because the feature belongs to it.
-cargo clippy "${target[@]}" -p swb "${packages[@]}" --all-targets ${media[@]+"${media[@]}"} -- -D warnings
-cargo build "${target[@]}" -p swb ${media[@]+"${media[@]}"}
+# `-p swb` and `-p swb-automation` are always there, because the features belong
+# to them. Clippy also gets the test features of the given crates (the driver
+# tests, the test commands), as `just lint-webgl` has them. The binary is built
+# first: the WebGL tests start it as their GPU process.
+lint=(${all[@]+"${all[@]}"})
+if [ "$webgl" = 1 ]; then
+    for crate in "$@"; do
+        case "$crate" in
+            gl-ffi) lint+=(swb-gl-ffi/driver-tests) ;;
+            gpu) lint+=(swb-gpu/gpu-test-commands) ;;
+            gpu-ipc) lint+=(swb-gpu-ipc/gpu-test-commands) ;;
+        esac
+    done
+fi
+linted=()
+[ ${#lint[@]} -eq 0 ] || linted=(--features "$(join "${lint[@]}")")
+cargo clippy "${target[@]}" -p swb -p swb-automation "${packages[@]}" --all-targets \
+    ${linted[@]+"${linted[@]}"} -- -D warnings
+cargo build "${target[@]}" -p swb -p swb-automation ${workspace[@]+"${workspace[@]}"}
 
 queue=tmp/check/queue
 rm -rf tmp/check
 mkdir -p tmp/check
 for crate in "$@"; do
     mkdir -p "tmp/check/$crate"
-    package="swb-$crate" features=()
-    case "$crate" in
-        swb) package=swb features=(${media[@]+"${media[@]}"}) ;;
-        engine) [ ${#media[@]} -eq 0 ] || features=(--features media) ;;
-    esac
-    if ! cargo test "${target[@]}" -p "$package" ${features[@]+"${features[@]}"} --no-run > "tmp/check/$crate.build" 2>&1; then
+    package="swb-$crate"
+    [ "$crate" != swb ] || package=swb
+    # shellcheck disable=SC2046
+    if ! cargo test "${target[@]}" -p "$package" $(features_of "$crate") --no-run > "tmp/check/$crate.build" 2>&1; then
         grep -E "^error" -A8 "tmp/check/$crate.build" >&2 || true
         exit 1
     fi

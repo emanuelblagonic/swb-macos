@@ -604,6 +604,7 @@ fn the_gpu_process_ends_with_its_browser() {
 }
 
 /// True if the process exists and has not ended (a zombie has ended).
+#[cfg(not(target_os = "macos"))]
 fn running(pid: u32) -> bool {
     std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
         // The state follows the command name in parentheses.
@@ -611,6 +612,19 @@ fn running(pid: u32) -> bool {
             .and_then(|(_, rest)| rest.split_whitespace().next())
             .is_some_and(|state| state != "Z" && state != "X")
     })
+}
+
+/// True if the process exists and has not ended (a zombie has ended):
+/// macOS has no `/proc`, so `ps` gives the state.
+#[cfg(target_os = "macos")]
+fn running(pid: u32) -> bool {
+    let output = std::process::Command::new("/bin/ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps runs");
+    let state = String::from_utf8_lossy(&output.stdout);
+    let state = state.trim();
+    !state.is_empty() && !state.starts_with('Z')
 }
 
 /// Polls until a context is lost (at most 30 s).

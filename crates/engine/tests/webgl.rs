@@ -102,6 +102,87 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
+/// Where Apple's software renderer, the driver of the tests on macOS (ADR
+/// 0179 section 3), gives another value than llvmpipe, the driver of
+/// Chromium's answers: (case, path of the value, swb's value on macOS,
+/// reason). The rules of [`DEPARTURES`] hold: a departure that equals
+/// Chromium's answer fails the test. The values of Linux stay as they are.
+#[cfg(target_os = "macos")]
+const MAC_DEPARTURES: &[(&str, &str, &str, &str)] = &[
+    (
+        "blit-pixels",
+        ".fromDrawingBuffer[0][1][0][7]",
+        "[0,63,191,255]",
+        EDGE,
+    ),
+    (
+        "blit-pixels",
+        ".fromDrawingBuffer[0][1][1][1]",
+        "[0,63,191,255]",
+        EDGE,
+    ),
+    ("blit-pixels", ".resolve[1][7]", "[191,63,0,255]", EDGE),
+    ("blit-pixels", ".resolve[2][4]", "[191,63,0,255]", EDGE),
+    ("blit-pixels", ".resolve[3][0]", "[191,63,0,255]", EDGE),
+    (
+        "blit-pixels",
+        ".renderbufferFormats.rgb10a2",
+        "[76,153,230,128]",
+        WIDE,
+    ),
+    (
+        "blit-pixels",
+        ".renderbufferFormats.rgb565",
+        "[77,153,230,255]",
+        WIDE,
+    ),
+    (
+        "blit-pixels",
+        ".renderbufferFormats.rgb5a1",
+        "[77,153,230,128]",
+        WIDE,
+    ),
+    (
+        "blit-pixels",
+        ".renderbufferFormats.rgba4",
+        "[77,153,230,128]",
+        WIDE,
+    ),
+    (
+        "blit-pixels",
+        ".renderbufferFormats.rgba8ui",
+        "[1,2,300,4]",
+        UI,
+    ),
+    (
+        "texture-pixels",
+        ".canvasFormats.srgb8a8",
+        "[[255,55,0,255,1,146,32,128,19,4,244,255,255,255,255,64],0]",
+        SRGB,
+    ),
+];
+
+/// The reasons of [`MAC_DEPARTURES`].
+#[cfg(target_os = "macos")]
+const EDGE: &str = "a pixel on the edge of a triangle in a multisampled buffer: Apple's software renderer covers other samples of it than llvmpipe (the sample positions are the driver's, OpenGL ES 3.0.6 section 3.3)";
+#[cfg(target_os = "macos")]
+const WIDE: &str = "Apple's software renderer keeps more bits of a color than the format has (8 for each channel of RGB565, RGB5_A1, RGBA4 and RGB10_A2), which OpenGL ES 3.0.6 section 4.4.2.1 allows; llvmpipe keeps the bits of the format";
+#[cfg(target_os = "macos")]
+const UI: &str = "Apple's software renderer keeps a value above 255 in an RGBA8UI renderbuffer (it gives the buffer more bits); llvmpipe clamps to 8 bits";
+#[cfg(target_os = "macos")]
+const SRGB: &str = "the conversion to sRGB of Apple's software renderer rounds two values the other way than llvmpipe's (one step of 255)";
+
+/// The departures of the case `case` on this system.
+fn departures(
+    case: &str,
+) -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str, &'static str)> + '_ {
+    #[cfg(target_os = "macos")]
+    let all = DEPARTURES.iter().chain(MAC_DEPARTURES);
+    #[cfg(not(target_os = "macos"))]
+    let all = DEPARTURES.iter();
+    all.filter(move |d| d.0 == case)
+}
+
 /// A page host of its own GPU process on llvmpipe.
 fn host(deadline: Duration) -> WebGlHost {
     WebGlHost::new(GpuHost::for_tests(None, deadline))
@@ -143,7 +224,7 @@ fn compare(case: &str, swb: &Value, chromium: &Value) -> Vec<String> {
                 .strip_prefix(departure)
                 .is_some_and(|rest| rest.starts_with(['[', '.']))
     };
-    let departures = || DEPARTURES.iter().filter(|d| d.0 == case);
+    let departures = || departures(case);
     let mut failures: Vec<String> = differences
         .iter()
         .filter(|(path, _)| !departures().any(|d| covers(d.1, path)))

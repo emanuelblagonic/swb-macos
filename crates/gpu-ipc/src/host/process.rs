@@ -238,6 +238,34 @@ pub(crate) fn test_environment() -> Result<Vec<(OsString, OsString)>, String> {
     )])
 }
 
+/// Runs the tests' binary once (`--version`) before the first GPU process
+/// of this test process (macOS). The first start of a binary that was just
+/// built can take seconds on macOS (measured under load: more than the
+/// 1.5 s that a test with a short deadline gives the process for its
+/// `Hello`); every later start is fast. In the browser the GPU process is
+/// the browser's own binary, which runs already. Errors do not matter
+/// here: the start of the GPU process reports them.
+#[cfg(target_os = "macos")]
+pub(crate) fn run_once_before_tests(binary: &Path) {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    DONE.call_once(|| {
+        let child = {
+            let _guard = SPAWN_LOCK
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            Command::new(binary)
+                .arg("--version")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+        };
+        if let Ok(mut child) = child {
+            let _ = child.wait();
+        }
+    });
+}
+
 /// Makes a socket pair and starts processes one at a time (macOS). macOS
 /// cannot make a socket with the close-on-exec flag in one step (no
 /// `SOCK_CLOEXEC`): the standard library sets the flag after

@@ -2,8 +2,9 @@
 //! the checker (`swb-glsl`) accepts in the recorded Khronos data
 //! (`crates/glsl/tests/data/khronos-glsl3.json`) and in the probe data
 //! (`chromium-webgl-design.json`) is emitted, then compiled and linked by
-//! llvmpipe in the GPU process (`swb --gpu-process`), through the
-//! protocol: `CompileShader`, `AttachShader`, `LinkProgram` with the
+//! llvmpipe (on macOS: Apple's software renderer, with the cases of
+//! `constant_cases` added) in the GPU process (`swb --gpu-process`),
+//! through the protocol: `CompileShader`, `AttachShader`, `LinkProgram` with the
 //! checker's uniform list. The GPU process reports a program that the
 //! driver rejects with `ProgramFailed`; there must be none.
 //!
@@ -33,6 +34,24 @@ struct Case {
     uniforms: Vec<UniformName>,
 }
 
+/// The checker's limits of the test: the defaults. On macOS also what the
+/// browser sets there: the dialect of the emitted text that the driver
+/// takes (ADR 0179 section 6), and the driver's 16 texture units of the
+/// fragment stage (the default is Mesa's 32). With 16 units the checker
+/// refuses the probe cases `samplers-fs-32` and
+/// `samplers-fs-33-one-unused`, so the driver does not get them.
+fn limits() -> Limits {
+    if cfg!(target_os = "macos") {
+        Limits {
+            dialect: swb_glsl::Dialect::native(),
+            max_texture_image_units: 16,
+            ..Limits::default()
+        }
+    } else {
+        Limits::default()
+    }
+}
+
 fn data(file: &str) -> Value {
     let text = std::fs::read_to_string(format!("{DATA}{file}")).expect("the data file exists");
     serde_json::from_str(&text).expect("the data file is JSON")
@@ -51,7 +70,7 @@ fn checked(stage: Stage, source: &str) -> Shader {
     let source = source.to_owned();
     std::thread::Builder::new()
         .stack_size(2 << 20)
-        .spawn(move || compile(stage, &source, &Limits::default()))
+        .spawn(move || compile(stage, &source, &limits()))
         .expect("the thread starts")
         .join()
         .expect("the compile does not panic")
@@ -83,7 +102,7 @@ fn program_case(
     fragment: &Shader,
     bindings: &Bindings,
 ) -> Option<Case> {
-    let program = link(vertex, fragment, bindings, &Limits::default());
+    let program = link(vertex, fragment, bindings, &limits());
     let (Some(v), Some(f)) = (&program.vertex, &program.fragment) else {
         return None;
     };
@@ -99,7 +118,7 @@ fn program_case(
 
 /// A case of one shader that the checker accepts.
 fn single_case(name: String, shader: &Shader) -> Option<Case> {
-    let emitted = emit(shader, &Limits::default())?;
+    let emitted = emit(shader, &limits())?;
     Some(Case {
         name,
         shaders: vec![(kind(shader.stage), emitted.text)],
@@ -182,6 +201,129 @@ fn probe_cases(cases: &mut Vec<Case>) {
     }
 }
 
+/// A call of each built-in function that the checker folds (GLSL ES 3.00
+/// §4.3.3), with constant arguments: the type and the call.
+#[cfg(target_os = "macos")]
+const CONSTANT_CALLS: &[(&str, &str)] = &[
+    ("float", "radians(90.0)"),
+    ("float", "degrees(1.0)"),
+    ("float", "sin(1.0)"),
+    ("float", "cos(1.0)"),
+    ("float", "tan(1.0)"),
+    ("float", "asin(0.5)"),
+    ("float", "acos(0.5)"),
+    ("float", "atan(0.5)"),
+    ("float", "atan(0.5, 2.0)"),
+    ("float", "sinh(1.0)"),
+    ("float", "cosh(1.0)"),
+    ("float", "tanh(1.0)"),
+    ("float", "asinh(1.0)"),
+    ("float", "acosh(2.0)"),
+    ("float", "atanh(0.5)"),
+    ("float", "pow(2.0, 3.0)"),
+    ("float", "exp(1.0)"),
+    ("float", "log(2.0)"),
+    ("float", "exp2(3.0)"),
+    ("float", "log2(8.0)"),
+    ("float", "sqrt(4.0)"),
+    ("float", "inversesqrt(4.0)"),
+    ("float", "abs(-1.0)"),
+    ("int", "abs(-1)"),
+    ("float", "sign(-2.0)"),
+    ("int", "min(-2, 1)"),
+    ("float", "max(1.0, 2.0)"),
+    ("uint", "max(1u, 2u)"),
+    ("float", "clamp(3.0, 0.0, 1.0)"),
+    ("float", "floor(-1.5)"),
+    ("float", "trunc(1.5)"),
+    ("float", "round(1.5)"),
+    ("float", "roundEven(2.5)"),
+    ("float", "ceil(1.5)"),
+    ("float", "fract(1.5)"),
+    ("float", "mod(5.0, 3.0)"),
+    ("float", "mix(0.0, 2.0, 0.5)"),
+    ("vec2", "mix(vec2(0.0), vec2(2.0), bvec2(true, false))"),
+    ("float", "step(0.5, 1.0)"),
+    ("float", "smoothstep(0.0, 1.0, 0.5)"),
+    ("bool", "isnan(1.0)"),
+    ("bool", "isinf(1.0)"),
+    ("int", "floatBitsToInt(-1.0)"),
+    ("uint", "floatBitsToUint(1.0)"),
+    ("float", "intBitsToFloat(0x3f800000)"),
+    ("float", "uintBitsToFloat(0x3f800000u)"),
+    ("float", "log(0.0)"),
+    ("float", "sqrt(-1.0)"),
+    ("uint", "packSnorm2x16(vec2(1.0, -1.0))"),
+    ("uint", "packUnorm2x16(vec2(1.0))"),
+    ("uint", "packHalf2x16(vec2(1.0, -2.0))"),
+    ("vec2", "unpackSnorm2x16(0x7fff8001u)"),
+    ("vec2", "unpackUnorm2x16(0xffffu)"),
+    ("vec2", "unpackHalf2x16(0x3c003c00u)"),
+    ("float", "length(vec2(3.0, 4.0))"),
+    ("float", "distance(vec2(0.0), vec2(3.0, 4.0))"),
+    ("float", "dot(vec2(1.0), vec2(2.0))"),
+    ("vec3", "cross(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0))"),
+    ("vec2", "normalize(vec2(3.0, 4.0))"),
+    ("vec2", "faceforward(vec2(1.0), vec2(1.0), vec2(1.0))"),
+    ("vec2", "reflect(vec2(1.0), vec2(0.0, 1.0))"),
+    ("vec2", "refract(vec2(1.0), vec2(0.0, 1.0), 0.5)"),
+    ("mat2", "matrixCompMult(mat2(1.0), mat2(2.0))"),
+    ("mat2x3", "outerProduct(vec3(1.0), vec2(2.0))"),
+    ("mat3x2", "transpose(mat2x3(1.0))"),
+    ("float", "determinant(mat2(1.0, 2.0, 3.0, 4.0))"),
+    ("float", "determinant(mat3(2.0))"),
+    ("float", "determinant(mat4(2.0))"),
+    ("mat2", "inverse(mat2(2.0))"),
+    ("mat3", "inverse(mat3(2.0))"),
+    ("mat4", "inverse(mat4(2.0))"),
+    ("bvec2", "lessThan(vec2(1.0), vec2(2.0))"),
+    ("bvec2", "lessThanEqual(ivec2(1), ivec2(2))"),
+    ("bvec2", "greaterThan(uvec2(1u), uvec2(2u))"),
+    ("bvec2", "greaterThanEqual(vec2(1.0), vec2(2.0))"),
+    ("bvec2", "equal(vec2(1.0), vec2(2.0))"),
+    ("bvec2", "notEqual(bvec2(true), bvec2(false))"),
+    ("bool", "any(bvec2(true, false))"),
+    ("bool", "all(bvec2(true, false))"),
+    ("bvec2", "not(bvec2(true, false))"),
+];
+
+/// Shaders with constant expressions from built-in functions, in the
+/// places that need a constant expression (ADR 0179 section 6: Apple's
+/// compiler takes fewer calls as constant expressions than GLSL ES 3.00
+/// has, and the emitter writes their values). The checker must accept
+/// each. Not on Linux: the cases were written on macOS, where llvmpipe
+/// cannot run them.
+#[cfg(target_os = "macos")]
+fn constant_cases(cases: &mut Vec<Case>) {
+    const HEAD: &str = "#version 300 es\nprecision highp float;\nout vec4 o;\nuniform int u;\n";
+    let mut sources: Vec<(String, String)> = CONSTANT_CALLS
+        .iter()
+        .map(|(ty, call)| {
+            let source = format!(
+                "{HEAD}const {ty} k = {call};\nfloat a[(k == k) ? 2 : 3];\nvoid main() {{ const {ty} l = {call}; o = vec4(float(a.length()), float(l == k), 0.0, 1.0); }}\n"
+            );
+            ((*call).to_owned(), source)
+        })
+        .collect();
+    let others = [
+        "const vec2 h = unpackHalf2x16(0x3c003c00u);\nvoid main() { o = vec4(h, 0, 1); }",
+        "const uint g = packSnorm2x16(vec2(1.));\nvoid main() { o = vec4(float(g)); }",
+        "void main() { o = vec4(0); switch (u) { case int(packHalf2x16(vec2(0))): o = vec4(1); break; default: break; } }",
+        "const float k = inverse(mat2(1.))[0][0];\nvoid main() { o = vec4(k); }",
+        "const mat4 m = inverse(mat4(2.0));\nconst mat3 n = inverse(mat3(m));\nfloat a[int(determinant(n))];\nvoid main() { o = vec4(float(a.length())) * m; }",
+        "void main() { o = vec4(2.0 - sin(-0.5), 7 - min(-2, 1), float(u) - floor(-0.5), 1); }",
+    ];
+    for (index, body) in others.iter().enumerate() {
+        sources.push((format!("example {index}"), format!("{HEAD}{body}\n")));
+    }
+    for (name, source) in sources {
+        let shader = checked(Stage::Fragment, &source);
+        assert!(shader.compiled, "{name}: {}", shader.log);
+        let case = single_case(format!("constant call {name}"), &shader);
+        cases.push(case.expect("the shader has an emitted text"));
+    }
+}
+
 /// Data for a record: inline up to 64 KiB, else in the transfer area.
 fn data_of<'a>(channel: &mut Channel, bytes: &'a [u8]) -> Data<'a> {
     if bytes.len() <= INLINE_DATA_MAX {
@@ -243,6 +385,8 @@ fn the_driver_compiles_and_links_every_shader_that_the_checker_accepts() {
     let mut cases = Vec::new();
     khronos_cases(&mut cases);
     probe_cases(&mut cases);
+    #[cfg(target_os = "macos")]
+    constant_cases(&mut cases);
     let mut config = HostConfig::for_tests(Some(Path::new(env!("CARGO_BIN_EXE_swb"))));
     // Each single shader's link fails for its missing stage, which the
     // GPU process logs as a warning: errors only.

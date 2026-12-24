@@ -166,8 +166,11 @@ Early development.
   macOS), `WebSocket`, IndexedDB, WebAssembly, editable content, the rest of
   the 2D canvas, `Intl` for more languages, multi-column layout, 3D
   transforms ([the whole list](docs/port-differences.md)).
+- WebGL 2 runs on macOS on the system's OpenGL (ADR 0179), with the scope
+  that the original has for Linux (in work there, M23): no WebGL 1, no
+  extensions.
 - Not done: `SharedWorker` and service workers, WebRTC, Web Audio, WebGL 1,
-  CSS anchor positioning. WebGL 2 is in work in the original (M23).
+  CSS anchor positioning.
 
 The [roadmap](docs/roadmap.md) lists the milestones, what each one
 includes, and the backlog. The [development log](docs/devlog.md) has the

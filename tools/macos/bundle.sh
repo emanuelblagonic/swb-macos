@@ -4,7 +4,9 @@
 # Usage: tools/macos/bundle.sh [extra cargo arguments]
 #
 # With an FFmpeg build of `just ffmpeg` in out/ffmpeg/, the application plays
-# sound and video (the feature `media`, ADR 0047).
+# sound and video (the feature `media`, ADR 0047). It always has WebGL 2 (the
+# feature `webgl`, ADR 0179): the system's OpenGL needs no library of ours. The
+# GPU process is the application's own binary, started with `--gpu-process`.
 #
 # The application has an ad-hoc signature: it runs on the machine that built
 # it. It installs nothing; drag it to the Applications folder for that.
@@ -30,7 +32,7 @@ else
     echo "bundle: no FFmpeg build, so without sound and video (just ffmpeg)" >&2
 fi
 
-cargo build --release --locked --target "$target" -p swb "$@"
+cargo build --release --locked --target "$target" -p swb --features webgl "$@"
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
 
 # Build next to the old application and swap, so that a failure keeps it.

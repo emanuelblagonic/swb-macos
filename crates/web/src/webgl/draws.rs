@@ -15,7 +15,9 @@
 //!
 //! The vertex ranges are not checked: the GPU process's contexts have
 //! robust buffer access, and Chromium gives no error for them (ADR 0060
-//! section 7, probe case `buffers-and-ranges`).
+//! section 7, probe case `buffers-and-ranges`). On macOS the GPU process
+//! checks them, does not draw, and reports `INVALID_OPERATION` with the
+//! driver's errors (ADR 0179 section 5), as Chromium does there.
 
 use std::rc::Rc;
 

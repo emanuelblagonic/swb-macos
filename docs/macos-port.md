@@ -7,7 +7,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 
 | Part | State |
 |------|-------|
-| Release build | works, with and without `media`; not with `webgl` |
+| Release build | works, with and without `media` and `webgl` |
 | Window | opens, loads and shows pages |
 | System fonts | work (Core Text, ADR 0006 "Update (2026-12-22)") |
 | JavaScript, headless | works |
@@ -30,7 +30,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0168); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
-| WebGL | not possible now, see "Decisions" |
+| WebGL 2 | works in a build with `webgl` (the application has it): the system's OpenGL 4.1 through a GPU process (ADR 0179); the scope of the original (WebGL 2 only, no extensions) |
 
 ## Build and run
 
@@ -57,13 +57,17 @@ The script checks the pinned size and SHA-256 of the download and writes only
 to `out/ffmpeg/`. `just app` turns on the feature `media` when it finds this
 build.
 
-Homebrew is not needed. `just check` does not run on macOS: the GPU crates use
-Linux APIs. `just check-macos text layout` (or `tools/macos/check.sh`) checks the
+Homebrew is not needed. `just check` does not run on macOS: its recipes need
+tools of Linux. `just check-macos text layout` (or `tools/macos/check.sh`) checks the
 crates that you change: format, clippy, licenses and their tests. `just
 check-macos all` takes every crate that builds on macOS.
 
-The tests of the crate `swb` build without its GPU dev-dependencies on
-macOS; the tests of the GPU process need the feature `webgl` and Linux.
+WebGL needs no library of ours: `--features webgl` builds on macOS as it is,
+and `just app` turns the feature on. `just check-macos` builds with it and
+runs the WebGL tests on Apple's software renderer; `just check-macos webgl`
+takes the crates of `just check-webgl` (docs/testing.md, "WebGL on macOS").
+`SWB_WEBGL_RENDERER=software` (or `accelerated`) names the renderer of the
+GPU process; without it the accelerated renderer is first.
 
 ## Decisions
 
@@ -128,9 +132,13 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
   the tests hold on both systems.
 - **Dead keys** come through winit's input method events, which are on only
   on macOS.
-- **WebGL**: not possible now. It needs EGL and OpenGL ES; macOS has neither,
-  and ADR 0060 excludes ANGLE. A Metal or OpenGL backend is a project of its
-  own and needs a decision.
+- **WebGL**: the GPU process of the original, on the OpenGL 4.1 core profile
+  of macOS through CGL, not on EGL and OpenGL ES (ADR 0179). The layer
+  `swb-gl-ffi` makes up what OpenGL ES 3.0 has and OpenGL 4.1 lacks, above
+  all the bounds check of every draw; the shader checker writes GLSL 4.10;
+  shared memory is POSIX shared memory. No ANGLE and no Metal backend: the
+  first is a large C++ dependency, the second a new renderer. Apple has
+  deprecated OpenGL and still ships it.
 - **Sound**: Core Audio behind the C functions of the PipeWire output, in
   `media-ffi/csrc/coreaudio.c`, not a Rust crate (ADR 0047 "Update
   (2026-12-22)").
@@ -305,5 +313,6 @@ The work stopped on 2026-12-23 with nothing half done. Candidates for the next r
 5. Safety and distribution: every tab runs in one process on one thread, cookies
    are not encrypted, there is no sandbox and no signature of a developer, so
    other Macs refuse the application.
-6. Large projects: WebGL over Metal, a compiler for JavaScript and WebAssembly,
+6. Large projects: a compiler for JavaScript and WebAssembly, WebGL over Metal if Apple
+   removes OpenGL,
    vertical and right-to-left text.

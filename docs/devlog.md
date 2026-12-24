@@ -4,6 +4,32 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-24: WebGL 2 on macOS
+
+- The GPU process of the original runs on macOS (ADR 0179): the system's OpenGL 4.1 core
+  profile through CGL in place of EGL and OpenGL ES 3.0, loaded at run time. The layer
+  `swb-gl-ffi` makes up the rest: a bounds check of every draw (OpenGL on macOS has no robust
+  buffer access; an out-of-range draw crashes Apple's software renderer), primitive restart,
+  the `LUMINANCE` and `ALPHA` formats, limits. Shared memory is POSIX shared memory, whose size
+  the kernel lets a process set once. A thread ends the GPU process at 5 GiB of footprint.
+  The shader checker writes GLSL 4.10 for Apple's compiler, around six of its faults.
+- A page sees what it sees on Linux: WebGL 2 only, no extensions. `just app` builds the
+  application with WebGL; the GPU process is the application's own binary and has no icon in
+  the Dock.
+- Learned: a socket that is sent over a socket must stay open in its sender on macOS until
+  the receiver has it. Apple's compiler ends the process on an empty statement in a `switch`,
+  and takes fewer calls as constant expressions than GLSL ES. Apple's software renderer draws
+  about one frame of the voxel game a second; llvmpipe is much faster.
+- Tests: the WebGL tests of Linux run on Apple's software renderer (`just check-macos webgl`),
+  with 11 values of macOS next to the Linux values in the engine's test. The voxel game matches
+  Chromium's answers from llvmpipe within the tolerances of Linux. 2,184 of 2,228 values of 13
+  probe pages are the same in swb, in Chrome on this Mac and in Chromium on Linux.
+- Speed, accelerated renderer, a canvas of 2560 x 1600: 60 frames a second headless and in the
+  window. The window pays 2.2 cores for the CPU compositor; the frame goes from the GPU to
+  memory and back.
+- Next: a path that keeps the canvas frame on the GPU; the probe tool and the hostile runner on
+  macOS; a Linux build of the shared changes, which nobody compiled.
+
 ## 2026-12-23: the original's M23 steps 5b3 to 8a, and the comparison
 
 - Merged senko/swb up to aeb34522: WebGL renderbuffers, blits, queries and syncs,

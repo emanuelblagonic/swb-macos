@@ -310,6 +310,8 @@ impl GpuHost {
     /// changed), started at once, with the checks of
     /// [`GpuHost::for_tests`].
     pub fn start_for_tests(config: HostConfig) -> GpuHost {
+        #[cfg(target_os = "macos")]
+        process::run_once_before_tests(&config.binary);
         let host = GpuHost::new(config);
         let ready = host.ready().unwrap_or_else(|e| panic!("{e}"));
         assert!(
