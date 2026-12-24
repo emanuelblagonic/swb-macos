@@ -12,8 +12,8 @@ use std::path::Path;
 
 use swb_gpu_ipc::{
     Channel, Command, CompressedFormat, ContextAttributes, Data, Event, ExtCommand, Extension,
-    GpuHost, ImageTarget, Loss, LossReason, PixelFormat, PixelStore, PixelType, ReadRequest,
-    RenderbufferFormat, SizedFormat, TEST_DEADLINE, TextureParameter, TextureTarget,
+    GpuHost, ImageTarget, InternalFormat, Loss, LossReason, PixelFormat, PixelStore, PixelType,
+    ReadRequest, RenderbufferFormat, SizedFormat, TEST_DEADLINE, TextureParameter, TextureTarget,
 };
 
 const SIZE: u32 = 16;
@@ -81,8 +81,9 @@ fn bind(texture: u32) -> [Command<'static>; 2] {
     ]
 }
 
-/// True if the context is lost for a bad command after `commands`.
-fn loses(channel: &mut Channel, commands: &[Command<'_>]) -> bool {
+/// Runs `commands` in a new context: whether the context is lost for a
+/// bad command, and the events.
+fn outcome(channel: &mut Channel, commands: &[Command<'_>]) -> (bool, Vec<Event>) {
     let context = context(channel);
     for command in commands {
         channel.record(context, command).expect("a record");
@@ -93,6 +94,12 @@ fn loses(channel: &mut Channel, commands: &[Command<'_>]) -> bool {
         loss: Loss::Gpu(LossReason::BadCommand),
     });
     assert_eq!(lost, channel.is_lost(context), "{events:?}");
+    (lost, events)
+}
+
+/// True if the context is lost for a bad command after `commands`.
+fn loses(channel: &mut Channel, commands: &[Command<'_>]) -> bool {
+    let (lost, events) = outcome(channel, commands);
     // No driver error: the process let nothing bad through.
     let errors = events.iter().any(|e| matches!(e, Event::Errors { .. }));
     assert!(!errors, "a driver error: {events:?}");
@@ -263,6 +270,157 @@ fn a_bad_compressed_image_or_storage_loses_its_context_only() {
         };
         assert!(loses(&mut channel, &on_texture(vec![norm16])));
     }
+}
+
+/// An image of `RGBA8` without data at `level` of `TEXTURE_2D`.
+fn pixels(level: u32, size: [u32; 2]) -> Command<'static> {
+    Command::TexImage {
+        target: ImageTarget::Texture2d,
+        level,
+        internal: InternalFormat::Sized(SizedFormat::Rgba8),
+        size: [size[0], size[1], 1],
+        format: PixelFormat::Rgba,
+        kind: PixelType::UnsignedByte,
+        store: PixelStore::TIGHT,
+        pixels: None,
+    }
+}
+
+/// `texStorage2D` of `RGBA8`.
+fn pixel_storage(levels: u32, size: u32) -> Command<'static> {
+    Command::TexStorage2d {
+        target: TextureTarget::Texture2d,
+        levels,
+        format: SizedFormat::Rgba8,
+        width: size,
+        height: size,
+    }
+}
+
+/// One block of DXT1 at the origin of `level`.
+fn block_at(level: u32) -> Command<'static> {
+    Command::Ext(ExtCommand::CompressedTexSubImage {
+        target: ImageTarget::Texture2d,
+        level,
+        offset: [0; 3],
+        size: [4, 4, 1],
+        format: format(DXT1),
+        data: Data::Inline(&BLOCK),
+    })
+}
+
+/// The storage of a texture is immutable: the driver refuses a second
+/// storage and a new image, so the record of the process must not change
+/// (it took the size of a second storage before, and checked regions with
+/// it). The compressed ones lose the context. The driver's error for the
+/// others goes to the page, and the record still has the first storage.
+#[test]
+fn a_texture_with_storage_takes_no_storage_and_no_image() {
+    let host = host();
+    let mut channel = Channel::new(&host);
+    let d2 = TextureTarget::Texture2d;
+    let compressed = || storage(d2, 1, [8, 8, 1]);
+    let cases = [
+        (
+            "compressed storage twice",
+            vec![compressed(), storage(d2, 1, [16, 16, 1])],
+        ),
+        (
+            "compressed storage after storage of pixels",
+            vec![pixel_storage(1, 8), storage(d2, 1, [16, 16, 1])],
+        ),
+        (
+            "a compressed image for compressed storage",
+            vec![compressed(), image(0, DXT1, [8, 8], &FOUR)],
+        ),
+        (
+            "a compressed image for a storage of pixels",
+            vec![pixel_storage(1, 8), image(0, DXT1, [8, 8], &FOUR)],
+        ),
+    ];
+    for (name, commands) in cases {
+        assert!(loses(&mut channel, &on_texture(commands)), "{name}");
+    }
+    // The storage itself takes regions, also at its last level.
+    let commands = on_texture(vec![storage(d2, 2, [8, 8, 1]), block_at(0), block_at(1)]);
+    assert!(!loses(&mut channel, &commands));
+    let commands = on_texture(vec![storage(d2, 2, [8, 8, 1]), block_at(2)]);
+    assert!(loses(&mut channel, &commands), "a level after the storage");
+
+    // Commands of pixels that the driver refuses for the compressed
+    // storage: an error for the page, and the 8 x 8 image stays in the
+    // record. A region inside it is let through; one that only a 16 x 16
+    // image would hold is not.
+    let inside = region(DXT1, [4, 4], [4, 4], &BLOCK);
+    let outside = region(DXT1, [8, 8], [4, 4], &BLOCK);
+    let refused = [
+        ("storage of pixels", pixel_storage(1, 16)),
+        ("an image of pixels", pixels(0, [16, 16])),
+        (
+            "storage of pixels with too many levels",
+            pixel_storage(5, 8),
+        ),
+    ];
+    for (name, command) in refused {
+        let commands = on_texture(vec![compressed(), command.clone(), inside.clone()]);
+        let (lost, events) = outcome(&mut channel, &commands);
+        assert!(!lost, "{name}: {events:?}");
+        let errors = events.iter().any(|e| matches!(e, Event::Errors { .. }));
+        assert!(errors, "{name}: the driver refuses it: {events:?}");
+        let commands = on_texture(vec![compressed(), command, outside.clone()]);
+        assert!(outcome(&mut channel, &commands).0, "{name}");
+    }
+}
+
+/// `generateMipmap` puts images of pixels at the levels of its chain: a
+/// compressed image that was there is gone (its record stayed before, and
+/// a region for it reached the driver). The levels outside the chain keep
+/// their images.
+///
+/// The textures of this test have a compressed image above a level 0 of
+/// pixels. OpenGL ES takes a region for such an image; Apple's OpenGL
+/// answers `INVALID_OPERATION`. So the commands that the process lets
+/// through are checked with [`outcome`] (not lost), without the rule of
+/// [`loses`] that the driver has no error.
+#[test]
+fn mipmaps_replace_the_compressed_images_of_their_levels() {
+    let host = host();
+    let mut channel = Channel::new(&host);
+    let mipmaps = Command::GenerateMipmap {
+        target: TextureTarget::Texture2d,
+    };
+    let max_level = |value| Command::TexParameter {
+        target: TextureTarget::Texture2d,
+        parameter: TextureParameter::MaxLevel,
+        value,
+    };
+    // Level 0 of pixels, level 1 compressed.
+    let mixed = || vec![pixels(0, [8, 8]), image(1, DXT1, [4, 4], &BLOCK)];
+    let with = |more: Vec<Command<'static>>| {
+        let mut all = mixed();
+        all.extend(more);
+        on_texture(all)
+    };
+    assert!(!outcome(&mut channel, &with(vec![block_at(1)])).0);
+    assert!(
+        loses(&mut channel, &with(vec![mipmaps.clone(), block_at(1)])),
+        "a region of a level that mipmaps replaced"
+    );
+    assert!(
+        loses(&mut channel, &on_image(vec![mipmaps.clone()])),
+        "mipmaps of a compressed image"
+    );
+    // `TEXTURE_MAX_LEVEL` 0: the chain has no level, the image stays.
+    let kept = with(vec![max_level(0), mipmaps.clone(), block_at(1)]);
+    assert!(!outcome(&mut channel, &kept).0);
+    // The chain of 2 x 2 ends at level 1: level 3 keeps its image.
+    let after = on_texture(vec![
+        pixels(0, [2, 2]),
+        image(3, DXT1, [4, 4], &BLOCK),
+        mipmaps,
+        block_at(3),
+    ]);
+    assert!(!outcome(&mut channel, &after).0);
 }
 
 #[test]

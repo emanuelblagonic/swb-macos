@@ -662,7 +662,10 @@ impl Live {
                 target,
                 parameter,
                 value,
-            } => gl.tex_parameteri(target.gl(), parameter.gl(), *value)?,
+            } => {
+                objects.compressed.parameter(*target, *parameter, *value);
+                gl.tex_parameteri(target.gl(), parameter.gl(), *value)?;
+            }
             Command::TexParameterFloat {
                 target,
                 parameter,
@@ -687,7 +690,9 @@ impl Live {
                 if *width > max || *height > max {
                     return Err(refuse("a texture larger than the driver's limit"));
                 }
-                objects.compressed.stored(*target);
+                objects
+                    .compressed
+                    .stored(*target, *levels, [*width, *height, 1]);
                 gl.tex_storage_2d(
                     target.gl(),
                     *levels as i32,
@@ -729,7 +734,7 @@ impl Live {
                 if !fits {
                     return Err(refuse("a texture larger than the driver's limit"));
                 }
-                objects.compressed.stored(*target);
+                objects.compressed.stored(*target, *levels, *size);
                 gl.tex_storage_3d(
                     target.gl(),
                     *levels as i32,
@@ -778,7 +783,10 @@ impl Live {
                     pixels,
                 )?;
             }
-            Command::GenerateMipmap { target } => gl.generate_mipmap(target.gl())?,
+            Command::GenerateMipmap { target } => {
+                objects.compressed.mipmaps(*target)?;
+                gl.generate_mipmap(target.gl())?;
+            }
             Command::BindFramebuffer {
                 target,
                 framebuffer,
@@ -1096,7 +1104,7 @@ impl Live {
                 pixels,
             } => {
                 check_image_size(*target, *size, limits)?;
-                objects.compressed.replaced(*target, *level);
+                objects.compressed.replaced(*target, *level, *size);
                 let data = match pixels {
                     Some(data) => Some(bytes(data, env.transfer)?),
                     None => None,

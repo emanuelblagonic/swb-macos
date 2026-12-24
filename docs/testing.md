@@ -3545,6 +3545,13 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
   the page's own first range), and let the range through after that. Without the hold, the failure of the later range
   and the first decode race, and the video that lost has no frame at all (the tests then failed under load). Each
   of these tests takes 10 s. The byte source's own tests use the local test server (`Route::redirecting_after`).
+- **A script read of a video whose download stalls** (`media_script_reads.rs`, feature `media` only): two videos
+  without a box, every byte after the first block held at the server (`Detour::held`), a seek into the held part.
+  The first read of a video waits for its frame at most once, and all waits share one budget (`ScriptWaits`): the
+  test measures the real time of the reads (under 800 ms for the first reads of both, under 500 ms for six more).
+  It takes about 20 s (each pipeline waits 10 s for the held bytes before it opens).
+- **The driver tests of `swb-gl-ffi` on macOS** use the driver one after the other (`one_test_at_a_time` in
+  `tests/driver.rs`): Apple's software renderer hung twice when several test threads drew at once.
 - **Recording.** Each case is one page: the case's `html` and a script that evaluates the `js` rows and writes the
   values as JSON into `<pre id=__out>`. Chrome ran it headless (`--headless=new --virtual-time-budget=20000
   --dump-dom`, its own profile folder) from a local HTTP server, and the JSON went into the answers file. The scripts

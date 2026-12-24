@@ -296,6 +296,55 @@ out vec4 color;
 void main() { color = texture(u_texture, vec2(0.5)); }
 ";
 
+/// A compressed image that replaces a `LUMINANCE` or an `ALPHA` image of a
+/// texture samples with its own channels: no swizzle is left (with the
+/// swizzle of `LUMINANCE` the magenta block was white, with that of
+/// `ALPHA` black).
+#[test]
+fn a_compressed_image_after_a_luminance_or_alpha_image_has_no_swizzle() {
+    /// `COMPRESSED_RGB_S3TC_DXT1_EXT`.
+    const DXT1: u32 = 0x83F0;
+    /// One block: both colors are 5 6 5 magenta, every texel takes the
+    /// first.
+    const MAGENTA: [u8; 8] = [0x1F, 0xF8, 0x1F, 0xF8, 0, 0, 0, 0];
+    let mut gl = context();
+    let (_framebuffer, _color) = target(&gl, 4, 0);
+    let program = program(&gl, VERTEX, SAMPLE_FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let _positions = positions(&mut gl, 0, &TRIANGLE);
+    for (format, sampled) in [(LUMINANCE, [100, 100, 100, 255]), (ALPHA, [0, 0, 0, 100])] {
+        let texture = gl.create_texture().expect("texture");
+        gl.bind_texture(GL_TEXTURE_2D, Some(&texture))
+            .expect("bind");
+        for pname in [GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER] {
+            gl.tex_parameteri(GL_TEXTURE_2D, pname, GL_NEAREST as i32)
+                .expect("filter");
+        }
+        gl.tex_image_2d(
+            GL_TEXTURE_2D,
+            0,
+            format,
+            [1, 1],
+            format,
+            GL_UNSIGNED_BYTE,
+            &PixelLayout::TIGHT,
+            Some(Bytes::Slice(&[100])),
+        )
+        .expect("image");
+        gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+        assert_eq!(read_rgba(&mut gl, 4)[..4], sampled, "{format:#x}");
+        gl.compressed_tex_image(GL_TEXTURE_2D, 0, DXT1, [4, 4, 1], Bytes::Slice(&MAGENTA))
+            .expect("compressed image");
+        gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+        assert_eq!(
+            read_rgba(&mut gl, 4)[..4],
+            [255, 0, 255, 255],
+            "{format:#x}"
+        );
+        assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR, "{format:#x}");
+    }
+}
+
 /// `LUMINANCE`, `ALPHA` and `LUMINANCE_ALPHA` sample as OpenGL ES 3.0.6
 /// Table 3.24 says, and the unsized formats take every type of Table 3.3.
 #[test]

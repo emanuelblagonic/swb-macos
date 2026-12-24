@@ -7,6 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use swb_dom::NodeId;
 use swb_paint::Pixmap;
@@ -26,8 +27,45 @@ pub(crate) struct VideoView {
 }
 
 /// The longest wait of a script's first read of a frame of a video that
-/// converted none ([`Media::script_frame`]).
-const SCRIPT_FRAME_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+/// converted none ([`Media::script_frame`]), and the most that all such
+/// waits of a page take within [`SCRIPT_WAIT_WINDOW`].
+const SCRIPT_FRAME_WAIT: Duration = Duration::from_millis(500);
+
+/// The time in which the first reads of all videos of a page wait at most
+/// [`SCRIPT_FRAME_WAIT`] together.
+const SCRIPT_WAIT_WINDOW: Duration = Duration::from_secs(2);
+
+/// The time that the reads of scripts waited for frames. The waits run on
+/// the page's thread, so they have a budget: a page that reads many videos
+/// whose downloads stall (in one task, or one in each animation frame)
+/// waits [`SCRIPT_FRAME_WAIT`] in each [`SCRIPT_WAIT_WINDOW`] at most.
+#[derive(Debug, Default)]
+pub(crate) struct ScriptWaits {
+    /// When the current window began, and what the waits in it took.
+    window: Option<(Instant, Duration)>,
+}
+
+impl ScriptWaits {
+    /// What a wait that starts at `now` may take.
+    fn left(&mut self, now: Instant) -> Duration {
+        match self.window {
+            Some((start, used)) if now.saturating_duration_since(start) < SCRIPT_WAIT_WINDOW => {
+                SCRIPT_FRAME_WAIT.saturating_sub(used)
+            }
+            _ => {
+                self.window = Some((now, Duration::ZERO));
+                SCRIPT_FRAME_WAIT
+            }
+        }
+    }
+
+    /// A wait of the current window took `time`.
+    fn spent(&mut self, time: Duration) {
+        if let Some((_, used)) = &mut self.window {
+            *used = used.saturating_add(time);
+        }
+    }
+}
 
 /// The frame of a video for a script ([`Media::script_frame`]).
 pub(crate) struct ScriptFrame {
@@ -189,6 +227,12 @@ impl Media {
     /// waits for it, at most [`SCRIPT_FRAME_WAIT`], so that the first read
     /// has the frame, as in Chromium (measured: probe case
     /// `video-sources`).
+    ///
+    /// Only the first read of an element waits (later frames are converted
+    /// when they are decoded, so a later read has what the video shows),
+    /// and the waits of all elements share the budget of [`ScriptWaits`]:
+    /// the wait blocks the page's thread, and the frame of a download that
+    /// stalls does not come. A read that may not wait finds no frame.
     pub(crate) fn script_frame(
         &mut self,
         node: NodeId,
@@ -201,7 +245,8 @@ impl Media {
         }
         let natural = element.meta.as_ref().and_then(|m| m.size)?;
         let fetch = element.fetch.as_mut()?;
-        if !element.read_by_script {
+        let first_read = !element.read_by_script;
+        if first_read {
             element.read_by_script = true;
             if !element.painted {
                 element.painted = true;
@@ -211,14 +256,18 @@ impl Media {
         if !fetch.is_suspended() {
             fetch.poll(now_us);
         }
-        let deadline = std::time::Instant::now() + SCRIPT_FRAME_WAIT;
-        while fetch.frame_image().is_none()
-            && !fetch.is_suspended()
-            && fetch.pending()
-            && std::time::Instant::now() < deadline
-        {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-            fetch.poll(now_us);
+        if first_read {
+            let start = Instant::now();
+            let deadline = start + self.script_waits.left(start);
+            while fetch.frame_image().is_none()
+                && !fetch.is_suspended()
+                && fetch.pending()
+                && Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(1));
+                fetch.poll(now_us);
+            }
+            self.script_waits.spent(start.elapsed());
         }
         let pixels = fetch.frame_image()?;
         let origin_clean = fetch.origin_clean(document);
@@ -233,5 +282,35 @@ impl Media {
     /// The frames that the pipeline of the video `node` converted (tests).
     pub(crate) fn frames_converted(&self, node: NodeId) -> Option<u64> {
         Some(self.elements.get(&node)?.fetch.as_ref()?.frames_converted())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, Instant, SCRIPT_FRAME_WAIT, SCRIPT_WAIT_WINDOW, ScriptWaits};
+
+    /// The waits of one window share its budget; the next window starts
+    /// with a whole one.
+    #[test]
+    fn the_waits_of_a_window_share_one_budget() {
+        let ms = Duration::from_millis;
+        assert_eq!(SCRIPT_FRAME_WAIT, ms(500));
+        assert_eq!(SCRIPT_WAIT_WINDOW, ms(2000));
+        let mut waits = ScriptWaits::default();
+        let start = Instant::now();
+        assert_eq!(waits.left(start), ms(500));
+        waits.spent(ms(120));
+        assert_eq!(waits.left(start + ms(130)), ms(380));
+        waits.spent(Duration::from_secs(3));
+        assert_eq!(waits.left(start + ms(131)), Duration::ZERO);
+        // A wait that may take no time costs none, and the window ends at
+        // its time.
+        waits.spent(Duration::ZERO);
+        assert_eq!(waits.left(start + ms(1999)), Duration::ZERO);
+        assert_eq!(waits.left(start + ms(2000)), ms(500));
+        // An instant before the start of the window (the clocks of two
+        // calls) is inside it.
+        waits.spent(ms(500));
+        assert_eq!(waits.left(start), Duration::ZERO);
     }
 }

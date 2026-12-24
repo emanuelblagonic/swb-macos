@@ -705,6 +705,9 @@ pub(crate) struct Media {
     pub(crate) retained: retained::Retained,
     /// The number of updates of the painted flags (`Element::painted_at`).
     pub(super) paint_tick: u64,
+    /// The time that the reads of scripts waited for frames
+    /// ([`Media::script_frame`]).
+    pub(super) script_waits: frames::ScriptWaits,
     /// The `MediaSource` and `SourceBuffer` records (`source.rs`).
     pub(super) sources: source::Sources,
     /// What the bindings told the engine about the cues of the text tracks
@@ -734,6 +737,7 @@ impl Media {
             ui: controls::PointerState::default(),
             retained: retained::Retained::default(),
             paint_tick: 0,
+            script_waits: frames::ScriptWaits::default(),
             sources: source::Sources::default(),
             cue_watch: HashMap::new(),
         }

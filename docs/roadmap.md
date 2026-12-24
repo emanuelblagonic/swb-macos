@@ -4764,10 +4764,14 @@ findings to the area where they belong.
     skips (a vertex range outside its buffers on macOS, a program that
     the driver did not link): later draws of that capture are refused
     earlier than the driver would need.
-  - `swb-gl-ffi`: one run of the driver tests hung in Apple's software
-    renderer (`glDrawArrays` waited in `cvmRequestFunctionPointerArrayWrite`)
-    in the test `deletes_during_a_capture`, while another test of the
-    binary failed at the same time; not seen again in 7 runs.
+  - `swb-gl-ffi`: two runs of the driver tests (of about twelve) hung in
+    Apple's software renderer: a `glDrawArrays` of a transform feedback
+    test waited in `cvmRequestFunctionPointerArrayWrite` of
+    `libCVMSPluginSupport` while every other test thread had ended. The
+    tests of that binary now use the driver one after the other on macOS
+    (`one_test_at_a_time` in `tests/driver.rs`). The GPU process draws
+    on one thread; if it ever draws on more, this must be looked at
+    again.
   - Khronos `conformance2/transform_feedback`, 10 pages: 9 pass in Chrome
     159 (`transform_feedback.html` did not finish headless: 62 pass, no
     failure), 8 in swb. `simultaneous_binding.html` needs uniform
@@ -4776,6 +4780,12 @@ findings to the area where they belong.
     `conformance2/buffers`: 3 of 13 in swb now
     (`get-buffer-sub-data-validity` is new); the others need
     `UNIFORM_BUFFER`.
+- WebGL on macOS, found with the tests of the review fixes of ADR 0181
+  (2026-12-24): Apple's OpenGL answers `INVALID_OPERATION` to
+  `glCompressedTexSubImage2D` for a compressed image at a level above 0
+  when level 0 of the texture has a format of pixels (OpenGL ES takes
+  it). The page gets the error; the texture is not mipmap complete in
+  any case.
 - Media, found with the tests of videos whose ranges come from two
   origins (2026-12-24): when a resource fails before its first frame is
   decoded (the response of a later range arrives while the demuxer still

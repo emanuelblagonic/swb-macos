@@ -161,6 +161,11 @@ impl GlContext {
         }
         let gl = self.gl()?;
         let (len, pointer) = self.checked_data(gl, format, size, data)?;
+        // macOS: an earlier `LUMINANCE` or `ALPHA` image of the texture
+        // left its swizzle (ADR 0179); a compressed image has its own
+        // channels.
+        #[cfg(target_os = "macos")]
+        crate::images::identity_swizzle(gl, target);
         self.begin_unpack(gl, data);
         if three_d {
             // SAFETY: the driver reads `len` bytes (OpenGL ES 3.0.6

@@ -37,8 +37,12 @@
 //! driver keeping a deleted buffer in a vertex array object that is not
 //! bound (OpenGL ES 3.0.6 Appendix D.1.2).
 //!
-//! The pixel buffer targets are never bound; `COPY_READ_BUFFER` and
-//! `COPY_WRITE_BUFFER` are (they change no pointer's meaning).
+//! The pixel buffer targets and the generic transform feedback target are
+//! recorded only: the driver has a pixel buffer bound only inside a
+//! transfer of the layer (`pixel_buffers.rs`, ADR 0181 section 3), and
+//! buffers at the transform feedback points only between a begin and an
+//! end (`transform_feedback.rs`, section 4). `COPY_READ_BUFFER` and
+//! `COPY_WRITE_BUFFER` are bound (they change no pointer's meaning).
 
 use std::collections::HashMap;
 use std::ffi::c_void;

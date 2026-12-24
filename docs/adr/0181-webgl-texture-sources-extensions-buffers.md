@@ -116,7 +116,12 @@ of the media pipeline (ADR 0047 section 6) matter:
   it, at most 500 ms (`SCRIPT_FRAME_WAIT`). This is the only place where a
   script call waits for the media threads. Chrome gives the first frame in
   the same task as `loadeddata`; a page that makes a `VideoTexture` in that
-  event would get an error otherwise.
+  event would get an error otherwise. The wait holds the page's thread,
+  and the frame of a download that stalls does not come. So only the
+  first read of an element waits, and the waits of all elements of a page
+  take at most 500 ms in 2 s together (`ScriptWaits` in
+  `crates/engine/src/media/frames.rs`); a read that may not wait finds no
+  frame, as before the first one is decoded.
 - A playing pipeline is not asked to decode again (that is a seek, with a
   gap in the sound). The frames that it decoded before the first read have
   no pixels, so the reads of the next moments give the last frame that was
@@ -193,7 +198,14 @@ knows (21 names), and `ExtensionSet` a set of them. Three sets exist:
   `OES_texture_half_float_linear` and `WEBGL_color_buffer_float` are
   names of WebGL 1 only, `EXT_color_buffer_float` and `EXT_texture_norm16`
   of WebGL 2 only (`offered` in `crates/web/src/webgl/extensions.rs`). A
-  context knows its version (`Context::webgl_version`).
+  context knows its version (`Context::webgl_version`). For version 1
+  this table is only prepared: the contexts of this ADR are WebGL 2
+  contexts, and no check of a WebGL 1 call reads the extensions of this
+  table yet (the float texture types, the half float type enum of
+  `OES_texture_half_float`, float color buffers). The WebGL 1 context
+  came with its own table of the extensions whose features WebGL 2 has
+  (`webgl1_extensions.rs`); ADR 0183 joins the two tables and makes the
+  version 1 names of this one work.
 - **What the page enabled** (`Context::extensions`): an extension is off
   until `getExtension` returns its object (WebGL 1 section 5.14.14).
 
@@ -256,12 +268,22 @@ The bytes of the images are part of the page's WebGL memory (ADR 0060
 section 6).
 
 The GPU process does not trust these checks. It keeps its own record of
-the compressed images of each texture (`crates/gpu/src/execute/
-compressed.rs`: format and size of each level) and checks every command
-again before the driver sees it: a bound texture, the size against the
-driver's limits, the block rule, the data length, and for a region that
-the level is a compressed image of the same format that contains it. A
-command that fails loses its context. `swb-gl-ffi` checks the data length
+the images of each texture (`crates/gpu/src/execute/compressed.rs`: the
+format and size of each compressed level, and the size of the others) and
+checks every command again before the driver sees it: a bound texture,
+the size against the driver's limits, the block rule, the data length,
+and for a region that the level is a compressed image of the same format
+that contains it. A command that fails loses its context. The record of
+a compressed image stands for an image of the driver, so every command
+that changes an image changes the record: `TexImage`, `TexStorage*` and
+`GenerateMipmap` (the levels of its chain, from the base level's size
+to `TEXTURE_MAX_LEVEL`) put images of pixels in its place. A texture
+with immutable storage takes no second storage and no new image: the
+driver refuses them, so the record does not change. The browser sends
+none of these. The process loses the context for the compressed ones and
+for mipmaps of a compressed base image (which desktop OpenGL would
+make); the driver's error for the others goes to the page, as every
+driver error does. `swb-gl-ffi` checks the data length
 against the block size once more (`crates/gl-ffi/src/compressed.rs`),
 because the driver reads `imageSize` bytes from the pointer. The block
 sizes are in two tables (protocol and GL layer; neither crate depends on
@@ -611,8 +633,10 @@ for each context, as the other object kinds).
   `crates/gpu/src/extensions.rs` and `execute/compressed.rs` (the
   decisions, the block tables, the record of the images),
   `crates/swb/tests/gpu_process_compressed.rs` (the real GPU process:
-  what `Ready` names, compressed images and storage, and 15 bad commands
-  that each lose their context and nothing else), the hostile messages of
+  what `Ready` names, compressed images and storage, and 25 bad commands
+  that each lose their context and nothing else, among them a second
+  storage, a region that only a refused second storage would hold, and
+  the region of a level that mipmaps replaced), the hostile messages of
   `crates/gpu-ipc/tests/codec.rs`, and five probe cases in
   `webgl_chrome_mac.rs` (macOS only: the list follows the driver).
 - Pixel buffers: `crates/web/src/webgl/tests_pixel_buffers.rs` (the
@@ -657,3 +681,10 @@ for each context, as the other object kinds).
   its first range only, and the read converts a frame before the later
   range fails the resource. Each of these tests waits 10 s for the
   pipeline's limit.
+- The wait of a script read: `crates/engine/tests/media_script_reads.rs`
+  (two videos without a box whose downloads stall after the first block:
+  the first reads of both take the budget of one wait, later reads none;
+  a video whose bytes are there has its frame at the first read) and the
+  unit test of `ScriptWaits`.
+- A compressed image after a `LUMINANCE` or an `ALPHA` image of the same
+  texture: a driver test on macOS (`crates/gl-ffi/tests/macos/bounds.rs`).

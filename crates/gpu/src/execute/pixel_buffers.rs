@@ -90,7 +90,7 @@ impl Live {
             } => {
                 check_image_size(*target, *size, env.limits)?;
                 check_offset(*kind, *source)?;
-                self.objects.compressed.replaced(*target, *level);
+                self.objects.compressed.replaced(*target, *level, *size);
                 let (pixels, layout) = (Pixels::Buffer(*source), layout(store));
                 let (t, l, gl) = (target.gl(), *level as i32, &mut self.gl);
                 let (internal, format, kind) = (internal.gl(), format.gl(), kind.gl());
