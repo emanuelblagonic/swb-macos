@@ -23,7 +23,7 @@ use swb_js::{
 };
 
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
-use crate::canvas_source::{self, Pixels};
+use crate::canvas_source::{self, Pixels, VectorUse};
 use crate::generated as g;
 use crate::generated::types::{
     ImageBitmapOptions, ImageOrientation, PremultiplyAlpha, ResizeQuality,
@@ -231,9 +231,35 @@ fn input_of_blob(rt: &mut Runtime, realm: u32, bytes: &[u8], straight: bool) -> 
     }
 }
 
+/// The `InvalidStateError` of an SVG image that `createImageBitmap` cannot size (the messages are
+/// Chromium's).
+fn check_vector(rt: &mut Runtime, node: swb_dom::NodeId, sized: bool) -> b::Result<()> {
+    let crate::ImageDraw::Vector(vector) = engine_mut(rt)?.image_pixels(node, (300.0, 150.0))
+    else {
+        return Ok(());
+    };
+    let message = if vector.width == 0.0 {
+        "The image source's width is 0."
+    } else if vector.height == 0.0 {
+        "The image source's height is 0."
+    } else if !vector.has_width_and_height && !sized {
+        "The image element contains an SVG image without natural dimensions, and no resize options are specified."
+    } else {
+        return Ok(());
+    };
+    Err(Exception::dom("InvalidStateError", message))
+}
+
 /// The pixels of the `image` argument; `straight` asks for the straight
-/// pixels of a source that has them.
-fn input_of(rt: &mut Runtime, realm: u32, image: Value, straight: bool) -> b::Result<Input> {
+/// pixels of a source that has them. `resize` is the size of the options for
+/// a call without a crop: an SVG image is drawn at that size.
+fn input_of(
+    rt: &mut Runtime,
+    realm: u32,
+    image: Value,
+    straight: bool,
+    resize: (Option<u32>, Option<u32>),
+) -> b::Result<Input> {
     if let Some(blob) = crate::file_api::blob_of(rt, image) {
         let bytes = blob.bytes.to_vec();
         return input_of_blob(rt, realm, &bytes, straight);
@@ -264,7 +290,19 @@ fn input_of(rt: &mut Runtime, realm: u32, image: Value, straight: bool) -> b::Re
         ),
         other => other,
     })?;
-    let resolved = canvas_source::resolve(rt, &source, None)?;
+    if let canvas_source::Source::Image(node) = source {
+        check_vector(rt, node, resize.0.is_some() && resize.1.is_some())?;
+    }
+    let zoom = |(width, height): (f64, f64)| {
+        let x = resize.0.map(|w| f64::from(w) / width);
+        let y = resize.1.map(|h| f64::from(h) / height);
+        (x.or(y).unwrap_or(1.0), y.or(x).unwrap_or(1.0))
+    };
+    let vector = VectorUse {
+        default_size: canvas_source::DEFAULT_SIZE,
+        zoom: &zoom,
+    };
+    let resolved = canvas_source::resolve(rt, &source, None, &vector)?;
     match resolved.pixels {
         Pixels::Shared(pixels, origin_clean) => Ok(Input {
             pixels,
@@ -509,7 +547,12 @@ pub(crate) fn create_image_bitmap(rt: &mut Runtime, call: &NativeCall) -> VmResu
             // `colorSpaceConversion` changes nothing: swb converts no image
             // to another color space.
             let straight = options.premultiply_alpha == PremultiplyAlpha::None;
-            let input = input_of(rt, call.realm(), image, straight)?;
+            let resize = if crop.is_none() {
+                (options.resize_width, options.resize_height)
+            } else {
+                (None, None)
+            };
+            let input = input_of(rt, call.realm(), image, straight, resize)?;
             let mut input = transform_input(rt, input, crop, &options)?;
             let realm = call.realm();
             let kept = if straight {

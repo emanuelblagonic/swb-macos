@@ -780,3 +780,162 @@ fn a_page_with_many_pending_fetches_stays_alive() {
         assert_eq!(server.seen().len(), 300);
     });
 }
+
+// ----- Synchronous XMLHttpRequest (ADR 0184) -----
+
+/// `run(f)`: what `f(xhr)` returns or throws, the events, and the state at the end.
+const SYNC_HELPERS: &str = "window.run = f => { const l = []; const x = new XMLHttpRequest(); \
+    for (const t of ['readystatechange', 'loadstart', 'progress', 'load', 'loadend', 'error', 'abort', 'timeout']) { \
+      x.addEventListener(t, e => l.push(t + x.readyState + (e.loaded === undefined ? '' : ':' + e.loaded + '/' + e.total))); \
+      x.upload.addEventListener(t, () => l.push('up-' + t)); } \
+    let r; try { r = f(x); } catch (e) { r = e.name + ': ' + e.message; } \
+    return [r, l.join(), x.readyState, x.status]; }; \
+    window.err = f => { try { f(); return 'ok'; } catch (e) { return e.name + ': ' + e.message; } }; 0";
+
+fn sync_server() -> Server {
+    let text = [("content-type", "text/plain")];
+    Server::default()
+        .route(&format!("{APP}/a.txt"), route(200, &text, "hello"))
+        .route(&format!("{APP}/none.txt"), route(404, &text, "gone"))
+        .route(&format!("{API}/a.txt"), route(200, &text, "secret"))
+}
+
+/// The values of Chrome 159.
+#[test]
+fn a_document_waits_for_a_synchronous_request() {
+    on_page_thread(|| {
+        let server = Arc::new(sync_server());
+        let mut page = load(Arc::clone(&server));
+        value(&mut page, SYNC_HELPERS);
+        let cases = [
+            (
+                "x.open('GET', 'a.txt', false); x.send(); return [x.responseText, x.getResponseHeader('content-type')]",
+                r#"[["hello","text/plain"],"readystatechange1,readystatechange4,load4:5/5,loadend4:5/5",4,200]"#,
+            ),
+            (
+                "x.open('POST', 'a.txt', false); x.send('body'); return x.status",
+                r#"[200,"readystatechange1,readystatechange4,load4:5/5,loadend4:5/5",4,200]"#,
+            ),
+            (
+                "x.open('GET', 'none.txt', false); x.send(); return x.responseText",
+                r#"["gone","readystatechange1,readystatechange4,load4:4/4,loadend4:4/4",4,404]"#,
+            ),
+            // `undefined` and `null` are false.
+            (
+                "x.open('GET', 'a.txt', undefined); x.send(); return x.responseText",
+                r#"["hello","readystatechange1,readystatechange4,load4:5/5,loadend4:5/5",4,200]"#,
+            ),
+            // A server that does not allow the origin.
+            (
+                "x.open('GET', 'https://api.test/a.txt', false); x.send()",
+                r#"["NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'https://api.test/a.txt'.","readystatechange1",4,0]"#,
+            ),
+            (
+                "x.onreadystatechange = () => { if (x.readyState == 4) x.abort(); }; x.open('GET', 'a.txt', false); x.send()",
+                r#"["NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'https://app.test/a.txt'.","readystatechange1,readystatechange4",0,0]"#,
+            ),
+            (
+                "x.open('GET', URL.createObjectURL(new Blob(['blo'])), false); x.send(); return x.responseText",
+                r#"["blo","readystatechange1,readystatechange4,load4:3/3,loadend4:3/3",4,200]"#,
+            ),
+        ];
+        for (body, expected) in cases {
+            assert_eq!(
+                value(&mut page, &format!("run(x => {{ {body} }})")),
+                expected,
+                "{body}"
+            );
+        }
+        let posted = server.seen().into_iter().find(|s| s.method == "POST");
+        assert_eq!(posted.unwrap().body, "body");
+        // No task and no microtask runs meanwhile.
+        assert_eq!(
+            value(
+                &mut page,
+                "(async () => { const order = []; Promise.resolve().then(() => order.push('micro')); \
+                 const timer = new Promise(r => setTimeout(() => { order.push('timer'); r(); }, 0)); \
+                 run(x => { x.open('GET', 'a.txt', false); x.send(); }); order.push('after'); \
+                 await timer; return order; })()"
+            ),
+            r#"["after","micro","timer"]"#
+        );
+    });
+}
+
+/// A document may set neither a response type nor a timeout for it (Chrome 159).
+#[test]
+fn a_synchronous_request_of_a_document_has_no_type_and_no_timeout() {
+    on_page_thread(|| {
+        let mut page = load(Arc::new(sync_server()));
+        value(&mut page, SYNC_HELPERS);
+        let open = "x.open('GET', 'a.txt', false)";
+        let no_type = "InvalidAccessError: Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests from a document must not set a response type.";
+        let no_timeout = "InvalidAccessError: Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests must not set a timeout.";
+        let fixed_type = "InvalidAccessError: Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be changed for synchronous requests made from a document.";
+        let fixed_timeout = "InvalidAccessError: Failed to set the 'timeout' property on 'XMLHttpRequest': Timeouts cannot be set for synchronous requests made from a document.";
+        let cases = [
+            (format!("x.responseType = 'arraybuffer'; {open}"), format!(r#"["{no_type}","",0,0]"#)),
+            (format!("x.responseType = 'text'; {open}"), format!(r#"["{no_type}","",0,0]"#)),
+            (format!("x.timeout = 100; {open}"), format!(r#"["{no_timeout}","",0,0]"#)),
+            (format!("{open}; x.responseType = 'json'"), format!(r#"["{fixed_type}","readystatechange1",1,0]"#)),
+            (format!("{open}; x.timeout = 0"), format!(r#"["{fixed_timeout}","readystatechange1",1,0]"#)),
+            // The checks of the method and of the URL come first.
+            (
+                "x.responseType = 'json'; x.open('GET', 'http://[', false)".to_owned(),
+                r#"["SyntaxError: Failed to execute 'open' on 'XMLHttpRequest': Invalid URL","",0,0]"#.to_owned(),
+            ),
+            // An object that was open is unsent then.
+            (
+                format!("x.open('GET', 'a.txt'); x.responseType = 'json'; return [err(() => {open}), x.readyState]"),
+                format!(r#"[["{no_type}",0],"readystatechange1",0,0]"#),
+            ),
+        ];
+        for (body, expected) in cases {
+            assert_eq!(
+                value(&mut page, &format!("run(x => {{ {body} }})")),
+                expected,
+                "{body}"
+            );
+        }
+        // The object works again afterwards.
+        assert_eq!(
+            value(
+                &mut page,
+                "run(x => { x.responseType = 'json'; err(() => x.open('GET', 'a.txt', false)); \
+                 x.responseType = ''; x.open('GET', 'a.txt', false); x.send(); return x.responseText; })[0]"
+            ),
+            r#""hello""#
+        );
+    });
+}
+
+/// A server that does not answer holds the page for the time that a script may run, not for
+/// ever; the loads and the scripts of the page go on afterwards.
+#[test]
+fn a_silent_server_does_not_hold_the_page_for_ever() {
+    on_page_thread(|| {
+        let slow = Route {
+            delay: 20_000,
+            ..route(200, &[], "late")
+        };
+        let server = Arc::new(sync_server().route(&format!("{APP}/slow.txt"), slow));
+        let mut page = load(server);
+        value(&mut page, SYNC_HELPERS);
+        let limit = Duration::from_millis(400);
+        page.script_runtime_mut().unwrap().set_time_limit(limit);
+        let started = std::time::Instant::now();
+        value(
+            &mut page,
+            "setTimeout(() => { window.before = 1; run(x => { x.open('GET', 'slow.txt', false); x.send(); }); window.after = 1; }, 0); 0",
+        );
+        page.wait_until_idle(Duration::from_millis(100), Duration::from_secs(10));
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(
+            value(
+                &mut page,
+                "[window.before, typeof window.after, run(x => { x.open('GET', 'a.txt', false); x.send(); return x.responseText; })[0]]"
+            ),
+            r#"[1,"undefined","hello"]"#
+        );
+    });
+}

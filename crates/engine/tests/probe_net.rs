@@ -436,12 +436,6 @@ const XHR_DEPARTURES: &[Departure] = &[
     ),
     (
         "errors",
-        0,
-        r#"["InvalidStateError: Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.","TypeError: Failed to execute 'open' on 'XMLHttpRequest': 2 arguments required, but only 1 present.","SyntaxError: Failed to execute 'open' on 'XMLHttpRequest': 'GE T' is not a valid HTTP method.","SecurityError: Failed to execute 'open' on 'XMLHttpRequest': 'CONNECT' HTTP method is unsupported.","SecurityError: Failed to execute 'open' on 'XMLHttpRequest': 'TRACE' HTTP method is unsupported.","SyntaxError: Failed to execute 'open' on 'XMLHttpRequest': Invalid URL","InvalidAccessError: Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests are not supported.","1","InvalidStateError: Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.","","undefined","undefined","InvalidStateError: Failed to set the 'withCredentials' property on 'XMLHttpRequest': The value may only be set if the object's state is UNSENT or OPENED.","ok","undefined","","0,0,,,,,,0,false,,true,0,4,1,2,3"]"#,
-        "a synchronous `open` throws `InvalidAccessError` (ADR 0028 section 12)",
-    ),
-    (
-        "errors",
         1,
         r#"["onreadystatechange,readyState,timeout,withCredentials,upload,responseURL,status,statusText,responseType,response,responseText,responseXML,UNSENT,OPENED,HEADERS_RECEIVED,LOADING,DONE,abort,getAllResponseHeaders,getResponseHeader,open,overrideMimeType,send,setRequestHeader,constructor","onloadstart,onprogress,onabort,onerror,onload,ontimeout,onloadend,constructor","constructor","lengthComputable,loaded,total,constructor",true,true,true,"[object XMLHttpRequest]","[object XMLHttpRequestUpload]",2,"undefined"]"#,
         "the generator writes the members in IDL order: `responseXML` comes after `responseText`; Chromium lists it last and has `setAttributionReporting` and `setPrivateToken`",

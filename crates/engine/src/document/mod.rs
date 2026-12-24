@@ -82,7 +82,7 @@ pub(crate) mod top_layer;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use encoding_rs::Encoding;
 use swb_dom::{Document, HtmlParser, NodeId, ParseStep, TextPosition, WrittenStep};
@@ -188,7 +188,7 @@ pub(crate) struct DocumentInit {
     pub(crate) scroll_target: Option<ScrollTarget>,
     /// The time of the parse of a complete DOM (a parse in steps measures
     /// itself).
-    pub(crate) parse: std::time::Duration,
+    pub(crate) parse: Duration,
     /// The loader client of the document (ADR 0031 section 3).
     pub(crate) client: ClientId,
     /// The origin when it is not the URL's: the parent's for `about:blank`
@@ -871,6 +871,15 @@ impl swb_web::EngineHost for DocumentState {
         self.start_api_fetch(request)
     }
 
+    fn fetch_and_wait(
+        &mut self,
+        request: swb_net::Request,
+        _timeout: Option<f64>,
+        limit: Option<Duration>,
+    ) -> swb_web::WaitedFetch {
+        self.api_fetch_and_wait(request, limit.unwrap_or(Duration::from_secs(60)))
+    }
+
     fn body_wake(&mut self) -> Option<Arc<swb_net::BodyWake>> {
         Some(Arc::clone(self.loader.body_wake()))
     }
@@ -1263,8 +1272,17 @@ impl swb_web::EngineHost for DocumentState {
         self.media_info(node)
     }
 
-    fn image_pixels(&mut self, node: NodeId) -> swb_web::ImageDraw {
-        DocumentState::image_pixels(self, node)
+    fn image_pixels(&mut self, node: NodeId, default_size: (f32, f32)) -> swb_web::ImageDraw {
+        DocumentState::image_pixels(self, node, default_size)
+    }
+
+    fn vector_pixels(
+        &mut self,
+        node: NodeId,
+        image: swb_web::VectorDraw,
+        size: (u32, u32),
+    ) -> Option<swb_web::ImagePixels> {
+        DocumentState::vector_pixels(self, node, image, size)
     }
 
     fn video_pixels(&mut self, node: NodeId) -> Option<swb_web::ImagePixels> {

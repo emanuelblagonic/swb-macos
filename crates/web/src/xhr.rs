@@ -29,17 +29,16 @@
 //!
 //! # Synchronous requests
 //!
-//! In a worker `open(…, false)` is allowed: `send()` waits for the answer on
-//! the worker's thread ([`send_and_wait`]; ADR 0057 section 9). No task and no
-//! microtask runs meanwhile. Events (measured, case `sync-xhr-in-worker` of
-//! `tools/probes/workers-network.json`): `readystatechange` 4, `load` and
+//! After `open(…, false)`, `send()` waits for the answer on the thread of the
+//! caller ([`send_and_wait`]; ADR 0057 section 9, ADR 0184). No task and no
+//! microtask runs meanwhile. A document waits no longer than its task may
+//! run, and cannot set a timeout or a response type. Events (measured, case `sync-xhr-in-worker` of
+//! `tools/probes/workers-network.json`; the same in a document): `readystatechange` 4, `load` and
 //! `loadend`, none at `upload`; a network error, a `timeout` and an `abort()`
 //! in the listener of `readystatechange` make `send()` throw and fire nothing.
 //!
 //! # Deviations
 //!
-//! - Synchronous requests of a page throw `InvalidAccessError` (ADR 0028
-//!   section 12) and log a warning.
 //! - One `progress` event; Chromium fires one per chunk of a large body and
 //!   a last one with `readyState` 4.
 //! - `responseXML` and `responseType` `"document"` are `null` for an XML
@@ -555,7 +554,29 @@ fn open(cx: &mut Cx<'_>, this: Platform, method: &str, url: &str, sync: bool) ->
     let Some(parsed) = crate::fetch::engine_parse_url(cx.rt, url)? else {
         return Err(Exception::dom("SyntaxError", "Invalid URL"));
     };
+    let refused = if sync && !crate::worker_global::is_worker(cx.rt) {
+        let s = xhr_mut(cx.rt, this.object)?;
+        if s.response_type != ResponseType::Empty {
+            Some("Synchronous requests from a document must not set a response type.")
+        } else if s.timeout != 0 {
+            Some("Synchronous requests must not set a timeout.")
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     terminate(cx.rt, this.object)?;
+    if let Some(message) = refused {
+        // Chromium leaves an object that was open unsent, without an event (measured).
+        xhr_resize(cx.rt, this.object, |s| {
+            s.generation += 1;
+            s.state = 0;
+            s.send = false;
+            s.clear_response();
+        })?;
+        return Err(Exception::dom("InvalidAccessError", message));
+    }
     let fire = xhr_resize(cx.rt, this.object, |s| {
         s.generation += 1;
         s.method = normalize_method(method);
@@ -575,6 +596,12 @@ fn open(cx: &mut Cx<'_>, this: Platform, method: &str, url: &str, sync: bool) ->
         fire_plain(cx.rt, this.object, "readystatechange")?;
     }
     Ok(())
+}
+
+/// True if a document opened the object for a synchronous request: then it has neither a timeout
+/// nor a response type (so that authors do not wait on the page's thread for what is new).
+fn of_a_waiting_document(rt: &mut Runtime, xhr: Gc<Object>) -> b::Result<bool> {
+    Ok(xhr_mut(rt, xhr)?.sync && !crate::worker_global::is_worker(rt))
 }
 
 // ----- send() -----
@@ -745,7 +772,11 @@ fn send_and_wait(rt: &mut Runtime, xhr: Gc<Object>, request: swb_net::Request) -
             }
         },
         WaitedFetch::TimedOut => "TimeoutError",
-        WaitedFetch::Refused => "NetworkError",
+        WaitedFetch::Refused => {
+            // The wait took the time that the task had: the script ends here.
+            rt.check_time()?;
+            "NetworkError"
+        }
         WaitedFetch::Ended => {
             crate::workers::check_ended(rt)?;
             "NetworkError"
@@ -870,6 +901,12 @@ impl g::xml_http_request::XMLHttpRequestImpl for WebState {
     }
 
     fn set_timeout(cx: &mut Cx<'_>, this: Platform, value: u32) -> b::Result<()> {
+        if of_a_waiting_document(cx.rt, this.object)? {
+            return Err(Exception::dom(
+                "InvalidAccessError",
+                "Timeouts cannot be set for synchronous requests made from a document.",
+            ));
+        }
         xhr_mut(cx.rt, this.object)?.timeout = value;
         Ok(())
     }
@@ -914,6 +951,12 @@ impl g::xml_http_request::XMLHttpRequestImpl for WebState {
         if value == ResponseType::Document && crate::worker_global::is_worker(cx.rt) {
             // XHR "responseType", step 1 of the setter.
             return Ok(());
+        }
+        if of_a_waiting_document(cx.rt, this.object)? {
+            return Err(Exception::dom(
+                "InvalidAccessError",
+                "The response type cannot be changed for synchronous requests made from a document.",
+            ));
         }
         let s = xhr_mut(cx.rt, this.object)?;
         if matches!(s.state, 3 | 4) {
@@ -1037,13 +1080,6 @@ impl g::xml_http_request::XMLHttpRequestImpl for WebState {
         _username: Option<String>,
         _password: Option<String>,
     ) -> b::Result<()> {
-        if !async_ && !crate::worker_global::is_worker(cx.rt) {
-            log::warn!("synchronous XMLHttpRequest is not supported: open({method}, {url}, false)");
-            return Err(Exception::dom(
-                "InvalidAccessError",
-                "Synchronous requests are not supported.",
-            ));
-        }
         open(cx, this, &method, &url, !async_)
     }
 

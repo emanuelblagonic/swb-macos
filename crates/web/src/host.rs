@@ -432,13 +432,29 @@ pub struct ImagePixels {
     pub origin_clean: bool,
 }
 
+/// An SVG image that an `img` element shows, for the canvas APIs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VectorDraw {
+    /// The size in CSS pixels at which the caller draws it by default.
+    pub width: f32,
+    /// See [`VectorDraw::width`].
+    pub height: f32,
+    /// True if the image itself says its width and its height.
+    pub has_width_and_height: bool,
+    /// True if it says both, or one of them and an aspect ratio.
+    pub has_size: bool,
+}
+
 /// What `drawImage` finds in an `img` element.
 #[derive(Clone, Debug)]
 pub enum ImageDraw {
     /// A decoded raster image.
     Pixels(ImagePixels),
-    /// Nothing to draw and no error: the image is not complete, has no
-    /// `src`, or is an SVG image (not drawn yet).
+    /// An SVG image: [`EngineHost::vector_pixels`] draws it at the size
+    /// that the script needs.
+    Vector(VectorDraw),
+    /// Nothing to draw and no error: the image is not complete or has no
+    /// `src`.
     Nothing,
     /// The image is complete but failed to load or decode (HTML: the
     /// "broken" state): `drawImage` throws an `InvalidStateError`.
@@ -1318,15 +1334,17 @@ pub trait EngineHost: Any {
     }
 
     /// Runs a request as [`EngineHost::start_api_fetch`] does and waits for
-    /// its answer, for at most `timeout` milliseconds of page time: a
-    /// synchronous `XMLHttpRequest` in a worker. It blocks the thread, so only
-    /// a worker has it; another host refuses.
+    /// its answer: a synchronous `XMLHttpRequest`. It blocks the thread. A
+    /// worker waits for at most `timeout` milliseconds of page time; a
+    /// document, whose requests have no timeout, for at most `limit`, what is
+    /// left of the time of the task.
     fn fetch_and_wait(
         &mut self,
         request: swb_net::Request,
         timeout: Option<f64>,
+        limit: Option<std::time::Duration>,
     ) -> crate::WaitedFetch {
-        let _ = (request, timeout);
+        let _ = (request, timeout, limit);
         crate::WaitedFetch::Refused
     }
 
@@ -1940,10 +1958,24 @@ pub trait EngineHost: Any {
     }
 
     /// What the `img` element `node` gives `drawImage` (ADR 0051 section
-    /// 9). The default has no images.
-    fn image_pixels(&mut self, node: NodeId) -> ImageDraw {
-        let _ = node;
+    /// 9). `default_size` is the size in CSS pixels of an SVG image that has
+    /// none: that of the canvas. The default has no images.
+    fn image_pixels(&mut self, node: NodeId, default_size: (f32, f32)) -> ImageDraw {
+        let _ = (node, default_size);
         ImageDraw::Nothing
+    }
+
+    /// The SVG image that the `img` element `node` shows
+    /// ([`ImageDraw::Vector`]), drawn at about `size` pixels. `None` if there
+    /// is nothing to draw. The default has no images.
+    fn vector_pixels(
+        &mut self,
+        node: NodeId,
+        image: VectorDraw,
+        size: (u32, u32),
+    ) -> Option<ImagePixels> {
+        let _ = (node, image, size);
+        None
     }
 
     /// The frame that the `video` element `node` shows now, for a script

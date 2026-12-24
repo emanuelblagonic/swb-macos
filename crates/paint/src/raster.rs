@@ -120,10 +120,10 @@ use composited::Composited;
 pub use cull::{CullCounts, cull_counts};
 pub use frame::FrameContent;
 use geometry::{
-    AlphaMask, blit_mask, clip_mask, push_rounded_rect, render_size, rounded_rect_path,
-    scale_radii, shade, skia_rect, solid_paint, to_skia_color, vector_render_size,
+    AlphaMask, blit_mask, clip_mask, push_rounded_rect, rounded_rect_path, scale_radii, shade,
+    skia_rect, solid_paint, to_skia_color, vector_render_size,
 };
-pub(crate) use geometry::{is_tiled, snap, snap_by_size, snap_out, subpixel_position};
+pub(crate) use geometry::{is_tiled, render_size, snap, snap_by_size, snap_out, subpixel_position};
 use gradient::GradientRef;
 pub(crate) use gradient::has_hard_stop;
 pub(crate) use gradient_layer::MAX_GRADIENT_TILES;

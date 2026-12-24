@@ -47,6 +47,7 @@ pub(crate) mod response;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
+use std::time::Instant;
 
 pub(crate) use body::utf8_text;
 
@@ -540,8 +541,8 @@ fn queue_local_as(rt: &mut Runtime, id: u64, local: Local) -> VmResult<()> {
     Ok(())
 }
 
-/// Runs `request` and waits for the answer: a synchronous `XMLHttpRequest` in a worker. `timeout`
-/// is in milliseconds. The Blob of a Blob URL comes with the answer, which has a copy of its
+/// Runs `request` and waits for the answer: a synchronous `XMLHttpRequest`. `timeout` is in
+/// milliseconds. A document waits no longer than its task may run. The Blob of a Blob URL comes with the answer, which has a copy of its
 /// bytes: it is held ([`crate::file_api::HeldBlobs`]), and the caller releases it when the copy is
 /// in the script heap.
 pub(crate) fn fetch_and_wait(
@@ -551,7 +552,10 @@ pub(crate) fn fetch_and_wait(
 ) -> VmResult<(WaitedFetch, Option<crate::file_api::BlobBytes>)> {
     if request.url.scheme() != "blob" {
         let load = resource_load(rt, &request.url, "xmlhttprequest")?;
-        let answer = engine_mut(rt)?.fetch_and_wait(request, timeout);
+        let limit = rt
+            .deadline()
+            .map(|end| end.saturating_duration_since(Instant::now()));
+        let answer = engine_mut(rt)?.fetch_and_wait(request, timeout, limit);
         if let WaitedFetch::Answer(completion) = &answer {
             let timing = completion.timing.clone();
             record(rt, Some(ResourceLoad { timing, ..load }))?;

@@ -41,7 +41,7 @@ use swb_js::{Gc, GenericData, NativeCall, NativeReturn, Object, Runtime, Tracer,
 use swb_style::Color;
 
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
-use crate::canvas_source::{self, Pixels, Resolved};
+use crate::canvas_source::{self, Pixels, Resolved, VectorUse};
 use crate::generated as g;
 use crate::generated::types::{
     CanvasColorType, CanvasRenderingContext2DSettings, CanvasToneMapping, CanvasToneMappingMode,
@@ -293,7 +293,25 @@ fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
                 *slot = b::convert::unrestricted_double(rt, value)?;
             }
             let own = Rc::clone(&data_of(rt, this)?.canvas);
-            let resolved = canvas_source::resolve(rt, &source, Some(&own))?;
+            let (default_size, zoom) = {
+                let canvas = own
+                    .try_borrow()
+                    .map_err(|_| Exception::type_error("the canvas is in use"))?;
+                let m = canvas.state().transform;
+                let zoom = (m.a.hypot(m.b), m.c.hypot(m.d));
+                ((canvas.width(), canvas.height()), zoom)
+            };
+            // The canvas pixels per CSS pixel of the image, for an SVG image.
+            let zoom = |(width, height): (f64, f64)| match count {
+                3 => zoom,
+                5 => (zoom.0 * n[2] / width, zoom.1 * n[3] / height),
+                _ => (zoom.0 * n[6] / n[2], zoom.1 * n[7] / n[3]),
+            };
+            let vector = VectorUse {
+                default_size,
+                zoom: &zoom,
+            };
+            let resolved = canvas_source::resolve(rt, &source, Some(&own), &vector)?;
             draw_resolved(rt, this, &resolved, count, n)?;
             Ok(Value::Undefined)
         },

@@ -367,14 +367,27 @@ bindings in `crates/web/src/canvas_2d.rs`. The rules are Chromium's, measured
   elements are a `TypeError` naming the union type of the standard. A canvas
   of width or height 0 is an `InvalidStateError`. A canvas that never got a
   context is transparent (nothing drawn); a canvas without a bitmap (past a
-  limit) draws nothing. An `<img>` that is not complete, has no `src` or shows an SVG image
-  (not drawn in M18) draws nothing without an error; a complete image with a
+  limit) draws nothing. An `<img>` that is not complete or has no `src` draws nothing without
+  an error; a complete image with a
   `src` and no decoded image (a failed load) is an `InvalidStateError`
   ("broken"). `EngineHost::image_pixels` gives the raster of an `<img>`, also
   one that is not in the document (`new Image()`), shared with the engine's
   image (no copy); the 3 and 5 argument forms draw at the density-corrected
   natural size, and the source rectangle of the 9 argument form is in those CSS
   pixels.
+- **SVG images** (2026-12-24; Chrome 159, `crates/engine/tests/svg_on_canvas.rs`). The
+  engine draws the image at the size at which it shows
+  (`EngineHost::vector_pixels`, `DecodedImage::vector_pixels`), so it stays
+  sharp when the context or the call magnifies it: at most 8 Mpx, else the
+  draw scales it. The renderings are in the same cache as those of the page.
+  An image without a size of its own has the size of the canvas (contained
+  in it if it has a ratio), and `naturalWidth` and `naturalHeight` say it
+  with 300 x 150. `createImageBitmap` needs a width and a height in the image,
+  or both resize options; Chrome gives a transparent bitmap for the second
+  case, swb draws the image, as HTML says. A WebGL texture of an SVG image has
+  the `width` and the `height` of the element, if the image has a size (or
+  one length and a ratio) or the element one of the two attributes; else
+  `texImage2D` is an `INVALID_VALUE`.
 - **The origin-clean flag** (HTML "origin-clean"). An image whose response URL
   (the final URL after the redirects, not the request URL) is not a
   `data:` URL and whose origin is not the origin of the document

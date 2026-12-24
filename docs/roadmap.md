@@ -2119,8 +2119,8 @@ findings to the area where they belong.
 #### Canvas 2D
 
 - Left after ADR 0167: `ImageBitmap` over `postMessage`; `transferControlToOffscreen`;
-  `OffscreenCanvas` `oncontextlost` and `oncontextrestored`; `drawImage` of an SVG image or a video (draws
-  nothing); WebP with loss. `textBaseline` `top` and `middle` use other metrics than
+  `OffscreenCanvas` `oncontextlost` and `oncontextrestored`; `drawImage` of an SVG image draws it (2026-12-24, ADR 0051 section 9), `createPattern` of one
+  under a scaled context has one pixel per CSS pixel, and an SVG `image` element draws nothing; WebP with loss. `textBaseline` `top` and `middle` use other metrics than
   Chromium (1 to 2 px: Chromium takes the OS/2 typographic ascent).
 
 #### Borders, outlines and shadows
@@ -2498,7 +2498,9 @@ findings to the area where they belong.
 - Paths (inline SVG, polygons) whose device bounds exceed the 32-bit range
   are not drawn: tiny-skia rejects them. Clip such paths to the visible area
   before rasterizing, if a page needs it. (M4)
-- SVG images: `<text>` is not drawn (no fonts in resvg); non-UTF-8 sources
+- SVG images: percentages in an image without a `viewBox` and without a size
+  are of 100 px (`usvg`), not of the size at which the image is drawn;
+  `<text>` is not drawn (no fonts in resvg); non-UTF-8 sources
   are rejected; `list-style-image` is not drawn (also for raster images);
   percentages inside an SVG without `viewBox` and absolute size resolve
   against 300×150; `ex` is half an `em`; decoding and rendering run on the
@@ -4543,9 +4545,8 @@ findings to the area where they belong.
     checks than in Chrome (`WEBGL_lose_context`, float and compressed
     textures, `ImageBitmap`, `ImageDecoder`; `multisample-corruption` is
     slow on the software renderer).
-  - No synchronous `XMLHttpRequest`: 13 Khronos pages fail for that
-    alone (`conformance/buffers/index-validation*` and others). It is
-    deprecated, but old pages load shaders with it.
+  - Synchronous `XMLHttpRequest` in a window, which 28 Khronos pages use: done
+    (2026-12-24, ADR 0184).
   - The hostile case `webgl1-hostile-draws` and the change of
     `webgl-draw-of-2-31-vertices` were never run on Linux, and
     `just tools-check` did not run on them (the port's machine has no
@@ -5707,7 +5708,7 @@ findings to the area where they belong.
   images of `data:` URLs that a script makes (one for each frame of a
   canvas) stay decoded until the document goes, and so do `blob:` images of
   styles (`blob_images.rs` lets the other `blob:` images go);
-  synchronous XHR (a departure); more than one `progress` event for large
+  more than one `progress` event for large
   bodies (XHR, `FileReader`) and the XHR `progress` at `readyState` 4; the
   events of `modulepreload` (those of `rel=preload`: done, ADR 0172); `sizes=auto` images fire no
   event, and another source after a viewport change fires no `load`; style

@@ -928,19 +928,29 @@ impl Images {
         node: NodeId,
         key: Option<&ImageKey>,
     ) -> Option<(Arc<swb_paint::Pixmap>, bool)> {
+        let (image, clean) = self.drawn_image(node, key)?;
+        Some((image.shared_raster()?, clean))
+    }
+
+    /// The image that a script draws for the `img` element `node`, and whether it leaves a
+    /// canvas origin-clean: see [`Images::draw_raster`].
+    pub(crate) fn drawn_image(
+        &self,
+        node: NodeId,
+        key: Option<&ImageKey>,
+    ) -> Option<(&Arc<DecodedImage>, bool)> {
         if let Some(image) = self.get(&ImageRef::Node(node)) {
-            let pixels = image.shared_raster()?;
             // Fail closed: a node without a selection (a canvas or a video
             // frame, not an `<img>`) is not clean.
             let clean = self
                 .by_node
                 .get(&node)
                 .is_some_and(|selected| self.clean.contains(&selected.key));
-            return Some((pixels, clean));
+            return Some((image, clean));
         }
         let key = key?;
         match self.by_url.get(key)? {
-            ImageState::Loaded(image) => Some((image.shared_raster()?, self.clean.contains(key))),
+            ImageState::Loaded(image) => Some((image, self.clean.contains(key))),
             _ => None,
         }
     }
@@ -1258,7 +1268,7 @@ impl swb_layout::ReplacedSizes for Images {
 /// `size` divided by the pixel density of its image candidate. The aspect
 /// ratio does not change. A density of 0 gives the largest length (as in
 /// Chromium), an infinite density 0. The result is never negative.
-fn density_corrected(size: NaturalSize, density: f32) -> NaturalSize {
+pub(crate) fn density_corrected(size: NaturalSize, density: f32) -> NaturalSize {
     if density == 1.0 {
         return size;
     }

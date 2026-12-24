@@ -229,11 +229,48 @@ fn tainted(what: &str) -> Exception {
     ))
 }
 
-/// The frame of a video as an image of the video's natural size: the frame's
-/// own pixels, or a scaled copy when their size differs (a stream whose
-/// pixels are not square, a reduced frame). `None` when the copy cannot be
-/// made (the canvas budget).
-fn video_frame(cx: &mut Cx<'_>, frame: crate::ImagePixels) -> b::Result<Option<Arc<Pixmap>>> {
+/// An SVG image as a texture: Chromium draws it at the `width` and the `height` of the element,
+/// if the image has a size or the element has one of the two attributes (measured). `None` for
+/// an image without a size, and for one that is too large for the canvas budget.
+fn vector_image(
+    cx: &mut Cx<'_>,
+    node: swb_dom::NodeId,
+    vector: crate::VectorDraw,
+) -> b::Result<Option<crate::ImagePixels>> {
+    use crate::generated::html_image_element::HTMLImageElementImpl;
+    let element = crate::state::dom(cx.rt)?.element(node);
+    let has = |name| element.is_some_and(|e| e.attr(name).is_some());
+    if !(vector.has_size || has("width") || has("height")) {
+        return Ok(None);
+    }
+    let width = <crate::state::WebState as HTMLImageElementImpl>::width(cx, node)?;
+    let height = <crate::state::WebState as HTMLImageElementImpl>::height(cx, node)?;
+    let vector = crate::VectorDraw {
+        width: width as f32,
+        height: height as f32,
+        ..vector
+    };
+    let image = crate::state::engine_mut(cx.rt)?.vector_pixels(node, vector, (width, height));
+    // A large image takes long.
+    cx.rt.check_time()?;
+    let Some(mut image) = image else {
+        return Ok(None);
+    };
+    let Some(pixels) = at_its_size(cx, image.clone(), false)? else {
+        return Ok(None);
+    };
+    image.pixels = pixels;
+    Ok(Some(image))
+}
+
+/// The pixels of an image with exactly its width and its height: its own, or a scaled copy when
+/// their size differs (a video whose pixels are not square, a reduced frame, a large SVG image).
+/// `opaque`: the image has no alpha. `None` when the copy cannot be made (the canvas budget).
+fn at_its_size(
+    cx: &mut Cx<'_>,
+    frame: crate::ImagePixels,
+    opaque: bool,
+) -> b::Result<Option<Arc<Pixmap>>> {
     let (width, height) = (frame.width, frame.height);
     if (frame.pixels.width(), frame.pixels.height()) == (width, height) {
         return Ok(Some(frame.pixels));
@@ -241,7 +278,7 @@ fn video_frame(cx: &mut Cx<'_>, frame: crate::ImagePixels) -> b::Result<Option<A
     let Some(budget) = crate::state::engine_mut(cx.rt)?.canvas_budget() else {
         return Ok(None);
     };
-    let mut canvas = crate::canvas_source::new_canvas(cx.rt, &budget, (width, height), true);
+    let mut canvas = crate::canvas_source::new_canvas(cx.rt, &budget, (width, height), opaque);
     let image = swb_canvas::ImageSource {
         width: frame.pixels.width(),
         height: frame.pixels.height(),
@@ -286,8 +323,12 @@ fn load_source(cx: &mut Cx<'_>, this: Platform, source: &Source) -> b::Result<Op
             (data.width, data.height, Pixels::ImageData(data))
         }
         Source::HTMLImageElement(node) => {
-            let draw = crate::state::engine_mut(cx.rt)?.image_pixels(node);
-            let crate::ImageDraw::Pixels(image) = draw else {
+            let image = match crate::state::engine_mut(cx.rt)?.image_pixels(node, (300.0, 150.0)) {
+                crate::ImageDraw::Pixels(image) => Some(image),
+                crate::ImageDraw::Vector(vector) => vector_image(cx, node, vector)?,
+                _ => None,
+            };
+            let Some(image) = image else {
                 ctx(cx, this)?.error(ErrorCode::InvalidValue);
                 return Ok(None);
             };
@@ -305,7 +346,7 @@ fn load_source(cx: &mut Cx<'_>, this: Platform, source: &Source) -> b::Result<Op
             if !frame.origin_clean {
                 return Err(tainted("video element"));
             }
-            let Some(pixels) = video_frame(cx, frame)? else {
+            let Some(pixels) = at_its_size(cx, frame, true)? else {
                 ctx(cx, this)?.error(ErrorCode::OutOfMemory);
                 return Ok(None);
             };

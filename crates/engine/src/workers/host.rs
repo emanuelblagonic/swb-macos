@@ -12,6 +12,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use swb_dom::{Document, NodeId};
 use swb_net::{CredentialsMode, Destination, Origin, Request, RequestMode, Url};
@@ -225,7 +226,12 @@ impl EngineHost for WorkerHost {
         }
     }
 
-    fn fetch_and_wait(&mut self, request: Request, timeout: Option<f64>) -> WaitedFetch {
+    fn fetch_and_wait(
+        &mut self,
+        request: Request,
+        timeout: Option<f64>,
+        _limit: Option<Duration>,
+    ) -> WaitedFetch {
         let Some((host, request)) = self.ask(request) else {
             return WaitedFetch::Refused;
         };

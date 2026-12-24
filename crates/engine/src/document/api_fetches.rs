@@ -28,9 +28,11 @@
 //! `load` event: they are not in [`crate::resources::Requests`].
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
-use swb_net::{NetError, Request, RequestId, Reservation, Response, ResponseKind, Timing};
+use swb_net::{Late, NetError, Request, RequestId, Reservation, Response, ResponseKind, Timing};
+use swb_web::WaitedFetch;
 
 use super::DocumentState;
 use crate::request_queue::{DOCUMENT_LIMITS, Next, RequestQueue, shown};
@@ -115,16 +117,9 @@ impl DocumentState {
     /// document may not load the URL, the queue is full or the request does
     /// not fit in the memory budget.
     pub(crate) fn start_api_fetch(&mut self, mut request: Request) -> Option<u64> {
-        if self.retired {
-            // Measured: a `TypeError`, as a request that cannot start.
+        if !self.sign_api_request(&mut request) {
             return None;
         }
-        if !self.may_load(&request.url) {
-            log::warn!("not allowed to load {} from a script", request.url);
-            return None;
-        }
-        self.initiator().sign(&mut request);
-        request.site_for_cookies.clone_from(&self.site_for_cookies);
         self.share_request_download(&mut request);
         let fetches = &mut self.api_fetches;
         let id = fetches.last_id + 1;
@@ -136,6 +131,61 @@ impl DocumentState {
         fetches.last_id = id;
         self.start_queued_api_fetches();
         Some(id)
+    }
+
+    /// Gives `request` its initiator. False if the document may not make it.
+    fn sign_api_request(&self, request: &mut Request) -> bool {
+        if self.retired {
+            // Measured: a `TypeError`, as a request that cannot start.
+            return false;
+        }
+        if !self.may_load(&request.url) {
+            log::warn!("not allowed to load {} from a script", request.url);
+            return false;
+        }
+        self.initiator().sign(request);
+        request.site_for_cookies.clone_from(&self.site_for_cookies);
+        true
+    }
+
+    /// Runs `request` and waits for its answer, for at most `limit`: a synchronous
+    /// `XMLHttpRequest`. Nothing else of the page runs meanwhile, so the request takes no place
+    /// in the queue, whose requests it would wait for: its answer comes past the loader's other
+    /// completions, which stay for the page. The memory counts as that of the other calls.
+    pub(crate) fn api_fetch_and_wait(
+        &mut self,
+        mut request: Request,
+        limit: Duration,
+    ) -> WaitedFetch {
+        if !self.sign_api_request(&mut request) {
+            return WaitedFetch::Refused;
+        }
+        let url = shown(&request.url);
+        if let Err(refused) = self.api_fetches.queue.reserve(&mut request) {
+            refused.log(&url);
+            return WaitedFetch::Refused;
+        }
+        #[cfg(test)]
+        self.load_log.push(format!("fetch {}", request.url));
+        log::debug!("synchronous {} {}", request.method, request.url);
+        let (sender, answer) = mpsc::channel();
+        let handle = self.loader.handle(Arc::new(move |completion| {
+            // The page does not wait any more: the answer goes.
+            let _ = sender.send(completion);
+        }));
+        let id = handle.start(request);
+        match answer.recv_timeout(limit) {
+            // The delays of a simulated network are times of the page clock, which stands
+            // still in a task.
+            Ok(completion) if completion.late != Some(Late::Never) => {
+                WaitedFetch::Answer(Box::new(completion))
+            }
+            _ => {
+                log::warn!("the synchronous request to {url} has no answer after {limit:.1?}");
+                handle.cancel(id);
+                WaitedFetch::Refused
+            }
+        }
     }
 
     /// Starts waiting requests while places are free.

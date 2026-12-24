@@ -546,6 +546,89 @@ fn image_sources_upload_their_pixels() {
     });
 }
 
+/// SVG images as textures, with the answers of Chrome 159: the texture has the `width` and the
+/// `height` of the element, and an image without a size needs one of the attributes. Each value
+/// is the error, the size of the texture, and the pixels at the middles of its quarters.
+#[test]
+fn svg_images_upload_at_the_size_of_the_element() {
+    const JS: &str = r#"(async () => {
+        const g = document.createElement('canvas').getContext('webgl2');
+        const load = (attributes, src) => new Promise((done, fail) => {
+            const i = new Image(); i.onload = () => done(i); i.onerror = fail;
+            i.src = src || 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" ' + attributes
+                + '><rect width="50%" height="50%" fill="red"/><rect x="50%" y="50%" width="50%" height="50%" fill="blue"/></svg>');
+        });
+        const one = new Uint8Array(4);
+        const size = axis => {
+            for (let n = 0; ; n++) {
+                g.texSubImage2D(g.TEXTURE_2D, 0, axis ? 0 : n, axis ? n : 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, one);
+                if (g.getError()) return n;
+            }
+        };
+        const read = (w, h) => {
+            g.bindFramebuffer(g.FRAMEBUFFER, g.createFramebuffer());
+            g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, g.getParameter(g.TEXTURE_BINDING_2D), 0);
+            const at = (x, y) => { g.readPixels(x, y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, one); return [...one].join(' '); };
+            const [x, y] = [w >> 2, h >> 2];
+            return [at(x, y), at(w - x, y), at(x, h - y), at(w - x, h - y)].join();
+        };
+        const out = {};
+        const upload = (name, i) => {
+            g.bindTexture(g.TEXTURE_2D, g.createTexture());
+            g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, i);
+            const error = g.getError();
+            const pixels = error ? '' : ' ' + read(i.width, i.height);
+            out[name] = error + ' ' + size(0) + 'x' + size(1) + pixels;
+        };
+        const both = 'width="20" height="40"', box = 'viewBox="0 0 2 4"';
+        upload('both', await load(both));
+        upload('box', await load(box));
+        upload('none', await load(''));
+        upload('width', await load('width="20"'));
+        upload('width and box', await load('width="20" ' + box));
+        const given = async (name, attributes, set) => { const i = await load(attributes); set(i); upload(name, i); };
+        await given('both, attributes', both, i => { i.width = 100; i.height = 60; });
+        await given('both, one attribute', both, i => { i.width = 100; });
+        await given('box, attributes', box, i => { i.width = 50; i.height = 100; });
+        await given('box, one attribute', box, i => { i.height = 100; });
+        return out;
+    })()"#;
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let site = CaseSite::new("<!DOCTYPE html><p>x</p>", HashMap::new()).with_data_urls();
+        let mut page = open_site(site, swb_engine::Size::new(400.0, 300.0), &host);
+        answer(
+            &mut page,
+            &format!(
+                "{JS}.then(v => {{ window.__value = v; }}, e => {{ window.__value = 'error: ' + e; }}), 1"
+            ),
+        );
+        until(
+            &mut page,
+            "window.__value !== undefined",
+            Duration::from_secs(30),
+            |page| {
+                page.pump();
+            },
+        );
+        let quarters = "255 0 0 255,0 0 0 0,0 0 0 0,0 0 255 255";
+        assert_eq!(
+            answer(&mut page, "window.__value"),
+            serde_json::json!({
+                "both": format!("0 20x40 {quarters}"),
+                "box": "1281 0x0",
+                "none": "1281 0x0",
+                "width": "1281 0x0",
+                "width and box": format!("0 20x40 {quarters}"),
+                "both, attributes": format!("0 100x60 {quarters}"),
+                "both, one attribute": format!("0 100x40 {quarters}"),
+                "box, attributes": format!("0 50x100 {quarters}"),
+                "box, one attribute": format!("0 75x100 {}", "255 0 0 255,0 0 0 0,0 0 0 0,0 0 255 255"),
+            })
+        );
+    });
+}
+
 /// Probe case `blit-pixels` (M23 step 5b3): a multisampled renderbuffer
 /// drawn and resolved with `blitFramebuffer`, blits from and to the
 /// drawing buffer with and without `antialias`, a source rectangle partly

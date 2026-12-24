@@ -6,13 +6,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use image::ImageDecoder;
 use image::metadata::Orientation;
-use swb_layout::NaturalSize;
+use swb_layout::{NaturalSize, Rect};
 use thiserror::Error;
 use tiny_skia::{IntSize, Pixmap};
 
 use crate::avif;
+use crate::raster::render_size;
 use crate::reduce::Reductions;
-use crate::svg::{CountBudget, SvgImage};
+use crate::svg::{CountBudget, FrameBudget, SvgImage, VectorCache};
+
+/// The most pixels of an SVG image that a canvas or a texture gets: 8 Mpx, 32 MiB.
+const MAX_CANVAS_PIXELS: u32 = 8 * 1024 * 1024;
 
 /// The MIME type of SVG images. Chromium decodes an image as SVG only if
 /// its response has this type; it does not sniff SVG.
@@ -94,6 +98,32 @@ impl DecodedImage {
             ImageKind::Raster(pixmap) => Some(Arc::clone(pixmap)),
             ImageKind::Vector(_) => None,
         }
+    }
+
+    /// True for an SVG image, which has no pixels of its own.
+    pub fn is_vector(&self) -> bool {
+        matches!(self.kind, ImageKind::Vector(_))
+    }
+
+    /// An SVG image of `concrete` CSS px drawn at `size` pixels, for a canvas or a texture, which
+    /// read pixels; from `cache` if it was drawn like this before. One that needs more work than
+    /// the images of a frame may, or more than [`MAX_CANVAS_PIXELS`] pixels, has fewer pixels, so
+    /// that the caller scales them. `None` for a raster image and for an empty size.
+    pub fn vector_pixels(
+        &self,
+        concrete: (f32, f32),
+        size: (u32, u32),
+        cache: &VectorCache,
+    ) -> Option<Arc<Pixmap>> {
+        let ImageKind::Vector(svg) = &self.kind else {
+            return None;
+        };
+        if !(concrete.0 > 0.0 && concrete.1 > 0.0) {
+            return None;
+        }
+        let area = Rect::new(0.0, 0.0, size.0 as f32, size.1 as f32);
+        let size = render_size(area, MAX_CANVAS_PIXELS)?;
+        cache.get(svg, size, concrete, &mut FrameBudget::new())
     }
 
     /// An image that shares `pixmap` (premultiplied RGBA, one pixel per CSS

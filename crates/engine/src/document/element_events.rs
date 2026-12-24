@@ -41,7 +41,7 @@ use super::DocumentState;
 use crate::access::{Access, ImageKey};
 use crate::blob_images::NamedImages;
 use crate::image_source;
-use crate::resources::ImageState;
+use crate::resources::{ImageState, density_corrected};
 
 /// The most `img` elements that are watched.
 pub(crate) const MAX_WATCHES: usize = 65_536;
@@ -351,6 +351,16 @@ impl DocumentState {
         self.element_events.has_queued()
     }
 
+    /// `size` in CSS pixels, by the density of the image that the `img` element `node` chose.
+    pub(super) fn density_corrected(
+        &self,
+        node: NodeId,
+        size: swb_layout::NaturalSize,
+    ) -> swb_layout::NaturalSize {
+        let watch = self.element_events.watches.get(&node);
+        density_corrected(size, watch.map_or(1.0, |watch| watch.density))
+    }
+
     /// `complete`, the natural size and `currentSrc` of the `img` element
     /// `node` (HTML "img.complete"): without `src` and `srcset`, complete;
     /// with a request in flight, not complete.
@@ -401,18 +411,15 @@ impl DocumentState {
             .as_ref()
             .filter(|_| ok)
             .and_then(|url| self.images.natural_size_of(url));
-        let scaled = |v: Option<f32>| {
-            let v = v.unwrap_or(0.0) / watch.density.max(f32::MIN_POSITIVE);
-            if v.is_finite() {
-                v.round().max(0.0) as u32
-            } else {
-                0
-            }
-        };
+        // An SVG image can lack a width or a height.
+        let (width, height) = size.map_or((0.0, 0.0), |size| {
+            density_corrected(size, watch.density).concrete(swb_layout::DEFAULT_OBJECT_SIZE)
+        });
         ImageInfo {
             complete,
-            natural_width: scaled(size.as_ref().and_then(|s| s.width)),
-            natural_height: scaled(size.as_ref().and_then(|s| s.height)),
+            // `as u32` saturates.
+            natural_width: width.round() as u32,
+            natural_height: height.round() as u32,
             current_src,
         }
     }

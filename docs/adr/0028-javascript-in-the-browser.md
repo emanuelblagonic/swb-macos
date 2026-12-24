@@ -3503,11 +3503,9 @@ the worker threads, the cookie jar and the replay of fixtures.
   `AbortController`; all methods (`net::Method` grows); string, form,
   blob and buffer bodies. Streams are later work: `Response.body` is
   `null` with a warning.
-- **`XMLHttpRequest`**, asynchronous only: a synchronous `open` throws
-  `InvalidAccessError` with a warning (it would block the page thread).
-  This is a deviation: the specification allows synchronous requests
-  in a window unless `responseType`, `timeout` or `withCredentials` is
-  set.
+- **`XMLHttpRequest`**. A synchronous request in a window waits on the
+  page thread, for the time of its task at most (ADR 0184; before, `open`
+  threw `InvalidAccessError`).
 - **`navigator.sendBeacon`:** a `POST` whose response nobody reads.
 - **Elements inserted by scripts** (`img`, `link`, `script`, `Image()`)
   load as parser-inserted ones do and fire `load` and `error`.

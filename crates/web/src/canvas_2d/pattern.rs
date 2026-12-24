@@ -9,7 +9,7 @@ use swb_js::{Gc, GenericData, NativeCall, NativeReturn, Object, Runtime, Tracer,
 use super::styles::prune_patterns;
 use super::{data_of, this_context};
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
-use crate::canvas_source::{self, Pixels};
+use crate::canvas_source::{self, Pixels, VectorUse};
 use crate::generated as g;
 use crate::generated::types::DOMMatrix2DInit;
 use crate::state::{WebState, engine_mut};
@@ -77,7 +77,17 @@ pub(super) fn create_pattern(rt: &mut Runtime, call: &NativeCall) -> VmResult<Na
             let source = canvas_source::source_of(rt, image)?;
             let value = rt.arg(call, 1);
             let repeat = repetition(rt, value)?;
-            let resolved = canvas_source::resolve(rt, &source, None)?;
+            let vector = VectorUse {
+                default_size: {
+                    let canvas = data_of(rt, this)?.canvas.clone();
+                    let canvas = canvas
+                        .try_borrow()
+                        .map_err(|_| Exception::type_error("the canvas is in use"))?;
+                    (canvas.width(), canvas.height())
+                },
+                zoom: &|_| (1.0, 1.0),
+            };
+            let resolved = canvas_source::resolve(rt, &source, None, &vector)?;
             let Some(budget) = engine_mut(rt)?.canvas_budget() else {
                 return Ok(Value::Null);
             };

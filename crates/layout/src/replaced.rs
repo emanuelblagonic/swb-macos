@@ -45,6 +45,26 @@ impl NaturalSize {
             ratio: (width > 0.0 && height > 0.0).then(|| width / height),
         }
     }
+
+    /// The size in CSS px without any other constraint: the default sizing algorithm
+    /// (<https://www.w3.org/TR/css-images-3/#default-sizing>), except that an image with only a
+    /// ratio is contained in the default size. `naturalWidth` and `naturalHeight` say it with
+    /// [`DEFAULT_OBJECT_SIZE`], and a canvas draws an image with its own size as the default
+    /// (Chromium, measured).
+    pub fn concrete(&self, default: (f32, f32)) -> (f32, f32) {
+        match (self.width, self.height, self.ratio) {
+            (Some(width), Some(height), _) => (width, height),
+            (Some(width), None, Some(ratio)) => (width, width / ratio),
+            (None, Some(height), Some(ratio)) => (height * ratio, height),
+            (Some(width), None, None) => (width, default.1),
+            (None, Some(height), None) => (default.0, height),
+            (None, None, Some(ratio)) => {
+                let width = default.0.min(default.1 * ratio);
+                (width, width / ratio)
+            }
+            (None, None, None) => default,
+        }
+    }
 }
 
 /// The natural size of an image that is not loaded or is broken.

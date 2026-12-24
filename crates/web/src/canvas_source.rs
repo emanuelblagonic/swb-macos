@@ -3,7 +3,9 @@
 //! what `drawImage`, `createPattern` and `createImageBitmap` read from a
 //! `<canvas>`, `<img>` or `<video>` element, an `ImageBitmap` or an
 //! `OffscreenCanvas`. A `<video>` element gives the frame that it shows now
-//! (ADR 0181); one without a frame draws nothing, and so does an SVG image.
+//! (ADR 0181); one without a frame draws nothing. An SVG image is drawn at the
+//! size at which it shows on the canvas ([`VectorUse`]), so that it stays
+//! sharp; an SVG `image` element draws nothing.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -181,11 +183,25 @@ fn of_canvas(
     })
 }
 
-/// Finds the pixels of the source; `own` is the canvas that draws.
+/// The default size of an image (<https://www.w3.org/TR/css-images-3/#default-object-size>).
+pub(crate) const DEFAULT_SIZE: (u32, u32) = (300, 150);
+
+/// How a caller draws an SVG image.
+pub(crate) struct VectorUse<'a> {
+    /// The size of one that has none, in CSS pixels: that of the canvas.
+    pub(crate) default_size: (u32, u32),
+    /// The pixels per CSS pixel of the image along x and y that the caller needs, from the size
+    /// of the image.
+    pub(crate) zoom: &'a dyn Fn((f64, f64)) -> (f64, f64),
+}
+
+/// Finds the pixels of the source; `own` is the canvas that draws, `vector` says how it draws an
+/// SVG image.
 pub(crate) fn resolve(
     rt: &mut Runtime,
     source: &Source,
     own: Option<&Rc<RefCell<Canvas>>>,
+    vector: &VectorUse<'_>,
 ) -> b::Result<Resolved> {
     let nothing = |natural: (f64, f64)| Resolved {
         natural,
@@ -209,7 +225,7 @@ pub(crate) fn resolve(
         }
         Source::Offscreen(canvas) => of_canvas(canvas, own),
         Source::Canvas(node) => of_element(rt, *node, own),
-        Source::Image(node) => of_image(rt, *node),
+        Source::Image(node) => of_image(rt, *node, vector),
         // HTML "check the usability of the image argument": a video without
         // a frame (its `readyState` is `HAVE_NOTHING` or `HAVE_METADATA`) is
         // "bad" and draws nothing.
@@ -275,14 +291,39 @@ fn of_element(
 }
 
 /// [`resolve`] of an `<img>` element.
-fn of_image(rt: &mut Runtime, node: NodeId) -> b::Result<Resolved> {
+fn of_image(rt: &mut Runtime, node: NodeId, vector: &VectorUse<'_>) -> b::Result<Resolved> {
     let nothing = Resolved {
         natural: (0.0, 0.0),
         scale: (1.0, 1.0),
         pixels: Pixels::Nothing,
     };
-    let image = match engine_mut(rt)?.image_pixels(node) {
+    let default_size = (vector.default_size.0 as f32, vector.default_size.1 as f32);
+    let image = match engine_mut(rt)?.image_pixels(node, default_size) {
         crate::ImageDraw::Pixels(image) => image,
+        crate::ImageDraw::Vector(image) => {
+            let natural = (f64::from(image.width), f64::from(image.height));
+            let zoom = (vector.zoom)(natural);
+            // `as u32` saturates and makes 0 of a NaN: a size without pixels.
+            let size = (
+                (natural.0 * zoom.0.abs()).round() as u32,
+                (natural.1 * zoom.1.abs()).round() as u32,
+            );
+            let drawn = engine_mut(rt)?.vector_pixels(node, image, size);
+            // A large image takes long.
+            rt.check_time()?;
+            let Some(drawn) = drawn else {
+                return Ok(nothing);
+            };
+            let scale = (
+                f64::from(drawn.pixels.width()) / natural.0,
+                f64::from(drawn.pixels.height()) / natural.1,
+            );
+            return Ok(Resolved {
+                natural,
+                scale,
+                pixels: Pixels::Shared(drawn.pixels, drawn.origin_clean),
+            });
+        }
         crate::ImageDraw::Nothing => return Ok(nothing),
         // HTML: an image in the "broken" state is an `InvalidStateError`
         // (Chromium, measured).
