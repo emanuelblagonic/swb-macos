@@ -43,7 +43,12 @@ software renderer and on the M1 renderer, with 123 shaders of our own
 4. **`?:` without a result** (GLSL ES 1.00 has it for calls of `void`
    functions) does not compile: "void not allowed except as return type".
    With a constant condition it compiles.
-5. **Order**: in a few forms a read of a variable sees the write of an
+5. **The index of an `out` or `inout` argument** is evaluated after the
+   other arguments and after the body: `set(a[n++], n + 1)` passes 1, not
+   2, and `set(a[g])` writes `a[2]` when the body sets `g` to 2 (§6.1.1
+   gives the order; found by a review after the first version, both
+   renderers).
+6. **Order**: in a few forms a read of a variable sees the write of an
    operand to its right (`f(i, c ? (i = 4) : 0)` passes 4 twice).
 
 `?:` with a result evaluated only the chosen branch, in each of 20 forms
@@ -75,7 +80,8 @@ of a node come before it in the arena, so the pass needs no stack):
 - **unfold**: it must be written as statements. These are: `&&` and `||`
   with an effect in the right operand; `?:` with an effect in a branch;
   `?:` without a result; `.length()` of an object with an effect; a call
-  with an `inout` argument that has an effect; an assignment with an
+  with an `out` or `inout` argument that has an effect, or an index that
+  is not stable when the function has an effect; an assignment with an
   effect in its left side, unless the right side is stable; and every
   expression with such an operand.
 - **stable**: its value cannot change while the shader runs: literals,
@@ -108,7 +114,8 @@ too.
 | `a \|\| b` | `bool _w0 = a; if (!_w0) { _w0 = b; }` |
 | `c ? a : b` | `T _w0; if (c) { _w0 = a; } else { _w0 = b; }` |
 | `x.length()` | `x;` and the size as a literal |
-| `f(v[g()])`, `inout` | `int _w0 = g(); f(v[_w0]);` |
+| `f(v[g()])`, `out` or `inout` | `int _w0 = g(); f(v[_w0]);` |
+| `f(v[i])`, `out` or `inout`, the body writes a global | `int _w0 = i; f(v[_w0]);` |
 | `v[n++] = e` | `int _w0 = n++; v[_w0] = e;` |
 
 A chain `a && b && c` uses one temporary. A statement that needs no value

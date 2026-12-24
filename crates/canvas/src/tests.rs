@@ -725,3 +725,19 @@ fn the_gradient_fast_path_equals_the_general_path() {
     };
     assert_eq!(render(false), render(true));
 }
+
+/// Whether a canvas counts as drawn for `texSubImage2D` (Chrome 159).
+#[test]
+fn a_canvas_is_drawn_until_it_gets_another_size() {
+    let memory = DocumentCanvasState::default();
+    let mut c = Canvas::new(4, 4, false, &memory);
+    assert!(!c.drawn());
+    c.fill_rect(0.0, 0.0, 1.0, 1.0);
+    assert!(c.drawn());
+    c.reset();
+    assert!(c.drawn());
+    c.set_size(4, 4);
+    assert!(c.drawn());
+    c.set_size(4, 5);
+    assert!(!c.drawn());
+}

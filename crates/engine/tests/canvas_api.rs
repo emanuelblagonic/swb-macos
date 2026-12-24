@@ -724,7 +724,7 @@ fn the_size_attributes_of_a_placeholder_follow_each_frame() {
                seen.push(c.getAttribute('width')); await draw(); \
                o.height = 20; await draw(); return seen; })();",
         );
-        assert_eq!(got, json!(["nullxnull", "7", "300xnull", "300x20"]));
+        assert_eq!(got, json!(["nullxnull", "7", "300x150", "300x20"]));
     });
 }
 

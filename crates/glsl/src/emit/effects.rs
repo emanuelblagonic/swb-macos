@@ -123,8 +123,21 @@ fn directions(tree: &Tree, info: &Info) -> Vec<Vec<Direction>> {
     out
 }
 
-fn copies_out(d: Direction) -> bool {
+pub(super) fn copies_out(d: Direction) -> bool {
     matches!(d, Direction::Out | Direction::InOut)
+}
+
+/// True if every index of the place `e` (a name, a member or an element)
+/// is stable: the place is the same one after any other statement.
+pub(super) fn fixed_place(tree: &Tree, mut e: ExprId, stable: impl Fn(ExprId) -> bool) -> bool {
+    loop {
+        e = match &tree.expr(e).kind {
+            ExprKind::Index(object, index) if stable(*index) => *object,
+            ExprKind::Index(..) => return false,
+            ExprKind::Field(object, _) => *object,
+            _ => return true,
+        };
+    }
 }
 
 /// Whether each user function has an effect that its caller can see
@@ -412,9 +425,15 @@ fn facts(
                 if !own && !args.iter().any(effect) {
                     b &= !EFFECT;
                 }
-                let inout =
-                    |(k, a): (usize, &ExprId)| direction(k) == Some(&Direction::InOut) && effect(a);
-                if args.iter().enumerate().any(inout) {
+                // Apple's compiler evaluates the place of an `out` or `inout`
+                // argument after the other arguments and after the body.
+                let writes = functions.get(f as usize).copied().unwrap_or(true);
+                let stable = |e: ExprId| of(&e) & STABLE != 0;
+                let late = |(k, a): (usize, &ExprId)| {
+                    direction(k).copied().is_some_and(copies_out)
+                        && (effect(a) || writes && !fixed_place(tree, *a, stable))
+                };
+                if args.iter().enumerate().any(late) {
                     b |= UNFOLD;
                 }
                 b

@@ -1,5 +1,8 @@
-//! Images that a framebuffer still has when they are deleted, on macOS
-//! (ADR 0181 section 6).
+//! Two faults of Apple's accelerated renderer that a clear of another
+//! framebuffer takes away or brings, on macOS (ADR 0181 section 6). The
+//! software renderer is right in both.
+//!
+//! # Images that a framebuffer still has when they are deleted
 //!
 //! OpenGL keeps a deleted texture or renderbuffer while a framebuffer that
 //! is not bound has it, and that framebuffer draws into it as before
@@ -9,35 +12,67 @@
 //! into, and it is the next one too. A clear after the delete then changes
 //! nothing that a read gives. A draw into another framebuffer between the
 //! two draws, before or after the delete, makes the driver right; a flush
-//! or a read of another framebuffer does not. The software renderer is
-//! right.
+//! or a read of another framebuffer does not.
 //!
 //! So after each delete of a texture or a renderbuffer the layer clears a
 //! framebuffer of its own, of one pixel. The state of the page is the same
 //! afterwards. The cost is some 12 driver calls for each delete.
+//!
+//! # Clears of an sRGB framebuffer
+//!
+//! The driver keeps a clear until something needs the pixels. When a clear,
+//! a draw or a blit into another framebuffer with a linear image comes
+//! before any draw into the cleared one, the kept clear of an sRGB image
+//! stores the color without the encoding (0.2 gives 51, not 124; OpenGL ES
+//! 3.0.6 §4.2.3 encodes it). A clear of another sRGB image in between makes
+//! the driver right. So when the page leaves a framebuffer whose sRGB image
+//! it cleared (another draw framebuffer, another image at the same one),
+//! the layer clears its own framebuffer, whose image is sRGB for this
+//! reason.
 
 use std::cell::Cell;
 
 use super::mac_levels::integer;
 use super::{delete, generate};
 use crate::consts::{
-    GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_DRAW_FRAMEBUFFER, GL_RENDERBUFFER, GL_RGBA8,
-    GL_SCISSOR_TEST,
+    GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_DRAW_FRAMEBUFFER, GL_READ_FRAMEBUFFER,
+    GL_RENDERBUFFER, GL_SCISSOR_TEST,
 };
 use crate::context::GlContext;
 use crate::loader::GlFunctions;
 use crate::mac::consts::{
-    GL_COLOR_WRITEMASK, GL_DRAW_FRAMEBUFFER_BINDING, GL_RASTERIZER_DISCARD, GL_RENDERBUFFER_BINDING,
+    GL_COLOR_WRITEMASK, GL_DRAW_FRAMEBUFFER_BINDING, GL_RASTERIZER_DISCARD,
+    GL_RENDERBUFFER_BINDING, GL_SRGB8_ALPHA8,
 };
 
-/// The layer's own framebuffer for the draw after a delete; none before
-/// the first delete.
+/// The layer's own framebuffer for the draws of the module docs.
 #[derive(Debug, Default)]
 pub(crate) struct Elsewhere {
+    /// None before its first use.
     framebuffer: Cell<Option<u32>>,
+    /// True after a clear of the page into an sRGB image, until the next
+    /// clear of the layer's framebuffer.
+    srgb_cleared: Cell<bool>,
 }
 
 impl GlContext {
+    /// After a clear of color buffers with floating-point values.
+    pub(crate) fn note_clear(&self, gl: &GlFunctions) {
+        let framebuffer = integer(gl, GL_DRAW_FRAMEBUFFER_BINDING);
+        let mut points = self.attachment_points(framebuffer).into_iter();
+        if points.any(|point| self.srgb_encoding(point) == Some(true)) {
+            self.mac.elsewhere.srgb_cleared.set(true);
+        }
+    }
+
+    /// Before the draw framebuffer or one of its images changes: the second
+    /// fault of the module docs.
+    pub(super) fn leave_cleared(&self, gl: &GlFunctions, target: u32) {
+        if target != GL_READ_FRAMEBUFFER && self.mac.elsewhere.srgb_cleared.get() {
+            self.draw_elsewhere(gl);
+        }
+    }
+
     /// After `glDeleteTextures` or `glDeleteRenderbuffers`: a clear of the
     /// layer's own framebuffer (see the module docs). The clear needs no
     /// scissor test, no rasterizer discard and an open color mask; the
@@ -74,9 +109,10 @@ impl GlContext {
             set(gl, GL_SCISSOR_TEST, true);
         }
         bind_draw_framebuffer(gl, page);
+        self.mac.elsewhere.srgb_cleared.set(false);
     }
 
-    /// The layer's own framebuffer with a renderbuffer of one pixel; made
+    /// The layer's own framebuffer with an sRGB renderbuffer of one pixel; made
     /// at the first use (the bindings of the page stay). `None` if the
     /// driver gives no names.
     fn own_framebuffer(&self, gl: &GlFunctions) -> Option<u32> {
@@ -93,7 +129,7 @@ impl GlContext {
         let page_framebuffer = integer(gl, GL_DRAW_FRAMEBUFFER_BINDING);
         bind_renderbuffer(gl, renderbuffer);
         // SAFETY: values only; the bound renderbuffer is the new one.
-        unsafe { (gl.renderbuffer_storage_multisample)(GL_RENDERBUFFER, 0, GL_RGBA8, 1, 1) };
+        unsafe { (gl.renderbuffer_storage_multisample)(GL_RENDERBUFFER, 0, GL_SRGB8_ALPHA8, 1, 1) };
         bind_renderbuffer(gl, page_renderbuffer);
         bind_draw_framebuffer(gl, framebuffer);
         let (target, point) = (GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0);

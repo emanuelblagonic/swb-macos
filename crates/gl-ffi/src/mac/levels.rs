@@ -209,9 +209,11 @@ impl GlContext {
         };
         let texture = integer(gl, binding);
         let read = integer(gl, GL_READ_FRAMEBUFFER_BINDING);
-        let (Ok(framebuffer), Ok(copy)) =
-            (generate(gl.gen_framebuffers), generate(gl.gen_textures))
-        else {
+        let Ok(framebuffer) = generate(gl.gen_framebuffers) else {
+            return false;
+        };
+        let Ok(copy) = generate(gl.gen_textures) else {
+            delete(gl.delete_framebuffers, framebuffer);
             return false;
         };
         bind_read_framebuffer(gl, framebuffer);

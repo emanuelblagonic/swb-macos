@@ -182,11 +182,13 @@ pub(crate) fn sync_placeholder_sizes(rt: &mut Runtime) -> b::Result<()> {
     for (node, size) in frames {
         let now = crate::state::dom(rt)?.element(node);
         let now = now.map_or((300, 150), swb_dom::canvas_size);
-        for (name, value, now) in [("width", size.0, now.0), ("height", size.1, now.1)] {
-            if value != now {
-                let name = QualName::new(None, ns!(), LocalName::from(name));
-                crate::dom::set_attribute(rt, node, &name, &value.to_string())?;
-            }
+        if size == now {
+            continue;
+        }
+        // Both, also the one that stays (a mutation observer sees it).
+        for (name, value) in [("width", size.0), ("height", size.1)] {
+            let name = QualName::new(None, ns!(), LocalName::from(name));
+            crate::dom::set_attribute(rt, node, &name, &value.to_string())?;
         }
     }
     Ok(())

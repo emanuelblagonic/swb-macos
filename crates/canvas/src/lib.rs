@@ -294,6 +294,7 @@ impl Canvas {
         self.budget.release_bytes(self.bytes);
         self.bytes = 0;
         self.bitmap = None;
+        self.drawn &= (self.width, self.height) == (width, height);
         self.width = width;
         self.height = height;
         self.state = DrawState::default();
@@ -409,8 +410,9 @@ impl Canvas {
         std::mem::take(&mut self.changed)
     }
 
-    /// True once a call changed pixels. A new size or `reset()` does not
-    /// make it false again.
+    /// True once a call changed pixels. Another size makes it false again;
+    /// `reset()` and the same size do not (Chrome 159, measured with
+    /// `texSubImage2D`).
     pub fn drawn(&self) -> bool {
         self.drawn
     }

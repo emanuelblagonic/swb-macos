@@ -4,6 +4,38 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-24: WebGL 1 and 2 on macOS: the rest of the interface
+
+- The backend stays Apple's OpenGL 4.1 (ADR 0179, "Update (2026-12-24)"): what pages missed
+  was in shared code, not in the backend, and a Metal backend is a new renderer.
+- Shaders: uniform blocks and uniform buffers, GLSL ES 1.00, WebGL 1 (ADR 0180). Apple's GLSL
+  compiler evaluates some expressions with an effect wrongly (the right operand of `&&` runs
+  always, the object of `.length()` never); the emitter writes them as statements (ADR 0185).
+  A driver test draws 123 such shaders: 49 were wrong on the software renderer before, 0 now.
+- Textures and buffers: `ImageBitmap`, `OffscreenCanvas`, SVG images and videos as sources with
+  their colors under alpha, their orientation and color space; pixel buffer objects; transform
+  feedback; `drawingBufferStorage` (ADR 0181); copies, mipmap levels, blits and framebuffers
+  as OpenGL ES 3.0 has them on Apple's drivers (ADR 0181 section 6).
+- One list of extensions for both versions; float textures in WebGL 1; WebGL on
+  `OffscreenCanvas`; `ImageBitmap` and canvases in messages; `transferControlToOffscreen()`, 2D and
+  WebGL contexts and animation frames in dedicated workers, each with its own channel to the
+  GPU process (ADR 0183).
+- What WebGL pages need besides: XML in `DOMParser` (ADR 0182), blob URLs for images, scripts and
+  fonts, synchronous `XMLHttpRequest` in a window (ADR 0184), longer script tasks in a window.
+- Speed: records go to the GPU process while a script runs, images with a scale take a direct
+  path on macOS.
+- Dropped canvases and their contexts are collected when a page is near its limits
+  (`web/src/reach.rs`): a search finds the objects that only the document's wrapper table keeps.
+- Learned: a paused transform feedback that ends beside another program reads through a null
+  pointer in Apple's software renderer, so any page could end the GPU process of all pages. A
+  review found it; `end_in_driver` puts the right program in use first.
+- Learned: a weak reference to a canvas has to be cleared in the collection that the search
+  for dropped canvases runs, not in a later one, or a script gets a canvas without pixels.
+- Checks: all 2071 pages of the Khronos suite for WebGL 1 and 2 ran in the release build on the
+  accelerated renderer: 2050 pass, 1908 in the first run of the day. The roadmap has the 21 others by cause.
+  Each part had a review with a clean context; each finding is fixed or in the roadmap.
+- Next: Linux (nothing of this was compiled there), then a publication.
+
 ## 2026-12-24: WebGL 2 on macOS
 
 - The GPU process of the original runs on macOS (ADR 0179): the system's OpenGL 4.1 core

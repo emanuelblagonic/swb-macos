@@ -30,6 +30,7 @@
 //! The sizes come from the driver, so no read leaves the read buffer and
 //! the time of a blit follows the size of the page's own images.
 
+use super::mac_attachments::Extent;
 use super::mac_levels::{bind_read_framebuffer, bind_texture, integer};
 use super::{delete, driver_blit, generate};
 use crate::Error;
@@ -75,7 +76,7 @@ const DESTINATION_PIXEL_BYTES: u64 = 36;
 const MAX_SIDE: i64 = 1 << 16;
 
 /// The most draw buffers that the layer looks at (the driver has 8).
-const MAX_BUFFERS: u32 = 16;
+pub(super) const MAX_BUFFERS: u32 = 16;
 
 /// An image attached to a color attachment point.
 #[derive(Clone, Copy, Debug)]
@@ -187,7 +188,7 @@ impl GlContext {
 
     /// One integer parameter of an attachment of the framebuffer bound to
     /// `target`.
-    fn attachment_parameter(&self, target: u32, attachment: u32, pname: u32) -> u32 {
+    pub(super) fn attachment_parameter(&self, target: u32, attachment: u32, pname: u32) -> u32 {
         let mut value = 0;
         let get = self.display.api.mac.get_framebuffer_attachment_parameteriv;
         // SAFETY: the query gives one integer; a wrong name is an error
@@ -219,7 +220,12 @@ impl GlContext {
             return None;
         }
         let name = parameter(GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
-        let (size, multisampled) = if kind == GL_RENDERBUFFER {
+        // The name of an image that the page deleted is free, or belongs to
+        // another object.
+        let deleted = self.deleted_size(gl, target, attachment);
+        let (size, multisampled) = if let Some(extent) = deleted {
+            extent
+        } else if kind == GL_RENDERBUFFER {
             self.renderbuffer_size(gl, name)
         } else {
             let level = parameter(GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL);
@@ -235,8 +241,18 @@ impl GlContext {
         })
     }
 
+    /// True if the image at the color attachment point `attachment` of the
+    /// draw framebuffer is sRGB; `None` without an image.
+    pub(super) fn srgb_encoding(&self, attachment: u32) -> Option<bool> {
+        let parameter =
+            |pname: u32| self.attachment_parameter(GL_DRAW_FRAMEBUFFER, attachment, pname);
+        let kind = parameter(GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+        (kind == GL_TEXTURE || kind == GL_RENDERBUFFER)
+            .then(|| parameter(GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING) == GL_SRGB)
+    }
+
     /// The size of the renderbuffer `name`, and true if it has samples.
-    fn renderbuffer_size(&self, gl: &GlFunctions, name: u32) -> ([u32; 2], bool) {
+    pub(super) fn renderbuffer_size(&self, gl: &GlFunctions, name: u32) -> Extent {
         let bound = integer(gl, GL_RENDERBUFFER_BINDING);
         bind_renderbuffer(gl, name);
         let size = [GL_RENDERBUFFER_WIDTH, GL_RENDERBUFFER_HEIGHT]
@@ -249,7 +265,7 @@ impl GlContext {
     /// The size of the level `level` of the texture `name` (`face`: the
     /// image target of a face of a cube map, else 0). `None` for a texture
     /// that was never bound through the layer.
-    fn texture_level_size(
+    pub(super) fn texture_level_size(
         &self,
         gl: &GlFunctions,
         name: u32,

@@ -57,6 +57,9 @@ pub(crate) struct MacState {
     /// The layer's own framebuffer for the draw after the delete of an
     /// image (`mac/deletes.rs`).
     pub(crate) elsewhere: crate::images::mac_deletes::Elsewhere,
+    /// The images at the color attachment points of the framebuffers
+    /// (`mac/attachments.rs`).
+    pub(crate) attachments: crate::images::mac_attachments::Attachments,
 }
 
 impl GlContext {

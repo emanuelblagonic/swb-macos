@@ -38,7 +38,7 @@
 
 use std::cmp::Ordering;
 
-use super::effects::operands;
+use super::effects::{copies_out, fixed_place, operands};
 use super::expr::{ASSIGN, Bound, COMMA, POSTFIX, Task, compound};
 use super::{Emitter, array_suffix};
 use crate::tree::{
@@ -506,9 +506,14 @@ impl Emitter<'_> {
                 .as_ref()
                 .map_or(Direction::Default, |fx| fx.direction(f, k))
         };
-        let hoisted = |(k, a): (usize, &ExprId)| {
-            self.unfolds(*a) || (direction(k) == Direction::InOut && self.effect(*a))
+        // The place of an `out` or `inout` argument that is not settled
+        // here: Apple's compiler evaluates it after the other arguments and
+        // the body of the function, an index of an `inout` argument twice.
+        let late = |k: usize, a: ExprId| {
+            copies_out(direction(k))
+                && (self.effect(a) || !fixed_place(self.tree, a, |e| self.stable(e)))
         };
+        let hoisted = |(k, a): (usize, &ExprId)| self.unfolds(*a) || late(k, *a);
         let last = args.iter().enumerate().rposition(hoisted).unwrap_or(0);
         let directions: Vec<Direction> = (0..args.len()).map(direction).collect();
         let mut slots = Vec::with_capacity(args.len());
@@ -520,13 +525,8 @@ impl Emitter<'_> {
                     ops.extend([Op::Place(a, true), Op::Read(a)]);
                     Slot::Copy
                 }
-                // The place of the last `inout` argument is settled too:
-                // Apple's compiler evaluates its index twice.
-                (order, Direction::Out | Direction::InOut) => {
-                    ops.push(Op::Place(
-                        a,
-                        order == Ordering::Less || d == Direction::InOut,
-                    ));
+                (_, Direction::Out | Direction::InOut) => {
+                    ops.push(Op::Place(a, true));
                     Slot::Popped
                 }
                 (Ordering::Less, _) => {

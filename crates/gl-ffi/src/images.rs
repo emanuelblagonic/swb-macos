@@ -48,6 +48,10 @@ mod mac_blits;
 #[cfg(target_os = "macos")]
 #[path = "mac/deletes.rs"]
 pub(crate) mod mac_deletes;
+// macOS: the images that the framebuffers have (ADR 0181 section 6).
+#[cfg(target_os = "macos")]
+#[path = "mac/attachments.rs"]
+pub(crate) mod mac_attachments;
 
 /// macOS: gives the texture of the image target `target` the identity
 /// swizzle, for a new image whose format the core profile has (a
@@ -170,9 +174,12 @@ impl GlContext {
     /// `glDeleteTextures` of one texture.
     pub fn delete_texture(&self, texture: Texture) -> Result<(), Error> {
         let name = texture.into_name_in(self.id)?;
-        #[cfg(target_os = "macos")]
-        self.mac.texture_targets.borrow_mut().remove(&name);
         let gl = self.gl()?;
+        #[cfg(target_os = "macos")]
+        {
+            self.note_deleted(gl, mac_attachments::Object::Texture(name));
+            self.mac.texture_targets.borrow_mut().remove(&name);
+        }
         delete(gl.delete_textures, name);
         #[cfg(target_os = "macos")]
         self.draw_elsewhere(gl);
@@ -732,6 +739,8 @@ impl GlContext {
     pub fn delete_framebuffer(&self, framebuffer: Framebuffer) -> Result<(), Error> {
         let name = framebuffer.into_name_in(self.id)?;
         delete(self.gl()?.delete_framebuffers, name);
+        #[cfg(target_os = "macos")]
+        self.forget_framebuffer(name);
         Ok(())
     }
 
@@ -744,6 +753,8 @@ impl GlContext {
     ) -> Result<(), Error> {
         let name = framebuffer.map_or(Ok(0), |f| f.name_in(self.id))?;
         let gl = self.gl()?;
+        #[cfg(target_os = "macos")]
+        self.leave_cleared(gl, target);
         // SAFETY: a target and a name.
         unsafe { (gl.bind_framebuffer)(target, name) };
         Ok(())
@@ -760,8 +771,16 @@ impl GlContext {
     ) -> Result<(), Error> {
         let name = texture.map_or(Ok(0), |t| t.name_in(self.id))?;
         let gl = self.gl()?;
+        #[cfg(target_os = "macos")]
+        self.leave_cleared(gl, target);
         // SAFETY: values only.
         unsafe { (gl.framebuffer_texture_2d)(target, attachment, texture_target, name, level) };
+        #[cfg(target_os = "macos")]
+        {
+            let object = (name != 0).then_some(mac_attachments::Object::Texture(name));
+            let place = [level.max(0) as u32, texture_target];
+            self.note_attachment(gl, target, attachment, object, place);
+        }
         Ok(())
     }
 
@@ -774,8 +793,15 @@ impl GlContext {
     ) -> Result<(), Error> {
         let name = renderbuffer.map_or(Ok(0), |r| r.name_in(self.id))?;
         let gl = self.gl()?;
+        #[cfg(target_os = "macos")]
+        self.leave_cleared(gl, target);
         // SAFETY: values only.
         unsafe { (gl.framebuffer_renderbuffer)(target, attachment, GL_RENDERBUFFER, name) };
+        #[cfg(target_os = "macos")]
+        {
+            let object = (name != 0).then_some(mac_attachments::Object::Renderbuffer(name));
+            self.note_attachment(gl, target, attachment, object, [0; 2]);
+        }
         Ok(())
     }
 
@@ -791,8 +817,16 @@ impl GlContext {
     ) -> Result<(), Error> {
         let name = texture.map_or(Ok(0), |t| t.name_in(self.id))?;
         let gl = self.gl()?;
+        #[cfg(target_os = "macos")]
+        self.leave_cleared(gl, target);
         // SAFETY: values only.
         unsafe { (gl.framebuffer_texture_layer)(target, attachment, name, level, layer) };
+        #[cfg(target_os = "macos")]
+        {
+            let object = (name != 0).then_some(mac_attachments::Object::Texture(name));
+            let place = [level.max(0) as u32, 0];
+            self.note_attachment(gl, target, attachment, object, place);
+        }
         Ok(())
     }
 
@@ -904,6 +938,8 @@ impl GlContext {
     pub fn delete_renderbuffer(&self, renderbuffer: Renderbuffer) -> Result<(), Error> {
         let name = renderbuffer.into_name_in(self.id)?;
         let gl = self.gl()?;
+        #[cfg(target_os = "macos")]
+        self.note_deleted(gl, mac_attachments::Object::Renderbuffer(name));
         delete(gl.delete_renderbuffers, name);
         #[cfg(target_os = "macos")]
         self.draw_elsewhere(gl);

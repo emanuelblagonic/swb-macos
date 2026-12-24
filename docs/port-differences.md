@@ -311,7 +311,8 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   transform feedback objects that are not bound (`transform_feedback.rs`), and the emitter writes every built-in
   constant of a GLSL ES 3.00 shader as its value, in the GLSL ES dialect too (`glsl/src/emit/apple.rs`). macOS
   only: `gl-ffi/src/mac/deletes.rs` (a clear of the layer's own framebuffer after each delete of a texture or a
-  renderbuffer, for a fault of Apple's accelerated renderer).
+  renderbuffer, and between a clear of an sRGB image and one of a linear image, for two faults of Apple's accelerated
+  renderer) and `mac/attachments.rs` (the sizes of attached images that the page deletes).
 
 - The messages of the GPU process have bounds for a process that misbehaves: 1 s for a whole message, 16 MiB for the
   events that the page did not ask for (`gpu-ipc/src/host/wire.rs`, `channel.rs`; ADR 0060 section 11).
@@ -395,6 +396,12 @@ code or in the GPU process.
   the engine. macOS only: the cases of `engine/tests/webgl_complete.rs`. The hostile cases `offscreen-*`
   (`tools/swbtools/hostile_cases/offscreen.py`, 7) **never ran with `swbtools hostile`** (the port's Mac has no
   `uv`); they ran by hand there.
+- Rules that changed after a run of all Khronos pages, on both systems, measured in Chrome 159 on macOS
+  (probe cases `webgl1-sources`, `webgl1-copies`): in WebGL 1, copies between floating-point and normalized
+  images are allowed (**OpenGL ES 3.0 itself allows none, so a Linux driver may refuse them; not run there**),
+  color attachments go together when their pixels have the same number of bits, and compressed levels above 0
+  need sides that are powers of two; in both versions, `texSubImage2D` takes other formats only from a canvas
+  that was drawn on, and `COMPLETION_STATUS_KHR` is true on a lost context.
 - Apple's software renderer only: an attribute whose divisor goes from 1 back to 0 is still read at element 0
   (roadmap backlog); the accelerated renderer is right. The heavy three.js pages (`webgl_shaders_ocean`,
   `webgl_gpgpu_water`) reach the 5 s deadline of the GPU process on the software renderer.

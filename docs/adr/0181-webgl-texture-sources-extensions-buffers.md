@@ -1070,7 +1070,7 @@ upload; it happens only for blits between different encodings and for
   another framebuffer between the two, before or after the delete, makes
   the driver right. A flush, or a read of another framebuffer, does not.
   The software renderer is right. So on macOS the layer clears a
-  framebuffer of its own (one `RGBA8` pixel, made at the first delete)
+  framebuffer of its own (one `SRGB8_ALPHA8` pixel, made at its first use)
   after each `glDeleteTextures` and `glDeleteRenderbuffers`
   (`crates/gl-ffi/src/mac/deletes.rs`). It saves and restores the draw
   framebuffer binding, the scissor test, the rasterizer discard and the
@@ -1079,9 +1079,26 @@ upload; it happens only for blits between different encodings and for
   cover a renderbuffer of two formats, a texture, a layer of an array
   texture, two deletes in a row and an image of two framebuffers, and
   each failing sequence that was found is right with it. The other way,
-  to keep the driver's object until no framebuffer has it, needs a record
-  of every attachment in the layer and was not taken. Linux does not
+  to keep the driver's object until no framebuffer has it, needs the
+  bindings of a deleted object undone by hand and was not taken. Linux does not
   compile this.
+
+- **The size of a deleted image.** A conversion of a blit (above) asks the
+  driver for the size of the attached images by name. The name of a deleted
+  image is free, or belongs to a new object, so the layer records what it
+  attaches to the color attachment points and asks for the size just before
+  the delete (`gl-ffi/src/mac/attachments.rs`).
+- **Clears of an sRGB image.** Apple's accelerated renderer keeps a clear
+  until something needs the pixels. When the next clear goes into a linear
+  image, the kept clear of an sRGB image stores the color without the
+  encoding: 0.2 gives 51 and not 124 (measured with `glClear` and
+  `glClearBufferfv`, textures and renderbuffers; a scissor box does not
+  help). A next clear into an sRGB image is right, and so is a read. So the
+  layer remembers that the last clear went into an sRGB image, and
+  before a clear of a framebuffer with a linear image it clears its own
+  framebuffer first. That framebuffer is sRGB for this reason: with a linear
+  one, the clear after a delete (above) caused the fault itself. The cost
+  is 1 driver query for a clear, and 2 more for each color attachment.
 
 ### The built-in constants of the shaders
 

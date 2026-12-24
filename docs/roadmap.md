@@ -4552,6 +4552,14 @@ findings to the area where they belong.
     - `tex-image-svg-image-no-natural-width-and-height` (2 checks,
       below), `texture-video-transparent` (a video with an alpha channel
       is opaque), `tex-image-10bpc` (images are decoded to 8 bits).
+  - From the last review (2026-12-24; pages in Chrome 159):
+    - A 2D canvas counts as drawn (it gives `texSubImage2D` other formats,
+      ADR 0183) in Chrome also after `fillRect` outside the canvas, `save()`
+      or `scale()`, and not any more after some `getImageData` calls.
+    - `getContext` calls the getters of the options in Chrome also when it
+      makes no context (the canvas has one, or an unknown name).
+    - A view of a resizable `ArrayBuffer` is a `TypeError` for the uploads in
+      Chrome (Web IDL without `[AllowResizable]`); swb takes it.
   - The hostile case `webgl1-hostile-draws` and the change of
     `webgl-draw-of-2-31-vertices` were never run on Linux, and
     `just tools-check` did not run on them (the port's machine has no
@@ -7025,8 +7033,8 @@ findings to the area where they belong.
   - `script_processing.rs` `probe_cases` (`errors-inline-positions` #0, a wait of 400 ms) and
     `swb-js` `date_hostile` `long_strings_to_parse` (a time limit): once each on macOS at load
     averages of 200 to 400; both pass alone.
-  - `indexed_db.rs` `databases_stay_on_the_disk` ("did not settle in time"; once, macOS, all
-    test binaries at once; 3 of 3 alone).
+  - `indexed_db.rs` `databases_stay_on_the_disk` ("did not settle in time"; twice, macOS, all
+    test binaries at once; 3 of 3 and 1 of 1 alone).
   - `media_live.rs` `a_seek_before_the_cached_start_of_a_live_stream_goes_to_the_start_of_buffered`
     (`buffered` and `seekable` are read one after the other while the demux thread moves
     both; macOS, twice under load; 27 of 28 alone).
@@ -7160,7 +7168,7 @@ findings to the area where they belong.
     three alone on 2026-12-23, also with `import-call-base-cors-absolute`,
     where `dep.js` arrives after `load`; both cases failed in runs of older
     commits too; 2026-12-24 alone at a load average of 20, alternately: 1 of 4
-    pass, and 1 of 4 with a build of c9304e56)).
+    pass, and 1 of 4 with a build of c9304e56; later that day 2 of 3 alone)).
   - `swb-web` `node_iterator` `a_million_iterators_made_and_dropped_all_work`, and
     `osm_gaps_limits` `thousands_of_workers_with_large_messages_stay_bounded` and
     `an_element_with_many_attributes_reads_as_nodes` (the time limit of scripts; macOS,

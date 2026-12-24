@@ -201,8 +201,9 @@ impl Context {
         self.bind_uniform_point(index, buffer, None);
     }
 
-    /// `bindBufferRange` of `UNIFORM_BUFFER`: the numbers that no range has
-    /// ([`range_error`]); then, with a buffer, a size of 0 and an offset
+    /// `bindBufferRange` of `UNIFORM_BUFFER`: the buffer and the numbers that
+    /// no range has ([`range_error`]) come before the target and the index
+    /// (Chrome 159, measured); then, with a buffer, a size of 0 and an offset
     /// that is not a multiple of `UNIFORM_BUFFER_OFFSET_ALIGNMENT` are
     /// `INVALID_VALUE`. The range may end after the buffer: the draws check
     /// it.
@@ -214,13 +215,16 @@ impl Context {
         offset: i64,
         size: i64,
     ) {
-        let Ok(buffer) = self.indexed_binding_args(target, index, buffer) else {
+        if !self.live() || self.uniform_buffer_arg(buffer).is_err() {
             return;
-        };
+        }
         if let Some(error) = range_error(offset, size) {
             self.error(error);
             return;
         }
+        let Ok(buffer) = self.indexed_binding_args(target, index, buffer) else {
+            return;
+        };
         if buffer.is_none() {
             self.bind_uniform_point(index, None, None);
             return;

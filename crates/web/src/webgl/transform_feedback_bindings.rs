@@ -68,18 +68,14 @@ pub(crate) fn get_varying(
     active_info(cx, entry)
 }
 
-/// The target of `bindBufferBase` and `bindBufferRange` that this module
-/// does not handle.
-const UNIFORM_BUFFER: u32 = 0x8A11;
 /// The names of `getIndexedParameter` that this module does not handle:
 /// `UNIFORM_BUFFER_BINDING`, `UNIFORM_BUFFER_START` and
 /// `UNIFORM_BUFFER_SIZE`.
 const UNIFORM_NAMES: std::ops::RangeInclusive<u32> = 0x8A28..=0x8A2A;
 
 /// `bindBufferBase` and `bindBufferRange` (`range`: the offset and the
-/// size) with the target `TRANSFORM_FEEDBACK_BUFFER`; false for
-/// `UNIFORM_BUFFER`, which the caller handles. Another target is
-/// `INVALID_ENUM`.
+/// size) with the target `TRANSFORM_FEEDBACK_BUFFER`; false for another
+/// target, which the caller handles.
 pub(crate) fn bind_buffer(
     cx: &mut Cx<'_>,
     this: Platform,
@@ -88,14 +84,10 @@ pub(crate) fn bind_buffer(
     buffer: Option<Platform>,
     range: Option<(i64, i64)>,
 ) -> b::Result<bool> {
-    if target == UNIFORM_BUFFER {
+    if target != TRANSFORM_FEEDBACK_BUFFER {
         return Ok(false);
     }
     let buffer = optional(cx.rt, buffer)?;
-    if target != TRANSFORM_FEEDBACK_BUFFER {
-        ctx(cx, this)?.indexed_target_unknown();
-        return Ok(true);
-    }
     ctx(cx, this)?.feedback_bind_buffer(index, buffer, range);
     Ok(true)
 }

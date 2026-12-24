@@ -742,3 +742,79 @@ fn every_kind_of_image_is_converted() {
     let pixels = read(&mut gl, &to, 2, 2);
     assert!(near(&pixels[..4], &[124, 124, 124, 128], 1), "{pixels:?}");
 }
+
+/// Which image the page deletes while its framebuffer is not bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Gone {
+    Read,
+    Draw,
+}
+
+/// A framebuffer keeps an image that the page deletes, and a blit converts
+/// its pixels as before, also when another object has the name of the image
+/// now (`mac/attachments.rs`).
+#[test]
+fn a_blit_converts_the_pixels_of_a_deleted_image() {
+    const SOURCE: [u8; 4] = [124, 188, 231, 255];
+    const EXPECTED: [u8; 4] = [51, 128, 204, 255];
+    for renderbuffer in [false, true] {
+        for gone in [Gone::Read, Gone::Draw] {
+            for reuse in [false, true] {
+                let mut gl = context();
+                let case = format!("renderbuffer {renderbuffer}, {gone:?}, name reused {reuse}");
+                let (from, read_texture) = image(&mut gl, GL_SRGB8_ALPHA8, [8, 8], None);
+                let read_buffer = renderbuffer.then(|| own_storage(&mut gl, GL_SRGB8_ALPHA8, 8));
+                gl.clear_color([0.2, 0.5, 0.8, 1.0]).expect("color");
+                gl.clear(GL_COLOR_BUFFER_BIT).expect("clear");
+                let (to, draw_texture) = image(&mut gl, GL_RGBA8, [16, 16], None);
+                let draw_buffer = renderbuffer.then(|| own_storage(&mut gl, GL_RGBA8, 16));
+                gl.clear_color([0.0; 4]).expect("color");
+                gl.clear(GL_COLOR_BUFFER_BIT).expect("clear");
+                assert_eq!(read(&mut gl, &from, 1, 1), SOURCE, "{case}");
+                gl.bind_framebuffer(GL_FRAMEBUFFER, None).expect("bind");
+                let [texture, buffer] = match gone {
+                    Gone::Read => [Some(Ok(read_texture)), read_buffer.map(Err)],
+                    Gone::Draw => [Some(Ok(draw_texture)), draw_buffer.map(Err)],
+                };
+                for object in [texture, buffer].into_iter().flatten() {
+                    match object {
+                        Ok(texture) => gl.delete_texture(texture),
+                        Err(buffer) => gl.delete_renderbuffer(buffer),
+                    }
+                    .expect("delete");
+                }
+                let mut others = Vec::new();
+                if reuse {
+                    others.push(image(&mut gl, GL_RGBA8, [2, 2], None));
+                    let _ = own_storage(&mut gl, GL_RGBA8, 2);
+                }
+                blit(
+                    &mut gl,
+                    &from,
+                    &to,
+                    [0, 0, 8, 8],
+                    [0, 0, 16, 16],
+                    GL_NEAREST,
+                );
+                let got = read(&mut gl, &to, 16, 16);
+                assert!(
+                    near(&got, &EXPECTED.repeat(256), 1),
+                    "{case}: {:?}",
+                    &got[..4]
+                );
+            }
+        }
+    }
+}
+
+/// A new renderbuffer of `internal` and `side` in place of the texture of
+/// the bound framebuffer.
+fn own_storage(gl: &mut GlContext, internal: u32, side: i32) -> Renderbuffer {
+    let renderbuffer = gl.create_renderbuffer().expect("renderbuffer");
+    gl.bind_renderbuffer(Some(&renderbuffer)).expect("bind");
+    gl.renderbuffer_storage(0, internal, side, side)
+        .expect("storage");
+    gl.framebuffer_renderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, Some(&renderbuffer))
+        .expect("attach");
+    renderbuffer
+}

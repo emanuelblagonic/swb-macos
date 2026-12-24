@@ -588,12 +588,12 @@ impl Context {
                 Some(id)
             }
         };
-        if index >= MAX_FEEDBACK_BUFFERS {
-            self.error(ErrorCode::InvalidValue);
-            return;
-        }
         if let Some(error) = range.and_then(|(offset, size)| range_error(offset, size)) {
             self.error(error);
+            return;
+        }
+        if index >= MAX_FEEDBACK_BUFFERS {
+            self.error(ErrorCode::InvalidValue);
             return;
         }
         let range = match (id, range) {

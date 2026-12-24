@@ -141,6 +141,14 @@ fn indexed_bindings() {
         "BindUniformBuffer { index: 2, buffer: None, range: None }"
     );
 
+    // The numbers come before the target and the index (Chrome 159).
+    for (target, index) in [(ARRAY_BUFFER, 0), (0x1234, 0), (UNIFORM_BUFFER, points)] {
+        gl.bind_buffer_range(target, index, None, -4, 4);
+        assert_eq!(error(&mut gl), INVALID_VALUE, "{target:#x}");
+        gl.bind_buffer_range(target, index, None, 1 << 32, 4);
+        assert_eq!(error(&mut gl), INVALID_OPERATION, "{target:#x}");
+    }
+
     // The index and the target.
     gl.bind_buffer_base(UNIFORM_BUFFER, points, own(&gl, b));
     assert_eq!(error(&mut gl), INVALID_VALUE);

@@ -471,6 +471,10 @@ impl GlContext {
         let gl = self.gl()?;
         // SAFETY: one value.
         unsafe { (gl.clear)(mask) };
+        #[cfg(target_os = "macos")]
+        if mask & crate::consts::GL_COLOR_BUFFER_BIT != 0 {
+            self.note_clear(gl);
+        }
         Ok(())
     }
 
@@ -641,6 +645,8 @@ impl GlContext {
         // SAFETY: the driver reads at most 4 values (OpenGL ES 3.0.6
         // §4.2.3), which `values` has.
         unsafe { (gl.clear_bufferfv)(buffer, drawbuffer, values.as_ptr()) };
+        #[cfg(target_os = "macos")]
+        self.note_clear(gl);
         Ok(())
     }
 

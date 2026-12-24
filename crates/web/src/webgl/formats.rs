@@ -1211,7 +1211,8 @@ pub(super) fn copy_compatible(dest: TexFormat, source: &FormatInfo) -> bool {
 /// Table 3.9): only the components count, and a floating-point value that a
 /// normalized image takes is clamped (Chrome 159, measured with 7 sources
 /// and 15 destinations, with `EXT_color_buffer_half_float` and
-/// `WEBGL_color_buffer_float`). The driver has an `RGB`, a luminance or an
+/// `WEBGL_color_buffer_float`); no copy reads or writes an sRGB image, also
+/// not one from the other. The driver has an `RGB`, a luminance or an
 /// alpha image of floats as `RGBA`, where its copy would store the source's
 /// other components, so of the floating-point images only `RGBA` takes a
 /// copy; Chrome copies into the others too.
@@ -1228,7 +1229,8 @@ pub(super) fn copy_compatible_webgl1(dest: TexFormat, source: &FormatInfo) -> bo
     to.components & !L & !source.components == 0
         && colors(to.kind)
         && colors(source.kind)
-        && to.srgb == source.srgb
+        && !to.srgb
+        && !source.srgb
 }
 
 #[cfg(test)]
@@ -1255,6 +1257,11 @@ mod tests {
             assert!(!copy_compatible_webgl1(base(Rgba, FLOAT), &rgb));
             assert!(!copy_compatible_webgl1(base(Luminance, FLOAT), &rgba));
         }
+        // No copy with an sRGB image (`EXT_sRGB`), also not between two.
+        let srgb = format_info(SizedFormat::Srgb8Alpha8);
+        let to_srgb = TexFormat::Sized(SizedFormat::Srgb8Alpha8);
+        assert!(!copy_compatible_webgl1(to_srgb, &srgb));
+        assert!(!copy_compatible_webgl1(base(Rgba, UNSIGNED_BYTE), &srgb));
         let depth = format_info(SizedFormat::DepthComponent16);
         assert!(!copy_compatible_webgl1(
             base(Luminance, UNSIGNED_BYTE),

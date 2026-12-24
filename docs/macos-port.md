@@ -321,7 +321,8 @@ Found on the way and not fixed:
 
 ## Next steps
 
-The work stopped on 2026-12-23 with nothing half done. Candidates for the next round:
+WebGL was completed on 2026-12-24 (docs/devlog.md), with nothing half done.
+Candidates for the next round:
 
 1. Linux: `just check`, then the merge into `main`. Nothing of this branch ran
    on Linux.
