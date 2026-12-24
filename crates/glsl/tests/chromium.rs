@@ -22,16 +22,6 @@ use swb_glsl::{Bindings, Limits, Program, Stage, compile, link};
 
 /// The departures of ADR 0061 from Chromium, with swb's log.
 const DEPARTURES: &[(&str, &str)] = &[
-    // Section 1: GLSL ES 1.00 is not in M23.
-    ("compile/essl1-in-webgl2", ESSL1),
-    ("version-position/no-version-comment-only", ESSL1),
-    ("version-position/no-version-comment-only+error", ESSL1),
-    ("link/version-mix/fragment", ESSL1),
-    // Section 1: uniform blocks are not in M23.
-    (
-        "front-end/uniform-block",
-        "ERROR: 0:4: 'B' : uniform blocks are not supported by swb\n\0",
-    ),
     // Section 2: `invariant` after a use is an error (GLSL §4.6.1, Mesa
     // through llvmpipe); Chromium on SwiftShader accepts it.
     (
@@ -43,7 +33,6 @@ const DEPARTURES: &[(&str, &str)] = &[
     ("front-end/nest-blocks-300", NESTING_BLOCKS),
 ];
 
-const ESSL1: &str = "ERROR: 0:1: '' : swb supports only GLSL ES 3.00 shaders (#version 300 es)\n\0";
 const NESTING: &str = "ERROR: 0:4: '(' : expressions, statements and blocks nest deeper than the limit of 256 levels\n\0";
 const NESTING_BLOCKS: &str = "ERROR: 0:4: '{' : expressions, statements and blocks nest deeper than the limit of 256 levels\n\0";
 
@@ -218,8 +207,9 @@ fn verdicts_equal_chromium() {
     // 161 front-end cases (step 4b), 12 cases of the first probe, 104 of
     // the 105 of the case `semantics` (step 4c and its fix rounds; one
     // departure) and the 150 shaders of the 75 programs of `link-rules`
-    // (step 4d); the count changes when cases are added.
-    assert_eq!(covered, 427, "checked cases");
+    // (step 4d), and the uniform block of the front-end cases (ADR 0180);
+    // the count changes when cases are added.
+    assert_eq!(covered, 432, "checked cases");
 }
 
 #[test]
@@ -273,8 +263,6 @@ const LINK_LOGS: &[(&str, &str)] = &[
         "uniform-one-stage-used",
         "Precisions of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\0",
     ),
-    // GLSL ES 1.00 is not in M23: the fragment shader does not compile.
-    ("version-mix", "Fragment shader is not compiled.\n\0"),
 ];
 
 /// The answer of a link-rules case that swb follows.
@@ -398,8 +386,7 @@ fn links_equal_chromium() {
             || a["log"].as_str().unwrap_or("").to_owned(),
             |(_, l)| (*l).to_owned(),
         );
-        let expected_status = if name == "version-mix" { false } else { status };
-        if p.linked != expected_status || p.log != log {
+        if p.linked != status || p.log != log {
             failures.push(format!(
                 "{id}: link {} {:?}, Chromium {status} {:?}",
                 p.linked, p.log, a["log"]

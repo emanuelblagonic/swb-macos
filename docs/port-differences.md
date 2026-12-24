@@ -179,8 +179,50 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   `Dialect`; `Info` carries the values of constant calls only for the macOS dialect.
 - `swb-automation`: an `eval` step waits for its promise as long as the caller's patience when that is more than 30 s
   (only the game tests give more).
+- Uniform blocks and uniform buffers (ADR 0180; new on all systems, **the Linux path was not compiled or run**):
+  `swb-glsl` (`sema/blocks.rs`, `link/blocks.rs`, `link/std140.rs`, `emit/blocks.rs` and hooks in the parser, `sema/`,
+  `link/`, `emit/`, `types.rs`, `tree.rs`, `limits.rs`: four new limits; `Unsupported::UniformBlocks` is gone, and
+  `ActiveUniform` has the new field `block`), `swb-gl-ffi` (`uniform_blocks.rs`, five more functions in `loader.rs`,
+  constants, `vertex.rs`: the target `UNIFORM_BUFFER` and, on macOS only, the padded `glBufferData` and the block check
+  before a draw; `tests/data/khronos-commands.txt` got its five lines by hand), `swb-gpu-ipc` (`BufferTarget::Uniform`,
+  the records `BindUniformBuffer` and `UniformBlockBinding` with the numbers 120 and 121), `swb-gpu` (`execute.rs`: the
+  two records), `swb-web` (`webgl/uniform_buffers.rs`, `uniform_buffer_bindings.rs`, and hunks in `context.rs`,
+  `programs.rs`, `draws.rs`, `members.rs`). On Linux `bindBufferRange` goes to the driver at the bind, and the driver's
+  robust buffer access guards a block's read; there is no padding. `justfile`: `test-webgl` names the new test program
+  `gpu_process_uniform_blocks`.
+- GLSL ES 1.00 (ADR 0180 section 5; new on all systems, **the Linux path was not compiled or run**): `swb-glsl`
+  (`sema/essl1.rs`, `sema/builtins_essl1.rs`, `emit/essl1.rs`, and hooks in `pp/`, `token.rs`, `parser/`, `sema/`,
+  `link/`, `emit/`, `types.rs`, `tree.rs`, `limits.rs`: `Limits::webgl1`, `Limits::extensions`,
+  `Limits::token_length`; `Shader::unsupported` is gone, `Shader::version` is new), `swb-web` (`webgl/programs.rs`: no
+  own log line for GLSL ES 1.00). Two rules depend on the dialect and so differ between the systems: with the GLSL ES
+  3.00 text of Linux, a uniform with different precisions in the two stages fails the link also when one stage does
+  not use it, and an element of a sampler array at a loop index is a call of an emitted helper (as the sampler of a
+  texture function) or a link error (elsewhere). Rules that changed for GLSL ES 3.00 shaders too, on both systems,
+  from measurements in Chrome 159: a function with a return type needs a `return` statement, a fragment input that
+  only an uncalled function names needs its vertex output, `float, a;` compiles, the name of a struct is checked after
+  its members, a global that a global initializer names counts as used.
+- WebGL 1 (ADR 0180 section 6; new on all systems, **the Linux path was not compiled or run**): `swb-web`
+  (`webgl/webgl1.rs`, `webgl1_members.rs`, `webgl1_textures.rs`, `webgl1_framebuffers.rs`, `webgl1_extensions.rs`,
+  `array_bounds.rs`, and hunks in `html/canvas.rs`, `webgl/mod.rs`, `context.rs`, `bindings.rs`, `object_bindings.rs`,
+  `programs.rs`, `framebuffers.rs`, `uploads.rs`, `textures.rs`, `uniforms.rs`, `draws.rs`, `vertex.rs`, `members.rs`;
+  `idl/webgl.idl` with `WebGLRenderingContext` and eleven extension interfaces; the generated files of
+  `web/src/generated/`), `swb-webidl` (`[LegacyNoInterfaceObject]`, interface names with an underscore, overloads
+  with one argument count), `swb-gpu-ipc` (the record `PrimitiveRestart` with the number 122), `swb-gpu` (`execute.rs`:
+  the record; a new renderbuffer is bound once at its creation), `swb-gl-ffi` (`vertex.rs`: on Linux the record turns
+  `GL_PRIMITIVE_RESTART_FIXED_INDEX` on or off; on macOS `mac/` keeps the index maxima of both modes), `swb-glsl`
+  (`pp/mod.rs`: a late `#extension` directive that disables is an error in a WebGL 1 shader), `swb/Cargo.toml` (the
+  test programs `gpu_process_uniform_blocks` and `gpu_process_webgl1` need the feature `webgl`), `justfile`
+  (`test-webgl` names `gpu_process_webgl1`). Rules that changed for WebGL 2 contexts too, on both systems, from
+  measurements in Chrome 159: `RED_BITS` to `STENCIL_BITS` are those of the bound draw framebuffer. One rule is for
+  macOS only (`array_bounds::CHECKED`): a draw that reads past an enabled array is `INVALID_OPERATION` at the call, in
+  both versions, as in Chrome 159 on macOS; on Linux the draw runs with the driver's robust buffer access, as the
+  recorded answers of Chromium 148 say.
 - Tests: a table of macOS values in `engine/tests/webgl.rs` (the Linux values stay), `cfg` parts in the GPU process
-  tests of `swb`.
+  tests of `swb`; `web/tests/webgl.rs` has the macOS answers of the array check as departures on macOS only
+  (`refused_on_macos`), and no longer expects `null` from `getContext('webgl')`; `web/tests/lazy_interfaces.rs` counts
+  18 WebGL names. The hostile set: the new case `webgl1-hostile-draws` (`tools/swbtools/hostile_cases/webgl1.py`, **never
+  run on Linux, the Python not linted**), and `webgl-draw-of-2-31-vertices` expects `INVALID_OPERATION` from its
+  `drawArrays` call when `navigator.platform` names a Mac.
 
 ### Drawing
 
@@ -248,7 +290,7 @@ One thread for open sockets, up to 6 for handshakes (`net/src/websocket/mod.rs:6
 
 | Topic | State on macOS |
 |---|---|
-| WebGL (feature `webgl`, crates `gl-ffi`, `gpu`, `gpu-ipc`, `glsl`, GPU process) | Works on another backend (ADR 0179): CGL and OpenGL 4.1 core in place of EGL and OpenGL ES 3.0, a bounds check of every draw in place of robust buffer access, POSIX shared memory in place of sealed memfds, a watch of the physical footprint (5 GiB) in place of `RLIMIT_DATA` (3 GiB), shaders in GLSL 4.10. What a page sees is the same but the driver's limits (16 texture units a stage; Mesa 32) and the differences that ADR 0179 lists. The tests run on Apple's software renderer in place of llvmpipe; the probe tool, the hostile runner and `just check-webgl` do not run (docs/testing.md, "WebGL on macOS") |
+| WebGL (feature `webgl`, crates `gl-ffi`, `gpu`, `gpu-ipc`, `glsl`, GPU process) | Works on another backend (ADR 0179): CGL and OpenGL 4.1 core in place of EGL and OpenGL ES 3.0, a bounds check of every draw in place of robust buffer access, POSIX shared memory in place of sealed memfds, a watch of the physical footprint (5 GiB) in place of `RLIMIT_DATA` (3 GiB), shaders in GLSL 4.10. What a page sees is the same but the driver's limits (16 texture units a stage; Mesa 32; `UNIFORM_BUFFER_OFFSET_ALIGNMENT` 256; Mesa 16) and the differences that ADR 0179 and ADR 0180 list. Uniform buffers: the layer checks the blocks of every draw and keeps the storage of every buffer at a multiple of 16 bytes (ADR 0180 section 4). The tests run on Apple's software renderer in place of llvmpipe; the probe tool, the hostile runner and `just check-webgl` do not run (docs/testing.md, "WebGL on macOS") |
 | PipeWire | Replaced by Core Audio. `media-ffi/tests/pipewire.rs` is off; `coreaudio.rs` has 1 test, run by hand |
 | Sanitizers (`just media-asan`, part of `just check-media`) | Not usable; the sound output alone was checked by hand |
 | `just check` | Not usable (macos-port.md:60); test crate by crate |

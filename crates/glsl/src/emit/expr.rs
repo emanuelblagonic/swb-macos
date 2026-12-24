@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 
 use super::{Emitter, interface_name};
 use crate::tree::{AssignOp, BinaryOp, Callee, ExprId, ExprKind, TypeBase, UnaryOp};
-use crate::types::{BUILTIN_DEPTH_RANGE, Base, Scalar, Target};
+use crate::types::{BUILTIN_DEPTH_RANGE, Base, Scalar, Target, Type};
 
 /// The precedence levels, from the loosest.
 const COMMA: u8 = 1;
@@ -155,6 +155,13 @@ impl Emitter<'_> {
             ExprKind::PostDec(a) => (POSTFIX, vec![Expr(*a, POSTFIX), Text("--")]),
             ExprKind::Binary(op, l, r) => {
                 let (p, text) = binary(*op);
+                let constant = self.info.exprs.get(e.index()).is_some_and(|t| t.constant);
+                if *op == BinaryOp::Comma && constant {
+                    // A constant sequence of GLSL ES 1.00 (ADR 0180
+                    // section 5): no dialect takes it as a constant
+                    // expression, and its left side does nothing.
+                    return (p, vec![Expr(*r, p + 1)]);
+                }
                 (p, vec![Expr(*l, p), Text(text), Expr(*r, p + 1)])
             }
             ExprKind::Assign(op, l, r) => (
@@ -180,6 +187,7 @@ impl Emitter<'_> {
                         Base::Struct(id) if id != BUILTIN_DEPTH_RANGE => {
                             interface_name(tree.name(*f))
                         }
+                        Base::Block(_) => interface_name(tree.name(*f)),
                         _ => tree.name(*f).to_owned(),
                     },
                     _ => tree.name(*f).to_owned(),
@@ -188,7 +196,15 @@ impl Emitter<'_> {
             }
             ExprKind::Call { callee, args } => (PRIMARY, self.call(e, *callee, args)),
             ExprKind::Method { object, .. } => {
-                (POSTFIX, vec![Expr(*object, POSTFIX), Text(".length()")])
+                match self.info.exprs.get(object.index()).map(|t| t.ty) {
+                    // The length of an array of blocks: its value (the
+                    // drivers differ on `length()` of a block instance).
+                    Some(Type {
+                        base: Base::Block(_),
+                        array: Some(n),
+                    }) => (PRIMARY, vec![Owned(n.to_string())]),
+                    _ => (POSTFIX, vec![Expr(*object, POSTFIX), Text(".length()")]),
+                }
             }
         }
     }
@@ -201,6 +217,10 @@ impl Emitter<'_> {
     /// the source.
     fn index(&self, a: ExprId, i: ExprId) -> Vec<Task> {
         use Task::{Expr, Owned, Text};
+        if self.variable_sampler_index(a, i) {
+            // Not the sampler of a texture function (`call` writes that).
+            self.essl1.sampler_index.set(true);
+        }
         let index = self.info.exprs.get(i.index());
         let size = self
             .info
@@ -278,6 +298,14 @@ impl Emitter<'_> {
                 Some(Target::Builtin(name)) => {
                     if let Some(value) = self.folded_call(e) {
                         return vec![Owned(value)];
+                    }
+                    if let Some((helper, index)) = self.sampler_element_helper(e, name, args) {
+                        let mut parts = vec![Owned(helper), Text("("), Expr(index, ASSIGN)];
+                        for &a in args.iter().skip(1) {
+                            parts.extend([Text(", "), Expr(a, ASSIGN)]);
+                        }
+                        parts.push(Text(")"));
+                        return parts;
                     }
                     parts.push(Text(self.builtin_name(name)));
                 }

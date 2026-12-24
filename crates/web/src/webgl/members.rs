@@ -21,6 +21,7 @@ use super::object_bindings as o;
 use super::query_bindings as q;
 use super::state::ClearInput;
 use super::texture_bindings as tb;
+use super::uniform_buffer_bindings as ub;
 use super::uniforms::{Form, UniformData};
 use super::uploads::{ImageSpec, Region};
 use super::vertex::AttribInput;
@@ -105,7 +106,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         this: Platform,
         name: String,
     ) -> b::Result<Option<Gc<Object>>> {
-        w::get_extension(cx, this, name)
+        w::get_extension(cx, this, &name)
     }
 
     /// `undefined drawingBufferStorage(GLenum sizedFormat, unsigned long width, unsigned long height)`: not done.
@@ -2337,41 +2338,42 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         Ok(())
     }
 
-    /// `undefined bindBufferBase(GLenum target, GLuint index, WebGLBuffer? buffer)`: not done.
+    /// `undefined bindBufferBase(GLenum target, GLuint index, WebGLBuffer? buffer)`
+    /// (`UNIFORM_BUFFER`; the transform feedback target is not done).
     fn bind_buffer_base(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _index: u32,
-        _buffer: Option<Platform>,
+        target: u32,
+        index: u32,
+        buffer: Option<Platform>,
     ) -> b::Result<()> {
-        not_done(cx, this, "bindBufferBase")?;
-        Ok(())
+        ub::bind_buffer_base(cx, this, target, index, buffer)
     }
 
-    /// `undefined bindBufferRange(GLenum target, GLuint index, WebGLBuffer? buffer, GLintptr offset, GLsizeiptr size)`: not done.
+    /// `undefined bindBufferRange(GLenum target, GLuint index, WebGLBuffer? buffer, GLintptr offset, GLsizeiptr size)`
+    /// (`UNIFORM_BUFFER`; the transform feedback target is not done).
     fn bind_buffer_range(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _index: u32,
-        _buffer: Option<Platform>,
-        _offset: i64,
-        _size: i64,
+        target: u32,
+        index: u32,
+        buffer: Option<Platform>,
+        offset: i64,
+        size: i64,
     ) -> b::Result<()> {
-        not_done(cx, this, "bindBufferRange")?;
-        Ok(())
+        ub::bind_buffer_range(cx, this, (target, index), buffer, (offset, size))
     }
 
-    /// `any getIndexedParameter(GLenum target, GLuint index)`: not done.
+    /// `any getIndexedParameter(GLenum target, GLuint index)` (the names
+    /// of `UNIFORM_BUFFER`; those of the transform feedback buffers are
+    /// not done).
     fn get_indexed_parameter(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _index: u32,
+        target: u32,
+        index: u32,
     ) -> b::Result<Value> {
-        not_done(cx, this, "getIndexedParameter")?;
-        Ok(Value::Null)
+        ub::get_indexed_parameter(cx, this, target, index)
     }
 
     /// `sequence<GLuint>? getUniformIndices(WebGLProgram program, sequence<DOMString> uniformNames)`: not done.
@@ -2395,50 +2397,52 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         o::get_active_uniforms(cx, this, program, &uniform_indices, pname)
     }
 
-    /// `GLuint getUniformBlockIndex(WebGLProgram program, DOMString uniformBlockName)`: not done.
+    /// `GLuint getUniformBlockIndex(WebGLProgram program, DOMString uniformBlockName)`.
     fn get_uniform_block_index(
         cx: &mut Cx<'_>,
         this: Platform,
-        _program: Platform,
-        _uniform_block_name: String,
+        program: Platform,
+        uniform_block_name: String,
     ) -> b::Result<u32> {
-        not_done(cx, this, "getUniformBlockIndex")?;
-        Ok(u32::MAX)
+        ub::get_uniform_block_index(cx, this, program, &uniform_block_name)
     }
 
-    /// `any getActiveUniformBlockParameter(WebGLProgram program, GLuint uniformBlockIndex, GLenum pname)`: not done.
+    /// `any getActiveUniformBlockParameter(WebGLProgram program, GLuint uniformBlockIndex, GLenum pname)`.
     fn get_active_uniform_block_parameter(
         cx: &mut Cx<'_>,
         this: Platform,
-        _program: Platform,
-        _uniform_block_index: u32,
-        _pname: u32,
+        program: Platform,
+        uniform_block_index: u32,
+        pname: u32,
     ) -> b::Result<Value> {
-        not_done(cx, this, "getActiveUniformBlockParameter")?;
-        Ok(Value::Null)
+        ub::get_active_uniform_block_parameter(cx, this, program, uniform_block_index, pname)
     }
 
-    /// `DOMString? getActiveUniformBlockName(WebGLProgram program, GLuint uniformBlockIndex)`: not done.
+    /// `DOMString? getActiveUniformBlockName(WebGLProgram program, GLuint uniformBlockIndex)`.
     fn get_active_uniform_block_name(
         cx: &mut Cx<'_>,
         this: Platform,
-        _program: Platform,
-        _uniform_block_index: u32,
+        program: Platform,
+        uniform_block_index: u32,
     ) -> b::Result<Option<String>> {
-        not_done(cx, this, "getActiveUniformBlockName")?;
-        Ok(None)
+        ub::get_active_uniform_block_name(cx, this, program, uniform_block_index)
     }
 
-    /// `undefined uniformBlockBinding(WebGLProgram program, GLuint uniformBlockIndex, GLuint uniformBlockBinding)`: not done.
+    /// `undefined uniformBlockBinding(WebGLProgram program, GLuint uniformBlockIndex, GLuint uniformBlockBinding)`.
     fn uniform_block_binding(
         cx: &mut Cx<'_>,
         this: Platform,
-        _program: Platform,
-        _uniform_block_index: u32,
-        _uniform_block_binding: u32,
+        program: Platform,
+        uniform_block_index: u32,
+        uniform_block_binding: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "uniformBlockBinding")?;
-        Ok(())
+        ub::uniform_block_binding(
+            cx,
+            this,
+            program,
+            uniform_block_index,
+            uniform_block_binding,
+        )
     }
 
     /// `WebGLVertexArrayObject createVertexArray()`.

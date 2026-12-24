@@ -63,10 +63,17 @@ pub(super) fn made(
     id: Option<u32>,
 ) -> b::Result<Gc<Object>> {
     let key = data(cx, this)?.ctx.key();
-    let Some(id) = id else {
-        return invalidated(cx, class(kind));
+    // A vertex array object of WebGL 1 is of the extension's interface.
+    let class = match kind {
+        ObjectKind::VertexArray if data(cx, this)?.ctx.webgl1() => {
+            g::WEB_GL_VERTEX_ARRAY_OBJECT_OES
+        }
+        _ => class(kind),
     };
-    let object = new_object(cx, class(kind), ObjectRef { context: key, id })?;
+    let Some(id) = id else {
+        return invalidated(cx, class);
+    };
+    let object = new_object(cx, class, ObjectRef { context: key, id })?;
     data(cx, this)?.objects.insert((kind, id), object);
     Ok(object)
 }

@@ -120,11 +120,12 @@ pub(crate) fn info_log(diagnostics: &[Diagnostic]) -> String {
 }
 
 /// The diagnostics that the log shows: the warnings that come before the
-/// first error in source order, then that error (ADR 0061 section 6).
-/// Without an error, all warnings.
+/// first error in source order or at its place (a warning of the token
+/// that the error names; Chrome, measured), then that error (ADR 0061
+/// section 6). Without an error, all warnings.
 pub(crate) fn select(mut warnings: Vec<Diagnostic>, error: Option<Diagnostic>) -> Vec<Diagnostic> {
     if let Some(error) = error {
-        warnings.retain(|w| w.offset < error.offset);
+        warnings.retain(|w| w.offset <= error.offset);
         warnings.push(error);
     }
     warnings

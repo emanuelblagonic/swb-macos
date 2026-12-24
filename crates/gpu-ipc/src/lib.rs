@@ -37,9 +37,9 @@ mod wire;
 pub use command::{
     BufferSource, ClearValue, Command, Data, Decoder, Encoder, INLINE_DATA_MAX, IdKind, Ids,
     MAX_3D_TEXTURE_SIZE, MAX_DRAW_BUFFERS, MAX_LEVELS, MAX_SAMPLES, MAX_SHADER_SOURCE, MAX_STRIDE,
-    MAX_TEXTURE_SIZE, MAX_TEXTURE_UNITS, MAX_UNIFORM_ELEMENTS, MAX_UNIFORM_LIST, MAX_UNIFORM_NAME,
-    MAX_UNIFORM_VALUES, MAX_UNIFORMS, MAX_VERTEX_ATTRIBS, PixelStore, UniformName, UniformValues,
-    Vec4Value, decode_uniform_names, encode_uniform_names,
+    MAX_TEXTURE_SIZE, MAX_TEXTURE_UNITS, MAX_UNIFORM_BUFFER_BINDINGS, MAX_UNIFORM_ELEMENTS,
+    MAX_UNIFORM_LIST, MAX_UNIFORM_NAME, MAX_UNIFORM_VALUES, MAX_UNIFORMS, MAX_VERTEX_ATTRIBS,
+    PixelStore, UniformName, UniformValues, Vec4Value, decode_uniform_names, encode_uniform_names,
 };
 pub use enums::{
     Attachment, AttribType, BlendEquation, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS,

@@ -382,6 +382,32 @@ pub mod web_gl_vertex_array_object;
 #[cfg(feature = "webgl")]
 pub mod web_gl2_rendering_context;
 #[cfg(feature = "webgl")]
+pub mod web_gl_rendering_context;
+#[cfg(feature = "webgl")]
+pub mod web_gl_vertex_array_object_oes;
+#[cfg(feature = "webgl")]
+pub mod oes_vertex_array_object;
+#[cfg(feature = "webgl")]
+pub mod angle_instanced_arrays;
+#[cfg(feature = "webgl")]
+pub mod oes_element_index_uint;
+#[cfg(feature = "webgl")]
+pub mod oes_standard_derivatives;
+#[cfg(feature = "webgl")]
+pub mod ext_shader_texture_lod;
+#[cfg(feature = "webgl")]
+pub mod ext_frag_depth;
+#[cfg(feature = "webgl")]
+pub mod webgl_draw_buffers;
+#[cfg(feature = "webgl")]
+pub mod ext_blend_minmax;
+#[cfg(feature = "webgl")]
+pub mod ext_s_rgb;
+#[cfg(feature = "webgl")]
+pub mod webgl_depth_texture;
+#[cfg(feature = "webgl")]
+pub mod oes_fbo_render_mipmap;
+#[cfg(feature = "webgl")]
 pub mod web_gl_context_event;
 pub mod types;
 
@@ -1115,15 +1141,41 @@ pub const WEB_GL_TRANSFORM_FEEDBACK: swb_js::ClassId = swb_js::ClassId::from_ind
 pub const WEB_GL_VERTEX_ARRAY_OBJECT: swb_js::ClassId = swb_js::ClassId::from_index(362);
 /// The class of `WebGL2RenderingContext` (only in a build with the feature `webgl`).
 pub const WEB_GL2_RENDERING_CONTEXT: swb_js::ClassId = swb_js::ClassId::from_index(363);
+/// The class of `WebGLRenderingContext` (only in a build with the feature `webgl`).
+pub const WEB_GL_RENDERING_CONTEXT: swb_js::ClassId = swb_js::ClassId::from_index(364);
+/// The class of `WebGLVertexArrayObjectOES` (only in a build with the feature `webgl`).
+pub const WEB_GL_VERTEX_ARRAY_OBJECT_OES: swb_js::ClassId = swb_js::ClassId::from_index(365);
+/// The class of `OES_vertex_array_object` (only in a build with the feature `webgl`).
+pub const OES_VERTEX_ARRAY_OBJECT: swb_js::ClassId = swb_js::ClassId::from_index(366);
+/// The class of `ANGLE_instanced_arrays` (only in a build with the feature `webgl`).
+pub const ANGLE_INSTANCED_ARRAYS: swb_js::ClassId = swb_js::ClassId::from_index(367);
+/// The class of `OES_element_index_uint` (only in a build with the feature `webgl`).
+pub const OES_ELEMENT_INDEX_UINT: swb_js::ClassId = swb_js::ClassId::from_index(368);
+/// The class of `OES_standard_derivatives` (only in a build with the feature `webgl`).
+pub const OES_STANDARD_DERIVATIVES: swb_js::ClassId = swb_js::ClassId::from_index(369);
+/// The class of `EXT_shader_texture_lod` (only in a build with the feature `webgl`).
+pub const EXT_SHADER_TEXTURE_LOD: swb_js::ClassId = swb_js::ClassId::from_index(370);
+/// The class of `EXT_frag_depth` (only in a build with the feature `webgl`).
+pub const EXT_FRAG_DEPTH: swb_js::ClassId = swb_js::ClassId::from_index(371);
+/// The class of `WEBGL_draw_buffers` (only in a build with the feature `webgl`).
+pub const WEBGL_DRAW_BUFFERS: swb_js::ClassId = swb_js::ClassId::from_index(372);
+/// The class of `EXT_blend_minmax` (only in a build with the feature `webgl`).
+pub const EXT_BLEND_MINMAX: swb_js::ClassId = swb_js::ClassId::from_index(373);
+/// The class of `EXT_sRGB` (only in a build with the feature `webgl`).
+pub const EXT_S_RGB: swb_js::ClassId = swb_js::ClassId::from_index(374);
+/// The class of `WEBGL_depth_texture` (only in a build with the feature `webgl`).
+pub const WEBGL_DEPTH_TEXTURE: swb_js::ClassId = swb_js::ClassId::from_index(375);
+/// The class of `OES_fbo_render_mipmap` (only in a build with the feature `webgl`).
+pub const OES_FBO_RENDER_MIPMAP: swb_js::ClassId = swb_js::ClassId::from_index(376);
 /// The class of `WebGLContextEvent` (only in a build with the feature `webgl`).
-pub const WEB_GL_CONTEXT_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(364);
+pub const WEB_GL_CONTEXT_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(377);
 
 /// The hand-written behaviour of the interfaces of the feature `webgl`.
 #[cfg(feature = "webgl")]
-pub trait FeatureWebgl: web_gl_object::WebGLObjectImpl + web_gl_buffer::WebGLBufferImpl + web_gl_framebuffer::WebGLFramebufferImpl + web_gl_program::WebGLProgramImpl + web_gl_renderbuffer::WebGLRenderbufferImpl + web_gl_shader::WebGLShaderImpl + web_gl_texture::WebGLTextureImpl + web_gl_uniform_location::WebGLUniformLocationImpl + web_gl_active_info::WebGLActiveInfoImpl + web_gl_shader_precision_format::WebGLShaderPrecisionFormatImpl + web_gl_query::WebGLQueryImpl + web_gl_sampler::WebGLSamplerImpl + web_gl_sync::WebGLSyncImpl + web_gl_transform_feedback::WebGLTransformFeedbackImpl + web_gl_vertex_array_object::WebGLVertexArrayObjectImpl + web_gl2_rendering_context::WebGL2RenderingContextImpl + web_gl_context_event::WebGLContextEventImpl {}
+pub trait FeatureWebgl: web_gl_object::WebGLObjectImpl + web_gl_buffer::WebGLBufferImpl + web_gl_framebuffer::WebGLFramebufferImpl + web_gl_program::WebGLProgramImpl + web_gl_renderbuffer::WebGLRenderbufferImpl + web_gl_shader::WebGLShaderImpl + web_gl_texture::WebGLTextureImpl + web_gl_uniform_location::WebGLUniformLocationImpl + web_gl_active_info::WebGLActiveInfoImpl + web_gl_shader_precision_format::WebGLShaderPrecisionFormatImpl + web_gl_query::WebGLQueryImpl + web_gl_sampler::WebGLSamplerImpl + web_gl_sync::WebGLSyncImpl + web_gl_transform_feedback::WebGLTransformFeedbackImpl + web_gl_vertex_array_object::WebGLVertexArrayObjectImpl + web_gl2_rendering_context::WebGL2RenderingContextImpl + web_gl_rendering_context::WebGLRenderingContextImpl + web_gl_vertex_array_object_oes::WebGLVertexArrayObjectOESImpl + oes_vertex_array_object::OES_vertex_array_objectImpl + angle_instanced_arrays::ANGLE_instanced_arraysImpl + oes_element_index_uint::OES_element_index_uintImpl + oes_standard_derivatives::OES_standard_derivativesImpl + ext_shader_texture_lod::EXT_shader_texture_lodImpl + ext_frag_depth::EXT_frag_depthImpl + webgl_draw_buffers::WEBGL_draw_buffersImpl + ext_blend_minmax::EXT_blend_minmaxImpl + ext_s_rgb::EXT_sRGBImpl + webgl_depth_texture::WEBGL_depth_textureImpl + oes_fbo_render_mipmap::OES_fbo_render_mipmapImpl + web_gl_context_event::WebGLContextEventImpl {}
 
 #[cfg(feature = "webgl")]
-impl<T: web_gl_object::WebGLObjectImpl + web_gl_buffer::WebGLBufferImpl + web_gl_framebuffer::WebGLFramebufferImpl + web_gl_program::WebGLProgramImpl + web_gl_renderbuffer::WebGLRenderbufferImpl + web_gl_shader::WebGLShaderImpl + web_gl_texture::WebGLTextureImpl + web_gl_uniform_location::WebGLUniformLocationImpl + web_gl_active_info::WebGLActiveInfoImpl + web_gl_shader_precision_format::WebGLShaderPrecisionFormatImpl + web_gl_query::WebGLQueryImpl + web_gl_sampler::WebGLSamplerImpl + web_gl_sync::WebGLSyncImpl + web_gl_transform_feedback::WebGLTransformFeedbackImpl + web_gl_vertex_array_object::WebGLVertexArrayObjectImpl + web_gl2_rendering_context::WebGL2RenderingContextImpl + web_gl_context_event::WebGLContextEventImpl> FeatureWebgl for T {}
+impl<T: web_gl_object::WebGLObjectImpl + web_gl_buffer::WebGLBufferImpl + web_gl_framebuffer::WebGLFramebufferImpl + web_gl_program::WebGLProgramImpl + web_gl_renderbuffer::WebGLRenderbufferImpl + web_gl_shader::WebGLShaderImpl + web_gl_texture::WebGLTextureImpl + web_gl_uniform_location::WebGLUniformLocationImpl + web_gl_active_info::WebGLActiveInfoImpl + web_gl_shader_precision_format::WebGLShaderPrecisionFormatImpl + web_gl_query::WebGLQueryImpl + web_gl_sampler::WebGLSamplerImpl + web_gl_sync::WebGLSyncImpl + web_gl_transform_feedback::WebGLTransformFeedbackImpl + web_gl_vertex_array_object::WebGLVertexArrayObjectImpl + web_gl2_rendering_context::WebGL2RenderingContextImpl + web_gl_rendering_context::WebGLRenderingContextImpl + web_gl_vertex_array_object_oes::WebGLVertexArrayObjectOESImpl + oes_vertex_array_object::OES_vertex_array_objectImpl + angle_instanced_arrays::ANGLE_instanced_arraysImpl + oes_element_index_uint::OES_element_index_uintImpl + oes_standard_derivatives::OES_standard_derivativesImpl + ext_shader_texture_lod::EXT_shader_texture_lodImpl + ext_frag_depth::EXT_frag_depthImpl + webgl_draw_buffers::WEBGL_draw_buffersImpl + ext_blend_minmax::EXT_blend_minmaxImpl + ext_s_rgb::EXT_sRGBImpl + webgl_depth_texture::WEBGL_depth_textureImpl + oes_fbo_render_mipmap::OES_fbo_render_mipmapImpl + web_gl_context_event::WebGLContextEventImpl> FeatureWebgl for T {}
 
 /// Empty: the build has no feature `webgl`.
 #[cfg(not(feature = "webgl"))]
@@ -1522,6 +1574,32 @@ pub fn define_classes<H: Bindings>(rt: &mut swb_js::Runtime) -> swb_js::VmResult
     #[cfg(feature = "webgl")]
     b::glue::define_class(rt, swb_js::ClassSpec::new("WebGL2RenderingContext"), WEB_GL2_RENDERING_CONTEXT)?;
     #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("WebGLRenderingContext"), WEB_GL_RENDERING_CONTEXT)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("WebGLVertexArrayObjectOES").parent(WEB_GL_OBJECT), WEB_GL_VERTEX_ARRAY_OBJECT_OES)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("OES_vertex_array_object"), OES_VERTEX_ARRAY_OBJECT)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("ANGLE_instanced_arrays"), ANGLE_INSTANCED_ARRAYS)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("OES_element_index_uint"), OES_ELEMENT_INDEX_UINT)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("OES_standard_derivatives"), OES_STANDARD_DERIVATIVES)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("EXT_shader_texture_lod"), EXT_SHADER_TEXTURE_LOD)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("EXT_frag_depth"), EXT_FRAG_DEPTH)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("WEBGL_draw_buffers"), WEBGL_DRAW_BUFFERS)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("EXT_blend_minmax"), EXT_BLEND_MINMAX)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("EXT_sRGB"), EXT_S_RGB)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("WEBGL_depth_texture"), WEBGL_DEPTH_TEXTURE)?;
+    #[cfg(feature = "webgl")]
+    b::glue::define_class(rt, swb_js::ClassSpec::new("OES_fbo_render_mipmap"), OES_FBO_RENDER_MIPMAP)?;
+    #[cfg(feature = "webgl")]
     b::glue::define_class(rt, swb_js::ClassSpec::new("WebGLContextEvent").parent(EVENT).constructor(web_gl_context_event::construct::<H>, 1), WEB_GL_CONTEXT_EVENT)?;
     Ok(())
 }
@@ -1909,6 +1987,8 @@ pub const GLOBALS: &[b::glue::GlobalName] = &[
     b::glue::GlobalName { name: "WebGLVertexArrayObject", class: WEB_GL_VERTEX_ARRAY_OBJECT, factory: false, exposure: b::Exposure::WINDOW },
     #[cfg(feature = "webgl")]
     b::glue::GlobalName { name: "WebGL2RenderingContext", class: WEB_GL2_RENDERING_CONTEXT, factory: false, exposure: b::Exposure::WINDOW },
+    #[cfg(feature = "webgl")]
+    b::glue::GlobalName { name: "WebGLRenderingContext", class: WEB_GL_RENDERING_CONTEXT, factory: false, exposure: b::Exposure::WINDOW },
     #[cfg(feature = "webgl")]
     b::glue::GlobalName { name: "WebGLContextEvent", class: WEB_GL_CONTEXT_EVENT, factory: false, exposure: b::Exposure::WINDOW },
 ];
@@ -2326,6 +2406,32 @@ pub fn create_interface<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, class
         WEB_GL_VERTEX_ARRAY_OBJECT => web_gl_vertex_array_object::define::<H>(rt, realm)?,
         #[cfg(feature = "webgl")]
         WEB_GL2_RENDERING_CONTEXT => web_gl2_rendering_context::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        WEB_GL_RENDERING_CONTEXT => web_gl_rendering_context::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        WEB_GL_VERTEX_ARRAY_OBJECT_OES => web_gl_vertex_array_object_oes::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        OES_VERTEX_ARRAY_OBJECT => oes_vertex_array_object::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        ANGLE_INSTANCED_ARRAYS => angle_instanced_arrays::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        OES_ELEMENT_INDEX_UINT => oes_element_index_uint::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        OES_STANDARD_DERIVATIVES => oes_standard_derivatives::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        EXT_SHADER_TEXTURE_LOD => ext_shader_texture_lod::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        EXT_FRAG_DEPTH => ext_frag_depth::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        WEBGL_DRAW_BUFFERS => webgl_draw_buffers::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        EXT_BLEND_MINMAX => ext_blend_minmax::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        EXT_S_RGB => ext_s_rgb::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        WEBGL_DEPTH_TEXTURE => webgl_depth_texture::define::<H>(rt, realm)?,
+        #[cfg(feature = "webgl")]
+        OES_FBO_RENDER_MIPMAP => oes_fbo_render_mipmap::define::<H>(rt, realm)?,
         #[cfg(feature = "webgl")]
         WEB_GL_CONTEXT_EVENT => web_gl_context_event::define::<H>(rt, realm)?,
         _ => return Err(swb_js::VmError::type_error("a class without an interface")),

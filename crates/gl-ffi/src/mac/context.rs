@@ -2,7 +2,8 @@
 //! CGL without a drawable, set up so that it behaves as an OpenGL ES 3.0
 //! context where the two differ and the layer can hide the difference:
 //!
-//! - Primitive restart with the index type's maximum is always on
+//! - Primitive restart with the index type's maximum is on, unless
+//!   `GlContext::primitive_restart` turned it off for a WebGL 1 context
 //!   (OpenGL ES 3.0 has `PRIMITIVE_RESTART_FIXED_INDEX`; WebGL 2 §5.18 has
 //!   it always on). The layer enables `PRIMITIVE_RESTART` and sets
 //!   `glPrimitiveRestartIndex` before each indexed draw (`mac/draws.rs`).
@@ -44,6 +45,10 @@ pub(crate) struct MacState {
     /// The value of the last `glPrimitiveRestartIndex` (0 before the
     /// first, which is the driver's initial value).
     pub(crate) restart_index: Cell<u32>,
+    /// True after `GlContext::primitive_restart` turned primitive restart
+    /// off (a WebGL 1 context): the maximum of the index type is a vertex,
+    /// and the index check of the draws counts it.
+    pub(crate) no_restart: Cell<bool>,
 }
 
 impl GlContext {

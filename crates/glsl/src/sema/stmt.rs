@@ -169,12 +169,7 @@ impl Sema<'_> {
     // ----- Statements -----
 
     /// A statement is complete.
-    pub(crate) fn stmt(
-        &mut self,
-        tree: &Tree,
-        names: &Names,
-        id: StmtId,
-    ) -> Result<(), Diagnostic> {
+    pub(crate) fn stmt(&mut self, tree: &Tree, id: StmtId) -> Result<(), Diagnostic> {
         let s = tree.stmt(id);
         let fail = |token: &str, m: &str| Err(error(s.loc, s.offset, token, m));
         match &s.kind {
@@ -207,8 +202,16 @@ impl Sema<'_> {
                     fail("discard", "discard supported in fragment shaders only")
                 }
             }
-            StmtKind::Return(value) => self.return_statement(names, s, *value),
+            StmtKind::Return(value) => self.return_statement(s, *value),
             StmtKind::DoWhile { cond, .. } => self.check_condition(tree, *cond),
+            // Chromium's message (probe case `uniform-block-compile`).
+            StmtKind::Expr(Some(e)) | StmtKind::For { step: Some(e), .. } => Self::no_blocks(
+                &[self.info(*e).ty],
+                s.loc,
+                s.offset,
+                "",
+                "expression statement is not allowed for interface blocks",
+            ),
             _ => Ok(()),
         }
     }
@@ -271,13 +274,13 @@ impl Sema<'_> {
 
     fn return_statement(
         &mut self,
-        names: &Names,
         s: &crate::tree::Stmt,
         value: Option<ExprId>,
     ) -> Result<(), Diagnostic> {
         let Some(f) = self.current else {
             return Ok(());
         };
+        self.returns = true;
         let ret = self.fns[f as usize].public.ret;
         let fail = |m: String| Err(error(s.loc, s.offset, "return", m));
         match value {
@@ -286,12 +289,8 @@ impl Sema<'_> {
             Some(v) => {
                 let info = self.info(v);
                 if info.ty != ret {
-                    let message = format!(
-                        "function return is not matching type: '{}' and '{}'",
-                        self.describe_expr(names, &info),
-                        self.describe(names, "", ret, self.fns[f as usize].ret_precision)
-                    );
-                    return fail(message);
+                    // Chromium's message (probe `semantics`).
+                    return fail("function return is not matching type:".into());
                 }
                 Ok(())
             }
@@ -308,9 +307,29 @@ impl Sema<'_> {
         d: super::Declared,
     ) -> Result<(), Diagnostic> {
         self.definitions += 1;
+        self.returns = false;
         if self.definitions > self.limits.functions {
             let message = format!("more than {} functions", self.limits.functions);
             return Err(error(d.loc, d.offset, names.text(d.name), message));
+        }
+        Ok(())
+    }
+
+    /// The body of a function definition is complete. A function with a
+    /// return type has a `return` statement, also one that is never
+    /// reached (Chrome's message, measured in both versions of the
+    /// language).
+    pub(crate) fn end_definition(
+        &mut self,
+        names: &Names,
+        d: super::Declared,
+    ) -> Result<(), Diagnostic> {
+        let returns_value = self
+            .current
+            .is_some_and(|f| !self.fns[f as usize].public.ret.is_void());
+        if returns_value && !self.returns {
+            let m = "Function does not return a value";
+            return Err(error(d.loc, d.offset, names.text(d.name), m));
         }
         Ok(())
     }

@@ -59,6 +59,10 @@ pub enum Base {
     Sampler(BasicType),
     /// A struct of the tree, or [`BUILTIN_DEPTH_RANGE`].
     Struct(StructId),
+    /// An instance of a uniform block: an index of [`Info::blocks`]. Only
+    /// the variable of an instance name has this type; an expression of it
+    /// takes a member (`b.m`), an element (`b[1]`) or `length()`.
+    Block(u32),
 }
 
 /// The struct id of `gl_DepthRangeParameters` (GLSL ES 3.00 §7.4).
@@ -225,6 +229,9 @@ pub enum Storage {
     In,
     /// `out` or `centroid out` at global scope (and the built-in outputs).
     Out,
+    /// In a uniform block (GLSL ES 3.00 §4.3.7): a member of a block
+    /// without an instance name, or the instance of a block.
+    Block,
     /// A function parameter.
     Param {
         /// `const` parameter.
@@ -262,6 +269,9 @@ pub struct Variable {
     /// without the branches of `if` statements whose condition is a
     /// constant expression that excludes them (ADR 0061 section 4).
     pub used: bool,
+    /// Named somewhere in the shader after its declaration, also in code
+    /// that `main` does not reach.
+    pub referenced: bool,
     /// Where the name is declared.
     pub loc: Location,
 }
@@ -330,8 +340,65 @@ pub struct StructType {
 }
 
 /// The results of the semantic checks of a compiled shader.
+/// A member of a uniform block (GLSL ES 3.00 §4.3.7).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockMember {
+    /// The name.
+    pub name: String,
+    /// The type.
+    pub ty: Type,
+    /// The precision.
+    pub precision: Option<Precision>,
+    /// The matrices of the member are stored by rows (`row_major`, from the
+    /// member's layout qualifier, else the block's).
+    pub row_major: bool,
+    /// The variable of the member ([`Info::variables`]), for a block
+    /// without an instance name.
+    pub variable: Option<u32>,
+}
+
+/// A uniform block (GLSL ES 3.00 §4.3.7). Its layout is std140 (WebGL 2
+/// §6.25 has no other).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockType {
+    /// The block name.
+    pub name: String,
+    /// The instance name.
+    pub instance: Option<String>,
+    /// The size of an array of blocks.
+    pub array: Option<u32>,
+    /// The matrix packing of the block: its layout qualifier, else the
+    /// default of the shader at this place.
+    pub row_major: bool,
+    /// The members in declaration order.
+    pub members: Vec<BlockMember>,
+    /// The variable of the instance name ([`Info::variables`]).
+    pub variable: Option<u32>,
+}
+
+impl BlockType {
+    /// Statically used: the instance, or a member of a block without an
+    /// instance name.
+    pub fn used(&self, info: &Info) -> bool {
+        let used = |v: Option<u32>| {
+            v.and_then(|v| info.variables.get(v as usize))
+                .is_some_and(|v| v.used)
+        };
+        used(self.variable) || self.members.iter().any(|m| used(m.variable))
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Info {
+    /// The version of the language of the shader.
+    pub version: crate::Version,
+    /// GLSL ES 1.00: the fragment color (`gl_FragColor`, or
+    /// `gl_FragData[0]` of a shader that does not enable
+    /// `GL_EXT_draw_buffers`) goes to every draw buffer (ADR 0180 section
+    /// 5).
+    pub broadcast: bool,
+    /// GLSL ES 1.00: the number of elements of `gl_FragData`.
+    pub frag_data_size: u32,
     /// The type of each expression of the tree, by [`crate::tree::ExprId`].
     pub exprs: Vec<ExprType>,
     /// The variables, in the order of declaration (built-ins when first
@@ -341,6 +408,8 @@ pub struct Info {
     pub functions: Vec<FunctionInfo>,
     /// The struct types, by [`crate::tree::StructId`].
     pub structs: Vec<StructType>,
+    /// The uniform blocks, in declaration order.
+    pub blocks: Vec<BlockType>,
     /// The values of the calls of built-in functions that are constant
     /// expressions, by the index of the call's expression. The checks fill
     /// it only for the dialect that writes those values

@@ -35,12 +35,13 @@ use super::{ArrayShadow, VertexShadow};
 use crate::Error;
 use crate::consts::{
     GL_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_ELEMENT_ARRAY_BUFFER,
-    GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_LINK_STATUS, GL_MAP_READ_BIT,
+    GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_LINK_STATUS, GL_MAP_READ_BIT, GL_UNIFORM_BUFFER,
     GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
 };
 use crate::context::GlContext;
 use crate::loader::GlFunctions;
 use crate::mac::bounds::{IndexRange, Layout, Reads, element_size, restart_index};
+use crate::mac::consts::GL_PRIMITIVE_RESTART;
 use crate::mac::consts::{
     GL_ACTIVE_ATTRIBUTES, GL_BUFFER_SIZE, GL_CURRENT_PROGRAM, GL_FLOAT_MAT2, GL_FLOAT_MAT2X3,
     GL_FLOAT_MAT2X4, GL_FLOAT_MAT3, GL_FLOAT_MAT3X2, GL_FLOAT_MAT3X4, GL_FLOAT_MAT4,
@@ -103,6 +104,7 @@ impl VertexShadow {
             GL_ARRAY_BUFFER => self.serial(self.array_buffer),
             GL_COPY_READ_BUFFER => self.serial(self.copy_read),
             GL_COPY_WRITE_BUFFER => self.serial(self.copy_write),
+            GL_UNIFORM_BUFFER => self.serial(self.uniform.generic),
             GL_ELEMENT_ARRAY_BUFFER => self.current().map_or(0, |array| array.element_buffer),
             _ => 0,
         }
@@ -201,13 +203,17 @@ impl GlContext {
             GL_ARRAY_BUFFER => self.vertex.array_buffer,
             GL_COPY_READ_BUFFER => self.vertex.copy_read,
             GL_COPY_WRITE_BUFFER => self.vertex.copy_write,
+            GL_UNIFORM_BUFFER => self.vertex.uniform.generic,
             _ => 0,
         }
     }
 
     /// Records the size that the driver has for the buffer bound to
-    /// `target`, after a `glBufferData`.
-    pub(crate) fn bounds_stored(&self, target: u32) {
+    /// `target`, after a `glBufferData` of `asked` bytes, which the layer
+    /// stored with padding (`mac/uniform_blocks.rs`). The size of the
+    /// buffer is `asked` if the driver has that storage; after a store
+    /// that failed it is what the driver has.
+    pub(crate) fn bounds_stored(&self, target: u32, asked: u64) {
         let serial = self.vertex.target_serial(target);
         let mut size = 0i64;
         // SAFETY: the query gives one integer; a buffer is bound to the
@@ -215,7 +221,13 @@ impl GlContext {
         unsafe {
             (self.display.api.mac.get_buffer_parameteri64v)(target, GL_BUFFER_SIZE, &raw mut size);
         }
-        let size = u64::try_from(size).unwrap_or(0);
+        let storage = u64::try_from(size).unwrap_or(0);
+        let padded = asked.checked_add(crate::uniform_blocks::padding(target, asked));
+        let size = if padded == Some(storage) {
+            asked
+        } else {
+            storage
+        };
         let name = if target == GL_ELEMENT_ARRAY_BUFFER {
             let mut binding = 0;
             // SAFETY: the query gives one integer.
@@ -229,7 +241,9 @@ impl GlContext {
         } else {
             self.target_name(target)
         };
-        self.mac.bounds.borrow_mut().set_size(serial, name, size);
+        let mut bounds = self.mac.bounds.borrow_mut();
+        bounds.set_size(serial, name, size);
+        bounds.set_storage(serial, storage);
     }
 
     /// Records a write to the buffer bound to `target`.
@@ -259,12 +273,16 @@ impl GlContext {
                 kind,
                 offset,
             } => {
+                let restart = !self.mac.no_restart.get();
                 let range = IndexRange {
                     kind,
                     offset: offset as u64,
                     count: non_negative(count)?,
+                    restart,
                 };
-                self.set_restart_index(kind);
+                if restart {
+                    self.set_restart_index(kind);
+                }
                 if range.count == 0 || instances == 0 {
                     None
                 } else {
@@ -307,6 +325,20 @@ impl GlContext {
             // disabled.
             unsafe { (gl.enable_vertex_attrib_array)(index) };
         }
+    }
+
+    /// Primitive restart with the maximum of the index type as the restart
+    /// index: on in a new context (WebGL 2 §5.18), off for a WebGL 1
+    /// context, which has none. The index check of the draws
+    /// ([`GlContext::bounded_draw`]) follows: without primitive restart the
+    /// maximum of the type is a vertex that the arrays must have.
+    pub fn primitive_restart(&self, on: bool) -> Result<(), Error> {
+        let gl = self.gl()?;
+        self.mac.no_restart.set(!on);
+        let switch = if on { gl.enable } else { gl.disable };
+        // SAFETY: a capability of OpenGL 4.1.
+        unsafe { switch(GL_PRIMITIVE_RESTART) };
+        Ok(())
     }
 
     /// Sets the primitive restart index to the maximum of the index type

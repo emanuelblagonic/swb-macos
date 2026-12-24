@@ -89,3 +89,4 @@ number that the original repository gives to one of its own.
 | 0177 | [Multi-column layout](0177-multi-column-layout.md) | 2026-12-23 | accepted (amends earlier ADRs) |
 | 0178 | [Resource Timing, and the stack of a DOMException](0178-resource-timing-and-exception-stacks.md) | 2026-12-23 | accepted |
 | 0179 | [WebGL 2 on macOS](0179-webgl-on-macos.md) | 2026-12-24 | accepted (amends ADR 0060 and ADR 0061 for macOS) |
+| 0180 | [Uniform blocks, GLSL ES 1.00 and WebGL 1](0180-uniform-blocks-essl1-webgl1.md) | 2026-12-24 | accepted (amends ADR 0060, ADR 0061 and ADR 0179) |

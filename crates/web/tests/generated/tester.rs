@@ -643,8 +643,8 @@ fn op_pick<H: TesterImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -
     b::glue::run(rt, call, b::Context::Operation("Tester", "pick"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::TESTER)?;
         b::glue::require_arguments(call, 1)?;
-        match call.argc().min(1) {
-            _ => {
+        {
+            {
                 let v = rt.arg(call, 0);
                 let which = b::overload::select(rt, v, &[b::overload::Candidate { interfaces: &[super::NODE], ..b::overload::Candidate::default() }, b::overload::Candidate { callback_function: true, ..b::overload::Candidate::default() }])?;
                 match which {

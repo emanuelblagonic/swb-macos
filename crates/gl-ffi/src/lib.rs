@@ -105,6 +105,7 @@ mod pixels;
 mod program;
 mod queries;
 mod shm;
+mod uniform_blocks;
 mod vertex;
 
 #[cfg(test)]

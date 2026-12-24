@@ -236,6 +236,10 @@ pub enum Storage {
     CentroidIn,
     CentroidOut,
     Uniform,
+    /// GLSL ES 1.00 `attribute`: a vertex input.
+    Attribute,
+    /// GLSL ES 1.00 `varying`: a vertex output or a fragment input.
+    Varying,
 }
 
 /// An interpolation qualifier (GLSL ES 3.00 §4.3.9).
@@ -374,6 +378,9 @@ pub enum DeclKind {
     Qualifiers(Qualifiers),
     /// A function prototype.
     Prototype(FunctionId),
+    /// A uniform block (GLSL ES 3.00 §4.3.7): an index of
+    /// [`crate::types::Info::blocks`], which has its members.
+    Block(u32),
 }
 
 /// A parameter direction (GLSL ES 3.00 §4.4).

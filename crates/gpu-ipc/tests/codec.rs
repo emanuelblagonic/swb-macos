@@ -576,6 +576,32 @@ fn all_commands() -> Vec<Command<'static>> {
             serial: 0,
         },
         Command::DeleteQuery { query: 11 },
+        Command::BindBuffer {
+            target: BufferTarget::Uniform,
+            buffer: Some(1),
+        },
+        Command::BindUniformBuffer {
+            index: 0,
+            buffer: Some(1),
+            range: None,
+        },
+        Command::BindUniformBuffer {
+            index: 255,
+            buffer: Some(1),
+            range: Some((u64::MAX - 1, 1)),
+        },
+        Command::BindUniformBuffer {
+            index: 3,
+            buffer: None,
+            range: None,
+        },
+        Command::UniformBlockBinding {
+            program: 5,
+            block: "_bLights[1]",
+            binding: 255,
+        },
+        Command::PrimitiveRestart { on: false },
+        Command::PrimitiveRestart { on: true },
         Command::DeleteShader { shader: 4 },
         Command::DeleteBuffer { buffer: 1 },
         Command::DeleteTexture { texture: 2 },
@@ -1169,11 +1195,11 @@ fn hostile_records_give_their_errors() {
             |e| matches!(e, E::BadEnum { .. }),
         ),
         (
-            "sub-data at a uniform buffer",
+            "sub-data at a transform feedback buffer",
             rec_bytes(
                 63,
                 &[
-                    words(&[0x8A11]),
+                    words(&[0x8C8E]),
                     0u64.to_le_bytes().to_vec(),
                     vec![0],
                     words(&[0]),
@@ -1287,7 +1313,8 @@ fn hostile_records_give_their_errors() {
     let cases = cases
         .into_iter()
         .chain(hostile_texture_records())
-        .chain(hostile_framebuffer_records());
+        .chain(hostile_framebuffer_records())
+        .chain(hostile_uniform_buffer_records());
     for (name, bytes, expected) in cases {
         let error = first_error(&bytes).unwrap_or_else(|| panic!("{name}: no error"));
         assert!(expected(&error), "{name}: {error:?}");
@@ -1612,6 +1639,79 @@ fn hostile_framebuffer_records() -> Vec<(&'static str, Vec<u8>, Matcher)> {
         ("an unknown op", rec(91, &[]), |e| {
             matches!(e, E::UnknownCommand(91))
         }),
+    ]
+}
+
+/// The hostile records of the uniform buffers (ADR 0180); buffer 1 and
+/// program 5 exist.
+fn hostile_uniform_buffer_records() -> Vec<(&'static str, Vec<u8>, Matcher)> {
+    use Error as E;
+    let bind = |index: u32, buffer: u32, ranged: u8, offset: u64, size: u64| {
+        let mut payload = words(&[index, buffer]);
+        payload.push(ranged);
+        payload.extend_from_slice(&offset.to_le_bytes());
+        payload.extend_from_slice(&size.to_le_bytes());
+        rec_bytes(120, &payload)
+    };
+    let binding = |program: u32, name: &[u8], point: u32| {
+        let mut payload = words(&[program, name.len() as u32]);
+        payload.extend_from_slice(name);
+        payload.extend(words(&[point]));
+        rec_bytes(121, &payload)
+    };
+    vec![
+        ("a binding point past the cap", bind(256, 1, 0, 0, 0), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("an unknown uniform buffer", bind(0, 2, 0, 0, 0), |e| {
+            matches!(e, E::UnknownId { .. })
+        }),
+        ("a range without a size", bind(0, 1, 1, 16, 0), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("a range that wraps", bind(0, 1, 1, u64::MAX, 1), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("a range without a buffer", bind(0, 0, 1, 0, 16), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("numbers without a range", bind(0, 1, 0, 0, 16), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("a range flag of 2", bind(0, 1, 2, 0, 16), |e| {
+            matches!(e, E::BadEnum { .. } | E::OutOfRange { .. })
+        }),
+        (
+            "a block of an unknown program",
+            binding(6, b"_bB", 0),
+            |e| matches!(e, E::UnknownId { .. }),
+        ),
+        ("a block without a name", binding(5, b"", 0), |e| {
+            matches!(e, E::BadText(_))
+        }),
+        ("a block name with a NUL", binding(5, b"_b\0B", 0), |e| {
+            matches!(e, E::BadText(_))
+        }),
+        (
+            "a block name that is not UTF-8",
+            binding(5, b"_b\xff", 0),
+            |e| matches!(e, E::BadText(_)),
+        ),
+        (
+            "a block name that is too long",
+            binding(5, &[b'a'; 2049], 0),
+            |e| matches!(e, E::TooLong { .. }),
+        ),
+        (
+            "a block's binding point past the cap",
+            binding(5, b"_bB", 256),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "the transform feedback target of a bind",
+            rec(17, &[0x8C8E, 1]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
     ]
 }
 

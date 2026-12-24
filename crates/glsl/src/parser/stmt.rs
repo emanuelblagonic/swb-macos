@@ -10,6 +10,7 @@
 use super::{Declaration, Parser, Place};
 use crate::diag::{Diagnostic, Location};
 use crate::pp::lexer::Punct;
+use crate::sema::At;
 use crate::token::{Keyword, Tok};
 use crate::tree::{Condition, DeclKind, FullType, Qualifiers, StmtId, StmtKind, VarDecl};
 
@@ -22,8 +23,14 @@ impl Parser<'_> {
         offset: usize,
     ) -> Result<StmtId, Diagnostic> {
         let id = self.tree.add_stmt(kind, loc, offset);
-        self.sema.stmt(&self.tree, &self.pp.names, id)?;
+        self.sema.stmt(&self.tree, id)?;
         Ok(id)
+    }
+
+    /// The place of the next token.
+    fn place(&mut self) -> At {
+        let (loc, offset) = self.here();
+        At { loc, offset }
     }
 
     /// `statement`.
@@ -207,6 +214,7 @@ impl Parser<'_> {
 
     fn while_statement(&mut self) -> Result<StmtId, Diagnostic> {
         let t = self.bump();
+        self.sema.essl1_loop_not_allowed("while", t.loc, t.offset)?;
         self.expect(Punct::LParen)?;
         self.sema.push_scope();
         let cond = self.condition()?;
@@ -220,6 +228,7 @@ impl Parser<'_> {
 
     fn do_statement(&mut self) -> Result<StmtId, Diagnostic> {
         let t = self.bump();
+        self.sema.essl1_loop_not_allowed("do", t.loc, t.offset)?;
         self.sema.enter_loop(&self.tree, None)?;
         let body = self.scoped_statement()?;
         self.sema.leave_loop();
@@ -239,21 +248,30 @@ impl Parser<'_> {
         self.expect(Punct::LParen)?;
         self.sema.push_scope();
         let init = self.simple_statement_or_empty()?;
+        let index = self.sema.essl1_for_init(&self.tree, &self.pp.names, init)?;
+        let cond_at = self.place();
         let cond = if self.peek_is(Punct::Semicolon) {
             None
         } else {
             Some(self.condition()?)
         };
+        let semicolon = self.place();
+        self.sema
+            .essl1_for_condition(&self.tree, cond, cond_at, index)?;
         self.expect(Punct::Semicolon)?;
+        let step_at = self.place();
         let step = if self.peek_is(Punct::RParen) {
             None
         } else {
             Some(self.expression()?)
         };
+        self.sema
+            .essl1_for_step(&self.tree, step, step_at, semicolon, index)?;
         self.expect(Punct::RParen)?;
         self.sema.enter_loop(&self.tree, cond)?;
         let body = self.statement_no_new_scope()?;
         self.sema.leave_loop();
+        self.sema.essl1_leave_for();
         self.sema.pop_scope();
         self.add_stmt(
             StmtKind::For {

@@ -73,6 +73,7 @@ MODULES = (
     "fetch_bodies",
     "outline_radius",
     "webgl",
+    "webgl1",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

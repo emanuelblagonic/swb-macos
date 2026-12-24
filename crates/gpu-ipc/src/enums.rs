@@ -38,13 +38,14 @@ macro_rules! protocol_enum {
 
 protocol_enum!(
     /// The buffer targets of M23 (the pixel buffer targets are never bound,
-    /// ADR 0060 section 8; the uniform and transform feedback targets are
-    /// not in M23, section 10).
+    /// ADR 0060 section 8; the transform feedback target is not in M23,
+    /// section 10) and the generic binding of `UNIFORM_BUFFER` (ADR 0180).
     BufferTarget {
         Array = 0x8892 ("ARRAY_BUFFER"),
         ElementArray = 0x8893 ("ELEMENT_ARRAY_BUFFER"),
         CopyRead = 0x8F36 ("COPY_READ_BUFFER"),
         CopyWrite = 0x8F37 ("COPY_WRITE_BUFFER"),
+        Uniform = 0x8A11 ("UNIFORM_BUFFER"),
     }
 );
 
@@ -734,7 +735,12 @@ mod tests {
         }
         assert_eq!(SizedFormat::ALL.len(), 54);
         assert_eq!(BufferTarget::from_gl(0x88EB), None, "PIXEL_PACK_BUFFER");
-        assert_eq!(BufferTarget::from_gl(0x8A11), None, "UNIFORM_BUFFER");
+        assert_eq!(BufferTarget::from_gl(0x8A11), Some(BufferTarget::Uniform));
+        assert_eq!(
+            BufferTarget::from_gl(0x8C8E),
+            None,
+            "TRANSFORM_FEEDBACK_BUFFER"
+        );
         assert!(AttribType::Int.is_integer() && !AttribType::Float.is_integer());
         assert!(!AttribType::Int2101010Rev.is_integer());
         assert_eq!(Attachment::from_gl(0x8CE6), None, "COLOR_ATTACHMENT6");

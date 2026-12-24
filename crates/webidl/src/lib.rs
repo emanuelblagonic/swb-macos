@@ -369,6 +369,35 @@ mod tests {
         assert!(module.contains("    b::glue::GlobalName { name: \"Matrix\", class: MATRIX, factory: false, exposure: b::Exposure::WINDOW },\n    b::glue::GlobalName { name: \"OldA\", class: MATRIX, factory: false, exposure: b::Exposure::WINDOW },\n    b::glue::GlobalName { name: \"OldB\", class: MATRIX, factory: false, exposure: b::Exposure::WINDOW },\n    b::glue::GlobalName { name: \"After\", class: AFTER, factory: false, exposure: b::Exposure::WINDOW },"));
     }
 
+    /// Overloads that all take the same number of arguments (`bufferData`
+    /// of WebGL 1): the glue has no `match` on the count, which would have
+    /// one arm only.
+    #[test]
+    fn overloads_with_one_argument_count_choose_by_type_only() {
+        let idl = "[Exposed=Window] interface Over { undefined put(long a, long b); undefined put(DOMString a, long b); };";
+        let glue = file(idl, "over.rs");
+        assert!(!glue.contains("match call.argc()"));
+        assert!(glue.contains("b::glue::require_arguments(call, 2)?;"));
+        assert!(glue.contains("let which = b::overload::select(rt, v, &["));
+    }
+
+    #[test]
+    fn an_interface_without_an_interface_object_has_no_global_property() {
+        let idl = "[Exposed=Window] interface Plain {};\n[Exposed=Window, LegacyNoInterfaceObject] interface Hidden { undefined run(); };";
+        let module = file(idl, "mod.rs");
+        assert!(module.contains("GlobalName { name: \"Plain\""));
+        assert!(!module.contains("GlobalName { name: \"Hidden\""));
+        // The class and the glue exist.
+        assert!(module.contains("pub const HIDDEN: swb_js::ClassId"));
+        assert!(file(idl, "hidden.rs").contains("\"run\""));
+        // A name with an underscore (WebGL's extensions) is no camel case.
+        let idl = "[Exposed=Window, LegacyNoInterfaceObject] interface EXT_thing {};";
+        assert!(
+            file(idl, "ext_thing.rs")
+                .contains("#[allow(non_camel_case_types)]\npub trait EXT_thingImpl: b::Host {")
+        );
+    }
+
     #[test]
     fn late_members_follow_the_constructor() {
         let idl = "[Exposed=Window, SwbLateMembers=(zed, toString)] interface Late { constructor(); undefined alpha(); undefined zed(); undefined beta(); stringifier; };";

@@ -525,6 +525,32 @@ impl Live {
                 let handle = optional(&objects.buffers, *buffer)?;
                 gl.bind_buffer(target.gl(), handle)?;
             }
+            Command::BindUniformBuffer {
+                index,
+                buffer,
+                range,
+            } => {
+                let handle = optional(&objects.buffers, *buffer)?;
+                gl.bind_uniform_buffer(*index, handle, *range)?;
+            }
+            Command::PrimitiveRestart { on } => gl.primitive_restart(*on)?,
+            Command::UniformBlockBinding {
+                program,
+                block,
+                binding,
+            } => {
+                let object = objects
+                    .programs
+                    .get(program)
+                    .ok_or_else(|| refuse("program"))?;
+                // A program that the driver rejected has no blocks, and
+                // its draws are dropped.
+                if object.linked
+                    && let Some(index) = gl.uniform_block_index(&object.program, block)?
+                {
+                    gl.uniform_block_binding(&object.program, index, *binding)?;
+                }
+            }
             Command::BufferData {
                 target,
                 source,
@@ -1214,6 +1240,11 @@ impl Live {
         match command {
             Command::CreateRenderbuffer { renderbuffer } => {
                 let handle = self.gl.create_renderbuffer()?;
+                // A name is a renderbuffer object from its first bind
+                // (OpenGL ES 3.0.6 §4.4.2.1): a page may attach the
+                // renderbuffer before it gives it storage.
+                self.gl.bind_renderbuffer(Some(&handle))?;
+                self.gl.bind_renderbuffer(None)?;
                 self.objects.renderbuffers.insert(*renderbuffer, handle);
             }
             Command::DeleteRenderbuffer { renderbuffer } => {

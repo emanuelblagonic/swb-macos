@@ -224,12 +224,11 @@ fn stray_hash_and_non_ascii_start() {
     let shader = fragment(src);
     assert_error(&shader, "invalid character");
     assert!(shader.log.contains("'#' : invalid character"));
-    // A byte-order mark before `#version` is a syntax error, not GLSL ES 1.00.
+    // A byte-order mark before `#version` is a syntax error.
     let src = format!("\u{feff}{HEAD}void main() {{ o = vec4(1.0); }}\n");
     let shader = fragment(src);
     assert_error(&shader, "syntax error");
     assert!(shader.log.starts_with("ERROR: 0:1: '?' : syntax error"));
-    assert_eq!(shader.unsupported, None);
 }
 
 #[test]
@@ -681,4 +680,157 @@ fn deep_expressions_in_the_emitter() {
     let blocks = format!("{}o = vec4(1.0);{}", "{".repeat(250), "}".repeat(250));
     let shader = fragment(format!("{HEAD}void main() {{ {blocks} }}\n"));
     assert!(link_small_stack(VS_A, shader).linked);
+}
+
+// ----- GLSL ES 1.00 (ADR 0180 section 5) -----
+
+/// The limits of a WebGL 1 context with the four shader extensions.
+fn webgl1() -> Limits {
+    Limits {
+        webgl1: true,
+        token_length: 256,
+        extensions: swb_glsl::Extensions {
+            standard_derivatives: true,
+            shader_texture_lod: true,
+            frag_depth: true,
+            draw_buffers: true,
+        },
+        ..Limits::default()
+    }
+}
+
+/// Compiles a GLSL ES 1.00 fragment shader on a thread with a 2 MiB stack.
+fn essl1(source: String, limits: &Limits) -> Shader {
+    let limits = limits.clone();
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(move || compile(Stage::Fragment, &source, &limits))
+        .expect("the thread starts")
+        .join()
+        .expect("the compile does not panic")
+}
+
+#[test]
+fn essl1_every_prefix_gives_a_verdict() {
+    let full = concat!(
+        "#extension GL_EXT_draw_buffers : enable\n",
+        "#extension GL_OES_standard_derivatives : enable\n",
+        "#extension GL_EXT_shader_texture_lod : enable\n",
+        "#extension GL_EXT_frag_depth : enable\n",
+        "#define F(a, b) ((a) > (b) ? (a) : (b))\n",
+        "#if defined(GL_ES) && __VERSION__ == 100 /* c */\n",
+        "precision mediump float;\n",
+        "#endif\n",
+        "uniform sampler2D s[2]; uniform samplerCube c;\n",
+        "struct L { vec3 p; float r[2]; };\n",
+        "uniform L lights[2];\n",
+        "varying vec2 v; invariant varying vec3 w;\n",
+        "const int N = 2; float t = lights[0].r[1];\n",
+        "float g(const in float x, out vec2 y) { y = vec2(x); return x; }\n",
+        "void main() {\n",
+        "  vec2 y; float a = F(g(1.0, y), 2e1) + t;\n",
+        "  for (int i = 0; i < N; i++) { if (i == 1) continue; a += lights[i].r[0] + texture2D(s[i], v).x; }\n",
+        "  for (float f = 4.0; f >= 0.5; f -= 0.5) { a -= dFdx(f * v.x); }\n",
+        "  gl_FragData[1] = textureCube(c, w) + texture2DLodEXT(s[0], y, a) * vec4(a, 1, 0, true ? 1.0 : 0.0);\n",
+        "  gl_FragDepthEXT = gl_FragCoord.z * gl_DepthRange.diff;\n",
+        "}\n",
+    );
+    let apple = Limits {
+        dialect: swb_glsl::Dialect::AppleGl410,
+        ..webgl1()
+    };
+    let whole = essl1(full.to_owned(), &webgl1());
+    assert!(whole.compiled, "{}", whole.log);
+    for limits in [webgl1(), apple, Limits::default()] {
+        for end in (0..full.len()).filter(|&i| full.is_char_boundary(i)) {
+            let prefix = compile(Stage::Fragment, &full[..end], &limits);
+            assert!(
+                prefix.compiled || !prefix.log.is_empty(),
+                "prefix of {end} bytes"
+            );
+            let without = format!("{}{}", &full[..end], &full[(end + 1).min(full.len())..]);
+            let shader = compile(Stage::Fragment, &without, &limits);
+            assert!(
+                shader.compiled || !shader.log.is_empty(),
+                "byte {end} removed"
+            );
+            // What compiles is emitted, and the GLSL ES 3.00 text compiles
+            // again.
+            for shader in [prefix, shader] {
+                if !shader.compiled {
+                    continue;
+                }
+                let text = swb_glsl::emit(&shader, &limits).expect("emitted").text;
+                if limits.dialect == swb_glsl::Dialect::Es300 {
+                    let again = compile(Stage::Fragment, &text, &Limits::default());
+                    assert!(again.compiled, "byte {end}: {}\n{text}", again.log);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn essl1_sizes_and_depths() {
+    let limits = webgl1();
+    // The deepest nesting of loops that the parser allows.
+    let mut loops = String::new();
+    for i in 0..120 {
+        let _ = write!(loops, "for (int i{i} = 0; i{i} < 2; i{i}++) {{ ");
+    }
+    let source = format!(
+        "precision mediump float; uniform float a[2];\nvoid main() {{ float x = 0.0; {loops}x += a[i119];{} gl_FragColor = vec4(x); }}\n",
+        " }".repeat(120)
+    );
+    let shader = essl1(source, &limits);
+    assert!(shader.compiled, "{}", shader.log);
+    // An index expression of 100,000 loop indices, and an index inside
+    // an index, 200 deep: the walk of the index rule has no recursion.
+    let sum = vec!["i"; 100_000].join("+");
+    let nested = format!("{}0{}", "k[".repeat(200), "]".repeat(200));
+    let source = format!(
+        "precision mediump float; uniform float a[2]; uniform int k[2];\nvoid main() {{ float x = 0.0; for (int i = 0; i < 2; i++) {{ x += a[{sum}] + a[{nested}]; }} gl_FragColor = vec4(x); }}\n"
+    );
+    let shader = essl1(source, &limits);
+    assert_error(
+        &shader,
+        "Index expression can only contain const or loop symbols",
+    );
+    // 20,000 calls of a texture function with a loop index: the emitted
+    // text is linear in the source in both dialects (one helper for GLSL
+    // ES 3.00).
+    let calls = vec!["texture2D(s[i], v)"; 20_000].join("+");
+    let source = format!(
+        "precision mediump float; uniform sampler2D s[4]; varying vec2 v;\nvoid main() {{ for (int i = 0; i < 4; i++) {{ gl_FragColor += {calls}; }} }}\n"
+    );
+    for dialect in [swb_glsl::Dialect::Es300, swb_glsl::Dialect::AppleGl410] {
+        let limits = Limits {
+            dialect,
+            ..webgl1()
+        };
+        let shader = essl1(source.clone(), &limits);
+        assert!(shader.compiled, "{}", shader.log);
+        let text = swb_glsl::emit(&shader, &limits).expect("emitted").text;
+        assert!(text.len() < 4 * source.len(), "{}", text.len());
+    }
+    // 4,000 global initializers that are assignments at the start of
+    // `main`, each naming the one before it.
+    let mut source = String::from("precision mediump float; uniform float u; float g0 = u;\n");
+    for i in 1..4000 {
+        let _ = writeln!(source, "float g{i} = g{} + 1.0;", i - 1);
+    }
+    source.push_str("void main() { gl_FragColor = vec4(g3999); }\n");
+    let shader = essl1(source.clone(), &limits);
+    assert!(shader.compiled, "{}", shader.log);
+    let text = swb_glsl::emit(&shader, &limits).expect("emitted").text;
+    assert!(text.len() < 4 * source.len(), "{}", text.len());
+    // A token longer than WebGL 1 allows, and one that is as long.
+    let long = "a".repeat(257);
+    let shader = essl1(format!("uniform int {long};\nvoid main() {{}}\n"), &limits);
+    assert!(!shader.compiled);
+    let shader = essl1(
+        format!("uniform int {};\nvoid main() {{}}\n", &long[..256]),
+        &limits,
+    );
+    assert!(shader.compiled, "{}", shader.log);
 }
