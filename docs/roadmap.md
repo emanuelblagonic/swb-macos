@@ -6657,7 +6657,9 @@ findings to the area where they belong.
     (11 frames in one second of real time instead of at least 12, beside
     other tests on macOS; 3 of 3 alone, 2026-12-22).
   - `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page`
-    (failed once on macOS in a loaded run, then passed alone 3 of 3 times).
+    (failed once on macOS in a loaded run, then passed alone 3 of 3 times;
+    again on 2026-12-24 in the check of WebGL on macOS, six test programs
+    at once: "the places of the requests", 3 of 3 alone).
   - `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does`:
     failed once in the `just check-media-no-asan` of M16 step 3c, 2 of 20
     times alone, and 5 of 30 times on the base commit f7546af: the

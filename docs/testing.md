@@ -3422,7 +3422,9 @@ just check-macos webgl        # tools/macos/check.sh webgl: gl-ffi glsl gpu gpu-
 ```
 
 `tools/macos/check.sh` builds everything with the WebGL features (`swb/webgl`, `swb-automation/webgl`; for clippy
-and the tests also `swb-gl-ffi/driver-tests` and `gpu-test-commands`; `WEBGL=0` turns them off), builds the binary
+and the tests also `swb-gl-ffi/driver-tests` and `gpu-test-commands`; `WEBGL=0` turns them off; the tests of
+`swb-automation` other than the voxel game are built without WebGL, as in `just check`, because the probe case
+`webgl-detection` of `osm_gaps.rs` has the answer of a default build), builds the binary
 first (the tests start it as their GPU process, and a GPU process of other sources is refused by its build id), and
 sets `SWB_WEBGL_RENDERER=software`. By hand, one crate at a time:
 
@@ -3469,6 +3471,7 @@ Results, 2026-12-24, macOS 26.4, Apple M1 Max, debug build, software renderer:
 | `swb-web --features webgl`, the tests with `webgl` in their name | 97 pass |
 | `swb-engine --test webgl` | 11 pass (with the 11 macOS values) |
 | `swb-automation --test voxel_game` | 2 pass: 11 cases and the 7 cases with the pointer lock, no difference |
+| `tools/macos/check.sh gl-ffi gpu gpu-ipc glsl web engine swb automation macos` (media and WebGL, six test programs at once) | gl-ffi 68, gpu 8, gpu-ipc 42, glsl 144, web 714, swb 121, automation 205, macos 2: all pass; engine 1,967 of 1,968: `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` failed under the load and passed alone 3 of 3 times (roadmap, "Flaky tests") |
 
 **The hostile WebGL cases on macOS.** The runner does not run there, so a scratch runner with the rules of
 `hostile.classify` ran the 10 cases of `hostile_cases/webgl.py` (the memory is the resident memory of swb and its child

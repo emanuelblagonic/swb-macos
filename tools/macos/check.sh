@@ -14,7 +14,8 @@
 # of gl-ffi, the GPU process tests of swb, the tests of web, engine and
 # automation with a GPU process) run on Apple's software renderer only, as
 # `just check-webgl` runs them on llvmpipe: `tools/macos/check.sh webgl` is the
-# crates of that recipe.
+# crates of that recipe. The voxel game test of automation takes about 10
+# minutes on that renderer.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -51,12 +52,22 @@ features_of() {
     esac
     if [ "$webgl" = 1 ]; then
         case "$1" in
-            swb | engine | web | automation) list+=(webgl) ;;
+            swb | engine | web) list+=(webgl) ;;
             gl-ffi) list+=(driver-tests) ;;
             gpu | gpu-ipc) list+=(gpu-test-commands) ;;
         esac
     fi
     [ ${#list[@]} -eq 0 ] || echo "--features $(join "${list[@]}")"
+}
+# The test builds of crate $1, one line of cargo arguments for each. The tests
+# of `automation` expect a build without WebGL, as `just check` has it (a probe
+# case asks for the type of `WebGL2RenderingContext`); only its voxel game test
+# is built with the feature, as in `just test-webgl`.
+builds_of() {
+    echo "$(features_of "$1")"
+    if [ "$webgl" = 1 ] && [ "$1" = automation ]; then
+        echo "--features webgl --test voxel_game"
+    fi
 }
 
 cargo fmt --all --check
@@ -95,12 +106,14 @@ for crate in "$@"; do
     mkdir -p "tmp/check/$crate"
     package="swb-$crate"
     [ "$crate" != swb ] || package=swb
-    # shellcheck disable=SC2046
-    if ! cargo test "${target[@]}" -p "$package" $(features_of "$crate") --no-run > "tmp/check/$crate.build" 2>&1; then
-        grep -E "^error" -A8 "tmp/check/$crate.build" >&2 || true
-        exit 1
-    fi
-    sed -nE "s/.*Executable.*\((.*)\)$/$crate \1/p" "tmp/check/$crate.build" >> "$queue"
+    while IFS= read -r arguments; do
+        # shellcheck disable=SC2086
+        if ! cargo test "${target[@]}" -p "$package" $arguments --no-run > "tmp/check/$crate.build" 2>&1; then
+            grep -E "^error" -A8 "tmp/check/$crate.build" >&2 || true
+            exit 1
+        fi
+        sed -nE "s/.*Executable.*\((.*)\)$/$crate \1/p" "tmp/check/$crate.build" >> "$queue"
+    done < <(builds_of "$crate")
 done
 
 one() {
