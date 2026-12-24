@@ -23,7 +23,12 @@ in commit messages, ADRs and other docs.
 - The BBC page's drop at every zoom level comes from the width and the
   fixture (missing `srcset` candidates, failed images laid out
   differently), not from the zoom.
-- Next: the timing run (owner's agreement), the ADR (step 2).
+- Step 2: ADR 0063 (page zoom). Its main decision: each rounding by
+  which swb's layout copies Chromium at scale 1 (border widths, shaping
+  sizes, ascent and descent, 1/64 px units) is made in device px at the
+  page scale, `r(x * S) / S`; nothing changes at 100 %.
+- Next: step 3 (the zoom in the engine); the timing run (owner's
+  agreement).
 
 ## 2026-12-24: the M24 plan (page zoom)
 

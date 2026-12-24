@@ -721,10 +721,11 @@ Steps:
    showed that DevTools' scale emulation differs from a zoom), the
    width-only baseline, the causes of the gaps. The timing run of works
    item 7 waits for the owner's agreement.
-2. ADR: page zoom. The zoom and the desktop's scale factor (the page
-   scale is their product), where the zoom is kept (the GUI, per host),
-   the toolbar at the desktop's scale, the events, the scroll rule, the
-   limits (500 % at a desktop scale of 2 is 10, above `MAX_SCALE`).
+2. ADR 0063, page zoom (done): the page scale is the desktop's scale times
+   the zoom; the steps and the input rules of step 1; the zoom per host in
+   the GUI; what the page sees; layout at the device scale (each of swb's
+   roundings that copy Chromium at scale 1 is made in device px); the
+   toolbar at the desktop's scale; the limits.
 3. The engine (`implementer`): the zoom in the engine API (the page
    scale is the desktop's scale times the zoom; `devicePixelRatio`,
    `innerWidth` and the fractional layout width, `outerWidth` and
