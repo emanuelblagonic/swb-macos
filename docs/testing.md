@@ -3648,6 +3648,31 @@ devlog entry of ADR 0181 and in the ADR. Two things limit what the counts say: h
 budget does not finish the pages that wait for a video, and swb ran the pages with a script that gives the name
 `WebGLRenderingContext` (the pages' utility script reads it) until the WebGL 1 interface is there.
 
+### WebGL copies, mipmap levels and blits against Chrome on macOS (ADR 0181 section 6)
+
+The cases are in `tools/probes/webgl-framebuffers.json` (the form of `webgl-design.json`), Chrome's answers in
+`crates/engine/tests/data/webgl-framebuffers-chrome-mac.json` (Chrome 159 on the port's Mac, recorded as in the
+section above). `crates/engine/tests/webgl_framebuffers_mac.rs` runs them in swb with a GPU process and compares,
+with a list of departures (empty now) by the rule of `webgl.rs`:
+
+```sh
+cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --test webgl_framebuffers_mac
+```
+
+- `copy-formats`, `copy-float-pixels`: `copyTexImage2D` and `copyTexSubImage2D` with the float formats.
+- `blit-outside`: the pixels that `blitFramebuffer` writes when the source rectangle leaves the read buffer. The
+  answers are equal on both Apple renderers. `NEAREST` has no case whose source point lies exactly between two
+  pixels: there the driver chooses (ADR 0181 section 6, known differences).
+- `blit-srgb`: blits between sRGB buffers and other buffers. The test allows a difference of 1 for the numbers of
+  this case (`TOLERANT`): the values are filtered and converted pixels, and Chrome's GPU rounds in its own way.
+
+**Driver tests** of what the layer does in place of Apple's driver, on both renderers
+(`SWB_DRIVER_TESTS_ON_GPU=1` for the accelerated one): `crates/gl-ffi/tests/macos/levels.rs` (mipmap generation
+from a base level above 0, images below the base level) and `tests/macos/blits.rs` (blits that leave the read
+buffer, the scissor box, blits between encodings with one and several draw buffers, a blit of many bands, every
+kind of attached image). The expected values of `blits.rs` are Chrome's. Each of these tests fails with the
+driver's own call. The arithmetic of the blits has unit tests (`src/mac/blit_math.rs`, `src/mac/blits.rs`).
+
 ### Media: test files, real files and probes (M14)
 
 **Test media** (`fixtures/media/`, committed, about 5.0 MB, 78 files; the

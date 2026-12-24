@@ -35,10 +35,16 @@ use crate::pixels::{PixelLayout, transfer_size};
 mod mac;
 
 // macOS: the mipmap levels that the driver handles wrongly (ADR 0181
-// section 7).
+// section 6).
 #[cfg(target_os = "macos")]
 #[path = "mac/levels.rs"]
 mod mac_levels;
+
+// macOS: the blits that the driver does not do as OpenGL ES (ADR 0181
+// section 6).
+#[cfg(target_os = "macos")]
+#[path = "mac/blits.rs"]
+mod mac_blits;
 
 /// macOS: gives the texture of the image target `target` the identity
 /// swizzle, for a new image whose format the core profile has (a
@@ -118,6 +124,20 @@ pub(crate) fn unpack_source(
     Ok(pixels.pointer())
 }
 
+/// `glBlitFramebuffer`.
+pub(crate) fn driver_blit(
+    gl: &GlFunctions,
+    source: [i32; 4],
+    destination: [i32; 4],
+    mask: u32,
+    filter: u32,
+) {
+    let [sx0, sy0, sx1, sy1] = source;
+    let [dx0, dy0, dx1, dy1] = destination;
+    // SAFETY: values only.
+    unsafe { (gl.blit_framebuffer)(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, mask, filter) };
+}
+
 /// One `glGen*` name; refused for 0 (the driver failed).
 pub(crate) fn generate(gl_gen: unsafe extern "C" fn(i32, *mut u32)) -> Result<u32, Error> {
     let mut name = 0;
@@ -147,6 +167,8 @@ impl GlContext {
     /// `glDeleteTextures` of one texture.
     pub fn delete_texture(&self, texture: Texture) -> Result<(), Error> {
         let name = texture.into_name_in(self.id)?;
+        #[cfg(target_os = "macos")]
+        self.mac.texture_targets.borrow_mut().remove(&name);
         delete(self.gl()?.delete_textures, name);
         Ok(())
     }
@@ -168,6 +190,13 @@ impl GlContext {
         let gl = self.gl()?;
         // SAFETY: a target and a name.
         unsafe { (gl.bind_texture)(target, name) };
+        // macOS: the first target of a texture is its target for good (the
+        // driver refuses another one).
+        #[cfg(target_os = "macos")]
+        if name != 0 {
+            let mut targets = self.mac.texture_targets.borrow_mut();
+            targets.entry(name).or_insert(target);
+        }
         Ok(())
     }
 
@@ -821,7 +850,12 @@ impl GlContext {
     }
 
     /// `glBlitFramebuffer` from the source to the destination rectangle
-    /// (each x0, y0, x1, y1).
+    /// (each x0, y0, x1, y1), as the driver does it. On macOS the driver
+    /// copies the stored values of sRGB buffers without a conversion, and
+    /// with `LINEAR` it writes where the source rectangle leaves the read
+    /// buffer: the call is for blits that need neither rule (between
+    /// buffers of one encoding, inside the read buffer). A blit of a page
+    /// is [`GlContext::blit`].
     pub fn blit_framebuffer(
         &self,
         source: [i32; 4],
@@ -829,12 +863,29 @@ impl GlContext {
         mask: u32,
         filter: u32,
     ) -> Result<(), Error> {
-        let gl = self.gl()?;
-        let [sx0, sy0, sx1, sy1] = source;
-        let [dx0, dy0, dx1, dy1] = destination;
-        // SAFETY: values only.
-        unsafe { (gl.blit_framebuffer)(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, mask, filter) };
+        driver_blit(self.gl()?, source, destination, mask, filter);
         Ok(())
+    }
+
+    /// A blit with the rules of OpenGL ES 3.0.6 §4.3.3, from the source to
+    /// the destination rectangle (each x0, y0, x1, y1). An OpenGL ES
+    /// driver follows them in `glBlitFramebuffer`; on macOS the layer does
+    /// what Apple's driver does not (`mac/blits.rs`).
+    pub fn blit(
+        &mut self,
+        source: [i32; 4],
+        destination: [i32; 4],
+        mask: u32,
+        filter: u32,
+    ) -> Result<(), Error> {
+        #[cfg(target_os = "macos")]
+        {
+            self.blit_as_opengl_es(source, destination, mask, filter)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            self.blit_framebuffer(source, destination, mask, filter)
+        }
     }
 
     /// `glGenRenderbuffers` of one name.

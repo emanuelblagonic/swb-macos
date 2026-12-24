@@ -8,6 +8,11 @@
 //!   the call takes with each float color buffer extension, which source
 //!   format copies into which destination format, the copied values, and
 //!   the place of the read framebuffer in the order of the checks.
+//! - `blitFramebuffer` (`blit-outside`, `blit-srgb`): the pixels that a
+//!   blit writes when the source rectangle leaves the read buffer, with
+//!   both filters, reversed rectangles and the scissor test; the values of
+//!   blits between sRGB buffers and other buffers, with several draw
+//!   buffers, the drawing buffer and a multisampled read buffer.
 //!
 //! The cases run on macOS only: the extensions follow the driver. The
 //! answers do not depend on the renderer: the cases read back what they
@@ -42,6 +47,13 @@ const ANSWERS: &str = include_str!("data/webgl-framebuffers-chrome-mac.json");
 /// Chrome's answer fails the test.
 const DEPARTURES: &[(&str, &str, &str, &str)] = &[];
 
+/// The cases whose numbers can be 1 off Chrome's: the values of filtered
+/// and converted pixels. Chrome's GPU rounds the weights of its filter and
+/// its sRGB conversion in its own way (the conformance tests allow more).
+/// A pixel that a blit of these cases does not write differs by more: its
+/// alpha is 0, that of a written one at least 64.
+const TOLERANT: &[&str] = &["blit-srgb"];
+
 /// The probe cases with Chrome's answers, by name.
 fn cases() -> HashMap<String, (&'static Value, &'static Value)> {
     load_cases(PROBE, ANSWERS)
@@ -51,12 +63,22 @@ fn cases() -> HashMap<String, (&'static Value, &'static Value)> {
 }
 
 /// The differences of two JSON values, by path: (path, swb's value,
-/// Chrome's value).
-fn differences(path: &str, swb: &Value, chrome: &Value, out: &mut Vec<(String, String, String)>) {
+/// Chrome's value). Two numbers at most `tolerance` apart are equal.
+fn differences(
+    path: &str,
+    swb: &Value,
+    chrome: &Value,
+    tolerance: f64,
+    out: &mut Vec<(String, String, String)>,
+) {
+    let near = |a: &Value, b: &Value| match (a.as_f64(), b.as_f64()) {
+        (Some(a), Some(b)) => (a - b).abs() <= tolerance,
+        _ => false,
+    };
     match (swb, chrome) {
         (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
             for (index, (x, y)) in a.iter().zip(b).enumerate() {
-                differences(&format!("{path}[{index}]"), x, y, out);
+                differences(&format!("{path}[{index}]"), x, y, tolerance, out);
             }
         }
         (Value::Object(a), Value::Object(b)) => {
@@ -66,10 +88,10 @@ fn differences(path: &str, swb: &Value, chrome: &Value, out: &mut Vec<(String, S
                     a.get(key).unwrap_or(&Value::Null),
                     b.get(key).unwrap_or(&Value::Null),
                 );
-                differences(&format!("{path}.{key}"), x, y, out);
+                differences(&format!("{path}.{key}"), x, y, tolerance, out);
             }
         }
-        _ if swb == chrome => {}
+        _ if swb == chrome || near(swb, chrome) => {}
         _ => out.push((path.to_owned(), swb.to_string(), chrome.to_string())),
     }
 }
@@ -92,7 +114,8 @@ fn path_value(value: &Value, path: &str) -> String {
 /// lists, and the departures that no longer hold.
 fn compare(case: &str, swb: &Value, chrome: &Value) -> Vec<String> {
     let mut found = Vec::new();
-    differences("", swb, chrome, &mut found);
+    let tolerance = if TOLERANT.contains(&case) { 1.0 } else { 0.0 };
+    differences("", swb, chrome, tolerance, &mut found);
     let covers = |departure: &str, path: &str| {
         path == departure
             || path
@@ -174,4 +197,26 @@ fn check(names: &'static [&'static str]) {
 #[test]
 fn copies_between_float_formats() {
     check(&["copy-formats", "copy-float-pixels"]);
+}
+
+/// Probe case `blit-outside`: a blit writes the destination pixels whose
+/// source point is inside the read buffer, and no other pixel, with
+/// `LINEAR` and with `NEAREST`, with reversed rectangles, other sizes of
+/// the two buffers, the drawing buffer on either side and the scissor
+/// test; a pixel whose centre is the image of an edge of the read buffer
+/// is written at the high edge only (`edges`); the scissor box and the
+/// scissor test are the page's afterwards.
+#[test]
+fn blits_leave_the_pixels_outside_the_read_buffer() {
+    check(&["blit-outside"]);
+}
+
+/// Probe case `blit-srgb`: a blit decodes an sRGB read buffer, filters
+/// linear values and encodes them for each sRGB draw buffer (`RGBA8`,
+/// `SRGB8_ALPHA8`, `RGBA16F` and `RGB10_A2` on either side; three draw
+/// buffers of two encodings; the drawing buffer); a multisampled sRGB
+/// read buffer is resolved into an sRGB buffer without a change.
+#[test]
+fn blits_convert_between_srgb_and_linear_buffers() {
+    check(&["blit-srgb"]);
 }

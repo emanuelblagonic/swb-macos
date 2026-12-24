@@ -1394,8 +1394,7 @@ impl Live {
                 // bound in its place (the driver checks the multisample
                 // rules of OpenGL ES 3.0.6 §4.3.3 again).
                 let filter = if *linear { GL_LINEAR } else { GL_NEAREST };
-                self.gl
-                    .blit_framebuffer(*source, *destination, *mask, filter)?;
+                self.gl.blit(*source, *destination, *mask, filter)?;
             }
             Command::CreateQuery { query } => {
                 let handle = self.gl.create_query()?;

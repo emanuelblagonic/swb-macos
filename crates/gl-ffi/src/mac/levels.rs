@@ -115,7 +115,7 @@ impl GlContext {
 
     /// One integer parameter of the image `level` (at most [`LAST_LEVEL`])
     /// of the image target `target`; 0 for a level without an image.
-    fn level_parameter(&self, target: u32, level: i32, pname: u32) -> i32 {
+    pub(super) fn level_parameter(&self, target: u32, level: i32, pname: u32) -> i32 {
         let mut value = 0;
         // SAFETY: the query gives one integer; a wrong target or level is
         // an error flag and leaves the 0.
@@ -252,7 +252,7 @@ impl GlContext {
 }
 
 /// One integer of the context's state.
-fn integer(gl: &GlFunctions, pname: u32) -> u32 {
+pub(super) fn integer(gl: &GlFunctions, pname: u32) -> u32 {
     let mut value = 0;
     // SAFETY: the query gives one integer.
     unsafe { (gl.get_integerv)(pname, &raw mut value) };
@@ -260,13 +260,13 @@ fn integer(gl: &GlFunctions, pname: u32) -> u32 {
 }
 
 /// `glBindFramebuffer` of the read framebuffer.
-fn bind_read_framebuffer(gl: &GlFunctions, name: u32) {
+pub(super) fn bind_read_framebuffer(gl: &GlFunctions, name: u32) {
     // SAFETY: a name that the driver gave, or the name that was bound.
     unsafe { (gl.bind_framebuffer)(GL_READ_FRAMEBUFFER, name) };
 }
 
 /// `glBindTexture`.
-fn bind_texture(gl: &GlFunctions, target: u32, name: u32) {
+pub(super) fn bind_texture(gl: &GlFunctions, target: u32, name: u32) {
     // SAFETY: a name that the driver gave, or the name that was bound.
     unsafe { (gl.bind_texture)(target, name) };
 }

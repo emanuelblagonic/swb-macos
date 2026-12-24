@@ -78,3 +78,24 @@ pub(crate) const GL_RGBA32F: u32 = 0x8814;
 pub(crate) const GL_R11F_G11F_B10F: u32 = 0x8C3A;
 pub(crate) const GL_SRGB8_ALPHA8: u32 = 0x8C43;
 pub(crate) const GL_RGB10_A2: u32 = 0x8059;
+
+// The state and the attachments that the blits of the layer read (ADR
+// 0181 section 6).
+pub(crate) const GL_READ_BUFFER: u32 = 0x0C02;
+pub(crate) const GL_DRAW_BUFFER0: u32 = 0x8825;
+pub(crate) const GL_DRAW_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
+pub(crate) const GL_RENDERBUFFER_BINDING: u32 = 0x8CA7;
+pub(crate) const GL_RENDERBUFFER_WIDTH: u32 = 0x8D42;
+pub(crate) const GL_RENDERBUFFER_HEIGHT: u32 = 0x8D43;
+pub(crate) const GL_RENDERBUFFER_SAMPLES: u32 = 0x8CAB;
+pub(crate) const GL_SCISSOR_BOX: u32 = 0x0C10;
+pub(crate) const GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE: u32 = 0x8CD0;
+pub(crate) const GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME: u32 = 0x8CD1;
+pub(crate) const GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL: u32 = 0x8CD2;
+pub(crate) const GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE: u32 = 0x8CD3;
+pub(crate) const GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING: u32 = 0x8210;
+pub(crate) const GL_FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE: u32 = 0x8211;
+/// The object type of a texture attachment.
+pub(crate) const GL_TEXTURE: u32 = 0x1702;
+/// The color encoding of an sRGB attachment.
+pub(crate) const GL_SRGB: u32 = 0x8C40;

@@ -271,6 +271,14 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   member each; nine new commands (136 to 144). `vertex.rs`: `target_serial` moved here from `mac/draws.rs` (now
   for all systems). `justfile`: `test-webgl` runs the new test `gpu_process_transform_feedback`. The probe cases
   `tf`, `tf-2`, `tf-3` of `engine/tests/webgl_chrome_mac.rs` are `cfg(target_os = "macos")`.
+- Copies, mipmap levels and blits (ADR 0181 section 6). Shared code: the rules of `copyTexImage2D` and
+  `copyTexSubImage*` for the float formats (`web/src/webgl/formats.rs`, `uploads.rs`), measured in Chrome on the
+  Mac; `GlContext::blit` is new, and the GPU process uses it for the blits of a page. On Linux it is
+  `glBlitFramebuffer` as before (not compiled there). macOS only: `gl-ffi/src/mac/levels.rs` (the layer generates
+  mipmaps itself when the level range is not the whole chain, and sets the base level again after an image below
+  it), `mac/blits.rs` and `mac/blit_math.rs` (the layer does the sRGB conversions of a blit in memory and limits a
+  `LINEAR` blit to the pixels inside the read buffer), three more functions in `MacGlFunctions`, and a record of
+  the target of each texture. Whether Mesa follows OpenGL ES in these points was not measured.
 
 - The messages of the GPU process have bounds for a process that misbehaves: 1 s for a whole message, 16 MiB for the
   events that the page did not ask for (`gpu-ipc/src/host/wire.rs`, `channel.rs`; ADR 0060 section 11).

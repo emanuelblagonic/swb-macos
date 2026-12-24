@@ -897,3 +897,98 @@ Two faults of the driver, found with driver tests on both renderers
 The layer needs `glGetTexLevelParameteriv` for the sizes and the format of
 a level (in `MacGlFunctions`, declared in `tests/data/macos-commands.txt`).
 Linux does not compile any of this: Mesa follows the range.
+
+### Blits on Apple's driver
+
+OpenGL ES 3.0.6 §4.3.3 has two rules that `glBlitFramebuffer` of Apple's
+driver does not follow, on both renderers
+(`crates/gl-ffi/tests/macos/blits.rs`):
+
+- **sRGB.** The values of an sRGB read buffer are decoded before the
+  filter, and encoded again for each sRGB draw buffer. Apple's driver
+  copies the stored values, and `LINEAR` mixes the stored values. So a
+  blit between an sRGB buffer and another buffer is wrong with both
+  filters, and a `LINEAR` blit between two sRGB buffers of different
+  rectangle sizes is wrong too (by up to 14 of 255 in the probe).
+- **The pixels outside the read buffer.** A destination pixel whose
+  source point is outside the read buffer keeps its value. With `LINEAR`
+  and rectangles of different sizes, Apple's driver writes those pixels
+  with the color of the nearest edge. `NEAREST`, and `LINEAR` with equal
+  sizes, are right.
+
+Chrome 159 follows both rules. The measured edge rule
+(`blit-outside`): the blit writes the destination pixels between the
+rounded images of the two edges of the read buffer, where a half rounds
+up. A pixel whose centre is exactly the image of an edge is therefore
+written at the high edge of the written pixels and not at the low one.
+The scale of the blit is that of the rectangles as the page gave them.
+With several draw buffers each one gets its own encoding
+(`blit-srgb`, `mixed`).
+
+**The blit of a page is `GlContext::blit`**, new in `swb-gl-ffi`; the GPU
+process uses it for the command `BlitFramebuffer`. On Linux it is the
+driver's call. On macOS (`crates/gl-ffi/src/mac/blits.rs`, the arithmetic
+in `mac/blit_math.rs`) the layer asks the driver for the image of the read
+buffer and the images of the draw buffers (encoding, size, component type,
+samples) and chooses:
+
+- **The driver's blit**, when it is right: no color buffer in the mask,
+  `NEAREST` between buffers of one encoding, `LINEAR` between buffers that
+  are not sRGB when no written pixel is outside, a multisampled read
+  buffer (its format is that of the draw buffers), integer buffers.
+- **The driver's blit under a scissor box** for the second fault alone:
+  the box is the rectangle of the pixels that the blit writes, cut with
+  the page's box when the scissor test is on. The scissor state is the
+  page's again afterwards.
+- **A conversion in memory** for the first fault. The layer reads the
+  rows of the read buffer that the blit needs (`RGBA` bytes of an sRGB
+  buffer, `RGBA` floats of another one), decodes them, filters them with
+  the taps of each destination column and row, and uploads the result
+  into a texture of its own: `SRGB8_ALPHA8` with the encoded bytes for
+  the sRGB draw buffers, `RGBA32F` for the others. The driver then copies
+  that texture into the draw buffers pixel for pixel, which it does
+  right, and which follows the scissor test of the page. When the draw
+  buffers have both encodings, each copy has only the draw buffers of its
+  encoding (`glDrawBuffers`), and the page's draw buffers come back
+  afterwards. The work goes in bands of rows whose pixels hold at most
+  4 MiB in memory (a band of one destination row reads two rows of the
+  read buffer, at most 1 MiB). The depth and stencil buffers of the same
+  call stay with the driver. The layer restores the read framebuffer
+  binding and the texture binding of the unit.
+
+`GlContext::blit_framebuffer` stays the driver's call. The GPU process
+uses it for its own blits of the drawing buffer (resolve, flip): those are
+`NEAREST` between buffers of one encoding, inside the buffers, and need no
+queries.
+
+**Safety.** The sizes come from the driver, not from the page or the
+browser: the layer never reads outside the read buffer, and the rectangle
+of a conversion is cut to the draw buffers and the scissor box, so the
+time of a blit follows the size of the page's own images. The memory of a
+blit is bounded by the band. The reads and the uploads go through the
+layer's checked functions (`read_pixels`, `tex_image_2d`); the new unsafe
+calls are queries of one or four integers and binds of names that the
+driver gave. Two functions are new in `MacGlFunctions`
+(`glGetFramebufferAttachmentParameteriv`, `glGetRenderbufferParameteriv`).
+The layer now records the target of each texture at its first bind
+(`MacState::texture_targets`): OpenGL 4.1 has no query of the size of a
+texture by its name. An image whose size the layer cannot find (a texture
+that it never bound) leaves the blit to the driver.
+
+**Cost.** A color blit costs some 10 to 30 state queries. A conversion
+costs a read, the arithmetic of each destination pixel on the CPU, and an
+upload; it happens only for blits between different encodings and for
+`LINEAR` blits of sRGB buffers to another size.
+
+**Known differences from Chrome.**
+
+- A filtered or converted value can be 1 off (Chrome's GPU rounds the
+  filter weights and the sRGB conversion in its own way). The engine test
+  allows 1 for the case `blit-srgb`; the Khronos pages allow more.
+- `NEAREST` with a source point exactly on the edge between two pixels
+  of the read buffer (for example a blit to exactly half the size from an
+  odd offset): the driver chooses the pixel, and at an edge of the read
+  buffer whether the pixel is written. Chrome, Apple's two renderers and
+  the layer's own conversion (which takes the pixel above the point) can
+  differ by one pixel there. The probe has no such case for `NEAREST`;
+  for `LINEAR` the layer decides and equals Chrome (`edges`).
