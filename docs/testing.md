@@ -3436,7 +3436,8 @@ cargo build -p swb --features webgl --target aarch64-apple-darwin
 SWB_WEBGL_RENDERER=software cargo test -p swb-gl-ffi --features driver-tests --target aarch64-apple-darwin
 cargo test -p swb-gpu -p swb-gpu-ipc --all-features --target aarch64-apple-darwin
 cargo test -p swb --features webgl --target aarch64-apple-darwin --test gpu_process --test gpu_process_hostile \
-    --test gpu_process_shaders --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag \
+    --test gpu_process_shaders --test gpu_process_shader_effects --test gpu_process_state \
+    --test gpu_process_framebuffers --test gpu_process_flag \
     --test gpu_process_uniform_blocks --test gpu_process_webgl1 \
     --test gpu_process_compressed --test gpu_process_pixel_buffers --test gpu_process_transform_feedback
 cargo test -p swb-web --features webgl --target aarch64-apple-darwin
@@ -3647,6 +3648,24 @@ is in the repository. A page passes when its own line says `TEST COMPLETE: n PAS
 devlog entry of ADR 0181 and in the ADR. Two things limit what the counts say: headless Chrome with a virtual time
 budget does not finish the pages that wait for a video, and swb ran the pages with a script that gives the name
 `WebGLRenderingContext` (the pages' utility script reads it) until the WebGL 1 interface is there.
+
+### Effects in shader expressions (ADR 0185)
+
+Apple's GLSL compiler evaluates some expressions with an effect wrongly; the emitter writes them as statements for the
+GLSL 4.10 dialect. The tests:
+
+| Test | What it checks |
+|---|---|
+| `crates/glsl/src/emit/lower/tests.rs` (unit tests) | The text of each form: `&&`, `||` and `?:` as a value, as a statement and in chains; `.length()`; operands before one with statements (temporaries, stable operands, places with their indices); assignments and compound assignments; `out` and `inout` arguments; declarations by declarator; `return`, `if`, `else if`, `switch`; `while`, `do` and `for` with a condition, a third expression, an initializer, a declaration in the condition and a `continue`; a `?:` without a result (WebGL 1). The GLSL ES 3.00 text of the same shaders has none of it; a shader without such an expression has the old text; the temporaries cannot meet a name of the page; the text grows linearly. Of the recorded shaders few have such an expression |
+| `crates/glsl/tests/hostile.rs` (`expressions_with_effects_in_the_emitter`) | Chains of 2,000 and 20,000 terms of nine forms: the text of the long chain is less than 12 times that of the short one. Nests as deep as the parser allows, of operands, branches, indices, arguments and each kind of loop: no panic, and the text is bounded by the source |
+| `crates/swb/tests/gpu_process_shader_effects.rs` | The real GPU process: 122 programs of our own, each a shader that writes four small integers as a color. The checker emits the text, the driver compiles it and draws, and the pixel has the values that the specification gives (GLSL ES 3.00 §5.8, §5.9, §6.1.1; left to right where it gives no order). Chrome 159 on macOS gives the same values but for the 9 shaders of `CHROME` (the test names Chrome's values) and 4 with a `?:` without a result, which Chrome cannot link there. With the statements turned off the test fails for 48 shaders. On macOS the test runs on Apple's software renderer; the ignored test `expressions_with_effects_on_the_accelerated_renderer` runs the same on the GPU by hand. On Linux nobody ran it: there it prints the shaders whose values differ and checks only that the programs link |
+
+The same shaders are a page for a run by hand in Chrome and in the headless browser (`SWB_WEBGL_RENDERER=software` or
+`accelerated`); the page is not in the repository. The Khronos pages that test these expressions
+(`conformance/glsl/bugs/sequence-operator-evaluation-order`, `conformance/glsl/misc/shader-with-short-circuiting-operators`,
+and `array-in-complex-expression`, `array-length-side-effects`, `loops-with-side-effects`,
+`short-circuiting-in-loop-condition`, `tricky-loop-conditions`, `vector-dynamic-indexing` of `conformance2/glsl3`) pass
+on both renderers.
 
 ### Media: test files, real files and probes (M14)
 

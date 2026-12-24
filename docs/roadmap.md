@@ -4609,22 +4609,35 @@ findings to the area where they belong.
     `gpu_process_uniform_blocks.rs` (its expectations for a draw without
     the bytes of a block are for macOS; on Linux it checks only that the
     context lives).
-  - `conformance2/glsl3` of the Khronos pages: 53 of 60 pages pass (Chrome
-    159: 60; 46 before GLSL ES 1.00). Wrong pixels in
-    `array-in-complex-expression`, `array-length-side-effects`,
-    `loops-with-side-effects`, `short-circuiting-in-loop-condition`,
-    `tricky-loop-conditions` (the next item) and `texture-bias`; a script
-    error in `attrib-location-length-limits` (it reads a file with a
-    synchronous `XMLHttpRequest`; with the file it passes).
+  - `conformance2/glsl3` of the Khronos pages: 60 of 60 pages pass on the
+    accelerated renderer and 59 on Apple's software renderer (Chrome 159:
+    60; before ADR 0185: 54 on both). On the software renderer
+    `texture-bias` has wrong pixels (93 PASS, 14 FAIL lines).
+    `conformance/glsl`: 315 of 316 on both renderers;
+    `shader-with-double-underscore` fails, in Chrome too.
+- Effects in shader expressions (ADR 0185; done for the GLSL 4.10 dialect
+  of macOS: `&&`, `||`, `?:`, `.length()`, `inout` arguments), what is
+  left:
+  - Linux: the driver test `gpu_process_shader_effects.rs` was not
+    compiled and not run there. With the GLSL ES 3.00 text it prints the
+    shaders whose values differ and checks only that the programs link.
+    Run it on llvmpipe; if Mesa gives other values, decide whether that
+    dialect needs the statements too (`Effects` is made for the GLSL 4.10
+    dialect only, in `Emitter::new`).
+  - Chrome 159 on macOS gives other values in 9 of the 122 shaders of
+    that test (`CHROME` in the test): an operand writes a variable that
+    an operand to its left reads, and Chrome reads it after the write.
+    swb follows the specification (§5.8, §6.1.1) and left to right. No
+    page is known that depends on it.
+  - `.length()` of an object with an effect in an array size, a `case`
+    label or a global initializer (`float s[(a = b).length()];`): the
+    checker accepts it and the object is not evaluated. Chrome 159
+    refuses it as not constant ("array size must be a constant integer
+    expression", "case label must be constant", "global variable
+    initializers must be constant expressions"). Follow Chrome.
+  - An operand without an effect that the emitter writes as a statement
+    stays (`a > 0;`); the driver removes it.
 - GLSL ES 1.00 (ADR 0180, step 2):
-  - macOS: Apple's GLSL compiler runs the right operand of `&&` and `||`
-    (software renderer) and both branches of `?:` (both renderers) also
-    when the language says not to. A shader with a write or a call with
-    an effect there gives a wrong picture (`conformance/glsl`:
-    `sequence-operator-evaluation-order`,
-    `shader-with-short-circuiting-operators`; five pages of
-    `conformance2/glsl3`). The emitter must write such an expression as
-    `if` statements for the GLSL 4.10 dialect, in loop conditions too.
   - Linux (GLSL ES 3.00 dialect), not compiled and not run there: an
     element of a sampler array at a loop index is a helper with one `if`
     for each element when it is the sampler of a texture function; as an
