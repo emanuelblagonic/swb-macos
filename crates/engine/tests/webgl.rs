@@ -635,7 +635,7 @@ fn svg_images_upload_at_the_size_of_the_element() {
 /// of a canvas or a bitmap is one level higher there in one channel).
 #[test]
 fn image_sources_convert_to_the_unpack_color_space() {
-    const JS: &str = r#"(async () => {
+    const JS: &str = r"(async () => {
         const g = document.createElement('canvas').getContext('webgl2');
         const fill = c => {
             c.width = 3; c.height = 1;
@@ -681,7 +681,7 @@ fn image_sources_convert_to_the_unpack_color_space() {
         of('image, no conversion', image);
         upload('array', 3, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([0, 255, 0, 255, 10, 200, 90, 255, 0, 255, 0, 128]));
         return out;
-    })()"#;
+    })()";
     on_page_thread(|| {
         let host = host(TEST_DEADLINE);
         let site = CaseSite::new("<!DOCTYPE html><p>x</p>", HashMap::new()).with_data_urls();
@@ -719,6 +719,75 @@ fn image_sources_convert_to_the_unpack_color_space() {
                 "canvas, no conversion": p3,
                 "image, no conversion": srgb,
                 "array": srgb,
+            })
+        );
+    });
+}
+
+/// An image keeps the colors under its alpha for a texture and for a bitmap of straight pixels; a
+/// 2D canvas does not. The answers of Chrome 159 for this file, a PNG of five pixels.
+#[test]
+fn an_image_keeps_the_colors_under_its_alpha() {
+    const FILE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAUAAAABCAYAAAAW/mTzAAAAHElEQVR42mP4z/CfgUtEjvFEihEzEDcwMjH/BwBG3gaAfr5vygAAAABJRU5ErkJggg==";
+    let pixels = [
+        255, 0, 255, 0, 10, 20, 30, 1, 200, 100, 50, 3, 200, 100, 50, 128, 1, 2, 3, 255,
+    ];
+    let js = format!(
+        r"(async () => {{
+        const g = document.createElement('canvas').getContext('webgl2');
+        const image = new Image();
+        image.src = 'data:image/png;base64,{FILE}';
+        await image.decode();
+        const out = {{}};
+        const upload = (name, source, premultiply) => {{
+            g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!premultiply);
+            g.bindTexture(g.TEXTURE_2D, g.createTexture());
+            g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source);
+            g.bindFramebuffer(g.FRAMEBUFFER, g.createFramebuffer());
+            g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, g.getParameter(g.TEXTURE_BINDING_2D), 0);
+            const p = new Uint8Array(20);
+            g.readPixels(0, 0, 5, 1, g.RGBA, g.UNSIGNED_BYTE, p);
+            out[name] = [g.getError(), ...p];
+        }};
+        upload('image', image);
+        upload('again', image);
+        upload('premultiplied', image, true);
+        upload('straight bitmap', await createImageBitmap(image, {{ premultiplyAlpha: 'none' }}));
+        upload('bitmap', await createImageBitmap(image));
+        return out;
+    }})()"
+    );
+    on_page_thread(move || {
+        let host = host(TEST_DEADLINE);
+        let site = CaseSite::new("<!DOCTYPE html><p>x</p>", HashMap::new()).with_data_urls();
+        let mut page = open_site(site, swb_engine::Size::new(400.0, 300.0), &host);
+        answer(
+            &mut page,
+            &format!(
+                "{js}.then(v => {{ window.__value = v; }}, e => {{ window.__value = 'error: ' + e; }}), 1"
+            ),
+        );
+        until(
+            &mut page,
+            "window.__value !== undefined",
+            Duration::from_secs(30),
+            |page| {
+                page.pump();
+            },
+        );
+        let mut straight = vec![0];
+        straight.extend_from_slice(&pixels);
+        let premultiplied = [
+            0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 1, 3, 100, 50, 25, 128, 1, 2, 3, 255,
+        ];
+        assert_eq!(
+            answer(&mut page, "window.__value"),
+            json!({
+                "image": straight,
+                "again": straight,
+                "premultiplied": premultiplied,
+                "straight bitmap": straight,
+                "bitmap": premultiplied,
             })
         );
     });

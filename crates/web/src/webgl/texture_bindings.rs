@@ -155,7 +155,8 @@ enum Pixels {
     /// Premultiplied pixels (a drawing buffer, a decoded image).
     Premultiplied(Arc<Pixmap>),
     ImageData(crate::image_data::DataSource),
-    /// The straight pixels of an `ImageBitmap` of this width.
+    /// The straight pixels, for a straight upload, of an image of this width,
+    /// or of an `ImageBitmap`.
     Straight(Arc<Vec<u8>>, u32),
     /// No pixels (the size is 0 x 0).
     None,
@@ -229,6 +230,43 @@ fn tainted(what: &str) -> Exception {
     Exception::security(format!(
         "The {what} contains cross-origin data, which may not be loaded."
     ))
+}
+
+/// The size and the pixels of the image that the `img` element `node` shows; `None` with the
+/// error `INVALID_VALUE` for one without pixels.
+fn element_source(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    node: swb_dom::NodeId,
+) -> b::Result<Option<(u32, u32, Pixels)>> {
+    let image = match crate::state::engine_mut(cx.rt)?.image_pixels(node, (300.0, 150.0)) {
+        crate::ImageDraw::Pixels(image) => Some(image),
+        crate::ImageDraw::Vector(vector) => vector_image(cx, node, vector)?,
+        _ => None,
+    };
+    let Some(image) = image else {
+        ctx(cx, this)?.error(ErrorCode::InvalidValue);
+        return Ok(None);
+    };
+    if !image.origin_clean {
+        return Err(tainted("image element"));
+    }
+    let (w, h) = (image.pixels.width(), image.pixels.height());
+    // The colors that the premultiplied pixels lost, if the upload wants straight ones.
+    let straight = if ctx(cx, this)?.unpack_flags().1 {
+        None
+    } else {
+        crate::state::engine_mut(cx.rt)?.image_straight(node)
+    };
+    // A decode of a large image takes long.
+    cx.rt.check_time()?;
+    let pixels = match straight {
+        Some(straight) if straight.len() == w as usize * h as usize * 4 => {
+            Pixels::Straight(straight, w)
+        }
+        _ => Pixels::Premultiplied(image.pixels),
+    };
+    Ok(Some((w, h, pixels)))
 }
 
 /// An SVG image as a texture: Chromium draws it at the `width` and the `height` of the element,
@@ -325,20 +363,10 @@ fn load_source(cx: &mut Cx<'_>, this: Platform, source: &Source) -> b::Result<Op
             (data.width, data.height, Pixels::ImageData(data))
         }
         Source::HTMLImageElement(node) => {
-            let image = match crate::state::engine_mut(cx.rt)?.image_pixels(node, (300.0, 150.0)) {
-                crate::ImageDraw::Pixels(image) => Some(image),
-                crate::ImageDraw::Vector(vector) => vector_image(cx, node, vector)?,
-                _ => None,
-            };
-            let Some(image) = image else {
-                ctx(cx, this)?.error(ErrorCode::InvalidValue);
+            let Some(loaded) = element_source(cx, this, node)? else {
                 return Ok(None);
             };
-            if !image.origin_clean {
-                return Err(tainted("image element"));
-            }
-            let (w, h) = (image.pixels.width(), image.pixels.height());
-            (w, h, Pixels::Premultiplied(image.pixels))
+            loaded
         }
         Source::HTMLVideoElement(node) => {
             let Some(frame) = crate::state::engine_mut(cx.rt)?.video_pixels(node) else {

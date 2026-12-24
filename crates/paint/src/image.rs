@@ -59,6 +59,9 @@ pub struct DecodedImage {
     kind: ImageKind,
     /// The reduced levels of a raster image, made when it is drawn small.
     reductions: Reductions,
+    /// The file of a raster image whose colors the premultiplication changed
+    /// ([`DecodedImage::straight`]).
+    source: Option<Arc<[u8]>>,
 }
 
 /// The two kinds of images.
@@ -98,6 +101,23 @@ impl DecodedImage {
             ImageKind::Raster(pixmap) => Some(Arc::clone(pixmap)),
             ImageKind::Vector(_) => None,
         }
+    }
+
+    /// The straight RGBA pixels of a raster image that premultiplied pixels
+    /// do not hold: the colors under alpha 0, and the exact colors under a
+    /// small alpha. WebGL textures and bitmaps of `premultiplyAlpha: "none"`
+    /// have them (Chrome 159, measured), and pages keep data there. It is a
+    /// new decode of the file. `None` if [`DecodedImage::raster`] has all
+    /// that the file has.
+    pub fn straight(&self) -> Option<Vec<u8>> {
+        let (width, height, rgba) = decode_straight(self.source.as_deref()?)?;
+        let raster = self.raster()?;
+        ((width, height) == (raster.width(), raster.height())).then_some(rgba)
+    }
+
+    /// The bytes of the file that the image keeps for [`DecodedImage::straight`].
+    pub fn kept_file_bytes(&self) -> usize {
+        self.source.as_ref().map_or(0, |file| file.len())
     }
 
     /// True for an SVG image, which has no pixels of its own.
@@ -157,6 +177,7 @@ impl DecodedImage {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             kind,
             reductions: Reductions::default(),
+            source: None,
         }
     }
 
@@ -248,7 +269,11 @@ pub fn decode(data: &[u8]) -> Result<DecodedImage, ImageError> {
 /// and PNG (measured), also for backgrounds and `drawImage()`, and its
 /// natural size is that of the turned image.
 fn decode_raster(data: &[u8]) -> Result<DecodedImage, ImageError> {
-    let (w, h, mut data) = raster_rgba(data)?;
+    let file = data;
+    let (w, h, mut data) = raster_rgba(file)?;
+    // The file stays only where the pixels lose colors, and never takes more
+    // memory than they do (a file can have any amount of metadata).
+    let source = (loses_colors(&data) && file.len() <= data.len().max(4096)).then(|| file.into());
     premultiply(&mut data);
     let pixmap = match IntSize::from_wh(w, h) {
         Some(size) => Pixmap::from_vec(data, size)
@@ -256,7 +281,18 @@ fn decode_raster(data: &[u8]) -> Result<DecodedImage, ImageError> {
         // A zero-size image: use one transparent pixel.
         None => Pixmap::new(1, 1).ok_or(ImageError::TooLarge(w, h))?,
     };
-    Ok(DecodedImage::new(ImageKind::Raster(Arc::new(pixmap))))
+    let mut image = DecodedImage::new(ImageKind::Raster(Arc::new(pixmap)));
+    image.source = source;
+    Ok(image)
+}
+
+/// Whether a premultiplication of the straight `rgba` pixels changes a color
+/// for good: one that is not black, under an alpha that is not 255.
+fn loses_colors(rgba: &[u8]) -> bool {
+    let (pixels, _) = rgba.as_chunks::<4>();
+    pixels
+        .iter()
+        .any(|&[r, g, b, a]| a != 255 && (r | g | b) != 0)
 }
 
 /// The straight (not premultiplied) RGBA pixels of a raster image that the
@@ -490,6 +526,25 @@ pub(crate) mod tests {
             let y = if bottom { size.1 - 8 } else { 8 };
             let px = raster.pixel(x, y).unwrap();
             assert!(px.green() > 200 && px.red() < 50, "{orientation}: {px:?}");
+        }
+    }
+
+    #[test]
+    fn an_image_with_colors_under_its_alpha_gives_them_back() {
+        // Alpha 0 and 3 lose the color in premultiplied pixels.
+        for alpha in [0, 3, 128] {
+            let image = decode(&png(2, 1, [200, 100, 50, alpha])).unwrap();
+            assert_eq!(
+                image.straight(),
+                Some([200, 100, 50, alpha].repeat(2)),
+                "{alpha}"
+            );
+        }
+        // Nothing is lost: no file stays.
+        for rgba in [[200, 100, 50, 255], [0, 0, 0, 0], [0, 0, 0, 7]] {
+            let image = decode(&png(2, 1, rgba)).unwrap();
+            assert!(image.source.is_none(), "{rgba:?}");
+            assert_eq!(image.straight(), None);
         }
     }
 

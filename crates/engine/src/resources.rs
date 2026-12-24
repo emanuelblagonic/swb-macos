@@ -807,7 +807,7 @@ impl Images {
 
     /// Charges the image of `url`, which was just inserted, to the page's
     /// budget; an image that does not fit fails (and its animation stops). A raster image
-    /// costs its pixels, an animated one what its animation holds
+    /// costs its pixels and the file that it keeps, an animated one what its animation holds
     /// ([`swb_paint::Animation::memory`]), an SVG image [`SVG_MEMORY_FACTOR`] times its `source_bytes`.
     /// Returns true if the image is loaded.
     pub(crate) fn admit(&mut self, url: &ImageKey, source_bytes: usize) -> bool {
@@ -821,6 +821,7 @@ impl Images {
             Some(pixels) => {
                 let bytes = u64::from(pixels.width()) * u64::from(pixels.height()) * 4;
                 let bytes = usize::try_from(bytes).unwrap_or(usize::MAX);
+                let bytes = bytes.saturating_add(image.kept_file_bytes());
                 // An animation holds the buffers of its decoder besides the frame.
                 self.animated.memory_of(url).map_or(bytes, |m| m.max(bytes))
             }

@@ -1965,6 +1965,15 @@ pub trait EngineHost: Any {
         ImageDraw::Nothing
     }
 
+    /// The straight RGBA pixels of the raster image that
+    /// [`EngineHost::image_pixels`] gives for `node`, in its size and rows top
+    /// first, if the premultiplied pixels lost colors; else `None`. The
+    /// default has no images.
+    fn image_straight(&mut self, node: NodeId) -> Option<Arc<Vec<u8>>> {
+        let _ = node;
+        None
+    }
+
     /// The SVG image that the `img` element `node` shows
     /// ([`ImageDraw::Vector`]), drawn at about `size` pixels. `None` if there
     /// is nothing to draw. The default has no images.

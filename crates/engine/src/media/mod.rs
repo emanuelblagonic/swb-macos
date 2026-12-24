@@ -705,6 +705,10 @@ pub(crate) struct Media {
     pub(crate) retained: retained::Retained,
     /// The number of updates of the painted flags (`Element::painted_at`).
     pub(super) paint_tick: u64,
+    /// A script made a canvas or a WebGL context. A video without a box is then a
+    /// likely source of its drawings or textures and converts its frames, so that
+    /// the first read has one, also while the video plays (as in Chromium).
+    pub(crate) canvas_made: bool,
     /// The time that the reads of scripts waited for frames
     /// ([`Media::script_frame`]).
     pub(super) script_waits: frames::ScriptWaits,
@@ -737,6 +741,7 @@ impl Media {
             ui: controls::PointerState::default(),
             retained: retained::Retained::default(),
             paint_tick: 0,
+            canvas_made: false,
             script_waits: frames::ScriptWaits::default(),
             sources: source::Sources::default(),
             cue_watch: HashMap::new(),

@@ -81,18 +81,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "bitmap-sources",
-        ".fromImage.none[2]",
-        IMAGE_NONE,
-        NO_STRAIGHT_IMAGE,
-    ),
-    (
-        "bitmap-sources",
-        ".fromImage.loader[2]",
-        IMAGE_LOADER,
-        NO_STRAIGHT_IMAGE,
-    ),
-    (
-        "bitmap-sources",
         ".cropped[1][3][1]",
         RESIZED_NONE,
         "a resized bitmap with `premultiplyAlpha: 'none'` is made from the premultiplied pixels (the resize runs on them), so its transparent pixels are black",
@@ -363,16 +351,6 @@ const NO_FORMATS: &str =
 const NOT_OFFERED: &str = "swb does not offer the extension (see `NOT_IN_SWB`)";
 
 const HALF_FLOAT_OF_WEBGL1: &str = "a WebGL 1 context has the extensions of ADR 0180 section 6 only: `EXT_color_buffer_half_float` and `OES_texture_half_float` of ADR 0181 come with ADR 0183, so `drawingBufferStorage(RGBA16F)` stays `INVALID_ENUM` and the format stays `SRGB8_ALPHA8`";
-
-/// Why the colors of the transparent pixels of an `img` element are lost.
-const NO_STRAIGHT_IMAGE: &str = "`createImageBitmap` of an `img` element with `premultiplyAlpha: 'none'` takes the engine's decoded image, which is premultiplied: a pixel of alpha 0 is black (Chrome keeps its color; a `Blob` and an `ImageData` keep it in swb too)";
-
-/// swb's value of `.fromImage.none[2]`: the uploads with the four
-/// combinations of the unpack flags, each with the transparent pixel black.
-const IMAGE_NONE: &str = "[[[\"undefined\",0],[36053,[255,0,0,128,0,255,0,64,0,0,255,255,0,0,0,0],0]],[[\"undefined\",0],[36053,[255,0,0,128,0,255,0,64,0,0,255,255,0,0,0,0],0]],[[\"undefined\",0],[36053,[255,0,0,128,0,255,0,64,0,0,255,255,0,0,0,0],0]],[[\"undefined\",0],[36053,[255,0,0,128,0,255,0,64,0,0,255,255,0,0,0,0],0]]]";
-
-/// swb's value of `.fromImage.loader[2]` (`imageOrientation: 'flipY'`).
-const IMAGE_LOADER: &str = "[[[\"undefined\",0],[36053,[0,0,255,255,0,0,0,0,255,0,0,128,0,255,0,64],0]],[[\"undefined\",0],[36053,[0,0,255,255,0,0,0,0,255,0,0,128,0,255,0,64],0]],[[\"undefined\",0],[36053,[0,0,255,255,0,0,0,0,255,0,0,128,0,255,0,64],0]],[[\"undefined\",0],[36053,[0,0,255,255,0,0,0,0,255,0,0,128,0,255,0,64],0]]]";
 
 /// swb's value of `.cropped[1][3][1]`: the 4 x 4 pixels of the resized
 /// bitmap.

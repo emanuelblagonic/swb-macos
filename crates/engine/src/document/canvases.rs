@@ -16,6 +16,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_canvas::{Canvas, DocumentCanvasState};
 use swb_dom::NodeId;
@@ -32,7 +33,14 @@ pub(crate) struct Canvases {
     /// A canvas outside the document changed since the last frame: its
     /// pixels are taken when it is connected.
     detached_changed: bool,
+    /// The last answer of [`DocumentState::image_straight`] with the
+    /// [`swb_paint::DecodedImage::id`] of its image.
+    straight_image: Option<(u64, Arc<Vec<u8>>)>,
 }
+
+/// The most bytes of straight pixels that a document keeps for the next
+/// upload of the same image: one image of 2048 x 2048.
+const MAX_KEPT_STRAIGHT: usize = 16 << 20;
 
 impl Canvases {
     /// The canvas of the element `node`, made with a bitmap of `size` (the
@@ -191,6 +199,23 @@ impl DocumentState {
             height,
             origin_clean,
         })
+    }
+
+    /// The straight pixels of the raster image that the `img` element `node` shows, where the
+    /// premultiplied ones lost colors. The last answer stays for the next call: a page can
+    /// upload one image to several textures, or in every frame.
+    pub(crate) fn image_straight(&mut self, node: NodeId) -> Option<Arc<Vec<u8>>> {
+        let (image, _) = self.images.drawn_image(node, self.image_request(node))?;
+        let id = image.id();
+        if let Some((last, pixels)) = &self.canvases.straight_image
+            && *last == id
+        {
+            return Some(Arc::clone(pixels));
+        }
+        let pixels = Arc::new(image.straight()?);
+        self.canvases.straight_image =
+            (pixels.len() <= MAX_KEPT_STRAIGHT).then(|| (id, Arc::clone(&pixels)));
+        Some(pixels)
     }
 
     /// The SVG image that the `img` element `node` shows, at about `size` pixels.

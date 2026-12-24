@@ -187,7 +187,9 @@ impl Media {
             if !element.video {
                 continue;
             }
-            let painted = painted_set.contains(node) || element.read_by_script;
+            // `boxed` is unknown while the document is not shown.
+            let source = self.canvas_made && boxed.is_some_and(|b| !b.contains_key(node));
+            let painted = painted_set.contains(node) || element.read_by_script || source;
             if painted {
                 element.painted_at = tick;
             }

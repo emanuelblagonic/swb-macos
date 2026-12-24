@@ -31,8 +31,9 @@ const CUT: usize = 65_536;
 const NAMES: [&str; 2] = ["a.mp4", "b.mp4"];
 
 /// Reads every video once: the alpha of the pixel that `drawImage` gave
-/// for each (0: the video has no frame).
-const READ_ALL: &str = "vs.map(v => { c.clearRect(0, 0, 8, 8); c.drawImage(v, 0, 0); \
+/// for each (0: the video has no frame). The first read makes the canvas: once
+/// a page has one, a video without a box converts its frames in advance.
+const READ_ALL: &str = "window.c = window.c || document.createElement('canvas').getContext('2d'); vs.map(v => { c.clearRect(0, 0, 8, 8); c.drawImage(v, 0, 0); \
     return c.getImageData(0, 0, 1, 1).data[3]; })";
 
 /// Two videos that are not in the document, so they convert no frame
@@ -62,7 +63,7 @@ fn reads_of_videos_whose_downloads_stall_wait_once_and_share_a_budget() {
         });
         let started = evaluate(
             &mut page,
-            "(() => { window.c = document.createElement('canvas').getContext('2d'); \
+            "(() => { \
              window.vs = ['a.mp4', 'b.mp4'].map(name => { const v = document.createElement('video'); \
                v.muted = true; v.preload = 'auto'; v.meta = once(v, 'loadedmetadata', 30000); v.src = name; return v; }); \
              document.body.append('painted'); return vs.length; })()",
@@ -111,7 +112,7 @@ fn the_first_read_of_a_video_without_a_box_has_its_frame() {
         });
         let started = evaluate(
             &mut page,
-            "(() => { window.c = document.createElement('canvas').getContext('2d'); \
+            "(() => { \
              const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; \
              v.data = once(v, 'loadeddata', 30000); v.src = 'a.mp4'; window.vs = [v]; \
              document.body.append('painted'); return 1; })()",
@@ -122,5 +123,38 @@ fn the_first_read_of_a_video_without_a_box_has_its_frame() {
         assert_eq!(loaded, json!("loadeddata"));
         let _ = page.screenshot(true).unwrap();
         assert_eq!(evaluate(&mut page, READ_ALL), json!([255]));
+    });
+}
+
+/// A page with a canvas uploads the frames of videos without a box: such a
+/// video has its frame when it says that it plays (Chrome 159: at `loadeddata`
+/// and at every event after it), although paints without the video came
+/// before. A playing pipeline cannot decode its frame again for the read.
+#[test]
+fn a_video_without_a_box_has_a_frame_when_it_plays_if_the_page_has_a_canvas() {
+    on_page_thread(|| {
+        let mut site = MediaSite::new(FOLDER, &format!("<!DOCTYPE html>{JS_HELPERS}<p>text"));
+        site.add_file("a.mp4", LONG);
+        let (mut page, _site) = open_page(site, VIEW, ClockMode::Virtual, |page| {
+            page.set_javascript(true);
+        });
+        let loaded = evaluate(
+            &mut page,
+            "(() => { window.c = document.createElement('canvas').getContext('2d'); \
+             const v = document.createElement('video'); v.muted = true; v.loop = true; v.preload = 'auto'; \
+             v.meta = once(v, 'loadedmetadata', 30000); v.src = 'a.mp4'; window.vs = [v]; \
+             document.body.append('painted'); return 1; })()",
+        );
+        assert_eq!(loaded, json!(1));
+        let _ = page.screenshot(true).unwrap();
+        assert_eq!(evaluate(&mut page, "vs[0].meta"), json!("loadedmetadata"));
+        let _ = page.screenshot(true).unwrap();
+        let read = evaluate(
+            &mut page,
+            &format!("vs[0].play().then(() => {{ {READ_ALL}; return {} }})", {
+                "vs[0].paused ? 'paused' : c.getImageData(0, 0, 1, 1).data[3]"
+            }),
+        );
+        assert_eq!(read, json!(255));
     });
 }

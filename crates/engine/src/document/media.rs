@@ -320,6 +320,14 @@ impl DocumentState {
         self.media.touch(node);
     }
 
+    /// A script made a canvas: a video without a box can be its source from now on.
+    pub(crate) fn media_canvas_made(&mut self) {
+        if !std::mem::replace(&mut self.media.canvas_made, true) {
+            // The flags of the videos follow.
+            self.media_visibility = None;
+        }
+    }
+
     /// The painted flag of the videos (ADR 0047 section 6, "Hidden
     /// elements", and the notes of feature 7b): tells the media elements
     /// which videos are painted. A video that is not converts no frames; one
@@ -332,6 +340,8 @@ impl DocumentState {
     /// the box lies within [`VIDEO_MARGIN`] viewports of the document's
     /// viewport. Headless pages draw whole pages (a full-page screenshot
     /// shows the videos below the viewport), so they have no viewport rule.
+    /// A video without a box counts as painted too once a script made a canvas
+    /// ([`DocumentState::media_canvas_made`]).
     /// It runs after a layout and a display list, when the scroll offset
     /// or the viewport changed, and when the page changes the inputs
     /// (`key`); a paint where nothing changed does nothing.

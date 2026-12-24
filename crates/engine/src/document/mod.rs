@@ -1276,6 +1276,10 @@ impl swb_web::EngineHost for DocumentState {
         DocumentState::image_pixels(self, node, default_size)
     }
 
+    fn image_straight(&mut self, node: NodeId) -> Option<Arc<Vec<u8>>> {
+        DocumentState::image_straight(self, node)
+    }
+
     fn vector_pixels(
         &mut self,
         node: NodeId,
@@ -1295,10 +1299,12 @@ impl swb_web::EngineHost for DocumentState {
         size: (u32, u32),
         opaque: bool,
     ) -> Option<Rc<RefCell<swb_canvas::Canvas>>> {
+        self.media_canvas_made();
         Some(self.canvases.create(node, size, opaque))
     }
 
     fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        self.media_canvas_made();
         Some(self.canvases.budget())
     }
 

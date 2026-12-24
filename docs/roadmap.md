@@ -4815,15 +4815,25 @@ findings to the area where they belong.
     become ANGLE or Metal (ADR 0179 section 1).
 - WebGL texture sources (ADR 0181 section 1), what is left (2026-12-24):
   - No `VideoFrame` as a texture source (swb has no WebCodecs).
-  - `createImageBitmap` of an `img` element, or with a resize, and
-    `premultiplyAlpha: 'none'`: the transparent pixels are black (Chrome
-    keeps their color). The engine's decoded image is premultiplied; the
-    bitmap could decode the image's bytes again, as it does for a `Blob`.
-  - A playing video without a box: the frames that were decoded before
-    the first read by a script have no pixels (ADR 0047 section 6), so
-    the first uploads give an older frame, or `INVALID_VALUE` when no
-    frame was converted yet. The pipeline could keep the first frame of
-    every video, or convert on demand.
+  - `createImageBitmap` with a resize and `premultiplyAlpha: 'none'`:
+    the transparent pixels are black (Chrome keeps their color).
+  - An SVG image without a size and without the attributes `width` and
+    `height` gives `INVALID_VALUE`, as in Chrome; Chrome also makes the
+    level of the texture 0 x 0 then, for `texSubImage2D` too
+    (`tex-image-svg-image-no-natural-width-and-height.html`).
+  - Images have 8 bits a channel: a PNG of 16 bits in `RGB10_A2` loses the
+    rest (`conformance2/textures/misc/tex-image-10bpc.html`). An AVIF image
+    keeps no color under alpha 0 (its decode is premultiplied).
+  - A color profile in an image is not read, so
+    `UNPACK_COLORSPACE_CONVERSION_WEBGL` changes nothing for one, and an
+    `ImageData` of `display-p3` goes unconverted into a texture of `srgb`.
+  - A playing video without a box, in a page that made its first canvas
+    after the video began to play: the frames that were decoded before
+    have no pixels (ADR 0047 section 6), so the first uploads give
+    `INVALID_VALUE` until the next frame is converted.
+  - A server without `Range` that sends an MP4 with its `moov` at the end:
+    the video has its size and its events but never a frame (the demuxer
+    cannot seek back; a media finding). Chrome 159 plays it.
   - `texSubImage3D` with a region outside the texture and larger than
     the source: `INVALID_VALUE` (Chrome: `INVALID_OPERATION`).
   - Khronos `textures/misc`: an immutable texture whose

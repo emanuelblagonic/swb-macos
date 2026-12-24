@@ -10,8 +10,8 @@
 //! probe case `bitmap-sources`). It keeps them next to the premultiplied
 //! pixels, which the 2D canvas draws, and only when the image has a pixel
 //! that is not opaque (both sets are the same for an opaque image). The
-//! straight pixels are those of the source for an `ImageData` and a `Blob`
-//! (decoded without the premultiplication); for the other sources, and after
+//! straight pixels are those of the source for an `ImageData`, a `Blob` and
+//! an `HTMLImageElement` (decoded without the premultiplication); for the other sources, and after
 //! a resize, they come from the premultiplied pixels (a transparent pixel is
 //! black, as in Chromium for a canvas).
 
@@ -304,12 +304,23 @@ fn input_of(
     };
     let resolved = canvas_source::resolve(rt, &source, None, &vector)?;
     match resolved.pixels {
-        Pixels::Shared(pixels, origin_clean) => Ok(Input {
-            pixels,
-            origin_clean,
-            natural: resolved.natural,
-            straight: None,
-        }),
+        Pixels::Shared(pixels, origin_clean) => {
+            let kept = match source {
+                canvas_source::Source::Image(node) if straight => {
+                    let kept = engine_mut(rt)?.image_straight(node);
+                    rt.check_time()?;
+                    kept
+                }
+                _ => None,
+            };
+            let bytes = pixels.data().len();
+            Ok(Input {
+                pixels,
+                origin_clean,
+                natural: resolved.natural,
+                straight: kept.filter(|s| s.len() == bytes).map(|s| s.to_vec()),
+            })
+        }
         Pixels::Transparent => {
             let (w, h) = (resolved.natural.0 as u32, resolved.natural.1 as u32);
             let budget = engine_mut(rt)?.canvas_budget().ok_or_else(unusable)?;
