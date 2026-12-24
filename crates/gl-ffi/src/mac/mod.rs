@@ -3,7 +3,8 @@
 //! (`mac/loader.rs` of `loader`, `mac/context.rs` of `context`,
 //! `mac/draws.rs` of `vertex`, `mac/formats.rs` of `images`,
 //! `mac/shaders.rs` of `program`, `mac/shm.rs` of `shm`,
-//! `mac/display.rs` is `display`); the rest is here.
+//! `mac/uniform_blocks.rs` of `uniform_blocks`, `mac/display.rs` is
+//! `display`); the rest is here.
 
 pub(crate) mod bounds;
 pub(crate) mod consts;

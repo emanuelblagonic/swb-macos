@@ -4465,8 +4465,7 @@ findings to the area where they belong.
   `WebGLRenderingContext`) and GLSL ES 1.00 shaders, also in a WebGL 2
   context, where Chromium compiles them. Not in M23 (owner, 2026-12-21).
   (M23 step 3)
-- Uniform blocks in the checker and uniform buffer objects in the context
-  (owner: not in M23); transform feedback; pixel buffer objects; the
+- Transform feedback; pixel buffer objects; the
   texture sources `HTMLVideoElement`, `ImageBitmap`, `VideoFrame` and
   `OffscreenCanvas`; `drawingBufferStorage`; `makeXRCompatible`. Each
   logs a `warn!` and acts as on a lost context (ADR 0060 section 10). (M23
@@ -4494,7 +4493,47 @@ findings to the area where they belong.
   inside the arguments of a macro call (ADR 0061). (M23 step 4b)
 - The recorder of the Khronos verdicts (`swbtools webgl-cts record`)
   records no reflection of uniform blocks and no transform feedback
-  varyings; both are not in M23. (M23 step 4a)
+  varyings. (M23 step 4a; uniform blocks exist since ADR 0180, whose
+  recorded reflection is `crates/glsl/tests/data/chrome159-uniform-blocks.json`)
+- Uniform buffers (ADR 0180, step 1):
+  - macOS: `UNIFORM_BUFFER_OFFSET_ALIGNMENT` is Apple's 256 (Chrome on the
+    same machine and Mesa: 16). A page that binds ranges at multiples of
+    16 without reading the limit gets `INVALID_VALUE`. The layer could
+    copy such a range to an aligned place before a draw.
+  - macOS: the check of the uniform blocks asks the driver before every
+    draw (3 queries, and about 5 for each block). Keep the block sizes
+    and binding points of a program after its link.
+  - macOS: a channel that does not keep the rules can read and write the
+    padding of a buffer (at most 15 bytes of its own storage) with the
+    buffer calls; the browser's side checks the ranges against the size.
+  - The order of the errors of a draw is that of Chromium 148 on Linux
+    (the mode before the framebuffer and the state). Chrome 159 on macOS
+    checks negative values, the framebuffer, the state (with the uniform
+    blocks), then the mode. Measure on Linux and follow one of them.
+  - A member with `row_major` that is not a matrix: Chrome's log has a
+    `WARNING:` line, swb's is empty. Chrome 159 has new words for the
+    qualifier order, for repeated qualifiers, for reserved names and for
+    redefinitions (24 cases, `SAME_VERDICT` in `crates/glsl/tests/blocks.rs`).
+  - The caps of 14 uniform blocks a stage and 45 combined are below
+    Chrome's 16 a stage on macOS.
+  - `crates/gl-ffi/tests/data/khronos-commands.txt` has five commands
+    added by hand; run `swbtools khronos-registry` on Linux and compare.
+  - Not compiled and not run on Linux: the direct `glBindBufferRange`
+    path of `gl-ffi/src/uniform_blocks.rs` and the new GPU process test
+    `gpu_process_uniform_blocks.rs` (its expectations for a draw without
+    the bytes of a block are for macOS; on Linux it checks only that the
+    context lives).
+  - `conformance2/glsl3` of the Khronos pages: 46 of 60 pages pass (Chrome
+    159: 60). Not uniform blocks: wrong pixels in
+    `array-in-complex-expression`, `array-length-side-effects`,
+    `loops-with-side-effects`, `short-circuiting-in-loop-condition`,
+    `tricky-loop-conditions` and `texture-bias`; GLSL ES 1.00 or long
+    names in `shader-linking`, `shader-with-1024-character-define`,
+    `shader-with-1024-character-identifier.frag`,
+    `shader-with-1025-character-define`,
+    `shader-with-1025-character-identifier.frag`,
+    `shader-with-invalid-characters`, `attrib-location-length-limits`
+    and `uniform-location-length-limits`.
 - Shader checker, small differences from Chromium: `(x, y) = 1.0`
   compiles in Chromium (a comma expression as an l-value) and is an error
   in swb (GLSL §5.8); the limit of 1,048,576 private components counts

@@ -27,11 +27,6 @@ const DEPARTURES: &[(&str, &str)] = &[
     ("version-position/no-version-comment-only", ESSL1),
     ("version-position/no-version-comment-only+error", ESSL1),
     ("link/version-mix/fragment", ESSL1),
-    // Section 1: uniform blocks are not in M23.
-    (
-        "front-end/uniform-block",
-        "ERROR: 0:4: 'B' : uniform blocks are not supported by swb\n\0",
-    ),
     // Section 2: `invariant` after a use is an error (GLSL §4.6.1, Mesa
     // through llvmpipe); Chromium on SwiftShader accepts it.
     (
@@ -218,8 +213,9 @@ fn verdicts_equal_chromium() {
     // 161 front-end cases (step 4b), 12 cases of the first probe, 104 of
     // the 105 of the case `semantics` (step 4c and its fix rounds; one
     // departure) and the 150 shaders of the 75 programs of `link-rules`
-    // (step 4d); the count changes when cases are added.
-    assert_eq!(covered, 427, "checked cases");
+    // (step 4d), and the uniform block of the front-end cases (ADR 0180);
+    // the count changes when cases are added.
+    assert_eq!(covered, 428, "checked cases");
 }
 
 #[test]

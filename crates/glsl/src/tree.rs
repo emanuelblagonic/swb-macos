@@ -374,6 +374,9 @@ pub enum DeclKind {
     Qualifiers(Qualifiers),
     /// A function prototype.
     Prototype(FunctionId),
+    /// A uniform block (GLSL ES 3.00 §4.3.7): an index of
+    /// [`crate::types::Info::blocks`], which has its members.
+    Block(u32),
 }
 
 /// A parameter direction (GLSL ES 3.00 §4.4).

@@ -3433,7 +3433,8 @@ cargo build -p swb --features webgl --target aarch64-apple-darwin
 SWB_WEBGL_RENDERER=software cargo test -p swb-gl-ffi --features driver-tests --target aarch64-apple-darwin
 cargo test -p swb-gpu -p swb-gpu-ipc --all-features --target aarch64-apple-darwin
 cargo test -p swb --features webgl --target aarch64-apple-darwin --test gpu_process --test gpu_process_hostile \
-    --test gpu_process_shaders --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag
+    --test gpu_process_shaders --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag \
+    --test gpu_process_uniform_blocks
 cargo test -p swb-web --features webgl --target aarch64-apple-darwin
 cargo test -p swb-engine --features webgl --target aarch64-apple-darwin --test webgl
 cargo test -p swb-automation --features webgl --target aarch64-apple-darwin --test voxel_game
@@ -3509,6 +3510,37 @@ read-back of the frame into shared memory (`glReadPixels`, 16 MB a frame; a canv
 in all), the rest waits. In the window the cost is the browser's CPU compositor, which draws the canvas bitmap into
 the frame of the window: 2.2 cores. The bounds check of the draws does not show in the samples (2 of 3,487 on the
 voxel game).
+
+### Uniform blocks, GLSL ES 1.00 and WebGL 1 (ADR 0180)
+
+**The probe cases** are in `tools/probes/webgl-shaders.json`, in the form of `webgl-design.json`. Chrome's answers were
+taken on macOS (Chrome 159, headless, `--dump-dom` of the page of each case), because the probe tool does not run
+there; on Linux `just probe tools/probes/webgl-shaders.json` runs them. The cases of step 1 (uniform blocks):
+`uniform-block-compile` and `uniform-block-lines` (212 compiles: the status and the log), `uniform-block-link` and
+`uniform-block-link-order` (117 links: the status, the log and the whole reflection), `uniform-block-limits`,
+`uniform-buffer-calls` (75 steps of `bindBufferBase`, `bindBufferRange`, `getIndexedParameter` and the buffer
+calls), `uniform-block-program-calls` (75 steps of the block queries and `uniformBlockBinding`) and
+`uniform-block-draws` (45 draws with and without the bytes of a block, with the pixel).
+
+**The tests.**
+
+| Test | What |
+|---|---|
+| `crates/glsl/tests/blocks.rs` with `tests/data/chrome159-uniform-blocks.json` | Every recorded compile has Chrome's status and first error line (`SAME_VERDICT`: the 24 cases where both reject with other words); every recorded link has Chrome's status and log, and a linked program Chrome's reflection (blocks, data sizes, uniforms with offsets and strides, the indices). The limits are Chrome's of the recording |
+| `crates/glsl/src/link/std140.rs`, `emit/blocks.rs` (unit tests) | The layout rules; the emitted block text in both dialects, and that it links again with the same layout |
+| `crates/glsl/tests/khronos.rs` | The recorded Khronos shaders: 769 of 769 compile statuses and 434 of 434 link statuses (the uniform block cases were departures before) |
+| `crates/gl-ffi/tests/driver.rs` (`uniform_blocks_read_the_buffers_of_their_binding_points`), `tests/macos/uniform_blocks.rs` | The driver calls; on macOS the check of every draw: no buffer, too few bytes, ranges at and after the end of a buffer, a program whose link failed, the generic binding after a draw |
+| `crates/gpu-ipc/tests/codec.rs` | The two records and the target `Uniform` in the round trip; hostile records |
+| `crates/swb/tests/gpu_process_uniform_blocks.rs` | The real GPU process: blocks read their buffers (whole, a range, after `bufferSubData`, another binding point); a channel that draws without the bytes of a block (no buffer, a small one, a deleted one, a smaller one after the bind, ranges outside) keeps its context, and on macOS the pixel shows that the draw was not done or read zeros; bad records end the context and not the process |
+| `crates/swb/tests/gpu_process_shaders.rs` | The driver compiles and links the emitted text of every uniform block case that the checker accepts (112 cases more) |
+| `crates/web/src/webgl/tests_uniform_buffers.rs` | The rules of the context against a recorder, with Chrome's answers of the three call cases: the bindings, the buffer types, the queries, `uniformBlockBinding`, the draw rule, the records |
+
+**The Khronos conformance pages** (<https://registry.khronos.org/webgl/sdk/tests/>) were opened as web pages in
+Chrome and in swb, one at a time, and the `PASS` and `FAIL` lines of each page were counted; a page passes when it says
+`TEST COMPLETE` and has no `FAIL` line. The suite is not in the repository and was not downloaded; the runner was a
+scratch script. The counts are in ADR 0180, "Measurements". Until the WebGL 1 interface exists (step 3 of the ADR),
+swb needs the name `WebGLRenderingContext` for the pages' utility script; the runs of step 1 gave it with
+`--init-script` (the constants of `WebGL2RenderingContext` on an empty function).
 
 ### Media: test files, real files and probes (M14)
 

@@ -72,8 +72,12 @@ mod tests_objects;
 mod tests_present;
 #[cfg(test)]
 mod tests_textures;
+#[cfg(test)]
+mod tests_uniform_buffers;
 mod texture_bindings;
 mod textures;
+mod uniform_buffer_bindings;
+mod uniform_buffers;
 mod uniforms;
 mod uploads;
 mod vertex;

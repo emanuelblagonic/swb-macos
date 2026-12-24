@@ -193,7 +193,9 @@ impl Parser<'_> {
                     self.add_expr(ExprKind::Index(e, index), t.loc, t.offset)?
                 }
                 Tok::Punct(Punct::Dot) => {
-                    self.bump();
+                    // The place of a field selection is its `.` (Chromium,
+                    // probe case `uniform-block-lines`).
+                    let dot = self.bump();
                     let Tok::Ident(name) = self.peek() else {
                         return Err(self.unexpected());
                     };
@@ -207,7 +209,7 @@ impl Parser<'_> {
                         };
                         self.add_expr(kind, t.loc, t.offset)?
                     } else {
-                        self.add_expr(ExprKind::Field(e, name), t.loc, t.offset)?
+                        self.add_expr(ExprKind::Field(e, name), dot.loc, t.offset)?
                     }
                 }
                 Tok::Punct(Punct::Inc) => {

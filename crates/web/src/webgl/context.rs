@@ -118,6 +118,8 @@ pub(super) struct Shadow {
     pub(super) array_buffer: Option<u32>,
     copy_read: Option<u32>,
     copy_write: Option<u32>,
+    /// The bindings of `UNIFORM_BUFFER` (`uniform_buffers.rs`).
+    pub(super) uniform: super::uniform_buffers::UniformBuffers,
     /// The vertex arrays and the current attribute values (`vertex.rs`).
     pub(super) vertex: super::vertex::VertexArrays,
     pub(super) buffers: HashMap<u32, BufferState>,
@@ -147,6 +149,7 @@ impl Shadow {
             array_buffer: None,
             copy_read: None,
             copy_write: None,
+            uniform: super::uniform_buffers::UniformBuffers::default(),
             vertex: super::vertex::VertexArrays::new(attribs as usize),
             buffers: HashMap::new(),
             programs: super::programs::ShaderPrograms::default(),
@@ -608,6 +611,7 @@ impl Context {
         };
         state.deleted = true;
         let shadow = &mut self.shadow;
+        shadow.uniform.deleted(id);
         for binding in [
             &mut shadow.array_buffer,
             &mut shadow.copy_read,
@@ -678,18 +682,16 @@ impl Context {
     }
 
     /// The protocol's target of a WebGL 2 buffer target: `Err(true)` for
-    /// another valid target (not in M23: uniform, transform feedback and
-    /// pixel buffers), `Err(false)` for an invalid one.
+    /// another valid target (not done: transform feedback and pixel
+    /// buffers), `Err(false)` for an invalid one.
     pub(super) fn buffer_target(target: u32) -> Result<BufferTarget, bool> {
         match target {
             ARRAY_BUFFER => Ok(BufferTarget::Array),
             ELEMENT_ARRAY_BUFFER => Ok(BufferTarget::ElementArray),
             COPY_READ_BUFFER => Ok(BufferTarget::CopyRead),
             COPY_WRITE_BUFFER => Ok(BufferTarget::CopyWrite),
-            TRANSFORM_FEEDBACK_BUFFER
-            | UNIFORM_BUFFER
-            | PIXEL_PACK_BUFFER
-            | PIXEL_UNPACK_BUFFER => Err(true),
+            UNIFORM_BUFFER => Ok(BufferTarget::Uniform),
+            TRANSFORM_FEEDBACK_BUFFER | PIXEL_PACK_BUFFER | PIXEL_UNPACK_BUFFER => Err(true),
             _ => Err(false),
         }
     }
@@ -702,6 +704,7 @@ impl Context {
             Ok(BufferTarget::ElementArray) => self.shadow.vertex.current().element_buffer,
             Ok(BufferTarget::CopyRead) => self.shadow.copy_read,
             Ok(BufferTarget::CopyWrite) => self.shadow.copy_write,
+            Ok(BufferTarget::Uniform) => self.shadow.uniform.generic,
             Err(_) => None,
         }
     }
@@ -739,7 +742,7 @@ impl Context {
                 };
                 let (wanted, copy) = match kind {
                     BufferTarget::ElementArray => (BufferKind::ElementArray, false),
-                    BufferTarget::Array => (BufferKind::Other, false),
+                    BufferTarget::Array | BufferTarget::Uniform => (BufferKind::Other, false),
                     BufferTarget::CopyRead | BufferTarget::CopyWrite => (BufferKind::Other, true),
                 };
                 if state.kind != BufferKind::Undefined && state.kind != wanted && !copy {
@@ -759,6 +762,7 @@ impl Context {
             BufferTarget::Array => self.shadow.array_buffer = id,
             BufferTarget::CopyRead => self.shadow.copy_read = id,
             BufferTarget::CopyWrite => self.shadow.copy_write = id,
+            BufferTarget::Uniform => self.shadow.uniform.generic = id,
             BufferTarget::ElementArray => {
                 let old =
                     std::mem::replace(&mut self.shadow.vertex.current_mut().element_buffer, id);
@@ -1067,6 +1071,7 @@ impl Context {
             0x8895 => buffer(self.shadow.vertex.current().element_buffer), // ELEMENT_ARRAY_BUFFER_BINDING
             0x8F36 => buffer(self.shadow.copy_read), // COPY_READ_BUFFER_BINDING
             0x8F37 => buffer(self.shadow.copy_write), // COPY_WRITE_BUFFER_BINDING
+            0x8A28 => buffer(self.shadow.uniform.generic), // UNIFORM_BUFFER_BINDING
             0x85B5 => self.vertex_array_binding(),   // VERTEX_ARRAY_BINDING
             0x8CA7 => self.renderbuffer_binding(),   // RENDERBUFFER_BINDING
             // The drawing buffer (WebGL 1 §2.2, the attributes).
@@ -1089,8 +1094,8 @@ impl Context {
             // The bindings of objects that M23 does not make:
             // PIXEL_PACK_BUFFER_BINDING, PIXEL_UNPACK_BUFFER_BINDING,
             // SAMPLER_BINDING, TRANSFORM_FEEDBACK_BINDING,
-            // TRANSFORM_FEEDBACK_BUFFER_BINDING, UNIFORM_BUFFER_BINDING.
-            0x88ED | 0x88EF | 0x8919 | 0x8E25 | 0x8C8F | 0x8A28 => Param::Null,
+            // TRANSFORM_FEEDBACK_BUFFER_BINDING.
+            0x88ED | 0x88EF | 0x8919 | 0x8E25 | 0x8C8F => Param::Null,
             _ => {
                 self.error(ErrorCode::InvalidEnum);
                 Param::Null
@@ -1103,7 +1108,6 @@ impl Context {
 fn not_done_target(target: u32) -> &'static str {
     match target {
         TRANSFORM_FEEDBACK_BUFFER => "bindBuffer (TRANSFORM_FEEDBACK_BUFFER)",
-        UNIFORM_BUFFER => "bindBuffer (UNIFORM_BUFFER)",
         _ => "bindBuffer (pixel buffer targets)",
     }
 }

@@ -28,6 +28,8 @@ glActiveTexture	void	GLenum
 glAttachShader	void	GLuint	GLuint
 glBeginQuery	void	GLenum	GLuint
 glBindBuffer	void	GLenum	GLuint
+glBindBufferBase	void	GLenum	GLuint	GLuint
+glBindBufferRange	void	GLenum	GLuint	GLuint	GLintptr	GLsizeiptr
 glBindFramebuffer	void	GLenum	GLuint
 glBindRenderbuffer	void	GLenum	GLuint
 glBindSampler	void	GLuint	GLuint
@@ -96,6 +98,7 @@ glGenSamplers	void	GLsizei	GLuint *
 glGenTextures	void	GLsizei	GLuint *
 glGenVertexArrays	void	GLsizei	GLuint *
 glGenerateMipmap	void	GLenum
+glGetActiveUniformBlockiv	void	GLuint	GLuint	GLenum	GLint *
 glGetError	GLenum
 glGetFloatv	void	GLenum	GLfloat *
 glGetGraphicsResetStatus	GLenum
@@ -112,6 +115,7 @@ glGetShaderPrecisionFormat	void	GLenum	GLenum	GLint *	GLint *
 glGetShaderiv	void	GLuint	GLenum	GLint *
 glGetString	const GLubyte *	GLenum
 glGetStringi	const GLubyte *	GLenum	GLuint
+glGetUniformBlockIndex	GLuint	GLuint	const GLchar *
 glGetUniformLocation	GLint	GLuint	const GLchar *
 glGetVertexAttribiv	void	GLuint	GLenum	GLint *
 glHint	void	GLenum	GLenum
@@ -152,6 +156,7 @@ glUniform3uiv	void	GLint	GLsizei	const GLuint *
 glUniform4fv	void	GLint	GLsizei	const GLfloat *
 glUniform4iv	void	GLint	GLsizei	const GLint *
 glUniform4uiv	void	GLint	GLsizei	const GLuint *
+glUniformBlockBinding	void	GLuint	GLuint	GLuint
 glUniformMatrix2fv	void	GLint	GLsizei	GLboolean	const GLfloat *
 glUniformMatrix2x3fv	void	GLint	GLsizei	GLboolean	const GLfloat *
 glUniformMatrix2x4fv	void	GLint	GLsizei	GLboolean	const GLfloat *

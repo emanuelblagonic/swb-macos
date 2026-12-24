@@ -242,6 +242,10 @@ pub(crate) struct Bounds {
     references: HashMap<u64, u32>,
     /// The deleted buffers that a vertex array object still refers to.
     deleted: HashSet<u64>,
+    /// The bytes that the driver has for each buffer whose storage is
+    /// larger than its size (the padding of `mac/uniform_blocks.rs`), by
+    /// serial.
+    storage: HashMap<u64, u64>,
 }
 
 impl Bounds {
@@ -251,7 +255,25 @@ impl Bounds {
         if serial != 0 {
             self.sizes.insert(serial, (size, name));
             self.indices.remove(&serial);
+            self.storage.remove(&serial);
         }
+    }
+
+    /// Records the bytes that the driver has for the buffer `serial`,
+    /// after [`Bounds::set_size`].
+    pub(crate) fn set_storage(&mut self, serial: u64, storage: u64) {
+        if serial != 0 && storage > self.size(serial) {
+            self.storage.insert(serial, storage);
+        } else {
+            self.storage.remove(&serial);
+        }
+    }
+
+    /// The bytes that the driver has for the buffer `serial`: its size and
+    /// the padding.
+    pub(crate) fn storage(&self, serial: u64) -> u64 {
+        let size = self.size(serial);
+        self.storage.get(&serial).copied().unwrap_or(size).max(size)
     }
 
     /// The size of the buffer `serial`; 0 for a buffer without storage, a
@@ -313,6 +335,7 @@ impl Bounds {
 
     /// Forgets the buffer `serial`.
     fn forget(&mut self, serial: u64) {
+        self.storage.remove(&serial);
         self.sizes.remove(&serial);
         self.indices.remove(&serial);
     }

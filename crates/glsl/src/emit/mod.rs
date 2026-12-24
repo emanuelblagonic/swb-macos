@@ -9,8 +9,10 @@
 //!   page's declarations and functions in their order. No other
 //!   directive; macros are expanded in the tree.
 //! - **Precision** on every declaration, from the checks (`types::Info`).
-//! - **Names:** uniforms, vertex outputs, fragment inputs, the structs that
-//!   their types use and all struct fields become `_u` + the page's name
+//! - **Names:** uniforms, the members and the instance names of uniform
+//!   blocks, vertex outputs, fragment inputs, the structs that their types
+//!   use and all struct fields become `_u` + the page's name; the name of
+//!   a uniform block becomes `_b` + the page's name
 //!   (`_h` + 16 hex digits of the FNV-1a hash for names over 1,000
 //!   characters); vertex inputs `_a0`, `_a1`, ... and fragment outputs
 //!   `_o0`, ... in declaration order, with `layout(location = N)`; other
@@ -35,10 +37,12 @@
 //! helper of the size of its definition, indentation is capped.
 
 mod apple;
+mod blocks;
 mod expr;
 
 pub use apple::Dialect;
 pub(crate) use apple::Target;
+pub(crate) use blocks::block_name;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -70,6 +74,8 @@ pub enum InterfaceKind {
     Input,
     /// `out`.
     Output,
+    /// The name of a uniform block.
+    Block,
 }
 
 /// One interface variable of a shader (ADR 0061 section 5, "Maps").
@@ -227,7 +233,12 @@ impl<'a> Emitter<'a> {
                     outputs += 1;
                     format!("_o{}", outputs - 1)
                 }
-                (false, true, Storage::Uniform | Storage::In | Storage::Out, _) => {
+                (
+                    false,
+                    true,
+                    Storage::Uniform | Storage::In | Storage::Out | Storage::Block,
+                    _,
+                ) => {
                     let n = interface_name(&v.name);
                     if !unique(&n, &v.name) {
                         return None;
@@ -254,6 +265,14 @@ impl<'a> Emitter<'a> {
             struct_names.push(name);
             for m in &s.members {
                 if !unique(&interface_name(&m.name), &m.name) {
+                    return None;
+                }
+            }
+        }
+        for b in &info.blocks {
+            let members = b.members.iter().map(|m| (interface_name(&m.name), &m.name));
+            for (emitted, page) in std::iter::once((block_name(&b.name), &b.name)).chain(members) {
+                if !unique(&emitted, page) {
                     return None;
                 }
             }
@@ -322,6 +341,7 @@ impl<'a> Emitter<'a> {
                 location,
             });
         }
+        out.extend(self.block_interface());
         out
     }
 
@@ -339,6 +359,8 @@ impl<'a> Emitter<'a> {
                 .get(id.index())
                 .cloned()
                 .unwrap_or_default(),
+            // A block is no type of a declaration that the emitter writes.
+            Base::Block(_) => String::new(),
         }
     }
 
@@ -545,8 +567,10 @@ impl<'a> Emitter<'a> {
                 let text = format!("{};", self.signature(tree.function(*f), false));
                 self.line(&text);
             }
-            // `invariant` is on the declarations; qualifiers alone only
-            // concern uniform blocks.
+            DeclKind::Block(b) => self.block(*b),
+            // `invariant` is on the declarations; qualifiers alone give
+            // the default matrix packing, which each block member has in
+            // the checks' results.
             DeclKind::Invariant { .. } | DeclKind::Qualifiers(_) => {}
         }
     }
@@ -902,9 +926,9 @@ impl<'a> Emitter<'a> {
     }
 }
 
-/// Which structs the interface variables' types use (uniforms, vertex
-/// outputs, fragment inputs): their names must be the same in both
-/// stages.
+/// Which structs the interface variables' types use (uniforms, the
+/// members of uniform blocks, vertex outputs, fragment inputs): their
+/// names must be the same in both stages.
 fn interface_structs(info: &Info) -> Vec<bool> {
     let mut marked = vec![false; info.structs.len()];
     let mut stack: Vec<StructId> = info
@@ -912,7 +936,13 @@ fn interface_structs(info: &Info) -> Vec<bool> {
         .iter()
         .filter(|v| v.global && !v.builtin)
         .filter(|v| matches!(v.storage, Storage::Uniform | Storage::In | Storage::Out))
-        .filter_map(|v| match v.ty.base {
+        .map(|v| v.ty.base)
+        .chain(
+            info.blocks
+                .iter()
+                .flat_map(|b| b.members.iter().map(|m| m.ty.base)),
+        )
+        .filter_map(|base| match base {
             Base::Struct(id) => Some(id),
             _ => None,
         })
@@ -949,6 +979,7 @@ fn helper_precision(base: Base) -> Option<Precision> {
             ..
         }
         | Base::Struct(_)
+        | Base::Block(_)
         | Base::Void => None,
         _ => Some(Precision::High),
     }

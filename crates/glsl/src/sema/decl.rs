@@ -60,7 +60,7 @@ impl Sema<'_> {
     /// The precision of a declaration of type `t` with the explicit
     /// precision `explicit` (GLSL §4.5.3, §4.5.4): an error for a type that
     /// takes none, and for a type without a default here.
-    fn declared_precision(
+    pub(super) fn declared_precision(
         &self,
         names: &Names,
         t: Type,
@@ -241,8 +241,11 @@ impl Sema<'_> {
                     }
                     location = Some((v, id.loc));
                 }
-                "shared" | "packed" | "std140" | "row_major" | "column_major" => {
-                    return fail("invalid layout qualifier: only valid on uniform blocks");
+                // WebGL 2 §6.25 (Chromium's messages, probe case
+                // `uniform-block-compile`).
+                "shared" | "packed" => return fail("Only std140 layout is allowed in WebGL"),
+                "std140" | "row_major" | "column_major" => {
+                    return fail("layout qualifier only valid for interface blocks");
                 }
                 _ => return fail("invalid layout qualifier"),
             }
@@ -508,8 +511,8 @@ impl Sema<'_> {
                 self.precision_statement(d, *precision, spec)
             }
             DeclKind::Invariant { names: list } => self.invariant_statement(names, d, list),
-            DeclKind::Qualifiers(q) => Self::qualifier_statement(names, d, q),
-            DeclKind::Variables { .. } | DeclKind::Prototype(_) => Ok(()),
+            DeclKind::Qualifiers(q) => self.qualifier_statement(names, d, q),
+            DeclKind::Variables { .. } | DeclKind::Prototype(_) | DeclKind::Block(_) => Ok(()),
         }
     }
 
@@ -595,28 +598,26 @@ impl Sema<'_> {
         Ok(())
     }
 
-    /// `layout(...) uniform;` and other qualifiers without a type.
-    fn qualifier_statement(names: &Names, d: &Decl, q: &Qualifiers) -> Result<(), Diagnostic> {
-        for id in &q.layout {
-            let name = names.text(id.name);
-            let message = match name {
-                "std140" | "row_major" | "column_major" => continue,
-                // WebGL 2 §6.25 (Chromium's message, Khronos
-                // `uniform-block-layouts`).
-                "shared" | "packed" => "Only std140 layout is allowed in WebGL",
-                _ => "invalid layout qualifier",
-            };
-            return Err(error(id.loc, d.offset, name, message));
+    /// `layout(...) uniform;` and other qualifiers without a type
+    /// (Chromium's messages, probe case `uniform-block-compile`).
+    fn qualifier_statement(
+        &mut self,
+        names: &Names,
+        d: &Decl,
+        q: &Qualifiers,
+    ) -> Result<(), Diagnostic> {
+        if q.layout.is_empty() {
+            return Ok(());
         }
-        if !q.layout.is_empty() && q.storage != Some(crate::tree::Storage::Uniform) {
+        if q.storage != Some(crate::tree::Storage::Uniform) {
             return Err(error(
                 q.loc.unwrap_or(d.loc),
                 d.offset,
                 "layout",
-                "invalid layout qualifier: only valid with uniform",
+                "in type qualifier without variable declaration supported in GLSL ES 3.10 and after",
             ));
         }
-        Ok(())
+        self.default_block_layout(names, q)
     }
 
     // ----- Structs -----
@@ -698,7 +699,7 @@ impl Sema<'_> {
                     info.has_bool |= scalar == Scalar::Bool;
                     info.has_matrix |= cols > 1;
                 }
-                Base::Void => {}
+                Base::Void | Base::Block(_) => {}
             }
             info.components = info.components.saturating_add(self.components(ty));
             info.members.push((m.name, ty, precision));
@@ -850,7 +851,7 @@ impl Sema<'_> {
         }
         if matches!(
             self.scopes[0].names.get(&d.name),
-            Some(Symbol::Variable(_) | Symbol::Type(_))
+            Some(Symbol::Variable(_) | Symbol::Type(_) | Symbol::Block)
         ) {
             return fail("redefinition");
         }
@@ -942,7 +943,7 @@ fn empty_struct() -> StructInfo {
 fn storage_word(s: Storage) -> &'static str {
     match s {
         Storage::Const => "const",
-        Storage::Uniform => "uniform",
+        Storage::Uniform | Storage::Block => "uniform",
         Storage::In => "in",
         Storage::Out => "out",
         Storage::Temporary | Storage::Param { .. } => "",
@@ -952,7 +953,7 @@ fn storage_word(s: Storage) -> &'static str {
 /// The type name as a token of a message.
 fn type_token(names: &Names, sema: &Sema<'_>, base: Base) -> String {
     match base {
-        Base::Num { .. } | Base::Void => String::new(),
+        Base::Num { .. } | Base::Void | Base::Block(_) => String::new(),
         Base::Sampler(s) => crate::token::basic_type_name(s).to_owned(),
         Base::Struct(id) => sema
             .struct_info(id)

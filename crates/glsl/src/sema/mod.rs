@@ -22,6 +22,7 @@
 //!
 //! <https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf>
 
+mod blocks;
 mod builtins;
 mod count;
 mod decl;
@@ -41,6 +42,7 @@ use crate::types::{
     BUILTIN_DEPTH_RANGE, Base, ExprType, FunctionInfo, Info, Scalar, Storage, Target, Type,
     Variable,
 };
+pub(crate) use blocks::BlockParse;
 pub(crate) use decl::DeclType;
 use value::Const;
 pub(crate) use value::Value;
@@ -54,6 +56,8 @@ pub(crate) enum Symbol {
     Variable(u32),
     /// A function (its overloads are in `Sema::fn_names`).
     Function,
+    /// The name of a uniform block: it names no value and no type.
+    Block,
 }
 
 /// A name being declared, with its place.
@@ -197,6 +201,11 @@ pub(crate) struct Sema<'a> {
     /// The nesting level of each struct of the tree.
     struct_depth: Vec<usize>,
     structs: Vec<StructInfo>,
+    /// The uniform blocks in declaration order.
+    blocks: Vec<blocks::BlockInfo>,
+    /// The matrix packing of the blocks that follow (`layout(row_major)
+    /// uniform;`, GLSL §4.3.8.2).
+    default_row_major: bool,
     definitions: usize,
     exprs: Vec<ExprInfo>,
     vars: Vec<Var>,
@@ -262,6 +271,8 @@ impl<'a> Sema<'a> {
             scopes: vec![global],
             struct_depth: Vec::new(),
             structs: Vec::new(),
+            blocks: Vec::new(),
+            default_row_major: false,
             definitions: 0,
             exprs: Vec::new(),
             vars: Vec::new(),
@@ -409,7 +420,7 @@ impl<'a> Sema<'a> {
             Base::Num { cols, rows, .. } => u64::from(cols) * u64::from(rows),
             Base::Struct(id) if id == BUILTIN_DEPTH_RANGE => 3,
             Base::Struct(id) => self.struct_info(id).map_or(0, |s| s.components),
-            Base::Void | Base::Sampler(_) => 1,
+            Base::Void | Base::Sampler(_) | Base::Block(_) => 1,
         };
         one.saturating_mul(u64::from(t.array.unwrap_or(1)))
     }
@@ -476,6 +487,7 @@ impl<'a> Sema<'a> {
                     .map_or("", |n| names.text(n));
                 let _ = write!(out, "structure '{name}'");
             }
+            Base::Block(_) => out.push_str("interface block"),
         }
         if let Some(n) = t.array {
             let _ = write!(out, "[{n}]");
@@ -491,7 +503,7 @@ impl<'a> Sema<'a> {
         {
             return match var.public.storage {
                 Storage::Const | Storage::Param { is_const: true, .. } => "const",
-                Storage::Uniform => "uniform",
+                Storage::Uniform | Storage::Block => "uniform",
                 Storage::In => "in",
                 Storage::Out => "out",
                 Storage::Param { .. } | Storage::Temporary => "",
@@ -582,6 +594,7 @@ impl<'a> Sema<'a> {
                         .collect(),
                 })
                 .collect(),
+            blocks: self.blocks.iter().map(|b| b.public(names)).collect(),
         }
     }
 }

@@ -54,6 +54,14 @@ pub struct Limits {
     pub max_combined_texture_image_units: u32,
     /// `MAX_DRAW_BUFFERS`.
     pub max_draw_buffers: u32,
+    /// `MAX_VERTEX_UNIFORM_BLOCKS`.
+    pub max_vertex_uniform_blocks: u32,
+    /// `MAX_FRAGMENT_UNIFORM_BLOCKS`.
+    pub max_fragment_uniform_blocks: u32,
+    /// `MAX_COMBINED_UNIFORM_BLOCKS`.
+    pub max_combined_uniform_blocks: u32,
+    /// `MAX_UNIFORM_BLOCK_SIZE`, in bytes.
+    pub max_uniform_block_size: u32,
     /// `MIN_PROGRAM_TEXEL_OFFSET`.
     pub min_program_texel_offset: i32,
     /// `MAX_PROGRAM_TEXEL_OFFSET`.
@@ -88,6 +96,10 @@ impl Default for Limits {
             max_texture_image_units: 32,
             max_combined_texture_image_units: 64,
             max_draw_buffers: 6,
+            max_vertex_uniform_blocks: 12,
+            max_fragment_uniform_blocks: 12,
+            max_combined_uniform_blocks: 24,
+            max_uniform_block_size: 16_384,
             min_program_texel_offset: -8,
             max_program_texel_offset: 7,
             dialect: Dialect::Es300,

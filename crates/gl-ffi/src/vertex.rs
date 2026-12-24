@@ -48,8 +48,8 @@ use crate::Error;
 use crate::consts::{
     GL_ARRAY_BUFFER, GL_BYTE, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_ELEMENT_ARRAY_BUFFER,
     GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_FIXED, GL_FLOAT, GL_HALF_FLOAT, GL_INT,
-    GL_INT_2_10_10_10_REV, GL_MAP_READ_BIT, GL_MAX_VERTEX_ATTRIBS, GL_SHORT, GL_UNSIGNED_BYTE,
-    GL_UNSIGNED_INT, GL_UNSIGNED_INT_2_10_10_10_REV, GL_UNSIGNED_SHORT,
+    GL_INT_2_10_10_10_REV, GL_MAP_READ_BIT, GL_MAX_VERTEX_ATTRIBS, GL_SHORT, GL_UNIFORM_BUFFER,
+    GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_INT_2_10_10_10_REV, GL_UNSIGNED_SHORT,
     GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
 };
 use crate::context::GlContext;
@@ -91,6 +91,8 @@ pub(crate) struct VertexShadow {
     array_buffer: u32,
     copy_read: u32,
     copy_write: u32,
+    /// The bindings of `UNIFORM_BUFFER` (`uniform_blocks.rs`).
+    pub(crate) uniform: crate::uniform_blocks::UniformBindings,
     /// The number of attributes.
     count: usize,
     /// True once a draw was refused because the driver's bindings had no
@@ -163,7 +165,7 @@ impl VertexShadow {
     }
 
     /// The serial of a live buffer name (0 for 0).
-    fn serial(&self, name: u32) -> u64 {
+    pub(crate) fn serial(&self, name: u32) -> u64 {
         self.buffers.get(&name).copied().unwrap_or(0)
     }
 
@@ -174,6 +176,7 @@ impl VertexShadow {
             GL_ARRAY_BUFFER => self.array_buffer = buffer,
             GL_COPY_READ_BUFFER => self.copy_read = buffer,
             GL_COPY_WRITE_BUFFER => self.copy_write = buffer,
+            GL_UNIFORM_BUFFER => self.uniform.generic = buffer,
             GL_ELEMENT_ARRAY_BUFFER => self.current_mut()?.element_buffer = serial,
             _ => return Err(Error::Refused("a buffer target outside the subset")),
         }
@@ -187,6 +190,7 @@ impl VertexShadow {
             GL_ARRAY_BUFFER => self.array_buffer != 0,
             GL_COPY_READ_BUFFER => self.copy_read != 0,
             GL_COPY_WRITE_BUFFER => self.copy_write != 0,
+            GL_UNIFORM_BUFFER => self.uniform.generic != 0,
             GL_ELEMENT_ARRAY_BUFFER => self.current()?.element_buffer != 0,
             _ => return Err(Error::Refused("a buffer target outside the subset")),
         };
@@ -200,6 +204,7 @@ impl VertexShadow {
     /// and from the bound vertex array object.
     fn deleted(&mut self, name: u32) {
         let serial = self.buffers.remove(&name).unwrap_or(0);
+        self.uniform.deleted(name);
         for binding in [
             &mut self.array_buffer,
             &mut self.copy_read,
@@ -387,14 +392,18 @@ impl GlContext {
     }
 
     /// `glBindBuffer` of `ARRAY_BUFFER`, `ELEMENT_ARRAY_BUFFER`,
-    /// `COPY_READ_BUFFER` or `COPY_WRITE_BUFFER` (other targets are
-    /// refused: the pixel buffer targets would change the meaning of the
-    /// pointers of pixel transfers).
+    /// `COPY_READ_BUFFER`, `COPY_WRITE_BUFFER` or `UNIFORM_BUFFER` (other
+    /// targets are refused: the pixel buffer targets would change the
+    /// meaning of the pointers of pixel transfers).
     pub fn bind_buffer(&mut self, target: u32, buffer: Option<&Buffer>) -> Result<(), Error> {
         let name = buffer.map_or(Ok(0), |b| b.name_in(self.id))?;
         if !matches!(
             target,
-            GL_ARRAY_BUFFER | GL_ELEMENT_ARRAY_BUFFER | GL_COPY_READ_BUFFER | GL_COPY_WRITE_BUFFER
+            GL_ARRAY_BUFFER
+                | GL_ELEMENT_ARRAY_BUFFER
+                | GL_COPY_READ_BUFFER
+                | GL_COPY_WRITE_BUFFER
+                | GL_UNIFORM_BUFFER
         ) {
             return Err(Error::Refused("a buffer target outside the subset"));
         }
@@ -421,9 +430,17 @@ impl GlContext {
         // SAFETY: the driver reads `size` bytes from `pointer`, which has
         // that many (the slice or the checked shared range), or none
         // (null).
-        unsafe { (gl.buffer_data)(target, size, pointer, usage) };
+        #[cfg(not(target_os = "macos"))]
+        unsafe {
+            (gl.buffer_data)(target, size, pointer, usage);
+        }
+        // SAFETY: as above; the function reads no other byte of `pointer`.
         #[cfg(target_os = "macos")]
-        self.bounds_stored(target);
+        unsafe {
+            crate::uniform_blocks::store_padded(gl, target, size, pointer, usage);
+        }
+        #[cfg(target_os = "macos")]
+        self.bounds_stored(target, size as u64);
         Ok(())
     }
 
@@ -734,6 +751,8 @@ impl GlContext {
         let gl = self.gl()?;
         self.check_driver_bindings(gl, false)?;
         #[cfg(target_os = "macos")]
+        self.uniform_blocks_fit(gl)?;
+        #[cfg(target_os = "macos")]
         let disabled = self.bounded_draw(gl, mac::Vertices::Arrays { first, count }, instances)?;
         match instances {
             // SAFETY: every enabled attribute reads from a buffer, inside its
@@ -775,6 +794,8 @@ impl GlContext {
         self.vertex.check_attributes()?;
         let gl = self.gl()?;
         self.check_driver_bindings(gl, true)?;
+        #[cfg(target_os = "macos")]
+        self.uniform_blocks_fit(gl)?;
         #[cfg(target_os = "macos")]
         let disabled = {
             let vertices = mac::Vertices::Elements {

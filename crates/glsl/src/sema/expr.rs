@@ -89,6 +89,10 @@ impl Sema<'_> {
         let var = match self.lookup(n) {
             Some(Symbol::Variable(v)) => Some(v),
             Some(Symbol::Type(_)) => None,
+            // Chromium's message (probe case `uniform-block-compile`).
+            Some(Symbol::Block) => {
+                return Err(error(e.loc, e.offset, text, "variable expected"));
+            }
             Some(Symbol::Function) | None => self.builtin_variable(text),
         };
         let Some(v) = var else {
@@ -182,7 +186,7 @@ impl Sema<'_> {
         };
         if !ok {
             let message = format!(
-                "wrong operand type - no operation '{token}' exists that takes an operand of type {}",
+                "wrong operand type - no operation '{token}' exists that takes an operand of type {} (or there is no acceptable conversion)",
                 self.describe_expr(names, &x)
             );
             return Err(error(e.loc, e.offset, token, message));
@@ -208,7 +212,13 @@ impl Sema<'_> {
         rhs: ExprId,
     ) -> Result<ExprInfo, Diagnostic> {
         let (a, b) = (self.info(lhs), self.info(rhs));
+        if matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
+            let message = "Invalid operation for interface blocks";
+            Self::no_blocks(&[a.ty, b.ty], e.loc, e.offset, binary_token(op), message)?;
+        }
         if op == BinaryOp::Comma {
+            let message = "sequence operator is not allowed for interface blocks";
+            Self::no_blocks(&[a.ty, b.ty], e.loc, e.offset, ",", message)?;
             // WebGL 2 §6.26 (Chromium's message, measured). A sequence is
             // never a constant expression (GLSL §4.3.3).
             if [a.ty, b.ty]
@@ -305,7 +315,8 @@ impl Sema<'_> {
     pub(crate) fn binary_type(&self, op: BinaryOp, l: Type, r: Type) -> Option<Type> {
         use BinaryOp as B;
         if matches!(op, B::Eq | B::Ne) {
-            let ok = l == r && !l.is_void() && !self.has_sampler(l);
+            let block = matches!(l.base, Base::Block(_));
+            let ok = l == r && !l.is_void() && !self.has_sampler(l) && !block;
             return ok.then_some(Type::BOOL);
         }
         let (ls, lc, lr) = l.as_num()?;
@@ -431,7 +442,9 @@ impl Sema<'_> {
                         Storage::Const | Storage::Param { is_const: true, .. } => {
                             fail("can't modify a const")
                         }
-                        Storage::Uniform => fail(&format!("can't modify a uniform \"{name}\"")),
+                        Storage::Uniform | Storage::Block => {
+                            fail(&format!("can't modify a uniform \"{name}\""))
+                        }
                         Storage::In => fail(&format!("can't modify an input \"{name}\"")),
                         _ => Ok(()),
                     };
@@ -479,6 +492,8 @@ impl Sema<'_> {
         if cond.ty != Type::BOOL {
             return Err(error(e.loc, e.offset, "?:", "boolean expression expected"));
         }
+        let message = "ternary operator is not allowed for interface blocks";
+        Self::no_blocks(&[x.ty, y.ty], e.loc, e.offset, "?:", message)?;
         // WebGL 2 §6.26 (Chromium's messages, measured).
         let rule = if x.ty.is_void() || y.ty.is_void() {
             Some("ternary operator is not allowed for void")
@@ -547,6 +562,16 @@ impl Sema<'_> {
                 "array index for samplers must be constant integral expressions",
             ));
         }
+        if constant.is_none() && matches!(result.base, Base::Block(_)) {
+            // GLSL §4.3.7 (Chromium's message, probe case
+            // `uniform-block-compile`).
+            return Err(error(
+                e.loc,
+                e.offset,
+                "[",
+                "array indexes for uniform block arrays must be constant integral expressions",
+            ));
+        }
         if constant.is_none() && self.is_fragment_output(tree, a) {
             return Err(error(
                 e.loc,
@@ -603,6 +628,9 @@ impl Sema<'_> {
     ) -> Result<ExprInfo, Diagnostic> {
         let base = self.info(a);
         let text = names.text(f);
+        if let Base::Block(block) = base.ty.base {
+            return self.block_field(e, &base, block, f, text);
+        }
         if base.ty.array.is_some() {
             return Err(error(
                 e.loc,
@@ -641,6 +669,31 @@ impl Sema<'_> {
                 e.offset,
                 text,
                 " field selection requires structure, vector, or interface block on left hand side",
+            )),
+        }
+    }
+
+    /// A member of a block instance (GLSL §4.3.7; Chromium's messages,
+    /// probe case `uniform-block-compile`).
+    fn block_field(
+        &self,
+        e: &Expr,
+        base: &ExprInfo,
+        block: u32,
+        field: NameId,
+        text: &str,
+    ) -> Result<ExprInfo, Diagnostic> {
+        if base.ty.array.is_some() {
+            let message = "cannot apply dot operator to an array";
+            return Err(error(e.loc, e.offset, ".", message));
+        }
+        match self.block_info(block).and_then(|b| b.member(field)) {
+            Some(m) => Ok(ExprInfo::new(m.ty, m.precision)),
+            None => Err(error(
+                e.loc,
+                e.offset,
+                text,
+                " no such field in interface block",
             )),
         }
     }
@@ -918,6 +971,9 @@ impl Sema<'_> {
             return fail("constructor does not have any arguments");
         }
         let infos: Vec<ExprInfo> = args.iter().map(|&a| self.info(a)).collect();
+        let types: Vec<Type> = infos.iter().map(|a| a.ty).collect();
+        let message = "an interface block cannot be used as a constructor argument for this type";
+        Self::no_blocks(&types, e.loc, e.offset, "constructor", message)?;
         let array = match spec.array {
             None => None,
             Some(ArraySize::Unsized) => Some(u32::try_from(args.len()).unwrap_or(u32::MAX)),

@@ -9,7 +9,9 @@
 //! `bindAttribLocation`, then the lowest free locations in declaration
 //! order; aliasing and inputs that do not fit fail); the counting that
 //! Chromium does at link (samplers, uniform vectors and varyings, by the
-//! packing of GLSL §11); the emitted names. Then the emitter writes both
+//! packing of GLSL §11); the uniform blocks (`blocks.rs`: matching between
+//! the stages after the uniforms, the limits after the counting); the
+//! emitted names. Then the emitter writes both
 //! shaders (`crate::emit`) and the reflection is built (`reflect.rs`).
 //!
 //! The log sentences are Chromium's (probe `link` and `link-rules` of
@@ -19,8 +21,10 @@
 //! <https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf>,
 //! <https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf>
 
+mod blocks;
 mod pack;
 mod reflect;
+mod std140;
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -29,7 +33,8 @@ use crate::limits::Limits;
 use crate::tree::{BasicType, Interpolation, Precision};
 use crate::types::{BUILTIN_DEPTH_RANGE, Base, Info, Storage, Type, Variable};
 use crate::{Shader, Stage};
-pub use reflect::{ActiveAttribute, ActiveOutput, ActiveUniform};
+pub use blocks::ActiveBlock;
+pub use reflect::{ActiveAttribute, ActiveOutput, ActiveUniform, BlockUniform};
 
 /// The names that `bindAttribLocation` bound before the link.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -75,8 +80,15 @@ pub struct Program {
     pub vertex: Option<Emitted>,
     /// The emitted fragment shader and its interface map.
     pub fragment: Option<Emitted>,
+    /// The active uniform blocks, in the order of
+    /// `getActiveUniformBlockName`: one entry for each element of an array
+    /// of blocks. Their uniforms are in `uniforms`, after those of the
+    /// default block.
+    pub blocks: Vec<ActiveBlock>,
     /// The names of `uniforms` to their index.
     uniform_names: HashMap<String, usize>,
+    /// The names of `blocks` to their index.
+    block_names: HashMap<String, usize>,
 }
 
 impl Program {
@@ -98,11 +110,25 @@ impl Program {
         self.uniforms[i].array.then_some(i)
     }
 
+    /// The index of the active uniform block `name`
+    /// (`getUniformBlockIndex`, OpenGL ES 3.0.6 §2.12.6): the whole name of
+    /// an entry (`Block`, or `Block[1]` for an element of an array;
+    /// Chromium, measured: probe case `uniform-block-program-calls`).
+    pub fn block_index(&self, name: &str) -> Option<usize> {
+        self.block_names.get(name).copied()
+    }
+
     /// `getUniformLocation`: the active uniform and the array element that
     /// `name` names (OpenGL ES 3.0.6 §2.12.3): the name of an entry, the
     /// name of an array entry without `[0]`, or with `[i]` below its size
-    /// (decimal digits; Chromium accepts leading zeros, measured).
+    /// (decimal digits; Chromium accepts leading zeros, measured). A
+    /// uniform of a block has no location.
     pub fn uniform_location(&self, name: &str) -> Option<(usize, u32)> {
+        let (i, element) = self.uniform_element(name)?;
+        self.uniforms[i].block.is_none().then_some((i, element))
+    }
+
+    fn uniform_element(&self, name: &str) -> Option<(usize, u32)> {
         if let Some(&i) = self.uniform_names.get(name) {
             return Some((i, 0));
         }
@@ -234,10 +260,12 @@ fn link_sides(
     };
     check_varyings(v, f)?;
     check_uniforms(v, f)?;
+    blocks::check_blocks(v, f)?;
     let locations = assign_attributes(v, bindings, limits)?;
     count_uniforms(v, f, limits)?;
     count_samplers(v, f, limits)?;
     count_varyings(f, limits)?;
+    blocks::count_blocks(v, f, limits)?;
     let failed = |e: emit::EmitError| vec![e.log_line().to_owned()];
     let target = emit::Target::new(limits);
     let vertex_text =
@@ -655,7 +683,7 @@ fn flatten(info: &Info, t: Type, flat: bool, var: u32, out: &mut Vec<pack::Item>
                 }
             }
             Base::Num { cols, rows, .. } => out.push(pack::item(cols, rows, size, flat, var)),
-            Base::Sampler(_) | Base::Void => {}
+            Base::Sampler(_) | Base::Void | Base::Block(_) => {}
         }
     }
 }
@@ -727,7 +755,7 @@ pub(crate) fn gl_type(ty: Type) -> u32 {
             BasicType::USampler2DArray => 0x8DD7,
             _ => 0,
         },
-        Base::Void | Base::Struct(_) => 0,
+        Base::Void | Base::Struct(_) | Base::Block(_) => 0,
     }
 }
 

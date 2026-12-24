@@ -1,7 +1,8 @@
 //! The reflection of a linked program (ADR 0061 section 4; OpenGL ES
 //! 3.0.6 §2.12.3, §2.12.5, §2.12.6): what `getActiveAttrib`,
 //! `getActiveUniform`, `getAttribLocation`, `getUniformLocation` and
-//! `getFragDataLocation` answer.
+//! `getFragDataLocation` answer. The uniform blocks and their uniforms are
+//! in `blocks.rs`.
 //!
 //! Active means statically used (`Variable::used`). Uniforms are listed by
 //! leaf: an array of a basic type once as `name[0]` with its declared
@@ -44,6 +45,26 @@ pub struct ActiveUniform {
     pub emitted: String,
     /// The entry is an array.
     pub array: bool,
+    /// The place of the entry in its uniform block; `None` for a uniform
+    /// of the default block. A uniform of a block has no location and no
+    /// emitted name of its own.
+    pub block: Option<BlockUniform>,
+}
+
+/// Where a uniform of a block is (OpenGL ES 3.0.6 §2.12.6, table 2.12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlockUniform {
+    /// `UNIFORM_BLOCK_INDEX`: the index of the block, of its first element
+    /// for an array of blocks.
+    pub block: u32,
+    /// `UNIFORM_OFFSET`, in bytes.
+    pub offset: u32,
+    /// `UNIFORM_ARRAY_STRIDE`: 0 for a value that is not an array.
+    pub array_stride: u32,
+    /// `UNIFORM_MATRIX_STRIDE`: 0 for a value that is not a matrix.
+    pub matrix_stride: u32,
+    /// `UNIFORM_IS_ROW_MAJOR`: a matrix stored by rows.
+    pub row_major: bool,
 }
 
 impl ActiveUniform {
@@ -135,6 +156,12 @@ pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
             size: x.ty.array,
         })
         .collect();
+    let blocks = super::blocks::reflect(v, f, &mut uniforms);
+    let block_names = blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.name.clone(), i))
+        .collect();
     let uniform_names: HashMap<String, usize> = uniforms
         .iter()
         .enumerate()
@@ -144,7 +171,9 @@ pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
         attributes,
         uniforms,
         outputs,
+        blocks,
         uniform_names,
+        block_names,
         ..Program::default()
     }
 }
@@ -188,7 +217,8 @@ fn enumerate(info: &Info, name: &str, emitted: &str, ty: Type, out: &mut Vec<Act
             size: ty.array.unwrap_or(1),
             emitted: emitted.to_owned(),
             array: ty.array.is_some(),
+            block: None,
         }),
-        Base::Void => {}
+        Base::Void | Base::Block(_) => {}
     }
 }

@@ -38,7 +38,10 @@ pub mod types;
 pub use diag::{Diagnostic, Location, Severity};
 pub use emit::{Dialect, Emitted, InterfaceKind, InterfaceVariable};
 pub use limits::Limits;
-pub use link::{ActiveAttribute, ActiveOutput, ActiveUniform, Bindings, Program, link};
+pub use link::{
+    ActiveAttribute, ActiveBlock, ActiveOutput, ActiveUniform, Bindings, BlockUniform, Program,
+    link,
+};
 pub use names::{NameId, Names};
 
 /// The shader stage.
@@ -56,8 +59,6 @@ pub enum Stage {
 pub enum Unsupported {
     /// A GLSL ES 1.00 shader (no `#version 300 es`).
     Essl100,
-    /// A uniform block.
-    UniformBlocks,
 }
 
 /// The result of a compile.

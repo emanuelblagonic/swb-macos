@@ -183,6 +183,7 @@ fn decl(t: &Tree, id: crate::tree::DeclId) -> String {
             format!("invariant {}", n.join(","))
         }
         DeclKind::Qualifiers(_) => "qualifiers".to_owned(),
+        DeclKind::Block(b) => format!("block {b}"),
         DeclKind::Prototype(f) => format!("prototype {}", t.name(t.function(*f).name)),
     }
 }
@@ -480,8 +481,20 @@ fn front_end_errors() {
         "ERROR: 0:3: 'struct' : Embedded struct definitions are not allowed"
     );
     assert_eq!(
-        error("uniform Block { float x; };"),
-        "ERROR: 0:3: 'Block' : uniform blocks are not supported by swb"
+        error("uniform Block { float x; }"),
+        "ERROR: 0:3: '' : syntax error"
+    );
+    assert_eq!(
+        error("uniform Block { float x; } a, b;"),
+        "ERROR: 0:3: ',' : syntax error"
+    );
+    assert_eq!(
+        error("uniform Block { };"),
+        "ERROR: 0:3: '}' : syntax error"
+    );
+    assert_eq!(
+        error("uniform Block { float x; } b[2][2];"),
+        "ERROR: 0:3: '[]' : arrays of arrays supported in GLSL ES 3.10 and above only"
     );
     assert_eq!(
         error("in Block { float x; };"),
@@ -566,8 +579,12 @@ fn results() {
     let s = shader(Stage::Vertex, "void main() {}");
     assert_eq!(s.unsupported, Some(crate::Unsupported::Essl100));
     assert!(s.tree.is_none());
-    let s = shader(Stage::Vertex, "#version 300 es\nuniform B { float x; };");
-    assert_eq!(s.unsupported, Some(crate::Unsupported::UniformBlocks));
+    let s = shader(
+        Stage::Vertex,
+        "#version 300 es\nuniform B { float x; };\nvoid main() {}",
+    );
+    assert_eq!(s.unsupported, None);
+    assert!(s.compiled, "{}", s.log);
     let s = shader(
         Stage::Vertex,
         "#version 300 es\n#pragma STDGL invariant(all)\nvoid main() {}",

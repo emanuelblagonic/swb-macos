@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 
 use super::{Emitter, interface_name};
 use crate::tree::{AssignOp, BinaryOp, Callee, ExprId, ExprKind, TypeBase, UnaryOp};
-use crate::types::{BUILTIN_DEPTH_RANGE, Base, Scalar, Target};
+use crate::types::{BUILTIN_DEPTH_RANGE, Base, Scalar, Target, Type};
 
 /// The precedence levels, from the loosest.
 const COMMA: u8 = 1;
@@ -180,6 +180,7 @@ impl Emitter<'_> {
                         Base::Struct(id) if id != BUILTIN_DEPTH_RANGE => {
                             interface_name(tree.name(*f))
                         }
+                        Base::Block(_) => interface_name(tree.name(*f)),
                         _ => tree.name(*f).to_owned(),
                     },
                     _ => tree.name(*f).to_owned(),
@@ -188,7 +189,15 @@ impl Emitter<'_> {
             }
             ExprKind::Call { callee, args } => (PRIMARY, self.call(e, *callee, args)),
             ExprKind::Method { object, .. } => {
-                (POSTFIX, vec![Expr(*object, POSTFIX), Text(".length()")])
+                match self.info.exprs.get(object.index()).map(|t| t.ty) {
+                    // The length of an array of blocks: its value (the
+                    // drivers differ on `length()` of a block instance).
+                    Some(Type {
+                        base: Base::Block(_),
+                        array: Some(n),
+                    }) => (PRIMARY, vec![Owned(n.to_string())]),
+                    _ => (POSTFIX, vec![Expr(*object, POSTFIX), Text(".length()")]),
+                }
             }
         }
     }

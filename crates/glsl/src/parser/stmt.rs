@@ -22,7 +22,7 @@ impl Parser<'_> {
         offset: usize,
     ) -> Result<StmtId, Diagnostic> {
         let id = self.tree.add_stmt(kind, loc, offset);
-        self.sema.stmt(&self.tree, &self.pp.names, id)?;
+        self.sema.stmt(&self.tree, id)?;
         Ok(id)
     }
 

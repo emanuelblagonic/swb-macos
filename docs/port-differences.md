@@ -179,6 +179,17 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   `Dialect`; `Info` carries the values of constant calls only for the macOS dialect.
 - `swb-automation`: an `eval` step waits for its promise as long as the caller's patience when that is more than 30 s
   (only the game tests give more).
+- Uniform blocks and uniform buffers (ADR 0180; new on all systems, **the Linux path was not compiled or run**):
+  `swb-glsl` (`sema/blocks.rs`, `link/blocks.rs`, `link/std140.rs`, `emit/blocks.rs` and hooks in the parser, `sema/`,
+  `link/`, `emit/`, `types.rs`, `tree.rs`, `limits.rs`: four new limits; `Unsupported::UniformBlocks` is gone, and
+  `ActiveUniform` has the new field `block`), `swb-gl-ffi` (`uniform_blocks.rs`, five more functions in `loader.rs`,
+  constants, `vertex.rs`: the target `UNIFORM_BUFFER` and, on macOS only, the padded `glBufferData` and the block check
+  before a draw; `tests/data/khronos-commands.txt` got its five lines by hand), `swb-gpu-ipc` (`BufferTarget::Uniform`,
+  the records `BindUniformBuffer` and `UniformBlockBinding` with the numbers 120 and 121), `swb-gpu` (`execute.rs`: the
+  two records), `swb-web` (`webgl/uniform_buffers.rs`, `uniform_buffer_bindings.rs`, and hunks in `context.rs`,
+  `programs.rs`, `draws.rs`, `members.rs`). On Linux `bindBufferRange` goes to the driver at the bind, and the driver's
+  robust buffer access guards a block's read; there is no padding. `justfile`: `test-webgl` names the new test program
+  `gpu_process_uniform_blocks`.
 - Tests: a table of macOS values in `engine/tests/webgl.rs` (the Linux values stay), `cfg` parts in the GPU process
   tests of `swb`.
 
@@ -246,7 +257,7 @@ One thread for open sockets, up to 6 for handshakes (`net/src/websocket/mod.rs:6
 
 | Topic | State on macOS |
 |---|---|
-| WebGL (feature `webgl`, crates `gl-ffi`, `gpu`, `gpu-ipc`, `glsl`, GPU process) | Works on another backend (ADR 0179): CGL and OpenGL 4.1 core in place of EGL and OpenGL ES 3.0, a bounds check of every draw in place of robust buffer access, POSIX shared memory in place of sealed memfds, a watch of the physical footprint (5 GiB) in place of `RLIMIT_DATA` (3 GiB), shaders in GLSL 4.10. What a page sees is the same but the driver's limits (16 texture units a stage; Mesa 32) and the differences that ADR 0179 lists. The tests run on Apple's software renderer in place of llvmpipe; the probe tool, the hostile runner and `just check-webgl` do not run (docs/testing.md, "WebGL on macOS") |
+| WebGL (feature `webgl`, crates `gl-ffi`, `gpu`, `gpu-ipc`, `glsl`, GPU process) | Works on another backend (ADR 0179): CGL and OpenGL 4.1 core in place of EGL and OpenGL ES 3.0, a bounds check of every draw in place of robust buffer access, POSIX shared memory in place of sealed memfds, a watch of the physical footprint (5 GiB) in place of `RLIMIT_DATA` (3 GiB), shaders in GLSL 4.10. What a page sees is the same but the driver's limits (16 texture units a stage; Mesa 32; `UNIFORM_BUFFER_OFFSET_ALIGNMENT` 256; Mesa 16) and the differences that ADR 0179 and ADR 0180 list. Uniform buffers: the layer checks the blocks of every draw and keeps the storage of every buffer at a multiple of 16 bytes (ADR 0180 section 4). The tests run on Apple's software renderer in place of llvmpipe; the probe tool, the hostile runner and `just check-webgl` do not run (docs/testing.md, "WebGL on macOS") |
 | PipeWire | Replaced by Core Audio. `media-ffi/tests/pipewire.rs` is off; `coreaudio.rs` has 1 test, run by hand |
 | Sanitizers (`just media-asan`, part of `just check-media`) | Not usable; the sound output alone was checked by hand |
 | `just check` | Not usable (macos-port.md:60); test crate by crate |

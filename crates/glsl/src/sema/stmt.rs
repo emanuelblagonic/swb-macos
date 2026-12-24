@@ -169,12 +169,7 @@ impl Sema<'_> {
     // ----- Statements -----
 
     /// A statement is complete.
-    pub(crate) fn stmt(
-        &mut self,
-        tree: &Tree,
-        names: &Names,
-        id: StmtId,
-    ) -> Result<(), Diagnostic> {
+    pub(crate) fn stmt(&mut self, tree: &Tree, id: StmtId) -> Result<(), Diagnostic> {
         let s = tree.stmt(id);
         let fail = |token: &str, m: &str| Err(error(s.loc, s.offset, token, m));
         match &s.kind {
@@ -207,8 +202,16 @@ impl Sema<'_> {
                     fail("discard", "discard supported in fragment shaders only")
                 }
             }
-            StmtKind::Return(value) => self.return_statement(names, s, *value),
+            StmtKind::Return(value) => self.return_statement(s, *value),
             StmtKind::DoWhile { cond, .. } => self.check_condition(tree, *cond),
+            // Chromium's message (probe case `uniform-block-compile`).
+            StmtKind::Expr(Some(e)) | StmtKind::For { step: Some(e), .. } => Self::no_blocks(
+                &[self.info(*e).ty],
+                s.loc,
+                s.offset,
+                "",
+                "expression statement is not allowed for interface blocks",
+            ),
             _ => Ok(()),
         }
     }
@@ -271,7 +274,6 @@ impl Sema<'_> {
 
     fn return_statement(
         &mut self,
-        names: &Names,
         s: &crate::tree::Stmt,
         value: Option<ExprId>,
     ) -> Result<(), Diagnostic> {
@@ -286,12 +288,8 @@ impl Sema<'_> {
             Some(v) => {
                 let info = self.info(v);
                 if info.ty != ret {
-                    let message = format!(
-                        "function return is not matching type: '{}' and '{}'",
-                        self.describe_expr(names, &info),
-                        self.describe(names, "", ret, self.fns[f as usize].ret_precision)
-                    );
-                    return fail(message);
+                    // Chromium's message (probe `semantics`).
+                    return fail("function return is not matching type:".into());
                 }
                 Ok(())
             }

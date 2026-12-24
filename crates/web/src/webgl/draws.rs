@@ -353,7 +353,8 @@ impl Context {
             .iter()
             .all(|a| !a.enabled || a.buffer.is_some())
             && self.attribute_types_match(&link)
-            && self.outputs_match(&link);
+            && self.outputs_match(&link)
+            && self.uniform_blocks_backed(id, &link);
         if !self.stencil_consistent() || !attributes_ok || !self.samplers_ok(id) {
             self.error(ErrorCode::InvalidOperation);
             return false;

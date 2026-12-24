@@ -244,10 +244,9 @@ fn members_that_are_not_done() {
     let js = "(() => { const gl = document.getElementById('c').getContext('webgl2'); const e = () => gl.getError(); \
         const out = {}; \
         out.none = [gl.beginTransformFeedback(gl.POINTS), e(), e()]; \
-        out.result = [gl.getUniformBlockIndex(gl.createProgram(), 'x'), e(), e()]; \
         const t = gl.createTransformFeedback(); out.create = [Object.prototype.toString.call(t), e(), gl.isTransformFeedback(t), e()]; \
         out.nullable = [gl.getTransformFeedbackVarying(gl.createProgram(), 0), e(), e()]; \
-        out.any = [gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 0), e(), e()]; \
+        out.any = [gl.getIndexedParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING, 0), e(), e()]; \
         out.xr = Object.prototype.toString.call(gl.makeXRCompatible()); \
         return out; })()";
     let before = recorder.borrow().commands.len();
@@ -255,15 +254,14 @@ fn members_that_are_not_done() {
         answer(&mut rt, js),
         serde_json::json!({
             "none": [null, 1282, 0],
-            "result": [u32::MAX, 1282, 0],
             "create": ["[object WebGLTransformFeedback]", 1282, false, 1282],
             "nullable": [null, 1282, 0],
             "any": [null, 1282, 0],
             "xr": "[object Promise]",
         })
     );
-    // The only records are the programs'.
-    assert_eq!(recorder.borrow().commands.len(), before + 2);
+    // The only record is the program's.
+    assert_eq!(recorder.borrow().commands.len(), before + 1);
 }
 
 /// Setting `width` or `height` resizes the drawing buffer; a canvas with a
