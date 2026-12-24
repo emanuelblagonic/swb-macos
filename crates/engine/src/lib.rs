@@ -5,6 +5,7 @@
 //! both drive a [`Page`].
 
 mod access;
+mod blob_images;
 mod boxes;
 mod dialogs;
 mod document;

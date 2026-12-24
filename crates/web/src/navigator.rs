@@ -156,6 +156,12 @@ impl g::navigator::NavigatorImpl for WebState {
         send_beacon(cx, &url, data)
     }
 
+    /// Without a gamepad Chrome 159 gives a new array of eight `null`s for each call. Games
+    /// call it in every frame.
+    fn get_gamepads(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<Vec<swb_js::Value>> {
+        Ok(vec![swb_js::Value::Null; 8])
+    }
+
     fn storage(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
         crate::indexed_db::storage_manager_object(cx)
     }

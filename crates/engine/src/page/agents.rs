@@ -36,8 +36,8 @@ use std::time::Duration;
 
 use swb_net::Origin;
 use swb_web::{
-    AgentShared, BroadcastGroup, Databases, DocumentKey, HEAP_LIMIT, MailTarget, SCRIPT_BUDGET,
-    ScriptRuntime,
+    AgentShared, BroadcastGroup, Databases, DocumentKey, HEAP_LIMIT, LongTaskTime, MailTarget,
+    SCRIPT_BUDGET, ScriptRuntime,
 };
 
 use super::Page;
@@ -51,7 +51,7 @@ const MAX_GONE: usize = 64;
 
 /// The limits of the runtimes of a page (ADR 0031 section 11). Tests use other
 /// ones ([`Page::set_agent_limits`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AgentLimits {
     /// The heap of one runtime, in bytes.
     pub heap: usize,
@@ -67,6 +67,10 @@ pub struct AgentLimits {
     /// The time limit of a task of the top level's runtime; `None` keeps the default. It
     /// rules the runtimes that are made after the call.
     pub top_task_time: Option<Duration>,
+    /// The part of the real time by which the time of the long tasks falls again
+    /// ([`swb_web::LongTaskTime`]); 0 (the default): never, so a document stops for good when it
+    /// has used its budget. It rules the runtimes that are made after the call.
+    pub long_task_refill: f64,
 }
 
 impl Default for AgentLimits {
@@ -78,11 +82,29 @@ impl Default for AgentLimits {
             page_long_tasks: 2 * SCRIPT_BUDGET,
             task_time: None,
             top_task_time: None,
+            long_task_refill: 0.0,
         }
     }
 }
 
 impl AgentLimits {
+    /// The limits for a window that a person uses, where a page can stay open for hours: a task
+    /// has 15 s (a page that computes a volume of 128 x 128 x 128 values before its first
+    /// picture needs 5 to 7 s), and the time of long tasks falls by half of the time that
+    /// passes. So only a page that keeps more than half of the thread busy for minutes stops.
+    /// Between two tasks the window handles its input: a person can close such a page.
+    pub fn for_a_window() -> AgentLimits {
+        let task = Some(Duration::from_secs(15));
+        AgentLimits {
+            long_tasks: 2 * SCRIPT_BUDGET,
+            page_long_tasks: 4 * SCRIPT_BUDGET,
+            task_time: task,
+            top_task_time: task,
+            long_task_refill: 0.5,
+            ..AgentLimits::default()
+        }
+    }
+
     /// The limits for a test that compares values: 60 s for a task and 300 s for the long tasks
     /// of a runtime, in real time. The scripts of some sites need 3 to 4 s for a task in the test
     /// profile: with the browser's limit of 5 s, the result depends on the load of the machine.
@@ -131,7 +153,7 @@ pub(super) struct Agents {
     /// one document to the next.
     pub(super) databases: Option<Databases>,
     /// The long tasks of the runtimes that have gone.
-    spent: Duration,
+    spent: LongTaskTime,
     /// True after the warning about the page's long tasks.
     stopped_warned: bool,
     limits: AgentLimits,
@@ -157,7 +179,7 @@ impl Agents {
         self.gone.clear();
         self.warned = false;
         self.shared = None;
-        self.spent = Duration::ZERO;
+        self.spent = LongTaskTime::new(self.limits.long_task_refill);
         self.stopped_warned = false;
         self.lowered = false;
         self.dirty = false;
@@ -183,13 +205,15 @@ impl Agents {
             runtime.set_time_limit(limit);
         }
         runtime.set_script_budget(self.limits.long_tasks);
+        runtime.set_long_task_refill(self.limits.long_task_refill);
     }
 }
 
 impl Page {
-    /// Sets the limits of the page's runtimes (tests and tools).
+    /// Sets the limits of the page's runtimes.
     pub fn set_agent_limits(&mut self, limits: AgentLimits) {
         self.agents.limits = limits;
+        self.agents.spent = LongTaskTime::new(limits.long_task_refill);
     }
 
     /// Sets the limits of the page's workers (tests).
@@ -371,6 +395,7 @@ impl Page {
         if let Some(limit) = self.agents.limits.task_time {
             runtime.set_time_limit(limit);
         }
+        runtime.set_long_task_refill(self.agents.limits.long_task_refill);
         #[cfg(feature = "webgl")]
         self.webgl.give(&mut runtime);
         log::debug!("{frame}: a script runtime for its origin");
@@ -566,7 +591,7 @@ impl Page {
             (limits.heap, limits.long_tasks)
         } else {
             let mut heap = 0usize;
-            let mut time = self.agents.spent;
+            let mut time = self.agents.spent.get();
             for (id, runtime) in self.agent_runtimes() {
                 if id != agent && id != top {
                     heap = heap.saturating_add(runtime.heap_size());
@@ -610,7 +635,7 @@ impl Page {
 
     #[cold]
     fn check_long_tasks_of_all(&mut self) {
-        let spent = self.agents.spent;
+        let spent = self.agents.spent.get();
         let total = self.all_runtimes().fold(spent, |sum, runtime| {
             sum.saturating_add(runtime.long_task_time())
         });
@@ -646,16 +671,13 @@ impl Page {
                 self.remember_gone(origin);
             }
             if let Some(runtime) = self.script.take() {
-                self.agents.spent = self.agents.spent.saturating_add(runtime.long_task_time());
+                self.agents.spent.add(runtime.long_task_time());
             }
             self.scripts_dropped = true;
             self.finish_parse_without_scripts();
         } else if let Some(at) = self.agents.others.iter().position(|a| a.id == agent) {
             let gone = self.agents.others.swap_remove(at);
-            self.agents.spent = self
-                .agents
-                .spent
-                .saturating_add(gone.runtime.long_task_time());
+            self.agents.spent.add(gone.runtime.long_task_time());
             self.remember_gone(gone.origin);
         }
         self.agents.lowered = true;
@@ -719,7 +741,7 @@ impl Page {
             let keep = live.contains(&agent.id);
             if !keep {
                 gone.push(agent.id);
-                spent = spent.saturating_add(agent.runtime.long_task_time());
+                spent.add(agent.runtime.long_task_time());
             }
             keep
         });

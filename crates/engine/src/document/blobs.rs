@@ -3,17 +3,18 @@
 //! <https://w3c.github.io/FileAPI/#blob-url-resolve>).
 //!
 //! The Blob URL store belongs to the script runtime of the document's agent
-//! ([`swb_web::BlobUrlStore`]), so a document finds the URLs of its own origin only, and a
-//! document that no script runtime had finds none. The request takes the content along
+//! ([`swb_web::BlobUrlStore`]), so a document finds the URLs of its own origin only. A frame
+//! document gets the store when it is made, as its first loads start then, also if it never
+//! runs a script; another document gets it with its first task. The request takes the content along
 //! ([`swb_net::Request::blob`]): a script can revoke the URL after the load has started.
 //! That is when the element's fetch starts, which for a script or a module is at once, and
 //! for an image or a style sheet at the end of the task. Chrome 159 takes the content of an
 //! image at that time too (an image whose URL the same task revokes fires `error`), but
 //! that of a style sheet at once.
 //!
-//! The bytes of the requests that are on their way count in a budget: the page's for the
-//! bodies of frame documents, or one of [`MAX_BLOB_BODIES`] for the top-level document.
-//! Without it a page could start any number of requests of one large blob.
+//! The bytes of the requests that are on their way count in a budget of [`MAX_BLOB_BODIES`]:
+//! one for the top-level document and one for all frame documents. Without it a page could
+//! start any number of requests of one large blob.
 //!
 //! Navigations (`iframe`, a link) to a `blob:` URL are not here: they are refused.
 
@@ -24,29 +25,31 @@ use swb_web::BlobUrlStore;
 
 use super::DocumentState;
 
-/// The most bytes of blobs in the requests of the top-level document: what the Blob URL
-/// store of a page can hold.
+/// The most bytes of blobs in requests: what the Blob URL store of a page can hold.
 const MAX_BLOB_BODIES: usize = 256 << 20;
 
 /// The Blob URLs of a document.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Blobs {
-    urls: BlobUrlStore,
-    budget: Arc<ByteBudget>,
+    /// `None` until a script runtime has the document.
+    pub(crate) urls: Option<BlobUrlStore>,
+    pub(crate) budget: Arc<ByteBudget>,
+}
+
+impl Default for Blobs {
+    fn default() -> Blobs {
+        Blobs {
+            urls: None,
+            budget: ByteBudget::new(MAX_BLOB_BODIES),
+        }
+    }
 }
 
 impl DocumentState {
     /// See `swb_web::EngineHost::use_blob_urls`. The agent of a document does not change.
     pub(crate) fn use_blob_urls(&mut self, urls: &BlobUrlStore) {
-        if self.blobs.is_none() {
-            let budget = self
-                .body_budget
-                .clone()
-                .unwrap_or_else(|| ByteBudget::new(MAX_BLOB_BODIES));
-            self.blobs = Some(Blobs {
-                urls: urls.clone(),
-                budget,
-            });
+        if self.blobs.urls.is_none() {
+            self.blobs.urls = Some(urls.clone());
         }
     }
 
@@ -62,14 +65,14 @@ impl DocumentState {
         if request.url.scheme() != "blob" || request.blob.is_some() {
             return;
         }
-        let Some(blobs) = &self.blobs else {
+        let Some(urls) = &self.blobs.urls else {
             return;
         };
         let mut reservation = None;
-        let body = blobs.urls.body(request.url.as_str(), |len| {
+        let body = urls.body(request.url.as_str(), |len| {
             reservation = usize::try_from(len)
                 .ok()
-                .and_then(|len| Reservation::new(&blobs.budget, len));
+                .and_then(|len| Reservation::new(&self.blobs.budget, len));
             if reservation.is_none() {
                 log::warn!("a document loads too many bytes of blobs at once");
             }

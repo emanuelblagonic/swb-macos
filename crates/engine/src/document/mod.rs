@@ -101,6 +101,7 @@ use crate::selection::{Selection, TreeOrder};
 use crate::web_fonts::WebFonts;
 use swb_dom::LiveRange;
 
+pub(crate) use blobs::Blobs;
 pub(crate) use derived::Derived;
 pub(crate) use history_api::{HistoryInfo, StateChange};
 pub(crate) use media::MediaGeometry;
@@ -213,6 +214,8 @@ pub(crate) struct DocumentInit {
     /// frame documents and the page has not taken yet; `None` for the
     /// top-level document.
     pub(crate) body_budget: Option<Arc<ByteBudget>>,
+    /// The Blob URLs that the document can load.
+    pub(crate) blobs: Blobs,
     /// The page's budget for the fonts of frame documents; `None` for the
     /// top-level document.
     pub(crate) font_budget: Option<Arc<ByteBudget>>,
@@ -352,9 +355,8 @@ pub struct DocumentState {
     pub(crate) dialogs: Option<Rc<crate::dialogs::Dialogs>>,
     /// See [`DocumentInit::body_budget`].
     pub(crate) body_budget: Option<Arc<ByteBudget>>,
-    /// The Blob URLs that the document can load ([`blobs`]); `None`
-    /// before a script runtime had it.
-    pub(crate) blobs: Option<blobs::Blobs>,
+    /// The Blob URLs that the document can load ([`blobs`]).
+    pub(crate) blobs: Blobs,
     pub(crate) encoding: &'static Encoding,
     /// The content type of the response (`document.contentType`).
     content_type: String,
@@ -649,7 +651,7 @@ impl DocumentState {
             referrer_policy: init.referrer_policy,
             refresh_header: None,
             body_budget: init.body_budget,
-            blobs: None,
+            blobs: init.blobs,
             url,
             encoding: init.encoding,
             content_type: init.content_type,

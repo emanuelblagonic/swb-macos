@@ -301,6 +301,7 @@ impl Page {
             storage_partition,
             referrer,
             referrer_policy,
+            blob_urls: self.blob_urls_of(&origin),
         });
         doc.frame_id = id;
         doc.refresh_header = parsed.refresh;
@@ -416,6 +417,13 @@ impl Page {
                 Some(creator.initiator().policy)
             })
             .unwrap_or_default()
+    }
+
+    /// The Blob URLs that a document of `origin` finds: those of its agent, if it is there. An
+    /// agent that comes later gives the document its own with the first task.
+    fn blob_urls_of(&self, origin: &Origin) -> Option<swb_web::BlobUrlStore> {
+        let agent = self.agent_of_origin(origin)?;
+        self.runtime_of(agent).map(ScriptRuntime::blob_urls)
     }
 
     /// What the document that frame `id` commits at `url` has of its surroundings: whether

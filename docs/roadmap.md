@@ -4012,7 +4012,7 @@ findings to the area where they belong.
   `clientInformation`, `crossOriginIsolated`, `BarProp`, `moveTo` and
   `resizeTo`, `stop`, `webkitRequestAnimationFrame`, `scheduler`,
   `navigator.permissions`, `locks`, `storage.persist`, `userAgentData`,
-  `vibrate`, `getGamepads`, `mediaSession`, `wakeLock`, `geolocation`. CSSOM:
+  `vibrate`, real gamepads (`getGamepads` gives `null`s), `mediaSession`, `wakeLock`, `geolocation`. CSSOM:
   `CSSKeyframesRule.cssRules`, `CSSFontFaceRule.style`, `DOMQuad`. Events:
   `TouchEvent`, `Touch`, `TouchList`. ARIA members with element references.
   The departures of the parts that exist are in the ADR.
@@ -5601,6 +5601,9 @@ findings to the area where they belong.
   Blob URL (the item of M8 feature 10b below); a style sheet of any MIME
   type applies, also `text/plain` in a page without quirks (Chrome 159 does
   not apply a Blob of `text/plain`; responses of a server not measured);
+  images of `data:` URLs that a script makes (one for each frame of a
+  canvas) stay decoded until the document goes, and so do `blob:` images of
+  styles (`blob_images.rs` lets the other `blob:` images go);
   synchronous XHR (a departure); more than one `progress` event for large
   bodies (XHR, `FileReader`) and the XHR `progress` at `readyState` 4; the
   events of `modulepreload` (those of `rel=preload`: done, ADR 0172); `sizes=auto` images fire no
@@ -6826,6 +6829,11 @@ findings to the area where they belong.
     `a_small_read_into_a_large_view_writes_only_its_pixel` (the time limit of a script) and
     `query_results_and_syncs_come_in_a_later_task` (its wait of 30 s; alone it takes 18 s on
     Apple's software renderer); both 3 of 3 alone.
+  - macOS, 2026-12-24, the tests of images and frames beside two other builds, load averages
+    of 120 to 290: `webgl.rs` `a_small_read_into_a_large_view_writes_only_its_pixel` (the time
+    limit; 2 of 3 alone) and `webgl_chrome_mac.rs`
+    `a_video_with_ranges_of_two_origins_is_not_uploaded` (the video had no frame yet; 3 of 3
+    alone).
   - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
     once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,

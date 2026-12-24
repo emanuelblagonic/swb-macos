@@ -69,6 +69,7 @@ fn state_with(
         creator_url: None,
         style_budget: None,
         body_budget: None,
+        blobs: super::Blobs::default(),
         font_budget: None,
         fonts: Rc::default(),
         node_room: None,

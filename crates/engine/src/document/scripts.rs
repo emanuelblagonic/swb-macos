@@ -159,6 +159,11 @@ impl DocumentState {
         let mut request = Box::new(Request::get(url, Destination::Script));
         request.integrity = integrity;
         self.attach_blob(&mut request);
+        if request.url.scheme() == "blob" && request.blob.is_none() {
+            // Without a request, as in Chrome: `import()` rejects before the next task.
+            log::warn!("{} names no blob of the document", request.url);
+            return false;
+        }
         let fetch = ScriptFetch {
             target,
             request,

@@ -20,6 +20,7 @@ use swb_style::Length;
 use swb_style::cssom::sheet::{SheetRef, StyleMemory, StyleSheet};
 
 use crate::access::ImageKey;
+use crate::blob_images::BlobImages;
 use crate::image_animations::ImageAnimations;
 use crate::image_source::SelectedImage;
 use crate::media::controls::ControlsKey;
@@ -458,18 +459,26 @@ pub(crate) fn response_origin_clean(document: &Origin, response: &Url) -> bool {
 pub(crate) enum ImageState {
     Loading,
     Loaded(Arc<DecodedImage>),
+    /// Loaded, but only the file is there now ([`crate::blob_images`]): the image has this
+    /// size, and [`Images::unpack`] brings its pixels back.
+    Packed(NaturalSize),
     Failed,
 }
 
 impl ImageState {
+    /// True for an image that came and could be decoded.
+    pub(crate) fn is_loaded(&self) -> bool {
+        matches!(self, ImageState::Loaded(_) | ImageState::Packed(_))
+    }
+
     /// The state after a fetch of the image at `url` completed.
     pub(crate) fn from_fetch(
         url: &Url,
-        result: Result<Response, NetError>,
+        result: &Result<Response, NetError>,
         counting: &CountBudget,
     ) -> Self {
         match result {
-            Ok(response) if response.is_success() => Self::decode(url, &response, counting),
+            Ok(response) if response.is_success() => Self::decode(url, response, counting),
             Ok(response) => {
                 log::warn!("image {url}: HTTP {}", response.status);
                 ImageState::Failed
@@ -572,7 +581,9 @@ pub(crate) struct Images {
     pub(crate) by_url: HashMap<ImageKey, ImageState>,
     /// The images in `by_url` whose pixels the page may read: the others
     /// taint a canvas that they are drawn into (see [`Images::note_origin`]).
-    clean: HashSet<ImageKey>,
+    pub(crate) clean: HashSet<ImageKey>,
+    /// The images of `blob:` URLs among them.
+    pub(crate) blobs: BlobImages,
     /// The image of each `<img>` element (its URL and pixel density) and
     /// the poster of each `<video>` element (density 1).
     pub(crate) by_node: HashMap<NodeId, SelectedImage>,
@@ -609,9 +620,8 @@ pub(crate) struct Images {
     /// The page-wide budget for the decoded pixels of frame documents'
     /// images (ADR 0031 section 11); `None` for the top-level document.
     budget: Option<Arc<ByteBudget>>,
-    /// What the loaded raster images hold of `budget`; the bytes return
-    /// when the images go with the document.
-    held: Vec<Arc<Reservation>>,
+    /// What the loaded images hold of `budget`; the bytes return when the images go.
+    pub(crate) held: HashMap<ImageKey, Arc<Reservation>>,
     /// The content generation of each image whose pixels changed without a
     /// new decode ([`Images::bump_generation`]; the frames of a video in
     /// M14). The damage of a frame covers an image whose generation changed
@@ -652,6 +662,14 @@ struct VideoImage {
 }
 
 impl Images {
+    /// The images that elements of the document show or wait for.
+    pub(crate) fn selected(&self) -> impl Iterator<Item = &ImageKey> {
+        let selections = self.by_node.values().chain(self.pending.values());
+        selections
+            .map(|image| &image.key)
+            .chain(self.waiting.keys())
+    }
+
     /// Starts the animation of the image at `url` (already loaded) at the page time `now`
     /// (ms): the image becomes its first frame (ADR 0056).
     pub(crate) fn start_animation(
@@ -809,7 +827,7 @@ impl Images {
             None => source_bytes.saturating_mul(SVG_MEMORY_FACTOR),
         };
         if let Some(reservation) = Reservation::new(budget, bytes) {
-            self.held.push(reservation);
+            self.held.insert(url.clone(), reservation);
             return true;
         }
         log::warn!(
@@ -838,6 +856,7 @@ impl Images {
             return false;
         }
         self.pending.remove(&node);
+        self.unpack(&image.key);
         if self.by_node.get(&node) == Some(&image) {
             return !self.by_url.contains_key(&image.key);
         }
@@ -884,7 +903,7 @@ impl Images {
         let Some(nodes) = self.waiting.remove(url) else {
             return;
         };
-        let loaded = matches!(self.by_url.get(url), Some(ImageState::Loaded(_)));
+        let loaded = self.by_url.get(url).is_some_and(ImageState::is_loaded);
         for node in nodes {
             if self.pending.get(&node).is_some_and(|p| &p.key == url)
                 && let Some(image) = self.pending.remove(&node)
@@ -970,13 +989,14 @@ impl Images {
     /// `key`.
     pub(crate) fn is_loaded(&self, node: NodeId, key: Option<&ImageKey>) -> bool {
         self.get(&ImageRef::Node(node)).is_some()
-            || key.is_some_and(|key| matches!(self.by_url.get(key), Some(ImageState::Loaded(_))))
+            || key.is_some_and(|key| self.by_url.get(key).is_some_and(ImageState::is_loaded))
     }
 
     /// The natural size of the image of `key`, if it is loaded.
     pub(crate) fn natural_size_of(&self, key: &ImageKey) -> Option<NaturalSize> {
         match self.by_url.get(key)? {
             ImageState::Loaded(image) => Some(image.natural_size()),
+            ImageState::Packed(size) => Some(*size),
             _ => None,
         }
     }

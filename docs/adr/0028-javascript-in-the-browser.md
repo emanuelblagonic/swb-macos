@@ -5034,6 +5034,21 @@ Each runtime has its own budget and its own exemption. A page with N frame
 documents (iframes, up to `MAX_FRAMES`) multiplies these bounds by N, as it
 multiplied the 30 s before. A bound for the whole page is in the backlog.
 
+*Amendment (2026-12-24, the macOS window).* A tab of a browser stays open for
+hours. A map, a mail or a game has a long task now and then, so its total
+reached 30 s at some time, and then the page had no scripts until its reload.
+A page can now get other limits (`AgentLimits::for_a_window`, set only by the
+window on macOS): the total falls by half a second in each second that passes
+(`swb_web::LongTaskTime`), its limit is 60 s for a runtime and 120 s for the
+page, and a task that reached its time limit is forgotten after a minute. So
+only a page that keeps more than half of the thread busy for minutes stops:
+one that is always busy stops after two minutes. A task has 15 s, not 5: the
+three.js example `webgl_volume_cloud` computes 128 x 128 x 128 values of noise
+before its first picture, 6.5 to 6.9 s here (measured on a loaded machine).
+The window does not answer during such a task, as during one of 5 s before.
+Chrome has no limit and shows a prompt. The defaults did not change, so the
+Linux window, the headless mode and the tests behave as before.
+
 *Amendment (2026-12-10, M20 step 3a).* The heap limit is 512 MiB per runtime
 (the top level's and each other runtime's), and the runtimes of a page share
 1 GiB (`AgentLimits::page_heap` is twice `HEAP_LIMIT`); it was 256 MiB and 512

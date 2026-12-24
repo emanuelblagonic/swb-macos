@@ -520,6 +520,40 @@ fn the_cap_on_long_tasks_stops_all_runtimes() {
     });
 }
 
+/// In a window the time of long tasks falls again: a page with a long task now and then goes on
+/// past the budget, and one that is always busy stops.
+#[test]
+fn the_time_of_long_tasks_falls_again_in_a_window() {
+    let run = |pause: u32| {
+        on_page_thread(move || {
+            let busy = format!(
+                "window.n = 0; const f = () => {{ const end = performance.now() + 60; while (performance.now() < end); n++; setTimeout(f, {pause}); }}; f()"
+            );
+            let html = format!("<!DOCTYPE html><title>top</title><script>{busy}</script>");
+            let (mut page, _sim) = open(&html, &[], true);
+            page.set_agent_limits(AgentLimits {
+                long_tasks: Duration::from_millis(400),
+                page_long_tasks: Duration::from_millis(800),
+                ..AgentLimits::for_a_window()
+            });
+            page.reload();
+            page.run_event_loop(Duration::from_millis(5_200), Duration::from_secs(20));
+            let stopped = page.script_runtime_mut().unwrap().stopped();
+            let n = if stopped {
+                0
+            } else {
+                top(&mut page, "n").as_i64().unwrap()
+            };
+            (stopped, n)
+        })
+    };
+    // Busy for 60 ms of 260 ms, less than half: 20 tasks take 1.2 s, three times the budget.
+    let (stopped, n) = run(200);
+    assert!(!stopped);
+    assert!(n >= 8, "{n}");
+    assert!(run(0).0);
+}
+
 /// Frames share what the top level's runtime leaves of the page's long tasks: two busy
 /// frames stop, and the top level goes on. Each alone stays inside a runtime's limit,
 /// and together they would reach the page's cap, which stops all runtimes.

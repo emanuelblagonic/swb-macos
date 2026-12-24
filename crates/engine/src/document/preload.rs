@@ -369,13 +369,14 @@ impl DocumentState {
             return;
         }
         if destination == Destination::Image
-            && matches!(
-                self.images.by_url.get(&ImageKey {
+            && self
+                .images
+                .by_url
+                .get(&ImageKey {
                     url: url.clone(),
-                    access
-                }),
-                Some(ImageState::Loaded(_))
-            )
+                    access,
+                })
+                .is_some_and(ImageState::is_loaded)
         {
             self.sheet_event(node, true);
             return;

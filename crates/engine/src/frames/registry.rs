@@ -53,6 +53,8 @@ pub(crate) struct DocumentMaker {
     pub(crate) raster: Arc<swb_paint::RasterCache>,
     pub(crate) styles: Arc<ByteBudget>,
     pub(crate) bodies: Arc<ByteBudget>,
+    /// The budget for the blobs that frame documents load; the URLs are those of each agent.
+    pub(crate) blobs: crate::document::Blobs,
     pub(crate) font_files: Arc<ByteBudget>,
     /// The page's animation setting for new frame documents.
     pub(crate) animations: Cell<bool>,
@@ -98,6 +100,8 @@ pub(crate) struct FrameDocument {
     /// `document.referrer` ([`crate::referrer`]).
     pub(crate) referrer: String,
     pub(crate) referrer_policy: swb_net::ReferrerPolicy,
+    /// The Blob URLs of the document's agent, if it is there already.
+    pub(crate) blob_urls: Option<swb_web::BlobUrlStore>,
 }
 
 impl DocumentMaker {
@@ -135,6 +139,10 @@ impl DocumentMaker {
             creator_url: init.creator_url,
             style_budget: Some(Arc::clone(&self.styles)),
             body_budget: Some(Arc::clone(&self.bodies)),
+            blobs: crate::document::Blobs {
+                urls: init.blob_urls,
+                ..self.blobs.clone()
+            },
             font_budget: Some(Arc::clone(&self.font_files)),
             fonts: Rc::clone(&self.fonts),
             node_room: Some(init.node_room),
@@ -308,6 +316,8 @@ impl Frames {
             storage_partition,
             referrer,
             referrer_policy: init.referrer_policy,
+            // An initial `about:blank` loads nothing before a script changes it.
+            blob_urls: None,
         });
         let id = self.insert(parent, init.container, doc, at)?;
         let frame = self.get_mut(id)?;

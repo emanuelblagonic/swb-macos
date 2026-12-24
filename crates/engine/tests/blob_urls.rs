@@ -185,3 +185,55 @@ fn the_blobs_on_their_way_have_a_budget() {
     );
     assert_eq!(log, ["ended: 40", "after: load"]);
 }
+
+/// Nor do they fail in a frame while the page has room: 12 images of 8 MiB start in one task.
+#[test]
+fn many_blobs_load_at_once_in_a_frame() {
+    let log = log_of(
+        "const f=document.createElement('iframe');document.body.append(f);const d=f.contentDocument;\
+         const pad=new Uint8Array(8<<20),got=await Promise.all([...Array(12).keys()].map(()=>\
+           ev(d.createElement('img'),e=>{e.src=url2(png,pad);d.body.append(e)})));\
+         function url2(...p){return URL.createObjectURL(new Blob(p,{type:'image/png'}))}\
+         log('loaded',got.filter(e=>e==='load').length)",
+    );
+    assert_eq!(log, ["loaded: 12"]);
+}
+
+/// A frame document that runs no script has the URLs of its origin too (an HTML preview).
+#[test]
+fn a_document_without_a_script_loads_blobs() {
+    let log = log_of(
+        "const f=document.createElement('iframe'),css=url('p{color:rgb(1,2,3)}','text/css');\
+         f.srcdoc=`<link rel=stylesheet href=\"${css}\"><p>x</p><img src=\"${url(png,'image/png')}\">`;\
+         log('frame',await ev(f,e=>document.body.append(e)));const d=f.contentDocument;\
+         log('image',d.querySelector('img').naturalWidth);\
+         log('sheet',f.contentWindow.getComputedStyle(d.querySelector('p')).color)",
+    );
+    assert_eq!(log, ["frame: load", "image: 1", "sheet: rgb(1, 2, 3)"]);
+}
+
+/// The images that nothing shows any more go (`blob_images.rs`). Those that a script still has
+/// stay, also after their URLs were revoked: one outside the document, one in it.
+#[test]
+fn the_images_that_a_script_has_stay_when_others_go() {
+    let log = log_of(
+        "const kept=new Image(),shown=new Image(),one=new Image();\
+         const next=async i=>{const u=url(png,'image/png');const r=await ev(i,e=>e.src=u);URL.revokeObjectURL(u);return r};\
+         log('kept',await next(kept));log('shown',await next(shown));document.body.append(shown);\
+         let n=0;for(let k=0;k<1100;k++)if(await next(one)==='load')n++;log('loaded',n);\
+         const c=document.createElement('canvas').getContext('2d');\
+         const alpha=i=>{c.clearRect(0,0,9,9);c.drawImage(i,0,0,9,9);return c.getImageData(4,4,1,1).data[3]>0};\
+         for(const [k,i] of Object.entries({kept,shown,one}))log(k,[i.complete,i.naturalWidth,alpha(i)])",
+    );
+    assert_eq!(
+        log,
+        [
+            "kept: load",
+            "shown: load",
+            "loaded: 1100",
+            "kept: true,1,true",
+            "shown: true,1,true",
+            "one: true,1,true",
+        ]
+    );
+}

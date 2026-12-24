@@ -37,6 +37,7 @@ use crate::file_api::{BlobUrlStore, HeldBlobs, UrlGlobal};
 use crate::generated as g;
 use crate::host::{EngineHost, FrameHost};
 use crate::html::popover::ToggleKind;
+use crate::long_tasks::{LongTaskTime, TIMEOUT_MEMORY};
 use crate::message_port::{MessageBudget, PortMail, Ports, Post, WorkerReport};
 use crate::message_port::{WorkerPort, worker_ends};
 use crate::page_budget::PageBudgets;
@@ -224,13 +225,15 @@ pub struct ScriptRuntime {
     time_limit: Option<Duration>,
     /// The tasks that reached the time limit.
     timeouts: u32,
+    /// When the last of them ended.
+    last_timeout: Option<Instant>,
     /// True when the document runs no more scripts.
     stopped: bool,
     /// True after a task reached the heap limit: the runtime cannot
     /// recover, and the engine drops it.
     failed: bool,
     /// The real time of the document's long tasks so far.
-    long_task_time: Duration,
+    long_task_time: LongTaskTime,
     /// The most real time that long tasks may take per document.
     script_budget: Duration,
     /// True while an animation frame callback runs as a task: a rendering update follows it, so
@@ -521,9 +524,10 @@ impl ScriptRuntime {
             clock,
             time_limit: Some(TASK_TIME_LIMIT),
             timeouts: 0,
+            last_timeout: None,
             stopped: false,
             failed: false,
-            long_task_time: Duration::ZERO,
+            long_task_time: LongTaskTime::new(0.0),
             script_budget: SCRIPT_BUDGET,
             in_animation_frame: false,
         })
@@ -587,6 +591,13 @@ impl ScriptRuntime {
         self.script_budget = budget;
     }
 
+    /// Lets the time of the long tasks fall by `part` seconds in each second, and forgets a task
+    /// that reached the time limit after a minute, so that only a page that keeps the browser
+    /// busy uses up the budget. By default nothing falls. For a new runtime.
+    pub fn set_long_task_refill(&mut self, part: f64) {
+        self.long_task_time = LongTaskTime::new(part);
+    }
+
     /// What this runtime shares with the other runtimes of its page.
     pub fn shared(&self) -> AgentShared {
         self.shared.clone()
@@ -610,7 +621,7 @@ impl ScriptRuntime {
 
     /// The real time of the long tasks of the runtime so far.
     pub fn long_task_time(&self) -> Duration {
-        self.long_task_time
+        self.long_task_time.get()
     }
 
     /// Stops the scripts of the runtime: the long tasks of the page used its
@@ -1308,7 +1319,8 @@ impl ScriptRuntime {
             let limit = if self.in_animation_frame {
                 limit
             } else {
-                let remaining = self.script_budget.saturating_sub(self.long_task_time) + LONG_TASK;
+                let remaining =
+                    self.script_budget.saturating_sub(self.long_task_time.get()) + LONG_TASK;
                 limit.min(remaining)
             };
             started.checked_add(limit)
@@ -1461,11 +1473,12 @@ impl ScriptRuntime {
         if elapsed < LONG_TASK || self.in_animation_frame || self.time_limit.is_none() {
             return;
         }
-        self.long_task_time += elapsed;
-        if self.long_task_time >= self.script_budget && !self.stopped {
+        self.long_task_time.add(elapsed);
+        let total = self.long_task_time.get();
+        if total >= self.script_budget && !self.stopped {
             log::warn!(
                 "the scripts of the document stop: its long tasks ran for {:.1} s (the budget is {} s)",
-                self.long_task_time.as_secs_f64(),
+                total.as_secs_f64(),
                 self.script_budget.as_secs_f64()
             );
             self.stop();
@@ -1477,7 +1490,18 @@ impl ScriptRuntime {
     fn count_termination(&mut self, error: &ScriptError) {
         use swb_js::Termination;
         match error {
-            ScriptError::Terminated(Termination::TimeLimit) => self.timeouts += 1,
+            ScriptError::Terminated(Termination::TimeLimit) => {
+                let now = Instant::now();
+                let old = self.last_timeout.replace(now);
+                // The time of the task itself does not count.
+                let memory = self.time_limit.unwrap_or_default() + TIMEOUT_MEMORY;
+                if self.long_task_time.falls()
+                    && old.is_some_and(|old| now.duration_since(old) > memory)
+                {
+                    self.timeouts = 0;
+                }
+                self.timeouts += 1;
+            }
             ScriptError::Terminated(Termination::HeapLimit | Termination::OutOfMemory) => {
                 self.timeouts = MAX_TIMEOUTS;
                 self.failed = true;

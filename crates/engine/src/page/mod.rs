@@ -578,6 +578,7 @@ impl Page {
             raster: Arc::default(),
             styles: swb_net::ByteBudget::new(crate::frames::MAX_STYLE_BYTES),
             bodies: Arc::clone(&frame_bodies),
+            blobs: crate::document::Blobs::default(),
             font_files: Arc::clone(&frame_fonts),
             animations: std::cell::Cell::new(true),
             clock: RefCell::new(swb_web::PageClock::real()),

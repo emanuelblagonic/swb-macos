@@ -1,4 +1,4 @@
-//! `navigator.connection` and `navigator.deviceMemory` (M20 step 6a): the case of the Chromium
+//! `navigator.connection`, `navigator.deviceMemory` and `navigator.getGamepads` (M20 step 6a): the case of the Chromium
 //! probe `tools/probes/web-navigator-connection.json`, with Chromium 148's values (one run of
 //! `just probe --json`; `downlink` and `deviceMemory` are the machine's and the network's).
 //! `YouTube`'s requests put `effectiveType` (as `connectionType`) and `deviceMemory` into their
@@ -32,6 +32,11 @@ function E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; }
         (
             r"[navigator.connection.effectiveType, navigator.connection.downlink, navigator.connection.rtt, navigator.connection.saveData, navigator.connection.type, typeof navigator.connection.onchange, navigator.connection.onchange, navigator.connection.downlinkMax].join()",
             r#""4g,9.3,0,false,,object,,""#,
+        ),
+        (
+            // Chrome 159 without a gamepad.
+            r"[JSON.stringify(navigator.getGamepads()), Array.isArray(navigator.getGamepads()), navigator.getGamepads() === navigator.getGamepads(), navigator.getGamepads.length, E(() => navigator.getGamepads.call({}).length)].join('|')",
+            r#""[null,null,null,null,null,null,null,null]|true|false|0|TypeError: Illegal invocation""#,
         ),
         (
             r"Object.keys(navigator).join() + '|' + Object.getOwnPropertyNames(navigator).join()",

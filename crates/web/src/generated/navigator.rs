@@ -87,6 +87,9 @@ pub trait NavigatorImpl: b::Host {
     /// `boolean sendBeacon(USVString url, optional any data)`.
     fn send_beacon(cx: &mut b::Cx<'_>, this: b::Platform, url: String, data: swb_js::Value) -> b::Result<bool>;
 
+    /// `sequence<any> getGamepads()`.
+    fn get_gamepads(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Vec<swb_js::Value>>;
+
     /// `boolean javaEnabled()`.
     fn java_enabled(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<bool>;
 
@@ -305,6 +308,14 @@ fn op_send_beacon<H: NavigatorImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Nat
     })
 }
 
+fn op_get_gamepads<H: NavigatorImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Navigator", "getGamepads"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::NAVIGATOR)?;
+        let result = <H as NavigatorImpl>::get_gamepads(&mut b::Cx::new(rt, call, super::NAVIGATOR), this)?;
+        Ok(b::to_js::sequence(rt, call.realm(), &result, |_rt, item0| swb_js::VmResult::Ok(*item0))?)
+    })
+}
+
 fn op_java_enabled<H: NavigatorImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Navigator", "javaEnabled"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::NAVIGATOR)?;
@@ -349,6 +360,7 @@ pub fn define<H: NavigatorImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js:
     rt.define_accessor(realm, target, "mimeTypes", (Some(get_mime_types::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "pdfViewerEnabled", (Some(get_pdf_viewer_enabled::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "hardwareConcurrency", (Some(get_hardware_concurrency::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "getGamepads", 0, op_get_gamepads::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "javaEnabled", 0, op_java_enabled::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "sendBeacon", 1, op_send_beacon::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;

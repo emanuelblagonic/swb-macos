@@ -87,6 +87,7 @@ impl PageMaker {
         page.set_broadcast_group(&self.broadcasts);
         if super::BROWSER_UI {
             page.set_window_group(&self.windows);
+            page.set_agent_limits(swb_engine::AgentLimits::for_a_window());
         }
         page.set_databases(&self.databases);
         match &self.local_storage {

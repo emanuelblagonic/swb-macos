@@ -39,6 +39,7 @@ use swb_web::ImageInfo;
 
 use super::DocumentState;
 use crate::access::{Access, ImageKey};
+use crate::blob_images::NamedImages;
 use crate::image_source;
 use crate::resources::ImageState;
 
@@ -190,7 +191,7 @@ impl DocumentState {
             false
         };
         match self.images.by_url.get(&url) {
-            Some(ImageState::Loaded(_)) if !deferred => self.finish_watch(node, token, true),
+            Some(state) if !deferred && state.is_loaded() => self.finish_watch(node, token, true),
             Some(ImageState::Failed) if !deferred => self.finish_watch(node, token, false),
             _ => {
                 let list = self.element_events.waiting.entry(url).or_default();
@@ -231,6 +232,33 @@ impl DocumentState {
     #[cfg(test)]
     pub(crate) fn set_watch_limit(&mut self, limit: usize) {
         self.element_events.limit = limit;
+    }
+
+    /// Lets the images of `blob:` URLs go that nothing needs ([`crate::blob_images`]), when
+    /// enough came since the last time, or for `room`.
+    pub(crate) fn sweep_blob_images(&mut self, room: bool) {
+        if self.images.blobs.is_empty() || !(room || self.images.blobs.sweep_is_due()) {
+            return;
+        }
+        let mut named = NamedImages::default();
+        named.shown.extend(self.images.selected().cloned());
+        named.shown.extend(self.lazy.deferred_images().cloned());
+        named
+            .shown
+            .extend(self.element_events.waiting.keys().cloned());
+        for (&node, watch) in &self.element_events.watches {
+            let Some(key) = &watch.key else {
+                continue;
+            };
+            let shown = watch.state == WatchState::Pending || self.dom.is_connected(node);
+            let set = if shown {
+                &mut named.shown
+            } else {
+                &mut named.detached
+            };
+            set.insert(key.clone());
+        }
+        self.images.sweep_blobs(&named, room);
     }
 
     /// True if the `img` element `node` has a request that is watched.
@@ -277,7 +305,7 @@ impl DocumentState {
             return;
         };
         let ok = match self.images.by_url.get(&url) {
-            Some(ImageState::Loaded(_)) => true,
+            Some(state) if state.is_loaded() => true,
             Some(ImageState::Failed) => false,
             _ => return,
         };
@@ -353,7 +381,7 @@ impl DocumentState {
                 .key
                 .as_ref()
                 .and_then(|url| this.images.by_url.get(url))
-                .map(|state| matches!(state, ImageState::Loaded(_)))
+                .map(ImageState::is_loaded)
         };
         let (complete, ok) = match watch.state {
             // A deferred lazy image of a known URL (Chromium; ADR 0032):

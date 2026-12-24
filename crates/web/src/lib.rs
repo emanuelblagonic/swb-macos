@@ -159,6 +159,7 @@ mod indexed_db;
 mod intersection_observer;
 mod live_table;
 mod location;
+mod long_tasks;
 mod matrix;
 mod media_element;
 mod media_queries;
@@ -233,6 +234,7 @@ pub use host::{
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};
 pub use indexed_db::{databases_in_folder, databases_in_memory};
+pub use long_tasks::LongTaskTime;
 pub use message_port::{PortMail, PortMailbox, WorkerPort};
 pub use messaging::{Mail, MailTarget, MessageRoom, WindowMessage};
 pub use performance::resource::ResourceLoad;

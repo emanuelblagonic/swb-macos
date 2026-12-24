@@ -31,6 +31,9 @@
 // and no `downlinkMax`), and `Navigator` has no `webkitConnection` or
 // `mozConnection`. No text of the specifications is copied. The two members
 // of `WorkerNavigator` are in workers.idl.
+// `getGamepads` (Gamepad, https://w3c.github.io/gamepad/) is written for swb from
+// measurements of Chrome 159. swb knows no gamepads, so its entries are always `null` and the
+// interfaces `Gamepad` and `GamepadEvent` are not there.
 enum EffectiveConnectionType { "slow-2g", "2g", "3g", "4g" };
 
 [Exposed=(Window,Worker)]
@@ -46,6 +49,7 @@ partial interface Navigator {
   [SameObject] readonly attribute NetworkInformation connection;
   readonly attribute double deviceMemory;
   boolean sendBeacon(USVString url, optional any data = null);
+  sequence<any> getGamepads();
   readonly attribute long maxTouchPoints;
   readonly attribute boolean webdriver;
   readonly attribute DOMString? doNotTrack;
