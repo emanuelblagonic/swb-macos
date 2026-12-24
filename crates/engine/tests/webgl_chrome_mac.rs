@@ -116,12 +116,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "a deleted buffer leaves the binding points of every transform feedback object (Chrome: of the bound one only; ADR 0181 section 4)",
     ),
     (
-        "tf-3",
-        ".r[16][1]",
-        "0",
-        "the vertex ranges of a draw are checked in the GPU process (ADR 0179): `INVALID_OPERATION` comes after the flush, not with the call",
-    ),
-    (
         "webgl1-newer",
         ".webgl1[46][1]",
         "\"false,false\"",

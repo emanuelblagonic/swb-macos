@@ -157,7 +157,7 @@ mod item1_first_view {
         ),
         (
             "crates/engine/tests/dom_cdata.rs",
-            "xml_documents_are_not_supported_so_no_cdata_section_node_exists",
+            "a_cdata_section_of_an_xml_document_is_a_text_node",
         ),
         ("crates/web/tests/navigator_connection.rs", "probe_cases"),
         (

@@ -4860,9 +4860,11 @@ findings to the area where they belong.
   - On Linux the extensions come from the driver's extension string and
     the same tests of formats. Nobody ran this code on Linux.
   - Khronos `conformance2/extensions`, 30 pages: 27 pass in Chrome 159,
-    23 in swb. Six of the seven others use GLSL ES 1.00 shaders, and
-    `oes-draw-buffers-indexed` asks `getIndexedParameter` for an enum
-    that swb answers with `INVALID_OPERATION` (the member is not done).
+    27 in swb with the GLSL ES 1.00 shaders of ADR 0180 (23 before
+    them). The three others: `ext-color-buffer-float` and
+    `ext-color-buffer-half-float` (their `copyTexImage2D` rows: sized
+    float formats are not done) and `oes-draw-buffers-indexed` (not
+    offered; no verdict in headless Chrome either).
   - `a_small_read_into_a_large_view_writes_only_its_pixel`
     (`crates/engine/tests/webgl.rs`) ran into the time limit of scripts
     once when the 11 tests of the file ran together on the Mac (a loop
@@ -4890,14 +4892,28 @@ findings to the area where they belong.
     the driver does not need it.
   - An offset of 2^40 in the first form of the probe lost the context in
     Chrome; the cause was not isolated and the case uses small offsets.
-  - Khronos `conformance2/reading`, 5 pages: 5 pass in Chrome 159, 3 in
-    swb; the two others (`format-r11f-g11f-b10f`,
-    `read-pixels-pack-parameters`) use GLSL ES 1.00 shaders.
-    `conformance2/buffers`, 13 pages: 12 in Chrome, 2 in swb; the others
-    need uniform buffers or transform feedback. `conformance2/textures/
-    misc`, 42 pages: 39 in Chrome, 26 in swb after this step
-    (`pbo-texture-uploads`, `tex-unpack-params` and
-    `tex-unpack-params-with-flip-y-and-premultiply-alpha` are new).
+  - Khronos pages with the uniform blocks and the GLSL ES 1.00 shaders
+    of ADR 0180 (accelerated renderer): `conformance2/reading` 5 of 5
+    (Chrome 159: 5), `conformance2/buffers` 13 of 13 (Chrome: 12),
+    `conformance2/textures/misc` 32 of 42 (Chrome: 39). The ten others
+    of `textures/misc`: `copyTexImage2D` with sized float and other
+    formats (`copy-texture-image`, `copy-texture-cube-map-AMD-bug`), a
+    framebuffer whose attachment is the destination of the copy
+    (`copy-texture-image-same-texture`), the base level rules of
+    `generateMipmap` (`generate-mipmap-with-large-base-level`,
+    `tex-base-level-bug`, `tex-mipmap-levels`), no check of a feedback
+    loop between a texture and the framebuffer
+    (`immutable-tex-render-feedback`, which fails in Chrome too), 10 bit
+    images (`tex-image-10bpc`), no WebGL context of an `OffscreenCanvas`
+    (`origin-clean-conformance-offscreencanvas`) and the size of a video
+    frame (`npot-video-sizing`). `tex-image-with-bad-args-from-dom-
+    elements` passes only when its video has a frame at the call (a
+    source without pixels is the first error, as in Chrome); under load
+    it has one failure.
+  - Apple's accelerated renderer logs "gldCopyBufferSubData: NEEDS
+    IMPLEMENTATION" once at the first `glCopyBufferSubData` (seen in a
+    run of the driver tests on the GPU). The copies have the right bytes
+    in the tests and in the Khronos pages of `conformance2/buffers`.
 - WebGL transform feedback (ADR 0181 section 4), what is left
   (2026-12-24):
   - A deleted buffer leaves the binding points of every transform
@@ -4916,9 +4932,11 @@ findings to the area where they belong.
   - The name of an output in the emitted shader has at most 256 bytes;
     a longer one fails the link.
   - The browser counts the vertices of a draw that the GPU process then
-    skips (a vertex range outside its buffers on macOS, a program that
-    the driver did not link): later draws of that capture are refused
-    earlier than the driver would need.
+    skips (a program that the driver did not link): later draws of that
+    capture are refused earlier than the driver would need. A draw of
+    arrays past its vertex buffers is not such a draw any more on macOS:
+    the browser refuses it at the call and counts nothing (ADR 0180
+    section 6).
   - `swb-gl-ffi`: two runs of the driver tests (of about twelve) hung in
     Apple's software renderer: a `glDrawArrays` of a transform feedback
     test waited in `cvmRequestFunctionPointerArrayWrite` of
@@ -4929,12 +4947,11 @@ findings to the area where they belong.
     again.
   - Khronos `conformance2/transform_feedback`, 10 pages: 9 pass in Chrome
     159 (`transform_feedback.html` did not finish headless: 62 pass, no
-    failure), 8 in swb. `simultaneous_binding.html` needs uniform
-    blocks; `transform_feedback.html` has 115 passes and 9 failures in
-    swb: the deleted buffer above, and programs of GLSL ES 1.00 shaders.
-    `conformance2/buffers`: 3 of 13 in swb now
-    (`get-buffer-sub-data-validity` is new); the others need
-    `UNIFORM_BUFFER`.
+    failure), 9 in swb with the uniform blocks and the GLSL ES 1.00
+    shaders of ADR 0180 (8 before them). `transform_feedback.html` has
+    121 passes and 3 failures in swb: the deleted buffer above.
+    `conformance2/buffers`: 13 of 13 in swb (Chrome 12; 3 before the
+    uniform buffers), `conformance2/reading`: 5 of 5.
 - WebGL drawing buffer and extensions (ADR 0181 section 5), what is left
   (2026-12-24):
   - A `display-p3` drawing buffer is shown as sRGB, and `unpackColorSpace`
@@ -6861,6 +6878,8 @@ findings to the area where they belong.
     blocks; the reader can also get the bytes of the block that did not
     complete, before the retry drops them (the same race that
     `a_server_that_always_closes_early_fails_the_resource` allows for).
+    It failed once more in the final check of the merged code of ADR
+    0181 (the whole crate) and passed alone 3 of 3.
   - `swb-engine` `webgl.rs`
     `a_small_read_into_a_large_view_writes_only_its_pixel` (the 5 s
     time limit of scripts; a loop over 62 MiB in a debug build): failed
@@ -6916,7 +6935,9 @@ findings to the area where they belong.
     above (the time limit of a task; twice as fast a little later, and as fast as a build
     from before the change); `probe_net` `module_graph_probe_cases_match_chromium`
     (`import-call-base-inserted` #0, the order of two loads) and `network_frames`
-    (`fetch-parse` #0); these two pass alone.
+    (`fetch-parse` #0); these two pass alone. `network_frames` (`fetch-parse` #0: 1 frame,
+    Chromium 0) failed again on 2026-12-24 in the final check of ADR 0181, beside two other
+    jobs, and passed alone 3 of 3.
   - macOS, 2026-12-23, six test programs at once: `rts_game`
     `the_strategy_game_matches_chromium_but_the_departures` (16 frames instead of 20) and
     `language_hostile.rs` `locale_compare_of_long_strings` (3.6 s, limit 3 s; 1.5 s alone);

@@ -4,7 +4,8 @@
 //! anisotropy.
 //!
 //! The driver reads `imageSize` bytes of client memory, or of the pixel
-//! unpack buffer for [`Pixels::Buffer`] (`pixel_buffers.rs`). The layer
+//! unpack buffer for [`Pixels::Buffer`] (`pixel_buffers.rs`; on macOS the
+//! layer copies them out of the buffer for the driver). The layer
 //! computes that number itself from the format's block and the size of the
 //! image, and refuses a call whose data has another length, whose buffer
 //! ends before the last block, or whose format is not in its table, so the
@@ -159,6 +160,14 @@ impl GlContext {
         if !three_d && depth != 1 {
             return Err(Error::Refused("a depth of a 2D compressed image"));
         }
+        #[cfg(target_os = "macos")]
+        if let Pixels::Buffer(from) = data {
+            // macOS: the driver reads the bytes of the buffer from memory
+            // (`pixel_buffers.rs`).
+            let copy = self.buffer_bytes(from, image_size(format, size)?)?;
+            let data = Pixels::Bytes(Some(Bytes::Slice(&copy)));
+            return self.compressed_tex_image_from(target, level, format, size, data);
+        }
         let gl = self.gl()?;
         let (len, pointer) = self.checked_data(gl, format, size, data)?;
         // macOS: an earlier `LUMINANCE` or `ALPHA` image of the texture
@@ -222,6 +231,14 @@ impl GlContext {
         let three_d = matches!(target, GL_TEXTURE_3D | GL_TEXTURE_2D_ARRAY);
         if !three_d && (depth != 1 || z != 0) {
             return Err(Error::Refused("a layer of a 2D compressed image"));
+        }
+        #[cfg(target_os = "macos")]
+        if let Pixels::Buffer(from) = data {
+            // macOS: the driver reads the bytes of the buffer from memory
+            // (`pixel_buffers.rs`).
+            let copy = self.buffer_bytes(from, image_size(format, size)?)?;
+            let data = Pixels::Bytes(Some(Bytes::Slice(&copy)));
+            return self.compressed_tex_sub_image_from(target, level, offset, size, format, data);
         }
         let gl = self.gl()?;
         let (len, pointer) = self.checked_data(gl, format, size, data)?;

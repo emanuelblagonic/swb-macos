@@ -11,7 +11,9 @@
 //! from or to client memory is always an address of that memory, never an
 //! offset. A transfer from the pixel unpack buffer ([`Pixels::Buffer`])
 //! binds the buffer for the one driver call, after the check that the
-//! transfer ends inside the buffer.
+//! transfer ends inside the buffer; on macOS the layer copies the bytes
+//! out of the buffer and the driver reads them from memory
+//! (`pixel_buffers.rs`).
 
 use crate::Error;
 use crate::consts::{
@@ -257,6 +259,14 @@ impl GlContext {
             return Err(Error::Refused("a region without pixels"));
         }
         let [width, height, depth] = [sizei(size[0])?, sizei(size[1])?, sizei(size[2])?];
+        #[cfg(target_os = "macos")]
+        if let Some(copy) = self.unpack_copy(format, kind, size, layout, pixels)? {
+            // macOS: the driver reads the bytes of the buffer from memory
+            // (`pixel_buffers.rs`).
+            let pixels = Pixels::Bytes(Some(Bytes::Slice(&copy)));
+            return self
+                .tex_sub_image_3d_from(target, level, offset, size, format, kind, layout, pixels);
+        }
         if let Some((from, last_row)) = self.unpack_parts(format, kind, size, layout, pixels)? {
             let part = Part {
                 target,
@@ -329,6 +339,14 @@ impl GlContext {
             return Err(Error::Refused("image height or skips in a 2D upload"));
         }
         let size_3d = [size[0], size[1], 1];
+        #[cfg(target_os = "macos")]
+        if let Some(copy) = self.unpack_copy(format, kind, size_3d, layout, pixels)? {
+            // macOS: the driver reads the bytes of the buffer from memory
+            // (`pixel_buffers.rs`).
+            let pixels = Pixels::Bytes(Some(Bytes::Slice(&copy)));
+            return self
+                .tex_image_2d_from(target, level, internal, size, format, kind, layout, pixels);
+        }
         if let Some((from, last_row)) = self.unpack_parts(format, kind, size_3d, layout, pixels)? {
             // The image without pixels, then the pixels in parts
             // (`pixel_buffers.rs`).
@@ -406,6 +424,14 @@ impl GlContext {
         layout: &PixelLayout,
         pixels: Pixels<'_>,
     ) -> Result<(), Error> {
+        #[cfg(target_os = "macos")]
+        if let Some(copy) = self.unpack_copy(format, kind, size, layout, pixels)? {
+            // macOS: the driver reads the bytes of the buffer from memory
+            // (`pixel_buffers.rs`).
+            let pixels = Pixels::Bytes(Some(Bytes::Slice(&copy)));
+            return self
+                .tex_image_3d_from(target, level, internal, size, format, kind, layout, pixels);
+        }
         if let Some((from, last_row)) = self.unpack_parts(format, kind, size, layout, pixels)? {
             let none = Pixels::Bytes(None);
             self.tex_image_3d_from(target, level, internal, size, format, kind, layout, none)?;
@@ -492,6 +518,14 @@ impl GlContext {
         }
         let [width, height] = [sizei(size[0])?, sizei(size[1])?];
         let size_3d = [size[0], size[1], 1];
+        #[cfg(target_os = "macos")]
+        if let Some(copy) = self.unpack_copy(format, kind, size_3d, layout, pixels)? {
+            // macOS: the driver reads the bytes of the buffer from memory
+            // (`pixel_buffers.rs`).
+            let pixels = Pixels::Bytes(Some(Bytes::Slice(&copy)));
+            return self
+                .tex_sub_image_2d_from(target, level, offset, size, format, kind, layout, pixels);
+        }
         if let Some((from, last_row)) = self.unpack_parts(format, kind, size_3d, layout, pixels)? {
             let part = Part {
                 target,
