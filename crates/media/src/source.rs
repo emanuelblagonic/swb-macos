@@ -17,7 +17,8 @@ pub trait ByteSource: Send {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize>;
 
     /// Moves to the absolute byte position `pos` and returns it. Fails for
-    /// a source that cannot seek (a server without `Range`).
+    /// a source that cannot seek (a server without `Range`) with
+    /// `Unsupported`, unless the source still has the bytes from there on.
     fn seek(&mut self, pos: u64) -> io::Result<u64>;
 
     /// The size in bytes, when it is known and the source can seek. `None`

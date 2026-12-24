@@ -329,7 +329,7 @@ The work stopped on 2026-12-23 with nothing half done. Candidates for the next r
 2. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
 3. What pages miss most: `@import` in style sheets, `<mask>` and text in
-   `<clipPath>` of SVG, `visualViewport`, synchronous requests and
+   `<clipPath>` of SVG, `visualViewport` and
    `document.open()` after the load, `@scope`, an XML parser, number, date and
    color fields.
 4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):

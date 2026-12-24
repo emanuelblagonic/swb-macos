@@ -30,6 +30,7 @@ mod clock;
 mod error;
 mod info;
 pub mod mse;
+mod orientation;
 mod origin;
 pub mod output;
 mod ring;
@@ -56,6 +57,7 @@ pub use info::{
     AudioTrack, Codec, ColorTags, Conversion, Matrix, MatrixTag, MediaInfo, RangeTag,
     UNTAGGED_BT709_LINES, VideoTrack, conversion, natural_size,
 };
+pub use orientation::Orientation;
 pub use origin::{Timeline, timeline};
 pub use ring::{RingBase, SampleRing};
 pub use source::{ByteSource, FileSource, MemorySource, ReadyProbe};

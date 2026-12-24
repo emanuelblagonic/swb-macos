@@ -868,6 +868,11 @@ impl Fetch {
         }
     }
 
+    /// See [`Pipeline::refresh_playing_frame`].
+    pub(crate) fn refresh_playing_frame(&mut self) {
+        self.pipeline.refresh_playing_frame();
+    }
+
     /// The bytes of the frame that the element keeps while its pipeline
     /// holds no place (the budget of retained frames, M14 feature 10a).
     pub(crate) fn retained_bytes(&self) -> u64 {

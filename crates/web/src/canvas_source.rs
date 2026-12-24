@@ -70,6 +70,34 @@ pub(crate) fn new_canvas(
     canvas
 }
 
+/// The pixels at exactly the size `size`: themselves, or a scaled copy (a video whose pixels are not
+/// square, a reduced frame, a large SVG image). `opaque`: the pixels have no alpha. `None` when the
+/// copy cannot be made (the canvas budget).
+pub(crate) fn at_size(
+    rt: &mut Runtime,
+    pixels: Arc<Pixmap>,
+    size: (u32, u32),
+    opaque: bool,
+) -> b::Result<Option<Arc<Pixmap>>> {
+    if (pixels.width(), pixels.height()) == size {
+        return Ok(Some(pixels));
+    }
+    let Some(budget) = engine_mut(rt)?.canvas_budget() else {
+        return Ok(None);
+    };
+    let mut canvas = new_canvas(rt, &budget, size, opaque);
+    let image = swb_canvas::ImageSource {
+        width: pixels.width(),
+        height: pixels.height(),
+        data: pixels.data(),
+        origin_clean: true,
+    };
+    let from = [0.0, 0.0, f64::from(image.width), f64::from(image.height)];
+    let to = [0.0, 0.0, f64::from(size.0), f64::from(size.1)];
+    canvas.draw_image(&image, from, to);
+    Ok(canvas.snapshot())
+}
+
 /// [`DocumentCanvasState::blank`], after a collection if the budget is full.
 pub(crate) fn blank(
     rt: &mut Runtime,
@@ -230,7 +258,7 @@ pub(crate) fn resolve(
         // a frame (its `readyState` is `HAVE_NOTHING` or `HAVE_METADATA`) is
         // "bad" and draws nothing.
         Source::Video(node) => Ok(match engine_mut(rt)?.video_pixels(*node) {
-            Some(frame) => {
+            Some(crate::VideoPixels { image: frame, .. }) => {
                 let natural = (f64::from(frame.width), f64::from(frame.height));
                 Resolved {
                     natural,

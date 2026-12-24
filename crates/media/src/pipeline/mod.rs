@@ -852,6 +852,23 @@ impl Pipeline {
         }
     }
 
+    /// Decodes the frame at the position of a *playing* video again, when
+    /// the pipeline has no image at all: a script reads a video that was not
+    /// painted so far and cannot wait for the next frame. The seek is quiet;
+    /// the audio has a gap while it runs. Does nothing for a source that
+    /// cannot seek (it would play again from its start).
+    pub fn refresh_playing_frame(&mut self) {
+        let seekable = self.metadata.as_ref().is_some_and(|m| m.info.seekable);
+        if self.playing
+            && seekable
+            && self.phase == Phase::Running
+            && self.seeking.is_none()
+            && self.current_image().is_none()
+        {
+            self.start_seek(self.position, false, false);
+        }
+    }
+
     /// Whether a run of the pipeline holds a place (its threads may run).
     fn holds_place(&self) -> bool {
         self.phase == Phase::Running && !waits(&self.shared.lock())

@@ -308,6 +308,9 @@ pub struct StreamInfo {
     pub height: u32,
     /// Video: the sample aspect ratio, when known.
     pub sample_aspect: Option<(u32, u32)>,
+    /// Video: `[a, b, c, d]` of the container's display matrix (the pixel (x, y) shows at
+    /// (a x + c y, b x + d y)), when there is one.
+    pub display_matrix: Option<[i32; 4]>,
     /// Video: the matrix tag of the stream (container or bitstream).
     pub matrix: MatrixTag,
     /// Video: the range tag of the stream.
@@ -342,6 +345,7 @@ impl StreamInfo {
             width: positive(s.width).unwrap_or(0),
             height: positive(s.height).unwrap_or(0),
             sample_aspect: pair(s.sar_num, s.sar_den),
+            display_matrix: Some(s.display_matrix).filter(|m| *m != [0; 4]),
             matrix: MatrixTag::from_c(s.matrix),
             range: RangeTag::from_c(s.range),
             pixel_format: c_string(&s.pixel_format),

@@ -1289,7 +1289,7 @@ impl swb_web::EngineHost for DocumentState {
         DocumentState::vector_pixels(self, node, image, size)
     }
 
-    fn video_pixels(&mut self, node: NodeId) -> Option<swb_web::ImagePixels> {
+    fn video_pixels(&mut self, node: NodeId) -> Option<swb_web::VideoPixels> {
         DocumentState::video_pixels(self, node)
     }
 

@@ -4827,13 +4827,11 @@ findings to the area where they belong.
   - A color profile in an image is not read, so
     `UNPACK_COLORSPACE_CONVERSION_WEBGL` changes nothing for one, and an
     `ImageData` of `display-p3` goes unconverted into a texture of `srgb`.
-  - A playing video without a box, in a page that made its first canvas
-    after the video began to play: the frames that were decoded before
-    have no pixels (ADR 0047 section 6), so the first uploads give
+  - A playing video without a box, in a page that makes its first canvas
+    after the video began to play: the first read decodes the frame again
+    (`Pipeline::refresh_playing_frame`), with a gap in the audio and maybe
+    one `waiting`. A live stream cannot do that: its first reads give
     `INVALID_VALUE` until the next frame is converted.
-  - A server without `Range` that sends an MP4 with its `moov` at the end:
-    the video has its size and its events but never a frame (the demuxer
-    cannot seek back; a media finding). Chrome 159 plays it.
   - `texSubImage3D` with a region outside the texture and larger than
     the source: `INVALID_VALUE` (Chrome: `INVALID_OPERATION`).
   - Khronos `textures/misc`: an immutable texture whose
@@ -4843,8 +4841,7 @@ findings to the area where they belong.
     gets the large value and the GPU process ends, so the clamped values
     must go to the driver too); an image with 10 bits a channel keeps 8
     (`tex-image-10bpc`); `OffscreenCanvas.getContext('webgl2')` is not
-    there; `videoHeight` of the 1920 x 1080 H.264 file of
-    `npot-video-sizing` is 1112 (a media finding).
+    there.
 - WebGL extensions (ADR 0181 section 2), what is left (2026-12-24):
   - Chrome 159 offers 37 extensions on the Mac, swb 14. Cheap to add:
     `WEBGL_provoking_vertex`, `WEBGL_polygon_mode` (both are OpenGL 4.1
@@ -4964,8 +4961,7 @@ findings to the area where they belong.
     uniform buffers), `conformance2/reading`: 5 of 5.
 - WebGL drawing buffer and extensions (ADR 0181 section 5), what is left
   (2026-12-24):
-  - A `display-p3` drawing buffer is shown as sRGB, and `unpackColorSpace`
-    converts no upload. An `RGBA16F` drawing buffer is shown clamped to
+  - A `display-p3` drawing buffer is shown as sRGB. An `RGBA16F` drawing buffer is shown clamped to
     [0, 1] (no extended range).
   - `drawingBufferStorage` with a size over the area bound of a drawing
     buffer (2^25 pixels) or over the page's memory is `OUT_OF_MEMORY`.
@@ -5123,6 +5119,9 @@ findings to the area where they belong.
   a seek could follow it; and `Demux::select` maps a failure to `Decode`
   (code 3) where the same call at the open maps it to `NotMedia` (code 4;
   only for a stream index that does not fit a C `int`). (M14 maintenance)
+- The orientation of a track in a media source (`tkhd` of its
+  initialization segment) is not read: such a video shows as stored. A
+  file's is (`Orientation`), from the display matrix.
 - Video with alpha (VP8 and VP9 in WebM) shows opaque; matrices other than
   BT.601 and BT.709 (BT.2020, SMPTE 240M) and 10-bit formats have no probe;
   the natural size of a stream with a non-square sample aspect ratio is not

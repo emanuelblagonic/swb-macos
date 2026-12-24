@@ -11,7 +11,8 @@
 //! **HTTP(S).** The first request is `GET` with `Range: bytes=0-` and
 //! `Accept-Encoding: identity`. A 206 with `Content-Range` gives the size
 //! and makes the resource seekable; a 200 makes it a stream: [`size`] is
-//! `None` and seeks fail. Exception (M14 feature 6a, measured in Chromium):
+//! `None` and seeks fail, except back within the bytes that the cache still
+//! holds. Exception (M14 feature 6a, measured in Chromium):
 //! a 200 with `Accept-Ranges: bytes` and a `Content-Length` makes the
 //! resource seekable too, with the length as its size. The server ignores
 //! `Range`, so a later request gets the whole body from byte 0; the job
@@ -442,6 +443,14 @@ impl State {
         self.cache.first_byte().unwrap_or(0)
     }
 
+    /// Whether the reader of a stream can go back to the byte `pos`: the
+    /// cache holds everything from there to the reader's position.
+    fn can_go_back(&mut self, pos: u64) -> bool {
+        let reader = self.pos;
+        let held = |&(start, end): &(u64, u64)| start <= pos && reader <= end;
+        pos <= reader && self.cache.byte_ranges().iter().any(held)
+    }
+
     /// Whether the resource is a live stream for the byte source: no size,
     /// no ranges, no duration (the owner tells a finite duration when the
     /// demuxer found one). The element's `is_live` makes the same
@@ -796,14 +805,14 @@ impl Inner {
     }
 
     fn seek(self: &Arc<Self>, pos: u64) -> io::Result<u64> {
-        let st = self.wait_opened(self.lock());
+        let mut st = self.wait_opened(self.lock());
         if st.cancelled {
             return Err(cancelled());
         }
         if let Status::Failed(error) = &st.status {
             return Err(io::Error::other(error.to_string()));
         }
-        if !st.seekable {
+        if !st.seekable && !st.can_go_back(pos) {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "the server does not support range requests: the resource cannot seek",
@@ -1117,7 +1126,9 @@ impl MediaResource {
     }
 
     /// Moves to the byte `pos` and returns it. Fails for a stream (a server
-    /// without `Range`). A position past the end reads nothing.
+    /// without `Range`), except back to a byte from which the cache holds
+    /// all that was read (the demuxer of an MP4 file whose index is at its
+    /// end). A position past the end reads nothing.
     pub fn seek(&mut self, pos: u64) -> io::Result<u64> {
         let control = Arc::clone(&self.control);
         match &control.kind {

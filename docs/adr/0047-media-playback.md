@@ -4836,3 +4836,24 @@ states of section 8 are the same.
 - **Played** in the window with sound: an MP4 (H.264, AAC), a WebM (VP9,
   Opus), the YouTube watch page, the front page of videojs.org and the MP3
   stream of 1.fm. The time of the media kept pace with the wall clock.
+
+## Update (2026-12-24): turned videos, streams that go back
+
+Found with the Khronos pages `video-rotation.html` and `texture-npot-video.html`
+and measured in Chrome 159.
+
+- **Orientation.** The display matrix of a video track (`tkhd` of MP4: a phone
+  writes the turn of its sensor there) turns and mirrors the frames in the
+  decoder, after the conversion to RGBA (`crates/media/src/orientation.rs`).
+  `videoWidth` and `videoHeight` are those of the turned picture. The eight
+  orientations of quarter turns and mirrors apply; for any other matrix the
+  frame shows as stored, as in Chrome. The matrix in the initialization
+  segment of a media source is not read.
+- **A stream goes back within its cache.** A server without `Range` gives a
+  stream (section 5). The demuxer of an MP4 file with its `moov` at the end
+  reads to the end and needs the frames before it. A stream now goes back to a
+  byte when the cache holds everything from there to the reader (files up to
+  the 64 MiB of the cache); the rest stays as it was (`seekable` is empty, no
+  seek of the element). FFmpeg still sees a source that is not seekable, but
+  it keeps the seek callback, and a refusal there is no failure of the source.
+  Before, such a video had its size and its events and never a frame.

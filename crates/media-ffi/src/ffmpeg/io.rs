@@ -12,7 +12,9 @@ use super::sys;
 pub trait Input: Send {
     /// Reads up to `buf.len()` bytes; `Ok(0)` at the end.
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize>;
-    /// Seeks to an absolute offset. Fails for a source that cannot seek.
+    /// Seeks to an absolute offset. A source that cannot seek (`size` is
+    /// `None`) fails with `Unsupported`, or goes to an offset whose bytes it
+    /// still has.
     fn seek(&mut self, pos: u64) -> io::Result<u64>;
     /// The size of the resource, when it is known and the source can seek.
     /// `None` makes the demuxer read the source as a stream.
@@ -139,6 +141,8 @@ pub(super) unsafe extern "C" fn seek_callback(opaque: *mut c_void, offset: i64) 
     match result {
         Ok(Ok(Some(v))) => i64::try_from(v).unwrap_or(-1),
         Ok(Ok(None)) => -1,
+        // A stream that cannot go back: the demuxer reads on.
+        Ok(Err(e)) if e.kind() == io::ErrorKind::Unsupported => -1,
         Ok(Err(e)) => {
             state.error = Some(e);
             -1

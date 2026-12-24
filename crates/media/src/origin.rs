@@ -134,6 +134,7 @@ mod tests {
             profile: String::new(),
             coded_size: (320, 240),
             natural_size: (320, 240),
+            orientation: crate::Orientation::default(),
             colors: ColorTags::UNSPECIFIED,
             pixel_format: String::new(),
             frame_rate: None,

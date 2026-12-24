@@ -432,6 +432,17 @@ pub struct ImagePixels {
     pub origin_clean: bool,
 }
 
+/// The frame that a `video` element shows ([`EngineHost::video_pixels`]).
+#[derive(Clone, Debug)]
+pub struct VideoPixels {
+    /// The pixels, and the natural size of the video as their `width` and
+    /// `height`: the size in `drawImage` and of an `ImageBitmap`.
+    pub image: ImagePixels,
+    /// The width and height of the decoded frame: the size of a texture. The
+    /// pixels can have fewer (a reduced frame).
+    pub decoded: (u32, u32),
+}
+
 /// An SVG image that an `img` element shows, for the canvas APIs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VectorDraw {
@@ -1988,11 +1999,9 @@ pub trait EngineHost: Any {
     }
 
     /// The frame that the `video` element `node` shows now, for a script
-    /// that reads it (a texture upload of WebGL, `drawImage`; ADR 0181): the
-    /// pixels (their size can differ from the natural size, which `width`
-    /// and `height` are). `None` for a video without a frame. The default
-    /// has no videos.
-    fn video_pixels(&mut self, node: NodeId) -> Option<ImagePixels> {
+    /// that reads it (a texture upload of WebGL, `drawImage`; ADR 0181).
+    /// `None` for a video without a frame. The default has no videos.
+    fn video_pixels(&mut self, node: NodeId) -> Option<VideoPixels> {
         let _ = node;
         None
     }

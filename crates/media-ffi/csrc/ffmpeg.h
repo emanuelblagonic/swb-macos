@@ -99,6 +99,7 @@ typedef struct {
     /* video */
     int width, height;
     int sar_num, sar_den;     /* sample aspect ratio, 0/1 when unknown */
+    int32_t display_matrix[4]; /* a, b, c, d of the display matrix, 0 without one */
     int matrix, range;        /* SWB_MATRIX_*, SWB_RANGE_* */
     int color_space_raw;      /* the AVColorSpace value, for logs */
     char pixel_format[32];    /* av_get_pix_fmt_name(), or "" */

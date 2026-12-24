@@ -304,7 +304,12 @@ fn input_of(
     };
     let resolved = canvas_source::resolve(rt, &source, None, &vector)?;
     match resolved.pixels {
-        Pixels::Shared(pixels, origin_clean) => {
+        Pixels::Shared(mut pixels, origin_clean) => {
+            // A frame whose pixels are not square (Chrome 159: the bitmap has the natural size).
+            if matches!(source, canvas_source::Source::Video(_)) {
+                let size = (resolved.natural.0 as u32, resolved.natural.1 as u32);
+                pixels = canvas_source::at_size(rt, pixels, size, true)?.ok_or_else(unusable)?;
+            }
             let kept = match source {
                 canvas_source::Source::Image(node) if straight => {
                     let kept = engine_mut(rt)?.image_straight(node);

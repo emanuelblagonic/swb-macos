@@ -206,7 +206,7 @@ static int64_t io_seek(void *opaque, int64_t offset, int whence) {
         return AVERROR(EINVAL);
     int64_t r = d->seek(d->opaque, target);
     if (r < 0)
-        return AVERROR(EIO);
+        return d->seekable ? AVERROR(EIO) : AVERROR(EPIPE);
     d->pos = r;
     return r;
 }
@@ -232,16 +232,18 @@ int swb_demuxer_open(void *opaque, swb_read_fn read, swb_seek_fn seek,
     d->opaque = opaque;
     d->read = read;
     d->seek = seek;
+    /* A source without a size is a stream (AVIO_SEEKABLE_NORMAL is not set,
+     * so the demuxers read on where they can). It keeps the seek callback:
+     * the source may still have the bytes, and the index of an MP4 file can
+     * come after its frames. */
     d->seekable = seek && seek(opaque, SWB_SEEK_SIZE) >= 0;
-    if (!d->seekable)
-        d->seek = NULL;
     uint8_t *buf = av_malloc(IO_BUFFER_SIZE);
     if (!buf) {
         av_free(d);
         return AVERROR(ENOMEM);
     }
     d->io = avio_alloc_context(buf, IO_BUFFER_SIZE, 0, d, io_read, NULL,
-                               d->seekable ? io_seek : NULL);
+                               seek ? io_seek : NULL);
     if (!d->io) {
         av_free(buf);
         av_free(d);
@@ -332,6 +334,17 @@ int swb_demuxer_stream_info(const SwbDemuxer *d, int stream, SwbStreamInfo *out)
     } else {
         out->sar_num = 0;
         out->sar_den = 1;
+    }
+    /* The rows of the matrix are a b u, c d v, x y w. */
+    const AVPacketSideData *side = av_packet_side_data_get(
+        par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+    if (side && side->data && side->size >= 9 * sizeof(int32_t)) {
+        int32_t m[9];
+        memcpy(m, side->data, sizeof m);
+        out->display_matrix[0] = m[0];
+        out->display_matrix[1] = m[1];
+        out->display_matrix[2] = m[3];
+        out->display_matrix[3] = m[4];
     }
     out->matrix = matrix_of(par->color_space);
     out->range = range_of(par->color_range);

@@ -23,8 +23,9 @@
 //! - An `OffscreenCanvas` with a 2D context is a 2D canvas. One without a
 //!   context uploads nothing and sets no error; one without pixels (a side
 //!   of 0) is `INVALID_VALUE`.
-//! - An `HTMLVideoElement` gives the frame that it shows now, at the natural
-//!   size of the video ([`crate::EngineHost::video_pixels`]), also when the
+//! - An `HTMLVideoElement` gives the frame that it shows now, at the size of
+//!   the decoded frame ([`crate::EngineHost::video_pixels`]; Chrome 159: not
+//!   the natural size of a video whose pixels are not square), also when the
 //!   element has no box. A video without a frame (no data yet, a failed
 //!   load, a build without the feature `media`) is `INVALID_VALUE`.
 
@@ -296,42 +297,13 @@ fn vector_image(
     let Some(mut image) = image else {
         return Ok(None);
     };
-    let Some(pixels) = at_its_size(cx, image.clone(), false)? else {
+    let size = (image.width, image.height);
+    let pixels = Arc::clone(&image.pixels);
+    let Some(pixels) = crate::canvas_source::at_size(cx.rt, pixels, size, false)? else {
         return Ok(None);
     };
     image.pixels = pixels;
     Ok(Some(image))
-}
-
-/// The pixels of an image with exactly its width and its height: its own, or a scaled copy when
-/// their size differs (a video whose pixels are not square, a reduced frame, a large SVG image).
-/// `opaque`: the image has no alpha. `None` when the copy cannot be made (the canvas budget).
-fn at_its_size(
-    cx: &mut Cx<'_>,
-    frame: crate::ImagePixels,
-    opaque: bool,
-) -> b::Result<Option<Arc<Pixmap>>> {
-    let (width, height) = (frame.width, frame.height);
-    if (frame.pixels.width(), frame.pixels.height()) == (width, height) {
-        return Ok(Some(frame.pixels));
-    }
-    let Some(budget) = crate::state::engine_mut(cx.rt)?.canvas_budget() else {
-        return Ok(None);
-    };
-    let mut canvas = crate::canvas_source::new_canvas(cx.rt, &budget, (width, height), opaque);
-    let image = swb_canvas::ImageSource {
-        width: frame.pixels.width(),
-        height: frame.pixels.height(),
-        data: frame.pixels.data(),
-        origin_clean: true,
-    };
-    let from = [0.0, 0.0, f64::from(image.width), f64::from(image.height)];
-    canvas.draw_image(
-        &image,
-        from,
-        [0.0, 0.0, f64::from(width), f64::from(height)],
-    );
-    Ok(canvas.snapshot())
 }
 
 /// An image source with its size; `None` for a source that uploads nothing:
@@ -373,18 +345,15 @@ fn load_source(cx: &mut Cx<'_>, this: Platform, source: &Source) -> b::Result<Op
                 ctx(cx, this)?.error(ErrorCode::InvalidValue);
                 return Ok(None);
             };
-            if !frame.origin_clean {
+            if !frame.image.origin_clean {
                 return Err(tainted("video element"));
             }
-            let Some(pixels) = at_its_size(cx, frame, true)? else {
+            let (pixels, (w, h)) = (frame.image.pixels, frame.decoded);
+            let Some(pixels) = crate::canvas_source::at_size(cx.rt, pixels, (w, h), true)? else {
                 ctx(cx, this)?.error(ErrorCode::OutOfMemory);
                 return Ok(None);
             };
-            (
-                pixels.width(),
-                pixels.height(),
-                Pixels::Premultiplied(pixels),
-            )
+            (w, h, Pixels::Premultiplied(pixels))
         }
         Source::ImageBitmap(bitmap) => {
             let Some(bitmap) = crate::canvas_bitmap::texture_pixels(cx.rt, bitmap)? else {

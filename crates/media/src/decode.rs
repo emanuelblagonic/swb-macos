@@ -21,6 +21,7 @@ use crate::info::{
     AudioTrack, Codec, ColorTags, Conversion, Matrix, MatrixTag, MediaInfo, RangeTag, VideoTrack,
     conversion, natural_size,
 };
+use crate::orientation::Orientation;
 use crate::ring::{frames_to_us, us_to_frames};
 use crate::{ByteSource, MediaError, OUTPUT_CHANNELS, OUTPUT_RATE, limits, mse};
 
@@ -123,12 +124,17 @@ fn size_allowed(width: u32, height: u32) -> bool {
 }
 
 fn video_track(index: usize, s: &ff::StreamInfo) -> VideoTrack {
+    let orientation = s
+        .display_matrix
+        .map(Orientation::from_matrix)
+        .unwrap_or_default();
     VideoTrack {
         stream: index,
         codec: Codec::from_name(&s.codec),
         profile: s.profile_name.clone(),
         coded_size: (s.width, s.height),
-        natural_size: natural_size((s.width, s.height), s.sample_aspect),
+        natural_size: orientation.size(natural_size((s.width, s.height), s.sample_aspect)),
+        orientation,
         colors: ColorTags {
             matrix: matrix_tag(s.matrix),
             range: range_tag(s.range),
@@ -321,7 +327,10 @@ impl Demux {
             .demuxer
             .decoder(track.stream, threads, limits::MAX_PIXELS)
             .map_err(|e| MediaError::Unsupported(format!("video decoder: {e}")))?;
-        VideoDecoder::new(decoder, track.stream, track.colors, false, false, None).map(Some)
+        let mut decoder =
+            VideoDecoder::new(decoder, track.stream, track.colors, false, false, None)?;
+        decoder.orientation = track.orientation;
+        Ok(Some(decoder))
     }
 
     /// A decoder of the audio track (`None` without one), with output at
@@ -416,6 +425,7 @@ pub(crate) fn mse_info(
             profile: String::new(),
             coded_size: (*width, *height),
             natural_size: t.natural_size().unwrap_or((*width, *height)),
+            orientation: Orientation::default(),
             colors: colour_tags(colour.as_ref()),
             pixel_format: String::new(),
             frame_rate: None,
@@ -555,17 +565,20 @@ fn send(decoder: &mut ff::Decoder, packet: Option<&Packet>) -> Result<bool, Medi
 /// A decoded video frame before its conversion to RGBA.
 pub struct RawVideoFrame {
     frame: ff::Frame,
+    /// The size of the decoded frame, before the orientation.
     width: u32,
     height: u32,
+    orientation: Orientation,
     colors: ColorTags,
     pts_us: Option<i64>,
     duration_us: Option<i64>,
 }
 
 impl RawVideoFrame {
-    /// The width and height in pixels.
+    /// The width and height of the picture in pixels (with the track's
+    /// orientation).
     pub fn size(&self) -> (u32, u32) {
-        (self.width, self.height)
+        self.orientation.size((self.width, self.height))
     }
 
     /// The presentation time in microseconds, when known.
@@ -605,6 +618,11 @@ pub struct VideoDecoder {
     /// The pixel aspect ratio of the sample entry (`pasp`) of a media
     /// source's decoder.
     pixel_aspect: Option<(u32, u32)>,
+    /// The orientation of a file's track. (A media source's is not read.)
+    orientation: Orientation,
+    /// The pixels of the frame before it turns, for a track with an
+    /// orientation.
+    stored: Vec<u8>,
 }
 
 impl VideoDecoder {
@@ -627,6 +645,8 @@ impl VideoDecoder {
             untagged_bt709,
             reports_size,
             pixel_aspect,
+            orientation: Orientation::default(),
+            stored: Vec::new(),
         })
     }
 
@@ -683,6 +703,7 @@ impl VideoDecoder {
         let raw = RawVideoFrame {
             width: info.width,
             height: info.height,
+            orientation: self.orientation,
             colors: ColorTags {
                 matrix: matrix_tag(info.matrix),
                 range: range_tag(info.range),
@@ -708,11 +729,27 @@ impl VideoDecoder {
     /// size. The pixels are opaque, so straight and premultiplied alpha are
     /// the same.
     pub fn convert(&mut self, frame: &RawVideoFrame, image: &mut Pixmap) -> Result<(), MediaError> {
-        if (image.width(), image.height()) != (frame.width, frame.height) {
+        if (image.width(), image.height()) != frame.size() {
             return Err(MediaError::Decode(
                 "the image does not have the frame's size".to_owned(),
             ));
         }
+        if frame.orientation.is_stored() {
+            return self.convert_stored(frame, image.data_mut());
+        }
+        let mut stored = std::mem::take(&mut self.stored);
+        stored.resize(image.data().len(), 0);
+        let converted = self.convert_stored(frame, &mut stored);
+        if converted.is_ok() {
+            let size = (frame.width, frame.height);
+            frame.orientation.turn(&stored, size, image.data_mut());
+        }
+        self.stored = stored;
+        converted
+    }
+
+    /// Converts a frame to RGBA as it is stored.
+    fn convert_stored(&mut self, frame: &RawVideoFrame, to: &mut [u8]) -> Result<(), MediaError> {
         let c = self.conversion(frame);
         let matrix = match c.matrix {
             Matrix::Bt601 => ff::YuvMatrix::Bt601,
@@ -725,7 +762,7 @@ impl VideoDecoder {
                 matrix,
                 c.full_range,
                 (frame.width, frame.height),
-                image.data_mut(),
+                to,
                 stride,
             )
             .map_err(|e| MediaError::Decode(e.to_string()))

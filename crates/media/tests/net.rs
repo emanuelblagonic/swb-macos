@@ -282,3 +282,27 @@ fn cancel_ends_a_demuxer_that_waits_for_a_stalled_server() {
     assert!(started.elapsed() >= Duration::from_millis(250));
     assert!(ended.duration_since(cancelled_at) < Duration::from_secs(1));
 }
+
+/// An MP4 file whose index is at its end, from a server without `Range`:
+/// the demuxer reads to the index and goes back to the frames in the cache
+/// (Chrome 159 plays such a file too).
+#[test]
+fn a_stream_with_its_index_at_the_end_decodes() {
+    let name = "mp4-h264-high-aac-moov-at-end.mp4";
+    let server = TestServer::start(vec![(
+        "/mp4-h264-high-aac-moov-at-end.mp4",
+        Route::bytes(fixture_bytes(name)).without_ranges(),
+    )]);
+    let loader = loader();
+    let (opened, handle) = open_net(&loader, &server, name);
+    let mut net = opened.expect("opens as a stream");
+    assert!(!handle.stats().seekable);
+    let mut local = open(name).expect("opens from the file");
+    let (net, local) = (decode_all(&mut net), decode_all(&mut local));
+    let (net, local) = (net.expect("decodes"), local.expect("decodes"));
+    assert!(local.video_frames > 0);
+    assert_eq!(
+        (net.video_frames, net.audio_frames, net.last_video_pts),
+        (local.video_frames, local.audio_frames, local.last_video_pts)
+    );
+}

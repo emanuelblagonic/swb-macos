@@ -81,13 +81,26 @@ Where the straight pixels come from:
 | `ImageData` | its bytes |
 | `ImageBitmap` of straight pixels | its straight bytes |
 | a crop of whole pixels, `imageOrientation` | the same crop and flip of the straight bytes |
-| `HTMLImageElement`, a canvas, a video, a resize | the premultiplied pixels made straight: a pixel of alpha 0 is black |
+| `HTMLImageElement` | a second decode of the file (see below) |
+| a canvas, a video, a resize | the premultiplied pixels made straight: a pixel of alpha 0 is black |
 
-The last row is a departure from Chrome for the `img` element and for a
-resize (Chrome keeps the colors); a canvas gives black in Chrome too. The
-engine's decoded image is premultiplied, and a resize runs on premultiplied
-pixels. A loader that fetches the file and gives the `Blob` to
-`createImageBitmap` (three.js `ImageBitmapLoader`) is not affected.
+The last row is a departure from Chrome for a resize (Chrome keeps the
+colors); a canvas gives black in Chrome too. A resize runs on premultiplied
+pixels.
+
+### Straight pixels of an `HTMLImageElement`
+
+The engine keeps the decoded image of an `img` element premultiplied. Chrome
+uploads the colors of the file when `UNPACK_PREMULTIPLY_ALPHA_WEBGL` is
+false (the default), also those under alpha 0. So a decoded image that loses
+colors in the premultiplication keeps its file (`DecodedImage` in
+`crates/paint/src/image.rs`), and such an upload, or a bitmap with
+`premultiplyAlpha: 'none'`, decodes the file again without it
+(`EngineHost::image_straight`). Most images have no such pixel and keep
+nothing. A file that is larger than the pixels is not kept. The kept files
+count in the budget of the document's images. The document remembers one
+straight decode, of at most 16 MiB: a page often uploads an image to more
+than one level or texture. An AVIF image is not decoded again.
 
 ### `OffscreenCanvas`
 
@@ -99,9 +112,12 @@ texture stays as it was). A canvas of width or height 0 is
 
 ### `HTMLVideoElement`
 
-A video uploads the frame that it shows now, at the natural size of the
-video (`videoWidth` x `videoHeight`), with or without a box, in or out of
-the document (probe case `video-sources`). A video without a frame
+A video uploads the frame that it shows now, with or without a box, in or out
+of the document (probe case `video-sources`). The texture has the size of the
+decoded frame. That is not the natural size (`videoWidth` x `videoHeight`) of
+a video whose pixels are not square; `drawImage` and an `ImageBitmap` have
+the natural size (Chrome 159; the Khronos page `npot-video-sizing.html`). A
+video without a frame
 (`readyState` below `HAVE_CURRENT_DATA`, a failed load) is
 `INVALID_VALUE`. A frame is opaque, so `UNPACK_PREMULTIPLY_ALPHA_WEBGL`
 has no effect; `UNPACK_FLIP_Y_WEBGL` applies.
@@ -109,7 +125,10 @@ has no effect; `UNPACK_FLIP_Y_WEBGL` applies.
 The engine gives the frame through `EngineHost::video_pixels`. Two things
 of the media pipeline (ADR 0047 section 6) matter:
 
-- A video without a box converts no frame. The first read by a script
+- A video without a box converts no frame, unless a script of the document
+  made a canvas or a bitmap: then the video is a likely source and converts
+  its frames (`DocumentState::media_canvas_made`), so that a playing video
+  has a frame at its first upload. Otherwise the first read by a script
   marks the element (`Element::read_by_script`): it counts as painted from
   then on, so its frames are converted. For that first read a paused
   pipeline decodes the frame at its position again, and the call waits for
@@ -122,15 +141,14 @@ of the media pipeline (ADR 0047 section 6) matter:
   take at most 500 ms in 2 s together (`ScriptWaits` in
   `crates/engine/src/media/frames.rs`); a read that may not wait finds no
   frame, as before the first one is decoded.
-- A playing pipeline is not asked to decode again (that is a seek, with a
-  gap in the sound). The frames that it decoded before the first read have
-  no pixels, so the reads of the next moments give the last frame that was
-  converted, or `INVALID_VALUE` when none was. The frames that are decoded
-  after the first read have pixels.
-- The frame can have another size than the natural size (a stream whose
-  pixels are not square, or a frame that the budget of retained frames
-  reduced). The upload scales it to the natural size on a canvas of the
-  document's budget.
+- A playing video that has no converted frame at its first read (the page
+  made its first canvas while the video played) decodes the frame at its
+  position again too (`Pipeline::refresh_playing_frame`). That is a seek
+  without events; it makes a short gap in the sound, and `waiting` can come
+  once. A live stream cannot do it: its reads give `INVALID_VALUE` until the
+  next frame is converted.
+- The budget of retained frames can reduce a frame. The upload scales it back
+  to the size of the decoded frame on a canvas of the document's budget.
 
 Origin (HTML "CORS-same-origin" of a media resource). A media resource
 is not one response: the byte source (`swb_net::media`) reads it with many
@@ -658,8 +676,13 @@ decode them). A float buffer is shown clamped to [0, 1].
 `drawingBufferColorSpace` and `unpackColorSpace` keep `srgb` and
 `display-p3`. A new value of `drawingBufferColorSpace` gives a cleared
 drawing buffer, as in Chrome (a set of the present value does nothing).
-swb shows the drawing buffer as sRGB in both cases and converts no
-upload.
+swb shows the drawing buffer as sRGB in both cases.
+
+An `unpackColorSpace` of `display-p3` converts the pixels of an image source
+from sRGB to Display P3 (`crates/web/src/webgl/unpack_colors.rs`; measured in
+Chrome 159 for every source). `UNPACK_COLORSPACE_CONVERSION_WEBGL` of `NONE`
+turns the conversion off for an `img` and a `video` element only. An
+`ImageData` of `display-p3` and an array are not converted.
 
 A WebGL 1 context has `drawingBufferStorage` too. It takes `RGBA8`, and
 `SRGB8_ALPHA8` only after `getExtension('EXT_sRGB')` (Chrome, measured:
@@ -675,10 +698,10 @@ names; "Known differences" has the result.
 ## Known differences from Chrome
 
 - No `VideoFrame` (no WebCodecs).
-- A playing video without a box, at the first reads: an older frame, or
+- A live stream without a box in a page without a canvas, at the first reads:
   `INVALID_VALUE` (section 1).
-- `createImageBitmap` of an `img` element or with a resize, and
-  `premultiplyAlpha: 'none'`: the pixels of alpha 0 are black (section 1).
+- `createImageBitmap` with a resize and `premultiplyAlpha: 'none'`: the
+  pixels of alpha 0 are black (section 1).
 - A `texSubImage3D` call whose region is outside the texture and larger
   than the source: swb reports `INVALID_VALUE` (the texture is checked
   first), Chrome `INVALID_OPERATION`.
@@ -705,8 +728,7 @@ names; "Known differences" has the result.
 - `drawingBufferColorSpace = 'rec2020'` (and the same for
   `unpackColorSpace`) is ignored, as Web IDL says for a value outside
   the enumeration. Chrome throws a `TypeError`.
-- A `display-p3` drawing buffer is shown as sRGB, and `unpackColorSpace`
-  converts nothing.
+- A `display-p3` drawing buffer is shown as sRGB.
 - `makeXRCompatible()` is rejected. Chrome's promise stays pending on a
   machine without an XR device.
 - The 16-bit normalized formats need `EXT_texture_norm16`, as its

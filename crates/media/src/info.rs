@@ -2,6 +2,8 @@
 //! tracks, their codecs, sizes and color tags, and the rule that picks the
 //! color conversion of a frame (ADR 0047 section 9).
 
+use crate::orientation::Orientation;
+
 /// The metadata of an open media file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaInfo {
@@ -80,8 +82,11 @@ pub struct VideoTrack {
     /// The coded width and height in pixels.
     pub coded_size: (u32, u32),
     /// The natural size (`videoWidth`, `videoHeight`): the coded size with
-    /// the sample aspect ratio applied (ADR 0047 section 9).
+    /// the sample aspect ratio (ADR 0047 section 9) and the orientation
+    /// applied.
     pub natural_size: (u32, u32),
+    /// How the frames turn into the picture.
+    pub orientation: Orientation,
     /// The color tags of the stream (container or bitstream).
     pub colors: ColorTags,
     /// FFmpeg's pixel format name (`yuv420p`, ...), or empty.

@@ -660,8 +660,7 @@ fn the_drawing_buffer_takes_storage_and_a_color_space() {
 }
 
 /// Probe case `video-sources`: a video without data is `INVALID_VALUE`; a
-/// video with data uploads the frame that it shows at its natural size,
-/// with or without a box.
+/// video with data uploads the frame that it shows, with or without a box.
 #[cfg(feature = "media")]
 #[test]
 fn a_video_uploads_the_frame_that_it_shows() {
@@ -669,6 +668,35 @@ fn a_video_uploads_the_frame_that_it_shows() {
         let files = [("video.webm", "fixtures/media/webm-vp8-vorbis.webm")];
         let failures = run_case("video-sources", &files, VIDEO_TOLERANCE);
         assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// The size of a video whose pixels are not square: a texture has the size
+/// of the decoded frame, `videoHeight` and an `ImageBitmap` the natural size
+/// (Chrome 159; the Khronos page `npot-video-sizing.html`).
+#[cfg(feature = "media")]
+#[test]
+fn a_video_with_tall_pixels_has_the_size_of_its_frame_as_a_texture() {
+    on_page_thread(|| {
+        let cases = cases();
+        let (case, _) = cases["video-sources"];
+        let host = host();
+        let files = [("video.mp4", "fixtures/media/mp4-h264-sar-1x2.mp4")];
+        let mut page = open(case, &files, &host);
+        // Row 121 of the texture is there only at the natural size.
+        let js = "(async () => { const gl = __gl(); const T = gl.TEXTURE_2D; gl.bindTexture(T, gl.createTexture()); \
+            const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; \
+            await new Promise(r => { v.onloadeddata = r; v.onerror = r; v.src = 'video.mp4'; }); \
+            gl.texImage2D(T, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); \
+            const row = y => { gl.texSubImage2D(T, 0, 159, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return gl.getError(); }; \
+            const bitmap = await createImageBitmap(v); \
+            return [v.videoWidth, v.videoHeight, gl.getError(), row(119), row(120), bitmap.width, bitmap.height]; })()";
+        let swb = common::media_probe::evaluate(&mut page, js);
+        let invalid_value = 0x0501;
+        assert_eq!(
+            swb,
+            serde_json::json!([160, 240, 0, 0, invalid_value, 160, 240])
+        );
     });
 }
 

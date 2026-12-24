@@ -329,6 +329,40 @@ fn a_server_without_range_gives_a_stream_that_cannot_seek() {
     assert_eq!(ranges(&server), ["/v.mp4 bytes=0-"]);
 }
 
+/// A stream goes back to bytes that the cache still holds, and reads on
+/// from there to the end; it does not go ahead, and it does not go back to
+/// bytes that the cache dropped.
+#[test]
+fn a_stream_goes_back_within_its_cache() {
+    let len = 300_000;
+    let server = TestServer::start(vec![(
+        "/v.mp4",
+        Route::bytes(pattern(len)).without_ranges(),
+    )]);
+    let loader = loader();
+    let mut resource = loader.open_media(request(server.url("/v.mp4")));
+    assert_eq!(read_exact(&mut resource, 200_000), pattern(200_000));
+    assert_eq!(resource.seek(70_000).unwrap(), 70_000);
+    assert_eq!(read_to_end(&mut resource), pattern(len)[70_000..]);
+    // The end was read: back to the start, and not past the end.
+    assert_eq!(resource.seek(0).unwrap(), 0);
+    let ahead = resource.seek(1).unwrap_err();
+    assert_eq!(ahead.kind(), io::ErrorKind::Unsupported);
+    assert_eq!(read_to_end(&mut resource), pattern(len));
+    assert_eq!(resource.size(), None);
+    assert_eq!(ranges(&server), ["/v.mp4 bytes=0-"]);
+
+    // A cache smaller than the resource: its first blocks are gone.
+    let opts = options(4 * BLOCK, BLOCK, ReadAhead::Bytes(BLOCK as u64));
+    let mut resource = loader.open_media_with(request(server.url("/v.mp4")), opts);
+    assert_eq!(read_to_end(&mut resource), pattern(len));
+    let gone = resource.seek(0).unwrap_err();
+    assert_eq!(gone.kind(), io::ErrorKind::Unsupported);
+    let near = len as u64 - 1000;
+    assert_eq!(resource.seek(near).unwrap(), near);
+    assert_eq!(read_to_end(&mut resource), pattern(len)[len - 1000..]);
+}
+
 /// M14 feature 6a (probe `fetch-ignore-range-accept-ranges-*`): Chromium
 /// seeks in a resource that the server sends as a 200 with `Accept-Ranges:
 /// bytes` and a `Content-Length`. It sends `bytes=N-`, gets the whole body

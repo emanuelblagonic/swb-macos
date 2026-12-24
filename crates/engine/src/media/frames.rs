@@ -75,6 +75,8 @@ pub(crate) struct ScriptFrame {
     pub(crate) pixels: Arc<Pixmap>,
     /// The natural size of the video (`videoWidth`, `videoHeight`).
     pub(crate) natural: (u32, u32),
+    /// The size of the decoded frame, before a reduction.
+    pub(crate) decoded: (u32, u32),
     /// Whether a script may read the pixels.
     pub(crate) origin_clean: bool,
 }
@@ -259,6 +261,7 @@ impl Media {
             fetch.poll(now_us);
         }
         if first_read {
+            fetch.refresh_playing_frame();
             let start = Instant::now();
             let deadline = start + self.script_waits.left(start);
             while fetch.frame_image().is_none()
@@ -272,11 +275,15 @@ impl Media {
             self.script_waits.spent(start.elapsed());
         }
         let pixels = fetch.frame_image()?;
+        let decoded = fetch
+            .reduced_from()
+            .unwrap_or((pixels.width(), pixels.height()));
         let origin_clean = fetch.origin_clean(document);
         self.touched.insert(node);
         Some(ScriptFrame {
             pixels,
             natural,
+            decoded,
             origin_clean,
         })
     }

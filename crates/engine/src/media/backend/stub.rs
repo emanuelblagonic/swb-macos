@@ -211,6 +211,9 @@ impl Fetch {
     /// Whether the video is painted (frames are converted).
     pub(crate) fn set_painted(&mut self, _painted: bool) {}
 
+    /// No pipeline, no frame.
+    pub(crate) fn refresh_playing_frame(&mut self) {}
+
     /// No resource, no frame to read.
     pub(crate) fn origin_clean(&self, _document: &swb_net::Origin) -> bool {
         true

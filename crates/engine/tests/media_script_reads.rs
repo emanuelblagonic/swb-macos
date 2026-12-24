@@ -158,3 +158,35 @@ fn a_video_without_a_box_has_a_frame_when_it_plays_if_the_page_has_a_canvas() {
         assert_eq!(read, json!(255));
     });
 }
+
+/// The first canvas of a page made while the video plays (a page that makes
+/// a thumbnail): the first read decodes the frame at the position again, and
+/// the video plays on without an event of a seek (it can tell `waiting` once,
+/// when it runs out of the data that it decoded again).
+#[test]
+fn the_first_canvas_of_a_page_has_the_frame_of_a_playing_video() {
+    on_page_thread(|| {
+        let mut site = MediaSite::new(FOLDER, &format!("<!DOCTYPE html>{JS_HELPERS}<p>text"));
+        site.add_file("a.mp4", LONG);
+        let (mut page, _site) = open_page(site, VIEW, ClockMode::Real, |page| {
+            page.set_javascript(true);
+        });
+        let _ = page.screenshot(true).unwrap();
+        let read = evaluate(
+            &mut page,
+            &format!(
+                "(async () => {{ const v = document.createElement('video'); v.muted = true; \
+                 window.vs = [v]; window.log = []; \
+                 for (const t of ['seeking', 'seeked', 'pause', 'ended']) \
+                   v.addEventListener(t, () => log.push(t)); \
+                 v.src = 'a.mp4'; await v.play(); document.body.append('painted'); \
+                 const at = t => new Promise(done => {{ const i = setInterval(() => {{ \
+                   if (v.currentTime >= t) {{ clearInterval(i); done(); }} }}, 5); }}); \
+                 await at(0.3); const before = v.currentTime; const first = eval({READ_ALL:?}); \
+                 const after = v.currentTime; await at(before + 0.3); \
+                 return [first, after >= before && after < before + 0.2, vs.map(v => v.paused), log]; }})()"
+            ),
+        );
+        assert_eq!(read, json!([[255], true, [false], []]));
+    });
+}

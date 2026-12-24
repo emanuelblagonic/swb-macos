@@ -229,7 +229,7 @@ pub use host::{
     PointerLockRejection, PointerLockSettle, RangeTextMode, RetiredFrame, ScriptFontFace,
     ScrollAlign, ScrollMetrics, ScrollMotion, ScrollRequest, SelectionKey, SelectionRange,
     SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo, SourceState, StepError,
-    SubmissionValue, SvgTimelineCommand, VectorDraw, Viewport, WINDOW_BIT,
+    SubmissionValue, SvgTimelineCommand, VectorDraw, VideoPixels, Viewport, WINDOW_BIT,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};
