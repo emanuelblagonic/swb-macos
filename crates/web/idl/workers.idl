@@ -72,6 +72,9 @@ interface DedicatedWorkerGlobalScope : WorkerGlobalScope {
   undefined close();
 };
 DedicatedWorkerGlobalScope includes MessageEventTarget;
+// `requestAnimationFrame` and `cancelAnimationFrame` (html.idl; ADR 0183
+// section 3).
+DedicatedWorkerGlobalScope includes AnimationFrameProvider;
 
 interface mixin MessageEventTarget {
   attribute EventHandler onmessage;

@@ -10,7 +10,11 @@
 //! a view goes to the GPU process with the page's unpack parameters (the
 //! layer of `swb-gl-ffi` computes the bytes that the driver reads from
 //! them again); image sources and flipped or premultiplied views go
-//! tightly packed. Uploads over the transfer area (64 MiB) go in parts of
+//! tightly packed. The pixels of a floating-point image of WebGL 1
+//! (`OES_texture_float`, `OES_texture_half_float`) go as tightly packed
+//! `RGBA` floats, which is what the driver stores for every such image
+//! (`formats.rs`, `float_storage`; ADR 0183 section 1). Uploads over the
+//! transfer area (64 MiB) go in parts of
 //! whole rows (ADR 0060 section 2). A copy reads only the part of its
 //! rectangle that lies in the read framebuffer: `copyTexImage2D` makes an
 //! image of zeros first, so the pixels outside are zero, and
@@ -24,9 +28,10 @@ use swb_gpu_ipc::{
 
 use super::context::{Context, MAX_BUFFER_DATA};
 use super::formats::{
-    FLOAT_32_UNSIGNED_INT_24_8_REV, LUMINANCE_ALPHA, RGBA, TexFormat, UNSIGNED_BYTE, convert_rgba8,
-    copy_compatible, copy_format, group_size, image_source_pairs, strides, transfer_size,
-    view_types,
+    FLOAT, FLOAT_32_UNSIGNED_INT_24_8_REV, HALF_FLOAT, LUMINANCE_ALPHA, RGBA, TexFormat,
+    UNSIGNED_BYTE, UNSIGNED_SHORT_4_4_4_4, UNSIGNED_SHORT_5_5_5_1, convert_rgba8, copy_compatible,
+    copy_format, float_rgba, group_size, half, half_value, image_source_pairs, strides,
+    transfer_size, view_types,
 };
 use super::textures::Image;
 
@@ -115,7 +120,14 @@ pub(crate) struct Checked {
     pub(super) kind: PixelType,
     /// The image format of a `texImage*` (`None` for a sub upload).
     pub(super) new_format: Option<TexFormat>,
+    /// The unsized format and the bytes of a component of a
+    /// floating-point image of WebGL 1 (`TexFormat::unsized_float`), whose
+    /// pixels go as `RGBA`; `None` for another image.
+    pub(super) float: Option<(UnsizedFormat, usize)>,
 }
+
+/// The most bytes of one band of [`Context::fill_opaque`].
+const FILL_BYTES: usize = 1 << 22;
 
 /// The kind of source, for the checks before the pixels are read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,22 +188,61 @@ pub(super) fn slot(target: ImageTarget, level: u32) -> (u32, u32) {
     (target.face(), level)
 }
 
-/// Premultiplies tightly packed pixels of `format` (RGBA or
-/// `LUMINANCE_ALPHA` with `UNSIGNED_BYTE`; other data is left as it is).
+/// Premultiplies tightly packed pixels of `format` and `kind`: `RGBA` and
+/// `LUMINANCE_ALPHA` with bytes, floats and half floats, and `RGBA` with
+/// the packed types that have alpha. Other data is left as it is.
+/// (Chromium, measured: probe cases `unpack-16bit` and
+/// `webgl1-float-pixels`.)
 fn premultiply(pixels: &mut [u8], format: u32, kind: u32) {
-    if kind != UNSIGNED_BYTE {
-        return;
-    }
-    let group = match format {
+    let components = match format {
         RGBA => 4,
         LUMINANCE_ALPHA => 2,
         _ => return,
     };
-    for p in pixels.chunks_exact_mut(group) {
-        let a = u32::from(p[group - 1]);
-        for c in &mut p[..group - 1] {
-            *c = ((u32::from(*c) * a + 127) / 255) as u8;
+    match kind {
+        UNSIGNED_BYTE => {
+            for p in pixels.chunks_exact_mut(components) {
+                let a = u32::from(p[components - 1]);
+                for c in &mut p[..components - 1] {
+                    *c = ((u32::from(*c) * a + 127) / 255) as u8;
+                }
+            }
         }
+        UNSIGNED_SHORT_4_4_4_4 | UNSIGNED_SHORT_5_5_5_1 if format == RGBA => {
+            for p in pixels.as_chunks_mut::<2>().0 {
+                let v = u16::from_ne_bytes(*p);
+                let out = if kind == UNSIGNED_SHORT_4_4_4_4 {
+                    let a = v & 15;
+                    let c = |shift: u16| (((v >> shift) & 15) * a + 7) / 15;
+                    c(12) << 12 | c(8) << 8 | c(4) << 4 | a
+                } else if v & 1 == 0 {
+                    0
+                } else {
+                    v
+                };
+                p.copy_from_slice(&out.to_ne_bytes());
+            }
+        }
+        FLOAT => {
+            for p in pixels.chunks_exact_mut(components * 4) {
+                let (colors, alpha) = p.as_chunks_mut::<4>().0.split_at_mut(components - 1);
+                let a = alpha.first().map_or(1.0, |a| f32::from_ne_bytes(*a));
+                for c in colors {
+                    *c = (f32::from_ne_bytes(*c) * a).to_ne_bytes();
+                }
+            }
+        }
+        HALF_FLOAT => {
+            let value = |p: [u8; 2]| half_value(u16::from_ne_bytes(p));
+            for p in pixels.chunks_exact_mut(components * 2) {
+                let (colors, alpha) = p.as_chunks_mut::<2>().0.split_at_mut(components - 1);
+                let a = alpha.first().map_or(1.0, |a| value(*a));
+                for c in colors {
+                    *c = half(value(*c) * a).to_ne_bytes();
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -417,9 +468,14 @@ impl Context {
             .textures
             .get(&texture)
             .is_some_and(|t| t.immutable.is_some());
+        // An unsized format with a floating-point type is an image of a
+        // WebGL 1 context (the member layer of WebGL 1 lets the type
+        // through only with its extension).
+        let float = new_format.unsized_float();
         if !pairs.contains(&(spec.format, spec.kind))
             || (target == ImageTarget::Texture3d && info.depth)
             || immutable
+            || (float.is_some() && !self.webgl1())
         {
             self.error(ErrorCode::InvalidOperation);
             return None;
@@ -435,16 +491,17 @@ impl Context {
             format,
             kind,
             new_format: Some(new_format),
+            float,
         })
     }
 
     /// `texImage2D` and `texImage3D` (WebGL 2 §5.14.8, OpenGL ES 3.0.6
     /// §3.8.3).
     pub(crate) fn tex_image(&mut self, spec: ImageSpec, three_d: bool, source: PixelSource<'_>) {
-        let Some(checked) = self.tex_image_checks(spec, three_d, source.kind()) else {
+        let Some(mut checked) = self.tex_image_checks(spec, three_d, source.kind()) else {
             return;
         };
-        let Some((pixels, store)) = self.upload_pixels(&checked, three_d, source) else {
+        let Some((pixels, store)) = self.upload_pixels(&mut checked, three_d, source) else {
             return;
         };
         let Some(format) = checked.new_format else {
@@ -488,8 +545,53 @@ impl Context {
             store,
             pixels: data,
         });
-        if large && let Some(pixels) = pixels {
-            self.send_parts(&checked, &store, &pixels);
+        match pixels {
+            Some(pixels) if large => self.send_parts(&checked, &store, &pixels),
+            None => self.fill_opaque(&checked),
+            Some(_) => {}
+        }
+    }
+
+    /// Sets the alpha of a new floating-point image of WebGL 1 that has
+    /// no alpha (`RGB`, `LUMINANCE`) and no data to 1: the image of the
+    /// driver has an alpha component, and a sampler must read 1 from it
+    /// (OpenGL ES 3.0.6 Table 3.24). The rows go in bands of at most
+    /// [`FILL_BYTES`]; the image is in the page's budget already.
+    fn fill_opaque(&mut self, checked: &Checked) {
+        let Some((UnsizedFormat::Rgb | UnsizedFormat::Luminance, element)) = checked.float else {
+            return;
+        };
+        let [width, height, _] = checked.size;
+        let row = width as usize * 4 * element;
+        if row == 0 || height == 0 {
+            return;
+        }
+        let pixel: &[u8] = if element == 4 {
+            &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0x3F]
+        } else {
+            &[0, 0, 0, 0, 0, 0, 0, 0x3C]
+        };
+        let rows = (FILL_BYTES / row).clamp(1, height as usize);
+        let band = pixel.repeat(width as usize * rows);
+        let mut y = 0;
+        while y < height {
+            let count = (rows as u32).min(height - y);
+            let Some(bytes) = band.get(..count as usize * row) else {
+                return;
+            };
+            let Some(data) = self.inline_or_transfer(bytes) else {
+                return;
+            };
+            let part = Checked {
+                offset: [0, y, 0],
+                size: [width, count, 1],
+                ..*checked
+            };
+            self.record(&sub_record(&part, PixelStore::TIGHT, data));
+            if self.shared.lost.get() {
+                return;
+            }
+            y += count;
         }
     }
 
@@ -578,6 +680,7 @@ impl Context {
             format: pixel_format,
             kind: pixel_type,
             new_format: None,
+            float: image.format.unsized_float(),
         })
     }
 
@@ -591,12 +694,12 @@ impl Context {
         three_d: bool,
         source: PixelSource<'_>,
     ) {
-        let Some(checked) =
+        let Some(mut checked) =
             self.tex_sub_image_checks(target, region, (format, kind), three_d, source.kind())
         else {
             return;
         };
-        let Some((Some(pixels), store)) = self.upload_pixels(&checked, three_d, source) else {
+        let Some((Some(pixels), store)) = self.upload_pixels(&mut checked, three_d, source) else {
             return;
         };
         if checked.size.contains(&0) {
@@ -701,11 +804,33 @@ impl Context {
         self.plan(&checked, three_d, info)
     }
 
+    /// The data of a checked upload for its record
+    /// ([`Context::source_pixels`]). The pixels of a floating-point image
+    /// of WebGL 1 become tightly packed `RGBA` pixels, and `checked` then
+    /// names that format and its group.
+    #[allow(clippy::type_complexity, reason = "the pixels and their layout")]
+    fn upload_pixels(
+        &mut self,
+        checked: &mut Checked,
+        three_d: bool,
+        source: PixelSource<'_>,
+    ) -> Option<(Option<Vec<u8>>, PixelStore)> {
+        let (pixels, store) = self.source_pixels(checked, three_d, source)?;
+        let Some((base, element)) = checked.float else {
+            return Some((pixels, store));
+        };
+        let pixels = pixels.map(|tight| float_rgba(&tight, base, element));
+        checked.format = PixelFormat::Rgba;
+        checked.group = 4 * element as u64;
+        Some((pixels, PixelStore::TIGHT))
+    }
+
     /// The data of an upload after the checks of the source (see
     /// [`Context::plan`]); `null` of `texSubImage3D` is `INVALID_OPERATION`.
     /// `None` after an error; `Some((None, _))` for `null` of `texImage*`.
+    /// The data of a floating-point image of WebGL 1 is tightly packed.
     #[allow(clippy::type_complexity, reason = "the pixels and their layout")]
-    fn upload_pixels(
+    fn source_pixels(
         &mut self,
         checked: &Checked,
         three_d: bool,
@@ -731,7 +856,7 @@ impl Context {
                 let Some(bytes) = bytes.get(..n) else {
                     return self.fail(ErrorCode::InvalidOperation);
                 };
-                if flip || premultiplied {
+                if flip || premultiplied || checked.float.is_some() {
                     let Some(mut tight) = repack(bytes, checked.group, size, &store, flip) else {
                         return self.fail(ErrorCode::InvalidOperation);
                     };

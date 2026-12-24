@@ -16,17 +16,30 @@ use crate::canvas_source;
 use crate::event_loop::{Task, queue_task};
 use crate::file_api::{BlobBytes, BlobData, new_blob_object};
 use crate::generated::types::{BlobCallback, ImageEncodeOptions};
-use crate::state::{Slot, dom, engine_mut, side_object, state_mut};
+use crate::state::{dom, engine_mut, state_mut};
 
 /// What a serialization reads.
 enum Subject {
     /// The canvas of a 2D context.
     Canvas(Rc<RefCell<Canvas>>),
-    /// The drawing buffer of a WebGL canvas, charged to its canvas.
+    /// The drawing buffer of a WebGL canvas, charged to its canvas (for an
+    /// `OffscreenCanvas`, the canvas without a bitmap that it keeps).
     #[cfg(feature = "webgl")]
-    Drawing(Arc<Pixmap>, Rc<RefCell<Canvas>>),
+    Drawing(Drawing, Rc<RefCell<Canvas>>),
     /// A canvas without a bitmap: transparent, of this size.
     Blank((u32, u32)),
+}
+
+/// The pixels of a drawing buffer.
+#[cfg(feature = "webgl")]
+struct Drawing {
+    /// Premultiplied.
+    pixels: Arc<Pixmap>,
+    /// The straight pixels of a canvas element with
+    /// `premultipliedAlpha: false`: its PNG has them, so that a color under
+    /// a low alpha stays (Chrome 159, measured; its `convertToBlob()` of an
+    /// `OffscreenCanvas` loses the color).
+    straight: Option<Arc<Vec<u8>>>,
 }
 
 /// An encoded image.
@@ -63,12 +76,14 @@ fn element_subject(rt: &mut Runtime, node: NodeId) -> b::Result<Option<Subject>>
     if let Some(image) = crate::webgl::canvas_image(rt, node)? {
         // A WebGL canvas: its drawing buffer now (ADR 0060 section 4).
         return Ok(Some(match (image.pixels, image.canvas) {
-            (Some(pixels), Some(canvas)) => Subject::Drawing(pixels, canvas),
+            (Some(pixels), Some(canvas)) => {
+                let straight = image.straight;
+                Subject::Drawing(Drawing { pixels, straight }, canvas)
+            }
             _ => Subject::Blank(size),
         }));
     }
-    let canvas = side_object(rt, node, Slot::Canvas2d)?
-        .and_then(|c| crate::canvas_2d::canvas_of_context(rt, c));
+    let canvas = crate::canvas_offscreen::element_canvas(rt, node)?;
     Ok(Some(canvas.map_or(Subject::Blank(size), Subject::Canvas)))
 }
 
@@ -101,7 +116,11 @@ fn encode_lossy(
         let Some(pixels) = drawing.cloned().or_else(|| canvas.snapshot()) else {
             return Ok(None);
         };
-        if !canvas.encode_allowed() {
+        let allowed = match drawing {
+            Some(pixels) => canvas.encode_allowed_of(pixels),
+            None => canvas.encode_allowed(),
+        };
+        if !allowed {
             return Ok(None);
         }
         pixels
@@ -124,8 +143,8 @@ fn encode(
         let lossy = match subject {
             Subject::Canvas(canvas) => encode_lossy(rt, canvas, None, mime, quality)?,
             #[cfg(feature = "webgl")]
-            Subject::Drawing(pixels, canvas) => {
-                encode_lossy(rt, canvas, Some(pixels), mime, quality)?
+            Subject::Drawing(drawing, canvas) => {
+                encode_lossy(rt, canvas, Some(&drawing.pixels), mime, quality)?
             }
             // A canvas without a context: transparent pixels of its size.
             Subject::Blank(size) => {
@@ -146,10 +165,16 @@ fn encode(
             .map_err(|_| Exception::type_error("the canvas is in use"))?
             .to_png(),
         #[cfg(feature = "webgl")]
-        Subject::Drawing(pixels, canvas) => canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?
-            .png_of(pixels),
+        Subject::Drawing(drawing, canvas) => {
+            let canvas = canvas
+                .try_borrow()
+                .map_err(|_| Exception::type_error("the canvas is in use"))?;
+            let pixels = &drawing.pixels;
+            match &drawing.straight {
+                Some(bytes) => canvas.png_of_straight(pixels.width(), pixels.height(), bytes),
+                None => canvas.png_of(pixels),
+            }
+        }
         Subject::Blank(size) => engine_mut(rt)?.blank_canvas_png(*size),
     };
     Ok(png.map(|bytes| Encoded {
@@ -279,6 +304,27 @@ pub(crate) fn offscreen_blob(
     }
     let subject = Subject::Canvas(Rc::clone(canvas));
     check_clean(&subject, "Tainted canvases may not be exported.")?;
+    let file = encode(rt, &subject, &options.type_, options.quality)?
+        .ok_or_else(|| Exception::dom("EncodingError", "The canvas could not be encoded."))?;
+    blob_of(rt, realm, file)
+}
+
+/// The blob of `convertToBlob()` of an `OffscreenCanvas` with a WebGL
+/// context: the file of `pixels`, its drawing buffer. `canvas` is the
+/// canvas (without a bitmap) of the `OffscreenCanvas`, for the budgets.
+#[cfg(feature = "webgl")]
+pub(crate) fn drawing_blob(
+    rt: &mut Runtime,
+    realm: u32,
+    pixels: Arc<Pixmap>,
+    canvas: &Rc<RefCell<Canvas>>,
+    options: &ImageEncodeOptions,
+) -> b::Result<Gc<Object>> {
+    let drawing = Drawing {
+        pixels,
+        straight: None,
+    };
+    let subject = Subject::Drawing(drawing, Rc::clone(canvas));
     let file = encode(rt, &subject, &options.type_, options.quality)?
         .ok_or_else(|| Exception::dom("EncodingError", "The canvas could not be encoded."))?;
     blob_of(rt, realm, file)

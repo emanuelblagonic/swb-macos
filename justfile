@@ -134,9 +134,9 @@ test-webgl: (_check-egl "test-webgl")
     status=0
     cargo test --locked --no-fail-fast -p swb-gl-ffi --features driver-tests || status=1
     cargo test --locked --no-fail-fast -p swb-gpu -p swb-gpu-ipc --all-features || status=1
-    cargo test --locked --no-fail-fast -p swb --features webgl --test gpu_process --test gpu_process_hostile --test gpu_process_shaders --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag --test gpu_process_uniform_blocks --test gpu_process_webgl1 --test gpu_process_compressed --test gpu_process_pixel_buffers --test gpu_process_transform_feedback || status=1
+    cargo test --locked --no-fail-fast -p swb --features webgl --test gpu_process --test gpu_process_hostile --test gpu_process_shaders --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag --test gpu_process_uniform_blocks --test gpu_process_webgl1 --test gpu_process_compressed --test gpu_process_pixel_buffers --test gpu_process_transform_feedback --test gpu_process_levels || status=1
     cargo test --locked --no-fail-fast -p swb-web --features webgl || status=1
-    cargo test --locked --no-fail-fast -p swb-engine --features webgl --test webgl || status=1
+    cargo test --locked --no-fail-fast -p swb-engine --features webgl --test webgl --test webgl_workers || status=1
     cargo test --locked --no-fail-fast -p swb-automation --features webgl --test voxel_game || status=1
     exit "$status"
 

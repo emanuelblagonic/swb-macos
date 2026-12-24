@@ -102,7 +102,7 @@ fn uniforms(program: &Program) -> Vec<UniformName> {
     program
         .uniforms
         .iter()
-        .filter(|u| u.block.is_none())
+        .filter(|u| u.has_location())
         .map(|u| UniformName {
             name: u.emitted.clone(),
             size: if u.array { u.size } else { 1 },

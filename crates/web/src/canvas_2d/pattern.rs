@@ -106,7 +106,7 @@ pub(super) fn create_pattern(rt: &mut Runtime, call: &NativeCall) -> VmResult<Na
             if charge.is_none() {
                 // Patterns that no state holds any more die first.
                 prune_patterns(rt, this)?;
-                if canvas_source::collect_for_canvases(rt) {
+                if canvas_source::collect_for_canvases(rt, &budget) {
                     charge = budget.charge_shared(&pixels);
                 }
             }

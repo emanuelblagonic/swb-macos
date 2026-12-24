@@ -1032,8 +1032,10 @@ update visits it. The keyframes of a script become the `KeyframeSet` that a
 animations, then scripts. The web crate reads the `keyframes` argument
 (`animations/keyframes.rs`), holds the state of the effects of scripts
 (`animations/effect.rs`), settles the promises (`animations/promises.rs`) and
-frees the animations of lost elements (`animations/reach.rs`, with the late
-phase of the collector, `HostState::trace_late`).
+frees the animations of lost elements. The search for them (`web/src/reach.rs`,
+with the late phase of the collector, `HostState::trace_late`) also finds the
+canvases of lost elements, whose contexts and bitmaps go when the budget of
+the document or of WebGL gets full.
 The engine side is `document/animations.rs` and `document/animations/script.rs`.
 
 The
@@ -1332,6 +1334,64 @@ ADR 0181. What it adds to the parts above:
    new buffer at a new `drawingBufferColorSpace`. The command is
    `ExtCommand::DrawingFormat` (145); `gpu/src/drawing.rs` uses the
    format at the next resize.
+
+## WebGL: one extension list, `OffscreenCanvas`, workers
+
+ADR 0183. What it changes in the parts above:
+
+1. Both versions of WebGL use the list `swb_gpu_ipc::Extension` and the
+   table of `web/src/webgl/extensions.rs` (which extension a version
+   offers, what an extension enables with it, Chrome's order of the
+   names). `web/src/webgl/webgl1.rs` says which values of the
+   enumerations an enabled extension adds to a WebGL 1 context;
+   `webgl1_extensions.rs` has the eleven extensions whose features
+   WebGL 2 has.
+2. Floating-point textures of WebGL 1 (`webgl1_textures.rs`,
+   `formats.rs`, `uploads.rs`): the shadow keeps the unsized format of
+   the page, the driver stores `RGBA32F` or `RGBA16F`, and the browser
+   side expands the pixels. Both back ends get the same records.
+3. The GPU process clamps the level range of an immutable texture
+   before the driver gets it (`gpu/src/execute/levels.rs`), because
+   OpenGL 4.1 does not.
+4. A WebGL context belongs to an `Owner` (`web/src/webgl/page.rs`): a
+   canvas element or an `OffscreenCanvas`. The context of an
+   `OffscreenCanvas` (`web/src/webgl/offscreen.rs`,
+   `web/src/canvas_offscreen.rs`) has no canvas bitmap in the engine and
+   no frames: nothing presents it. A read of the canvas (`drawImage`,
+   `createImageBitmap`, `convertToBlob`, a texture upload) reads the
+   drawing buffer through the sink as a read of a WebGL canvas element
+   does; `transferToImageBitmap` reads it and asks the sink for new
+   storage of the same size. The page finds the context of a loss event
+   by a number in a table that does not keep the object alive
+   (`PageGl::offscreen`), so a dropped canvas is collected and its
+   context leaves the limits of ADR 0060 section 6.
+5. Messages carry an `ImageBitmap` (the record shares the pixels) and an
+   `OffscreenCanvas` without a context (`web/src/structured.rs`).
+6. A canvas element that called `transferControlToOffscreen()` shows the
+   frames of an `OffscreenCanvas` of its page or of a worker. The link
+   is `swb_canvas::PlaceholderFrames`, a slot for the newest frame that
+   both threads reach. The canvas side fills it at the end of a
+   rendering update (`ScriptRuntime::push_canvas_frames`); the element
+   side is a frame source of the element's canvas in
+   `engine/src/document/canvases.rs`, which a flag of the document and a
+   wake of the page's loop bring to the next render. Neither thread
+   waits for the other. The frames that wait in the slots of a document
+   count in `swb_canvas::FramesInTransit` (512 MiB for a document); a
+   frame past it comes without pixels. The element's canvas has no
+   bitmap of its own: it shows the pixels of the frame.
+7. The loop of a worker (`engine/src/workers/thread.rs`) has rendering
+   updates: the callbacks of `requestAnimationFrame`, then the frames of
+   its canvases, at most 60 a second of page time, and only when one of
+   the two is there. A task runs between two updates.
+8. A worker that uses WebGL has its own channel to the GPU process, on
+   its thread (`engine/src/webgl.rs`, `WorkerWebGl`; the pool of workers
+   carries the page's host and account). The loop of the worker polls
+   the channel before each task. The channels of a page and of its
+   workers share the blame of the page (`swb_gpu_ipc::PageAccount`);
+   `swb-gpu-ipc` limits the connected channels of the workers of a page
+   and of a host. A WebGL canvas with a placeholder is presented at the
+   rendering update of its worker, which waits for the frame on its own
+   channel and puts the pixels into the link of item 6.
 
 ## The JavaScript setting
 

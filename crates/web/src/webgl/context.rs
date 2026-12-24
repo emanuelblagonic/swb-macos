@@ -231,8 +231,6 @@ pub(crate) struct Context {
     pub(super) warned: HashSet<&'static str>,
     /// WebGL 1 or WebGL 2 (`webgl1.rs`).
     pub(crate) version: super::webgl1::Version,
-    /// The WebGL 1 extensions that the page enabled.
-    pub(super) enabled: super::webgl1::Enabled,
 }
 
 impl std::fmt::Debug for Context {
@@ -280,7 +278,6 @@ impl Context {
             next_id: HashMap::new(),
             warned: HashSet::new(),
             version: super::webgl1::Version::default(),
-            enabled: super::webgl1::Enabled::default(),
         }
     }
 
@@ -571,7 +568,9 @@ impl Context {
             return;
         }
         if mask != 0 {
+            let masked = self.webgl1_mask_alpha();
             self.record(&Command::Clear { mask });
+            self.webgl1_unmask_alpha(masked);
         }
     }
 
@@ -1032,6 +1031,21 @@ impl Context {
         self.shared.mark_drawn();
     }
 
+    /// The drawing buffer left the context (`transferToImageBitmap` of an
+    /// `OffscreenCanvas`): the context gets a new one of the same size,
+    /// cleared. The sink makes it as it makes the buffer of a new size
+    /// (`PageGl::apply_resize`): new storage, cleared, with the page's
+    /// state kept.
+    pub(crate) fn replace_drawing_buffer(&mut self) {
+        if !self.live() {
+            return;
+        }
+        self.shared.resize_pending.set(true);
+        self.shared.presented.set(None);
+        self.shared.drew.set(false);
+        self.shared.mark_drawn();
+    }
+
     /// The bytes of the drawing buffer.
     pub(super) fn drawing_bytes(&self) -> u64 {
         u64::from(self.size.0) * u64::from(self.size.1) * self.drawing_pixel_bytes()
@@ -1073,6 +1087,9 @@ impl Context {
             return Param::Bool(self.shadow.caps & cap_bit(capability) != 0);
         }
         if let Some(param) = self.extension_parameter(pname) {
+            return param;
+        }
+        if let Some(param) = self.read_format_parameter(pname) {
             return param;
         }
         if let Some(param) = self.fixed_parameter(pname) {
@@ -1147,10 +1164,7 @@ impl Context {
                 .map_or(Param::Null, |id| Param::Object(ObjectKind::Program, id)), // CURRENT_PROGRAM
             // The defaults of the state of members that are not done.
             0x86A3 => Param::Uint32Array(Vec::new()), // COMPRESSED_TEXTURE_FORMATS
-            0x8B9B => int(0x1908),                    // IMPLEMENTATION_COLOR_READ_FORMAT: RGBA
-            0x8B9A => int(0x1401), // IMPLEMENTATION_COLOR_READ_TYPE: UNSIGNED_BYTE
-            // The bindings of objects that are not made: SAMPLER_BINDING,
-            // SAMPLER_BINDING.
+            // The binding of objects that are not made: SAMPLER_BINDING.
             0x8919 => Param::Null,
             // The transform feedback names (`transform_feedback.rs`).
             _ => self.feedback_parameter(pname).unwrap_or_else(|| {

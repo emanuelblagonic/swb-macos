@@ -72,6 +72,13 @@ impl Canvas {
     pub fn png_of(&self, pixels: &Pixmap) -> Option<Vec<u8>> {
         crate::png::encode_pixmap(pixels, &self.budget)
     }
+
+    /// The PNG file of `width` by `height` straight RGBA pixels, else as
+    /// [`Canvas::png_of`]: a frame source whose colors are not premultiplied
+    /// keeps the colors of its transparent pixels.
+    pub fn png_of_straight(&self, width: u32, height: u32, pixels: &[u8]) -> Option<Vec<u8>> {
+        crate::png::encode_straight(width, height, pixels, &self.budget)
+    }
 }
 
 /// A bitmap of `width` x `height` premultiplied RGBA bytes (rows top

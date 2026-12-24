@@ -51,6 +51,13 @@ impl Canvas {
         charge(&self.budget, self.width, self.height).is_some()
     }
 
+    /// [`Canvas::encode_allowed`] for `pixels` that are not the canvas's
+    /// bitmap (the drawing buffer of a WebGL context), which can have
+    /// another size.
+    pub fn encode_allowed_of(&self, pixels: &Pixmap) -> bool {
+        charge(&self.budget, pixels.width(), pixels.height()).is_some()
+    }
+
     /// The PNG of a transparent image of `width` by `height` pixels: what
     /// `toDataURL()` gives for a canvas that has no context. It builds no
     /// bitmap, and its work is charged to `budget` like [`Canvas::to_png`].
@@ -78,6 +85,28 @@ pub(crate) fn encode_pixmap(pixels: &Pixmap, budget: &DocumentCanvasState) -> Op
             let p = get(data, width, x, y)?;
             row.extend_from_slice(&color::straight(p));
         }
+        Some(())
+    })
+}
+
+/// The PNG file of `width` by `height` straight RGBA `pixels`, charged to
+/// `budget` (see [`Canvas::to_png`]). `None` also for a size of 0 and for
+/// pixels of another length.
+pub(crate) fn encode_straight(
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+    budget: &DocumentCanvasState,
+) -> Option<Vec<u8>> {
+    let row_bytes = usize::try_from(width).ok()?.checked_mul(4)?;
+    let len = row_bytes.checked_mul(usize::try_from(height).ok()?)?;
+    if len == 0 || pixels.len() != len {
+        return None;
+    }
+    charge(budget, width, height)?;
+    let mut rows = pixels.chunks_exact(row_bytes);
+    encode(width, height, |_, row| {
+        row.extend_from_slice(rows.next()?);
         Some(())
     })
 }
@@ -189,6 +218,25 @@ mod tests {
         let mut crc = Crc::new();
         crc.update(b"123456789");
         assert_eq!(crc.finish(), 0xCBF4_3926);
+    }
+
+    /// Straight pixels go into the file as they are, also colors under an
+    /// alpha of 0; pixels of another length give no file.
+    #[test]
+    fn straight_pixels_keep_their_colors() {
+        let memory = DocumentCanvasState::default();
+        let pixels = [255, 191, 128, 1, 9, 8, 7, 0];
+        let png = encode_straight(1, 2, &pixels, &memory).expect("png");
+        // The signature, the header chunk of 25 bytes, then the data chunk.
+        let data = png.get(33..).expect("a data chunk");
+        let length = u32::from_be_bytes([data[0], data[1], data[2], data[3]]) as usize;
+        assert_eq!(&data[4..8], b"IDAT");
+        let mut rows = Vec::new();
+        let mut zlib = flate2::read::ZlibDecoder::new(&data[8..8 + length]);
+        std::io::Read::read_to_end(&mut zlib, &mut rows).expect("zlib");
+        assert_eq!(rows, [0, 255, 191, 128, 1, 0, 9, 8, 7, 0]);
+        assert!(encode_straight(1, 3, &pixels, &memory).is_none());
+        assert!(encode_straight(0, 2, &[], &memory).is_none());
     }
 
     #[test]

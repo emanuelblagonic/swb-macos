@@ -14,7 +14,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use swb_net::{Request, Response};
 
-use common::{LoggedSite, answer, on_page_thread, png_response, pump_for};
+use common::{LoggedSite, answer, on_page_thread, png_response, pump_for, render_viewport, rgb};
 
 fn serve(request: &Request) -> Option<Response> {
     match request.url.as_str() {
@@ -544,5 +544,105 @@ fn shadows_blank_blobs_and_empty_text_match_chromium() {
             ),
             json!([true, false, false, true])
         );
+    });
+}
+
+/// A page whose canvas `p` (at the top left of the viewport) gave its
+/// control to a worker. The worker fills the canvas green in the task of
+/// the message that brings it, and with `color` in an animation frame
+/// callback for each later message.
+const WORKER_PAGE: &str = "<!DOCTYPE html><body style='margin:0'>\
+    <canvas id=p width=40 height=40 style='display:block'></canvas><script>\
+    const p = document.getElementById('p');\
+    const source = `let x; onmessage = (e) => {\
+      if (e.data.canvas) { x = e.data.canvas.getContext('2d'); x.fillStyle = 'rgb(0, 255, 0)';\
+        x.fillRect(0, 0, 40, 40); return; }\
+      requestAnimationFrame(() => { x.fillStyle = e.data.color; x.fillRect(0, 0, 40, 40); });\
+    };`;\
+    const w = new Worker(URL.createObjectURL(new Blob([source])));\
+    const oc = p.transferControlToOffscreen();\
+    w.postMessage({canvas: oc}, [oc]);\
+    const error = f => { try { f(); return 'none'; } catch (e) { return e.name; } };\
+    </script>";
+
+/// Runs the page, 50 ms of its time at a step, until the pixel (10, 10) of
+/// its render is `color`.
+fn until_painted(page: &mut swb_engine::Page, color: (u8, u8, u8)) {
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        page.run_event_loop(Duration::from_millis(50), Duration::from_secs(5));
+        let seen = rgb(&render_viewport(page), 10, 10);
+        if seen == color {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < end,
+            "the canvas shows {seen:?}, not {color:?}: {:?}",
+            page.console_messages()
+        );
+    }
+}
+
+/// ADR 0183 section 3: the frames of a canvas in a worker reach the
+/// placeholder element at the worker's rendering updates, after a draw in a
+/// task and after one in an animation frame callback, and the page paints
+/// them. The page's script reads the element as an image source, and gets
+/// no context of it.
+#[test]
+fn a_placeholder_canvas_paints_the_frames_of_a_worker() {
+    on_page_thread(|| {
+        let (mut page, _site) = open(WORKER_PAGE);
+        until_painted(&mut page, (0, 255, 0));
+        answer(&mut page, "(w.postMessage({color: 'rgb(0, 0, 255)'}), 1)");
+        until_painted(&mut page, (0, 0, 255));
+        let got = answer(
+            &mut page,
+            "(() => { const c = document.createElement('canvas'); const x = c.getContext('2d'); \
+             x.drawImage(p, 0, 0); \
+             return [Array.from(x.getImageData(5, 5, 1, 1).data), error(() => p.getContext('2d')), \
+               error(() => { p.width = 9; }), oc.width, p.width, p.toDataURL().length > 30]; })()",
+        );
+        assert_eq!(
+            got,
+            json!([
+                [0, 0, 255, 255],
+                "InvalidStateError",
+                "InvalidStateError",
+                0,
+                40,
+                true
+            ])
+        );
+        // The last frame stays when the worker ends.
+        answer(&mut page, "(w.terminate(), 1)");
+        page.run_event_loop(Duration::from_millis(100), Duration::from_secs(5));
+        assert_eq!(rgb(&render_viewport(&mut page), 10, 10), (0, 0, 255));
+    });
+}
+
+/// Canvases that a script made and dropped give their bitmaps back, also
+/// within one script; those that it can still reach keep their pixels
+/// (`crates/web/src/reach.rs`). Without that the budget of 512 MiB is full
+/// after 32 canvases of this size, and the rest has no bitmap.
+#[test]
+fn dropped_canvases_make_room() {
+    on_page_thread(|| {
+        let (mut page, _site) = open(PAGE);
+        let got = run(
+            &mut page,
+            "const make = late => { const k = document.createElement('canvas'); \
+               if (late) k.getContext('2d'); k.width = 2048; k.height = 2048; \
+               const g = k.getContext('2d'); g.fillStyle = '#f00'; g.fillRect(5, 5, 1, 1); \
+               return g; }; \
+             window.byContext = make(); \
+             window.box = document.createElement('div'); box.append(make().canvas); \
+             document.body.append(make().canvas); \
+             let drawn = 0; \
+             for (let i = 0; i < 120; i++) drawn += px(5, 5, make(i % 2))[0] === 255; \
+             return [drawn, px(5, 5, byContext)[0], \
+               px(5, 5, box.firstChild.getContext('2d'))[0], \
+               px(5, 5, document.body.lastChild.getContext('2d'))[0]];",
+        );
+        assert_eq!(got, json!([120, 255, 255, 255]));
     });
 }

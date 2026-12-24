@@ -1303,9 +1303,18 @@ impl swb_web::EngineHost for DocumentState {
         Some(self.canvases.create(node, size, opaque))
     }
 
+    fn forget_canvas(&mut self, node: NodeId) {
+        self.canvases.forget(node);
+        self.images.forget_canvas(node);
+    }
+
     fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
         self.media_canvas_made();
         Some(self.canvases.budget())
+    }
+
+    fn placeholder_frames(&mut self) -> Arc<swb_canvas::PlaceholderFrames> {
+        DocumentState::placeholder_frames(self)
     }
 
     fn canvas_filter(

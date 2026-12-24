@@ -39,6 +39,9 @@ pub struct DocumentCanvasState(Rc<Inner>);
 #[derive(Debug)]
 struct Inner {
     used: Cell<u64>,
+    /// The bytes taken since the last collection of the host
+    /// ([`DocumentCanvasState::collected`]).
+    taken: Cell<u64>,
     limit: u64,
     changed: Cell<bool>,
     /// The pixels touched since the last [`DocumentCanvasState::begin_task`].
@@ -78,6 +81,7 @@ impl DocumentCanvasState {
     pub fn with_limits(limit: u64, work_limit: u64) -> DocumentCanvasState {
         DocumentCanvasState(Rc::new(Inner {
             used: Cell::new(0),
+            taken: Cell::new(0),
             limit,
             changed: Cell::new(false),
             work: Cell::new(0),
@@ -154,6 +158,25 @@ impl DocumentCanvasState {
         self.0.used.get()
     }
 
+    /// True if a garbage collection of the host can free much of the budget:
+    /// an eighth of it was taken since the last one
+    /// ([`DocumentCanvasState::collected`]). So a page over its budget does
+    /// not collect at each call.
+    pub fn collection_pays(&self) -> bool {
+        self.0.taken.get() >= self.0.limit / 8
+    }
+
+    /// True if a collection should run before the budget is full: half of it
+    /// is in use, and it pays ([`DocumentCanvasState::collection_pays`]).
+    pub fn collection_due(&self) -> bool {
+        self.used() >= self.0.limit / 2 && self.collection_pays()
+    }
+
+    /// The host ran a garbage collection.
+    pub fn collected(&self) {
+        self.0.taken.set(0);
+    }
+
     /// Takes `bytes` from the budget; false (and nothing taken) if they do
     /// not fit.
     pub(crate) fn reserve_bytes(&self, bytes: u64) -> bool {
@@ -161,6 +184,7 @@ impl DocumentCanvasState {
         match used.checked_add(bytes) {
             Some(total) if total <= self.0.limit => {
                 self.0.used.set(total);
+                self.0.taken.set(self.0.taken.get().saturating_add(bytes));
                 true
             }
             _ => false,

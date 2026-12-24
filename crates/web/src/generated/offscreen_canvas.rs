@@ -71,6 +71,38 @@ fn set_height<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_js::N
     })
 }
 
+fn get_oncontextlost<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvas", "oncontextlost"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS)?;
+        Ok(<H as b::Host>::event_handler(rt, b::HandlerTarget::Object(this.object), "oncontextlost")?)
+    })
+}
+
+fn set_oncontextlost<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvas", "oncontextlost"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS)?;
+        let v = rt.arg(call, 0);
+        <H as b::Host>::set_event_handler(rt, b::HandlerTarget::Object(this.object), "oncontextlost", v)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_oncontextrestored<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvas", "oncontextrestored"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS)?;
+        Ok(<H as b::Host>::event_handler(rt, b::HandlerTarget::Object(this.object), "oncontextrestored")?)
+    })
+}
+
+fn set_oncontextrestored<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvas", "oncontextrestored"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS)?;
+        let v = rt.arg(call, 0);
+        <H as b::Host>::set_event_handler(rt, b::HandlerTarget::Object(this.object), "oncontextrestored", v)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 pub(super) fn construct<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Constructor("OffscreenCanvas"), super::DOM_EXCEPTION, |rt| {
         b::glue::require_arguments(call, 2)?;
@@ -122,6 +154,8 @@ pub fn define<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, realm: u32) -> s
     let _ = target;
     rt.define_accessor(realm, target, "width", (Some(get_width::<H> as swb_js::NativeFn), Some(set_width::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "height", (Some(get_height::<H> as swb_js::NativeFn), Some(set_height::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "oncontextlost", (Some(get_oncontextlost::<H> as swb_js::NativeFn), Some(set_oncontextlost::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "oncontextrestored", (Some(get_oncontextrestored::<H> as swb_js::NativeFn), Some(set_oncontextrestored::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "convertToBlob", 0, op_convert_to_blob::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getContext", 1, op_get_context::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "transferToImageBitmap", 0, op_transfer_to_image_bitmap::<H>, swb_js::Attributes::MEMBER)?;

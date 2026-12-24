@@ -29,9 +29,13 @@
 //! their buffer), errors (name, message, `stack`, `cause`) and
 //! `DOMException`, `ImageData`, `Blob` and `File` (their bytes are shared, not
 //! copied; measured, case `clone-blob-and-file` of
-//! `tools/probes/workers-thread.json`), and `WebAssembly.Module` (shared, not
-//! copied; not in the state of a history entry). Everything else is a `DataCloneError`. `transfer` moves
-//! `ArrayBuffer`s.
+//! `tools/probes/workers-thread.json`), `WebAssembly.Module` (shared, not
+//! copied; not in the state of a history entry) and `ImageBitmap` (its
+//! pixels are shared: they never change; one that is not origin-clean does
+//! not clone, HTML "`ImageBitmap`", serialization steps). Everything else is a
+//! `DataCloneError`. `transfer` moves `ArrayBuffer`s, `MessagePort`s,
+//! `ImageBitmap`s and `OffscreenCanvas` objects without a context (ADR 0183
+//! section 3).
 
 mod stored;
 
@@ -140,6 +144,36 @@ enum Item {
     Blob(Box<BlobData>),
     /// A `WebAssembly.Module` (WebAssembly Web API, "Serialization").
     Module(SharedModule),
+    /// An `ImageBitmap`, cloned or moved.
+    Bitmap(SharedBitmap),
+    /// An `OffscreenCanvas` of the transfer list.
+    Offscreen(MovingCanvas),
+}
+
+/// An `OffscreenCanvas` on its way; equal to itself only.
+#[derive(Clone, Debug)]
+struct MovingCanvas(crate::canvas_offscreen::Moving);
+
+impl PartialEq for MovingCanvas {
+    fn eq(&self, other: &MovingCanvas) -> bool {
+        self.0.same(&other.0)
+    }
+}
+
+/// The pixels of an `ImageBitmap`, which never change; equal to itself only.
+#[derive(Clone)]
+struct SharedBitmap(crate::canvas_bitmap::Shared);
+
+impl PartialEq for SharedBitmap {
+    fn eq(&self, other: &SharedBitmap) -> bool {
+        Arc::ptr_eq(&self.0.pixels, &other.0.pixels)
+    }
+}
+
+impl std::fmt::Debug for SharedBitmap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ImageBitmap({} bytes)", self.0.byte_len())
+    }
 }
 
 /// A module of WebAssembly, which is immutable; equal to itself only.
@@ -320,6 +354,8 @@ struct Serializer {
     slots: usize,
     /// The ports of the transfer list: the object and the id.
     ports: Vec<(Gc<Object>, u64)>,
+    /// The transfer list.
+    transfer: Vec<Gc<Object>>,
 }
 
 /// The error of a value that cannot be cloned (HTML step: throw a
@@ -564,6 +600,12 @@ impl Serializer {
             self.add_bytes(module.bytes().len())?;
             return Ok(Item::Module(SharedModule(module)));
         }
+        if let Some(bitmap) = crate::canvas_bitmap::held_of(rt, value) {
+            return self.bitmap_item(bitmap, self.transfer.contains(&object));
+        }
+        if let Some(canvas) = crate::canvas_offscreen::transfer_state(rt, value) {
+            return Self::offscreen_item(canvas, self.transfer.contains(&object));
+        }
         if rt.implements(value, g::MESSAGE_PORT) {
             return match self.ports.iter().position(|(port, _)| *port == object) {
                 Some(index) => Ok(Item::Port(index as u32)),
@@ -587,6 +629,58 @@ impl Serializer {
             name: data.name.clone(),
             message: data.message.clone(),
         })
+    }
+
+    /// The item of an `ImageBitmap` (HTML "`ImageBitmap`", serialization and
+    /// transfer steps). `moved`: the transfer list has it. The messages are those of Chrome 159 (measured, case
+    /// `bitmap-messages` of `tools/probes/webgl-complete.json`).
+    fn bitmap_item(&mut self, bitmap: crate::canvas_bitmap::Held, moved: bool) -> b::Result<Item> {
+        let crate::canvas_bitmap::Held::Pixels(bitmap) = bitmap else {
+            return Err(Exception::dom(
+                "DataCloneError",
+                "An ImageBitmap is detached and could not be cloned.",
+            ));
+        };
+        if !bitmap.origin_clean {
+            let how = if moved { "transferred" } else { "cloned" };
+            return Err(Exception::dom(
+                "DataCloneError",
+                format!("Non-origin-clean ImageBitmap cannot be {how}."),
+            ));
+        }
+        // What the record keeps alive.
+        self.add_bytes(bitmap.byte_len())?;
+        Ok(Item::Bitmap(SharedBitmap(bitmap)))
+    }
+
+    /// The item of an `OffscreenCanvas` (HTML "the `OffscreenCanvas`
+    /// interface", transfer steps): it moves, it does not clone, and not
+    /// with a context. `moved`: the transfer list has it. The messages are
+    /// those of Chrome 159 (measured, case `offscreen-transfer`).
+    fn offscreen_item(
+        canvas: crate::canvas_offscreen::TransferState,
+        moved: bool,
+    ) -> b::Result<Item> {
+        use crate::canvas_offscreen::TransferState;
+        let error = |name, why: &str| {
+            Err(Exception::dom(
+                name,
+                format!("An OffscreenCanvas could not be {why}."),
+            ))
+        };
+        if !moved {
+            return error("DataCloneError", "cloned because it was not transferred");
+        }
+        match canvas {
+            TransferState::Detached => {
+                error("DataCloneError", "transferred because it was detached")
+            }
+            TransferState::HasContext => error(
+                "InvalidStateError",
+                "transferred because it had a rendering context",
+            ),
+            TransferState::Free(moving) => Ok(Item::Offscreen(MovingCanvas(moving))),
+        }
     }
 
     /// The item of an error object: `name` is read with `Get`, `message`
@@ -786,6 +880,7 @@ fn serialize_with(
         bytes: 0,
         slots: 0,
         ports,
+        transfer: transfer.to_vec(),
     };
     let root = serializer.visit(rt, value)?;
     serializer.run(rt)?;
@@ -803,15 +898,29 @@ pub(crate) fn serialize(rt: &mut Runtime, value: Value) -> b::Result<Serialized>
     serialize_with(rt, value, &[])
 }
 
-/// `StructuredSerializeForStorage`: a compiled module cannot be stored. The message is
+/// A compiled module is not a part of a record that is kept. The message is
 /// that of Chrome 159.
-pub(crate) fn serialize_for_storage(rt: &mut Runtime, value: Value) -> b::Result<Serialized> {
-    let record = serialize(rt, value)?;
+fn refuse_modules(record: &Serialized) -> b::Result<()> {
     let is_module = |item: &Item| matches!(item, Item::Module(_));
     if record.items.iter().any(is_module) {
         return Err(Exception::dom(
             "DataCloneError",
             "A WebAssembly.Module can not be serialized for storage.",
+        ));
+    }
+    Ok(())
+}
+
+/// `StructuredSerializeForStorage`: a compiled module cannot be stored, and
+/// swb does not write the pixels of an `ImageBitmap` into a database.
+pub(crate) fn serialize_for_storage(rt: &mut Runtime, value: Value) -> b::Result<Serialized> {
+    let record = serialize(rt, value)?;
+    refuse_modules(&record)?;
+    let is_bitmap = |item: &Item| matches!(item, Item::Bitmap(_));
+    if record.items.iter().any(is_bitmap) {
+        return Err(Exception::dom(
+            "DataCloneError",
+            "An ImageBitmap can not be serialized for storage.",
         ));
     }
     Ok(record)
@@ -928,6 +1037,14 @@ fn shell(
             bytes,
         } => crate::image_data::create(rt, realm, *width, *height, *display_p3, bytes.clone())?,
         Item::Module(module) => crate::wasm::new_module(rt, realm, Arc::clone(&module.0), None)?,
+        Item::Bitmap(bitmap) => crate::canvas_bitmap::new_shared(rt, realm, bitmap.0.clone())?
+            .ok_or_else(|| {
+                Exception::dom(
+                    "DataCloneError",
+                    "An ImageBitmap could not be made: the canvas memory of the document is full.",
+                )
+            })?,
+        Item::Offscreen(canvas) => crate::canvas_offscreen::new_moved(rt, realm, &canvas.0)?,
         Item::Blob(data) => crate::file_api::new_blob_object(rt, realm, (**data).clone())?,
     })
 }
@@ -1000,7 +1117,10 @@ fn value_of(rt: &mut Runtime, val: &Val, objects: &[Option<Gc<Object>>]) -> b::R
 /// "shared history push/replace state steps"): a record of `data`, or a
 /// `DataCloneError`.
 pub(crate) fn serialize_state(rt: &mut Runtime, data: Value) -> b::Result<Rc<Serialized>> {
-    let record = serialize_for_storage(rt, data)?;
+    // The session history is in memory: it keeps an `ImageBitmap` (Chrome
+    // 159, measured: case `bitmap-messages`).
+    let record = serialize(rt, data)?;
+    refuse_modules(&record)?;
     if record.byte_size() > MAX_STATE_BYTES {
         return Err(Exception::dom(
             "DataCloneError",
@@ -1011,6 +1131,84 @@ pub(crate) fn serialize_state(rt: &mut Runtime, data: Value) -> b::Result<Rc<Ser
 }
 
 // ----- structuredClone() -----
+
+/// What a member of a transfer list is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Moved {
+    Port,
+    Buffer,
+    Bitmap,
+    Offscreen,
+}
+
+impl Moved {
+    /// The kind of `object`; `None` for a value that is not transferable.
+    fn of(rt: &mut Runtime, object: Gc<Object>) -> Option<Moved> {
+        if message_port::port_info(rt, object).is_some() {
+            return Some(Moved::Port);
+        }
+        if crate::canvas_bitmap::held_of(rt, object.into()).is_some() {
+            return Some(Moved::Bitmap);
+        }
+        if crate::canvas_offscreen::transfer_state(rt, object.into()).is_some() {
+            return Some(Moved::Offscreen);
+        }
+        matches!(rt.slots_of(object), Ok(Slots::ArrayBuffer { .. })).then_some(Moved::Buffer)
+    }
+}
+
+/// The check of an `ImageBitmap` or `OffscreenCanvas` (`name`) at `index`
+/// of the transfer list in the first pass: a duplicate. What the object
+/// holds is checked after the serialization ([`check_images`]): Chrome 159
+/// reports an object of the message that cannot move before one of the
+/// list (measured, cases `bitmap-messages` and `offscreen-transfer`).
+fn check_duplicate(
+    transfer: &[Gc<Object>],
+    index: usize,
+    object: Gc<Object>,
+    name: &str,
+) -> b::Result<()> {
+    if transfer[..index].contains(&object) {
+        return Err(Exception::dom(
+            "DataCloneError",
+            format!("{name} at index {index} is a duplicate of an earlier {name}."),
+        ));
+    }
+    Ok(())
+}
+
+/// The second check of the images of `transfer`, after the serialization
+/// of the message: a closed `ImageBitmap`, an `OffscreenCanvas` that is
+/// detached or has a context.
+fn check_images(rt: &Runtime, transfer: &[Gc<Object>]) -> b::Result<()> {
+    use crate::canvas_bitmap::Held;
+    use crate::canvas_offscreen::TransferState;
+    for (index, &object) in transfer.iter().enumerate() {
+        let value = Value::Object(object);
+        if matches!(crate::canvas_bitmap::held_of(rt, value), Some(Held::Closed)) {
+            return Err(Exception::dom(
+                "DataCloneError",
+                format!("ImageBitmap at index {index} is already detached."),
+            ));
+        }
+        match crate::canvas_offscreen::transfer_state(rt, value) {
+            Some(TransferState::Detached) => {
+                return Err(Exception::dom(
+                    "DataCloneError",
+                    format!("OffscreenCanvas at index {index} is already detached."),
+                ));
+            }
+            Some(TransferState::HasContext) => {
+                return Err(Exception::dom(
+                    "InvalidStateError",
+                    format!("OffscreenCanvas at index {index} has an associated context."),
+                ));
+            }
+            Some(TransferState::Free(_)) | None => {}
+        }
+    }
+    Ok(())
+}
 
 /// The checks of the `transfer` list (HTML "structured clone", steps of
 /// `StructuredSerializeWithTransfer`), worded as Chromium words them: the
@@ -1039,6 +1237,17 @@ fn check_transfer(
                 detached.push(format!("Port at index {index} is already neutered."));
             }
             continue;
+        }
+        match Moved::of(rt, object) {
+            Some(Moved::Bitmap) => {
+                check_duplicate(transfer, index, object, "ImageBitmap")?;
+                continue;
+            }
+            Some(Moved::Offscreen) => {
+                check_duplicate(transfer, index, object, "OffscreenCanvas")?;
+                continue;
+            }
+            Some(Moved::Port | Moved::Buffer) | None => {}
         }
         let Slots::ArrayBuffer {
             detached: gone,
@@ -1089,25 +1298,41 @@ pub(crate) fn serialize_for_transfer(
     source: Option<Gc<Object>>,
 ) -> b::Result<Serialized> {
     check_transfer(rt, transfer, source)?;
-    serialize_with(rt, value, transfer)
+    let record = serialize_with(rt, value, transfer)?;
+    check_images(rt, transfer)?;
+    Ok(record)
 }
 
 /// The second step of [`serialize_for_transfer`]: detaches the
-/// `ArrayBuffer`s of `transfer`, which that step checked, and neuters its
-/// ports.
+/// `ArrayBuffer`s of `transfer`, which that step checked, neuters its
+/// ports and closes its `ImageBitmap`s.
 pub(crate) fn detach_transfer(rt: &mut Runtime, transfer: &[Gc<Object>]) -> b::Result<()> {
     detach_buffers(rt, transfer)?;
+    detach_canvases(rt, transfer);
     detach_port_objects(rt, transfer)
 }
 
-/// The `ArrayBuffer`s of `transfer` are detached.
+/// The `ArrayBuffer`s of `transfer` are detached and its `ImageBitmap`s
+/// closed (the record has their pixels).
 fn detach_buffers(rt: &mut Runtime, transfer: &[Gc<Object>]) -> b::Result<()> {
     for &object in transfer {
-        if message_port::port_info(rt, object).is_none() {
-            rt.detach_array_buffer(object.into())?;
+        match Moved::of(rt, object) {
+            Some(Moved::Buffer) => rt.detach_array_buffer(object.into())?,
+            Some(Moved::Bitmap) => crate::canvas_bitmap::close(rt, object),
+            Some(Moved::Offscreen | Moved::Port) | None => {}
         }
     }
     Ok(())
+}
+
+/// The `OffscreenCanvas` objects of `transfer` are detached (the record has
+/// their sizes and links). Their bitmaps leave the canvas budget.
+fn detach_canvases(rt: &mut Runtime, transfer: &[Gc<Object>]) {
+    for &object in transfer {
+        if Moved::of(rt, object) == Some(Moved::Offscreen) {
+            crate::canvas_offscreen::detach(rt, object);
+        }
+    }
 }
 
 /// The `MessagePort` objects of `transfer` are neutered.
@@ -1138,12 +1363,16 @@ pub(crate) fn structured_clone(
     let transfer = options.transfer;
     check_transfer(cx.rt, &transfer, None)?;
     let record = serialize_with(cx.rt, value, &transfer)?;
+    check_images(cx.rt, &transfer)?;
     // The ports are neutered before the clone adopts them (a port object
     // that is neutered after the adoption would lose its entry); a clone that
     // fails closes them. The buffers are detached only after the clone
     // succeeded, as before ports existed: the record holds their bytes, and
-    // a failed clone leaves them attached.
+    // a failed clone leaves them attached. The canvases are detached before
+    // it, as HTML's transfer says: the clone of a canvas needs the memory
+    // of its source in the canvas budget.
     detach_port_objects(cx.rt, &transfer)?;
+    detach_canvases(cx.rt, &transfer);
     let result = match deserialize(cx.rt, cx.realm(), &record) {
         Ok(result) => result,
         Err(error) => {

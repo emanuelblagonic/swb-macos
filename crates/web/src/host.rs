@@ -2006,6 +2006,16 @@ pub trait EngineHost: Any {
         None
     }
 
+    /// A new link between a canvas element of this document and the
+    /// `OffscreenCanvas` that `transferControlToOffscreen()` makes for it
+    /// (`swb_canvas::PlaceholderFrames`). The engine's link tells the
+    /// document about each frame, from the thread of the canvas, so that
+    /// the element is painted again, and counts the frames that wait in a
+    /// budget of the document. The default tells nobody.
+    fn placeholder_frames(&mut self) -> Arc<swb_canvas::PlaceholderFrames> {
+        swb_canvas::PlaceholderFrames::new(Arc::new(|| {}), Arc::default())
+    }
+
     /// The canvas of the `<canvas>` element `node` for its 2D context, made
     /// with a bitmap of `size` (the element's `width` and `height`) and
     /// opaque for `{alpha: false}` (ADR 0051 section 6). The engine keeps it
@@ -2019,6 +2029,12 @@ pub trait EngineHost: Any {
     ) -> Option<Rc<std::cell::RefCell<swb_canvas::Canvas>>> {
         let _ = (node, size, opaque);
         None
+    }
+
+    /// No script can reach the `<canvas>` element `node` any more, which is
+    /// outside the document: its bitmap goes.
+    fn forget_canvas(&mut self, node: NodeId) {
+        let _ = node;
     }
 
     /// The PNG of a transparent image of `size`, for `toDataURL()` of a

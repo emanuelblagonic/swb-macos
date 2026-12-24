@@ -25,7 +25,7 @@
 //!   its wrapper: the data puts its id on a list ([`DeadIds`]).
 //! - An animation of a script that fills or has no end never rests. Now and
 //!   then a search frees those that nothing can observe
-//!   (`animations/reach.rs`).
+//!   (`reach.rs`).
 //!
 //! A wrapper whose CSS record went answers as an idle animation that keeps
 //! its `animationName` and `effect.target`.
@@ -33,10 +33,9 @@
 mod effect;
 mod keyframes;
 mod promises;
-mod reach;
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use swb_dom::NodeId;
@@ -49,11 +48,16 @@ use crate::bindings::{self as b, Cx, Platform};
 use crate::events::TargetData;
 use crate::generated as g;
 use crate::generated::types::{self, GetAnimationsOptions};
-use crate::state::{WebState, engine_mut, state_mut};
+use crate::reach::{self, Candidate, Search};
+use crate::state::{WebState, engine, engine_mut, state, state_mut};
 use crate::{AnimationCommand, AnimationInfo};
 
 /// The ids of animations whose wrappers the collector freed.
 type DeadIds = Rc<RefCell<Vec<u64>>>;
+
+/// The fewest candidates for which a search for unreachable animations is
+/// worth its time.
+const FEWEST_UNOBSERVED: usize = 500;
 
 /// The wrappers of the live animations that scripts have seen, by id.
 #[derive(Default)]
@@ -76,25 +80,17 @@ pub(crate) struct AnimationObjects {
     /// `document.timeline` (`[SameObject]`).
     timeline: Option<Gc<Object>>,
     dead: DeadIds,
-    /// The search for unreachable animations while its collection runs, and
-    /// the ids of the animations that it holds back.
-    search: Option<(reach::Search, HashSet<u64>)>,
 }
 
 impl AnimationObjects {
-    /// The search for unreachable animations that runs now.
-    pub(crate) fn search(&self) -> Option<&reach::Search> {
-        self.search.as_ref().map(|(search, _)| search)
-    }
-
-    /// Reports the wrappers to the collector.
-    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
-        let held_back = self.search.as_ref().map(|(_, ids)| ids);
+    /// Reports the wrappers to the collector, without those that a search for
+    /// unreachable animations holds back.
+    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>, search: Option<&Search>) {
         for object in self
             .wrappers
             .iter()
             .chain(&self.waiting)
-            .filter(|(id, _)| held_back.is_none_or(|ids| !ids.contains(id)))
+            .filter(|(id, _)| search.is_none_or(|search| !search.holds_candidate(**id)))
             .map(|(_, object)| object)
             .chain(self.leaving.values())
             .chain(self.dispatching.values())
@@ -296,7 +292,37 @@ pub(crate) fn begin_events(rt: &mut Runtime, epoch: u64) -> VmResult<()> {
 /// nothing can observe any more go, if there can be many.
 pub(crate) fn end_events(rt: &mut Runtime) -> VmResult<()> {
     state_mut(rt)?.doc.animations.dispatching = HashMap::new();
-    reach::free_unreachable(rt)
+    free_unreachable(rt)
+}
+
+/// Drops the animations that nothing can observe, if a search is due. Runs
+/// between two tasks.
+fn free_unreachable(rt: &mut Runtime) -> VmResult<()> {
+    if !engine(rt)?.animation_search_due() {
+        return Ok(());
+    }
+    let unobserved = engine_mut(rt)?.unobserved_candidates();
+    let wrappers = &state(rt)?.doc.animations.wrappers;
+    let candidates: Vec<Candidate> = unobserved
+        .into_iter()
+        .filter_map(|(id, node)| {
+            let object = *wrappers.get(&id)?;
+            Some(Candidate { id, node, object })
+        })
+        .collect();
+    if candidates.len() >= FEWEST_UNOBSERVED {
+        let dom = engine(rt)?.dom();
+        let search = Search::new(state(rt)?, dom, &candidates, FEWEST_UNOBSERVED);
+        for id in search.map_or(Ok(Vec::new()), |search| reach::run(rt, search))? {
+            let objects = &mut state_mut(rt)?.doc.animations;
+            objects.wrappers.remove(&id);
+            objects.waiting.remove(&id);
+            // Never an error for this command.
+            let _ = engine_mut(rt)?.animation_command(id, AnimationCommand::Forget);
+        }
+    }
+    engine_mut(rt)?.animations_searched();
+    Ok(())
 }
 
 /// The wrapper of the animation `id` for its events.
@@ -589,7 +615,7 @@ fn timeline_shift(rt: &mut Runtime) -> VmResult<f64> {
     let Some((time, zero)) = engine_mut(rt)?.animation_timeline() else {
         return Ok(0.0);
     };
-    Ok(crate::state::state(rt)?.doc.clock.at(zero + time) - time)
+    Ok(state(rt)?.doc.clock.at(zero + time) - time)
 }
 
 /// A time for an IDL `double?`: `None` stays. A hold time (`held`: a
@@ -893,7 +919,7 @@ impl g::animation_timeline::AnimationTimelineImpl for WebState {
         let Some((time, zero)) = engine_mut(cx.rt)?.animation_timeline() else {
             return Ok(None);
         };
-        let now = crate::state::state(cx.rt)?.doc.clock.at(zero + time);
+        let now = state(cx.rt)?.doc.clock.at(zero + time);
         Ok(Some(now - origin))
     }
 

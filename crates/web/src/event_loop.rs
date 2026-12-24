@@ -56,11 +56,11 @@ pub(crate) enum Task {
     /// The WebGL context of the canvas was lost: fire `webglcontextlost`
     /// (WebGL 1 §5.15.2; `webgl/`).
     #[cfg(feature = "webgl")]
-    WebGlContextLost(swb_dom::NodeId),
+    WebGlContextLost(crate::webgl::Owner),
     /// The page canceled `webglcontextlost`: restore the context of the
     /// canvas and fire `webglcontextrestored` (WebGL 1 §5.15.3; `webgl/`).
     #[cfg(feature = "webgl")]
-    WebGlContextRestore(swb_dom::NodeId),
+    WebGlContextRestore(crate::webgl::Owner),
     /// Call the callback of a `toBlob()` (`canvas_blob.rs`): its id in
     /// [`EventLoop::blobs`].
     CanvasBlob(u64),

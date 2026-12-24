@@ -32,8 +32,8 @@ use crate::generated::types as t;
 use crate::state::WebState;
 
 impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
-    /// `readonly attribute HTMLCanvasElement canvas`.
-    fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<b::NodeId> {
+    /// `readonly attribute (HTMLCanvasElement or OffscreenCanvas) canvas`.
+    fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<t::HTMLCanvasElementOrOffscreenCanvas> {
         w::canvas(cx, this)
     }
 

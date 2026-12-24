@@ -1096,6 +1096,12 @@ impl Images {
         self.bump_generation(ImageRef::Node(node));
     }
 
+    /// Forgets the bitmap of the `<canvas>` element `node`, which is outside
+    /// the document for good.
+    pub(crate) fn forget_canvas(&mut self, node: NodeId) {
+        self.canvases.remove(&node);
+    }
+
     /// Forgets the video `node` (its media state is gone). True if the layout
     /// is outdated.
     pub(crate) fn forget_video(&mut self, node: NodeId) -> bool {

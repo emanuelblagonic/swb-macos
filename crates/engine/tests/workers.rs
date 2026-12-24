@@ -53,12 +53,6 @@ const OF_THE_GLOBAL: [&str; 4] = [
 /// Where swb departs from Chromium: the case, the path, swb's value, and why.
 const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     (
-        "timers-in-worker",
-        "[0]",
-        "\"undefinedfunctionfunctionnumber\"",
-        "no requestAnimationFrame in workers (ADR 0057 section 1)",
-    ),
-    (
         "terminate-drops-what-waits",
         ".inListener",
         "[0]",

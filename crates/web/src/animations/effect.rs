@@ -87,7 +87,7 @@ impl GenericData for EffectData {
                 }
             }
             Kind::Css { origin, .. } => {
-                tracer.note_word(super::reach::node_word(origin.target));
+                tracer.note_word(crate::reach::node_word(origin.target));
             }
         }
     }

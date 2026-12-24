@@ -115,7 +115,7 @@ impl Context {
             || self.extensions.has(Extension::ColorBufferFloat);
         match RenderbufferFormat::from_gl(format)? {
             RenderbufferFormat::Rgba16f if !float => None,
-            RenderbufferFormat::Srgb8Alpha8 if self.lacks(super::webgl1::Extension::Srgb) => None,
+            RenderbufferFormat::Srgb8Alpha8 if self.lacks(Extension::Srgb) => None,
             format if swb_gpu_ipc::DRAWING_FORMATS.contains(&format) => Some(format),
             _ => None,
         }

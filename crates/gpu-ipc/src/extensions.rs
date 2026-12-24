@@ -64,6 +64,28 @@ extensions!(
     TextureHalfFloatLinear = "OES_texture_half_float_linear",
     /// A name of WebGL 1 contexts only.
     WebglColorBufferFloat = "WEBGL_color_buffer_float",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    VertexArrayObject = "OES_vertex_array_object",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    InstancedArrays = "ANGLE_instanced_arrays",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    ElementIndexUint = "OES_element_index_uint",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    StandardDerivatives = "OES_standard_derivatives",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    ShaderTextureLod = "EXT_shader_texture_lod",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    FragDepth = "EXT_frag_depth",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    DrawBuffers = "WEBGL_draw_buffers",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    BlendMinmax = "EXT_blend_minmax",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    Srgb = "EXT_sRGB",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    DepthTexture = "WEBGL_depth_texture",
+    /// A name of WebGL 1 contexts only: WebGL 2 has its feature.
+    FboRenderMipmap = "OES_fbo_render_mipmap",
 );
 
 impl Extension {
@@ -77,7 +99,10 @@ impl Extension {
     }
 
     /// True if the GPU process decides whether the extension exists (its
-    /// driver must have formats, enums or functions for it).
+    /// driver must have formats, enums or functions for it). The others
+    /// are the browser's own, or name a feature that every driver of swb
+    /// has (OpenGL ES 3.0 or OpenGL 4.1): the WebGL 1 extensions whose
+    /// features are in WebGL 2.
     pub const fn needs_driver(self) -> bool {
         !matches!(
             self,
@@ -85,6 +110,17 @@ impl Extension {
                 | Extension::DebugRendererInfo
                 | Extension::DebugShaders
                 | Extension::ParallelShaderCompile
+                | Extension::VertexArrayObject
+                | Extension::InstancedArrays
+                | Extension::ElementIndexUint
+                | Extension::StandardDerivatives
+                | Extension::ShaderTextureLod
+                | Extension::FragDepth
+                | Extension::DrawBuffers
+                | Extension::BlendMinmax
+                | Extension::Srgb
+                | Extension::DepthTexture
+                | Extension::FboRenderMipmap
         )
     }
 

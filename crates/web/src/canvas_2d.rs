@@ -144,9 +144,23 @@ pub(crate) fn get_context(
     let size = dom(cx.rt)?
         .element(node)
         .map_or((300, 150), swb_dom::canvas_size);
+    let budget = engine_mut(cx.rt)?.canvas_budget();
+    if let Some(budget) = &budget
+        && budget.collection_due()
+    {
+        // The canvases that the page dropped go before the budget is full: a
+        // script that sets the size after this call gets its bitmap too.
+        canvas_source::collect_for_canvases(cx.rt, budget);
+    }
     let Some(canvas) = engine_mut(cx.rt)?.new_canvas(node, size, !settings.alpha) else {
         return Ok(None);
     };
+    if let Some(budget) = &budget
+        && canvas.borrow().lacks_bitmap()
+        && canvas_source::collect_for_canvases(cx.rt, budget)
+    {
+        canvas.borrow_mut().set_size(size.0, size.1);
+    }
     let context = new_context(cx, canvas, settings, Some(node), None)?;
     set_side_object(cx.rt, node, Slot::Canvas2d, context)?;
     Ok(Some(context))
@@ -594,7 +608,7 @@ pub(crate) fn canvas_source(rt: &mut Runtime, node: NodeId) -> b::Result<CanvasS
     let (w, h) = dom(rt)?
         .element(node)
         .map_or((300, 150), swb_dom::canvas_size);
-    let canvas = side_object(rt, node, Slot::Canvas2d)?.and_then(|c| canvas_of_context(rt, c));
+    let canvas = crate::canvas_offscreen::element_canvas(rt, node)?;
     let Some(canvas) = canvas else {
         return Ok(CanvasSource {
             width: w,

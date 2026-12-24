@@ -11,19 +11,23 @@
 
 use std::collections::{HashMap, HashSet};
 
-use swb_dom::NodeId;
 use swb_js::{ClassId, Gc, GenericData, Object, Runtime, Slots, Tracer, Value};
 
 use super::context::{BufferInput, Context, ObjectKind, ObjectRef, Param};
+use super::page::{OffscreenEntry, Owner};
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
+use crate::generated::types::HTMLCanvasElementOrOffscreenCanvas as CanvasUnion;
 use crate::generated::types::{PredefinedColorSpace, WebGLContextAttributes};
 
 /// The data of a `WebGL2RenderingContext` object.
 pub(crate) struct ContextData {
     pub(crate) ctx: Context,
-    /// The canvas element.
-    pub(crate) element: NodeId,
+    /// The canvas.
+    pub(crate) owner: Owner,
+    /// The `OffscreenCanvas` object of [`Owner::Offscreen`], and the
+    /// context's place in the page's table.
+    pub(crate) offscreen: Option<(Gc<Object>, OffscreenEntry)>,
     /// The script objects of the context's WebGL objects, by kind and id.
     pub(super) objects: HashMap<(ObjectKind, u32), Gc<Object>>,
     /// The objects that the script deleted and whose state stays (still
@@ -36,24 +40,21 @@ pub(crate) struct ContextData {
     /// `unpackColorSpace` (`unpack_colors.rs`).
     color_spaces: [PredefinedColorSpace; 2],
     /// The objects of the extensions that `getExtension` returned (ADR
-    /// 0181 section 2).
+    /// 0181 section 2, ADR 0183 section 1).
     pub(super) extensions: HashMap<swb_gpu_ipc::Extension, Gc<Object>>,
-    /// The objects of the WebGL 1 extensions whose features WebGL 2 has
-    /// (`webgl1_extensions.rs`).
-    pub(super) webgl1_extensions: Vec<(super::webgl1::Extension, Gc<Object>)>,
 }
 
 impl ContextData {
-    /// The data of a new context of the canvas `element`.
-    pub(crate) fn new(ctx: Context, element: NodeId) -> ContextData {
+    /// The data of a new context of the canvas `owner`.
+    pub(crate) fn new(ctx: Context, owner: Owner) -> ContextData {
         ContextData {
             ctx,
-            element,
+            owner,
+            offscreen: None,
             objects: HashMap::new(),
             pending: HashSet::new(),
             color_spaces: [PredefinedColorSpace::Srgb; 2],
             extensions: HashMap::new(),
-            webgl1_extensions: Vec::new(),
         }
     }
 }
@@ -63,8 +64,8 @@ impl GenericData for ContextData {
         for object in self.objects.values().chain(self.extensions.values()) {
             tracer.object(*object);
         }
-        for (_, object) in &self.webgl1_extensions {
-            tracer.object(*object);
+        if let Some((canvas, _)) = &self.offscreen {
+            tracer.object(*canvas);
         }
     }
 
@@ -184,8 +185,20 @@ pub(super) fn param_value(cx: &mut Cx<'_>, this: Platform, param: Param) -> b::R
 
 // ----- Attributes and the context -----
 
-pub(crate) fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<NodeId> {
-    Ok(data(cx, this)?.element)
+/// `canvas`: the element, or the `OffscreenCanvas`.
+pub(crate) fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasUnion> {
+    let data = data(cx, this)?;
+    let (owner, offscreen) = (data.owner, data.offscreen.as_ref().map(|o| o.0));
+    match (owner, offscreen) {
+        (Owner::Element(node), _) => Ok(CanvasUnion::HTMLCanvasElement(node)),
+        (Owner::Offscreen(_), Some(object)) => {
+            let value = Value::Object(object);
+            let canvas =
+                b::convert::platform(cx.rt, value, g::OFFSCREEN_CANVAS, "OffscreenCanvas")?;
+            Ok(CanvasUnion::OffscreenCanvas(canvas))
+        }
+        (Owner::Offscreen(_), None) => Err(b::glue::illegal_invocation()),
+    }
 }
 
 fn side(v: u32) -> i32 {

@@ -1,117 +1,26 @@
-//! The extension objects of a WebGL 1 context (ADR 0180 section 6):
-//! `getExtension` and `getSupportedExtensions` for the extensions of
-//! [`Extension`], and the members of their interfaces. Each member calls
+//! The members of the extension objects of a WebGL 1 context whose
+//! features WebGL 2 has (ADR 0180 section 6): `OES_vertex_array_object`,
+//! `ANGLE_instanced_arrays` and `WEBGL_draw_buffers`. Each member calls
 //! the member of `WebGL2RenderingContext` that has the feature, on the
-//! extension's context.
+//! extension's context. The table of the extensions and `getExtension`
+//! are those of every extension (`extensions.rs`, `extension_bindings.rs`;
+//! ADR 0183 section 1).
 //!
 //! The specifications are in the Khronos registry
 //! (<https://registry.khronos.org/webgl/extensions/>); what Chromium does
 //! is measured (probe case `webgl1-extensions`).
 
-use swb_js::{ClassId, Gc, GenericData, Object, Tracer, Value};
-
-use swb_gpu_ipc::ErrorCode;
+use swb_js::{Gc, Object};
 
 use super::bindings::{self as w};
-use super::webgl1::{Extension, Role};
+use super::extension_bindings::live_context_of as context;
+use super::webgl1::Role;
 use crate::bindings::{self as b, Cx, Platform};
 use crate::generated as g;
 use crate::generated::web_gl2_rendering_context::WebGL2RenderingContextImpl as V2;
 use crate::state::WebState;
 
-/// The data of an extension object: its context object, and the key of
-/// the context that enabled it (a restored context has another key, and
-/// the extension objects of the lost one stay without effect).
-struct ExtensionData {
-    context: Gc<Object>,
-    key: u64,
-}
-
-impl GenericData for ExtensionData {
-    fn trace(&self, tracer: &mut Tracer<'_>) {
-        tracer.object(self.context);
-    }
-
-    fn heap_size(&self) -> usize {
-        0
-    }
-}
-
-/// The class of the objects of `extension`.
-fn class(extension: Extension) -> ClassId {
-    match extension {
-        Extension::VertexArrayObject => g::OES_VERTEX_ARRAY_OBJECT,
-        Extension::InstancedArrays => g::ANGLE_INSTANCED_ARRAYS,
-        Extension::ElementIndexUint => g::OES_ELEMENT_INDEX_UINT,
-        Extension::StandardDerivatives => g::OES_STANDARD_DERIVATIVES,
-        Extension::ShaderTextureLod => g::EXT_SHADER_TEXTURE_LOD,
-        Extension::FragDepth => g::EXT_FRAG_DEPTH,
-        Extension::DrawBuffers => g::WEBGL_DRAW_BUFFERS,
-        Extension::BlendMinmax => g::EXT_BLEND_MINMAX,
-        Extension::Srgb => g::EXT_S_RGB,
-        Extension::DepthTexture => g::WEBGL_DEPTH_TEXTURE,
-        Extension::FboRenderMipmap => g::OES_FBO_RENDER_MIPMAP,
-    }
-}
-
-/// The names of the extensions that a WebGL 1 context has; `None` when it
-/// is lost.
-pub(super) fn supported(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Vec<String>>> {
-    if !w::ctx(cx, this)?.live() {
-        return Ok(None);
-    }
-    let names = Extension::ALL.iter().map(|(_, name)| (*name).to_owned());
-    Ok(Some(names.collect()))
-}
-
-/// `getExtension(name)` for the extensions of this table: enables the
-/// extension and gives its object, the same at every call (WebGL 1
-/// §5.14.14). `None` for another name, for a WebGL 2 context and for a
-/// lost context.
-pub(super) fn get(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<Option<Gc<Object>>> {
-    let data = w::data(cx, this)?;
-    if !data.ctx.webgl1() || !data.ctx.live() {
-        return Ok(None);
-    }
-    let Some(extension) = Extension::of_name(name) else {
-        return Ok(None);
-    };
-    if let Some((_, object)) = data.webgl1_extensions.iter().find(|(e, _)| *e == extension) {
-        return Ok(Some(*object));
-    }
-    data.ctx.enable(extension);
-    let key = data.ctx.key();
-    let realm = cx.realm();
-    let context = this.object;
-    let handle = cx.rt.alloc_host_data(ExtensionData { context, key })?;
-    let object = cx.rt.new_host_object(realm, class(extension), handle)?;
-    w::data(cx, this)?
-        .webgl1_extensions
-        .push((extension, object));
-    Ok(Some(object))
-}
-
-/// The context object of the extension object `this`. `None`, with
-/// `INVALID_OPERATION` on the context, when the context was lost after
-/// the extension was enabled.
-fn context(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Platform>> {
-    let (object, key) = {
-        let data = b::glue::generic_data::<ExtensionData>(cx.rt, this)?;
-        (data.context, data.key)
-    };
-    let Some((_, data)) = cx.rt.host_object(Value::Object(object)) else {
-        return Ok(None);
-    };
-    let context = Platform { object, data };
-    let ctx = w::ctx(cx, context)?;
-    if ctx.key() != key || !ctx.live() {
-        ctx.error(ErrorCode::InvalidOperation);
-        return Ok(None);
-    }
-    Ok(Some(context))
-}
-
-impl g::oes_vertex_array_object::OES_vertex_array_objectImpl for WebState {
+impl g::oes_vertex_array_object::OESVertexArrayObjectImpl for WebState {
     /// `WebGLVertexArrayObjectOES createVertexArrayOES()`.
     fn create_vertex_array_oes(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         match context(cx, this)? {
@@ -157,7 +66,7 @@ impl g::oes_vertex_array_object::OES_vertex_array_objectImpl for WebState {
     }
 }
 
-impl g::angle_instanced_arrays::ANGLE_instanced_arraysImpl for WebState {
+impl g::angle_instanced_arrays::ANGLEInstancedArraysImpl for WebState {
     /// `undefined drawArraysInstancedANGLE(GLenum mode, GLint first, GLsizei count, GLsizei primcount)`.
     fn draw_arrays_instanced_angle(
         cx: &mut Cx<'_>,
@@ -209,7 +118,7 @@ impl g::angle_instanced_arrays::ANGLE_instanced_arraysImpl for WebState {
     }
 }
 
-impl g::webgl_draw_buffers::WEBGL_draw_buffersImpl for WebState {
+impl g::web_gl_draw_buffers::WebGLDrawBuffersImpl for WebState {
     /// `undefined drawBuffersWEBGL(sequence<GLenum> buffers)`.
     fn draw_buffers_webgl(cx: &mut Cx<'_>, this: Platform, buffers: Vec<u32>) -> b::Result<()> {
         match context(cx, this)? {

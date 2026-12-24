@@ -56,6 +56,7 @@ mod path;
 mod path2d;
 mod paths;
 mod pattern;
+mod placeholder;
 mod png;
 mod raster;
 mod stroke;
@@ -76,6 +77,7 @@ pub use measure::TextMetrics;
 pub use path2d::{MAX_PATH_COMMANDS, Path2d, PathCommand, Radii, corner_radii};
 pub use paths::NegativeRadius;
 pub use pattern::{Pattern, PatternRef};
+pub use placeholder::{FramesInTransit, PlaceholderFrames, PlaceholderSource};
 pub use raster::FillRule;
 pub use stroke::{LineCap, LineJoin, LineStyle};
 pub use text::{

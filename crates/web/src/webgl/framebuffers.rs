@@ -552,7 +552,7 @@ impl Context {
             return;
         };
         // WebGL 1 takes level 0 only, without `OES_fbo_render_mipmap`.
-        if level != 0 && self.lacks(super::webgl1::Extension::FboRenderMipmap) {
+        if level != 0 && self.lacks(swb_gpu_ipc::Extension::FboRenderMipmap) {
             self.error(ErrorCode::InvalidValue);
             return;
         }
@@ -749,7 +749,10 @@ impl Context {
 
     /// The facts of an attached image; `None` if it has no image (no image
     /// at the level or face, a layer past the depth of the level, a
-    /// renderbuffer without storage, a deleted object's state gone).
+    /// renderbuffer without storage, a deleted object's state gone), and
+    /// for an image that no framebuffer can use
+    /// ([`super::textures::TextureState::attachable`]; Chromium, measured
+    /// in both versions: probe case `fbo-rules`).
     pub(super) fn attached_image(&self, a: Attached) -> Option<ImageFacts> {
         let texture_facts = |texture: u32, face: u32, level: u32, layer: Option<u32>| {
             let state = self.shadow.textures.textures.get(&texture)?;
@@ -757,9 +760,12 @@ impl Context {
             if layer.is_some_and(|l| l >= image.size[2]) {
                 return None;
             }
+            if !state.attachable(level) {
+                return None;
+            }
             Some(ImageFacts {
                 size: [image.size[0], image.size[1]],
-                info: self.extended_info(image.format.effective(), image.format.info()),
+                info: self.texture_info(image.format),
                 samples: 0,
                 format: image
                     .format
@@ -940,6 +946,21 @@ impl Context {
     /// multisampled one, a read buffer `NONE` or one without an image
     /// (`INVALID_OPERATION`).
     pub(super) fn read_image(&self) -> Result<([u32; 2], FormatInfo, Option<Attached>), ErrorCode> {
+        if let Some(id) = self.shadow.framebuffers.read
+            && self.framebuffer_status(id) == FRAMEBUFFER_COMPLETE
+            && self.framebuffer_samples(id) > 0
+        {
+            return Err(ErrorCode::InvalidOperation);
+        }
+        self.read_buffer_image()
+    }
+
+    /// [`Context::read_image`] without the rule for a multisampled
+    /// framebuffer: the image whose format the read parameters name
+    /// (`IMPLEMENTATION_COLOR_READ_FORMAT`).
+    pub(super) fn read_buffer_image(
+        &self,
+    ) -> Result<([u32; 2], FormatInfo, Option<Attached>), ErrorCode> {
         let Some(id) = self.shadow.framebuffers.read else {
             if self.shadow.framebuffers.default_read == ColorBuffer::None {
                 return Err(ErrorCode::InvalidOperation);
@@ -949,9 +970,6 @@ impl Context {
         };
         if self.framebuffer_status(id) != FRAMEBUFFER_COMPLETE {
             return Err(ErrorCode::InvalidFramebufferOperation);
-        }
-        if self.framebuffer_samples(id) > 0 {
-            return Err(ErrorCode::InvalidOperation);
         }
         let attached = self.read_attachment();
         match attached.and_then(|a| self.attached_image(a).map(|f| (f, a))) {

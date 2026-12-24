@@ -336,9 +336,11 @@ fn a_task_flushes_once() {
     assert_eq!(recorder.commands.len(), 5, "{:?}", recorder.commands);
 }
 
-/// A worker has no WebGL names (ADR 0060 section 10).
+/// A worker has the WebGL names (ADR 0183 section 3; ADR 0060 section 10
+/// had none). `engine/tests/webgl_workers.rs` has the contexts of a
+/// worker.
 #[test]
-fn a_worker_has_no_webgl_names() {
+fn a_worker_has_the_webgl_names() {
     let (mut rt, _) = runtime("<!DOCTYPE html>");
     assert_eq!(
         answer(&mut rt, "typeof WebGL2RenderingContext"),
@@ -350,9 +352,9 @@ fn a_worker_has_no_webgl_names() {
     assert_eq!(
         answer(
             &mut worker,
-            "[typeof WebGL2RenderingContext, typeof WebGLBuffer]"
+            "[typeof WebGL2RenderingContext, typeof WebGLRenderingContext, typeof WebGLBuffer]"
         ),
-        serde_json::json!(["undefined", "undefined"])
+        serde_json::json!(["function", "function", "function"])
     );
 }
 
@@ -469,7 +471,7 @@ fn a_lost_context_comes_back_after_prevent_default() {
         answer(&mut rt, "log"),
         serde_json::json!([
             ["lost", "", true, true],
-            ["restored", false, false, 0, false, 300, null]
+            ["restored", true, false, 0, false, 300, null]
         ])
     );
     let now = recorder.borrow().contexts.clone();
@@ -527,6 +529,27 @@ fn reports_come_between_tasks() {
         ),
         serde_json::json!([1, true, false, 0x0505, 0])
     );
+}
+
+/// The contexts of dropped canvases are collected before their places or
+/// their memory run out: a context that the page still uses is not lost,
+/// and no call of a new one is `OUT_OF_MEMORY` (Khronos
+/// `context-creation-and-destruction.html`).
+#[test]
+fn dropped_contexts_make_room() {
+    let (mut rt, _) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
+    let made = answer(
+        &mut rt,
+        "(() => { const make = () => document.createElement('canvas').getContext('webgl2'); \
+         window.used = make(); const errors = new Set(); \
+         for (let i = 0; i < 60; i++) { \
+           const gl = make(); if (!gl) return 'no context ' + i; \
+           if (i >= 30) { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); \
+             gl.bufferData(gl.ARRAY_BUFFER, 200 * 1024 * 1024, gl.STATIC_DRAW); } \
+           errors.add(gl.getError()); } \
+         return [used.isContextLost(), ...errors]; })()",
+    );
+    assert_eq!(made, serde_json::json!([false, 0]));
 }
 
 /// `drawImage` of a WebGL canvas reads its drawing buffer now (here the

@@ -27,6 +27,39 @@ impl ScriptRuntime {
         !self.stopped && self.any_document(DocState::has_animation_frames)
     }
 
+    /// True if an `OffscreenCanvas` of the runtime has pixels that its
+    /// placeholder canvas element does not have yet (ADR 0183 section 3):
+    /// the engine runs a rendering update for it.
+    pub fn has_canvas_frames(&self) -> bool {
+        !self.stopped && self.any_document(|d| d.placeholders.has_frames())
+    }
+
+    /// The last step of a rendering update of a window or of a worker
+    /// (HTML "update the rendering"; the event loop of a worker, "update
+    /// the rendering of that dedicated worker"): each `OffscreenCanvas`
+    /// with a placeholder canvas element gives it its bitmap, if it
+    /// changed.
+    pub fn push_canvas_frames(&mut self) {
+        crate::canvas_offscreen::push_frames(&mut self.rt);
+    }
+
+    /// A step of the rendering update of the current document, after a
+    /// placeholder canvas element of it got a frame (the engine knows this
+    /// from its `EngineHost::placeholder_frames`): the `width` and `height`
+    /// content
+    /// attributes of the placeholders follow the sizes of their frames, as
+    /// one task.
+    pub fn sync_placeholder_sizes(&mut self) {
+        if self.stopped {
+            return;
+        }
+        // Errors are reported.
+        let _ = self.task("the sizes of placeholder canvases", |rt| {
+            crate::canvas_offscreen::sync_placeholder_sizes(rt)
+                .map_err(|error| task_error(error.into_vm_error()))
+        });
+    }
+
     // ----- Observers -----
 
     /// True if an intersection or resize observer has a target: the engine

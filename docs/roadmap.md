@@ -1956,7 +1956,7 @@ findings to the area where they belong.
   style first (Chrome does); the end of a CSS animation starts a transition
   from its last value when the property has a `transition` (Chrome 159 starts
   none).
-- Lost animations (`web/src/animations/reach.rs`), from the review: tests with `WeakRef` and
+- Lost animations (`web/src/reach.rs`), from the review: tests with `WeakRef` and
   `FinalizationRegistry` for objects that the late phase of the collector holds back; every
   collection walks the nodes of all static `NodeList`s also on pages without animations
   (`dom/lists.rs`); an adoption into another document walks all targets of scripts to their roots;
@@ -2118,8 +2118,9 @@ findings to the area where they belong.
 
 #### Canvas 2D
 
-- Left after ADR 0167: `ImageBitmap` over `postMessage`; `transferControlToOffscreen`;
-  `OffscreenCanvas` `oncontextlost` and `oncontextrestored`; `drawImage` of an SVG image draws it (2026-12-24, ADR 0051 section 9), `createPattern` of one
+- Left after ADR 0167: `ImageBitmapRenderingContext` (`getContext('bitmaprenderer')` is `null`); `convertToBlob()` of an
+  `OffscreenCanvas` without a context gives a blob (Chrome 159: `InvalidStateError`); `OffscreenCanvas`
+  `oncontextlost` and `oncontextrestored`; `createPattern` of an SVG image
   under a scaled context has one pixel per CSS pixel, and an SVG `image` element draws nothing; WebP with loss. `textBaseline` `top` and `middle` use other metrics than
   Chromium (1 to 2 px: Chromium takes the OS/2 typographic ascent).
 
@@ -4488,25 +4489,33 @@ findings to the area where they belong.
 - WebGL 1 (`getContext('webgl')`, `'experimental-webgl'`,
   `WebGLRenderingContext`) exists since ADR 0180 section 6 (it was not
   in M23). What is open (ADR 0180, step 3):
-  - Extensions: a WebGL 1 context has 11 (`webgl1_extensions.rs`); Chrome
-    159 lists 39. Pages ask most for `OES_texture_float`,
-    `OES_texture_half_float` (with their `_linear`),
-    `WEBGL_color_buffer_float`, `EXT_color_buffer_half_float`,
-    `WEBGL_lose_context`, `WEBGL_debug_renderer_info`,
-    `EXT_texture_filter_anisotropic` and the compressed formats. The
-    table and its hook in `getExtension` and `getSupportedExtensions`
-    must join the general extension mechanism when that exists.
-  - The class string of an extension object is the IDL name (`[object
-    OES_vertex_array_object]`); Chrome has `[object
-    OESVertexArrayObject]` and so on.
+  - Extensions (ADR 0183 section 1): a WebGL 1 context has 27 on the
+    Mac; Chrome 159 lists 39. Not there, besides the formats that the
+    Apple renderers lack (BPTC, ASTC, ETC): `WEBGL_multi_draw`,
+    `EXT_disjoint_timer_query`, `EXT_clip_control`,
+    `EXT_polygon_offset_clamp`, `EXT_texture_mirror_clamp_to_edge`,
+    `WEBGL_blend_func_extended`, `WEBGL_polygon_mode`,
+    `WEBGL_compressed_texture_etc1`, `WEBGL_compressed_texture_pvrtc`.
+  - Floating-point textures of WebGL 1 (ADR 0183 section 1), what is
+    left: `copyTexImage2D` and `copyTexSubImage2D` between a
+    floating-point image and a normalized one are `INVALID_OPERATION`
+    (Chrome copies). A draw into several color attachments of which one
+    is an `RGB` float texture writes no alpha to the others (the alpha
+    mask is one for the draw). Every such image costs four channels of
+    memory, also `LUMINANCE` and `ALPHA`. An image of `RGB` or
+    `LUMINANCE` floats without data is filled with alpha 1 by uploads in
+    parts of 4 MiB.
   - Limits of a WebGL 1 context that differ from Chrome 159 on the same
     machine: 64 combined texture units (32), 31 varying vectors (30),
     points up to 256 or 64 pixels (511), 6 draw buffers with
     `WEBGL_draw_buffers` (8).
-  - Chrome takes `texSubImage2D` from a canvas with another format or
-    type than the image's; swb refuses it as for every other source.
-    Chrome has the member `texElementSubImage2D`. Chrome keeps the size
+  - Chrome has the member `texElementSubImage2D`. Chrome keeps the size
     and the type of a `vertexAttribPointer` call that fails.
+  - `texSubImage2D` into a WebGL 2 image of an unsized format: Chrome
+    159 on macOS takes only the pairs of the effective format (an image
+    of `RGBA` with `UNSIGNED_BYTE` refuses `UNSIGNED_SHORT_4_4_4_4`,
+    from a view and from an `ImageData`); swb takes the pairs of OpenGL
+    ES 3.0.6 Table 3.3, as Chromium 148 on Linux does.
   - Not measured: the extensions of a context after a loss and a restore
     (no page can lose a context without `WEBGL_lose_context`).
   - A draw of a WebGL 1 context sends two records before and two after
@@ -4525,17 +4534,14 @@ findings to the area where they belong.
   - Khronos pages of `conformance/{attribs,buffers,context,programs,
     renderbuffers,rendering,state,textures/misc,uniforms}` that fail
     (20 of 212 when the pages get their files; Chrome 159: 0), by cause.
-    Rules of both versions: a cube map with a missing face as an
-    attachment must be `FRAMEBUFFER_INCOMPLETE_ATTACHMENT`
-    (`cube-incomplete-fbo`); the feedback loop check must not count a
-    texture that is not complete (`rendering-sampling-feedback-loop`);
-    a new context after many dropped ones gives `OUT_OF_MEMORY`
-    (`context-creation-and-destruction`); a canvas with
-    `premultipliedAlpha: false` drawn to a 2D canvas
-    (`premultiplyalpha-test`); `UNPACK_PREMULTIPLY_ALPHA_WEBGL` and
-    `UNPACK_FLIP_Y_WEBGL` with views of the 16-bit types
-    (`tex-image-with-format-and-type`,
-    `tex-image-and-sub-image-2d-with-array-buffer-view`). Sources of
+    ADR 0183 section 1 took four causes away (`cube-incomplete-fbo`,
+    `rendering-sampling-feedback-loop`,
+    `tex-image-with-format-and-type` and
+    `tex-image-and-sub-image-2d-with-array-buffer-view` pass; the
+    folders were not run again as a whole). Rules of both versions:
+    the WebP of a canvas with `premultipliedAlpha: false` loses the
+    colors of a low alpha (its PNG keeps them, as both do in Chrome).
+    Sources of
     textures: five video pages, `texture-upload-size`, `gl-teximage`,
     an SVG image without a size, `OffscreenCanvas`. Apple's software
     renderer only: `gl-scissor-test`, `clipping-wide-points`,
@@ -4560,7 +4566,70 @@ findings to the area where they belong.
   one compressed texture suite; Chromium lists 29 to 32 extensions
   (`WEBGL_lose_context`, `EXT_color_buffer_float`, the compressed
   formats). (M23 step 3)
-- `OffscreenCanvas`, and WebGL in workers. (M23 step 3)
+- Canvases in messages and workers, WebGL in workers (ADR 0183 section
+  3), what is open:
+  - The Khronos page
+    `conformance/offscreencanvas/offscreencanvas-transfer-image-bitmap`
+    (and the one of `conformance2`) stops after 121 passed checks: it
+    starts 32 workers that never end, each with one context. swb gives
+    the workers of a page 8 channels, and the host has 32 contexts for
+    all pages, which the page's own 16 contexts and the workers' fill.
+    To pass, a worker without work must give its contexts back when it
+    collects them (a collection of all runtimes of the page when the
+    host is full), and the page needs more channels.
+  - `createImageBitmap` of a canvas without pixels (a size of 0, or a
+    detached `OffscreenCanvas`): the error is Chrome's
+    (`InvalidStateError`), the message is not ("The image source's
+    height is 0." in Chrome 159).
+  - An error of a member of `OffscreenCanvasRenderingContext2D` names
+    `CanvasRenderingContext2D` in its message.
+  - The animation frame callbacks of a worker have a microtask
+    checkpoint after each callback (HTML); Chrome 159 runs the
+    microtasks after all callbacks of a frame.
+  - No `ImageBitmapRenderingContext` (`getContext('bitmaprenderer')` is
+    `null`), in windows and in workers.
+  - An `OffscreenCanvas` has its bitmap from its creation, also without
+    a context and after a transfer (ADR 0167): 100 canvases of 2048 by
+    2048 that go to a worker fill its canvas budget before one draw.
+    Chrome makes the bitmap with the context.
+  - The hostile cases `offscreen-*` (7, three of them for a WebGL
+    build) were never run by `swbtools hostile` and never on Linux (the
+    port's machine has no `uv`); they ran by hand in a debug build on
+    macOS. `crates/engine/tests/webgl_workers.rs` never ran on llvmpipe.
+  - The WebGL limits of ADR 0060 section 6 are per script runtime: a
+    page with frames of other agents or with workers (8 channels, 4
+    contexts each) can hold all 32 contexts and the 2 GiB of the host,
+    and then another page gets no context. A count for the page with
+    its frames and workers is missing.
+  - A worker in virtual time takes the replies of the GPU process only
+    at its tasks: until then the blame state of the host holds its
+    oldest request, and an end of the GPU process by another page can
+    be blamed on the worker's page.
+- Found with the Khronos pages of `conformance/extensions` (ADR 0183;
+  the pages that are not named pass, or their extension is not offered):
+  - Apple's software renderer keeps reading element 0 of an attribute
+    whose divisor went from 1 back to 0 (`vertexAttribDivisor(i, 1)`, an
+    instanced draw, `vertexAttribDivisor(i, 0)`, a draw: every vertex
+    has the first color; both versions). The accelerated renderer and
+    Chrome draw the attribute per vertex. `angle-instanced-arrays` has 4
+    failed checks of 168 from it on the software renderer. A way around
+    it belongs in `gl-ffi` (`vertex_attrib_divisor`).
+  - `ext-color-buffer-half-float` (115 passed, 30 failed):
+    `copyTexImage2D` and `copyTexSubImage2D` from a floating-point
+    framebuffer in a WebGL 1 context (the known difference of ADR 0183).
+  - `ext-texture-compression-rgtc` (87 passed, 4 failed): a level whose
+    implied base level has a size that is no multiple of 4 (4 by 12 for
+    level 1 of 2 by 6) must be `INVALID_VALUE`.
+  - `khr-parallel-shader-compile` (5 passed, 4 failed): its shader is
+    longer than the 1 MiB that swb takes (ADR 0061), so nothing compiles.
+  - `oes-texture-float-with-video`, `oes-texture-half-float-with-video`
+    (27 passed, 24 failed each): the colors of the video frames are
+    (255, 0, 0) and (0, 255, 0); the pages want those of Chrome's decoder
+    (234, 51, 35 and 117, 251, 76). Not looked at: the pages of
+    `conformance/textures/video` were not run for comparison.
+  - `angle-instanced-arrays-out-of-bounds`, `oes-element-index-uint`:
+    they load a shader with a synchronous `XMLHttpRequest`, which swb
+    does not have.
 - An asynchronous present in the GUI: show the previous image when the
   GPU process is late. Now a shader that does not end freezes the window
   for up to the 5 s deadline (ADR 0060 section 4). (M23 step 3)
@@ -4833,29 +4902,44 @@ findings to the area where they belong.
     `INVALID_VALUE` until the next frame is converted.
   - `texSubImage3D` with a region outside the texture and larger than
     the source: `INVALID_VALUE` (Chrome: `INVALID_OPERATION`).
-  - Khronos `textures/misc`: an immutable texture whose
-    `TEXTURE_BASE_LEVEL` is past its levels (OpenGL ES 3.0.6 section
-    3.8.13 clamps it; swb gives `INVALID_OPERATION` for
-    `generateMipmap`; with the clamp in the shadow only, Apple's driver
-    gets the large value and the GPU process ends, so the clamped values
-    must go to the driver too); an image with 10 bits a channel keeps 8
-    (`tex-image-10bpc`); `OffscreenCanvas.getContext('webgl2')` is not
-    there.
+  - Khronos `textures/misc`: an image with 10 bits a channel keeps 8
+    (`tex-image-10bpc`).
+  - The clamp of the levels of an immutable texture in the GPU process
+    (`gpu/src/execute/levels.rs`, ADR 0183 section 1) and its test
+    `gpu_process_levels` were never compiled or run on Linux.
+  - `generateMipmap` of a texture that is not immutable, with
+    `TEXTURE_BASE_LEVEL` above 0 and no images below the base level:
+    Apple's driver (both renderers) leaves the texture incomplete, so it
+    draws black (probe case `mip-level-ranges`; Khronos
+    `tex-mipmap-levels`, 1 check of 41). Chrome draws it. The GPU process
+    could make the levels itself (a blit for each level) in this case.
+    `tex-base-level-bug` has 1 failed check of 8 of the same kind after a
+    `texImage2D` (not found out which call).
 - WebGL extensions (ADR 0181 section 2), what is left (2026-12-24):
   - Chrome 159 offers 37 extensions on the Mac, swb 14. Cheap to add:
     `WEBGL_provoking_vertex`, `WEBGL_polygon_mode` (both are OpenGL 4.1
     core calls). They need the shader checker: `WEBGL_multi_draw`
-    (`gl_DrawID`), `WEBGL_clip_cull_distance`,
+    (`gl_DrawID`: three.js requires the directive
+    `GL_ANGLE_multi_draw` in its `BatchedMesh` shaders when the
+    extension is there, and uses a uniform when it is not, so the
+    extension without the built-in variable would break those pages),
+    `WEBGL_clip_cull_distance`,
     `WEBGL_blend_func_extended`, `EXT_conservative_depth`,
     `OES_sample_variables`, `OES_shader_multisample_interpolation`,
     `NV_shader_noperspective_interpolation`. More work:
     `OES_draw_buffers_indexed` (blend state for each draw buffer).
     BPTC, ETC and ASTC textures need a decoder in software on macOS
     (Chrome has one); the code offers them where the driver decodes.
-  - A 32-bit float texture with a `LINEAR` filter and without
-    `OES_texture_float_linear` is filtered; in Chrome it is incomplete
-    (opaque black). The driver of macOS filters every float format, so
-    the draw would have to bind no texture in its place.
+  - A 32-bit float texture of a WebGL 2 context with a `LINEAR` filter
+    and without `OES_texture_float_linear` is filtered; in Chrome it is
+    incomplete (opaque black). The driver of macOS filters every float
+    format, so the draw would have to bind no texture in its place, as a
+    draw of a WebGL 1 context does (ADR 0183 section 1).
+  - A drawing buffer with `premultipliedAlpha: true` whose color is
+    above its alpha (additive drawing with alpha 0): swb cuts the color
+    to the alpha when it reads the frame (`premultiply_frame`), so the
+    canvas adds nothing to the page behind it and to a 2D canvas; Chrome
+    adds the color (probe case `premultiplied-canvas`).
   - The 16-bit normalized formats (`EXT_texture_norm16`): no uploads of
     images, canvases and videos, and no `copyTexImage2D`. Chrome's
     `texStorage2D` takes the formats without the extension.
@@ -6967,6 +7051,9 @@ findings to the area where they belong.
     limit; 2 of 3 alone). (The test of a video with ranges of two origins failed there as
     well: its video could fail before its first frame was decoded. The server holds the
     second range now until the test lets it go.)
+  - macOS, 2026-12-24, the tests of ADR 0183 section 3 beside two other builds:
+    `engine/tests/webgl.rs` `a_small_read_into_a_large_view_writes_only_its_pixel` again
+    (the time limit of a script; 1 of 2 alone, in 4.9 s of the 5 s).
   - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
     once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
@@ -7110,6 +7197,14 @@ findings to the area where they belong.
     hostile cases with scripts (`shadow-*`, `dom-deep-has-3000`,
     `dom-append-with-layout-1000`, `canvas-*`, two frame cases) and 8 test
     binaries failed on time.
+  - On the Mac, beside two other builds (2026-12-24): `webgl_voxel.rs`
+    `the_voxel_page_loads_and_draws_a_frame` of `swb-web` (151 of 154
+    buffers when its 5 s of real time ended; alone 3.7 s) and
+    `webgl_chrome_mac.rs`
+    `a_video_with_ranges_of_two_origins_is_not_uploaded` of `swb-engine`
+    (`createImageBitmap` of the video: "not usable" for the 10 s that
+    the test waits; it failed in 3 of 5 runs of the test program and
+    passed alone 2 of 2).
 - `compare --js` of Ars Technica varies from run to run, at the base too
   (pixels 0.9901 or 0.9891, one extra element); cause not looked for. (M9
   feature 12b2)

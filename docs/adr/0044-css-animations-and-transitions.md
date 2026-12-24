@@ -2891,7 +2891,7 @@ copy (`ScriptEffect`) to its animation after each change.
 An animation with a fill or without an end never rests. The wrapper of its
 target does not tell when it is of no use, because node wrappers live as long
 as the document. So the bindings search now and then for the animations that
-nothing can observe (`web/src/animations/reach.rs`): the target is outside the
+nothing can observe (`web/src/reach.rs`): the target is outside the
 document, the animation changes no more by itself, and no script object leads
 to the animation or to a node of the target's tree. The search is one
 collection. It holds back the wrappers, the `[SameObject]` objects and the

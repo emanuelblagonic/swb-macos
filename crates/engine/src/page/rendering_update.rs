@@ -326,6 +326,8 @@ impl Page {
                 .reduce(f64::min);
         }
         let callbacks = (self.any_runtime(ScriptRuntime::has_animation_frame_callbacks)
+            || self.any_runtime(ScriptRuntime::has_canvas_frames)
+            || self.placeholder_sizes_due()
             || self.observers_due()
             || self.lazy_due()
             || self.fullscreen_due()
@@ -569,8 +571,13 @@ impl Page {
     /// callbacks (a page with a `requestAnimationFrame` loop can still be
     /// idle).
     pub(super) fn frame_work_due(&self) -> Option<f64> {
+        // The frames of placeholder canvases count: a canvas that a task
+        // drew shows before the page is idle.
         let observers = ((self.runs_rendering_updates()
-            && (self.observers_due() || self.lazy_due()))
+            && (self.observers_due()
+                || self.lazy_due()
+                || self.any_runtime(ScriptRuntime::has_canvas_frames)
+                || self.placeholder_sizes_due()))
             || self.fullscreen_due()
             || self.pointer_lock_due())
         .then(|| self.grid_frame_time());
@@ -656,12 +663,33 @@ impl Page {
             }
             self.input.observed = self.observed_state();
         }
+        ran |= self.update_placeholder_canvases(&documents);
         // The end of the update is the present of the WebGL canvases that
         // drew (ADR 0060 section 4; WebGL 1 §2.2): their drawing buffers
         // are cleared then, also without a render (headless).
         self.request_canvas_frames();
         // The completions that waited for this update (`completions.rs`).
         ran |= self.release_held_completions();
+        ran
+    }
+
+    /// The placeholder canvases in a rendering update (ADR 0183 section 3):
+    /// each `OffscreenCanvas` of the page that changed gives its
+    /// placeholder canvas element the frame, and the placeholder elements
+    /// that got a frame (from the page or from a worker) get its size in
+    /// their `width` and `height` attributes. Returns true if a document
+    /// had such a frame.
+    fn update_placeholder_canvases(&mut self, documents: &[FrameId]) -> bool {
+        for runtime in self.all_runtimes_mut() {
+            runtime.push_canvas_frames();
+        }
+        let mut ran = false;
+        for &id in [FrameId::TOP].iter().chain(documents) {
+            if self.doc_of(id).is_some_and(|d| d.canvases.take_sizes_due()) {
+                self.run_task_in(id, ScriptRuntime::sync_placeholder_sizes);
+                ran = true;
+            }
+        }
         ran
     }
 

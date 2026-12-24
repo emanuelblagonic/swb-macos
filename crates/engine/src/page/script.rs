@@ -143,7 +143,10 @@ impl Page {
         runtime.set_frame_host(registry, Rc::clone(&self.frames.count_cell));
         self.agents.limit_top_runtime(&mut runtime);
         #[cfg(feature = "webgl")]
-        self.webgl.new_document(&mut runtime);
+        {
+            self.webgl.new_document(&mut runtime);
+            self.workers.set_webgl(self.webgl.for_workers());
+        }
         log::debug!(
             "script runtime created in {:?} (heap {} bytes)",
             started.elapsed(),

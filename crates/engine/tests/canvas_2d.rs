@@ -375,11 +375,6 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
     ),
     (
         "canvas-getcontext",
-        "transferControl",
-        "OffscreenCanvas (not in M18)",
-    ),
-    (
-        "canvas-getcontext",
         "captureStream",
         "captureStream (not in M18)",
     ),

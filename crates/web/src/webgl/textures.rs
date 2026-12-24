@@ -193,7 +193,25 @@ impl TextureState {
 
     /// The image of the base level (of the first face of a cube map).
     pub(super) fn base(&self) -> Option<Image> {
-        self.image(0, self.params.levels().0)
+        self.image(0, self.levels().0)
+    }
+
+    /// `TEXTURE_BASE_LEVEL` and `TEXTURE_MAX_LEVEL` as the texture uses
+    /// them: an immutable texture clamps the base level to its levels and
+    /// the maximum level to the range from there to its last level
+    /// (OpenGL ES 3.0.6 §3.8.13). The GPU process gives the driver these
+    /// values (`swb_gpu`, `execute/levels.rs`): OpenGL 4.1 has no such
+    /// clamp.
+    pub(super) fn levels(&self) -> (u32, u32) {
+        let (base, max) = self.params.levels();
+        match self.immutable {
+            Some(levels) => {
+                let last = levels.saturating_sub(1);
+                let base = base.min(last);
+                (base, max.clamp(base, last))
+            }
+            None => (base, max),
+        }
     }
 
     /// The levels that sampling reads with the minifying filter
@@ -204,7 +222,7 @@ impl TextureState {
     /// storage's last, or for a mutable texture the last of a full chain
     /// from the base level's size, capped by `TEXTURE_MAX_LEVEL`.
     pub(super) fn sampled_levels(&self, min_filter: i32) -> (u32, u32) {
-        let (base, max) = self.params.levels();
+        let (base, max) = self.levels();
         if !matches!(min_filter, 0x2700..=0x2703) {
             return (base, base);
         }
@@ -222,6 +240,79 @@ impl TextureState {
             (None, None) => base,
         };
         (base, max.min(last))
+    }
+
+    /// True if level `level` has an image at each face (six of a cube
+    /// map, else one) with the size `size` and the format of `format`.
+    fn level_is(&self, level: u32, size: [u32; 3], format: TexFormat) -> bool {
+        let faces = if self.target == Some(TextureTarget::CubeMap) {
+            6
+        } else {
+            1
+        };
+        (0..faces).all(|face| {
+            self.image(face, level)
+                .is_some_and(|image| image.size == size && image.format.same_as(format))
+        })
+    }
+
+    /// True if the texture has a base image and, for a cube map, is cube
+    /// complete: the six base images have one square size and one format
+    /// (OpenGL ES 3.0.6 §3.8.13).
+    pub(super) fn cube_complete(&self) -> bool {
+        self.base().is_some_and(|base| {
+            let cube = self.target == Some(TextureTarget::CubeMap);
+            (!cube || base.size[0] == base.size[1])
+                && self.level_is(self.levels().0, base.size, base.format)
+        })
+    }
+
+    /// True if the texture is mipmap complete (OpenGL ES 3.0.6 §3.8.13):
+    /// each level that a mipmap filter reads has images of the size of
+    /// its place in the chain and of the format of the base level. An
+    /// immutable texture is.
+    pub(super) fn mipmap_complete(&self) -> bool {
+        const NEAREST_MIPMAP_NEAREST: i32 = 0x2700;
+        let (Some(base), Some(target)) = (self.base(), self.target) else {
+            return false;
+        };
+        if self.immutable.is_some() {
+            return true;
+        }
+        let (first, last) = self.sampled_levels(NEAREST_MIPMAP_NEAREST);
+        (first..=last).all(|level| {
+            self.level_is(
+                level,
+                level_size(target, base.size, level - first),
+                base.format,
+            )
+        })
+    }
+
+    /// True if a framebuffer can use the image of the texture at `level`
+    /// (OpenGL ES 3.0.6 §4.4.4.1): a cube map is cube complete; the level
+    /// of a texture that is not immutable is one that a mipmap filter
+    /// reads (from the base level to the last of the chain, capped by
+    /// `TEXTURE_MAX_LEVEL`), and if it is not the base level, the texture
+    /// is mipmap complete.
+    pub(super) fn attachable(&self, level: u32) -> bool {
+        const NEAREST_MIPMAP_NEAREST: i32 = 0x2700;
+        if self.target == Some(TextureTarget::CubeMap) && !self.cube_complete() {
+            return false;
+        }
+        if self.immutable.is_some() {
+            return true;
+        }
+        let (base, last) = self.sampled_levels(NEAREST_MIPMAP_NEAREST);
+        (base..=last).contains(&level) && (level == base || self.mipmap_complete())
+    }
+
+    /// True if a sampler with the minifying filter `min_filter` reads the
+    /// images of the texture: it is cube complete, and mipmap complete if
+    /// the filter reads mipmaps. Sampling another texture gives opaque
+    /// black, and reads no image.
+    pub(super) fn complete(&self, min_filter: i32) -> bool {
+        self.cube_complete() && (!matches!(min_filter, 0x2700..=0x2703) || self.mipmap_complete())
     }
 }
 
@@ -816,9 +907,12 @@ impl Context {
     }
 
     /// `generateMipmap` (OpenGL ES 3.0.6 §3.8.10, Chromium's answers of
-    /// probe case `tex-image-calls`): the base level must exist, its format
-    /// be unsized or color-renderable and filterable, a cube map must be
-    /// cube complete; the levels after the base get their images.
+    /// probe case `tex-image-calls`): the base level must exist and have
+    /// a width and a height (Chromium, measured in both versions, probe
+    /// case `mip-level-ranges`: a base level with a width or a height of 0
+    /// is `INVALID_OPERATION`; a depth of 0 is not), its format be unsized or
+    /// color-renderable and filterable, a cube map must be cube complete;
+    /// the levels after the base get their images.
     pub(crate) fn generate_mipmap(&mut self, target: u32) {
         if !self.live() {
             return;
@@ -829,18 +923,27 @@ impl Context {
         let Some(state) = self.shadow.textures.textures.get(&id) else {
             return;
         };
-        let (base, max) = state.params.levels();
+        let (base, max) = state.levels();
         let faces = if target == TextureTarget::CubeMap {
             6
         } else {
             1
         };
         let images: Vec<Option<Image>> = (0..faces).map(|f| state.image(f, base)).collect();
-        let first = images.first().copied().flatten();
+        let first = images
+            .first()
+            .copied()
+            .flatten()
+            .filter(|first| first.size[0] != 0 && first.size[1] != 0);
         let ok = first.is_some_and(|first| {
-            let info = self.extended_info(first.format.effective(), first.format.info());
-            let mippable = matches!(first.format, TexFormat::Unsized(..))
-                || (info.color_renderable && info.filterable);
+            // A floating-point image of WebGL 1 needs a filterable
+            // format only (Chromium, measured: probe case `webgl1-float`).
+            let info = self.texture_info(first.format);
+            let mippable = match first.format {
+                TexFormat::Unsized(..) if first.format.unsized_float().is_some() => info.filterable,
+                TexFormat::Unsized(..) => true,
+                _ => info.color_renderable && info.filterable,
+            };
             let cube_complete = images
                 .iter()
                 .all(|i| i.is_some_and(|i| i.size == first.size && i.format.same_as(first.format)))
@@ -1032,5 +1135,84 @@ mod tests {
         assert_eq!(t.sampled_levels(0x2700), (0, 1));
         t.immutable = Some(1);
         assert_eq!(t.sampled_levels(0x2700), (0, 0));
+    }
+
+    /// A texture of `target` with images of an 8 x 8 chain at `levels` of
+    /// each of `faces`.
+    fn chain(target: TextureTarget, faces: u32, levels: &[u32]) -> TextureState {
+        let mut t = TextureState {
+            target: Some(target),
+            ..TextureState::default()
+        };
+        for face in 0..faces {
+            for &level in levels {
+                let image = Image {
+                    format: TexFormat::Sized(swb_gpu_ipc::SizedFormat::Rgba8),
+                    size: [8 >> level, 8 >> level, 1],
+                };
+                t.images.insert((face, level), image);
+            }
+        }
+        t
+    }
+
+    /// The levels of 0 to 3 that a framebuffer can use, with the base
+    /// level `base` and the maximum level `max`.
+    fn attachable(t: &mut TextureState, base: i32, max: i32) -> [bool; 4] {
+        t.params.ints[5] = base;
+        t.params.ints[6] = max;
+        [0, 1, 2, 3].map(|level| t.attachable(level))
+    }
+
+    #[test]
+    fn a_mutable_texture_attaches_the_levels_of_its_range() {
+        // Chrome's answers of probe case `mip-level-ranges`, but for a
+        // maximum level below the base level.
+        let mut full = chain(TextureTarget::Texture2d, 1, &[0, 1, 2, 3]);
+        assert!(full.mipmap_complete());
+        assert_eq!(attachable(&mut full, 0, 0), [true, false, false, false]);
+        assert_eq!(attachable(&mut full, 0, 1), [true, true, false, false]);
+        assert_eq!(attachable(&mut full, 1, 2), [false, true, true, false]);
+        assert_eq!(attachable(&mut full, 0, 1000), [true; 4]);
+        assert_eq!(attachable(&mut full, 3, 1000), [false, false, false, true]);
+        assert_eq!(attachable(&mut full, 4, 1000), [false; 4]);
+        assert_eq!(attachable(&mut full, 1, 0), [false; 4]);
+        // Without the last levels the texture is mipmap complete only in
+        // a range that ends before them.
+        let mut part = chain(TextureTarget::Texture2d, 1, &[0, 1]);
+        assert!(!part.mipmap_complete());
+        assert_eq!(attachable(&mut part, 0, 1000), [true, false, false, false]);
+        assert_eq!(attachable(&mut part, 0, 1), [true, true, false, false]);
+        assert!(part.mipmap_complete());
+        assert!(part.complete(0x2700));
+    }
+
+    #[test]
+    fn an_immutable_texture_attaches_every_level() {
+        let mut t = chain(TextureTarget::Texture2d, 1, &[0, 1, 2, 3]);
+        t.immutable = Some(4);
+        assert_eq!(attachable(&mut t, 1, 0), [true; 4]);
+        assert_eq!(attachable(&mut t, 9, 9), [true; 4]);
+        assert!(t.mipmap_complete());
+    }
+
+    #[test]
+    fn a_cube_map_with_a_missing_face_is_not_complete() {
+        let mut cube = chain(TextureTarget::CubeMap, 6, &[0]);
+        assert!(cube.cube_complete());
+        assert!(cube.attachable(0));
+        assert!(cube.complete(0x2601));
+        // A mipmap filter needs the other levels too.
+        assert!(!cube.complete(0x2700));
+        cube.images.remove(&(3, 0));
+        assert!(!cube.cube_complete());
+        assert!(!cube.attachable(0));
+        assert!(!cube.complete(0x2601));
+        // A face of another size.
+        let mut odd = chain(TextureTarget::CubeMap, 6, &[0]);
+        if let Some(image) = odd.images.get_mut(&(5, 0)) {
+            image.size = [4, 4, 1];
+        }
+        assert!(!odd.cube_complete());
     }
 }

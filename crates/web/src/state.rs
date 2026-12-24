@@ -411,11 +411,17 @@ pub(crate) struct DocState {
     /// The wrappers of the animations that scripts have seen
     /// (`animations.rs`).
     pub(crate) animations: crate::animations::AnimationObjects,
+    /// The search for unreachable trees while its collection runs
+    /// (`reach.rs`).
+    pub(crate) search: Option<crate::reach::Search>,
     /// The `adoptedStyleSheets` arrays of the document and its shadow roots
     /// (`adopted.rs`).
     pub(crate) adopted: crate::adopted::AdoptedArrays,
     /// The window's map of animation frame callbacks.
     pub(crate) animation_frames: crate::animation_frames::AnimationFrames,
+    /// The canvases of the document that have a placeholder canvas element
+    /// or are one (`canvas_offscreen.rs`).
+    pub(crate) placeholders: crate::canvas_offscreen::Placeholders,
     /// The calls of `WebAssembly.compile()` and the like that wait (`wasm/`).
     pub(crate) wasm_jobs: crate::wasm::Jobs,
     /// The `MediaQueryList` objects with listeners by their order of
@@ -488,6 +494,11 @@ impl WebState {
     pub(crate) fn docs_iter(&self) -> impl Iterator<Item = &DocState> {
         self.docs.iter().flatten().map(|doc| &**doc)
     }
+
+    /// The documents of the runtime besides the current one, to change.
+    pub(crate) fn docs_iter_mut(&mut self) -> impl Iterator<Item = &mut DocState> {
+        self.docs.iter_mut().filter_map(|doc| doc.as_deref_mut())
+    }
 }
 
 impl HostState for WebState {
@@ -529,11 +540,11 @@ impl HostState for WebState {
     }
 
     fn has_late_roots(&self) -> bool {
-        self.doc.animations.search().is_some()
+        self.doc.search.is_some()
     }
 
     fn trace_late(&self, tracer: &mut Tracer<'_>) -> bool {
-        let search = self.doc.animations.search();
+        let search = self.doc.search.as_ref();
         search.is_some_and(|search| search.trace_late(&self.doc, tracer))
     }
 }
@@ -584,9 +595,9 @@ impl DocState {
     }
 
     /// Reports the objects of the nodes: during a search for unreachable
-    /// animations without those that it holds back.
+    /// trees without those that it holds back.
     fn trace_nodes(&self, tracer: &mut Tracer<'_>) {
-        let search = self.animations.search();
+        let search = self.search.as_ref();
         if search.is_some() {
             tracer.collect_words();
         }
@@ -660,7 +671,7 @@ impl DocState {
         // The module records of the document (ADR 0034 section 5).
         self.scripts.trace(tracer);
         self.cssom.trace(tracer);
-        self.animations.trace(tracer);
+        self.animations.trace(tracer, self.search.as_ref());
         self.mse.trace(tracer);
         self.text_tracks.trace(tracer);
         self.adopted.trace(tracer);

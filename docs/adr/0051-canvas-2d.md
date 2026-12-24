@@ -241,8 +241,15 @@ axis-aligned (`rotate(1e-9)` fills whole pixels in Chromium).
   MiB (`swb_canvas::DocumentCanvasState`). A canvas past a limit has no
   bitmap: it draws nothing, `getImageData` reads transparent black, and it
   paints transparent; swb logs a warning. Chromium's limits differ (a larger
-  area, and canvases are collected); the game holds about 954 canvases, most
-  of them small sprites.
+  area); the game holds about 954 canvases, most of them small sprites.
+- Canvases that the page dropped give their bytes back (2026-12-24). The
+  wrapper of an element lives as long as the document, so a collection alone
+  frees no canvas element. A search (`web/src/reach.rs`, that of ADR 0044
+  section 24) finds the canvas elements outside the document that no script
+  can reach, and drops their contexts and bitmaps. `getContext('2d')` runs it
+  when half of the budget is in use and an eighth of it was taken since the
+  last collection, and when a bitmap does not fit; `getContext` of WebGL does
+  the same with its own counts (ADR 0183 section 2).
 - The memory that the budget does not count: the copy that the next draw
   makes while a frame still holds the old snapshot (section 3; one copy per
   canvas that a frame shows, until the next sync replaces the snapshot that

@@ -17,7 +17,7 @@ use swb_gpu_ipc::{Limit, LimitValues, Ready};
 use super::context::{BufferInput, Context, ObjectKind, ObjectRef, Param};
 use super::drawing::Attributes;
 use super::errors::CONTEXT_LOST_WEBGL;
-use super::page::{HOST_CONTEXTS, PAGE_CONTEXTS, PAGE_LIMIT, PageGl};
+use super::page::{HOST_CONTEXTS, Owner, PAGE_CONTEXTS, PAGE_LIMIT, PageGl};
 use super::sink::{GpuSink, HostBudget, Recorder};
 
 const INVALID_ENUM: u32 = 0x0500;
@@ -56,7 +56,14 @@ fn page_on(host: Arc<HostBudget>) -> (Rc<PageGl>, Rc<RefCell<Recorder>>) {
 }
 
 pub(super) fn context_on(page: &Rc<PageGl>, canvas: (u32, u32), attributes: Attributes) -> Context {
-    super::create(page, NodeId::DOCUMENT, 0, canvas, attributes).unwrap()
+    super::create(
+        page,
+        Owner::Element(NodeId::DOCUMENT),
+        0,
+        canvas,
+        attributes,
+    )
+    .unwrap()
 }
 
 pub(super) fn context() -> (Context, Rc<RefCell<Recorder>>) {
@@ -902,7 +909,7 @@ fn a_full_host() {
     assert!(
         super::create(
             &pages[2],
-            NodeId::DOCUMENT,
+            Owner::Element(NodeId::DOCUMENT),
             0,
             (1, 1),
             Attributes::default()
@@ -919,9 +926,27 @@ fn a_full_host() {
 fn a_failed_creation_gives_no_context() {
     let (page, recorder) = page();
     recorder.borrow_mut().refuse_contexts = true;
-    assert!(super::create(&page, NodeId::DOCUMENT, 0, (8, 8), Attributes::default()).is_none());
+    assert!(
+        super::create(
+            &page,
+            Owner::Element(NodeId::DOCUMENT),
+            0,
+            (8, 8),
+            Attributes::default()
+        )
+        .is_none()
+    );
     recorder.borrow_mut().refuse_contexts = false;
-    assert!(super::create(&page, NodeId::DOCUMENT, 0, (8, 8), Attributes::default()).is_some());
+    assert!(
+        super::create(
+            &page,
+            Owner::Element(NodeId::DOCUMENT),
+            0,
+            (8, 8),
+            Attributes::default()
+        )
+        .is_some()
+    );
 }
 
 /// A record that the sink refuses loses the context.

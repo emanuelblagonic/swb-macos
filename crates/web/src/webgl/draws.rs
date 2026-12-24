@@ -481,9 +481,12 @@ impl Context {
     /// compares (`TEXTURE_COMPARE_MODE` of the unit's sampler object if one
     /// is bound, else of the texture), and another sampler a texture that
     /// does not; no sampled level attached to the draw framebuffer.
-    /// Texture completeness does not matter (measured: an incomplete
-    /// texture is checked as a complete one); a unit without a texture or a
-    /// texture without a base image passes.
+    /// Texture completeness does not matter for the class and the
+    /// comparison (measured: an incomplete texture is checked as a
+    /// complete one); a unit without a texture or a texture without a base
+    /// image passes. A texture that is not complete for its filter is in
+    /// no feedback loop: the draw reads none of its images (measured in
+    /// both versions: probe case `fbo-rules`).
     fn samplers_ok(&self, id: u32) -> bool {
         if !self.samplers_agree(id) {
             return false;
@@ -512,9 +515,11 @@ impl Context {
                 return false;
             }
             let (first, last) = state.sampled_levels(params.min_filter());
-            if attached
-                .iter()
-                .any(|a| a.texture() == Some(texture) && (first..=last).contains(&a.level()))
+            let read = state.complete(params.min_filter()) && !self.webgl1_samples_black(state);
+            if read
+                && attached
+                    .iter()
+                    .any(|a| a.texture() == Some(texture) && (first..=last).contains(&a.level()))
             {
                 return false;
             }

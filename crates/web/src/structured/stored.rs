@@ -237,9 +237,9 @@ impl Writer {
                 self.out.push(12);
                 self.blob(data);
             }
-            // A record of a database has no transfer list and no modules
-            // (`serialize_for_storage`).
-            Item::Port(_) | Item::Module(_) => {
+            // A record of a database has no transfer list, no modules and
+            // no bitmaps (`serialize_for_storage`).
+            Item::Port(_) | Item::Module(_) | Item::Bitmap(_) | Item::Offscreen(_) => {
                 self.out.push(0);
                 self.count(0);
             }

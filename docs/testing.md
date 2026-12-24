@@ -3648,6 +3648,65 @@ devlog entry of ADR 0181 and in the ADR. Two things limit what the counts say: h
 budget does not finish the pages that wait for a video, and swb ran the pages with a script that gives the name
 `WebGLRenderingContext` (the pages' utility script reads it) until the WebGL 1 interface is there.
 
+### WebGL against Chrome on macOS (ADR 0183)
+
+The cases of ADR 0183 are in `tools/probes/webgl-complete.json`, and Chrome 159's answers on the port's Mac in
+`crates/engine/tests/data/webgl-complete-chrome-mac.json`. `crates/engine/tests/webgl_complete.rs` (macOS only) runs
+them as `webgl_chrome_mac.rs` runs its cases; the two files share the helpers of `tests/common/webgl_cases.rs`
+(the page host with a GPU process, the comparison, the departures). Its departures are one table (`DEPARTURES`:
+case, row, path, swb's value, reason); a departure that equals Chrome fails.
+
+```sh
+cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --test webgl_complete
+```
+
+- A case has several rows (`js` entries): one page for each, so a case can run in a WebGL 1 and in a WebGL 2
+  context.
+- The extension list of a context follows the driver: `one_list_of_extensions_in_chromes_order` checks that swb's
+  list is Chrome's list without the names that swb does not have (`NOT_IN_WEBGL1`, and `NOT_IN_SWB` of
+  `webgl_chrome_mac.rs`), in the same order.
+- The case `mip-level-ranges` has two rows that fail on Apple's driver (`generateMipmap` with a base level above
+  0); they are departures with the reason `BASE_MIPMAP`.
+- `crates/swb/tests/gpu_process_levels.rs` (in `just test-webgl`) sends records with `TEXTURE_BASE_LEVEL` and
+  `TEXTURE_MAX_LEVEL` outside a texture's storage to a GPU process, as a page process that does not clamp would,
+  and reads the result of `generateMipmap` and of a draw.
+- The cases `offscreen-webgl-*` (ADR 0183 section 2) are rows of steps: each step is an expression that can be a
+  promise, and the row gives `[step, value]` pairs. A step that does not settle in 1.5 s gives `"never"`. Headless
+  Chrome with a virtual time budget runs one animation frame for a page, so the steps wait with timers, not with
+  `requestAnimationFrame`.
+- `crates/web/tests/webgl_offscreen.rs` runs the same subject with a recorder as the GPU process (no driver, both
+  systems): it can count the contexts of the sink, so it has the test of a dropped canvas
+  (`a_dropped_offscreen_canvas_frees_its_context`). A collection frees the context for the page at once; the sink
+  ends it at the end of the next task, so the test runs one script before it counts.
+- The case `bitmap-messages` (ADR 0183 section 3) has an `ImageBitmap` in `structuredClone()` and in the messages of
+  a window, a `MessagePort` and a worker. The worker of a case comes from a Blob URL: a `file:` page of Chrome cannot
+  start one from a file. A bitmap that is not origin-clean is not in the case (it needs a second origin); Chrome's
+  answer for it was measured by hand with a `file:` image (`DataCloneError`). `crates/web/tests/structured_clone.rs`
+  has the same rules without an engine.
+- The cases `offscreen-transfer` and `offscreen-worker-2d` (ADR 0183 section 3) have a canvas that transferred its
+  control, in the window and in a worker. Their steps wait for animation frames (`frame()`), and the page asks the
+  worker for each step and waits for a tagged reply. Chrome's answers for them, and for `bitmap-messages`, come from
+  a run in real time, with the pages from a local HTTP server that holds the load event until the script is done:
+  with a virtual time budget, headless Chrome runs one frame and gives the replies of a worker to the wrong steps.
+  A step never reads the placeholder one frame after a draw: Chrome brings the frame through its compositor, one
+  frame later or more. `crates/engine/tests/canvas_api.rs` and `canvas_taint.rs` have the render of a placeholder
+  and its origin-clean flag.
+- The hostile cases `offscreen-*` (`tools/swbtools/hostile_cases/offscreen.py`, 7 cases) are canvases in workers
+  and in transfers: floods of frames, frames past the limit of those that wait (the case expects the warning of
+  `swb_canvas::placeholder`), transfers in loops, and animation frame callbacks without end; and, with a WebGL
+  build (`just hostile-webgl`), WebGL in workers: more workers and contexts than the limits
+  (`offscreen-worker-webgl-channels`), workers that are terminated while they draw (`-short-lives`), and frames
+  of new sizes (`-frame-floods`). On the port's Mac `swbtools hostile` does not run (no `uv`, Python 3.9); the
+  pages ran there by hand with the options of the cases, in a debug build, on Apple's software renderer.
+- `crates/engine/tests/webgl_workers.rs` (ADR 0183 section 3) has WebGL in workers with a GPU process, on every
+  system (`just test-webgl` runs it): the end of a worker, a page and a worker that both wait for the GPU
+  process (real and virtual time), the limits, the blame of a hang by a worker. The probe case
+  `offscreen-worker-webgl` (`webgl_complete.rs`, macOS) has Chrome's answers; it was measured in real time.
+- The probe cases `webgl1-lost-extensions` (the members of the extension objects of WebGL 1 on a lost and on a
+  restored context) and `read-format-parameters` (`IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` by the state of
+  the read framebuffer, the component type of an attachment; both versions) came from failed checks of Khronos
+  pages (`conformance/offscreencanvas/context-lost`, `conformance/extensions/oes-texture-float`).
+
 ### Media: test files, real files and probes (M14)
 
 **Test media** (`fixtures/media/`, committed, about 5.0 MB, 78 files; the

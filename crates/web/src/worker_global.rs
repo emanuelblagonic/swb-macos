@@ -309,6 +309,21 @@ impl g::dedicated_worker_global_scope::DedicatedWorkerGlobalScopeImpl for WebSta
         post_message(cx, message, &options.transfer)
     }
 
+    /// `requestAnimationFrame(callback)` (HTML "animation frames"; ADR 0183
+    /// section 3): the callbacks run at the rendering updates of the
+    /// worker, which its loop makes (`engine/src/workers/thread.rs`).
+    fn request_animation_frame(
+        cx: &mut Cx<'_>,
+        _this: Platform,
+        callback: crate::generated::types::FrameRequestCallback,
+    ) -> b::Result<u32> {
+        crate::animation_frames::request(cx.rt, callback.0)
+    }
+
+    fn cancel_animation_frame(cx: &mut Cx<'_>, _this: Platform, handle: u32) -> b::Result<()> {
+        crate::animation_frames::cancel(cx.rt, handle)
+    }
+
     /// `close()` (HTML "close a worker"): the owner of the runtime sees the
     /// flag (`ScriptRuntime::worker_closing`).
     fn close(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {

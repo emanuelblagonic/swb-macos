@@ -15,9 +15,9 @@
 // swb cut this file to what it implements (ADR 0051, 0052, 0167): `ImageData`,
 // the 2D context without the members that are listed as missing below,
 // `CanvasGradient`, `CanvasPattern`, `TextMetrics`, `Path2D`, `ImageBitmap`
-// with `createImageBitmap`, `OffscreenCanvas` with its 2D context, and
-// `canvas.toBlob`. Missing: the `ImageBitmapRenderingContext`, the other
-// contexts of `OffscreenCanvas`, `drawElementImage` and the other
+// with `createImageBitmap`, `OffscreenCanvas` with its 2D context,
+// `canvas.toBlob` and `canvas.transferControlToOffscreen`. Missing: the `ImageBitmapRenderingContext`,
+// `drawElementImage` and the other
 // experimental members, `getImageData` of float pixels, and `filter` with
 // `url()`. A member that is not here does not exist for scripts.
 //
@@ -33,8 +33,10 @@
 //   (its three forms, with 3, 5 and 9 or more arguments, are told apart by
 //   hand; the extra arguments of a call with more than 9 are ignored, as in
 //   Chromium).
-// - `OffscreenCanvas` is not an `EventTarget` and has no
-//   `transferControlToOffscreen`.
+// - `getContext` of `OffscreenCanvas` takes a string, not the enumeration
+//   `OffscreenRenderingContextId` (the code throws the `TypeError` of a
+//   value outside it). Its `oncontextlost` and `oncontextrestored` get no
+//   event: a 2D context of swb is never lost.
 // - `CanvasToneMapping` with the member `toneMapping` of the settings are
 //   Chromium's (its `getContextAttributes()` returns them; from the HDR
 //   canvas proposal, not the standard).
@@ -195,12 +197,15 @@ interface OffscreenCanvas : EventTarget {
   object? getContext(DOMString contextId, optional any options = null);
   ImageBitmap transferToImageBitmap();
   Promise<Blob> convertToBlob(optional ImageEncodeOptions options = {});
+  attribute EventHandler oncontextlost;
+  attribute EventHandler oncontextrestored;
 };
 
 callback BlobCallback = undefined (Blob? blob);
 
 partial interface HTMLCanvasElement {
   undefined toBlob(BlobCallback _callback, optional DOMString type = "image/png", optional any quality);
+  OffscreenCanvas transferControlToOffscreen();
 };
 
 enum CanvasLineCap { "butt", "round", "square" };

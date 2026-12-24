@@ -67,6 +67,11 @@ Out of scope: `SharedWorker`, service workers, worklets,
 `FileReaderSync`, `BroadcastChannel`, `WebSocket`, Content Security
 Policy (swb has none, so `worker-src` does nothing).
 
+Amended: `OffscreenCanvas` with a 2D context is in workers since ADR
+0167; `requestAnimationFrame`, the rendering updates of a worker,
+canvases with a placeholder element and WebGL (a GPU channel for each
+worker) since ADR 0183 section 3.
+
 ### 2. One thread and one runtime per worker
 
 Each worker has an operating system thread (`swb-worker-N`, 16 MiB

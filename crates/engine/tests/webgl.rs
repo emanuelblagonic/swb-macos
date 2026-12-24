@@ -724,6 +724,62 @@ fn image_sources_convert_to_the_unpack_color_space() {
     });
 }
 
+/// A canvas with `premultipliedAlpha: false` keeps the colors under a low alpha in its PNG and in a
+/// texture; `convertToBlob()` of an `OffscreenCanvas` loses them. The answers of Chrome 159.
+#[test]
+fn a_canvas_of_straight_colors_exports_them() {
+    const JS: &str = r"(async () => {
+        const g = document.createElement('canvas').getContext('webgl2');
+        const texture = source => {
+            g.bindTexture(g.TEXTURE_2D, g.createTexture());
+            g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source);
+            g.bindFramebuffer(g.FRAMEBUFFER, g.createFramebuffer());
+            g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, g.getParameter(g.TEXTURE_BINDING_2D), 0);
+            const p = new Uint8Array(4);
+            g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p);
+            return g.getError() + ' ' + p.join(' ');
+        };
+        const file = async blob => texture(await createImageBitmap(blob, { premultiplyAlpha: 'none' }));
+        const draw = canvas => {
+            const x = canvas.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true });
+            x.clearColor(1, 0.75, 0.5, 1 / 255);
+            x.clear(x.COLOR_BUFFER_BIT);
+            return canvas;
+        };
+        const canvas = draw(document.createElement('canvas'));
+        return [
+            await file(await (await fetch(canvas.toDataURL())).blob()),
+            await file(await new Promise(done => canvas.toBlob(done))),
+            texture(canvas),
+            await file(await draw(new OffscreenCanvas(2, 2)).convertToBlob()),
+        ];
+    })()";
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let site = CaseSite::new("<!DOCTYPE html><p>x</p>", HashMap::new()).with_data_urls();
+        let mut page = open_site(site, swb_engine::Size::new(400.0, 300.0), &host);
+        answer(
+            &mut page,
+            &format!(
+                "{JS}.then(v => {{ window.__value = v; }}, e => {{ window.__value = 'error: ' + e; }}), 1"
+            ),
+        );
+        until(
+            &mut page,
+            "window.__value !== undefined",
+            Duration::from_secs(30),
+            |page| {
+                page.pump();
+            },
+        );
+        let kept = "0 255 191 128 1";
+        assert_eq!(
+            answer(&mut page, "window.__value"),
+            json!([kept, kept, kept, "0 255 255 255 1"])
+        );
+    });
+}
+
 /// An image keeps the colors under its alpha for a texture and for a bitmap of straight pixels; a
 /// 2D canvas does not. The answers of Chrome 159 for this file, a PNG of five pixels.
 #[test]

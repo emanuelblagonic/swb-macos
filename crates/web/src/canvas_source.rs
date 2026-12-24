@@ -16,8 +16,10 @@ use swb_dom::NodeId;
 use swb_js::{Runtime, Value};
 
 use crate::bindings::{self as b, Exception};
+use crate::canvas_offscreen::OffscreenPixels;
 use crate::generated as g;
-use crate::state::{Slot, dom, engine_mut, side_object};
+use crate::reach::collect_canvases;
+use crate::state::{dom, engine_mut};
 
 /// The type that Chromium names in the `TypeError` of a `drawImage` source
 /// that is no image source.
@@ -28,17 +30,23 @@ const IMAGE_SOURCE_TYPE: &str = "(CSSImageValue or HTMLImageElement or SVGImageE
 const GC_RETRY_BYTES: usize = 1 << 20;
 
 /// Runs a collection, so that the pixels of dead bitmaps, patterns and
-/// canvases leave the canvas budget; true if it ran. It does not run again
-/// before the script has allocated a part of the heap, so that a page that
-/// really is over its budget does not collect at each call.
+/// canvases leave the canvas budget (also of canvas elements that left the
+/// document: [`collect_canvases`]); true if it ran. It does not run again
+/// before the script has allocated a part of the heap or of the budget, so
+/// that a page that really is over its budget does not collect at each call.
 ///
 /// The caller must hold no object that only its Rust locals reach.
-pub(crate) fn collect_for_canvases(rt: &mut Runtime) -> bool {
+pub(crate) fn collect_for_canvases(rt: &mut Runtime, budget: &DocumentCanvasState) -> bool {
     let heap = rt.heap();
-    if heap.allocated_since_gc() < (heap.heap_size() / 16).max(GC_RETRY_BYTES) {
+    if !budget.collection_pays()
+        && heap.allocated_since_gc() < (heap.heap_size() / 16).max(GC_RETRY_BYTES)
+    {
         return false;
     }
-    rt.collect();
+    budget.collected();
+    if let Err(error) = collect_canvases(rt) {
+        log::warn!("the search for dropped canvases failed: {error:?}");
+    }
     true
 }
 
@@ -50,7 +58,7 @@ pub(crate) fn charge(
     bytes: u64,
 ) -> Option<ByteCharge> {
     budget.charge(bytes).or_else(|| {
-        collect_for_canvases(rt)
+        collect_for_canvases(rt, budget)
             .then(|| budget.charge(bytes))
             .flatten()
     })
@@ -64,7 +72,7 @@ pub(crate) fn new_canvas(
     opaque: bool,
 ) -> Canvas {
     let mut canvas = Canvas::new(width, height, opaque, budget);
-    if canvas.lacks_bitmap() && collect_for_canvases(rt) {
+    if canvas.lacks_bitmap() && collect_for_canvases(rt, budget) {
         canvas.set_size(width, height);
     }
     canvas
@@ -105,7 +113,7 @@ pub(crate) fn blank(
     (width, height): (u32, u32),
 ) -> Option<Arc<Pixmap>> {
     budget.blank(width, height).or_else(|| {
-        collect_for_canvases(rt)
+        collect_for_canvases(rt, budget)
             .then(|| budget.blank(width, height))
             .flatten()
     })
@@ -119,8 +127,12 @@ pub(crate) enum Source {
     Image(NodeId),
     /// An `ImageBitmap`: its pixels, `None` after `close()`.
     Bitmap(Option<(Arc<Pixmap>, bool)>),
-    /// An `OffscreenCanvas`.
+    /// An `OffscreenCanvas` without a WebGL context.
     Offscreen(Rc<RefCell<Canvas>>),
+    /// An `OffscreenCanvas` of this size with a WebGL context (the context
+    /// object).
+    #[cfg(feature = "webgl")]
+    OffscreenGl(swb_js::Gc<swb_js::Object>, (u32, u32)),
     /// An `HTMLVideoElement`.
     Video(NodeId),
     /// A source that draws nothing without an error (an SVG `image`).
@@ -147,8 +159,14 @@ pub(crate) fn source_of(rt: &Runtime, value: Value) -> b::Result<Source> {
     if let Some(bitmap) = crate::canvas_bitmap::pixels_of(rt, value) {
         return Ok(Source::Bitmap(bitmap));
     }
-    if let Some(canvas) = crate::canvas_offscreen::canvas_of(rt, value) {
-        return Ok(Source::Offscreen(canvas));
+    match crate::canvas_offscreen::pixels_of(rt, value) {
+        Some(OffscreenPixels::Detached) => return Ok(Source::Bitmap(None)),
+        Some(OffscreenPixels::Canvas(canvas)) => return Ok(Source::Offscreen(canvas)),
+        #[cfg(feature = "webgl")]
+        Some(OffscreenPixels::WebGl(context, size)) => {
+            return Ok(Source::OffscreenGl(context, size));
+        }
+        None => {}
     }
     Err(Exception::NotOfType(IMAGE_SOURCE_TYPE.into()))
 }
@@ -252,6 +270,14 @@ pub(crate) fn resolve(
             })
         }
         Source::Offscreen(canvas) => of_canvas(canvas, own),
+        #[cfg(feature = "webgl")]
+        Source::OffscreenGl(context, (w, h)) => {
+            if *w == 0 || *h == 0 {
+                return Err(empty_canvas());
+            }
+            let image = crate::webgl::offscreen_image(rt, *context);
+            Ok(of_drawing_buffer(image, (f64::from(*w), f64::from(*h))))
+        }
         Source::Canvas(node) => of_element(rt, *node, own),
         Source::Image(node) => of_image(rt, *node, vector),
         // HTML "check the usability of the image argument": a video without
@@ -294,27 +320,35 @@ fn of_element(
     };
     #[cfg(feature = "webgl")]
     if let Some(image) = crate::webgl::canvas_image(rt, node)? {
-        // A WebGL canvas: its drawing buffer now (ADR 0060 section 4),
-        // which can be smaller than the canvas.
-        let Some(pixels) = image.pixels else {
-            return Ok(resolved(Pixels::Transparent));
-        };
-        let scale = (
-            f64::from(pixels.width()) / natural.0,
-            f64::from(pixels.height()) / natural.1,
-        );
-        return Ok(Resolved {
-            natural,
-            scale,
-            pixels: Pixels::Shared(pixels, true),
-        });
+        return Ok(of_drawing_buffer(Some(image), natural));
     }
-    let canvas = side_object(rt, node, Slot::Canvas2d)?
-        .and_then(|context| crate::canvas_2d::canvas_of_context(rt, context));
-    match canvas {
+    match crate::canvas_offscreen::element_canvas(rt, node)? {
         Some(canvas) => of_canvas(&canvas, own),
         // A canvas that never made a context is transparent.
         None => Ok(resolved(Pixels::Transparent)),
+    }
+}
+
+/// [`resolve`] of a canvas of the size `natural` with a WebGL context: its
+/// drawing buffer now (ADR 0060 section 4), which can be smaller than the
+/// canvas. Without pixels (a lost context) the canvas is transparent.
+#[cfg(feature = "webgl")]
+fn of_drawing_buffer(image: Option<crate::webgl::CanvasImage>, natural: (f64, f64)) -> Resolved {
+    let Some(pixels) = image.and_then(|image| image.pixels) else {
+        return Resolved {
+            natural,
+            scale: (1.0, 1.0),
+            pixels: Pixels::Transparent,
+        };
+    };
+    let scale = (
+        f64::from(pixels.width()) / natural.0,
+        f64::from(pixels.height()) / natural.1,
+    );
+    Resolved {
+        natural,
+        scale,
+        pixels: Pixels::Shared(pixels, true),
     }
 }
 

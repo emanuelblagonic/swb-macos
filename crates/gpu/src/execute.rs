@@ -24,14 +24,16 @@ use swb_gl_ffi::{
     SharedMemory, Texture, UniformLocation, VertexArray, group_size,
 };
 use swb_gpu_ipc::{
-    Attachment, BufferSource, Capability, ClearValue, ColorBuffer, Command, Data, ErrorCode, Face,
-    FramebufferTarget, ImageTarget, LossReason, PixelFormat, PixelStore, PixelType, QueryTarget,
-    ShaderKind, TextureTarget, ToBrowser, UniformName, UniformValues, Vec4Value, cut_log,
+    Attachment, BufferSource, Capability, ClearValue, ColorBuffer, Command, Data, ErrorCode,
+    ExtCommand, Face, FramebufferTarget, ImageTarget, LossReason, PixelFormat, PixelStore,
+    PixelType, QueryTarget, ShaderKind, TextureTarget, ToBrowser, UniformName, UniformValues,
+    Vec4Value, cut_log,
 };
 
 use crate::drawing::{DrawingBuffer, PageBindings, PageState};
 
 mod compressed;
+mod levels;
 mod pixel_buffers;
 mod transform_feedback;
 
@@ -192,6 +194,8 @@ struct Objects {
     current: Option<u32>,
     /// The texture bindings and the compressed images (ADR 0181).
     compressed: compressed::Shadow,
+    /// The level parameters of the immutable textures.
+    levels: levels::Levels,
 }
 
 /// A context that the driver has.
@@ -402,10 +406,10 @@ impl Live {
         let objects = &mut self.objects;
         match command {
             Command::UseContext { .. } => {}
-            Command::Ext(swb_gpu_ipc::ExtCommand::Feedback(command)) => {
+            Command::Ext(ExtCommand::Feedback(command)) => {
                 transform_feedback::execute(gl, objects, command)?;
             }
-            Command::Ext(swb_gpu_ipc::ExtCommand::DrawingFormat { format }) => {
+            Command::Ext(ExtCommand::DrawingFormat { format }) => {
                 self.drawing.set_format(format.gl());
             }
             Command::Ext(command) => {
@@ -413,6 +417,10 @@ impl Live {
                     self.objects
                         .compressed
                         .execute(&mut self.gl, command, env)?;
+                }
+                if let ExtCommand::CompressedTexStorage { target, levels, .. } = command {
+                    let updates = self.objects.levels.stored(*target, *levels);
+                    set_levels(&self.gl, *target, updates)?;
                 }
             }
             Command::CreateBuffer { buffer } => {
@@ -428,6 +436,7 @@ impl Live {
             }
             Command::DeleteTexture { texture } => {
                 objects.compressed.delete(*texture);
+                objects.levels.delete(*texture);
                 if let Some(handle) = objects.textures.remove(texture) {
                     gl.delete_texture(handle)?;
                 }
@@ -681,10 +690,12 @@ impl Live {
                 }
                 gl.active_texture(*unit)?;
                 objects.compressed.active(*unit);
+                objects.levels.active(*unit);
             }
             Command::BindTexture { target, texture } => {
                 let handle = optional(&objects.textures, *texture)?;
                 objects.compressed.bind(*target, *texture);
+                objects.levels.bind(*target, *texture);
                 gl.bind_texture(target.gl(), handle)?;
             }
             Command::TexParameter {
@@ -693,7 +704,8 @@ impl Live {
                 value,
             } => {
                 objects.compressed.parameter(*target, *parameter, *value);
-                gl.tex_parameteri(target.gl(), parameter.gl(), *value)?;
+                let updates = objects.levels.parameter(*target, *parameter, *value);
+                set_levels(gl, *target, updates)?;
             }
             Command::TexParameterFloat {
                 target,
@@ -729,6 +741,7 @@ impl Live {
                     *width as i32,
                     *height as i32,
                 )?;
+                set_levels(gl, *target, objects.levels.stored(*target, *levels))?;
                 let faces: &[ImageTarget] = if *target == TextureTarget::CubeMap {
                     &CUBE_FACES
                 } else {
@@ -770,6 +783,7 @@ impl Live {
                     format.gl(),
                     size.map(|side| side as i32),
                 )?;
+                set_levels(gl, *target, objects.levels.stored(*target, *levels))?;
                 let image_target = if *target == TextureTarget::Texture3d {
                     ImageTarget::Texture3d
                 } else {
@@ -1665,6 +1679,15 @@ fn optional<T>(map: &HashMap<u32, T>, id: Option<u32>) -> Result<Option<&T>, Los
         None => Ok(None),
         Some(id) => map.get(&id).map(Some).ok_or_else(|| refuse("object")),
     }
+}
+
+/// `glTexParameteri` of the parameters that [`levels::Levels`] gives for
+/// the texture of `target`.
+fn set_levels(gl: &GlContext, target: TextureTarget, updates: levels::Updates) -> Result<(), Lost> {
+    for (parameter, value) in updates.into_iter().flatten() {
+        gl.tex_parameteri(target.gl(), parameter.gl(), value)?;
+    }
+    Ok(())
 }
 
 /// The float value of a texture or sampler parameter for the driver: an

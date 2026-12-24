@@ -26,7 +26,16 @@
 //! reply or of a send) the channel with the oldest outstanding request;
 //! after a crash the channel with the oldest outstanding `Completed`, or,
 //! when the process reported a reset, the channels with a guilty context.
-//! The blame counts are in the [`PageInfo`] too.
+//!
+//! A page can have several channels: its own and one for each of its
+//! workers that uses WebGL (ADR 0183 section 3; a worker has its own
+//! thread, so it has its own socket). They share a [`PageAccount`]: the
+//! blame count of the page, which every one of them raises and obeys, and
+//! the number of the connected channels of its workers
+//! ([`WORKER_CHANNEL_LIMIT`]; the page's own channel always has a place
+//! there). The host counts the connected channels of all pages
+//! ([`HOST_CHANNEL_LIMIT`], below the number that the GPU process takes),
+//! so that no page makes the GPU process refuse a channel.
 
 mod channel;
 mod process;
@@ -37,6 +46,7 @@ mod wire;
 use std::ffi::OsString;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -58,6 +68,12 @@ pub const TEST_DEADLINE: Duration = Duration::from_secs(30);
 pub const PAGE_BLAME_LIMIT: u32 = 3;
 /// After this many ends of the GPU process, WebGL is off for the session.
 pub const PROCESS_END_LIMIT: u32 = 5;
+/// The most connected channels of the workers of one page.
+pub const WORKER_CHANNEL_LIMIT: u32 = 8;
+/// The most connected channels of a host. The GPU process takes 64; the
+/// difference is room for channels whose end the GPU process has not seen
+/// yet.
+pub const HOST_CHANNEL_LIMIT: u32 = 48;
 
 /// How a [`GpuHost`] starts its process.
 pub struct HostConfig {
@@ -126,6 +142,10 @@ pub enum HostError {
     /// This page was blamed too often and has no WebGL until it navigates.
     #[error("this page has no WebGL: it was blamed for {0} ends of the GPU process")]
     PageBlamed(u32),
+    /// The workers of the page or the host have as many connected channels
+    /// as they may have ([`WORKER_CHANNEL_LIMIT`], [`HOST_CHANNEL_LIMIT`]).
+    #[error("no further channel to the GPU process: {0} are connected, the limit")]
+    TooManyChannels(u32),
     /// The GPU process ended during the call; the channel's contexts are
     /// lost ([`Event::ContextLost`]).
     #[error("the GPU process ended")]
@@ -152,9 +172,97 @@ pub(crate) enum EndCause {
     Crashed,
 }
 
-/// What the host knows of one page: written by its channel, read by the
+/// What the channels of one page share (see the module docs): the page's
+/// own channel and the channels of its workers. Cheap to clone; the clones
+/// are the same account.
+#[derive(Clone, Debug, Default)]
+pub struct PageAccount(Arc<Counts>);
+
+#[derive(Debug, Default)]
+struct Counts {
+    /// How often the page was blamed for an end of the GPU process.
+    blame: AtomicU32,
+    /// The connected channels of the page's workers.
+    workers: AtomicU32,
+}
+
+impl PageAccount {
+    /// How often the page was blamed for an end of the GPU process.
+    pub fn blame(&self) -> u32 {
+        self.0.blame.load(Ordering::Relaxed)
+    }
+
+    /// The connected channels of the page's workers.
+    pub fn worker_channels(&self) -> u32 {
+        self.0.workers.load(Ordering::Relaxed)
+    }
+
+    /// Counts one more end of the GPU process for the page.
+    fn blame_once(&self) -> u32 {
+        self.0
+            .blame
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1)
+    }
+
+    fn same(&self, other: &PageAccount) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// One connected channel in the counts of its host and, for the channel of
+/// a worker, of its page; the drop gives the place back.
+#[derive(Debug)]
+pub(crate) struct ChannelSlot {
+    /// The account of the page, for the channel of a worker.
+    worker_of: Option<PageAccount>,
+    host: Arc<AtomicU32>,
+}
+
+impl ChannelSlot {
+    /// A place for one more channel on the host with the count `host`; for
+    /// the channel of a worker (`worker_of` is the account of its page)
+    /// also among the channels of the page's workers.
+    fn take(
+        worker_of: Option<&PageAccount>,
+        host: &Arc<AtomicU32>,
+    ) -> Result<ChannelSlot, HostError> {
+        let add = |count: &AtomicU32, limit: u32| {
+            count
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                    (n < limit).then_some(n + 1)
+                })
+                .map_err(HostError::TooManyChannels)
+        };
+        if let Some(account) = worker_of {
+            add(&account.0.workers, WORKER_CHANNEL_LIMIT)?;
+        }
+        if let Err(error) = add(host, HOST_CHANNEL_LIMIT) {
+            if let Some(account) = worker_of {
+                account.0.workers.fetch_sub(1, Ordering::Relaxed);
+            }
+            return Err(error);
+        }
+        Ok(ChannelSlot {
+            worker_of: worker_of.cloned(),
+            host: Arc::clone(host),
+        })
+    }
+}
+
+impl Drop for ChannelSlot {
+    fn drop(&mut self) {
+        // Each drop follows its `take`, so the counts do not wrap.
+        if let Some(account) = &self.worker_of {
+            account.0.workers.fetch_sub(1, Ordering::Relaxed);
+        }
+        self.host.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// What the host knows of one channel: written by the channel, read by the
 /// host when it assigns blame (see the module docs). Not used while the
-/// host's lock is not held, except by the page's own channel.
+/// host's lock is not held, except by the channel itself.
 #[derive(Debug, Default)]
 pub(crate) struct PageInfo {
     /// When the oldest reply that the process owes the page is due (send
@@ -166,8 +274,10 @@ pub(crate) struct PageInfo {
     pub(crate) reset: bool,
     /// The driver named a context of the page guilty of a reset.
     pub(crate) guilty: bool,
-    /// How often the page was blamed for an end of the GPU process.
-    pub(crate) blame: u32,
+    /// The account of the channel's page.
+    pub(crate) account: PageAccount,
+    /// The channel is that of a worker of the page.
+    pub(crate) worker: bool,
 }
 
 /// A page's [`PageInfo`], shared by its channel and the host.
@@ -252,6 +362,8 @@ impl Drop for HostState {
 pub struct GpuHost {
     state: Arc<Mutex<HostState>>,
     deadline: Duration,
+    /// The connected channels of all pages.
+    channels: Arc<AtomicU32>,
 }
 
 impl std::fmt::Debug for GpuHost {
@@ -272,6 +384,8 @@ pub(crate) struct Connection {
     #[cfg(target_os = "macos")]
     pub(crate) peer_end: UnixStream,
     pub(crate) ready: Arc<Ready>,
+    /// The channel's place in the counts; the link keeps it.
+    pub(crate) slot: ChannelSlot,
 }
 
 impl GpuHost {
@@ -292,6 +406,7 @@ impl GpuHost {
                 unreaped: Vec::new(),
             })),
             deadline,
+            channels: Arc::default(),
         }
     }
 
@@ -359,11 +474,22 @@ impl GpuHost {
         self.lock().process.as_ref().map(|p| p.child.id())
     }
 
-    /// A new page: its id and its shared state.
-    pub(crate) fn new_page(&self) -> (u64, SharedPage) {
+    /// A new channel of the page with `account` (`worker`: of a worker of
+    /// the page): its id and its shared state.
+    pub(crate) fn new_page(&self, account: PageAccount, worker: bool) -> (u64, SharedPage) {
         let mut state = self.lock();
         state.next_page += 1;
-        (state.next_page, SharedPage::default())
+        let info = PageInfo {
+            account,
+            worker,
+            ..PageInfo::default()
+        };
+        (state.next_page, Arc::new(Mutex::new(info)))
+    }
+
+    /// The connected channels of all pages of the host.
+    pub fn connected_channels(&self) -> u32 {
+        self.channels.load(Ordering::Relaxed)
     }
 
     /// Opens a channel of the page `page` on the running process (started
@@ -372,6 +498,12 @@ impl GpuHost {
     /// ends. The send has a timeout of the deadline, so that the lock is
     /// never held longer.
     pub(crate) fn connect(&self, page: u64, info: &SharedPage) -> Result<Connection, HostError> {
+        let (account, worker) = {
+            let info = lock_page(info);
+            (info.account.clone(), info.worker)
+        };
+        let worker_of = worker.then_some(&account);
+        let mut slot = Some(ChannelSlot::take(worker_of, &self.channels)?);
         let mut state = self.lock();
         let deadline = state.config.deadline;
         for _ in 0..2 {
@@ -391,15 +523,15 @@ impl GpuHost {
                 Ok(()) => {
                     let generation = process.generation;
                     let ready = Arc::clone(&process.ready);
-                    {
-                        // A new process: nothing is outstanding yet.
-                        let mut page_info = lock_page(info);
-                        let blame = page_info.blame;
-                        *page_info = PageInfo {
-                            blame,
-                            ..PageInfo::default()
-                        };
-                    }
+                    // A new process: nothing is outstanding yet.
+                    *lock_page(info) = PageInfo {
+                        account: account.clone(),
+                        worker,
+                        ..PageInfo::default()
+                    };
+                    let Some(slot) = slot.take() else {
+                        return Err(HostError::ProcessEnded);
+                    };
                     state.entries.push(Entry {
                         generation,
                         page,
@@ -412,6 +544,7 @@ impl GpuHost {
                         #[cfg(target_os = "macos")]
                         peer_end: child_end,
                         ready,
+                        slot,
                     });
                 }
                 Err(error) => {
@@ -526,15 +659,20 @@ fn assign_blame(state: &mut HostState, generation: u64, cause: EndCause) {
         EndCause::Crashed => oldest(&infos, |i| i.oldest_completed_due),
     };
     let blamed_pages: Vec<u64> = blamed.iter().map(|&n| infos[n].0).collect();
-    drop(infos);
-    for index in blamed {
-        let mut info = lock_page(&mine[index].info);
-        info.blame += 1;
+    // One end counts once for a page, also when several of its channels
+    // (its own and those of its workers) are guilty.
+    let mut accounts: Vec<PageAccount> = Vec::new();
+    for &index in &blamed {
+        let account = &infos[index].1.account;
+        if accounts.iter().any(|a| a.same(account)) {
+            continue;
+        }
+        let blame = account.blame_once();
         log::warn!(
-            "page {} is blamed for an end of the GPU process ({} of {PAGE_BLAME_LIMIT})",
-            mine[index].page,
-            info.blame
+            "page {} is blamed for an end of the GPU process ({blame} of {PAGE_BLAME_LIMIT})",
+            infos[index].0
         );
+        accounts.push(account.clone());
     }
     log::debug!("blame of the end of generation {generation} ({cause:?}): {blamed_pages:?}");
 }

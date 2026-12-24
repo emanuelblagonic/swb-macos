@@ -286,6 +286,48 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   update that shows it gets its pixels; before, it stayed empty until it played (`media/src/pipeline/mod.rs`,
   `newly_painted`).
 
+### WebGL: one extension list (ADR 0183 section 1)
+
+New features in shared code, written on the Mac; **nobody compiled or ran them for Linux**.
+
+- `swb_gpu_ipc::Extension` has 11 new names (the extensions of ADR 0180; they need nothing of the driver). The
+  set is a `u64` in `Ready`, so the message did not change.
+- A WebGL 1 context on Linux now offers the extensions of the general table too. Floating-point textures of
+  WebGL 1 are stored as `RGBA32F` or `RGBA16F` with pixels that the browser side expands (`web/src/webgl/formats.rs`,
+  `uploads.rs`), so the Linux driver gets sized formats of OpenGL ES 3.0 only.
+- The IDL interfaces of the extensions have Chrome's class names (`OESVertexArrayObject`); four generated files
+  have new names (`web/src/generated/`).
+- The GPU process clamps `TEXTURE_BASE_LEVEL` and `TEXTURE_MAX_LEVEL` of an immutable texture
+  (`gpu/src/execute/levels.rs`, hunks in `gpu/src/execute.rs`), on both back ends. On Linux the driver clamps
+  itself (OpenGL ES 3.0.6 section 3.8.13); the values that it gets are now the clamped ones.
+- Rules that changed for both versions, on both systems (ADR 0183 section 1, "Rules of both versions"): an
+  incomplete cube map or a level outside the mipmap range as an attachment, `generateMipmap` of a base level
+  without pixels, the feedback loop check,
+  `texSubImage2D` from a canvas, the unpack flags with the packed 16-bit types, the pixels of a canvas with
+  `premultipliedAlpha: false` as a texture source. Recorded answers of Chromium on llvmpipe were not changed, and
+  `web/tests/webgl.rs` and `engine/tests/webgl.rs` pass with them on the Mac.
+- `justfile`: `test-webgl` runs the new test `gpu_process_levels`. `engine/tests/webgl_complete.rs` is
+  `cfg(target_os = "macos")`; the helpers of `webgl_chrome_mac.rs` moved to `engine/tests/common/webgl_cases.rs`.
+
+### WebGL on `OffscreenCanvas` (ADR 0183 section 2)
+
+New in shared code, written on the Mac; **nobody compiled or ran it for Linux**. Nothing of it is in the GPU
+process or in the driver code: the browser side reads the drawing buffer and resizes it with the messages that it
+had.
+
+- `OffscreenCanvas.getContext('webgl' | 'webgl2')` gives a context (`web/src/webgl/offscreen.rs`,
+  `web/src/canvas_offscreen.rs`); `gl.canvas` is the union `(HTMLCanvasElement or OffscreenCanvas)` (IDL and three
+  generated files). `Task::WebGlContextLost` and `Task::WebGlContextRestore` carry `webgl::Owner`, not a node.
+- **Changed behaviour on both systems:** `getContext` of an `OffscreenCanvas` with a string outside
+  `OffscreenRenderingContextId` throws a `TypeError` (before: `null`); `webglcontextrestored` is cancelable;
+  `drawingBufferWidth` and `drawingBufferHeight` of a lost context are 0; `OffscreenCanvas` has `oncontextlost`
+  and `oncontextrestored`. `web/tests/webgl.rs` expects the cancelable event now.
+- `swb_canvas::Canvas::encode_allowed_of` is new (the work budget of a JPEG or WebP of a drawing buffer); the
+  recorder sink of the tests has the new field `resizes`; the test document of `web/tests/common` has a canvas
+  budget.
+- `web/tests/webgl_offscreen.rs` runs on both systems (a recorder, no driver). The cases `offscreen-webgl-*` of
+  `engine/tests/webgl_complete.rs` are macOS only.
+
 ### Drawing
 
 - An image at its own size in device pixels (a canvas, a video, a picture) is copied in place of sampled

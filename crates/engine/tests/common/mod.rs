@@ -12,6 +12,8 @@ pub(crate) mod live_site;
 pub(crate) mod media_probe;
 pub(crate) mod media_site;
 pub(crate) mod probe_rows;
+#[cfg(feature = "webgl")]
+pub(crate) mod webgl_cases;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
