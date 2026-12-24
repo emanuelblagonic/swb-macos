@@ -5,6 +5,16 @@
 //! The loop takes the mail, runs a rendering update or one due task, and waits for mail, the
 //! next timer or the next frame when nothing is due; it does not poll.
 //!
+//! With the Cargo feature `webgl` the runtime has a GPU channel of its own (ADR 0183 section
+//! 3; `crate::webgl::WorkerWebGl`). The loop takes what the GPU process reported before each
+//! task (losses, results). In real time, while the GPU process owes the worker a reply, a
+//! wait ends after [`GPU_POLL_MS`] at the latest: the worker takes the replies that came (the
+//! host's blame state then does not hold a request that was answered), and it finds a passed
+//! deadline, so that a GPU process that hangs loses the contexts of a worker that waits. In
+//! virtual time a worker that waits takes replies and learns of a loss at its next task.
+//! The end of the worker drops the runtime and the channel: its contexts leave the limits,
+//! and the GPU process ends them when it sees the closed socket.
+//!
 //! A rendering update (HTML "event loop processing model", the step "update the rendering
 //! of that dedicated worker"; ADR 0183 section 3) runs the animation frame callbacks of the
 //! worker, and then each `OffscreenCanvas` that changed gives its placeholder canvas element
@@ -45,6 +55,11 @@ const QUIET_BEFORE_COLLECTION: f64 = 1000.0;
 /// The time between two rendering updates of a worker, as between those of a page
 /// (`page/rendering_update.rs`). In milliseconds of page time.
 const FRAME_MS: f64 = 1000.0 / 60.0;
+
+/// How long a worker in real time waits at most while the GPU process owes it a reply, in
+/// milliseconds of page time.
+#[cfg(feature = "webgl")]
+const GPU_POLL_MS: f64 = 50.0;
 
 /// Runs a worker from its start to its end, on its thread.
 pub(super) fn run(job: Job) {
@@ -116,6 +131,8 @@ fn run_worker(
         let (control, clock) = (Arc::clone(control), clock.clone());
         runtime.set_time_gate(Box::new(move || control.check_turn(&clock)));
     }
+    #[cfg(feature = "webgl")]
+    let gpu = control.pool().webgl().map(|webgl| webgl.give(&mut runtime));
     heap.publish(runtime.heap_size());
     let origin_of_worker = origin.of_worker(&url);
     let held = Held::new(control.pool());
@@ -164,6 +181,8 @@ fn run_worker(
         body_wake,
         last_frame: None,
         after_frame: false,
+        #[cfg(feature = "webgl")]
+        gpu,
     };
     worker.share_heap();
     if module {
@@ -202,6 +221,10 @@ struct Worker<'a> {
     last_frame: Option<f64>,
     /// The last turn of the loop was a rendering update: a task comes next.
     after_frame: bool,
+    /// The GPU channel of the runtime, if the page has WebGL. Declared after `runtime`: the
+    /// contexts of the runtime end first.
+    #[cfg(feature = "webgl")]
+    gpu: Option<crate::webgl::WorkerChannel>,
 }
 
 impl Worker<'_> {
@@ -214,6 +237,11 @@ impl Worker<'_> {
                 return;
             }
             self.take_mail();
+            // What the GPU process reported (ADR 0060 section 5).
+            #[cfg(feature = "webgl")]
+            if self.gpu.is_some() {
+                self.runtime.poll_webgl();
+            }
             self.share_heap();
             // One task: the stop flag and the mail come between two. A frame that is due
             // comes first, so that tasks without end do not hold it back; and a task comes
@@ -341,9 +369,27 @@ impl Worker<'_> {
             .collect_at
             .filter(|_| released && !network.is_waiting());
         let until = timer.into_iter().chain(network.next_late());
-        let until = until.reduce(f64::min).or(collection);
+        let until = until.chain(self.gpu_due()).reduce(f64::min).or(collection);
         self.control
             .wait(self.runtime.clock(), until, activity, released);
+    }
+
+    /// The page time at which the loop looks at its GPU channel again (real time only):
+    /// soon, while the GPU process owes the worker a reply.
+    #[cfg(feature = "webgl")]
+    fn gpu_due(&self) -> Option<f64> {
+        if self.control.takes_turns() {
+            return None;
+        }
+        self.gpu.as_ref()?.next_due()?;
+        Some(self.runtime.clock().now() + GPU_POLL_MS)
+    }
+
+    /// No GPU process without WebGL.
+    #[cfg(not(feature = "webgl"))]
+    #[allow(clippy::unused_self, reason = "the same call as with the feature")]
+    fn gpu_due(&self) -> Option<f64> {
+        None
     }
 
     /// The limit of the heap for the next task.

@@ -20,6 +20,8 @@
 //! the blame (see the module docs of `host`): the channel publishes its
 //! oldest outstanding request in its [`PageInfo`], also after it was
 //! dropped. A page blamed [`PAGE_BLAME_LIMIT`] times gets no new context.
+//! The channel of a worker shares the blame of its page
+//! ([`Channel::of_page`]).
 
 use std::collections::{HashMap, VecDeque};
 use std::os::fd::BorrowedFd;
@@ -34,7 +36,8 @@ use crate::enums::ErrorCode;
 use crate::host::wire::receive_until;
 use crate::host::wire::{Receive, end_cause, send_within, try_receive};
 use crate::host::{
-    Connection, EndCause, GpuHost, HostError, PAGE_BLAME_LIMIT, SharedPage, lock_page,
+    ChannelSlot, Connection, EndCause, GpuHost, HostError, PAGE_BLAME_LIMIT, PageAccount,
+    SharedPage, lock_page,
 };
 use crate::message::{
     Area, ContextAttributes, LossReason, Message, QueryResult, ReadRequest, Ready, ToBrowser, ToGpu,
@@ -155,6 +158,8 @@ struct Link {
     created: HashMap<u32, Result<(), String>>,
     presented: HashMap<u32, u64>,
     reads: HashMap<(u32, u64), bool>,
+    /// The link's place in the counts of connected channels.
+    _slot: ChannelSlot,
 }
 
 /// How the channel saw its process end.
@@ -168,7 +173,9 @@ enum End {
 pub struct Channel {
     host: GpuHost,
     page: u64,
-    /// What the host knows of the page (blame included).
+    /// The blame of the page and the number of its workers' channels.
+    account: PageAccount,
+    /// What the host knows of the channel.
     info: SharedPage,
     next_context: u32,
     link: Option<Link>,
@@ -188,10 +195,22 @@ impl std::fmt::Debug for Channel {
 impl Channel {
     /// A channel of a new page on `host`; it connects at its first need.
     pub fn new(host: &GpuHost) -> Channel {
-        let (page, info) = host.new_page();
+        Channel::with_account(host, &PageAccount::default(), false)
+    }
+
+    /// The channel of a worker of the page with `account` on `host`: it
+    /// shares the blame of the page, and it counts among the channels of
+    /// the page's workers.
+    pub fn of_page(host: &GpuHost, account: &PageAccount) -> Channel {
+        Channel::with_account(host, account, true)
+    }
+
+    fn with_account(host: &GpuHost, account: &PageAccount, worker: bool) -> Channel {
+        let (page, info) = host.new_page(account.clone(), worker);
         Channel {
             host: host.clone(),
             page,
+            account: account.clone(),
             info,
             next_context: 1,
             link: None,
@@ -199,9 +218,15 @@ impl Channel {
         }
     }
 
+    /// The account of the channel's page, for the channels of its workers
+    /// ([`Channel::of_page`]).
+    pub fn account(&self) -> PageAccount {
+        self.account.clone()
+    }
+
     /// How often the page was blamed for an end of the GPU process.
     pub fn blame_count(&self) -> u32 {
-        lock_page(&self.info).blame
+        self.account.blame()
     }
 
     /// False once the page was blamed [`PAGE_BLAME_LIMIT`] times or WebGL
@@ -891,6 +916,7 @@ impl Link {
             created: HashMap::new(),
             presented: HashMap::new(),
             reads: HashMap::new(),
+            _slot: connection.slot,
         })
     }
 

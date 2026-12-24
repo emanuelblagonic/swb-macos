@@ -11,6 +11,12 @@
 //! a host has no WebGL. Tests make their own host
 //! (`swb_gpu_ipc::GpuHost::for_tests`).
 //!
+//! A worker of the page that uses WebGL (ADR 0183 section 3) has a channel
+//! of its own, on its own thread ([`WorkerWebGl`]): it never waits for the
+//! page's thread, and the page never for it. The channel shares the blame
+//! of the page (`swb_gpu_ipc::PageAccount`); the worker's loop polls it
+//! between its tasks (`workers/thread.rs`).
+//!
 //! The present of ADR 0060 section 4 is in the canvas bitmaps
 //! (`swb_canvas::FrameSource`, `document/canvases.rs`); the losses come
 //! between tasks: the page's turn polls the channel once and gives the
@@ -20,7 +26,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use swb_gpu_ipc::{Channel, Event, GpuHost};
+use swb_gpu_ipc::{Channel, Event, GpuHost, PageAccount};
 use swb_web::{GpuSink, HostBudget, ScriptRuntime};
 
 /// A GPU host and what all its pages share (the memory and context
@@ -97,5 +103,49 @@ impl PageWebGl {
             let sink: Rc<RefCell<dyn GpuSink>> = channel.clone();
             runtime.set_webgl_sink(sink, Arc::clone(&host.budget));
         }
+    }
+
+    /// What the workers of the current document need for WebGL; `None`
+    /// for a page without WebGL.
+    pub(crate) fn for_workers(&self) -> Option<WorkerWebGl> {
+        let (host, channel) = (self.host.as_ref()?, self.channel.as_ref()?);
+        Some(WorkerWebGl {
+            host: host.clone(),
+            account: channel.try_borrow().ok()?.account(),
+        })
+    }
+}
+
+/// The WebGL of the workers of a page (ADR 0183 section 3): the page's host
+/// and the account of its current top-level document, which the channels
+/// of the workers share (the blame of ADR 0060 section 5 and the number of
+/// channels).
+#[derive(Clone, Debug)]
+pub(crate) struct WorkerWebGl {
+    host: WebGlHost,
+    account: PageAccount,
+}
+
+impl WorkerWebGl {
+    /// Gives `runtime`, the runtime of a worker, a channel of its own. The
+    /// channel connects at the first `getContext` of the worker. The
+    /// worker's loop keeps the result for its polls.
+    pub(crate) fn give(&self, runtime: &mut ScriptRuntime) -> WorkerChannel {
+        let channel = Channel::of_page(&self.host.gpu, &self.account);
+        let channel = Rc::new(RefCell::new(channel));
+        let sink: Rc<RefCell<dyn GpuSink>> = channel.clone();
+        runtime.set_webgl_sink(sink, Arc::clone(&self.host.budget));
+        WorkerChannel(channel)
+    }
+}
+
+/// The GPU channel of a worker, for its loop.
+pub(crate) struct WorkerChannel(Rc<RefCell<Channel>>);
+
+impl WorkerChannel {
+    /// When the channel's earliest outstanding reply is due (see
+    /// [`PageWebGl::next_due`]).
+    pub(crate) fn next_due(&self) -> Option<std::time::Instant> {
+        self.0.try_borrow().ok()?.next_due()
     }
 }

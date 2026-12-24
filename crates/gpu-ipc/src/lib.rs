@@ -54,9 +54,9 @@ pub use enums::{
 };
 pub use extensions::{Extension, ExtensionSet};
 pub use host::{
-    Channel, DEADLINE, Event, GPU_BINARY_ENV, GpuHost, HostConfig, HostError, Loss,
-    PAGE_BLAME_LIMIT, PROCESS_END_LIMIT, TEST_DEADLINE, TEST_EGL_VENDOR_FILE_ENV, browser_binary,
-    mesa_vendor_file, test_binary,
+    Channel, DEADLINE, Event, GPU_BINARY_ENV, GpuHost, HOST_CHANNEL_LIMIT, HostConfig, HostError,
+    Loss, PAGE_BLAME_LIMIT, PROCESS_END_LIMIT, PageAccount, TEST_DEADLINE,
+    TEST_EGL_VENDOR_FILE_ENV, WORKER_CHANNEL_LIMIT, browser_binary, mesa_vendor_file, test_binary,
 };
 pub use limits::{
     LIMITS, Limit, LimitKind, LimitQuery, LimitValues, PRECISION_TYPES, Precision, limit_query,

@@ -117,8 +117,8 @@ pub(crate) use drawing::Attributes;
 use limits::Limits;
 pub(crate) use offscreen::{
     canvas_resized as offscreen_resized, image as offscreen_image, is_lost as offscreen_lost,
-    new_context as offscreen_context, take_image as take_offscreen_image,
-    version as offscreen_version,
+    new_context as offscreen_context, show_in as show_offscreen_in,
+    take_image as take_offscreen_image, version as offscreen_version,
 };
 use page::{ContextShared, HOST_CONTEXTS};
 pub(crate) use page::{Owner, PageGl};
@@ -134,8 +134,14 @@ const CREATION_FAILED_1: &str = "Failed to create WebGLRenderingContext.";
 /// Gives the runtime `sink` for its WebGL contexts, on the host whose
 /// budget is `host` (one per `GpuHost`).
 pub(crate) fn set_sink(rt: &mut Runtime, sink: Rc<RefCell<dyn GpuSink>>, host: Arc<HostBudget>) {
+    let worker = crate::worker_global::is_worker(rt);
     if let Ok(state) = state_mut(rt) {
-        state.webgl = Some(Rc::new(PageGl::new(sink, host)));
+        let page = if worker {
+            PageGl::for_worker(sink, host)
+        } else {
+            PageGl::new(sink, host)
+        };
+        state.webgl = Some(Rc::new(page));
     }
 }
 
@@ -304,7 +310,7 @@ pub(crate) fn create(
     let ready = match page.sink.try_borrow_mut().map(|mut sink| sink.ready()) {
         Ok(Ok(ready)) => ready,
         Ok(Err(error)) => {
-            log::warn!("WebGL: no GPU process: {error}");
+            page.warn_no_process(&error);
             return None;
         }
         Err(_) => return None,
@@ -466,11 +472,12 @@ pub(crate) fn restore_context(rt: &mut Runtime, owner: Owner) -> VmResult<()> {
     let Some(page) = state(rt)?.webgl.clone() else {
         return Ok(());
     };
-    let (attributes, version, canvas) = match context_data(rt, owner)? {
+    let (attributes, version, canvas, bitmap) = match context_data(rt, owner)? {
         Some(data) => (
             data.ctx.attributes,
             data.ctx.version,
             data.offscreen.as_ref().map(|o| o.0),
+            data.ctx.shared.canvas.borrow().upgrade(),
         ),
         None => return Ok(()),
     };
@@ -478,8 +485,12 @@ pub(crate) fn restore_context(rt: &mut Runtime, owner: Owner) -> VmResult<()> {
         log::warn!("WebGL: a lost context could not be restored");
         return Ok(());
     };
-    if let Owner::Element(node) = owner {
-        present::attach_canvas(rt, node, &ctx)?;
+    match (owner, bitmap) {
+        (Owner::Element(node), _) => present::attach_canvas(rt, node, &ctx)?,
+        // An `OffscreenCanvas` with a placeholder element: its bitmap
+        // shows the frames of the new context.
+        (Owner::Offscreen(_), Some(bitmap)) => present::show_in(&ctx, &bitmap),
+        (Owner::Offscreen(_), None) => {}
     }
     if let Some(data) = context_data(rt, owner)? {
         data.restore(ctx);

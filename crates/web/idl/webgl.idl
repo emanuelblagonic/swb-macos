@@ -32,10 +32,11 @@
 //   interfaces of the WebGL 1 extensions that swb has follow it; their text
 //   is that of the extension specifications of the Khronos registry
 //   (https://registry.khronos.org/webgl/extensions/), with
-//   `[Exposed=Window, SwbFeature=webgl]`.
-// - Every interface is `[Exposed=Window, SwbFeature=webgl]` (Khronos:
-//   `[Exposed=(Window,Worker)]`): the interfaces exist only in a build with
-//   the Cargo feature `webgl`, and a worker has no WebGL names.
+//   `[Exposed=(Window,Worker), SwbFeature=webgl]`.
+// - Every interface is `[Exposed=(Window,Worker), SwbFeature=webgl]`
+//   (Khronos: `[Exposed=(Window,Worker)]`): the interfaces exist only in a
+//   build with the Cargo feature `webgl`. A worker has them since ADR 0183
+//   section 3.
 // - `WebGLObject` has no `label`: Chromium 148 has none (measured, probe case
 //   `prototype` of `tools/probes/webgl-design.json`).
 // - No `[WebGLHandlesContextLoss]`: the code of `crate::webgl` handles a lost
@@ -83,69 +84,69 @@ dictionary WebGLContextAttributes {
     boolean xrCompatible = false;
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLBuffer : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLFramebuffer : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLProgram : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLRenderbuffer : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLShader : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLTexture : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLUniformLocation {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLActiveInfo {
     readonly attribute GLint size;
     readonly attribute GLenum type;
     readonly attribute DOMString name;
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLShaderPrecisionFormat {
     readonly attribute GLint rangeMin;
     readonly attribute GLint rangeMax;
     readonly attribute GLint precision;
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLQuery : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLSampler : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLSync : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLTransformFeedback : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLVertexArrayObject : WebGLObject {
 };
 
@@ -1304,7 +1305,7 @@ interface mixin WebGL2RenderingContextOverloads
                        [AllowShared] ArrayBufferView dstData, unsigned long long dstOffset);
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGL2RenderingContext
 {
 };
@@ -1356,7 +1357,7 @@ interface mixin WebGLRenderingContextOverloads
     undefined uniformMatrix4fv(WebGLUniformLocation? location, GLboolean transpose, Float32List value);
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLRenderingContext
 {
     // WebGL 1 §5.14 (a format of the drawing buffer); the WebGL 2 interface
@@ -1370,11 +1371,11 @@ WebGLRenderingContext includes WebGLRenderingContextOverloads;
 // The object of `OES_vertex_array_object` (ADR 0180 section 6); the
 // extension interfaces are in webgl-extensions.idl.
 
-[Exposed=Window, SwbFeature=webgl, LegacyNoInterfaceObject]
+[Exposed=(Window,Worker), SwbFeature=webgl, LegacyNoInterfaceObject]
 interface WebGLVertexArrayObjectOES : WebGLObject {
 };
 
-[Exposed=Window, SwbFeature=webgl]
+[Exposed=(Window,Worker), SwbFeature=webgl]
 interface WebGLContextEvent : Event {
     constructor(DOMString type, optional WebGLContextEventInit eventInit = {});
     readonly attribute DOMString statusMessage;

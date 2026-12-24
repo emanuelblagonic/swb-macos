@@ -27,7 +27,12 @@
 //!   (`offscreen-transfer`): the placeholder element, its frames and its
 //!   size, the detached canvas, the errors;
 //! - a 2D canvas in a dedicated worker (`offscreen-worker-2d`): the
-//!   transfer, `requestAnimationFrame`, the frames of the placeholder.
+//!   transfer, `requestAnimationFrame`, the frames of the placeholder;
+//! - WebGL in a dedicated worker (`offscreen-worker-webgl`): the
+//!   interfaces, a context on a transferred canvas and its frames, the
+//!   drawing buffer after a frame, the context events, the reads, the
+//!   context limit of a worker (`webgl_workers.rs` has what does not
+//!   depend on the driver).
 //!
 //! The cases run on macOS only: the lists and the formats follow the
 //! driver. The GPU process is the `swb` binary next to the test binary's
@@ -426,4 +431,19 @@ fn a_canvas_transfers_its_control_and_an_offscreen_canvas_moves() {
 #[test]
 fn a_2d_canvas_in_a_worker_feeds_its_placeholder() {
     check("offscreen-worker-2d");
+}
+
+/// Probe case `offscreen-worker-webgl`: a canvas whose control went to a
+/// dedicated worker, with a WebGL context there. The worker has the WebGL
+/// interfaces; it draws in a task and in an animation frame callback, and
+/// the page reads the frames from the placeholder element (also as a
+/// texture source); a frame clears the drawing buffer; a new size; a lost
+/// and restored context still feeds the placeholder;
+/// `transferToImageBitmap()` gives the placeholder a transparent frame;
+/// contexts on canvases of the worker's own and their reads; a canvas with
+/// a placeholder and WebGL in the window; a worker has 4 contexts; the last
+/// frame stays after `terminate()`.
+#[test]
+fn webgl_in_a_worker_feeds_its_placeholder() {
+    check("offscreen-worker-webgl");
 }

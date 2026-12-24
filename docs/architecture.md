@@ -1359,6 +1359,15 @@ ADR 0183. What it changes in the parts above:
    updates: the callbacks of `requestAnimationFrame`, then the frames of
    its canvases, at most 60 a second of page time, and only when one of
    the two is there. A task runs between two updates.
+8. A worker that uses WebGL has its own channel to the GPU process, on
+   its thread (`engine/src/webgl.rs`, `WorkerWebGl`; the pool of workers
+   carries the page's host and account). The loop of the worker polls
+   the channel before each task. The channels of a page and of its
+   workers share the blame of the page (`swb_gpu_ipc::PageAccount`);
+   `swb-gpu-ipc` limits the connected channels of the workers of a page
+   and of a host. A WebGL canvas with a placeholder is presented at the
+   rendering update of its worker, which waits for the frame on its own
+   channel and puts the pixels into the link of item 6.
 
 ## The JavaScript setting
 

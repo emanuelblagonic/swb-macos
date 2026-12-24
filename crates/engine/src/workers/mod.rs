@@ -195,6 +195,9 @@ pub(crate) struct WorkerPool {
     wake: Arc<dyn Fn() + Send + Sync>,
     heap: HeapShare,
     requests: Arc<WorkerRequests>,
+    /// The WebGL of the workers that start from now on (ADR 0183 section 3).
+    #[cfg(feature = "webgl")]
+    webgl: Mutex<Option<crate::webgl::WorkerWebGl>>,
 }
 
 impl fmt::Debug for WorkerPool {
@@ -226,11 +229,20 @@ impl WorkerPool {
             wake,
             heap: HeapShare::new(limits.heap),
             requests: WorkerRequests::new(),
+            #[cfg(feature = "webgl")]
+            webgl: Mutex::new(None),
         }
     }
 
     fn threads(&self) -> MutexGuard<'_, Threads> {
         self.threads.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The WebGL of a worker that starts now.
+    #[cfg(feature = "webgl")]
+    fn webgl(&self) -> Option<crate::webgl::WorkerWebGl> {
+        let webgl = self.webgl.lock().unwrap_or_else(PoisonError::into_inner);
+        webgl.clone()
     }
 
     /// What another thread calls when it made work for the page (a mail, a
@@ -568,6 +580,17 @@ impl PageWorkers {
     /// The pool, for the documents.
     pub(crate) fn pool(&self) -> &Arc<WorkerPool> {
         &self.pool
+    }
+
+    /// Sets the WebGL of the workers that start from now on: that of the
+    /// page's new top-level document.
+    #[cfg(feature = "webgl")]
+    pub(crate) fn set_webgl(&self, webgl: Option<crate::webgl::WorkerWebGl>) {
+        *self
+            .pool
+            .webgl
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = webgl;
     }
 
     /// Sets the limits (tests).

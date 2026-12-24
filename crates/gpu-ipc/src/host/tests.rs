@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::process::Launcher;
-use super::{Channel, Event, GpuHost, HostConfig, HostError, Loss};
+use super::{
+    Channel, Event, GpuHost, HOST_CHANNEL_LIMIT, HostConfig, HostError, Loss, WORKER_CHANNEL_LIMIT,
+};
 use crate::message::{ContextAttributes, Ready, ToBrowser, ToGpu};
 use crate::{BUILD_ID, Command, PROTOCOL_VERSION, ReadRequest, receive, send};
 
@@ -336,6 +338,91 @@ fn three_blames_end_webgl_for_the_page_until_it_navigates() {
     assert!(next.webgl_allowed());
     context(&mut next);
     assert_eq!(host.process_ends(), 3);
+}
+
+/// ADR 0183 section 3: the channel of a worker shares the blame of its
+/// page, whichever of the two hangs the process.
+#[test]
+fn the_channels_of_a_page_share_its_blame() {
+    let (host, _) = host(Behavior::HangOnFlush);
+    let mut page = Channel::new(&host);
+    let mut worker = Channel::of_page(&host, &page.account());
+    let mut other = Channel::new(&host);
+    for blame in 1..=3 {
+        // The worker hangs twice, the page once.
+        let guilty = if blame == 2 { &mut page } else { &mut worker };
+        let ctx = context(guilty);
+        record(guilty, ctx);
+        let sequence = guilty.flush().expect("a flush").expect("records");
+        assert!(guilty.wait_completed(sequence).is_err());
+        assert_eq!(page.blame_count(), blame);
+        assert_eq!(worker.blame_count(), blame);
+        assert_eq!(other.blame_count(), 0);
+    }
+    assert!(!page.webgl_allowed() && !worker.webgl_allowed());
+    for channel in [&mut page, &mut worker] {
+        assert!(matches!(
+            channel.create_context(ContextAttributes::default(), 4, 4),
+            Err(HostError::PageBlamed(3))
+        ));
+    }
+    // A worker that starts now has no WebGL either.
+    let mut late = Channel::of_page(&host, &page.account());
+    assert!(matches!(
+        late.create_context(ContextAttributes::default(), 4, 4),
+        Err(HostError::PageBlamed(3))
+    ));
+    context(&mut other);
+}
+
+/// The workers of a page and the host have a limit of connected channels,
+/// below the number of channels that the GPU process takes; the page's own
+/// channel has a place beside those of its workers; a channel that ends
+/// gives its place back.
+#[test]
+fn the_connected_channels_of_workers_and_of_a_host_have_limits() {
+    let (host, _) = host(Behavior::Normal);
+    let mut page = Channel::new(&host);
+    let mut workers: Vec<Channel> = (0..WORKER_CHANNEL_LIMIT)
+        .map(|_| Channel::of_page(&host, &page.account()))
+        .collect();
+    for worker in &mut workers {
+        context(worker);
+    }
+    assert_eq!(page.account().worker_channels(), WORKER_CHANNEL_LIMIT);
+    let mut further = Channel::of_page(&host, &page.account());
+    assert!(matches!(
+        further.create_context(ContextAttributes::default(), 4, 4),
+        Err(HostError::TooManyChannels(WORKER_CHANNEL_LIMIT))
+    ));
+    // The page's own channel does not count there.
+    context(&mut page);
+    assert_eq!(host.connected_channels(), WORKER_CHANNEL_LIMIT + 1);
+    // A channel that never connected has no place.
+    drop(Channel::of_page(&host, &page.account()));
+    assert_eq!(page.account().worker_channels(), WORKER_CHANNEL_LIMIT);
+    workers.pop();
+    assert_eq!(page.account().worker_channels(), WORKER_CHANNEL_LIMIT - 1);
+    context(&mut further);
+
+    // Other pages fill the host.
+    let mut pages = Vec::new();
+    while host.connected_channels() < HOST_CHANNEL_LIMIT {
+        let mut next = Channel::new(&host);
+        context(&mut next);
+        pages.push(next);
+    }
+    let mut late = Channel::new(&host);
+    assert!(matches!(
+        late.create_context(ContextAttributes::default(), 4, 4),
+        Err(HostError::TooManyChannels(HOST_CHANNEL_LIMIT))
+    ));
+    pages.pop();
+    context(&mut late);
+    assert_eq!(host.process_ends(), 0);
+    // The end of a channel ends its link, and with it the place.
+    drop((page, workers, further, pages, late));
+    assert_eq!(host.connected_channels(), 0);
 }
 
 #[test]

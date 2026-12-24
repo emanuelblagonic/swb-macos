@@ -17,6 +17,12 @@
 //! A read of the canvas by a script (`toDataURL`, `drawImage` into a 2D
 //! canvas) reads the drawing buffer as it is now ([`canvas_image`]); after
 //! a present with `preserveDrawingBuffer: false` that is transparent black.
+//!
+//! An `OffscreenCanvas` with a placeholder canvas element has the same
+//! frames in a bitmap of its own ([`show_in`]): the rendering update of its
+//! window or worker asks for the frame, waits for it and gives the pixels
+//! to the element (`canvas_offscreen.rs`). In a worker the wait is on the
+//! worker's thread and on its own channel.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -127,6 +133,20 @@ pub(crate) fn attach_canvas(rt: &mut Runtime, node: NodeId, ctx: &Context) -> Vm
     }
     *ctx.shared.canvas.borrow_mut() = Rc::downgrade(&canvas);
     Ok(())
+}
+
+/// Makes `canvas` the bitmap that shows the frames of `ctx`, of the
+/// drawing buffer's size: the bitmap of an `OffscreenCanvas` with a
+/// placeholder canvas element, whose rendering update asks for a frame and
+/// gives it to the element (ADR 0183 section 3).
+pub(super) fn show_in(ctx: &Context, canvas: &Rc<RefCell<Canvas>>) {
+    let size = ctx.size();
+    if let Ok(mut bitmap) = canvas.try_borrow_mut() {
+        bitmap.set_size(size.0, size.1);
+        bitmap.set_frame_source(Some(Rc::new(Frames::of(ctx))));
+        bitmap.note_frame_change();
+    }
+    *ctx.shared.canvas.borrow_mut() = Rc::downgrade(canvas);
 }
 
 /// The drawing buffer got a new size: so does the canvas bitmap.

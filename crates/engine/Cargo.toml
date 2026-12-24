@@ -66,3 +66,8 @@ required-features = ["webgl"]
 [[test]]
 name = "webgl_complete"
 required-features = ["webgl"]
+
+# WebGL in dedicated workers with a GPU process (ADR 0183 section 3).
+[[test]]
+name = "webgl_workers"
+required-features = ["webgl"]

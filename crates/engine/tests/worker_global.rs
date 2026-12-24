@@ -81,15 +81,29 @@ const MISSING: &str = "\
     USBInterface USBIsochronousInTransferPacket USBIsochronousInTransferResult \
     USBIsochronousOutTransferPacket USBIsochronousOutTransferResult USBOutTransferResult \
     UserActivation VideoColorSpace VideoDecoder VideoEncoder VideoFrame \
-    WGSLLanguageFeatures WebGL2RenderingContext WebGLActiveInfo WebGLBuffer \
-    WebGLContextEvent WebGLFramebuffer WebGLObject WebGLProgram WebGLQuery \
-    WebGLRenderbuffer WebGLRenderingContext WebGLSampler WebGLShader \
-    WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback \
-    WebGLUniformLocation WebGLVertexArrayObject WebSocketError WebSocketStream \
+    WGSLLanguageFeatures WebSocketError WebSocketStream \
     WebTransport WebTransportBidirectionalStream WebTransportDatagramDuplexStream \
     WebTransportError onrtctransform \
     webkitRequestFileSystem webkitRequestFileSystemSync \
     webkitResolveLocalFileSystemSyncURL webkitResolveLocalFileSystemURL";
+
+/// The interfaces of WebGL, which a worker has in a build with the Cargo
+/// feature `webgl` (ADR 0183 section 3) and lacks without it.
+const WEBGL: &str = "\
+    WebGL2RenderingContext WebGLActiveInfo WebGLBuffer \
+    WebGLContextEvent WebGLFramebuffer WebGLObject WebGLProgram WebGLQuery \
+    WebGLRenderbuffer WebGLRenderingContext WebGLSampler WebGLShader \
+    WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback \
+    WebGLUniformLocation WebGLVertexArrayObject";
+
+/// The own properties of Chromium's worker global that this build lacks.
+fn missing() -> Vec<&'static str> {
+    let webgl = if cfg!(feature = "webgl") { "" } else { WEBGL };
+    MISSING
+        .split_whitespace()
+        .chain(webgl.split_whitespace())
+        .collect()
+}
 
 /// The members of `WorkerGlobalScope.prototype` and `WorkerNavigator.prototype`
 /// in Chromium that swb lacks, and the constants of `webkitRequestFileSystem`.
@@ -532,7 +546,7 @@ fn check_properties(what: &str, chromium: &Value, swb: &Value, missing: &[&str])
 fn the_own_properties_of_the_global() {
     on_page_thread(|| {
         let name = "worker-global-own-properties";
-        let missing: Vec<&str> = MISSING.split_whitespace().collect();
+        let missing = missing();
         check_properties(name, &chromium(name), &swb(name), &missing);
 
         // The case of the survey counts the same names.
@@ -605,7 +619,7 @@ fn the_members_of_the_global_in_the_survey() {
             assert!(absent.contains(&name), "{name}");
         }
         for name in &absent {
-            let listed = MISSING.split_whitespace().any(|n| n == name)
+            let listed = missing().contains(&name.as_str())
                 || MISSING_MEMBERS[0].1.contains(&name.as_str())
                 || strings(&chromium["absent"]).contains(name);
             assert!(listed, "{name}");

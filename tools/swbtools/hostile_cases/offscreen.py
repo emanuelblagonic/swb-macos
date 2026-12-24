@@ -2,7 +2,7 @@
 an `OffscreenCanvas` in a transfer list, the frames of a canvas in a worker for its placeholder
 element, and `requestAnimationFrame` in a worker. The cases run in real time: the page counts
 its own timers while the workers draw, and reports `offscreen done alive` when its timers went
-on. The cases of WebGL in a worker are in `webgl.py`."""
+on. The last cases are WebGL in workers; they need a WebGL build (`just hostile-webgl`)."""
 
 import json
 
@@ -170,4 +170,115 @@ def offscreen_worker_frame_callbacks() -> Page:
         "setTimeout(() => flood.postMessage(0), 1500);"
         "setTimeout(() => { endless.terminate(); flood.terminate(); }, 2500);"
         "report(3200, () => frames + ' ' + (calls > 100000));"
+    )
+
+
+GL_LIB = (
+    "const fill = (g, r, gg, b) => { g.clearColor(r, gg, b, 1); g.clear(g.COLOR_BUFFER_BIT); };"
+    "const px = (g) => { const p = new Uint8Array(4);"
+    " g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); return p[0]; };"
+)
+
+GL_CONTEXTS = GL_LIB + (
+    "const all = []; let made = 0;"
+    "for (let i = 0; i < 40; i++) { const g = new OffscreenCanvas(64, 64).getContext('webgl');"
+    " if (g) { made++; fill(g, 1, 0, 0); px(g); all.push(g); } }"
+    "postMessage(made);"
+)
+
+PAGE_GL = (
+    "const draw = (g) => { if (!g) return 'none'; if (g.isContextLost()) return 'lost';"
+    " g.clearColor(0, 1, 0, 1); g.clear(g.COLOR_BUFFER_BIT);"
+    " const p = new Uint8Array(4); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p);"
+    " return p[1] === 255 ? 'draws' : 'wrong'; };"
+    "const mine = () => draw(document.createElement('canvas').getContext('webgl'));"
+)
+
+
+@case(
+    "40 workers that each make 40 WebGL contexts (ADR 0183 section 3): the workers of a page "
+    "have 8 channels to the GPU process, a worker has 4 contexts and the host 32, so the "
+    "other workers get no context and the oldest contexts of each worker are lost. The GPU "
+    "process does not end, and the context that the page made first stays and draws",
+    time_limit_s=40,
+    swb_args=real_run(6000),
+    expect_log=("no further channel to the GPU process", "offscreen done alive draws"),
+    forbid_log="the GPU process ended",
+    webgl=True,
+)
+def offscreen_worker_webgl_channels() -> Page:
+    return page(
+        f"{PAGE_GL}let answers = 0, with_contexts = 0;"
+        "const first = document.createElement('canvas').getContext('webgl');"
+        f"const source = {json.dumps(GL_CONTEXTS)};"
+        "for (let i = 0; i < 40; i++) { const w = mk(source);"
+        " w.onmessage = (e) => { answers++; if (e.data > 0) with_contexts++; }; }"
+        "report(5000, () => draw(first) + ' ' + answers + ' ' + (with_contexts <= 8));"
+    )
+
+
+GL_SHORT_LIFE = GL_LIB + (
+    "onmessage = (e) => { const g = e.data.getContext('webgl2'); let n = 0;"
+    " const frame = () => { fill(g, (n++ % 2), 0, 1); px(g); requestAnimationFrame(frame); };"
+    " postMessage('draws'); frame(); for (;;) { fill(g, 0, 1, 0); } };"
+)
+
+
+@case(
+    "150 workers one after the other, each with a WebGL context on the canvas of a "
+    "placeholder element, that draw without end in one task and are terminated after "
+    "20 ms (ADR 0183 section 3): the end of a worker ends its channel and its contexts, the "
+    "GPU process does not end, and the page still gets a context and draws",
+    time_limit_s=60,
+    swb_args=real_run(9000),
+    expect_log="offscreen done alive draws 150",
+    forbid_log="the GPU process ended",
+    webgl=True,
+)
+def offscreen_worker_webgl_short_lives() -> Page:
+    return page(
+        f"{PAGE_GL}let started = 0;"
+        f"const source = {json.dumps(GL_SHORT_LIFE)};"
+        "const next = () => { if (started === 150) return; started++;"
+        " const o = placeholder(64, 64).transferControlToOffscreen(); const w = mk(source);"
+        " w.onmessage = () => setTimeout(() => { w.terminate(); next(); }, 20);"
+        " w.postMessage(o, [o]); };"
+        "for (let i = 0; i < 4; i++) next();"
+        "report(8000, () => mine() + ' ' + started);"
+    )
+
+
+GL_LARGE_FRAMES = GL_LIB + (
+    "const all = []; let n = 0;"
+    "onmessage = (e) => { all.push([e.data, e.data.getContext('webgl')]); };"
+    "const frame = () => { for (const [c, g] of all) { if (g) {"
+    " c.width = 1 + (n * 977) % 4096; c.height = 1 + (n * 613) % 4096; n++;"
+    " g.viewport(0, 0, c.width, c.height); fill(g, 1, 0, 1); } }"
+    " requestAnimationFrame(frame); };"
+    "requestAnimationFrame(frame);"
+)
+
+
+@case(
+    "4 workers, each with 4 WebGL canvases of placeholder elements, that give each canvas a "
+    "new size of up to 4096 by 4096 and draw in every animation frame, while the page's "
+    "thread is busy for 0.4 s at a time (ADR 0183 section 3): the drawing buffers and the "
+    "frames stay in the budgets, the page takes the newest frame when it can, and its timers "
+    "go on",
+    time_limit_s=40,
+    rss_limit_mib=2048,
+    swb_args=real_run(5000),
+    expect_log="offscreen done alive",
+    forbid_log="the GPU process ended",
+    webgl=True,
+)
+def offscreen_worker_webgl_frame_floods() -> Page:
+    return page(
+        f"const source = {json.dumps(GL_LARGE_FRAMES)};"
+        "for (let i = 0; i < 4; i++) { const w = mk(source);"
+        " for (let j = 0; j < 4; j++) { const o = placeholder(40, 40).transferControlToOffscreen();"
+        " w.postMessage(o, [o]); } }"
+        "let rounds = 0; const hold = () => { busy(400); if (++rounds < 4) setTimeout(hold, 50); };"
+        "setTimeout(hold, 300);"
+        "report(4200, () => document.querySelectorAll('canvas').length);"
     )

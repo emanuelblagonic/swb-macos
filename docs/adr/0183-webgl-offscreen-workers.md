@@ -5,8 +5,10 @@
   `crates/gpu-ipc`, `crates/gpu`, the worker code of `crates/engine`
 - Amends: ADR 0180 section 6 (the eleven extensions of a WebGL 1
   context), ADR 0181 section 2 (the extension mechanism), ADR 0060
-  section 10 (`OffscreenCanvas`), ADR 0057 section 1 (`OffscreenCanvas`
-  and `requestAnimationFrame` in workers)
+  section 10 (`OffscreenCanvas`) and sections 1, 5 and 6 (a channel for
+  each worker, the blame of a page with workers, the limits of
+  channels and of the contexts of a worker), ADR 0057 section 1
+  (`OffscreenCanvas`, `requestAnimationFrame` and WebGL in workers)
 
 ## Context
 
@@ -397,6 +399,78 @@ the worker: for the wait of the loop, for the turns in virtual time, and
 for the page's test whether its workers can still act. A worker with
 callbacks that wait is not done (it is not collected).
 
+### WebGL in a worker
+
+A dedicated worker has the interfaces of WebGL
+(`[Exposed=(Window,Worker)]`, as the Khronos IDL says), and
+`getContext('webgl' | 'webgl2')` of an `OffscreenCanvas` works there as
+in a window (probe case `offscreen-worker-webgl`).
+
+**A channel for each worker.** The runtime of a worker gets a channel
+of its own to the page's GPU host (`engine/src/webgl.rs`,
+`WorkerWebGl`; `swb_gpu_ipc::Channel::of_page`), on the worker's
+thread. The page's thread gives the pool of workers the host and the
+account of its top-level document when the document starts; a worker
+takes them at its start. So a call of a worker that waits for the GPU
+process (`readPixels`, a frame, `finish`) waits on the worker's own
+socket. It holds no lock that the page's thread needs, and the reverse.
+The two threads share only the host's state behind its mutex (the
+start of the process, a new channel, the record of an end), which is
+held for one send with the deadline at the most. In virtual time the
+worker waits for the GPU process during its own turn.
+
+The channel connects at the first `getContext` of the worker. The
+workers of one page have at most 8 connected channels
+(`WORKER_CHANNEL_LIMIT`), and a host at most 48
+(`HOST_CHANNEL_LIMIT`; the GPU process takes 64, and the difference is
+room for channels whose end it has not seen yet). Past a limit
+`getContext` gives `null`. Before this, a page had one channel, and
+only many open pages could reach the number of the GPU process, which
+answers a further channel with an end that the browser takes for a
+crash.
+
+**Limits (ADR 0060 section 6).** A worker's runtime counts its contexts
+and bytes as the runtime of a document does, with a context limit of 4
+(Chrome 159, measured: the oldest context of the worker is lost); the
+memory limit of a runtime (1 GiB) and the limits of the host (2 GiB, 32
+contexts) hold as before. The limits are per runtime, as they were for
+the documents of a page with frames: a page with frames or workers can
+hold more than one runtime's share of the host (roadmap backlog).
+
+**Blame (ADR 0060 section 5).** The channels of a page and of its
+workers share a `swb_gpu_ipc::PageAccount`. An end of the GPU process
+that the host blames on any of these channels counts once for the page.
+After three, neither the page nor a worker of it (also a new one) gets
+a context, until the page navigates.
+
+**Losses.** The worker's loop takes the reports of the GPU process
+before each task (`ScriptRuntime::poll_webgl`), so `webglcontextlost`
+and `webglcontextrestored` fire at the `OffscreenCanvas` in the worker.
+In real time, while the GPU process owes the worker a reply, a wait of
+the loop ends after 50 ms at the latest: the worker takes the replies
+that came, so that the blame state of the host holds no request that
+was answered, and it finds a passed deadline while it has no task. In
+virtual time a worker without a task takes the replies and learns of a
+loss at its next task.
+
+**The end of a worker.** `terminate()`, `close()`, the end of the page
+and the collection of a worker drop the runtime and then the channel.
+The contexts leave the counts of the host at the drop of the runtime;
+the GPU process ends the contexts of a channel when it sees the closed
+socket.
+
+**The frames of a canvas with a placeholder.** An `OffscreenCanvas`
+with a placeholder element and a WebGL context has a bitmap with the
+frames of the context (`web/src/webgl/present.rs`, `show_in`), as a
+canvas element has. The rendering update of its worker (or window) asks
+for a present when the context drew, waits for it on its own channel,
+reads the frame and gives the pixels to the link. The present clears a
+drawing buffer with `preserveDrawingBuffer: false` (Chrome: a read after
+a frame is transparent). A restored context feeds the same bitmap.
+`transferToImageBitmap()` gives the placeholder a transparent frame at
+the next update, as Chrome does. The page's thread never waits for a
+worker's context: it takes the newest frame of the link.
+
 ## Known differences from Chrome
 
 - `copyTexImage2D` and `copyTexSubImage2D` between a floating-point
@@ -430,6 +504,9 @@ callbacks that wait is not done (it is not collected).
 - A frame reaches the placeholder element at the end of the rendering
   update of the canvas. In Chrome it comes through the compositor, one
   frame later or more; no rule fixes the delay.
+- A worker past the limit of channels of its page gets `null` from
+  `getContext`; Chrome has no such limit (its limit is the 4 contexts of
+  a worker, which swb has too).
 
 ## Tests
 
@@ -450,6 +527,20 @@ callbacks that wait is not done (it is not collected).
   animation frame callback, and the last frame after `terminate()`.
 - `crates/engine/tests/canvas_taint.rs`
   (`a_placeholder_canvas_is_as_clean_as_its_frames`).
+- `crates/engine/tests/webgl_workers.rs` (every system, a real GPU
+  process): a worker that ends by `terminate()` or with its page gives
+  its contexts and its channel back; a page and a worker that both draw,
+  read back and present go on for 100 turns each, in real and in virtual
+  time, with renders of the page in between (no thread waits for the
+  other); the context limit of a worker and the host's limit with
+  workers; three hangs by a worker (an endless shader, noticed while the
+  worker waits in its loop) end WebGL for the page and its workers.
+- `crates/gpu-ipc/src/host/tests.rs`:
+  `the_channels_of_a_page_share_its_blame`,
+  `the_connected_channels_of_workers_and_of_a_host_have_limits`.
+- Hostile cases `offscreen-worker-webgl-channels` (40 workers with 40
+  contexts each), `-short-lives` (150 workers that draw without end and
+  are terminated) and `-frame-floods` (WebGL build).
 - Hostile cases `offscreen-frame-floods`,
   `offscreen-frames-past-the-limit`, `offscreen-transfer-loops` and
   `offscreen-worker-frame-callbacks`

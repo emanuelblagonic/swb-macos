@@ -4563,9 +4563,19 @@ findings to the area where they belong.
     a context and after a transfer (ADR 0167): 100 canvases of 2048 by
     2048 that go to a worker fill its canvas budget before one draw.
     Chrome makes the bitmap with the context.
-  - The hostile cases `offscreen-*` (4) were never run by
-    `swbtools hostile` and never on Linux (the port's machine has no
-    `uv`); they ran by hand in a debug build on macOS.
+  - The hostile cases `offscreen-*` (7, three of them for a WebGL
+    build) were never run by `swbtools hostile` and never on Linux (the
+    port's machine has no `uv`); they ran by hand in a debug build on
+    macOS. `crates/engine/tests/webgl_workers.rs` never ran on llvmpipe.
+  - The WebGL limits of ADR 0060 section 6 are per script runtime: a
+    page with frames of other agents or with workers (8 channels, 4
+    contexts each) can hold all 32 contexts and the 2 GiB of the host,
+    and then another page gets no context. A count for the page with
+    its frames and workers is missing.
+  - A worker in virtual time takes the replies of the GPU process only
+    at its tasks: until then the blame state of the host holds its
+    oldest request, and an end of the GPU process by another page can
+    be blamed on the worker's page.
 - An asynchronous present in the GUI: show the previous image when the
   GPU process is late. Now a shader that does not end freezes the window
   for up to the 5 s deadline (ADR 0060 section 4). (M23 step 3)

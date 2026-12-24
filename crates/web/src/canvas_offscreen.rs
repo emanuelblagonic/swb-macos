@@ -689,8 +689,13 @@ fn gl_context(
     let data = data_of_mut(cx.rt, this)?;
     data.context = Some(context);
     data.webgl = true;
-    // The pixels are the drawing buffer now: the bitmap leaves the budget.
-    if let Ok(mut canvas) = data.canvas.try_borrow_mut() {
+    let (canvas, linked) = (Rc::clone(&data.canvas), data.linked.is_some());
+    if linked {
+        // The bitmap holds the frames for the placeholder element.
+        crate::webgl::show_offscreen_in(cx.rt, context, &canvas);
+    } else if let Ok(mut canvas) = canvas.try_borrow_mut() {
+        // The pixels are the drawing buffer now: the bitmap leaves the
+        // budget.
         canvas.set_size(0, 0);
     }
     Ok(Some(context))

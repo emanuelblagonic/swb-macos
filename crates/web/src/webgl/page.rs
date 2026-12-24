@@ -28,6 +28,9 @@ pub(crate) const HOST_LIMIT: u64 = 2 << 30;
 /// The live contexts of a page (Chromium, measured: probe case
 /// `context-count`).
 pub(crate) const PAGE_CONTEXTS: usize = 16;
+/// The live contexts of a worker (Chromium 159, measured: probe case
+/// `offscreen-worker-webgl`).
+pub(crate) const WORKER_CONTEXTS: usize = 4;
 /// The live contexts of a `GpuHost`.
 pub(crate) const HOST_CONTEXTS: u32 = 32;
 /// The bytes of shader sources, the checker's emitted text and reflection
@@ -193,6 +196,8 @@ pub(crate) struct PageGl {
     next_key: Cell<u64>,
     /// The live contexts, oldest first.
     contexts: RefCell<Vec<Rc<ContextShared>>>,
+    /// The most live contexts ([`PAGE_CONTEXTS`] or [`WORKER_CONTEXTS`]).
+    context_limit: usize,
     /// The sink's ids of the contexts that ended since the last task end.
     destroyed: RefCell<Vec<u32>>,
     /// The canvases whose context the page lost (an event each).
@@ -208,6 +213,8 @@ pub(crate) struct PageGl {
     memory_warned: Cell<bool>,
     /// True after a warning about the context limits.
     contexts_warned: Cell<bool>,
+    /// True after a warning about a sink that gives no GPU process.
+    process_warned: Cell<bool>,
     /// True while records wait for a flush.
     pub(crate) dirty: Cell<bool>,
     /// The number of the current task (from 1): a sync object is the task
@@ -237,6 +244,20 @@ impl std::fmt::Debug for PageGl {
 impl PageGl {
     /// The state of a page with `sink` on the host of `host`.
     pub(crate) fn new(sink: Rc<RefCell<dyn GpuSink>>, host: Arc<HostBudget>) -> PageGl {
+        PageGl::with_limit(sink, host, PAGE_CONTEXTS)
+    }
+
+    /// The state of a worker with `sink` on the host of `host`: as that of
+    /// a page, with the context limit of a worker.
+    pub(crate) fn for_worker(sink: Rc<RefCell<dyn GpuSink>>, host: Arc<HostBudget>) -> PageGl {
+        PageGl::with_limit(sink, host, WORKER_CONTEXTS)
+    }
+
+    fn with_limit(
+        sink: Rc<RefCell<dyn GpuSink>>,
+        host: Arc<HostBudget>,
+        context_limit: usize,
+    ) -> PageGl {
         PageGl {
             sink,
             host,
@@ -244,18 +265,31 @@ impl PageGl {
             retained: Cell::new(0),
             next_key: Cell::new(1),
             contexts: RefCell::new(Vec::new()),
+            context_limit,
             destroyed: RefCell::new(Vec::new()),
             lost_events: RefCell::new(Vec::new()),
             offscreens: RefCell::default(),
             next_offscreen: Cell::new(1),
             memory_warned: Cell::new(false),
             contexts_warned: Cell::new(false),
+            process_warned: Cell::new(false),
             dirty: Cell::new(false),
             epoch: Cell::new(1),
             waiting: RefCell::new(VecDeque::new()),
             completed: Cell::new(0),
             fences: Cell::new(false),
             link: Cell::new(None),
+        }
+    }
+
+    /// Logs that the sink has no GPU process for a new context (`error`):
+    /// a warning the first time, so that a page that asks in a loop does
+    /// not fill the log.
+    pub(crate) fn warn_no_process(&self, error: &swb_gpu_ipc::HostError) {
+        if self.process_warned.replace(true) {
+            log::debug!("WebGL: no GPU process: {error}");
+        } else {
+            log::warn!("WebGL: no GPU process: {error}");
         }
     }
 
@@ -428,17 +462,18 @@ impl PageGl {
     }
 
     /// Makes room for a new context (ADR 0060 section 6, "Contexts"): the
-    /// page's oldest context is lost when the page has 16, or when the host
-    /// has 32 and the page has one. False if the host is full and the page
-    /// has none.
+    /// page's oldest context is lost when the page has 16 (a worker: 4), or
+    /// when the host has 32 and the page has one. False if the host is full
+    /// and the page has none.
     pub(crate) fn make_room(&self) -> bool {
         let oldest = || self.contexts.borrow().first().cloned();
-        if self.contexts.borrow().len() >= PAGE_CONTEXTS
+        if self.contexts.borrow().len() >= self.context_limit
             && let Some(old) = oldest()
         {
             if !self.contexts_warned.replace(true) {
                 log::warn!(
-                    "WebGL: a page has more than {PAGE_CONTEXTS} contexts: the oldest is lost"
+                    "WebGL: a page or a worker has more than {} contexts: the oldest is lost",
+                    self.context_limit
                 );
             }
             self.lose(&old);

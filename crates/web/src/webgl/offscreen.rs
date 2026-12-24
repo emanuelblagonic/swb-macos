@@ -2,10 +2,15 @@
 //! `OffscreenCanvas` interface",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface>).
 //!
-//! It is the context of a canvas element without the element's parts. It
-//! has no canvas bitmap of the engine and no frames: nothing presents it,
+//! It is the context of a canvas element without the element's parts. A
+//! canvas without a placeholder element has no canvas bitmap of the engine
+//! and no frames: nothing presents it,
 //! so nothing clears its drawing buffer between tasks (Chromium 159,
-//! measured, also with `preserveDrawingBuffer: false`). A read of the
+//! measured, also with `preserveDrawingBuffer: false`). A canvas with a
+//! placeholder (after `transferControlToOffscreen()`, ADR 0183 section 3)
+//! is presented at each rendering update of its window or worker
+//! ([`show_in`]), which clears the drawing buffer as the present of a
+//! canvas element does. A read of the
 //! canvas (`drawImage`, `createImageBitmap`, `convertToBlob`, a texture
 //! upload) reads the drawing buffer as it is now, as a read of a canvas
 //! element does (`present.rs`). `transferToImageBitmap` reads it and gives
@@ -57,6 +62,18 @@ pub(crate) fn new_context(
     }
     queue_lost_events(cx.rt)?;
     Ok(Some(object))
+}
+
+/// The frames of the WebGL context `context` go into `canvas`, the bitmap
+/// of its `OffscreenCanvas` (see [`present::show_in`]).
+pub(crate) fn show_in(
+    rt: &mut Runtime,
+    context: Gc<Object>,
+    canvas: &std::rc::Rc<std::cell::RefCell<swb_canvas::Canvas>>,
+) {
+    if let Some(data) = data_of_object(rt, context) {
+        present::show_in(&data.ctx, canvas);
+    }
 }
 
 /// The version of the context object `context`, `None` for an object that

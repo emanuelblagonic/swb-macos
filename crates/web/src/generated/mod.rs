@@ -2082,41 +2082,41 @@ pub const GLOBALS: &[b::glue::GlobalName] = &[
     b::glue::GlobalName { name: "PointerEvent", class: POINTER_EVENT, factory: false, exposure: b::Exposure::WINDOW },
     b::glue::GlobalName { name: "DragEvent", class: DRAG_EVENT, factory: false, exposure: b::Exposure::WINDOW },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLObject", class: WEB_GL_OBJECT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLObject", class: WEB_GL_OBJECT, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLBuffer", class: WEB_GL_BUFFER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLBuffer", class: WEB_GL_BUFFER, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLFramebuffer", class: WEB_GL_FRAMEBUFFER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLFramebuffer", class: WEB_GL_FRAMEBUFFER, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLProgram", class: WEB_GL_PROGRAM, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLProgram", class: WEB_GL_PROGRAM, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLRenderbuffer", class: WEB_GL_RENDERBUFFER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLRenderbuffer", class: WEB_GL_RENDERBUFFER, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLShader", class: WEB_GL_SHADER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLShader", class: WEB_GL_SHADER, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLTexture", class: WEB_GL_TEXTURE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLTexture", class: WEB_GL_TEXTURE, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLUniformLocation", class: WEB_GL_UNIFORM_LOCATION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLUniformLocation", class: WEB_GL_UNIFORM_LOCATION, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLActiveInfo", class: WEB_GL_ACTIVE_INFO, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLActiveInfo", class: WEB_GL_ACTIVE_INFO, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLShaderPrecisionFormat", class: WEB_GL_SHADER_PRECISION_FORMAT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLShaderPrecisionFormat", class: WEB_GL_SHADER_PRECISION_FORMAT, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLQuery", class: WEB_GL_QUERY, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLQuery", class: WEB_GL_QUERY, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLSampler", class: WEB_GL_SAMPLER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLSampler", class: WEB_GL_SAMPLER, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLSync", class: WEB_GL_SYNC, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLSync", class: WEB_GL_SYNC, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLTransformFeedback", class: WEB_GL_TRANSFORM_FEEDBACK, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLTransformFeedback", class: WEB_GL_TRANSFORM_FEEDBACK, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLVertexArrayObject", class: WEB_GL_VERTEX_ARRAY_OBJECT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLVertexArrayObject", class: WEB_GL_VERTEX_ARRAY_OBJECT, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGL2RenderingContext", class: WEB_GL2_RENDERING_CONTEXT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGL2RenderingContext", class: WEB_GL2_RENDERING_CONTEXT, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLRenderingContext", class: WEB_GL_RENDERING_CONTEXT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLRenderingContext", class: WEB_GL_RENDERING_CONTEXT, factory: false, exposure: b::Exposure::EVERYWHERE },
     #[cfg(feature = "webgl")]
-    b::glue::GlobalName { name: "WebGLContextEvent", class: WEB_GL_CONTEXT_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WebGLContextEvent", class: WEB_GL_CONTEXT_EVENT, factory: false, exposure: b::Exposure::EVERYWHERE },
 ];
 
 /// Registers the hooks of lazy creation and creates the interfaces of

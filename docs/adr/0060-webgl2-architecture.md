@@ -1,7 +1,9 @@
 # ADR 0060: WebGL2 architecture
 
 - Status: accepted (M23 step 3). Amended by M23 steps 5a1 to 5a4b and
-  5b1 to 5b3 (sections 12 to 20).
+  5b1 to 5b3 (sections 12 to 20), and by ADR 0183 section 3 (a channel
+  for each worker that uses WebGL, one blame count for a page and its
+  workers, limits of connected channels, 4 contexts for a worker).
 - Date: 2026-12-21
 - Records the owner's decisions of 2026-12-16, 2026-12-20 and 2026-12-21
   (`docs/ground-rules.md`): swb's own WebGL layer and shader checker (no

@@ -3671,11 +3671,17 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
   A step never reads the placeholder one frame after a draw: Chrome brings the frame through its compositor, one
   frame later or more. `crates/engine/tests/canvas_api.rs` and `canvas_taint.rs` have the render of a placeholder
   and its origin-clean flag.
-- The hostile cases `offscreen-*` (`tools/swbtools/hostile_cases/offscreen.py`, 4 cases) are canvases in workers
+- The hostile cases `offscreen-*` (`tools/swbtools/hostile_cases/offscreen.py`, 7 cases) are canvases in workers
   and in transfers: floods of frames, frames past the limit of those that wait (the case expects the warning of
-  `swb_canvas::placeholder`), transfers in loops, and animation frame callbacks without end. On the port's Mac
-  `swbtools hostile` does not run (no `uv`, Python 3.9); the pages ran there by hand with the options of the
-  cases, in a debug build.
+  `swb_canvas::placeholder`), transfers in loops, and animation frame callbacks without end; and, with a WebGL
+  build (`just hostile-webgl`), WebGL in workers: more workers and contexts than the limits
+  (`offscreen-worker-webgl-channels`), workers that are terminated while they draw (`-short-lives`), and frames
+  of new sizes (`-frame-floods`). On the port's Mac `swbtools hostile` does not run (no `uv`, Python 3.9); the
+  pages ran there by hand with the options of the cases, in a debug build, on Apple's software renderer.
+- `crates/engine/tests/webgl_workers.rs` (ADR 0183 section 3) has WebGL in workers with a GPU process, on every
+  system (`just test-webgl` runs it): the end of a worker, a page and a worker that both wait for the GPU
+  process (real and virtual time), the limits, the blame of a hang by a worker. The probe case
+  `offscreen-worker-webgl` (`webgl_complete.rs`, macOS) has Chrome's answers; it was measured in real time.
 
 ### Media: test files, real files and probes (M14)
 
