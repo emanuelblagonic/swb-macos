@@ -73,6 +73,8 @@ pub const GL_UNIFORM_BLOCK_BINDING: u32 = 0x8A3F;
 pub const GL_UNIFORM_BLOCK_DATA_SIZE: u32 = 0x8A40;
 /// `INVALID_INDEX`: no uniform block of the name.
 pub const GL_INVALID_INDEX: u32 = 0xFFFF_FFFF;
+pub const GL_PIXEL_PACK_BUFFER: u32 = 0x88EB;
+pub const GL_PIXEL_UNPACK_BUFFER: u32 = 0x88EC;
 pub const GL_MAP_READ_BIT: u32 = 0x0001;
 pub const GL_COLOR: u32 = 0x1800;
 pub const GL_DEPTH: u32 = 0x1801;

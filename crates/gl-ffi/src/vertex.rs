@@ -48,14 +48,15 @@ use crate::Error;
 use crate::consts::{
     GL_ARRAY_BUFFER, GL_BYTE, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_ELEMENT_ARRAY_BUFFER,
     GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_FIXED, GL_FLOAT, GL_HALF_FLOAT, GL_INT,
-    GL_INT_2_10_10_10_REV, GL_MAP_READ_BIT, GL_MAX_VERTEX_ATTRIBS, GL_SHORT, GL_UNIFORM_BUFFER,
-    GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_INT_2_10_10_10_REV, GL_UNSIGNED_SHORT,
-    GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
+    GL_INT_2_10_10_10_REV, GL_MAP_READ_BIT, GL_MAX_VERTEX_ATTRIBS, GL_PIXEL_PACK_BUFFER,
+    GL_PIXEL_UNPACK_BUFFER, GL_SHORT, GL_UNIFORM_BUFFER, GL_UNSIGNED_BYTE, GL_UNSIGNED_INT,
+    GL_UNSIGNED_INT_2_10_10_10_REV, GL_UNSIGNED_SHORT, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
 };
 use crate::context::GlContext;
 use crate::data::{Bytes, BytesMut};
 use crate::handles::{Buffer, VertexArray};
 use crate::loader::GlFunctions;
+use crate::pixel_buffers::leave_pixel_target;
 
 // macOS: the bounds check of the draws (ADR 0179).
 #[cfg(target_os = "macos")]
@@ -89,10 +90,15 @@ pub(crate) struct VertexShadow {
     /// The context's bindings: `ARRAY_BUFFER`, `COPY_READ_BUFFER`,
     /// `COPY_WRITE_BUFFER` (names; 0: none).
     array_buffer: u32,
-    copy_read: u32,
+    pub(crate) copy_read: u32,
     copy_write: u32,
     /// The bindings of `UNIFORM_BUFFER` (`uniform_blocks.rs`).
     pub(crate) uniform: crate::uniform_blocks::UniformBindings,
+    /// The buffers of `PIXEL_PACK_BUFFER` and `PIXEL_UNPACK_BUFFER`
+    /// (names; 0: none). They are recorded only: the driver has them
+    /// bound only inside a call of the layer (`pixel_buffers.rs`).
+    pub(crate) pixel_pack: u32,
+    pub(crate) pixel_unpack: u32,
     /// The number of attributes.
     count: usize,
     /// True once a draw was refused because the driver's bindings had no
@@ -170,13 +176,15 @@ impl VertexShadow {
     }
 
     /// Records a `glBindBuffer` of one of the bound targets.
-    fn bind(&mut self, target: u32, buffer: u32) -> Result<(), Error> {
+    pub(crate) fn bind(&mut self, target: u32, buffer: u32) -> Result<(), Error> {
         let serial = self.serial(buffer);
         match target {
             GL_ARRAY_BUFFER => self.array_buffer = buffer,
             GL_COPY_READ_BUFFER => self.copy_read = buffer,
             GL_COPY_WRITE_BUFFER => self.copy_write = buffer,
             GL_UNIFORM_BUFFER => self.uniform.generic = buffer,
+            GL_PIXEL_PACK_BUFFER => self.pixel_pack = buffer,
+            GL_PIXEL_UNPACK_BUFFER => self.pixel_unpack = buffer,
             GL_ELEMENT_ARRAY_BUFFER => self.current_mut()?.element_buffer = serial,
             _ => return Err(Error::Refused("a buffer target outside the subset")),
         }
@@ -191,6 +199,8 @@ impl VertexShadow {
             GL_COPY_READ_BUFFER => self.copy_read != 0,
             GL_COPY_WRITE_BUFFER => self.copy_write != 0,
             GL_UNIFORM_BUFFER => self.uniform.generic != 0,
+            GL_PIXEL_PACK_BUFFER => self.pixel_pack != 0,
+            GL_PIXEL_UNPACK_BUFFER => self.pixel_unpack != 0,
             GL_ELEMENT_ARRAY_BUFFER => self.current()?.element_buffer != 0,
             _ => return Err(Error::Refused("a buffer target outside the subset")),
         };
@@ -209,6 +219,8 @@ impl VertexShadow {
             &mut self.array_buffer,
             &mut self.copy_read,
             &mut self.copy_write,
+            &mut self.pixel_pack,
+            &mut self.pixel_unpack,
         ] {
             if *binding == name {
                 *binding = 0;
@@ -392,9 +404,11 @@ impl GlContext {
     }
 
     /// `glBindBuffer` of `ARRAY_BUFFER`, `ELEMENT_ARRAY_BUFFER`,
-    /// `COPY_READ_BUFFER`, `COPY_WRITE_BUFFER` or `UNIFORM_BUFFER` (other
-    /// targets are refused: the pixel buffer targets would change the
-    /// meaning of the pointers of pixel transfers).
+    /// `COPY_READ_BUFFER`, `COPY_WRITE_BUFFER` or `UNIFORM_BUFFER`. A bind
+    /// of `PIXEL_PACK_BUFFER` or `PIXEL_UNPACK_BUFFER` is recorded and not
+    /// given to the driver (`pixel_buffers.rs`): it would change the
+    /// meaning of the pointers of pixel transfers. Other targets are
+    /// refused.
     pub fn bind_buffer(&mut self, target: u32, buffer: Option<&Buffer>) -> Result<(), Error> {
         let name = buffer.map_or(Ok(0), |b| b.name_in(self.id))?;
         if !matches!(
@@ -405,7 +419,7 @@ impl GlContext {
                 | GL_COPY_WRITE_BUFFER
                 | GL_UNIFORM_BUFFER
         ) {
-            return Err(Error::Refused("a buffer target outside the subset"));
+            return self.record_pixel_buffer(target, name);
         }
         self.vertex.ready()?;
         let gl = self.gl()?;
@@ -427,6 +441,7 @@ impl GlContext {
         };
         let size = isize::try_from(size).map_err(|_| Error::Refused("buffer size"))?;
         let gl = self.gl()?;
+        self.enter_pixel_target(gl, target);
         // SAFETY: the driver reads `size` bytes from `pointer`, which has
         // that many (the slice or the checked shared range), or none
         // (null).
@@ -441,6 +456,7 @@ impl GlContext {
         }
         #[cfg(target_os = "macos")]
         self.bounds_stored(target, size as u64);
+        leave_pixel_target(gl, target);
         Ok(())
     }
 
@@ -453,9 +469,11 @@ impl GlContext {
         let offset = isize::try_from(offset).map_err(|_| Error::Refused("buffer offset"))?;
         let size = isize::try_from(data.len()).map_err(|_| Error::Refused("buffer size"))?;
         let gl = self.gl()?;
+        self.enter_pixel_target(gl, target);
         // SAFETY: the driver reads `size` bytes from the pointer, which has
         // that many (the slice or the checked shared range).
         unsafe { (gl.buffer_sub_data)(target, offset, size, data.pointer()) };
+        leave_pixel_target(gl, target);
         #[cfg(target_os = "macos")]
         self.bounds_written(target);
         Ok(())
@@ -477,8 +495,12 @@ impl GlContext {
         let number = |v: u64| isize::try_from(v).map_err(|_| Error::Refused("buffer range"));
         let (r, w, n) = (number(read_offset)?, number(write_offset)?, number(size)?);
         let gl = self.gl()?;
+        self.enter_pixel_target(gl, read);
+        self.enter_pixel_target(gl, write);
         // SAFETY: values only: both targets have a buffer (no address).
         unsafe { (gl.copy_buffer_sub_data)(read, write, r, w, n) };
+        leave_pixel_target(gl, read);
+        leave_pixel_target(gl, write);
         #[cfg(target_os = "macos")]
         self.bounds_written(write);
         Ok(())
@@ -838,7 +860,7 @@ mod tests {
     use super::VertexShadow;
     use crate::consts::{
         GL_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_ELEMENT_ARRAY_BUFFER, GL_FLOAT, GL_INT,
-        GL_INT_2_10_10_10_REV, GL_UNSIGNED_BYTE,
+        GL_INT_2_10_10_10_REV, GL_PIXEL_PACK_BUFFER, GL_PIXEL_UNPACK_BUFFER, GL_UNSIGNED_BYTE,
     };
 
     fn shadow() -> VertexShadow {
@@ -910,9 +932,18 @@ mod tests {
         s.deleted(4);
         assert!(s.bound(GL_ELEMENT_ARRAY_BUFFER).is_err());
         assert!(s.bound(GL_COPY_READ_BUFFER).is_err());
-        // PIXEL_PACK_BUFFER is never bound.
-        assert!(s.bind(0x88EB, 4).is_err());
-        assert!(s.bound(0x88EB).is_err());
+        // The pixel buffer targets are recorded (`pixel_buffers.rs`); a
+        // deleted buffer leaves them.
+        assert!(s.bound(GL_PIXEL_PACK_BUFFER).is_err());
+        s.bind(GL_PIXEL_PACK_BUFFER, 5).expect("target");
+        s.bind(GL_PIXEL_UNPACK_BUFFER, 5).expect("target");
+        assert!(s.bound(GL_PIXEL_PACK_BUFFER).is_ok() && s.bound(GL_PIXEL_UNPACK_BUFFER).is_ok());
+        assert_eq!((s.pixel_pack, s.pixel_unpack), (5, 5));
+        s.deleted(5);
+        assert_eq!((s.pixel_pack, s.pixel_unpack), (0, 0));
+        // TRANSFORM_FEEDBACK_BUFFER is outside the subset.
+        assert!(s.bind(0x8C8E, 4).is_err());
+        assert!(s.bound(0x8C8E).is_err());
         assert!(s.set_enabled(16, true).is_err());
         assert!(VertexShadow::default().ready().is_err());
         assert_eq!(VertexShadow::new(1, 1000).count, 64);

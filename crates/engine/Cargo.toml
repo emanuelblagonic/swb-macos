@@ -56,3 +56,8 @@ similar.workspace = true
 [[test]]
 name = "webgl"
 required-features = ["webgl"]
+
+# The WebGL cases against Chrome's answers on macOS (ADR 0181).
+[[test]]
+name = "webgl_chrome_mac"
+required-features = ["webgl"]

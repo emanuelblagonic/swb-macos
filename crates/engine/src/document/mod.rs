@@ -1256,6 +1256,10 @@ impl swb_web::EngineHost for DocumentState {
         DocumentState::image_pixels(self, node)
     }
 
+    fn video_pixels(&mut self, node: NodeId) -> Option<swb_web::ImagePixels> {
+        DocumentState::video_pixels(self, node)
+    }
+
     fn new_canvas(
         &mut self,
         node: NodeId,
@@ -1283,6 +1287,10 @@ impl swb_web::EngineHost for DocumentState {
 
     fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
         canvas_hooks::decode_image(data)
+    }
+
+    fn decode_image_straight(&mut self, data: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+        swb_paint::decode_straight(data)
     }
 
     fn encode_image(

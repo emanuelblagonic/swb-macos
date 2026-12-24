@@ -47,6 +47,8 @@ pub(crate) struct ContextShared {
     pub(crate) doc: DocKey,
     /// The webgl context lost flag (WebGL 1 §5.15.2).
     pub(crate) lost: Cell<bool>,
+    /// How far a loss by `WEBGL_lose_context` is (ADR 0181 section 2).
+    pub(crate) manual: Cell<super::extensions::ManualLoss>,
     /// The bytes that count against the page's limit, and the part of them
     /// that counts against the host's.
     pub(crate) page_bytes: Cell<u64>,
@@ -99,6 +101,7 @@ impl ContextShared {
             element,
             doc,
             lost: Cell::new(false),
+            manual: Cell::default(),
             page_bytes: Cell::new(0),
             host_bytes: Cell::new(0),
             copies: RefCell::default(),

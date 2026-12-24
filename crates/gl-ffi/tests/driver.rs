@@ -475,19 +475,16 @@ fn the_layer_refuses_what_would_read_or_write_other_memory() {
         gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0)
             .is_err()
     );
-    // A pointer without an array buffer, and a pixel buffer target.
+    // A pointer without an array buffer, and a buffer target outside the
+    // subset.
     assert!(
         gl.vertex_attrib_pointer(0, 2, GL_FLOAT, false, 0, 64)
             .is_err()
     );
     let buffer = gl.create_buffer().expect("buffer");
     assert!(
-        gl.bind_buffer(0x88EB, Some(&buffer)).is_err(),
-        "PIXEL_PACK_BUFFER"
-    );
-    assert!(
-        gl.bind_buffer(0x88EC, Some(&buffer)).is_err(),
-        "PIXEL_UNPACK_BUFFER"
+        gl.bind_buffer(0x8C8E, Some(&buffer)).is_err(),
+        "TRANSFORM_FEEDBACK_BUFFER"
     );
     assert!(
         gl.buffer_data(GL_ARRAY_BUFFER, BufferData::Size(16), GL_STATIC_DRAW)
@@ -775,10 +772,6 @@ fn buffer_ranges_are_read_through_a_mapping() {
     gl.read_buffer_range(&buffer, 32, BytesMut::Slice(&mut out))
         .expect("read");
     assert_eq!(out, bytes[0..8]);
-    assert!(
-        gl.bind_buffer(0x88EB, Some(&buffer)).is_err(),
-        "PIXEL_PACK_BUFFER"
-    );
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
 }
 
@@ -1309,3 +1302,6 @@ mod macos;
 #[cfg(target_os = "macos")]
 #[path = "macos/uniform_blocks.rs"]
 mod macos_uniform_blocks;
+
+#[path = "parts/pixel_buffers.rs"]
+mod pixel_buffers;

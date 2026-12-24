@@ -155,7 +155,9 @@ impl Context {
     pub(super) fn webgl1_has_no_mipmaps(&self, base: &Image) -> bool {
         let srgb = matches!(
             base.format.internal(),
-            InternalFormat::Sized(SizedFormat::Srgb8 | SizedFormat::Srgb8Alpha8)
+            Some(InternalFormat::Sized(
+                SizedFormat::Srgb8 | SizedFormat::Srgb8Alpha8
+            ))
         );
         self.webgl1() && (npot(base.size[0]) || npot(base.size[1]) || srgb)
     }

@@ -108,6 +108,9 @@ pub struct Route {
     pub reset: bool,
     /// The number of body responses so far (for [`Lie::ChangingTotal`]).
     pub answered: Arc<AtomicUsize>,
+    /// The number of requests left that get the body; then every request
+    /// gets a 302 to this URL (a server that sends a later range elsewhere).
+    pub redirect_later: Option<(Arc<AtomicUsize>, String)>,
 }
 
 impl Route {
@@ -131,7 +134,15 @@ impl Route {
             no_length: false,
             reset: false,
             answered: Arc::new(AtomicUsize::new(0)),
+            redirect_later: None,
         }
+    }
+
+    /// Answers the first `n` requests with the body and the later ones with
+    /// a 302 to `location`.
+    pub fn redirecting_after(mut self, n: usize, location: &str) -> Route {
+        self.redirect_later = Some((Arc::new(AtomicUsize::new(n)), location.to_owned()));
+        self
     }
 
     /// Waits `time` after each chunk of 16 KiB.
@@ -365,6 +376,17 @@ fn handle(shared: &Shared, stream: &TcpStream) {
     }
     if route.status != 200 {
         let _ = respond_text(stream, route.status, &[]);
+        return;
+    }
+    if let Some((left, location)) = &route.redirect_later
+        && left
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+            .is_err()
+    {
+        // With the headers of the route (a CORS request checks each hop).
+        let mut extra = vec![("Location", location.as_str())];
+        extra.extend(route.headers.iter().map(|(n, v)| (n.as_str(), v.as_str())));
+        let _ = respond_text(stream, 302, &extra);
         return;
     }
     if let Some((left, status)) = &route.ok_requests

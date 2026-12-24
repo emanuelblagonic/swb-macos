@@ -36,9 +36,12 @@ pub(crate) struct ContextData {
     /// `drawingBufferColorSpace` and `unpackColorSpace`: kept, not used
     /// (the drawing buffer is sRGB).
     color_spaces: [PredefinedColorSpace; 2],
-    /// The objects of the WebGL 1 extensions that the page enabled
+    /// The objects of the extensions that `getExtension` returned (ADR
+    /// 0181 section 2).
+    pub(super) extensions: HashMap<swb_gpu_ipc::Extension, Gc<Object>>,
+    /// The objects of the WebGL 1 extensions whose features WebGL 2 has
     /// (`webgl1_extensions.rs`).
-    pub(super) extensions: Vec<(super::webgl1::Extension, Gc<Object>)>,
+    pub(super) webgl1_extensions: Vec<(super::webgl1::Extension, Gc<Object>)>,
 }
 
 impl ContextData {
@@ -50,17 +53,18 @@ impl ContextData {
             objects: HashMap::new(),
             pending: HashSet::new(),
             color_spaces: [PredefinedColorSpace::Srgb; 2],
-            extensions: Vec::new(),
+            extensions: HashMap::new(),
+            webgl1_extensions: Vec::new(),
         }
     }
 }
 
 impl GenericData for ContextData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
-        for object in self.objects.values() {
+        for object in self.objects.values().chain(self.extensions.values()) {
             tracer.object(*object);
         }
-        for (_, object) in &self.extensions {
+        for (_, object) in &self.webgl1_extensions {
             tracer.object(*object);
         }
     }
@@ -266,26 +270,6 @@ pub(crate) fn get_context_attributes(
 
 pub(crate) fn is_context_lost(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
     Ok(!ctx(cx, this)?.live())
-}
-
-/// No extensions (ADR 0060 section 10); `null` when lost.
-pub(crate) fn get_supported_extensions(
-    cx: &mut Cx<'_>,
-    this: Platform,
-) -> b::Result<Option<Vec<String>>> {
-    if !ctx(cx, this)?.live() {
-        return Ok(None);
-    }
-    super::webgl1_extensions::supported(cx, this).map(Some)
-}
-
-pub(crate) fn get_extension(
-    cx: &mut Cx<'_>,
-    this: Platform,
-    name: &str,
-) -> b::Result<Option<Gc<Object>>> {
-    let _ = data(cx, this)?;
-    super::webgl1_extensions::get(cx, this, name)
 }
 
 pub(crate) fn get_parameter(cx: &mut Cx<'_>, this: Platform, pname: u32) -> b::Result<Value> {

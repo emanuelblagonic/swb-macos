@@ -10,7 +10,7 @@
 //! <https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.6>,
 //! <https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf>
 
-use swb_gpu_ipc::{InternalFormat, PixelStore, SizedFormat, UnsizedFormat};
+use swb_gpu_ipc::{CompressedFormat, InternalFormat, PixelStore, SizedFormat, UnsizedFormat};
 
 use super::uniforms::ValueClass;
 
@@ -525,6 +525,52 @@ pub(super) fn format_info(format: SizedFormat) -> FormatInfo {
             [0; 4],
             &[(DEPTH_STENCIL, FLOAT_32_UNSIGNED_INT_24_8_REV)],
         ),
+        // `EXT_texture_norm16`: a context has these formats only with the
+        // extension, which makes `R16`, `RG16` and `RGBA16`
+        // color-renderable.
+        S::R16 => row(
+            2,
+            Unorm,
+            (true, true),
+            R,
+            [16, 0, 0, 0],
+            &[(RED, UNSIGNED_SHORT)],
+        ),
+        S::Rg16 => row(
+            4,
+            Unorm,
+            (true, true),
+            RG_,
+            [16, 16, 0, 0],
+            &[(RG, UNSIGNED_SHORT)],
+        ),
+        S::Rgb16 => row(
+            6,
+            Unorm,
+            (false, true),
+            RGB_,
+            [16, 16, 16, 0],
+            &[(RGB, UNSIGNED_SHORT)],
+        ),
+        S::Rgba16 => row(
+            8,
+            Unorm,
+            (true, true),
+            RGBA_,
+            [16; 4],
+            &[(RGBA, UNSIGNED_SHORT)],
+        ),
+        S::R16Snorm => row(2, Snorm, (false, true), R, [16, 0, 0, 0], &[(RED, SHORT)]),
+        S::Rg16Snorm => row(4, Snorm, (false, true), RG_, [16, 16, 0, 0], &[(RG, SHORT)]),
+        S::Rgb16Snorm => row(
+            6,
+            Snorm,
+            (false, true),
+            RGB_,
+            [16, 16, 16, 0],
+            &[(RGB, SHORT)],
+        ),
+        S::Rgba16Snorm => row(8, Snorm, (false, true), RGBA_, [16; 4], &[(RGBA, SHORT)]),
     };
     FormatInfo {
         bytes: r.bytes,
@@ -567,6 +613,9 @@ fn unsized_pairs(format: UnsizedFormat) -> &'static [(u32, u32)] {
 pub(super) enum TexFormat {
     Sized(SizedFormat),
     Unsized(UnsizedFormat, u32),
+    /// A format of a compressed texture extension (`compressedTexImage*`,
+    /// `texStorage*`; ADR 0181 section 2).
+    Compressed(CompressedFormat),
 }
 
 impl TexFormat {
@@ -579,11 +628,13 @@ impl TexFormat {
         }
     }
 
-    /// The internal format of the records.
-    pub(super) fn internal(self) -> InternalFormat {
+    /// The internal format of the records of images from pixels; `None`
+    /// for a compressed format, which has its own records.
+    pub(super) fn internal(self) -> Option<InternalFormat> {
         match self {
-            TexFormat::Sized(format) => InternalFormat::Sized(format),
-            TexFormat::Unsized(format, _) => InternalFormat::Unsized(format),
+            TexFormat::Sized(format) => Some(InternalFormat::Sized(format)),
+            TexFormat::Unsized(format, _) => Some(InternalFormat::Unsized(format)),
+            TexFormat::Compressed(_) => None,
         }
     }
 
@@ -603,7 +654,7 @@ impl TexFormat {
                 Some(SizedFormat::Rgb565)
             }
             TexFormat::Unsized(UnsizedFormat::Rgb, _) => Some(SizedFormat::Rgb8),
-            TexFormat::Unsized(..) => None,
+            TexFormat::Unsized(..) | TexFormat::Compressed(_) => None,
         }
     }
 
@@ -612,7 +663,10 @@ impl TexFormat {
     pub(super) fn same_as(self, other: TexFormat) -> bool {
         match (self.effective(), other.effective()) {
             (Some(a), Some(b)) => a == b,
-            (None, None) => self.internal() == other.internal(),
+            (None, None) => match (self, other) {
+                (TexFormat::Compressed(a), TexFormat::Compressed(b)) => a == b,
+                _ => self.internal() == other.internal(),
+            },
             _ => false,
         }
     }
@@ -621,6 +675,7 @@ impl TexFormat {
     pub(super) fn info(self) -> FormatInfo {
         match self {
             TexFormat::Sized(format) => format_info(format),
+            TexFormat::Compressed(format) => compressed_info(format),
             TexFormat::Unsized(format, kind) => {
                 let pairs = unsized_pairs(format);
                 let luminance = |bytes: u32, components: u8| FormatInfo {
@@ -658,6 +713,26 @@ impl TexFormat {
     }
 }
 
+/// The facts of a compressed format: filterable, never color-renderable,
+/// no uploads from pixels, and no bytes per texel (an image's bytes are
+/// those of its blocks, `CompressedFormat::image_size`). The formats with
+/// signed or floating-point values read as floats too.
+fn compressed_info(format: CompressedFormat) -> FormatInfo {
+    FormatInfo {
+        bytes: 0,
+        kind: Kind::Unorm,
+        class: ValueClass::Float,
+        color_renderable: false,
+        filterable: true,
+        depth: false,
+        stencil: false,
+        components: R | G | B | A,
+        bits: [8; 4],
+        srgb: format.srgb(),
+        uploads: &[],
+    }
+}
+
 /// The pairs of uploads from an image source by internal format (WebGL 2
 /// §5.14.8, the table of `texImage2D` with a `TexImageSource`).
 pub(super) fn image_source_pairs(format: TexFormat) -> &'static [(u32, u32)] {
@@ -665,7 +740,7 @@ pub(super) fn image_source_pairs(format: TexFormat) -> &'static [(u32, u32)] {
     let TexFormat::Sized(format) = format else {
         return match format {
             TexFormat::Unsized(f, _) => unsized_pairs(f),
-            TexFormat::Sized(_) => &[],
+            TexFormat::Sized(_) | TexFormat::Compressed(_) => &[],
         };
     };
     match format {
@@ -927,8 +1002,11 @@ pub(super) fn copy_format(internal: u32) -> Option<TexFormat> {
         InternalFormat::Unsized(format) => Some(TexFormat::Unsized(format, UNSIGNED_BYTE)),
         InternalFormat::Sized(format) => {
             let info = format_info(format);
-            matches!(info.kind, Kind::Unorm | Kind::Int | Kind::Uint)
-                .then_some(TexFormat::Sized(format))
+            // The formats of `EXT_texture_norm16` are not in the measured
+            // set.
+            (matches!(info.kind, Kind::Unorm | Kind::Int | Kind::Uint)
+                && format.extension().is_none())
+            .then_some(TexFormat::Sized(format))
         }
     }
 }
@@ -940,6 +1018,11 @@ pub(super) fn copy_format(internal: u32) -> Option<TexFormat> {
 /// has the source's bits in each of its components, and the sRGB encoding
 /// agrees.
 pub(super) fn copy_compatible(dest: TexFormat, source: &FormatInfo) -> bool {
+    if matches!(dest, TexFormat::Compressed(_)) {
+        // No copy into a compressed image (the WebGL compressed texture
+        // extensions).
+        return false;
+    }
     let to = dest.info();
     let wanted = to.components & !L;
     if wanted & !source.components != 0 {
@@ -1004,7 +1087,18 @@ mod tests {
             let (f, t) = format.upload_pair();
             assert!(info.uploads.contains(&(f.gl(), t.gl())), "{format:?}");
         }
-        assert_eq!(SizedFormat::ALL.len(), 54);
+        // OpenGL ES 3.0 has 54; `EXT_texture_norm16` adds 8.
+        assert_eq!(SizedFormat::ALL.len(), 62);
+        let dxt1 = CompressedFormat::from_gl(0x83F0).expect("DXT1 is in the table");
+        let compressed = TexFormat::Compressed(dxt1);
+        assert!(compressed.internal().is_none() && compressed.effective().is_none());
+        assert!(compressed.same_as(compressed) && !compressed.info().color_renderable);
+        assert!(!copy_compatible(
+            compressed,
+            &format_info(SizedFormat::Rgba8)
+        ));
+        assert_eq!(image_source_pairs(compressed), []);
+        assert_eq!(copy_format(0x805B), None, "RGBA16");
         let rgba = TexFormat::Unsized(UnsizedFormat::Rgba, UNSIGNED_SHORT_4_4_4_4);
         assert_eq!(rgba.effective(), Some(SizedFormat::Rgba4));
         assert!(rgba.same_as(TexFormat::Sized(SizedFormat::Rgba4)));

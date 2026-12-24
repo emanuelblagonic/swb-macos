@@ -180,13 +180,13 @@ pub(crate) enum AttribInput {
     Uint(Vec<u32>),
 }
 
-/// The class of the values of a shader input type and the locations that
-/// it takes (a matrix one per column).
 /// The number of attribute locations of an input of the type `ty`.
 pub(super) fn locations(ty: u32) -> u32 {
     input_class(ty).1
 }
 
+/// The class of the values of a shader input type and the locations that
+/// it takes (a matrix one per column).
 fn input_class(ty: u32) -> (ValueClass, u32) {
     match ty {
         0x1404 | 0x8B53..=0x8B55 => (ValueClass::Int, 1),

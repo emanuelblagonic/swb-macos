@@ -35,6 +35,7 @@ const INTERFACE_ATTRS: &[&str] = &[
     "SwbLateMembers",
     "SwbNotANode",
     "SwbHtmlDda",
+    "LegacyNoInterfaceObject",
     "SwbFeature",
 ];
 /// The extended attributes of every kind of member.

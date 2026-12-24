@@ -1,9 +1,9 @@
 //! The image sources of the canvas APIs (HTML "`CanvasImageSource`",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#canvasimagesource>):
 //! what `drawImage`, `createPattern` and `createImageBitmap` read from a
-//! `<canvas>` or `<img>` element, an `ImageBitmap` or an `OffscreenCanvas`.
-//! A `<video>` element draws nothing (video frames are not read yet), and so
-//! does an SVG image.
+//! `<canvas>`, `<img>` or `<video>` element, an `ImageBitmap` or an
+//! `OffscreenCanvas`. A `<video>` element gives the frame that it shows now
+//! (ADR 0181); one without a frame draws nothing, and so does an SVG image.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -91,8 +91,9 @@ pub(crate) enum Source {
     Bitmap(Option<(Arc<Pixmap>, bool)>),
     /// An `OffscreenCanvas`.
     Offscreen(Rc<RefCell<Canvas>>),
-    /// A source that draws nothing without an error (an `HTMLVideoElement`,
-    /// an SVG `image`).
+    /// An `HTMLVideoElement`.
+    Video(NodeId),
+    /// A source that draws nothing without an error (an SVG `image`).
     Nothing,
 }
 
@@ -106,7 +107,11 @@ pub(crate) fn source_of(rt: &Runtime, value: Value) -> b::Result<Source> {
         let node = b::convert::node(rt, value, g::HTML_IMAGE_ELEMENT, "HTMLImageElement")?;
         return Ok(Source::Image(node));
     }
-    if rt.implements(value, g::HTML_VIDEO_ELEMENT) || rt.implements(value, g::SVG_IMAGE_ELEMENT) {
+    if rt.implements(value, g::HTML_VIDEO_ELEMENT) {
+        let node = b::convert::node(rt, value, g::HTML_VIDEO_ELEMENT, "HTMLVideoElement")?;
+        return Ok(Source::Video(node));
+    }
+    if rt.implements(value, g::SVG_IMAGE_ELEMENT) {
         return Ok(Source::Nothing);
     }
     if let Some(bitmap) = crate::canvas_bitmap::pixels_of(rt, value) {
@@ -205,6 +210,23 @@ pub(crate) fn resolve(
         Source::Offscreen(canvas) => of_canvas(canvas, own),
         Source::Canvas(node) => of_element(rt, *node, own),
         Source::Image(node) => of_image(rt, *node),
+        // HTML "check the usability of the image argument": a video without
+        // a frame (its `readyState` is `HAVE_NOTHING` or `HAVE_METADATA`) is
+        // "bad" and draws nothing.
+        Source::Video(node) => Ok(match engine_mut(rt)?.video_pixels(*node) {
+            Some(frame) => {
+                let natural = (f64::from(frame.width), f64::from(frame.height));
+                Resolved {
+                    natural,
+                    scale: (
+                        f64::from(frame.pixels.width()) / natural.0.max(1.0),
+                        f64::from(frame.pixels.height()) / natural.1.max(1.0),
+                    ),
+                    pixels: Pixels::Shared(frame.pixels, frame.origin_clean),
+                }
+            }
+            None => nothing((0.0, 0.0)),
+        }),
     }
 }
 

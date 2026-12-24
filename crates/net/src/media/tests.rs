@@ -906,6 +906,126 @@ fn cors_applies_to_the_request_of_the_element() {
     assert_eq!(read_to_end(&mut opaque), pattern(5000));
 }
 
+/// What a resource gives when its first body closes after 300,000 bytes
+/// and the next response is refused: the 4 whole blocks of the first
+/// response, and at most the rest of it (the bytes of the block that did
+/// not complete are readable until the retry drops them). No byte of the
+/// refused response, which is not the pattern.
+fn assert_only_the_first_body(data: &[u8]) {
+    assert!((262_144..=300_000).contains(&data.len()), "{}", data.len());
+    assert!(is_pattern(0, data));
+}
+
+/// Reads `resource` to its end or its failure: the bytes and the error.
+fn read_until_error(resource: &mut MediaResource) -> (Vec<u8>, Option<io::Error>) {
+    let mut data = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        match resource.read(&mut buf) {
+            Ok(0) => return (data, None),
+            Ok(n) => data.extend_from_slice(&buf[..n]),
+            Err(error) => return (data, Some(error)),
+        }
+    }
+}
+
+/// ADR 0181 section 1 (HTML "verify a media response"): each range request
+/// has its own redirects. The first response is the page's own; the server
+/// sends the next range to another origin. That response is opaque and has
+/// another origin: it is refused, none of its bytes is readable, and the
+/// resource is not readable by the page from then on.
+#[test]
+fn a_later_range_that_is_redirected_to_another_origin_is_refused() {
+    let other = TestServer::start(vec![("/secret.mp4", Route::bytes(vec![0xEE; MIB]))]);
+    let own = TestServer::start(vec![(
+        "/v.mp4",
+        Route::bytes(pattern(MIB))
+            .closing_after(300_000, 1)
+            .redirecting_after(1, other.url("/secret.mp4").as_str()),
+    )]);
+    let page = own.url("/").origin();
+    let loader = loader();
+    let mut resource =
+        loader.open_media(request(own.url("/v.mp4")).with_initiator(Some(page.clone())));
+    assert_eq!(resource.size(), Some(MIB as u64));
+    let handle = resource.handle();
+    assert_eq!(handle.cors_same_origin(), Some(true));
+    let (data, error) = read_until_error(&mut resource);
+    assert_only_the_first_body(&data);
+    let error = error.expect("the resource fails").to_string();
+    assert!(error.contains("another origin"), "{error}");
+    assert_eq!(handle.cors_same_origin(), Some(false));
+    assert_eq!(ranges(&own), ["/v.mp4 bytes=0-", "/v.mp4 bytes=262144-"]);
+    assert_eq!(ranges(&other), ["/secret.mp4 bytes=262144-"]);
+    // A new load of the page's own file starts clean.
+    own.set("/w.mp4", Route::bytes(pattern(5000)));
+    let mut again = loader.open_media(request(own.url("/w.mp4")).with_initiator(Some(page)));
+    assert_eq!(read_to_end(&mut again), pattern(5000));
+    assert_eq!(again.handle().cors_same_origin(), Some(true));
+}
+
+/// The reverse: the first response comes from another origin (a redirect of
+/// the page's URL), a later range is redirected back to the page's origin.
+/// The resource is not readable from its first response, and the later
+/// response, which is opaque as its request is, is refused.
+#[test]
+fn an_opaque_resource_takes_no_later_range_of_the_pages_origin() {
+    let own = TestServer::start(vec![("/own.mp4", Route::bytes(vec![0xEE; MIB]))]);
+    let other = TestServer::start(vec![(
+        "/v.mp4",
+        Route::bytes(pattern(MIB))
+            .closing_after(300_000, 1)
+            .redirecting_after(1, own.url("/own.mp4").as_str()),
+    )]);
+    own.set("/start", Route::redirect(other.url("/v.mp4").as_str()));
+    let page = own.url("/").origin();
+    let loader = loader();
+    let mut resource = loader.open_media(request(own.url("/start")).with_initiator(Some(page)));
+    assert_eq!(resource.size(), Some(MIB as u64));
+    let handle = resource.handle();
+    assert_eq!(handle.cors_same_origin(), Some(false));
+    let (data, error) = read_until_error(&mut resource);
+    assert_only_the_first_body(&data);
+    assert!(error.is_some());
+    assert_eq!(handle.cors_same_origin(), Some(false));
+    assert_eq!(ranges(&own), ["/start bytes=0-", "/own.mp4 bytes=262144-"]);
+}
+
+/// A resource of another origin without CORS plays (its later ranges have
+/// the same origin) and is never readable; with `crossorigin` and responses
+/// that pass the CORS check, ranges of several origins are one readable
+/// resource.
+#[test]
+fn opaque_resources_play_unreadable_and_cors_responses_may_mix_origins() {
+    let page = Url::parse("https://page.test/").unwrap().origin();
+    let star = |route: Route| route.with_header("Access-Control-Allow-Origin", "*");
+    let second = TestServer::start(vec![("/v.mp4", star(Route::bytes(pattern(MIB))))]);
+    let first = TestServer::start(vec![
+        (
+            "/plain.mp4",
+            Route::bytes(pattern(MIB)).closing_after(300_000, 1),
+        ),
+        (
+            "/cors.mp4",
+            star(Route::bytes(pattern(MIB)))
+                .closing_after(300_000, 1)
+                .redirecting_after(1, second.url("/v.mp4").as_str()),
+        ),
+    ]);
+    let loader = loader();
+    let plain = request(first.url("/plain.mp4")).with_initiator(Some(page.clone()));
+    let mut opaque = loader.open_media(plain);
+    assert_eq!(read_to_end(&mut opaque), pattern(MIB));
+    assert_eq!(opaque.handle().cors_same_origin(), Some(false));
+    let mut cors = request(first.url("/cors.mp4")).with_initiator(Some(page));
+    cors.mode = RequestMode::Cors;
+    cors.credentials = CredentialsMode::SameOrigin;
+    let mut mixed = loader.open_media(cors);
+    assert_eq!(read_to_end(&mut mixed), pattern(MIB));
+    assert_eq!(mixed.handle().cors_same_origin(), Some(true));
+    assert_eq!(ranges(&second), ["/v.mp4 bytes=262144-"]);
+}
+
 #[test]
 fn file_urls_read_directly_and_seek() {
     let dir = TempDir::new();
@@ -914,6 +1034,7 @@ fn file_urls_read_directly_and_seek() {
     let loader = loader();
     let mut resource = loader.open_media(request(Url::from_file_path(&path).unwrap()));
     assert_eq!(resource.size(), Some(100_000));
+    assert_eq!(resource.handle().cors_same_origin(), None);
     assert_eq!(read_exact(&mut resource, 10), pattern(10));
     resource.seek(99_990).unwrap();
     assert_eq!(read_to_end(&mut resource), pattern(100_000)[99_990..]);
@@ -941,6 +1062,8 @@ fn data_and_memory_resources_are_in_memory() {
     assert_eq!(read_exact(&mut resource, 3), [0, 1, 2]);
     resource.seek(8).unwrap();
     assert_eq!(read_to_end(&mut resource), [8, 9]);
+    // No requests: the owner decides by the URL whether the page may read.
+    assert_eq!(resource.handle().cors_same_origin(), None);
     let mut blob = MediaResource::from_bytes(vec![7u8; 5]);
     assert_eq!(blob.size(), Some(5));
     assert_eq!(read_to_end(&mut blob), [7; 5]);

@@ -224,8 +224,10 @@ pub(crate) fn serve(control: UnixStream, test_commands: bool) -> i32 {
 /// checks itself.
 fn open_display() -> Result<(Rc<Display>, Ready, DriverLimits), String> {
     let display = Display::open().map_err(|e| e.to_string())?;
-    let probe = GlContext::new(&display).map_err(|e| e.to_string())?;
+    let mut probe = GlContext::new(&display).map_err(|e| e.to_string())?;
     let info = probe.info().map_err(|e| e.to_string())?;
+    let (extensions, max_anisotropy) =
+        crate::extensions::detect(&mut probe, &info.extensions).map_err(|e| e.to_string())?;
     let mut limits = Vec::new();
     for query in LIMITS {
         let values = match query.kind {
@@ -267,6 +269,10 @@ fn open_display() -> Result<(Rc<Display>, Ready, DriverLimits), String> {
     }
     let mut samples = Vec::new();
     for &format in RenderbufferFormat::ALL {
+        let needed = format.extensions();
+        if !needed.is_empty() && !needed.iter().any(|e| extensions.has(*e)) {
+            continue;
+        }
         let counts = probe
             .internalformat_samples(format.gl())
             .map_err(|e| e.to_string())?;
@@ -282,8 +288,19 @@ fn open_display() -> Result<(Rc<Display>, Ready, DriverLimits), String> {
         limits,
         precisions,
         samples,
+        extensions,
+        max_anisotropy,
     };
-    let driver = driver_limits(&ready.limits);
+    let mut driver = driver_limits(&ready.limits);
+    driver.extensions = extensions;
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "detect gives 0 or a value from 1 to 64"
+    )]
+    {
+        driver.max_anisotropy = max_anisotropy as u32;
+    }
     log::debug!(
         "display {:?}: {} {} ({})",
         display.info().kind,
@@ -330,6 +347,9 @@ fn driver_limits(limits: &[Limit]) -> DriverLimits {
         texture_units: side("MAX_COMBINED_TEXTURE_IMAGE_UNITS", defaults.texture_units),
         draw_buffers: side("MAX_DRAW_BUFFERS", defaults.draw_buffers),
         color_attachments: side("MAX_COLOR_ATTACHMENTS", defaults.color_attachments),
+        // `open_display` sets them from the probes.
+        extensions: defaults.extensions,
+        max_anisotropy: defaults.max_anisotropy,
     }
 }
 

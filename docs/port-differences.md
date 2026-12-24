@@ -224,6 +224,31 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   run on Linux, the Python not linted**), and `webgl-draw-of-2-31-vertices` expects `INVALID_OPERATION` from its
   `drawArrays` call when `navigator.platform` names a Mac.
 
+### WebGL extensions and texture sources (ADR 0181)
+
+New features in shared code, written on the Mac; **nobody compiled or ran them for Linux**.
+
+- `Ready` of the GPU protocol has two new fields (the extensions of the driver, the largest anisotropy), so a
+  browser and a GPU process of different builds do not fit (the build id already refuses that pair).
+- The GPU process tests the driver for the extensions when it starts (`gpu/src/extensions.rs`). On macOS three of
+  them are core in OpenGL 4.1; on Linux the code reads the names of the driver's extension string
+  (`GL_OES_texture_float_linear`, `GL_EXT_float_blend`, `GL_EXT_depth_clamp`, `GL_EXT_texture_filter_anisotropic`)
+  and makes the same test textures. What llvmpipe answers is not known.
+- A context on Linux now offers extensions too (before: none), and sample counts for float renderbuffer formats.
+  Recorded answers of Chromium on llvmpipe that name extensions were not changed; the tests that read them run with
+  a recorder in place of a driver (`web/tests/webgl.rs`: two departures changed).
+- `justfile`: `test-webgl` runs the new test `gpu_process_compressed`. The extension cases of
+  `engine/tests/webgl_chrome_mac.rs` are `cfg(target_os = "macos")`.
+- `swb-webidl`: the extended attribute `[LegacyNoInterfaceObject]`. Every generated file changed in its first line
+  (the list of IDL files).
+- `crates/gl-ffi/tests/data/khronos-commands.txt` was edited by hand (four `glCompressedTex*` lines, and
+  `glGetBufferParameteri64v` for the pixel buffers); the tool that writes it needs a download.
+- Pixel buffer objects (ADR 0181 section 3): `swb-gl-ffi` binds a buffer to `PIXEL_PACK_BUFFER` or
+  `PIXEL_UNPACK_BUFFER` only inside its own functions, and checks every transfer through one against
+  `GL_BUFFER_SIZE` before the driver call, on Linux as on macOS (there Mesa would answer `INVALID_OPERATION`
+  itself). `BufferTarget` of the protocol has the two targets, and five new commands (131 to 135). `justfile`:
+  `test-webgl` runs the new test `gpu_process_pixel_buffers`.
+
 ### Drawing
 
 - An image at its own size in device pixels (a canvas, a video, a picture) is copied in place of sampled

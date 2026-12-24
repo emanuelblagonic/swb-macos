@@ -1939,6 +1939,16 @@ pub trait EngineHost: Any {
         ImageDraw::Nothing
     }
 
+    /// The frame that the `video` element `node` shows now, for a script
+    /// that reads it (a texture upload of WebGL, `drawImage`; ADR 0181): the
+    /// pixels (their size can differ from the natural size, which `width`
+    /// and `height` are). `None` for a video without a frame. The default
+    /// has no videos.
+    fn video_pixels(&mut self, node: NodeId) -> Option<ImagePixels> {
+        let _ = node;
+        None
+    }
+
     /// The canvas of the `<canvas>` element `node` for its 2D context, made
     /// with a bitmap of `size` (the element's `width` and `height`) and
     /// opaque for `{alpha: false}` (ADR 0051 section 6). The engine keeps it
@@ -1992,6 +2002,16 @@ pub trait EngineHost: Any {
     /// The pixels (premultiplied RGBA) of an encoded image, for
     /// `createImageBitmap(blob)`; `None` if it cannot be decoded.
     fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
+        let _ = data;
+        None
+    }
+
+    /// The straight (not premultiplied) RGBA pixels of an encoded image with
+    /// their width and height, rows top first, for `createImageBitmap(blob,
+    /// {premultiplyAlpha: "none"})`; `None` if this host or the image's
+    /// format has no such decode (the caller then takes
+    /// [`EngineHost::decode_image`]).
+    fn decode_image_straight(&mut self, data: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
         let _ = data;
         None
     }

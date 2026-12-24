@@ -184,12 +184,9 @@ impl GlContext {
         let mut rebound = false;
         let mut result = Ok(());
         for block in 0..count {
-            match self.block_fits(gl, program, block) {
-                Ok(changed) => rebound |= changed,
-                Err(error) => {
-                    result = Err(error);
-                    break;
-                }
+            result = self.block_fits(gl, program, block, &mut rebound);
+            if result.is_err() {
+                break;
             }
         }
         if rebound {
@@ -203,9 +200,15 @@ impl GlContext {
     }
 
     /// Checks one active block of the program in use and makes the
-    /// driver's binding of its point what the block may read. True if the
-    /// driver's binding changed.
-    fn block_fits(&self, gl: &GlFunctions, program: u32, block: u32) -> Result<bool, Error> {
+    /// driver's binding of its point what the block may read. Sets
+    /// `rebound` when it bound a buffer, also when the check fails then.
+    fn block_fits(
+        &self,
+        gl: &GlFunctions,
+        program: u32,
+        block: u32,
+        rebound: &mut bool,
+    ) -> Result<(), Error> {
         let block_integer = |pname| {
             let mut value = -1;
             // SAFETY: an active block of the program in use (an index
@@ -230,9 +233,10 @@ impl GlContext {
         let wanted = fitting(page, sizes, data_size).ok_or(Error::OutOfRange)?;
         let point = point as u32;
         if self.driver_binding(point) == wanted {
-            return Ok(false);
+            return Ok(());
         }
         let (name, offset, size) = wanted;
+        *rebound = true;
         if size == 0 {
             // SAFETY: values only: a binding point that the page's
             // binding passed the check of, and a live name.
@@ -253,7 +257,7 @@ impl GlContext {
         if self.driver_binding(point) != wanted {
             return Err(Error::OutOfRange);
         }
-        Ok(true)
+        Ok(())
     }
 
     /// The driver's binding of the point `point`: the name of the buffer,

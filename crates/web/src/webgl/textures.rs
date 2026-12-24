@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use swb_gpu_ipc::{Command, ErrorCode, PixelStore, SizedFormat, TextureParameter, TextureTarget};
+use swb_gpu_ipc::{Command, ErrorCode, PixelStore, TextureParameter, TextureTarget};
 
 use super::context::{Context, ObjectKind, ObjectRef, Param};
 use super::formats::TexFormat;
@@ -92,7 +92,10 @@ impl Image {
     /// The bytes that the image costs in the driver.
     pub(super) fn bytes(&self) -> u64 {
         let [w, h, d] = self.size.map(u64::from);
-        w * h * d * u64::from(self.format.info().bytes)
+        match self.format {
+            TexFormat::Compressed(format) => format.image_size(self.size).unwrap_or(u64::MAX),
+            format => w * h * d * u64::from(format.info().bytes),
+        }
     }
 }
 
@@ -108,6 +111,8 @@ pub(super) struct Params {
     pub(super) ints: [i32; 9],
     /// `TEXTURE_MIN_LOD` and `TEXTURE_MAX_LOD` as the page gave them.
     pub(super) lod: [f32; 2],
+    /// `TEXTURE_MAX_ANISOTROPY_EXT` (`EXT_texture_filter_anisotropic`).
+    pub(super) anisotropy: f32,
 }
 
 impl Default for Params {
@@ -118,6 +123,7 @@ impl Default for Params {
             // NONE, COMPARE_FUNC LEQUAL.
             ints: [0x2601, 0x2702, 0x2901, 0x2901, 0x2901, 0, 1000, 0, 0x0203],
             lod: [-1000.0, 1000.0],
+            anisotropy: 1.0,
         }
     }
 }
@@ -134,7 +140,9 @@ pub(super) fn int_index(parameter: TextureParameter) -> Option<usize> {
         TextureParameter::MaxLevel => 6,
         TextureParameter::CompareMode => COMPARE_MODE,
         TextureParameter::CompareFunc => 8,
-        TextureParameter::MinLod | TextureParameter::MaxLod => return None,
+        TextureParameter::MinLod | TextureParameter::MaxLod | TextureParameter::MaxAnisotropy => {
+            return None;
+        }
     })
 }
 
@@ -592,8 +600,13 @@ impl Context {
             self.error(ErrorCode::InvalidValue);
             return;
         }
-        let Some(format) = SizedFormat::from_gl(format) else {
-            self.error(ErrorCode::InvalidEnum);
+        let Some(format) = self.sized_format(format) else {
+            match self.compressed_format(format) {
+                Some(compressed) => {
+                    self.compressed_storage((target, id), levels.cast_unsigned(), compressed, size);
+                }
+                None => self.error(ErrorCode::InvalidEnum),
+            }
             return;
         };
         let info = format_info(format);
@@ -672,7 +685,7 @@ impl Context {
         let Some((target, id)) = self.bound_texture(target) else {
             return;
         };
-        let Some(parameter) = TextureParameter::from_gl(pname) else {
+        let Some(parameter) = self.texture_parameter_name(pname) else {
             self.error(ErrorCode::InvalidEnum);
             return;
         };
@@ -724,6 +737,23 @@ impl Context {
         } else {
             value as i32
         };
+        if parameter == TextureParameter::MaxAnisotropy {
+            // `EXT_texture_filter_anisotropic`: a value under 1 is
+            // `INVALID_VALUE`, and so is one over the maximum (Chromium,
+            // measured: probe case `ext-float`; the extension lets a
+            // driver clamp it).
+            #[allow(
+                clippy::cast_possible_truncation,
+                reason = "a GLfloat argument or a GLint, as the call gives"
+            )]
+            let value = if float { value as f32 } else { int as f32 };
+            if !(value >= 1.0 && value <= self.limits.max_anisotropy) {
+                self.error(ErrorCode::InvalidValue);
+                return None;
+            }
+            params.anisotropy = value;
+            return Some((params, ParameterValue::Float(value)));
+        }
         let Some(i) = int_index(parameter) else {
             // `TEXTURE_MIN_LOD` and `TEXTURE_MAX_LOD`: kept as given
             // (Chromium answers a NaN and an infinity, measured). The
@@ -768,7 +798,7 @@ impl Context {
         let Some((_, id)) = self.bound_texture(target) else {
             return Param::Null;
         };
-        let parameter = TextureParameter::from_gl(pname);
+        let parameter = self.texture_parameter_name(pname);
         if parameter.is_none()
             && !matches!(pname, TEXTURE_IMMUTABLE_FORMAT | TEXTURE_IMMUTABLE_LEVELS)
         {
@@ -808,7 +838,7 @@ impl Context {
         let images: Vec<Option<Image>> = (0..faces).map(|f| state.image(f, base)).collect();
         let first = images.first().copied().flatten();
         let ok = first.is_some_and(|first| {
-            let info = first.format.info();
+            let info = self.extended_info(first.format.effective(), first.format.info());
             let mippable = matches!(first.format, TexFormat::Unsized(..))
                 || (info.color_renderable && info.filterable);
             let cube_complete = images
@@ -953,6 +983,7 @@ pub(super) fn params_value(params: &Params, parameter: TextureParameter) -> Para
     match parameter {
         TextureParameter::MinLod => Param::Float(f64::from(params.lod[0])),
         TextureParameter::MaxLod => Param::Float(f64::from(params.lod[1])),
+        TextureParameter::MaxAnisotropy => Param::Float(f64::from(params.anisotropy)),
         p => int_index(p)
             .and_then(|i| params.ints.get(i))
             .map_or(Param::Null, |&v| Param::Int(i64::from(v))),
@@ -985,7 +1016,7 @@ mod tests {
             ..TextureState::default()
         };
         let image = Image {
-            format: TexFormat::Sized(SizedFormat::Rgba8),
+            format: TexFormat::Sized(swb_gpu_ipc::SizedFormat::Rgba8),
             size: [4, 4, 1],
         };
         t.images.insert((0, 0), image);

@@ -27,6 +27,13 @@
 //! [`NetError::Status`]. Redirects, CORS and cookies are those of the
 //! request (`fetch_request_with`); the later requests go to the final URL.
 //!
+//! **Origins.** Each request can be redirected on its own, so each response
+//! is checked before its body is read ([`origin`], HTML "verify a media
+//! response"): a response of another origin than the earlier ones, which the
+//! page may not read, fails the resource, and
+//! [`MediaHandle::cors_same_origin`] says whether the page may read every
+//! response that the resource got.
+//!
 //! **Cache.** A job on a thread of the media pool ([`pool`]) reads the
 //! body in chunks into 64 KiB blocks ([`cache`]). A read that needs a block
 //! that is not there and is more than 1 MiB ahead of the running request,
@@ -69,6 +76,7 @@
 
 mod cache;
 mod job;
+mod origin;
 mod pool;
 #[cfg(test)]
 mod tests;
@@ -86,6 +94,7 @@ use url::Url;
 pub use self::cache::BLOCK;
 use self::cache::{BLOCK_U64, Cache};
 use self::job::Job;
+use self::origin::Origins;
 pub(crate) use self::pool::MediaPool;
 use self::pool::Slot;
 use crate::budget::ByteBudget;
@@ -295,6 +304,8 @@ pub(crate) struct State {
     duration: Option<f64>,
     /// The URL of the later requests: the final URL of the first one.
     pub(crate) final_url: Url,
+    /// What the responses said about the origin of the resource.
+    pub(crate) origins: Origins,
     pub(crate) requests: u64,
     pub(crate) stalled: bool,
     /// Bytes of a body from byte 0 (a server that ignores `Range`) that the
@@ -1042,6 +1053,7 @@ impl MediaResource {
                 read_ahead: options.read_ahead,
                 duration: None,
                 final_url: request.url.clone(),
+                origins: Origins::default(),
                 requests: 0,
                 stalled: false,
                 discarded: 0,
@@ -1266,6 +1278,31 @@ impl MediaHandle {
         match &self.control.kind {
             Kind::Net(inner) => inner.lock().cache.byte_ranges().to_vec(),
             _ => Vec::new(),
+        }
+    }
+
+    /// The URL that the bytes come from: the URL of the request after the
+    /// redirects of the first response (before that response, the URL of
+    /// the request). `None` for a resource without a request (a file, bytes
+    /// in memory, a failed open).
+    pub fn final_url(&self) -> Option<Url> {
+        match &self.control.kind {
+            Kind::Net(inner) => Some(inner.lock().final_url.clone()),
+            _ => None,
+        }
+    }
+
+    /// Whether the document of the request may read every response that the
+    /// resource got so far (HTML "CORS-same-origin"), after the redirects of
+    /// each request: false from the first response without CORS of another
+    /// origin, and from a response that was refused because it mixed origins
+    /// (see the module [`origin`]), and it never becomes true again. `None`
+    /// for a resource without requests (a file, bytes in memory, a failed
+    /// open): the caller decides by the URL.
+    pub fn cors_same_origin(&self) -> Option<bool> {
+        match &self.control.kind {
+            Kind::Net(inner) => Some(inner.lock().origins.cors_same_origin()),
+            _ => None,
         }
     }
 

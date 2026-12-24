@@ -88,6 +88,7 @@
 //! sync::<swb_gl_ffi::PixelLayout>();
 //! ```
 
+mod compressed;
 mod consts;
 mod context;
 mod data;
@@ -101,6 +102,7 @@ mod images;
 mod loader;
 #[cfg(target_os = "macos")]
 mod mac;
+mod pixel_buffers;
 mod pixels;
 mod program;
 mod queries;
@@ -113,6 +115,7 @@ mod declarations;
 #[cfg(test)]
 mod lint_tables;
 
+pub use compressed::compressed_block;
 pub use consts::*;
 pub use context::{ContextInfo, FLOAT_LIMITS, GlContext, INTEGER_LIMITS};
 pub use data::{Bytes, BytesMut};
@@ -125,6 +128,7 @@ pub use handles::{
 };
 #[cfg(target_os = "macos")]
 pub use mac::memory::memory_footprint;
+pub use pixel_buffers::Pixels;
 pub use pixels::{PixelLayout, group_size, transfer_size};
 pub use shm::{Access, SharedMemory, SharedRange};
 #[cfg(target_os = "macos")]

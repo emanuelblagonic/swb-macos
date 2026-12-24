@@ -148,10 +148,11 @@ fn the_interfaces_are_chromiums() {
 fn contexts_and_their_attributes() {
     check_case(
         "contexts",
-        &[
-            ("extensions", "[]", "no extensions (ADR 0060 section 10)"),
-            ("loseContext", "false", "no WEBGL_lose_context"),
-        ],
+        &[(
+            "extensions",
+            r#"["EXT_color_buffer_float", "EXT_color_buffer_half_float", "EXT_depth_clamp", "EXT_float_blend", "EXT_texture_compression_bptc", "EXT_texture_compression_rgtc", "EXT_texture_filter_anisotropic", "EXT_texture_norm16", "KHR_parallel_shader_compile", "OES_texture_float_linear", "WEBGL_compressed_texture_astc", "WEBGL_compressed_texture_etc", "WEBGL_compressed_texture_s3tc", "WEBGL_compressed_texture_s3tc_srgb", "WEBGL_debug_renderer_info", "WEBGL_debug_shaders", "WEBGL_lose_context"]"#,
+            "the extensions that swb implements (ADR 0181 section 2): a context without a driver offers all of them",
+        )],
     );
 }
 
@@ -237,8 +238,8 @@ fn parameters_through_scripts() {
             ),
             (
                 "extensions",
-                "[0, false]",
-                "no extensions (ADR 0060 section 10)",
+                "[17, true]",
+                "the extensions that swb implements (ADR 0181 section 2); Chromium on SwiftShader has 29",
             ),
         ],
     );

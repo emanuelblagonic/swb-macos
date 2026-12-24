@@ -96,6 +96,20 @@ impl DocumentState {
         self.media.now_ms()
     }
 
+    /// The frame that the `video` element `node` shows now, for a script
+    /// that reads it ([`crate::media::Media::script_frame`]).
+    pub(crate) fn video_pixels(&mut self, node: NodeId) -> Option<swb_web::ImagePixels> {
+        let origin = self.origin();
+        let now_us = self.media.now_us;
+        let frame = self.media.script_frame(node, now_us, &origin)?;
+        Some(swb_web::ImagePixels {
+            pixels: frame.pixels,
+            width: frame.natural.0,
+            height: frame.natural.1,
+            origin_clean: frame.origin_clean,
+        })
+    }
+
     /// Tells the media state the page time (ms): the page does it when it
     /// lends the document to a task, so that `play()` and a read of
     /// `currentTime` in a task that runs after a jump of virtual time have

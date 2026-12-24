@@ -14,6 +14,7 @@
 use swb_js::{Gc, Object, Value};
 
 use super::bindings::{self as w};
+use super::texture_bindings::Source as ImageSource;
 use super::webgl1::{self, Role};
 use super::webgl1_textures::{self as textures, ImageCall};
 use crate::bindings::{self as b, Cx, Platform};
@@ -35,7 +36,6 @@ macro_rules! same {
 
 type Floats = t::ObjectOrUnrestrictedFloatSequence;
 type Ints = t::ObjectOrLongSequence;
-type ImageSource = t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement;
 
 /// `value` for the shared code: itself if the WebGL 1 context `this` has
 /// it in `role`, else a value that no version has (`webgl1::NO_ENUM`).

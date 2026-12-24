@@ -1266,6 +1266,51 @@ A WebGL 1 context sends it first, with `false`: the largest index of a
 type is a vertex there. On macOS the index check of the layer counts that
 index then (`gl-ffi/src/mac/bounds.rs`).
 
+## WebGL: texture sources, extensions, pixel buffers, transform feedback
+
+ADR 0181. What it adds to the parts above:
+
+1. Texture sources (`web/src/webgl/texture_bindings.rs`, `load_source`):
+   an `ImageBitmap` (its own orientation and alpha state; a bitmap of
+   straight pixels keeps them next to its premultiplied pixmap,
+   `web/src/canvas_bitmap.rs`), an `OffscreenCanvas`, and an
+   `HTMLVideoElement`. The engine gives the frame that a video shows
+   through `EngineHost::video_pixels` (`engine/src/media/frames.rs`,
+   `Media::script_frame`): the first read marks the element as read by
+   scripts, so that a video without a box converts its frames from then
+   on. `drawImage` of Canvas 2D and `createImageBitmap` take the same
+   frame. Whether a script may read the frame is a fact of the media
+   byte source, not of one URL: each `Range` request has its own
+   redirects, so `net/src/media/origin.rs` checks each response before
+   its body is read (HTML "verify a media response") and keeps whether
+   the page may read all of them (`MediaHandle::cors_same_origin`).
+2. Extensions. `swb_gpu_ipc::Extension` is the closed list. The GPU
+   process tests the driver when it starts (`gpu/src/extensions.rs`) and
+   names the extensions that it serves in `Ready`. A context offers
+   those and the browser's own, and keeps what the page enabled
+   (`web/src/webgl/extensions.rs`): enums of an extension resolve through
+   the context and are `INVALID_ENUM` while it is off. The extension
+   objects are interfaces of `web/idl/webgl-extensions.idl`
+   (`[LegacyNoInterfaceObject]`), made by
+   `web/src/webgl/extension_bindings.rs`. Compressed textures have their
+   own commands (`gpu-ipc/src/command/ext.rs`, numbers from 128), checks
+   on the browser side (`web/src/webgl/compressed.rs`) and again in the
+   GPU process, which keeps the format and size of each compressed level
+   (`gpu/src/execute/compressed.rs`); the block sizes are in
+   `gpu-ipc/src/compressed.rs` and, for the last check before the
+   driver, in `gl-ffi/src/compressed.rs`.
+3. Pixel buffer objects. The browser side keeps the two bindings and
+   checks the range of each transfer against its record of the buffer
+   (`web/src/webgl/pixel_buffers.rs`; `reads.rs` for a pack,
+   `compressed.rs` for blocks). The transfers are commands with an
+   offset in place of data (`gpu-ipc/src/command/ext.rs`, 131 to 135).
+   `gl-ffi/src/pixel_buffers.rs` is where the driver is called: the
+   driver has a buffer at `PIXEL_PACK_BUFFER` or `PIXEL_UNPACK_BUFFER`
+   only inside a function of the layer, and each transfer is checked
+   there against the size that the driver has for the buffer. On macOS
+   a pack tells the bounds of draws that the buffer changed
+   (`gl-ffi/src/mac/bounds.rs`).
+
 ## The JavaScript setting
 
 `Page` holds the setting (`set_javascript`, off by default; command line

@@ -25,6 +25,7 @@ use swb_gpu_ipc::{
 };
 
 use super::context::{Context, ObjectKind, ObjectRef, Param};
+use super::extensions::COMPLETION_STATUS;
 use super::limits::MAX_VERTEX_ATTRIBS;
 
 /// The most shader objects of a context (ADR 0060 section 6).
@@ -354,6 +355,9 @@ impl Context {
         let Some(id) = self.own(shader) else {
             return Param::Null;
         };
+        let parallel = self
+            .extensions
+            .has(swb_gpu_ipc::Extension::ParallelShaderCompile);
         let Some(state) = self.shadow.programs.shaders.get(&id) else {
             self.error(ErrorCode::InvalidValue);
             return Param::Null;
@@ -362,11 +366,25 @@ impl Context {
             SHADER_TYPE => Param::Int(i64::from(state.kind.gl())),
             DELETE_STATUS => Param::Bool(state.deleted),
             COMPILE_STATUS => Param::Bool(state.compiled.as_ref().is_some_and(|c| c.compiled)),
+            // `KHR_parallel_shader_compile`: swb compiles in the call.
+            COMPLETION_STATUS if parallel => Param::Bool(true),
             _ => {
                 self.error(ErrorCode::InvalidEnum);
                 Param::Null
             }
         }
+    }
+
+    /// The source of shader `id` if its last compile succeeded, "" if
+    /// not; `None` for a shader without state (`WEBGL_debug_shaders`).
+    pub(super) fn shader_source_if_compiled(&self, id: u32) -> Option<String> {
+        let state = self.shadow.programs.shaders.get(&id)?;
+        let compiled = state.compiled.as_ref().is_some_and(|c| c.compiled);
+        Some(if compiled {
+            state.source.clone()
+        } else {
+            String::new()
+        })
     }
 
     /// `getShaderInfoLog`: the checker's log ("" before a compile).
@@ -831,6 +849,14 @@ impl Context {
         let count = |n: usize| Param::Int(i64::try_from(n).unwrap_or(i64::MAX));
         let linked = state.linked_program();
         match pname {
+            // `KHR_parallel_shader_compile`: swb links in the call.
+            COMPLETION_STATUS
+                if self
+                    .extensions
+                    .has(swb_gpu_ipc::Extension::ParallelShaderCompile) =>
+            {
+                Param::Bool(true)
+            }
             DELETE_STATUS => Param::Bool(state.deleted),
             LINK_STATUS => Param::Bool(state.linked()),
             VALIDATE_STATUS => Param::Bool(state.validated),

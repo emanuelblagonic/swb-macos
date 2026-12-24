@@ -319,6 +319,10 @@ pub(crate) struct Element {
     /// The last update of the painted flags at which the element was
     /// painted ([`Media::paint_tick`]).
     pub(crate) painted_at: u64,
+    /// A script read a frame of the element (a texture upload, `drawImage`;
+    /// ADR 0181): it counts as painted from then on, with or without a box,
+    /// so that its frames are converted.
+    pub(crate) read_by_script: bool,
     // ----- The default controls (feature 9) -----
     /// The state of the pointer and the auto-hide of the default controls.
     pub(crate) controls: controls::Controls,
@@ -446,6 +450,7 @@ impl Element {
             frozen: None,
             show_poster: true,
             painted: true,
+            read_by_script: false,
             has_box: true,
             box_size: None,
             painted_at: 0,

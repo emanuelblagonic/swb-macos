@@ -237,12 +237,13 @@ fn bind_buffer_rules() {
         "an element array buffer at a copy target"
     );
     // A buffer of other data binds to the uniform target
-    // (`tests_uniform_buffers.rs`). Not done: a buffer at a pixel target.
+    // (`tests_uniform_buffers.rs`) and to a pixel buffer target
+    // (`tests_pixel_buffers.rs`).
     gl.bind_buffer(UNIFORM_BUFFER, own(&gl, b));
     assert_eq!(error(&mut gl), 0);
     assert_eq!(gl.parameter(0x8A28), Param::Object(ObjectKind::Buffer, b));
     gl.bind_buffer(PIXEL_PACK_BUFFER, own(&gl, b));
-    assert_eq!(error(&mut gl), INVALID_OPERATION);
+    assert_eq!(error(&mut gl), 0);
     // Another context's buffer, an invalidated one.
     let foreign = Some(ObjectRef {
         context: gl.key() + 1,

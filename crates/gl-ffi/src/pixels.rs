@@ -120,11 +120,36 @@ pub fn transfer_size(
     size: [u32; 3],
     layout: &PixelLayout,
 ) -> Result<u64, Error> {
+    Ok(transfer_extent(format, kind, size, layout)?.needed)
+}
+
+/// The bytes of a transfer, for one that goes through a pixel buffer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Extent {
+    /// [`transfer_size`].
+    pub(crate) needed: u64,
+    /// The bytes before the first group of the last row of the last image.
+    pub(crate) last_row: u64,
+    /// `needed` if the last row were as long as its stride.
+    pub(crate) padded: u64,
+}
+
+/// [`transfer_size`] with the place of the last row ([`Extent`]).
+pub(crate) fn transfer_extent(
+    format: u32,
+    kind: u32,
+    size: [u32; 3],
+    layout: &PixelLayout,
+) -> Result<Extent, Error> {
     layout.check()?;
     let group = group_size(format, kind).ok_or(Error::Refused("pixel format or type"))?;
     let [width, height, depth] = size.map(u64::from);
     if width == 0 || height == 0 || depth == 0 {
-        return Ok(0);
+        return Ok(Extent {
+            needed: 0,
+            last_row: 0,
+            padded: 0,
+        });
     }
     let row_groups = if layout.row_length > 0 {
         u64::from(layout.row_length)
@@ -150,15 +175,22 @@ pub fn transfer_size(
         u64::from(layout.skip_images).checked_mul(image),
         (depth - 1).checked_mul(image),
         (height - 1).checked_mul(stride),
-        width.checked_mul(group),
     ];
-    let mut total: u64 = 0;
+    let mut last_row: u64 = 0;
     for term in terms {
-        total = term
-            .and_then(|t| total.checked_add(t))
+        last_row = term
+            .and_then(|t| last_row.checked_add(t))
             .ok_or(Error::Refused("pixel transfer size"))?;
     }
-    Ok(total)
+    let end = |row: Option<u64>| {
+        row.and_then(|bytes| last_row.checked_add(bytes))
+            .ok_or(Error::Refused("pixel transfer size"))
+    };
+    Ok(Extent {
+        needed: end(width.checked_mul(group))?,
+        last_row,
+        padded: end(Some(stride))?,
+    })
 }
 
 #[cfg(test)]

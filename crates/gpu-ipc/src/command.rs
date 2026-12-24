@@ -27,6 +27,10 @@ use crate::enums::{
 };
 use crate::wire::{Reader, Writer};
 
+mod ext;
+
+pub use ext::ExtCommand;
+
 /// The largest data that a record holds inline (ADR 0060 section 2).
 pub const INLINE_DATA_MAX: usize = 64 << 10;
 /// The protocol's cap of vertex attributes (ADR 0060 section 6).
@@ -319,6 +323,8 @@ impl PixelStore {
 /// in the place of objects.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command<'a> {
+    /// A command of ADR 0181 (`command/ext.rs`).
+    Ext(ExtCommand<'a>),
     /// The following records are for this context.
     UseContext { context: u32 },
     /// `createBuffer` with the browser's id.
@@ -1223,6 +1229,7 @@ impl Command<'_> {
     /// The operation number.
     fn op(&self) -> u32 {
         match self {
+            Command::Ext(command) => command.op(),
             Command::UseContext { .. } => op::USE_CONTEXT,
             Command::CreateBuffer { .. } => op::CREATE_BUFFER,
             Command::DeleteBuffer { .. } => op::DELETE_BUFFER,
@@ -1867,6 +1874,7 @@ impl Command<'_> {
                 w.u32(*binding);
             }
             Command::PrimitiveRestart { on } => w.bool(*on),
+            Command::Ext(command) => command.encode(w),
             _ => {}
         }
     }
@@ -1883,6 +1891,7 @@ impl Command<'_> {
             _ => Ok(()),
         };
         match self {
+            Command::Ext(command) => command.data().map_or(Ok(()), inline),
             Command::CompileShader { source: data, .. }
             | Command::LinkProgram { uniforms: data, .. }
             | Command::TexSubImage3d { pixels: data, .. }
@@ -1935,6 +1944,9 @@ fn decode_payload<'a>(
     transfer_len: u64,
 ) -> Result<Command<'a>, Error> {
     use IdKind::{Buffer, Context, Framebuffer, Program, Shader, Texture, Uniform};
+    if op >= ext::FIRST_OP {
+        return ext::decode(op, r, ids, transfer_len).map(Command::Ext);
+    }
     Ok(match op {
         op::USE_CONTEXT => Command::UseContext {
             context: read_id(r, ids, Context)?,
@@ -2119,11 +2131,7 @@ fn decode_payload<'a>(
             let target = read_enum(r, "texture target", TextureTarget::from_gl)?;
             let parameter = read_enum(r, "texture parameter", TextureParameter::from_gl)?;
             let value = r.f32()?;
-            if !matches!(
-                parameter,
-                TextureParameter::MinLod | TextureParameter::MaxLod
-            ) || !value.is_finite()
-            {
+            if !parameter.allows_float(value) {
                 return Err(Error::BadEnum {
                     what: "texture parameter value",
                     value: value.to_bits(),
@@ -2554,11 +2562,7 @@ fn decode_textures<'a>(
             let sampler = sampler(r)?;
             let parameter = read_sampler_parameter(r)?;
             let value = r.f32()?;
-            if !matches!(
-                parameter,
-                TextureParameter::MinLod | TextureParameter::MaxLod
-            ) || !value.is_finite()
-            {
+            if !parameter.allows_float(value) {
                 return Err(Error::BadEnum {
                     what: "sampler parameter value",
                     value: value.to_bits(),

@@ -13,11 +13,12 @@
 //! checks the indices against the buffer, not against its range, which
 //! Chromium does not check either.
 //!
-//! The vertex ranges are not checked: the GPU process's contexts have
-//! robust buffer access, and Chromium gives no error for them (ADR 0060
-//! section 7, probe case `buffers-and-ranges`). On macOS the GPU process
-//! checks them, does not draw, and reports `INVALID_OPERATION` with the
-//! driver's errors (ADR 0179 section 5), as Chromium does there.
+//! The vertex ranges are not checked on Linux: the GPU process's contexts
+//! have robust buffer access, and Chromium gives no error for them (ADR
+//! 0060 section 7, probe case `buffers-and-ranges`). On macOS
+//! `array_bounds.rs` checks them at the call (`INVALID_OPERATION`, as
+//! Chromium does there), and the GPU process checks every draw again (ADR
+//! 0179 section 5).
 
 use std::rc::Rc;
 
@@ -395,6 +396,10 @@ impl Context {
     /// The checks of the state that every draw makes after its arguments,
     /// with their errors: the framebuffer, the attributes, the samplers.
     fn draw_state(&mut self, (id, link): (u32, Rc<Program>)) -> bool {
+        if self.float_blend_missing() {
+            self.error(ErrorCode::InvalidOperation);
+            return false;
+        }
         if !self.draw_framebuffer_complete() {
             self.error(ErrorCode::InvalidFramebufferOperation);
             return false;

@@ -25,6 +25,22 @@ pub(crate) struct VideoView {
     pub(crate) frame: Option<Arc<Pixmap>>,
 }
 
+/// The longest wait of a script's first read of a frame of a video that
+/// converted none ([`Media::script_frame`]).
+const SCRIPT_FRAME_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// The frame of a video for a script ([`Media::script_frame`]).
+pub(crate) struct ScriptFrame {
+    /// The pixels of the frame (premultiplied RGBA, opaque). Their size is
+    /// not the natural size for a stream whose pixels are not square, and
+    /// for a frame that the budget of retained frames reduced.
+    pub(crate) pixels: Arc<Pixmap>,
+    /// The natural size of the video (`videoWidth`, `videoHeight`).
+    pub(crate) natural: (u32, u32),
+    /// Whether a script may read the pixels.
+    pub(crate) origin_clean: bool,
+}
+
 impl Element {
     /// What the element shows: `None` for an `audio` element.
     fn video_view(&self) -> Option<VideoView> {
@@ -133,7 +149,7 @@ impl Media {
             if !element.video {
                 continue;
             }
-            let painted = painted_set.contains(node);
+            let painted = painted_set.contains(node) || element.read_by_script;
             if painted {
                 element.painted_at = tick;
             }
@@ -158,6 +174,60 @@ impl Media {
             }
         }
         changed
+    }
+
+    /// The frame that the video `node` shows at page time `now_us`, for a
+    /// script that reads it (a texture upload of WebGL, `drawImage`; ADR
+    /// 0181): its pixels, the natural size of the video, and whether the
+    /// document of origin `document` may read them. `None` for an element
+    /// without a frame (no metadata yet, a failed load, an `audio`
+    /// element).
+    ///
+    /// The element counts as painted from the first read on. A video that
+    /// had no box until then converted no frame (ADR 0047 section 6): the
+    /// pipeline decodes the frame at its position again, and this call
+    /// waits for it, at most [`SCRIPT_FRAME_WAIT`], so that the first read
+    /// has the frame, as in Chromium (measured: probe case
+    /// `video-sources`).
+    pub(crate) fn script_frame(
+        &mut self,
+        node: NodeId,
+        now_us: i64,
+        document: &swb_net::Origin,
+    ) -> Option<ScriptFrame> {
+        let element = self.elements.get_mut(&node)?;
+        if !element.video {
+            return None;
+        }
+        let natural = element.meta.as_ref().and_then(|m| m.size)?;
+        let fetch = element.fetch.as_mut()?;
+        if !element.read_by_script {
+            element.read_by_script = true;
+            if !element.painted {
+                element.painted = true;
+                fetch.set_painted(true);
+            }
+        }
+        if !fetch.is_suspended() {
+            fetch.poll(now_us);
+        }
+        let deadline = std::time::Instant::now() + SCRIPT_FRAME_WAIT;
+        while fetch.frame_image().is_none()
+            && !fetch.is_suspended()
+            && fetch.pending()
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            fetch.poll(now_us);
+        }
+        let pixels = fetch.frame_image()?;
+        let origin_clean = fetch.origin_clean(document);
+        self.touched.insert(node);
+        Some(ScriptFrame {
+            pixels,
+            natural,
+            origin_clean,
+        })
     }
 
     /// The frames that the pipeline of the video `node` converted (tests).

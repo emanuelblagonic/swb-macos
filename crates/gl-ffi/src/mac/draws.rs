@@ -35,8 +35,8 @@ use super::{ArrayShadow, VertexShadow};
 use crate::Error;
 use crate::consts::{
     GL_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_ELEMENT_ARRAY_BUFFER,
-    GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_LINK_STATUS, GL_MAP_READ_BIT, GL_UNIFORM_BUFFER,
-    GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
+    GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_LINK_STATUS, GL_MAP_READ_BIT, GL_PIXEL_PACK_BUFFER,
+    GL_PIXEL_UNPACK_BUFFER, GL_UNIFORM_BUFFER, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
 };
 use crate::context::GlContext;
 use crate::loader::GlFunctions;
@@ -105,6 +105,8 @@ impl VertexShadow {
             GL_COPY_READ_BUFFER => self.serial(self.copy_read),
             GL_COPY_WRITE_BUFFER => self.serial(self.copy_write),
             GL_UNIFORM_BUFFER => self.serial(self.uniform.generic),
+            GL_PIXEL_PACK_BUFFER => self.serial(self.pixel_pack),
+            GL_PIXEL_UNPACK_BUFFER => self.serial(self.pixel_unpack),
             GL_ELEMENT_ARRAY_BUFFER => self.current().map_or(0, |array| array.element_buffer),
             _ => 0,
         }
@@ -204,6 +206,8 @@ impl GlContext {
             GL_COPY_READ_BUFFER => self.vertex.copy_read,
             GL_COPY_WRITE_BUFFER => self.vertex.copy_write,
             GL_UNIFORM_BUFFER => self.vertex.uniform.generic,
+            GL_PIXEL_PACK_BUFFER => self.vertex.pixel_pack,
+            GL_PIXEL_UNPACK_BUFFER => self.vertex.pixel_unpack,
             _ => 0,
         }
     }
@@ -361,16 +365,20 @@ impl GlContext {
         if serial == 0 || !self.is_buffer(serial, binding) {
             return Err(Error::OutOfRange);
         }
-        self.mac
-            .bounds
-            .borrow_mut()
-            .largest_index(serial, range, |size| self.read_element_array(gl, size))
+        let mut bounds = self.mac.bounds.borrow_mut();
+        // A buffer that was filled at another target has padding after its
+        // size (`uniform_blocks::store_padded`).
+        let storage = bounds.storage(serial);
+        bounds
+            .largest_index(serial, range, |size| {
+                self.read_element_array(gl, size, storage)
+            })
             .map_err(|_| Error::OutOfRange)
     }
 
-    /// The contents of the bound element array buffer, if the driver has
-    /// `size` bytes for it.
-    fn read_element_array(&self, gl: &GlFunctions, size: u64) -> Option<Vec<u8>> {
+    /// The first `size` bytes of the bound element array buffer, if the
+    /// driver has `storage` bytes for it (the size and the padding).
+    fn read_element_array(&self, gl: &GlFunctions, size: u64, storage: u64) -> Option<Vec<u8>> {
         let mut driver_size = 0i64;
         // SAFETY: the query gives one integer; the element array buffer is
         // bound (checked by the caller).
@@ -381,7 +389,7 @@ impl GlContext {
                 &raw mut driver_size,
             );
         }
-        if u64::try_from(driver_size).ok() != Some(size) {
+        if u64::try_from(driver_size).ok() != Some(storage) || size > storage {
             return None;
         }
         let len = usize::try_from(size).ok()?;
@@ -392,16 +400,17 @@ impl GlContext {
             return Some(data);
         }
         let length = isize::try_from(len).ok()?;
-        // SAFETY: maps the whole bound buffer for reading; null if the
-        // driver refuses (OpenGL 4.1 §2.9.3).
+        // SAFETY: maps the first `len` bytes of the bound buffer, which has
+        // as many (checked above), for reading; null if the driver refuses
+        // (OpenGL 4.1 §2.9.3).
         let mapped: *mut c_void =
             unsafe { (gl.map_buffer_range)(GL_ELEMENT_ARRAY_BUFFER, 0, length, GL_MAP_READ_BIT) };
         if mapped.is_null() {
             return None;
         }
-        // SAFETY: the mapping has `len` readable bytes (the driver's size
-        // of the buffer, asked above) and `data` has `len` writable bytes;
-        // they do not overlap.
+        // SAFETY: the mapping has `len` readable bytes (not more than the
+        // driver's size of the buffer, asked above) and `data` has `len`
+        // writable bytes; they do not overlap.
         unsafe { std::ptr::copy_nonoverlapping(mapped.cast::<u8>(), data.as_mut_ptr(), len) };
         // SAFETY: unmaps the buffer mapped above; the pointer is not used
         // after.

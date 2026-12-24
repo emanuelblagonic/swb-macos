@@ -133,7 +133,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Deep nesting test      | `crates/layout/tests/deep_nesting.rs` (documents nested beyond the box depth limit lay out and drop on a 2 MiB stack) | no |
 | Bundled fonts.conf test | `crates/text/tests/fontconfig_bundled.rs` (system mode with `fixtures/fonts/fonts.conf` picks the fonts of directory mode with the bundled map; runs itself again in a child process with `FONTCONFIG_FILE`) | no |
 | Engine.IO polling tests (M16 step 2d, ADR 0028 "Implementation notes (M16 step 2d)") | `crates/engine/tests/engineio_polling.rs`: a local Engine.IO v4 server over HTTP long polling (a `Fetcher` with the open packet and its `sid`, a GET that waits for a packet or the ping interval, a POST of packets, a ping and its pong; the exchange of Chromium against the real 1.fm server, `out/m16-s2d/chromium-visit2-polling.json`) and three tests: a page that makes the XHR calls of Engine.IO's polling transport (the messages in order, a held GET answered later, the pong), the 1.fm page's own Socket.IO client with `transports: ["polling"]` (needs the local fixture `fixtures/js/onefm-chilloutlounge`; prints `skipped` without it), and the same client with the page's `["websocket", "polling"]` (no request and `connect_error` `timeout`, as in the page: swb has no `WebSocket`). No network | no |
-| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_state.rs` (the records of M23 step 5b1: clears with clear values, masks and the scissor box across a present, `clearBuffer*`, blending, the depth and stencil tests, culling, an instanced draw, a vertex array object, buffer ranges, `getBufferSubData`, an upload over 64 MiB), `gpu_process_framebuffers.rs` (the records of M23 step 5b3: a multisampled renderbuffer resolved with a blit and read back, blits from the drawing buffer with and without `antialias` and into it, a layer of a 2D array texture as a color attachment, the zeros of a new renderbuffer, query results before the `Completed` of their flush, query records against the rules lose their context), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
+| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_state.rs` (the records of M23 step 5b1: clears with clear values, masks and the scissor box across a present, `clearBuffer*`, blending, the depth and stencil tests, culling, an instanced draw, a vertex array object, buffer ranges, `getBufferSubData`, an upload over 64 MiB), `gpu_process_framebuffers.rs` (the records of M23 step 5b3: a multisampled renderbuffer resolved with a blit and read back, blits from the drawing buffer with and without `antialias` and into it, a layer of a 2D array texture as a color attachment, the zeros of a new renderbuffer, query results before the `Completed` of their flush, query records against the rules lose their context), `gpu_process_compressed.rs` (ADR 0181 section 2: the extensions that `Ready` names, compressed images and storage, bad compressed commands that each lose their context only), `gpu_process_pixel_buffers.rs` (ADR 0181 section 3: a pack into a buffer and uploads from one, transfers past the buffer that each lose their context only, packed bytes as the indices of a draw), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
 | Measurement probes     | Probe files in `tools/probes/` whose Chromium values went into tests or code and that no test reads at run time (run them with `swbtools probe`): `aspect-ratio.json` (the `aspect-ratio` property in block, flex, grid and inline-block boxes), `details.json`, `details-2.json` and `details-marker.json` (the `details` and `summary` boxes, the marker), `flex-auto-margins.json` (auto margins of flex items), `glyph-positions.json` (letter spacing, subpixel columns), `grid-button.json` (buttons as grid containers and items), `host-sizes-auto.json` (cases `host-*`: `:host`, `:host()` and `:host-context()`; `auto-box-*`: the box of an image with `sizes=auto`; `contain-*`: flex items with `contain`), `inline-svg.json` (inline `<svg>` sizes, baselines and descendants), `svg-symbol.json` (M12 feature 3b: `use` of a `symbol` as a viewport, `var()` in presentation attributes, the pins of the OSM sprite, `z-index` of flex and grid items, `appearance: none` on selects; `--with-swb` compares), `web-cookies.json` and `web-storage.json` (the script side of cookies and Web Storage), `web-embedding.json` (interface objects and brand checks of the embedding API), `web-fetch.json` (`Headers`, `Request`, `Response`, abort), `web-fonts-2.json` (variable font settings and font descriptors), `web-scripting.json` (the scripting flag: `noscript`, `@media (scripting)`) | no |
 
 `cargo test` needs no network, no Python and no Chromium. Python and
@@ -3437,7 +3437,8 @@ SWB_WEBGL_RENDERER=software cargo test -p swb-gl-ffi --features driver-tests --t
 cargo test -p swb-gpu -p swb-gpu-ipc --all-features --target aarch64-apple-darwin
 cargo test -p swb --features webgl --target aarch64-apple-darwin --test gpu_process --test gpu_process_hostile \
     --test gpu_process_shaders --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag \
-    --test gpu_process_uniform_blocks --test gpu_process_webgl1
+    --test gpu_process_uniform_blocks --test gpu_process_webgl1 \
+    --test gpu_process_compressed --test gpu_process_pixel_buffers
 cargo test -p swb-web --features webgl --target aarch64-apple-darwin
 cargo test -p swb-engine --features webgl --target aarch64-apple-darwin --test webgl
 cargo test -p swb-automation --features webgl --target aarch64-apple-darwin --test voxel_game
@@ -3583,6 +3584,49 @@ script. Two things to know for a new run:
   and fail for that alone. The second column of swb in the ADR is a run with an init script that answered such a
   request from the storage of the page after a first load had fetched the files (measurement only, not in the
   repository).
+
+### WebGL against Chrome on macOS (ADR 0181)
+
+The WebGL cases of ADR 0181 (texture sources, extensions, pixel buffers, transform feedback) have no answers of
+Chromium on llvmpipe: the probe tool does not run on macOS, and nobody can run it on Linux now. Their answers are
+those of Chrome 159 on the port's Mac, in `crates/engine/tests/data/webgl-chrome-mac.json` (the same shape as
+`webgl-llvmpipe.json`; `source` says how they were recorded). `crates/engine/tests/webgl_chrome_mac.rs` runs the cases
+in swb with a GPU process and compares, with a list of departures (`DEPARTURES`, the rule of `webgl.rs`: a departure
+that equals Chrome fails). The pages are served from `http://main.test/` by the media test site
+(`common/media_site.rs`, which fetches `data:` URLs for these cases), because a video of a `file:` page is
+cross-origin. Run it with the other WebGL tests:
+
+```sh
+cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --test webgl_chrome_mac
+```
+
+- **The cases read back what they upload or draw**, so their answers do not depend on the renderer. The cases
+  of the extensions (`extension-list`, `ext-float`, `ext-misc`, `ext-compressed`, `ext-compressed-2`) run on macOS
+  only, because the extensions follow the driver; both Apple renderers give the same answers. For each extension
+  that Chrome has and swb does not, the test makes the departures of `extension-list` from one table
+  (`NOT_IN_SWB`, with the reason). The cases of the pixel buffers (`pbo`, `pbo-2`, `read-formats`) run on macOS only too:
+  they use S3TC and the float formats.
+- **Video frames** are compared with a tolerance of 4 of 255 for each channel (the decoder's conversion to RGB), at
+  points that lie inside the color fields of the first frame of `fixtures/media/webm-vp8-vorbis.webm`.
+- **Without the feature `media`** the video case does not run; one test checks that a video uploads nothing then.
+- **Videos with ranges of two origins** (ADR 0181 section 1): the media test site can send the later ranges of a
+  file to another URL (`Detour` of `common/media_site.rs`: the first body ends early, the next request gets a 302).
+  `webgl_chrome_mac.rs` checks the uploads of such a video, `media_origin.rs` (feature `media` only) the ways of
+  Canvas 2D to its pixels. The video of these tests is in the document: a video without a box converts its first
+  frame at the first read, which is too late once the resource has failed. The byte source's own tests use the local
+  test server (`Route::redirecting_after`).
+- **Recording.** Each case is one page: the case's `html` and a script that evaluates the `js` rows and writes the
+  values as JSON into `<pre id=__out>`. Chrome ran it headless (`--headless=new --virtual-time-budget=20000
+  --dump-dom`, its own profile folder) from a local HTTP server, and the JSON went into the answers file. The scripts
+  for this were scratch files, as those of "Comparison with Chrome on the same Mac" above; `just probe` is the
+  tracked way once it runs on macOS.
+
+**The Khronos conformance pages.** The pages of `https://registry.khronos.org/webgl/sdk/tests/conformance2/` ran
+as web pages in headless Chrome 159 and in headless swb (accelerated renderer), a few at a time; nothing of the suite
+is in the repository. A page passes when its own line says `TEST COMPLETE: n PASS, 0 FAIL`. The counts are in the
+devlog entry of ADR 0181 and in the ADR. Two things limit what the counts say: headless Chrome with a virtual time
+budget does not finish the pages that wait for a video, and swb ran the pages with a script that gives the name
+`WebGLRenderingContext` (the pages' utility script reads it) until the WebGL 1 interface is there.
 
 ### Media: test files, real files and probes (M14)
 

@@ -4784,6 +4784,91 @@ findings to the area where they belong.
     could run on llvmpipe too.
   - Apple has deprecated OpenGL. If it is removed, the backend must
     become ANGLE or Metal (ADR 0179 section 1).
+- WebGL texture sources (ADR 0181 section 1), what is left (2026-12-24):
+  - No `VideoFrame` as a texture source (swb has no WebCodecs).
+  - `createImageBitmap` of an `img` element, or with a resize, and
+    `premultiplyAlpha: 'none'`: the transparent pixels are black (Chrome
+    keeps their color). The engine's decoded image is premultiplied; the
+    bitmap could decode the image's bytes again, as it does for a `Blob`.
+  - A playing video without a box: the frames that were decoded before
+    the first read by a script have no pixels (ADR 0047 section 6), so
+    the first uploads give an older frame, or `INVALID_VALUE` when no
+    frame was converted yet. The pipeline could keep the first frame of
+    every video, or convert on demand.
+  - `texSubImage3D` with a region outside the texture and larger than
+    the source: `INVALID_VALUE` (Chrome: `INVALID_OPERATION`).
+  - Khronos `textures/misc`: an immutable texture whose
+    `TEXTURE_BASE_LEVEL` is past its levels (OpenGL ES 3.0.6 section
+    3.8.13 clamps it; swb gives `INVALID_OPERATION` for
+    `generateMipmap`; with the clamp in the shadow only, Apple's driver
+    gets the large value and the GPU process ends, so the clamped values
+    must go to the driver too); an image with 10 bits a channel keeps 8
+    (`tex-image-10bpc`); `OffscreenCanvas.getContext('webgl2')` is not
+    there; `videoHeight` of the 1920 x 1080 H.264 file of
+    `npot-video-sizing` is 1112 (a media finding).
+- WebGL extensions (ADR 0181 section 2), what is left (2026-12-24):
+  - Chrome 159 offers 37 extensions on the Mac, swb 14. Cheap to add:
+    `WEBGL_provoking_vertex`, `WEBGL_polygon_mode` (both are OpenGL 4.1
+    core calls). They need the shader checker: `WEBGL_multi_draw`
+    (`gl_DrawID`), `WEBGL_clip_cull_distance`,
+    `WEBGL_blend_func_extended`, `EXT_conservative_depth`,
+    `OES_sample_variables`, `OES_shader_multisample_interpolation`,
+    `NV_shader_noperspective_interpolation`. More work:
+    `OES_draw_buffers_indexed` (blend state for each draw buffer).
+    BPTC, ETC and ASTC textures need a decoder in software on macOS
+    (Chrome has one); the code offers them where the driver decodes.
+  - A 32-bit float texture with a `LINEAR` filter and without
+    `OES_texture_float_linear` is filtered; in Chrome it is incomplete
+    (opaque black). The driver of macOS filters every float format, so
+    the draw would have to bind no texture in its place.
+  - The 16-bit normalized formats (`EXT_texture_norm16`): no uploads of
+    images, canvases and videos, and no `copyTexImage2D`. Chrome's
+    `texStorage2D` takes the formats without the extension.
+  - `IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` follow the read
+    buffer for float and 16-bit normalized formats; the pair that a
+    Linux driver takes for them can differ (then `readPixels` gives the
+    driver's error).
+  - On Linux the extensions come from the driver's extension string and
+    the same tests of formats. Nobody ran this code on Linux.
+  - Khronos `conformance2/extensions`, 30 pages: 27 pass in Chrome 159,
+    23 in swb. Six of the seven others use GLSL ES 1.00 shaders, and
+    `oes-draw-buffers-indexed` asks `getIndexedParameter` for an enum
+    that swb answers with `INVALID_OPERATION` (the member is not done).
+  - `a_small_read_into_a_large_view_writes_only_its_pixel`
+    (`crates/engine/tests/webgl.rs`) ran into the time limit of scripts
+    once when the 11 tests of the file ran together on the Mac (a loop
+    over 62 MiB in a debug build); alone it takes 4.8 s and passes.
+- WebGL pixel buffers (ADR 0181 section 3), what is left (2026-12-24):
+  - `texImage3D` with `null` while a buffer is bound to
+    `PIXEL_UNPACK_BUFFER` is `INVALID_OPERATION` (the specification, and
+    Chrome's `texImage2D`); Chrome's `texImage3D` gives no error.
+  - The GPU process does not clip the rectangle of a read to the read
+    framebuffer (the browser does, for both forms of `readPixels`): a
+    compromised page process could read undefined values from outside
+    it. The same holds for the read into a view since ADR 0061.
+  - The packed 16-bit types of `readPixels` (`5_6_5`, `4_4_4_4`,
+    `5_5_5_1`) differ from Chrome by the rounding of the GPU on the
+    accelerated renderer (64487 against 64520 for one clear color); the
+    software renderer equals Chrome.
+  - The pair that `IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` name
+    for an integer or small normalized format is the format's own
+    (Chrome's). OpenGL 4.1 reads every such pair; an OpenGL ES driver on
+    Linux must take only the pair that it names, which can differ: then
+    `readPixels` gives the driver's error. Nobody ran this on Linux.
+  - Apple's driver refuses a transfer through a pixel buffer whose last
+    row has no padding inside the buffer; the layer splits such a
+    transfer (ADR 0181 section 3). The split runs on Linux too, where
+    the driver does not need it.
+  - An offset of 2^40 in the first form of the probe lost the context in
+    Chrome; the cause was not isolated and the case uses small offsets.
+  - Khronos `conformance2/reading`, 5 pages: 5 pass in Chrome 159, 3 in
+    swb; the two others (`format-r11f-g11f-b10f`,
+    `read-pixels-pack-parameters`) use GLSL ES 1.00 shaders.
+    `conformance2/buffers`, 13 pages: 12 in Chrome, 2 in swb; the others
+    need uniform buffers or transform feedback. `conformance2/textures/
+    misc`, 42 pages: 39 in Chrome, 26 in swb after this step
+    (`pbo-texture-uploads`, `tex-unpack-params` and
+    `tex-unpack-params-with-flip-y-and-premultiply-alpha` are new).
 - Found during the macOS port of WebGL, in code of the original
   (2026-12-24): the GPU process on Linux never enables
   `PRIMITIVE_RESTART_FIXED_INDEX`, though WebGL 2 has primitive restart
@@ -6654,6 +6739,19 @@ findings to the area where they belong.
     bug, fixed in M15 step 7b2.
   - Still open for all tests below: real-time waits in tests and completions
     in the order of the network threads.
+  - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache`
+    (found with ADR 0181): on the Mac 9 of 120 runs alone and 1 of 12 runs
+    of the whole crate fail before the changes of that ADR, 4 of 60 and 3
+    of 12 after them. The test expects exactly the 3 whole
+    blocks; the reader can also get the bytes of the block that did not
+    complete, before the retry drops them (the same race that
+    `a_server_that_always_closes_early_fails_the_resource` allows for).
+  - `swb-engine` `webgl.rs`
+    `a_small_read_into_a_large_view_writes_only_its_pixel` (the 5 s
+    time limit of scripts; a loop over 62 MiB in a debug build): failed
+    twice on the Mac when the 11 tests of the file ran together (ADR
+    0181, sections 2 and 3); alone it takes 5 to 6 s of wall time and
+    passes.
   - `craigslist_posting` (5 s task limit; failed once in a full parallel
     workspace run, M8 feature 12b); `test_probe_reads_pixels_in_chromium`
     (`KeyError: 'pixels'`, next to a cargo build);

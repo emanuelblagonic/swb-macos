@@ -30,6 +30,9 @@ pub const MAX_TEXT: usize = 4096;
 pub const MAX_QUERY_RESULTS: usize = 4096;
 /// The most sample counts of a format in `Ready`.
 const MAX_SAMPLE_COUNTS: u32 = 16;
+/// The largest `MAX_TEXTURE_MAX_ANISOTROPY_EXT` that `Ready` carries (no
+/// driver reports more than 16).
+const MAX_ANISOTROPY: f64 = 1024.0;
 
 /// A message type of one direction.
 pub trait Message: Sized {
@@ -274,6 +277,12 @@ pub struct Ready {
     /// (`glGetInternalformativ(RENDERBUFFER, format, SAMPLES)`, M23 step
     /// 5b3), each format at most once.
     pub samples: Vec<FormatSamples>,
+    /// The extensions that the driver can serve (ADR 0181 section 2; only
+    /// those of [`crate::Extension::needs_driver`]).
+    pub extensions: crate::ExtensionSet,
+    /// `MAX_TEXTURE_MAX_ANISOTROPY_EXT` of the driver; 0 without
+    /// `EXT_texture_filter_anisotropic`.
+    pub max_anisotropy: f32,
 }
 
 /// The sample counts that the driver supports for a renderbuffer format,
@@ -693,6 +702,8 @@ fn encode_ready(w: &mut Writer, ready: &Ready) -> Result<(), Error> {
         w.u32(entry.counts.len() as u32);
         entry.counts.iter().for_each(|&c| w.i32(c));
     }
+    w.u64(ready.extensions.bits());
+    w.f64(f64::from(ready.max_anisotropy));
     Ok(())
 }
 
@@ -754,6 +765,18 @@ fn decode_ready(r: &mut Reader<'_>) -> Result<Ready, Error> {
         let len = r.u32_max("sample counts", MAX_SAMPLE_COUNTS)?;
         let counts = (0..len).map(|_| r.i32()).collect::<Result<_, _>>()?;
         ready.samples.push(FormatSamples { format, counts });
+    }
+    ready.extensions = crate::ExtensionSet::from_bits(r.u64()?);
+    let anisotropy = r.f64()?;
+    if !(0.0..=MAX_ANISOTROPY).contains(&anisotropy) {
+        return Err(Error::OutOfRange {
+            what: "maximum anisotropy",
+            value: anisotropy.to_bits(),
+        });
+    }
+    #[allow(clippy::cast_possible_truncation, reason = "at most MAX_ANISOTROPY")]
+    {
+        ready.max_anisotropy = anisotropy as f32;
     }
     Ok(ready)
 }

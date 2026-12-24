@@ -602,6 +602,28 @@ pub(crate) fn canvas_source(rt: &mut Runtime, node: NodeId) -> b::Result<CanvasS
     })
 }
 
+/// The canvas of an `OffscreenCanvas` with a 2D context as a texture source;
+/// a canvas that is not origin-clean is a `SecurityError`.
+#[cfg(feature = "webgl")]
+pub(crate) fn offscreen_source(canvas: Rc<RefCell<Canvas>>) -> b::Result<CanvasSource> {
+    let (width, height) = {
+        let c = canvas
+            .try_borrow()
+            .map_err(|_| Exception::type_error("the canvas is in use"))?;
+        if !c.origin_clean() {
+            return Err(Exception::security(
+                "The canvas has been tainted by cross-origin data.",
+            ));
+        }
+        (c.width(), c.height())
+    };
+    Ok(CanvasSource {
+        width,
+        height,
+        canvas: Some(canvas),
+    })
+}
+
 // ----- ImageData -----
 
 /// The bytes of an image of `w` by `h` pixels, or the `RangeError` of

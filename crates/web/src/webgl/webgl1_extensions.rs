@@ -54,16 +54,14 @@ fn class(extension: Extension) -> ClassId {
     }
 }
 
-/// The names of the extensions that a WebGL 1 context has; none for a
-/// WebGL 2 context (its extensions are not in this table).
-pub(super) fn supported(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<String>> {
-    if !w::ctx(cx, this)?.webgl1() {
-        return Ok(Vec::new());
+/// The names of the extensions that a WebGL 1 context has; `None` when it
+/// is lost.
+pub(super) fn supported(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Vec<String>>> {
+    if !w::ctx(cx, this)?.live() {
+        return Ok(None);
     }
-    Ok(Extension::ALL
-        .iter()
-        .map(|(_, name)| (*name).to_owned())
-        .collect())
+    let names = Extension::ALL.iter().map(|(_, name)| (*name).to_owned());
+    Ok(Some(names.collect()))
 }
 
 /// `getExtension(name)` for the extensions of this table: enables the
@@ -78,7 +76,7 @@ pub(super) fn get(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<Opti
     let Some(extension) = Extension::of_name(name) else {
         return Ok(None);
     };
-    if let Some((_, object)) = data.extensions.iter().find(|(e, _)| *e == extension) {
+    if let Some((_, object)) = data.webgl1_extensions.iter().find(|(e, _)| *e == extension) {
         return Ok(Some(*object));
     }
     data.ctx.enable(extension);
@@ -87,7 +85,9 @@ pub(super) fn get(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<Opti
     let context = this.object;
     let handle = cx.rt.alloc_host_data(ExtensionData { context, key })?;
     let object = cx.rt.new_host_object(realm, class(extension), handle)?;
-    w::data(cx, this)?.extensions.push((extension, object));
+    w::data(cx, this)?
+        .webgl1_extensions
+        .push((extension, object));
     Ok(Some(object))
 }
 
