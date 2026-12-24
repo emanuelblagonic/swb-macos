@@ -91,6 +91,7 @@ mod cache;
 mod composite;
 mod composited;
 mod conic;
+mod copy;
 mod coverage;
 mod cull;
 mod filter_cache;
@@ -1493,19 +1494,49 @@ impl Rasterizer<'_> {
             anti_alias: false,
             ..Paint::default()
         };
+        // An image at its own size is copied, with the pixels that the
+        // sampler gives.
+        let over = match blend_mode {
+            tiny_skia::BlendMode::SourceOver => Some(true),
+            tiny_skia::BlendMode::Source => Some(false),
+            _ => None,
+        };
+        let copied = over
+            .filter(|_| !tiled && sx == 1.0 && sy == 1.0 && opacity == 1.0)
+            .map(|over| (pixmap.as_ref(), (tile.x, tile.y), over));
+        self.image_pieces(pieces, &paint, in_bands, copied);
+    }
+
+    /// Draws `pieces` of an image with `paint`. `copied`: the image, its
+    /// origin and whether it is composited, if it can be copied pixel for
+    /// pixel ([`copy::copy_image`]).
+    fn image_pieces(
+        &mut self,
+        pieces: Vec<Rect>,
+        paint: &Paint<'_>,
+        in_bands: bool,
+        copied: Option<(tiny_skia::PixmapRef<'_>, (f32, f32), bool)>,
+    ) {
         for piece in pieces {
             let Some(r) = skia_rect(piece) else {
                 continue;
             };
             self.draw(piece, |p, t, m| {
+                if m.is_none()
+                    && copied.is_some_and(|(image, origin, over)| {
+                        copy::copy_image(p, r, image, origin, t, over)
+                    })
+                {
+                    return;
+                }
                 if in_bands && m.is_none() {
-                    parallel::fill_in_bands(p, r, &paint, t);
+                    parallel::fill_in_bands(p, r, paint, t);
                 } else if m.is_some() && paint.blend_mode == tiny_skia::BlendMode::Source {
                     let mut over = paint.clone();
                     over.blend_mode = tiny_skia::BlendMode::SourceOver;
                     p.fill_rect(r, &over, t, m);
                 } else {
-                    p.fill_rect(r, &paint, t, m);
+                    p.fill_rect(r, paint, t, m);
                 }
             });
         }

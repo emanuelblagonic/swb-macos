@@ -56,6 +56,15 @@ Apple has deprecated OpenGL. It still ships it, and the accelerated
 renderer runs on Metal. If Apple removes it, the first choice becomes
 necessary; the seam for it is the crate `swb-gl-ffi`.
 
+**Update (2026-12-24).** Metal was considered again.
+The backend stays OpenGL: the accelerated renderer is a layer on
+Metal already ("4.1 Metal"), it holds 60 frames a second with 20 % of a
+core, and what pages miss (uniform blocks, GLSL ES 1.00, WebGL 1,
+extensions, texture sources, pixel buffers, transform feedback) is missing
+above the driver, in shared code, for every backend. Metal would add a
+shader translator and a second implementation of all state for the same
+pages. The cost that was left was in the browser: see "Speed" below.
+
 ### 2. Loading: at run time, with our own declarations
 
 As on Linux (ADR 0060 section 8), nothing links against the driver. The
@@ -451,6 +460,9 @@ renderer: 60 frames a second headless (also with 200,000 triangles) with
 browser. The frame clock limits the rate, not the GPU. 28 % of the GPU
 process's main thread is the read-back of the frame into shared memory
 (16 MB a frame); the browser's cost in the window is the CPU compositor.
+**Update (2026-12-24):** the raster copies an image at its own size (`crates/paint/src/raster/copy.rs`,
+the same pixels as the sampler) in place of sampling it: the browser needs
+0.6 cores in the window in place of 2.1, at 60 frames a second.
 Software renderer, headless: 12 frames a second, one core. The voxel game
 on the software renderer: about one frame a second (1280 x 720).
 

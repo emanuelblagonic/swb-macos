@@ -184,6 +184,8 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
 
 ### Drawing
 
+- An image at its own size in device pixels (a canvas, a video, a picture) is copied in place of sampled
+  (`paint/src/raster/copy.rs`); the pixels are the same (tests over all alphas).
 - After a scroll, kept pixels can differ from a full raster by up to 2 levels in at most 1 % of the pixels. The damage
   oracle was **relaxed** for this (`engine/tests/common/damage.rs`, `ROUNDING`, `ROUNDED_SHARE`); before, it was exact.
 - The composite of layers from 192 Ki pixels uses up to 6 threads. ADR 0162 says the pixels are the same.
