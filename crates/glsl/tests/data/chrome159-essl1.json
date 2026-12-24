@@ -1,5 +1,5 @@
 {
-"about": "The answers of Chrome 159 on macOS (headless) to the probe cases essl1-compile-*, essl1-link-*, essl1-extra-compile, essl1-extra-compile2 and essl1-extra-link of tools/probes/webgl-shaders.json: GLSL ES 1.00 shaders in a WebGL 1 context (webgl1), in a WebGL 1 context that enabled OES_standard_derivatives, EXT_shader_texture_lod, EXT_frag_depth and WEBGL_draw_buffers (webgl1ext) and in a WebGL 2 context (webgl2). An answer of a compile is [status, log]; \"all\" stands for three equal answers. A log is what getShaderInfoLog or getProgramInfoLog gave.",
+"about": "The answers of Chrome 159 on macOS (headless) to the probe cases essl1-compile-*, essl1-link-*, essl1-extra-compile, essl1-extra-compile2, essl1-extra-link, essl1-uniform-index and essl1-color-index of tools/probes/webgl-shaders.json: GLSL ES 1.00 shaders in a WebGL 1 context (webgl1), in a WebGL 1 context that enabled OES_standard_derivatives, EXT_shader_texture_lod, EXT_frag_depth and WEBGL_draw_buffers (webgl1ext) and in a WebGL 2 context (webgl2). An answer of a compile is [status, log]; \"all\" stands for three equal answers. A log is what getShaderInfoLog or getProgramInfoLog gave.",
 "compile": [
 {
 "all": [
@@ -4235,6 +4235,378 @@ false,
 true,
 ""
 ],
+"name": "index-color-color-index-0",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  gl_FragColor[0] = 0.5;\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-color-color-index-1",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  gl_FragColor[1] = 0.5;\n}\n",
+"stage": "fragment"
+},
+{
+"name": "index-color-color-index-1-directive",
+"source": "#extension GL_EXT_draw_buffers : require\nprecision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  gl_FragColor[1] = 0.5;\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: 'GL_EXT_draw_buffers' : extension is not supported\n"
+],
+"webgl1ext": [
+true,
+""
+],
+"webgl2": [
+false,
+"ERROR: 0:1: 'GL_EXT_draw_buffers' : extension is not supported\n"
+]
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-color-color-index-3",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  gl_FragColor[3] = 0.5;\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: '[]' : vector field selection out of range\n"
+],
+"name": "index-color-color-index-4",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  gl_FragColor[4] = 0.5;\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-color-color-index-const",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  const int k = 2;\n  gl_FragColor[k] = 0.5;\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-color-color-index-loop",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  for (int i = 0; i < 4; i++) { gl_FragColor[i] = 0.5; }\n}\n",
+"stage": "fragment"
+},
+{
+"name": "index-color-color-index-loop-directive",
+"source": "#extension GL_EXT_draw_buffers : require\nprecision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  for (int i = 0; i < 4; i++) { gl_FragColor[i] = 0.5; }\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: 'GL_EXT_draw_buffers' : extension is not supported\n"
+],
+"webgl1ext": [
+true,
+""
+],
+"webgl2": [
+false,
+"ERROR: 0:1: 'GL_EXT_draw_buffers' : extension is not supported\n"
+]
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'v' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-color-color-index-varying",
+"source": "precision mediump float;\nvarying float v;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  gl_FragColor[int(v)] = 0.5;\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-color-color-read-index-1",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  float x = gl_FragColor[1];\n  gl_FragColor.x = x;\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-color-color-read-index-loop",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  float x = 0.0;\n  for (int i = 0; i < 4; i++) { x += gl_FragColor[i]; }\n  gl_FragColor.x = x;\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-color-color-swizzle-index-1",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  gl_FragColor.xyz[1] = 0.5;\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-color-color-swizzle-index-loop",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragColor = vec4(0.0);\n  for (int i = 0; i < 3; i++) { gl_FragColor.xyz[i] = 0.5; }\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-color-data-element-component-1",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragData[0] = vec4(0.0);\n  gl_FragData[0][1] = 0.5;\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-color-data-element-component-loop",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragData[0] = vec4(0.0);\n  for (int i = 0; i < 4; i++) { gl_FragData[0][i] = 0.5; }\n}\n",
+"stage": "fragment"
+},
+{
+"name": "index-color-data-element-component-loop-directive",
+"source": "#extension GL_EXT_draw_buffers : require\nprecision mediump float;\nvoid main() {\n  gl_FragData[0] = vec4(0.0);\n  for (int i = 0; i < 4; i++) { gl_FragData[1][i] = 0.5; }\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: 'GL_EXT_draw_buffers' : extension is not supported\nERROR: 0:5: '[]' : array index for gl_FragData must be zero when GL_EXT_draw_buffers is disabled\n"
+],
+"webgl1ext": [
+true,
+""
+],
+"webgl2": [
+false,
+"ERROR: 0:1: 'GL_EXT_draw_buffers' : extension is not supported\nERROR: 0:5: '[]' : array index for gl_FragData must be zero when GL_EXT_draw_buffers is disabled\n"
+]
+},
+{
+"name": "index-color-data-index-loop",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragData[0] = vec4(0.0);\n  for (int i = 0; i < 1; i++) { gl_FragData[i] = vec4(0.5); }\n}\n",
+"stage": "fragment",
+"webgl1": [
+true,
+""
+],
+"webgl1ext": [
+true,
+""
+],
+"webgl2": [
+false,
+"ERROR: 0:4: '[' : array index for gl_FragData must be constant zero\n"
+]
+},
+{
+"name": "index-color-data-index-loop-4",
+"source": "precision mediump float;\nvoid main() {\n  gl_FragData[0] = vec4(0.0);\n  for (int i = 0; i < 4; i++) { gl_FragData[i] = vec4(0.5); }\n}\n",
+"stage": "fragment",
+"webgl1": [
+true,
+""
+],
+"webgl1ext": [
+true,
+""
+],
+"webgl2": [
+false,
+"ERROR: 0:4: '[' : array index for gl_FragData must be constant zero\n"
+]
+},
+{
+"name": "index-color-data-index-loop-directive",
+"source": "#extension GL_EXT_draw_buffers : require\nprecision mediump float;\nvoid main() {\n  gl_FragData[0] = vec4(0.0);\n  for (int i = 0; i < 4; i++) { gl_FragData[i] = vec4(0.5); }\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: 'GL_EXT_draw_buffers' : extension is not supported\n"
+],
+"webgl1ext": [
+true,
+""
+],
+"webgl2": [
+false,
+"ERROR: 0:1: 'GL_EXT_draw_buffers' : extension is not supported\nERROR: 0:5: '[' : array index for gl_FragData must be constant zero\n"
+]
+},
+{
+"name": "index-color-data-index-varying",
+"source": "precision mediump float;\nvarying float v;\nvoid main() {\n  gl_FragData[0] = vec4(0.0);\n  gl_FragData[int(v)] = vec4(0.5);\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:5: 'v' : Index expression can only contain const or loop symbols\n"
+],
+"webgl1ext": [
+false,
+"ERROR: 0:5: 'v' : Index expression can only contain const or loop symbols\n"
+],
+"webgl2": [
+false,
+"ERROR: 0:5: '[' : array index for gl_FragData must be constant zero\nERROR: 0:5: 'v' : Index expression can only contain const or loop symbols\n"
+]
+},
+{
+"name": "index-color-data-read-index-loop-directive",
+"source": "#extension GL_EXT_draw_buffers : require\nprecision mediump float;\nvoid main() {\n  gl_FragData[0] = vec4(0.0);\n  vec4 x = vec4(0.0);\n  for (int i = 0; i < 4; i++) { x += gl_FragData[i]; }\n  gl_FragData[0] = x;\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: 'GL_EXT_draw_buffers' : extension is not supported\n"
+],
+"webgl1ext": [
+true,
+""
+],
+"webgl2": [
+false,
+"ERROR: 0:1: 'GL_EXT_draw_buffers' : extension is not supported\nERROR: 0:6: '[' : array index for gl_FragData must be constant zero\n"
+]
+},
+{
+"name": "index-color-es3-output-array-element-component-loop",
+"source": "#version 300 es\nprecision mediump float;\nout vec4 o[2];\nvoid main() {\n  o[0] = vec4(0.0);\n  o[1] = vec4(0.0);\n  for (int i = 0; i < 4; i++) { o[1][i] = 0.5; }\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl1ext": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl2": [
+true,
+""
+]
+},
+{
+"name": "index-color-es3-output-array-index-loop",
+"source": "#version 300 es\nprecision mediump float;\nout vec4 o[2];\nvoid main() {\n  for (int i = 0; i < 2; i++) { o[i] = vec4(0.5); }\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl1ext": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl2": [
+false,
+"ERROR: 0:5: '[' : array indexes for fragment outputs must be constant integral expressions\n"
+]
+},
+{
+"name": "index-color-es3-output-swizzle-index-loop",
+"source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  o = vec4(0.0);\n  for (int i = 0; i < 3; i++) { o.xyz[i] = 0.5; }\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl1ext": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl2": [
+true,
+""
+]
+},
+{
+"name": "index-color-es3-output-vector-index-1",
+"source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  o = vec4(0.0);\n  o[1] = 0.5;\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl1ext": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl2": [
+true,
+""
+]
+},
+{
+"name": "index-color-es3-output-vector-index-const",
+"source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  const int k = 2;\n  o = vec4(0.0);\n  o[clamp(k, 0, 3)] = 0.5;\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl1ext": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl2": [
+true,
+""
+]
+},
+{
+"name": "index-color-es3-output-vector-index-loop",
+"source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  o = vec4(0.0);\n  for (int i = 0; i < 4; i++) { o[i] = 0.5; }\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl1ext": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl2": [
+false,
+"ERROR: 0:6: '[' : array indexes for fragment outputs must be constant integral expressions\n"
+]
+},
+{
+"name": "index-color-es3-output-vector-read-loop",
+"source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  o = vec4(0.0);\n  float x = 0.0;\n  for (int i = 0; i < 4; i++) { x += o[i]; }\n  o.x = x;\n}\n",
+"stage": "fragment",
+"webgl1": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl1ext": [
+false,
+"ERROR: 0:1: '' : unsupported shader version 300\nERROR: 0:?: '' : syntax error\n"
+],
+"webgl2": [
+false,
+"ERROR: 0:7: '[' : array indexes for fragment outputs must be constant integral expressions\n"
+]
+},
+{
+"all": [
+true,
+""
+],
 "name": "index-const-global",
 "source": "precision mediump float;\nuniform float u[4]; uniform int n; varying vec4 wv;\nconst int K = 2;\nvoid main() { gl_FragColor = vec4(u[K]); }\n",
 "stage": "fragment"
@@ -4246,6 +4618,312 @@ false,
 ],
 "name": "index-const-param",
 "source": "precision mediump float;\nuniform float u[4]; uniform int n; varying vec4 wv;\nfloat g(const int i) { return u[i]; }\nvoid main() { gl_FragColor = vec4(g(1)); }\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-array-of-matrices-thrice",
+"source": "precision mediump float;\nvarying float a;\nuniform mat4 u[4];\nvoid main() {\n  gl_FragColor = vec4(u[int(a)][int(a)][int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-array-of-struct-const-member-array",
+"source": "precision mediump float;\nvarying float a;\nstruct S { float v[4]; };\nuniform S u[4];\nvoid main() {\n  gl_FragColor = vec4(u[1].v[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-array-of-struct-field",
+"source": "precision mediump float;\nvarying float a;\nstruct S { float f; };\nuniform S u[4];\nvoid main() {\n  gl_FragColor = vec4(u[int(a)].f);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-array-of-struct-member-array",
+"source": "precision mediump float;\nvarying float a;\nstruct S { float v[4]; };\nuniform S u[4];\nvoid main() {\n  gl_FragColor = vec4(u[int(a)].v[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-array-of-vectors-twice",
+"source": "precision mediump float;\nvarying float a;\nuniform vec4 u[4];\nvoid main() {\n  gl_FragColor = vec4(u[int(a)][int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-constructor-of-uniform",
+"source": "precision mediump float;\nvarying float a;\nuniform vec4 w;\nvoid main() {\n  gl_FragColor = vec4(vec4(w)[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-direct-array",
+"source": "precision mediump float;\nvarying float a;\nuniform float u[4];\nvoid main() {\n  gl_FragColor = vec4(u[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-function-result",
+"source": "precision mediump float;\nvarying float a;\nuniform vec4 w;\nvec4 g() { return w; }\nvoid main() {\n  gl_FragColor = vec4(g()[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-global-array",
+"source": "precision mediump float;\nvarying float a;\nfloat t[4];\nvoid main() {\n  gl_FragColor = vec4(t[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:7: '[]' : Index expression cannot contain function calls\n"
+],
+"name": "index-f-index-with-call",
+"source": "precision mediump float;\nvarying float a;\nstruct S { float v[4]; };\nuniform S u;\nint g() { return 1; }\nvoid main() {\n  gl_FragColor = vec4(u.v[g()]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-local-copy",
+"source": "precision mediump float;\nvarying float a;\nuniform vec4 w;\nvec4 t;\nvoid main() {\n  gl_FragColor = vec4((t = w)[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:7: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-local-struct-member-array",
+"source": "precision mediump float;\nvarying float a;\nstruct S { float v[4]; };\nuniform S u;\nS t;\nvoid main() {\n  gl_FragColor = vec4(t.v[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-local-vector",
+"source": "precision mediump float;\nvarying float a;\nuniform vec4 w;\nvoid main() {\n  vec4 t = w;\n  gl_FragColor = vec4(t[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-f-loop-matrix-twice",
+"source": "precision mediump float;\nuniform mat4 m;\nvoid main() {\n  float x = 0.0;\n  for (int i = 0; i < 4; i++) { x += m[i][i]; }\n  gl_FragColor = vec4(x);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-f-loop-struct-member",
+"source": "precision mediump float;\nstruct S { float v[4]; };\nuniform S u;\nvoid main() {\n  float x = 0.0;\n  for (int i = 0; i < 4; i++) { x += u.v[i]; }\n  gl_FragColor = vec4(x);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-matrix-any-then-const",
+"source": "precision mediump float;\nvarying float a;\nuniform mat4 m;\nvoid main() {\n  gl_FragColor = vec4(m[int(a)][0]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-matrix-const-then-any",
+"source": "precision mediump float;\nvarying float a;\nuniform mat4 m;\nvoid main() {\n  gl_FragColor = vec4(m[0][int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-matrix-once",
+"source": "precision mediump float;\nvarying float a;\nuniform mat4 m;\nvoid main() {\n  gl_FragColor = vec4(m[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-matrix-twice",
+"source": "precision mediump float;\nvarying float a;\nuniform mat4 m;\nvoid main() {\n  gl_FragColor = vec4(m[int(a)][int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:6: '[]' : Index expression cannot contain function calls\n"
+],
+"name": "index-f-matrix-twice-second-call",
+"source": "precision mediump float;\nvarying float a;\nuniform mat4 m;\nint g() { return 1; }\nvoid main() {\n  gl_FragColor = vec4(m[int(a)][g()]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-negated-uniform",
+"source": "precision mediump float;\nvarying float a;\nuniform vec4 w;\nvoid main() {\n  gl_FragColor = vec4((-w)[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:7: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-nested-struct",
+"source": "precision mediump float;\nvarying float a;\nstruct I { float v[4]; };\nstruct S { I i; };\nuniform S u;\nvoid main() {\n  gl_FragColor = vec4(u.i.v[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-paren",
+"source": "precision mediump float;\nvarying float a;\nuniform float u[4];\nvoid main() {\n  gl_FragColor = vec4((u)[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-struct-matrix-twice",
+"source": "precision mediump float;\nvarying float a;\nstruct S { mat4 m; };\nuniform S u;\nvoid main() {\n  gl_FragColor = vec4(u.m[int(a)][int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-struct-member-array",
+"source": "precision mediump float;\nvarying float a;\nstruct S { float v[4]; };\nuniform S u;\nvoid main() {\n  gl_FragColor = vec4(u.v[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'u' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-struct-member-index-is-member",
+"source": "precision mediump float;\nvarying float a;\nstruct S { float v[4]; int k; };\nuniform S u;\nvoid main() {\n  gl_FragColor = vec4(u.v[u.k]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-struct-member-vector",
+"source": "precision mediump float;\nvarying float a;\nstruct S { vec4 f; };\nuniform S u;\nvoid main() {\n  gl_FragColor = vec4(u.f[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-sum-of-uniforms",
+"source": "precision mediump float;\nvarying float a;\nuniform vec4 w, x;\nvoid main() {\n  gl_FragColor = vec4((w + x)[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-swizzle",
+"source": "precision mediump float;\nvarying float a;\nuniform vec4 w;\nvoid main() {\n  gl_FragColor = vec4(w.xyz[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-ternary-of-uniforms",
+"source": "precision mediump float;\nvarying float a;\nuniform vec4 w, x;\nvoid main() {\n  gl_FragColor = vec4((a > 0.0 ? w : x)[int(a)]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'k' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-uniform-index-on-global",
+"source": "precision mediump float;\nvarying float a;\nuniform int k;\nfloat t[4];\nvoid main() {\n  gl_FragColor = vec4(t[k]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:7: 'k' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-uniform-index-on-struct-member",
+"source": "precision mediump float;\nvarying float a;\nstruct S { float v[4]; };\nuniform int k;\nuniform S u;\nvoid main() {\n  gl_FragColor = vec4(u.v[k]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'k' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-uniform-index-on-uniform",
+"source": "precision mediump float;\nvarying float a;\nuniform int k;\nuniform float u[4];\nvoid main() {\n  gl_FragColor = vec4(u[k]);\n}\n",
+"stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-f-vector",
+"source": "precision mediump float;\nvarying float a;\nuniform vec4 w;\nvoid main() {\n  gl_FragColor = vec4(w[int(a)]);\n}\n",
 "stage": "fragment"
 },
 {
@@ -4616,6 +5294,339 @@ false,
 "name": "index-user-call-arg-loop",
 "source": "precision mediump float;\nuniform float u[4]; uniform int n; varying vec4 wv;\nint k(int a) { return a; }\nvoid main() { for (int i = 0; i < 2; i++) gl_FragColor += vec4(u[k(i)]); }\n",
 "stage": "fragment"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-array-of-matrices-thrice",
+"source": "attribute float a;\nuniform mat4 u[4];\nvoid main() {\n  gl_Position = vec4(u[int(a)][int(a)][int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-array-of-struct-const-member-array",
+"source": "attribute float a;\nstruct S { float v[4]; };\nuniform S u[4];\nvoid main() {\n  gl_Position = vec4(u[1].v[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-v-array-of-struct-field",
+"source": "attribute float a;\nstruct S { float f; };\nuniform S u[4];\nvoid main() {\n  gl_Position = vec4(u[int(a)].f);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-array-of-struct-member-array",
+"source": "attribute float a;\nstruct S { float v[4]; };\nuniform S u[4];\nvoid main() {\n  gl_Position = vec4(u[int(a)].v[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-array-of-vectors-twice",
+"source": "attribute float a;\nuniform vec4 u[4];\nvoid main() {\n  gl_Position = vec4(u[int(a)][int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-attribute-matrix-twice",
+"source": "attribute float a;\nattribute mat4 b;\nvoid main() {\n  gl_Position = vec4(b[int(a)][int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-attribute-vector",
+"source": "attribute float a;\nattribute vec4 b;\nvoid main() {\n  gl_Position = vec4(b[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-constructor-of-uniform",
+"source": "attribute float a;\nuniform vec4 w;\nvoid main() {\n  gl_Position = vec4(vec4(w)[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-v-direct-array",
+"source": "attribute float a;\nuniform float u[4];\nvoid main() {\n  gl_Position = vec4(u[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-function-result",
+"source": "attribute float a;\nuniform vec4 w;\nvec4 g() { return w; }\nvoid main() {\n  gl_Position = vec4(g()[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-global-array",
+"source": "attribute float a;\nfloat t[4];\nvoid main() {\n  gl_Position = vec4(t[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: '[]' : Index expression cannot contain function calls\n"
+],
+"name": "index-v-index-with-call",
+"source": "attribute float a;\nstruct S { float v[4]; };\nuniform S u;\nint g() { return 1; }\nvoid main() {\n  gl_Position = vec4(u.v[g()]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-local-copy",
+"source": "attribute float a;\nuniform vec4 w;\nvec4 t;\nvoid main() {\n  gl_Position = vec4((t = w)[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-local-struct-member-array",
+"source": "attribute float a;\nstruct S { float v[4]; };\nuniform S u;\nS t;\nvoid main() {\n  gl_Position = vec4(t.v[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-local-vector",
+"source": "attribute float a;\nuniform vec4 w;\nvoid main() {\n  vec4 t = w;\n  gl_Position = vec4(t[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-v-loop-struct-member",
+"source": "attribute float a;\nstruct S { float v[4]; };\nuniform S u;\nvoid main() {\n  float x = 0.0;\n  for (int i = 0; i < 4; i++) { x += u.v[i]; }\n  gl_Position = vec4(x);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-v-matrix-any-then-const",
+"source": "attribute float a;\nuniform mat4 m;\nvoid main() {\n  gl_Position = vec4(m[int(a)][0]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-matrix-const-then-any",
+"source": "attribute float a;\nuniform mat4 m;\nvoid main() {\n  gl_Position = vec4(m[0][int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-v-matrix-once",
+"source": "attribute float a;\nuniform mat4 m;\nvoid main() {\n  gl_Position = vec4(m[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-matrix-twice",
+"source": "attribute float a;\nuniform mat4 m;\nvoid main() {\n  gl_Position = vec4(m[int(a)][int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: '[]' : Index expression cannot contain function calls\n"
+],
+"name": "index-v-matrix-twice-second-call",
+"source": "attribute float a;\nuniform mat4 m;\nint g() { return 1; }\nvoid main() {\n  gl_Position = vec4(m[int(a)][g()]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-negated-uniform",
+"source": "attribute float a;\nuniform vec4 w;\nvoid main() {\n  gl_Position = vec4((-w)[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-nested-struct",
+"source": "attribute float a;\nstruct I { float v[4]; };\nstruct S { I i; };\nuniform S u;\nvoid main() {\n  gl_Position = vec4(u.i.v[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-v-paren",
+"source": "attribute float a;\nuniform float u[4];\nvoid main() {\n  gl_Position = vec4((u)[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-struct-matrix-twice",
+"source": "attribute float a;\nstruct S { mat4 m; };\nuniform S u;\nvoid main() {\n  gl_Position = vec4(u.m[int(a)][int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-struct-member-array",
+"source": "attribute float a;\nstruct S { float v[4]; };\nuniform S u;\nvoid main() {\n  gl_Position = vec4(u.v[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'u' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-struct-member-index-is-member",
+"source": "attribute float a;\nstruct S { float v[4]; int k; };\nuniform S u;\nvoid main() {\n  gl_Position = vec4(u.v[u.k]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-struct-member-vector",
+"source": "attribute float a;\nstruct S { vec4 f; };\nuniform S u;\nvoid main() {\n  gl_Position = vec4(u.f[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-sum-of-uniforms",
+"source": "attribute float a;\nuniform vec4 w, x;\nvoid main() {\n  gl_Position = vec4((w + x)[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-swizzle",
+"source": "attribute float a;\nuniform vec4 w;\nvoid main() {\n  gl_Position = vec4(w.xyz[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-ternary-of-uniforms",
+"source": "attribute float a;\nuniform vec4 w, x;\nvoid main() {\n  gl_Position = vec4((a > 0.0 ? w : x)[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'k' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-uniform-index-on-global",
+"source": "attribute float a;\nuniform int k;\nfloat t[4];\nvoid main() {\n  gl_Position = vec4(t[k]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:6: 'k' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-uniform-index-on-struct-member",
+"source": "attribute float a;\nstruct S { float v[4]; };\nuniform int k;\nuniform S u;\nvoid main() {\n  gl_Position = vec4(u.v[k]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-v-uniform-index-on-uniform",
+"source": "attribute float a;\nuniform int k;\nuniform float u[4];\nvoid main() {\n  gl_Position = vec4(u[k]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:5: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-varying-vector",
+"source": "attribute float a;\nvarying vec4 b;\nvoid main() {\n  b = vec4(1.0);\n  gl_Position = vec4(b[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+true,
+""
+],
+"name": "index-v-vector",
+"source": "attribute float a;\nuniform vec4 w;\nvoid main() {\n  gl_Position = vec4(w[int(a)]);\n}\n",
+"stage": "vertex"
+},
+{
+"all": [
+false,
+"ERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\nERROR: 0:4: 'a' : Index expression can only contain const or loop symbols\n"
+],
+"name": "index-v-write-global-matrix-twice",
+"source": "attribute float a;\nmat4 t;\nvoid main() {\n  t[int(a)][int(a)] = 1.0;\n  gl_Position = vec4(t[0]);\n}\n",
+"stage": "vertex"
 },
 {
 "all": [

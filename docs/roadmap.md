@@ -4605,10 +4605,16 @@ findings to the area where they belong.
   - Linux (GLSL ES 3.00 dialect), not compiled and not run there: an
     element of a sampler array at a loop index is a helper with one `if`
     for each element when it is the sampler of a texture function; as an
-    argument of a user function the link fails with swb's sentence. A
+    argument of a user function, or when the array is a member of a
+    struct (`u.t[i]`), the link fails with swb's sentence. A
     uniform whose precisions differ between the stages fails the link
     also when one stage does not use it (Mesa fails it; Chrome 159 on
-    macOS links it).
+    macOS links it). A fragment color at a loop index (`gl_FragData[i]`,
+    `gl_FragColor[i]`) is written through a global that the emitter's
+    `main` copies to the outputs; only swb's checker has compiled that
+    text. The sequence operator with arrays and `?:` with `void`
+    operands are written as they are (GLSL ES 3.00 need not take them;
+    `OPTIONAL_IN_ES300` in `crates/glsl/tests/essl1.rs`).
   - Reflection: Chrome lists the members of `gl_DepthRange` that a shader
     uses as active uniforms, and it lists struct members and samplers
     after the other uniforms; swb does neither.

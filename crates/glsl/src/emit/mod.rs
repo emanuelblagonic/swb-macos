@@ -236,6 +236,7 @@ impl<'a> Emitter<'a> {
             seen.insert(emitted.clone(), page);
             true
         };
+        let copied = essl1::copies_color(tree, info, stage, target);
         let (mut inputs, mut outputs) = (0usize, 0usize);
         let mut var_names = Vec::with_capacity(info.variables.len());
         let mut input_slots = Vec::with_capacity(info.variables.len());
@@ -244,7 +245,7 @@ impl<'a> Emitter<'a> {
                 !v.builtin && v.global && v.storage == Storage::In && stage == Stage::Vertex;
             input_slots.push(is_input.then_some(inputs));
             let name = match (v.builtin, v.global, v.storage, stage) {
-                (true, ..) => essl1::builtin_name(info, v, target)
+                (true, ..) => essl1::builtin_name(info, v, target, copied)
                     .or_else(|| target.constant(&v.name))
                     .unwrap_or_else(|| v.name.clone()),
                 (false, true, Storage::In, Stage::Vertex) => {
@@ -299,7 +300,7 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        let fn_names = essl1::function_names(info, stage);
+        let fn_names = essl1::function_names(info, stage, copied);
         Some(Self {
             tree,
             info,
@@ -316,7 +317,7 @@ impl<'a> Emitter<'a> {
             depth: 0,
             target,
             apple: apple::State::default(),
-            essl1: essl1::State::default(),
+            essl1: essl1::State::new(copied),
         })
     }
 
@@ -528,20 +529,10 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// Whether a value of the type holds a sampler (the table of the
+    /// struct types answers: no walk over the members of the value).
     fn has_sampler(&self, ty: Type) -> bool {
-        let mut stack = vec![ty.base];
-        while let Some(b) = stack.pop() {
-            match b {
-                Base::Sampler(_) => return true,
-                Base::Struct(id) => {
-                    if let Some(s) = self.info.struct_type(id) {
-                        stack.extend(s.members.iter().map(|m| m.ty.base));
-                    }
-                }
-                _ => {}
-            }
-        }
-        false
+        self.info.facts().samplers(ty) > 0
     }
 
     /// A declaration at global scope: each declarator on its own.

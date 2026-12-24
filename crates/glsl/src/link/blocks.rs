@@ -23,10 +23,11 @@
 //!   `member` in a block without an instance name and `Block.member` in a
 //!   block with one, also in an array of blocks.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use super::facts::Facts;
 use super::reflect::{ActiveUniform, BlockUniform};
-use super::{Side, gl_type, std140};
+use super::{Same, Side, gl_type, std140};
 use crate::emit::block_name;
 use crate::limits::Limits;
 use crate::types::{Base, BlockMember, BlockType, Info, Storage, Type};
@@ -63,8 +64,15 @@ struct Value<'a> {
 
 /// The first difference of a member of two blocks named `block`; `path` is
 /// `Block.member` and then the fields. Struct nesting is at most 4 levels,
-/// so the recursion is bounded.
-fn value_mismatch(a: Value<'_>, b: Value<'_>, block: &str, path: &str) -> Option<String> {
+/// so the recursion is bounded; `same` has the pairs of struct types
+/// without a difference, and each pair is compared once.
+fn value_mismatch(
+    a: Value<'_>,
+    b: Value<'_>,
+    block: &str,
+    path: &str,
+    same: &mut Same,
+) -> Option<String> {
     let line = |kind: &str| {
         Some(format!(
             "{kind} of uniform block '{block}' member '{path}' {BETWEEN}"
@@ -81,6 +89,7 @@ fn value_mismatch(a: Value<'_>, b: Value<'_>, block: &str, path: &str) -> Option
         _ => {}
     }
     match (a.ty.base, b.ty.base) {
+        (Base::Struct(x), Base::Struct(y)) if same.contains(&(x, y)) => None,
         (Base::Struct(x), Base::Struct(y)) => {
             let (Some(sa), Some(sb)) = (a.info.struct_type(x), b.info.struct_type(y)) else {
                 return line("Types");
@@ -107,11 +116,12 @@ fn value_mismatch(a: Value<'_>, b: Value<'_>, block: &str, path: &str) -> Option
                         precision: n.precision,
                     },
                 );
-                let found = value_mismatch(x, y, block, &format!("{path}.{}", m.name));
+                let found = value_mismatch(x, y, block, &format!("{path}.{}", m.name), same);
                 if found.is_some() {
                     return found;
                 }
             }
+            same.insert((x, y));
             None
         }
         _ if a.precision != b.precision => line("Precisions"),
@@ -138,6 +148,7 @@ fn member_value<'a>(side: Side<'a>, member: &BlockMember) -> Value<'a> {
 fn block_mismatch(
     vertex: (Side<'_>, &BlockType),
     fragment: (Side<'_>, &BlockType),
+    same: &mut Same,
 ) -> Option<String> {
     let ((vertex_side, ours), (fragment_side, theirs)) = (vertex, fragment);
     let name = &ours.name;
@@ -164,6 +175,7 @@ fn block_mismatch(
             member_value(fragment_side, n),
             name,
             &path,
+            same,
         );
         if found.is_some() {
             return found;
@@ -190,10 +202,18 @@ fn free_members(side: Side<'_>) -> HashMap<&str, &str> {
 
 /// The blocks of both stages match, and no name of a member without an
 /// instance name means two things in the program.
+///
+/// The work is linear in the declarations of both shaders: the blocks of
+/// the fragment shader are found by name in a map (this check runs before
+/// the count of the blocks, on as many blocks as the sources declare).
 pub(super) fn check_blocks(v: Side<'_>, f: Side<'_>) -> Result<(), Vec<String>> {
+    // The first block of a name, as a search in declaration order finds.
+    let blocks = f.info.blocks.iter().rev();
+    let theirs: HashMap<&str, &BlockType> = blocks.map(|b| (b.name.as_str(), b)).collect();
+    let mut same = Same::new();
     for a in &v.info.blocks {
-        let other = f.info.blocks.iter().find(|b| b.name == a.name);
-        if let Some(line) = other.and_then(|b| block_mismatch((v, a), (f, b))) {
+        let other = theirs.get(a.name.as_str());
+        if let Some(line) = other.and_then(|b| block_mismatch((v, a), (f, b), &mut same)) {
             return Err(vec![line]);
         }
     }
@@ -225,8 +245,9 @@ pub(super) fn check_blocks(v: Side<'_>, f: Side<'_>) -> Result<(), Vec<String>> 
 
 /// The data size of a block: the end of its last member.
 fn data_size(info: &Info, b: &BlockType) -> u64 {
+    let facts = info.facts();
     b.members.iter().fold(0, |end, m| {
-        let l = std140::value(info, m.ty, m.row_major);
+        let l = std140::value(facts, m.ty, m.row_major);
         std140::round_up(end, l.align).saturating_add(l.size)
     })
 }
@@ -285,10 +306,9 @@ pub(super) fn count_blocks(v: Side<'_>, f: Side<'_>, limits: &Limits) -> Result<
 
 /// The blocks that only the fragment shader declares.
 fn only_fragment<'a>(v: Side<'a>, f: Side<'a>) -> impl Iterator<Item = &'a BlockType> {
-    f.info
-        .blocks
-        .iter()
-        .filter(move |b| !v.info.blocks.iter().any(|a| a.name == b.name))
+    let vertex: HashSet<&str> = v.info.blocks.iter().map(|b| b.name.as_str()).collect();
+    let blocks = f.info.blocks.iter();
+    blocks.filter(move |b| !vertex.contains(b.name.as_str()))
 }
 
 /// The blocks of a stage in the order of the list: those that are not
@@ -318,11 +338,13 @@ pub(super) fn reflect(
         };
         let mut end = 0u64;
         for m in &b.members {
-            let l = std140::value(side.info, m.ty, m.row_major);
+            let facts = side.info.facts();
+            let l = std140::value(facts, m.ty, m.row_major);
             let offset = std140::round_up(end, l.align);
             end = offset.saturating_add(l.size);
             let walk = Walk {
                 info: side.info,
+                facts,
                 block: first,
                 row_major: m.row_major,
             };
@@ -358,10 +380,14 @@ pub(super) fn reflect(
     blocks
 }
 
-/// The walk over a member of a block for its uniforms.
+/// The walk over a member of a block for its uniforms. A block that fits
+/// `MAX_UNIFORM_BLOCK_SIZE` has at most a quarter of that many uniforms
+/// (each takes 4 bytes or more, and a block holds no sampler), so the walk
+/// is short after the limits.
 #[derive(Clone, Copy)]
 struct Walk<'a> {
     info: &'a Info,
+    facts: &'a Facts,
     /// The index of the block (of its first element).
     block: u32,
     row_major: bool,
@@ -380,7 +406,7 @@ impl Walk<'_> {
         let Some(st) = self.info.struct_type(id) else {
             return;
         };
-        let stride = std140::array_stride(self.info, ty, self.row_major);
+        let stride = std140::array_stride(self.facts, ty, self.row_major);
         for i in 0..ty.array.unwrap_or(1) {
             let element = match ty.array {
                 Some(_) => format!("{name}[{i}]"),
@@ -388,7 +414,7 @@ impl Walk<'_> {
             };
             let mut end = offset.saturating_add(stride.saturating_mul(u64::from(i)));
             for m in &st.members {
-                let l = std140::value(self.info, m.ty, self.row_major);
+                let l = std140::value(self.facts, m.ty, self.row_major);
                 let at = std140::round_up(end, l.align);
                 end = at.saturating_add(l.size);
                 self.member(&format!("{element}.{}", m.name), m.ty, at, out);
@@ -399,7 +425,7 @@ impl Walk<'_> {
     fn leaf(self, name: &str, ty: Type, offset: u64, out: &mut Vec<ActiveUniform>) {
         let matrix = matches!(ty.base, Base::Num { cols: 2.., .. });
         let stride = match ty.array {
-            Some(_) => std140::array_stride(self.info, ty, self.row_major),
+            Some(_) => std140::array_stride(self.facts, ty, self.row_major),
             None => 0,
         };
         out.push(ActiveUniform {

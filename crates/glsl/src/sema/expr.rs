@@ -605,7 +605,10 @@ impl Sema<'_> {
             }
         };
         let constant = index.value.as_ref().and_then(|v| v.first().copied());
-        let frag_data = self.essl1() && self.is_fragment_output(tree, a);
+        // `gl_FragData` is the one fragment output of GLSL ES 1.00 that is
+        // an array. A component of `gl_FragColor` takes every index that
+        // a vector takes (Chrome 159, probe case `essl1-color-index`).
+        let frag_data = self.essl1() && what == "array" && self.is_fragment_output(tree, a);
         if frag_data {
             self.essl1_frag_data_index(e, constant.map(Value::as_i64))?;
         }
@@ -1223,7 +1226,6 @@ fn swizzle(text: &str, size: u8) -> Option<Vec<usize>> {
         .collect()
 }
 
-/// The token of a binary operator in messages.
 /// Whether a field selection of a vector takes letters of more than one
 /// of the sets `xyzw`, `rgba` and `stpq`.
 fn mixed_sets(text: &str) -> bool {
@@ -1233,6 +1235,7 @@ fn mixed_sets(text: &str) -> bool {
     first.is_some() && sets.all(|s| s.is_some()) && text.chars().map(set).any(|s| s != first)
 }
 
+/// The token of a binary operator in messages.
 pub(super) fn binary_token(op: BinaryOp) -> &'static str {
     use BinaryOp as B;
     match op {

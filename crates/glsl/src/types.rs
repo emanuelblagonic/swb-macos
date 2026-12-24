@@ -415,6 +415,9 @@ pub struct Info {
     /// it only for the dialect that writes those values
     /// ([`crate::Dialect::AppleGl410`], ADR 0179 section 6).
     pub(crate) folded_calls: HashMap<u32, Arc<[Value]>>,
+    /// The facts of the struct types that the link and the emitter ask
+    /// for at each use of a type (`link/facts.rs`), computed once.
+    pub(crate) facts: crate::link::FactsCache,
 }
 
 impl Info {

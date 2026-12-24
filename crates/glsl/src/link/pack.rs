@@ -20,6 +20,15 @@ pub(crate) struct Item {
     pub(crate) var: u32,
 }
 
+impl Item {
+    /// The cells of the grid that the item takes: no grid with fewer free
+    /// cells holds it.
+    pub(crate) fn cells(&self) -> u64 {
+        let cells = self.width.saturating_mul(self.height);
+        u64::try_from(cells.saturating_mul(self.size)).unwrap_or(u64::MAX)
+    }
+}
+
 /// The item of a numeric type of `cols` columns and `rows` rows (§11: a
 /// non-square matrix takes the space of the square one of its larger
 /// side; a mat2 takes two whole rows).

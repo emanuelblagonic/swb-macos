@@ -13,7 +13,8 @@
 //! attributes (in Chrome's order, with their locations) and the active
 //! uniforms do (as a set: Chrome lists the members of structs and the
 //! samplers after the other uniforms, swb in the order of the
-//! declarations).
+//! declarations). The GLSL ES 3.00 text of every shader that compiles is
+//! compiled again with the checker (`emitted_text_compiles_again`).
 
 use serde_json::Value;
 use swb_glsl::{Bindings, Dialect, Extensions, Limits, Stage, compile, link};
@@ -301,4 +302,72 @@ fn links_as_chrome() {
         4 * cases.len(),
         failures.join("\n")
     );
+}
+
+/// The shaders whose text for GLSL ES 3.00 the emitter does not write
+/// (`emit` gives nothing, and the link fails with swb's sentence): an
+/// element of a sampler array at a loop index that is an argument of a
+/// user function, or whose array is a member of a struct (ADR 0180
+/// section 5).
+const NO_ES300_TEXT: &[&str] = &["sampler-array-param-loop", "sampler-struct-array-loop"];
+
+/// The shaders whose text for GLSL ES 3.00 the checker refuses: forms
+/// that GLSL ES 1.00 has and that a GLSL ES 3.00 compiler need not have
+/// (§5.7 and §5.9, the footnotes: the sequence operator with arrays, the
+/// ternary operator with `void`). Chrome refuses them in a GLSL ES 3.00
+/// shader, and so does the checker; the emitter writes them as they are.
+const OPTIONAL_IN_ES300: &[&str] = &["comma-array", "op-ternary-void", "ternary-void-vs"];
+
+/// The emitted GLSL ES 3.00 text of every recorded shader that compiles
+/// is a shader that the checker accepts again, but for the two lists
+/// above. The checker has the rules of GLSL ES 3.00 that GLSL ES 1.00 has
+/// not (constant indices of fragment outputs and of sampler arrays,
+/// constant initializers of globals), so a text that passes has none of
+/// those forms for a driver to refuse. The text of GLSL 4.10 has no
+/// checker here; it is written for every case.
+#[test]
+fn emitted_text_compiles_again() {
+    let data = data();
+    // The emitter alone gives every attribute a location (the link
+    // refuses more than the limit), so the second compile takes more.
+    let again_limits = Limits {
+        max_vertex_attribs: 64,
+        ..limits(&data, "webgl2")
+    };
+    let mut failures = Vec::new();
+    let mut count = 0;
+    for context in CONTEXTS {
+        let limits = limits(&data, context);
+        let apple = Limits {
+            dialect: Dialect::AppleGl410,
+            ..limits.clone()
+        };
+        for c in data["compile"].as_array().expect("compile list") {
+            let (name, stage) = (text(c, "name"), stage(text(c, "stage")));
+            let shader = compile(stage, text(c, "source"), &limits);
+            if !shader.compiled {
+                continue;
+            }
+            count += 1;
+            assert!(swb_glsl::emit(&shader, &apple).is_some(), "{name}");
+            let Some(es) = swb_glsl::emit(&shader, &limits) else {
+                if !NO_ES300_TEXT.contains(&name) {
+                    failures.push(format!("{context} {name}: no text"));
+                }
+                continue;
+            };
+            let again = compile(stage, &es.text, &again_limits);
+            let expected = !OPTIONAL_IN_ES300.contains(&name) && !NO_ES300_TEXT.contains(&name);
+            if again.compiled != expected {
+                failures.push(format!("{context} {name}: {}\n{}", again.log, es.text));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {count} differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(count > 1100, "{count}");
 }

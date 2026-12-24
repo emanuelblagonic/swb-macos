@@ -22,18 +22,20 @@
 //! <https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf>
 
 mod blocks;
+mod facts;
 mod pack;
 mod reflect;
 mod std140;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::emit::{self, Dialect, Emitted};
 use crate::limits::Limits;
-use crate::tree::{BasicType, Interpolation, Precision};
+use crate::tree::{BasicType, Interpolation, Precision, StructId};
 use crate::types::{BUILTIN_DEPTH_RANGE, Base, Info, Storage, Type, Variable};
 use crate::{Shader, Stage};
 pub use blocks::ActiveBlock;
+pub(crate) use facts::FactsCache;
 pub use reflect::{ActiveAttribute, ActiveOutput, ActiveUniform, BlockUniform};
 
 /// The names that `bindAttribLocation` bound before the link.
@@ -224,10 +226,17 @@ impl<'a> Side<'a> {
             .map(|(i, v)| (i as u32, v))
     }
 
-    fn find(self, storage: Storage, name: &str) -> Option<&'a Variable> {
-        self.globals(storage)
-            .map(|(_, v)| v)
-            .find(|v| v.name == name)
+    /// The user variables at global scope with this storage, by name: the
+    /// link looks for the declaration of the other stage once for each
+    /// declaration, and a search through the list each time takes seconds
+    /// for the declarations that a source of 1 MiB holds.
+    fn named(self, storage: Storage) -> HashMap<&'a str, &'a Variable> {
+        let mut names = HashMap::new();
+        for (_, v) in self.globals(storage) {
+            // The first of a name (a shader that compiled has one).
+            names.entry(v.name.as_str()).or_insert(v);
+        }
+        names
     }
 }
 
@@ -342,11 +351,18 @@ struct Typed<'a> {
     precision: Option<Precision>,
 }
 
+/// The pairs of struct types, of the vertex and of the fragment shader,
+/// that a comparison found equal. A value of a struct of structs has more
+/// members than the source has bytes (`facts.rs`), so a comparison looks
+/// at each pair of types once.
+type Same = HashSet<(StructId, StructId)>;
+
 /// The first difference of two types other than precision (GLSL §10.4
 /// L0001: struct names and fields too). Struct nesting is at most 4 levels,
 /// so the recursion is bounded.
-fn type_mismatch(a: Typed<'_>, b: Typed<'_>) -> Option<Mismatch> {
+fn type_mismatch(a: Typed<'_>, b: Typed<'_>, same: &mut Same) -> Option<Mismatch> {
     match (a.ty.base, b.ty.base) {
+        (Base::Struct(x), Base::Struct(y)) if same.contains(&(x, y)) => {}
         (Base::Struct(x), Base::Struct(y)) => {
             let (sa, sb) = (a.info.struct_type(x), b.info.struct_type(y));
             match (sa, sb) {
@@ -375,11 +391,13 @@ fn type_mismatch(a: Typed<'_>, b: Typed<'_>) -> Option<Mismatch> {
                                 ty: n.ty,
                                 precision: n.precision,
                             },
+                            same,
                         );
                         if found.is_some() {
                             return Some(Mismatch::Type);
                         }
                     }
+                    same.insert((x, y));
                 }
                 (None, None) if x == BUILTIN_DEPTH_RANGE && y == BUILTIN_DEPTH_RANGE => {}
                 _ => return Some(Mismatch::Type),
@@ -392,9 +410,19 @@ fn type_mismatch(a: Typed<'_>, b: Typed<'_>) -> Option<Mismatch> {
 }
 
 /// The first precision that differs: of the variable or of a struct member
-/// (`path` is the name of the variable, then the member names).
-fn precision_mismatch(a: Typed<'_>, b: Typed<'_>, path: &str, top: bool) -> Option<Mismatch> {
+/// (`path` is the name of the variable, then the member names). `same` has
+/// the pairs of struct types without a difference.
+fn precision_mismatch(
+    a: Typed<'_>,
+    b: Typed<'_>,
+    path: &str,
+    top: bool,
+    same: &mut Same,
+) -> Option<Mismatch> {
     if let (Base::Struct(x), Base::Struct(y)) = (a.ty.base, b.ty.base) {
+        if same.contains(&(x, y)) {
+            return None;
+        }
         let (sa, sb) = (a.info.struct_type(x)?, b.info.struct_type(y)?);
         for (m, n) in sa.members.iter().zip(&sb.members) {
             let found = precision_mismatch(
@@ -410,11 +438,13 @@ fn precision_mismatch(a: Typed<'_>, b: Typed<'_>, path: &str, top: bool) -> Opti
                 },
                 &format!("{path}.{}", m.name),
                 false,
+                same,
             );
             if found.is_some() {
                 return found;
             }
         }
+        same.insert((x, y));
         return None;
     }
     (a.precision != b.precision).then(|| Mismatch::Precision((!top).then(|| path.to_owned())))
@@ -481,14 +511,16 @@ fn check_varyings(v: Side<'_>, f: Side<'_>, notes: &mut Vec<String>) -> Result<(
     let essl1 = f.info.version == crate::Version::Es100;
     let mut lines = Vec::new();
     let mut fatal = false;
+    let mut same = Same::new();
+    let outputs = v.named(Storage::Out);
     for (_, input) in f.globals(Storage::In) {
         let name = &input.name;
         let used = input.referenced;
         let mut matched = false;
-        match v.find(Storage::Out, name) {
+        match outputs.get(name.as_str()).copied() {
             Some(output) => {
                 let flat = |x: &Variable| x.interpolation == Some(Interpolation::Flat);
-                if let Some(m) = type_mismatch(typed(v, output), typed(f, input)) {
+                if let Some(m) = type_mismatch(typed(v, output), typed(f, input), &mut same) {
                     lines.push(m.sentence("varying", name));
                     fatal = true;
                 } else if flat(output) != flat(input) {
@@ -533,15 +565,17 @@ fn check_varyings(v: Side<'_>, f: Side<'_>, notes: &mut Vec<String>) -> Result<(
 /// the link fails here, with Chromium's sentence.
 fn check_uniforms(v: Side<'_>, f: Side<'_>, dialect: Dialect) -> Result<(), Vec<String>> {
     let mut lines = Vec::new();
+    let (mut same_types, mut same_precisions) = (Same::new(), Same::new());
+    let theirs = f.named(Storage::Uniform);
     for (_, a) in v.globals(Storage::Uniform) {
-        let Some(b) = f.find(Storage::Uniform, &a.name) else {
+        let Some(&b) = theirs.get(a.name.as_str()) else {
             continue;
         };
         let (ta, tb) = (typed(v, a), typed(f, b));
         let precisions = dialect == Dialect::Es300 || (a.used && b.used);
-        let found = type_mismatch(ta, tb).or_else(|| {
+        let found = type_mismatch(ta, tb, &mut same_types).or_else(|| {
             precisions
-                .then(|| precision_mismatch(ta, tb, &a.name, true))
+                .then(|| precision_mismatch(ta, tb, &a.name, true, &mut same_precisions))
                 .flatten()
         });
         if let Some(m) = found {
@@ -648,13 +682,26 @@ fn count_uniforms(v: Side<'_>, f: Side<'_>, limits: &Limits) -> Result<(), Vec<S
             "MAX_FRAGMENT_UNIFORM_VECTORS",
         ),
     ] {
-        let mut items = Vec::new();
-        for (i, x) in side.info.variables.iter().enumerate() {
-            if x.storage == Storage::Uniform && x.used {
+        let facts = side.info.facts();
+        let all = side.info.variables.iter().enumerate();
+        let used: Vec<(usize, &Variable)> = all
+            .filter(|(_, x)| x.storage == Storage::Uniform && x.used)
+            .collect();
+        // Uniforms with more cells than the grid do not fit it. The test
+        // comes before the list of their items, which is then at most as
+        // long as the grid has cells (`facts.rs`).
+        let cells = used
+            .iter()
+            .fold(0u64, |n, (_, x)| n.saturating_add(facts.cells(x.ty)));
+        let mut fits = cells <= u64::from(rows).saturating_mul(4);
+        if fits {
+            let mut items = Vec::new();
+            for &(i, x) in &used {
                 flatten(side.info, x.ty, false, i as u32, &mut items);
             }
+            fits = pack::pack(&mut items, rows as usize).is_ok();
         }
-        if pack::pack(&mut items, rows as usize).is_err() {
+        if !fits {
             return Err(vec![format!(
                 "{stage} shader uniforms count exceeds {limit}({rows})"
             )]);
@@ -686,7 +733,9 @@ fn count_samplers(v: Side<'_>, f: Side<'_>, limits: &Limits) -> Result<(), Vec<S
             .variables
             .iter()
             .filter(|x| x.storage == Storage::Uniform && x.used)
-            .fold(0u64, |n, x| n.saturating_add(samplers_in(side.info, x.ty)));
+            .fold(0u64, |n, x| {
+                n.saturating_add(side.info.facts().samplers(x.ty))
+            });
         if count > u64::from(limit) {
             return Err(vec![format!(
                 "{stage} shader texture image units count exceeds {what}({limit})"
@@ -736,28 +785,15 @@ fn count_varyings(f: Side<'_>, limits: &Limits) -> Result<(), Vec<String>> {
     }
 }
 
-/// The samplers in a value of a type.
-fn samplers_in(info: &Info, t: Type) -> u64 {
-    let mut total = 0u64;
-    let mut stack = vec![(t, 1u64)];
-    while let Some((t, times)) = stack.pop() {
-        let times = times.saturating_mul(u64::from(t.array.unwrap_or(1)));
-        match t.base {
-            Base::Sampler(_) => total = total.saturating_add(times),
-            Base::Struct(id) => {
-                if let Some(s) = info.struct_type(id) {
-                    stack.extend(s.members.iter().map(|m| (m.ty, times)));
-                }
-            }
-            _ => {}
-        }
-    }
-    total
-}
-
 /// The items of a variable for the grid: structs are flattened (GLSL §11),
 /// the elements of an array of structs multiply the members' sizes.
+///
+/// The walk visits only members with an item, so its work is that of the
+/// items: for a uniform at most the cells of the grid (the caller tests
+/// that), for a varying its members (a varying struct holds no struct and
+/// no array, GLSL ES 3.00 §4.3.4).
 fn flatten(info: &Info, t: Type, flat: bool, var: u32, out: &mut Vec<pack::Item>) {
+    let facts = info.facts();
     let mut stack = vec![(t, 1u64)];
     while let Some((t, times)) = stack.pop() {
         let size = times.saturating_mul(u64::from(t.array.unwrap_or(1)));
@@ -769,7 +805,9 @@ fn flatten(info: &Info, t: Type, flat: bool, var: u32, out: &mut Vec<pack::Item>
             }
             Base::Struct(id) => {
                 if let Some(s) = info.struct_type(id) {
-                    stack.extend(s.members.iter().rev().map(|m| (m.ty, size)));
+                    let members = s.members.iter().rev();
+                    let with_items = members.filter(|m| facts.cells(m.ty) > 0);
+                    stack.extend(with_items.map(|m| (m.ty, size)));
                 }
             }
             Base::Num { cols, rows, .. } => out.push(pack::item(cols, rows, size, flat, var)),

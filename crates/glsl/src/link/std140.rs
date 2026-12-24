@@ -23,8 +23,14 @@
 //! `tools/probes/webgl-shaders.json`: `{ vec4; float; vec3 }` is 44, not
 //! 48). The sizes are 64-bit and saturate: a block that is too large fails
 //! the link (`blocks.rs`).
+//!
+//! The layout of a struct type comes from the table of the shader
+//! (`facts.rs`), which computes each type once with [`of_members`]: a
+//! walk over the members at each use of a type grows with the power of
+//! the struct nesting.
 
-use crate::types::{Base, Info, Type};
+use super::facts::Facts;
+use crate::types::{Base, Type};
 
 /// The alignment of a `vec4`: the unit of rules 4 and 9.
 const VEC4: u64 = 16;
@@ -39,6 +45,12 @@ pub(crate) struct Layout {
     pub(crate) size: u64,
 }
 
+/// The layout of a struct without members.
+pub(crate) const EMPTY_STRUCT: Layout = Layout {
+    align: VEC4,
+    size: 0,
+};
+
 /// `value` rounded up to a multiple of `align` (a power of two).
 pub(crate) fn round_up(value: u64, align: u64) -> u64 {
     value.saturating_add(align - 1) & !(align - 1)
@@ -49,9 +61,23 @@ fn matrix_vectors(cols: u8, rows: u8, row_major: bool) -> u64 {
     u64::from(if row_major { rows } else { cols })
 }
 
-/// The layout of one element of `ty` (rules 1 to 3, 5, 7 and 9). Struct
-/// nesting is at most 4 levels, so the recursion is bounded.
-pub(crate) fn element(info: &Info, ty: Type, row_major: bool) -> Layout {
+/// The layout of a struct whose members have these layouts, in order (rule
+/// 9).
+pub(crate) fn of_members(members: impl Iterator<Item = Layout>) -> Layout {
+    let mut end = 0u64;
+    let mut align = VEC4;
+    for l in members {
+        end = round_up(end, l.align).saturating_add(l.size);
+        align = align.max(l.align);
+    }
+    Layout {
+        align,
+        size: round_up(end, align),
+    }
+}
+
+/// The layout of one element of `ty` (rules 1 to 3, 5, 7 and 9).
+pub(crate) fn element(facts: &Facts, ty: Type, row_major: bool) -> Layout {
     match ty.base {
         Base::Num { cols: 1, rows, .. } => match rows {
             1 => Layout { align: 4, size: 4 },
@@ -69,36 +95,24 @@ pub(crate) fn element(info: &Info, ty: Type, row_major: bool) -> Layout {
             align: VEC4,
             size: VEC4 * matrix_vectors(cols, rows, row_major),
         },
-        Base::Struct(id) => {
-            let mut end = 0u64;
-            let mut align = VEC4;
-            for m in info.struct_type(id).map_or(&[][..], |s| &s.members) {
-                let l = value(info, m.ty, row_major);
-                end = round_up(end, l.align).saturating_add(l.size);
-                align = align.max(l.align);
-            }
-            Layout {
-                align,
-                size: round_up(end, align),
-            }
-        }
+        Base::Struct(id) => facts.layout(id, row_major),
         Base::Void | Base::Sampler(_) | Base::Block(_) => Layout { align: 4, size: 0 },
     }
 }
 
 /// The stride of the elements of an array of `ty` (rules 4, 6, 8 and 10).
-pub(crate) fn array_stride(info: &Info, ty: Type, row_major: bool) -> u64 {
-    let e = element(info, ty.element(), row_major);
+pub(crate) fn array_stride(facts: &Facts, ty: Type, row_major: bool) -> u64 {
+    let e = element(facts, ty.element(), row_major);
     round_up(e.size, e.align.max(VEC4))
 }
 
 /// The layout of a value of `ty`, an array or not.
-pub(crate) fn value(info: &Info, ty: Type, row_major: bool) -> Layout {
+pub(crate) fn value(facts: &Facts, ty: Type, row_major: bool) -> Layout {
     match ty.array {
-        None => element(info, ty, row_major),
+        None => element(facts, ty, row_major),
         Some(n) => Layout {
-            align: element(info, ty.element(), row_major).align.max(VEC4),
-            size: array_stride(info, ty, row_major).saturating_mul(u64::from(n)),
+            align: element(facts, ty.element(), row_major).align.max(VEC4),
+            size: array_stride(facts, ty, row_major).saturating_mul(u64::from(n)),
         },
     }
 }
@@ -115,7 +129,7 @@ pub(crate) fn matrix_stride(ty: Type) -> u32 {
 mod tests {
     use super::*;
     use crate::tree::BasicType as T;
-    use crate::types::{StructMember, StructType};
+    use crate::types::{Info, StructMember, StructType};
 
     fn basic(t: T) -> Type {
         Type::basic(t)
@@ -131,7 +145,7 @@ mod tests {
     #[test]
     fn scalars_vectors_and_arrays() {
         let info = Info::default();
-        let l = |ty| value(&info, ty, false);
+        let l = |ty| value(info.facts(), ty, false);
         assert_eq!(l(basic(T::Bool)), Layout { align: 4, size: 4 });
         assert_eq!(l(basic(T::IVec2)), Layout { align: 8, size: 8 });
         assert_eq!(
@@ -167,12 +181,13 @@ mod tests {
     #[test]
     fn matrices_by_columns_and_by_rows() {
         let info = Info::default();
-        assert_eq!(value(&info, basic(T::Mat3), false).size, 48);
-        assert_eq!(value(&info, basic(T::Mat3x2), false).size, 48);
+        let facts = info.facts();
+        assert_eq!(value(facts, basic(T::Mat3), false).size, 48);
+        assert_eq!(value(facts, basic(T::Mat3x2), false).size, 48);
         // Row-major: 2 rows of 3 components.
-        assert_eq!(value(&info, basic(T::Mat3x2), true).size, 32);
-        assert_eq!(value(&info, array(T::Mat2, 3), false).size, 96);
-        assert_eq!(array_stride(&info, array(T::Mat4x2, 3), true), 32);
+        assert_eq!(value(facts, basic(T::Mat3x2), true).size, 32);
+        assert_eq!(value(facts, array(T::Mat2, 3), false).size, 96);
+        assert_eq!(array_stride(facts, array(T::Mat4x2, 3), true), 32);
         assert_eq!(matrix_stride(basic(T::Mat2)), 16);
         assert_eq!(matrix_stride(basic(T::Vec4)), 0);
     }
@@ -194,7 +209,7 @@ mod tests {
         let s = Type::of(Base::Struct(crate::tree::StructId(0)));
         // f at 0, v at 8, end 16.
         assert_eq!(
-            value(&info, s, false),
+            value(info.facts(), s, false),
             Layout {
                 align: 16,
                 size: 16
@@ -204,7 +219,7 @@ mod tests {
             array: Some(2),
             ..s
         };
-        assert_eq!(value(&info, two, false).size, 32);
+        assert_eq!(value(info.facts(), two, false).size, 32);
     }
 
     #[test]
