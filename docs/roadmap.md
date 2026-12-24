@@ -4624,7 +4624,7 @@ findings to the area where they belong.
     Run it on llvmpipe; if Mesa gives other values, decide whether that
     dialect needs the statements too (`Effects` is made for the GLSL 4.10
     dialect only, in `Emitter::new`).
-  - Chrome 159 on macOS gives other values in 9 of the 122 shaders of
+  - Chrome 159 on macOS gives other values in 9 of the 123 shaders of
     that test (`CHROME` in the test): an operand writes a variable that
     an operand to its left reads, and Chrome reads it after the write.
     swb follows the specification (§5.8, §6.1.1) and left to right. No

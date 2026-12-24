@@ -27,13 +27,14 @@ operands are skipped:
 Apple's compiler does not keep these rules when the operand has an
 **effect**: an assignment, `++`, `--`, or a call of a function that writes
 a global, has an `out` or `inout` parameter, or runs `discard`. Measured
-with the binary of commit a273dbfe on macOS 26 (Apple M1), on Apple's
-software renderer and on the M1 renderer, with 122 shaders of our own
+with the binary of commit a273dbfe on macOS 26 (Apple M1 Max), on Apple's
+software renderer and on the M1 renderer, with 123 shaders of our own
 (below):
 
 1. **`&&` and `||`**: the right operand runs also when the left operand
    gives the result. On the software renderer in every place. On the M1
-   renderer in every place but the condition of `if`, `while` and `do`.
+   renderer in every place but the condition of `if`, `while`, `do` and
+   `for` (a declaration in a condition is wrong there too).
 2. **`.length()`**: the object is not evaluated (`(a = b).length()` does
    not assign). Both renderers.
 3. **The index of an `inout` argument** (`f(v[g()])`) is evaluated twice
@@ -49,7 +50,7 @@ software renderer and on the M1 renderer, with 122 shaders of our own
 on both renderers. The sentence of ADR 0180 and of the roadmap that both
 branches always run was not reproduced.
 
-The results at that commit: of the 122 shaders, 48 were wrong on the
+The results at that commit: of the 123 shaders, 49 were wrong on the
 software renderer and 41 on the M1 renderer (4 of them did not compile).
 Eight Khronos pages failed on one or both renderers (the table below).
 
@@ -92,10 +93,11 @@ and the driver test of the recorded shaders
 on Apple's software renderer.
 
 `?:` with a result is written as statements although the measurements
-found no defect in its branches: a branch can hold an expression that needs statements
-(`c ? (a && f()) : b`), and those statements must run only for that
-branch. One rule for every `?:` with an effect in a branch is simpler
-than two, and the forms that we did not measure are then safe too.
+found no defect in its branches: a branch can hold an expression that
+needs statements (`c ? (a && f()) : b`), and those statements must run
+only for that branch. One rule for every `?:` with an effect in a branch
+is simpler than two, and the forms that we did not measure are then safe
+too.
 
 ### 2. The statements (`lower.rs`)
 
@@ -105,7 +107,7 @@ than two, and the forms that we did not measure are then safe too.
 | `a \|\| b` | `bool _w0 = a; if (!_w0) { _w0 = b; }` |
 | `c ? a : b` | `T _w0; if (c) { _w0 = a; } else { _w0 = b; }` |
 | `x.length()` | `x;` and the size as a literal |
-| `f(v[g()])`, `inout` | `T _w0 = v[i]; f(_w0); v[i] = _w0;` with the index `i` in a temporary |
+| `f(v[g()])`, `inout` | `int _w0 = g(); f(v[_w0]);` |
 
 A chain `a && b && c` uses one temporary. A statement that needs no value
 has no temporary: `a && f();` is `if (a) { f(); }`, and a branch that
@@ -124,9 +126,10 @@ specification gives none:
 - A compound assignment whose right side has statements reads the left
   side first: `x += e` is `T _w0 = x; …; x = _w0 + e;`.
 - An `inout` argument before an argument with statements is read into a
-  temporary, which the call gets; the copy back follows the call. The
-  specification leaves the order of the copies back open.
-- A sampler and a uniform block cannot be copied; they are stable.
+  temporary, which the call gets; the copy back follows the call
+  (`T _w1 = v[_w0]; f(_w1, …); v[_w0] = _w1;`). The specification leaves
+  the order of the copies back open.
+- A sampler and a uniform block cannot be copied; they keep their text.
 
 The type of a temporary is the type of the expression from the checks,
 with arrays and structs. The precision qualifiers need nothing in GLSL
@@ -167,16 +170,16 @@ parser allows.
 
 - The text of each form: `crates/glsl/src/emit/lower/tests.rs`.
 - The values on the driver: `crates/swb/tests/gpu_process_shader_effects.rs`
-  draws 122 shaders in the GPU process and reads four values from a
+  draws 123 shaders in the GPU process and reads four values from a
   pixel. The expected values are calculated from the specification. The
   test runs on Apple's software renderer; an ignored test runs the same
   on the M1 renderer by hand. Both pass. With the statements turned off,
-  the test fails for 48 shaders. The same shaders ran as a page in Chrome
-  159 and in the headless browser on both renderers.
+  they fail for 49 and for 41 shaders. The same shaders ran as a page in
+  Chrome 159 and in the headless browser on both renderers.
 
 ## Results
 
-The 122 shaders: wrong before on the software renderer 48, on the M1
+The 123 shaders: wrong before on the software renderer 49, on the M1
 renderer 41; after 0 and 0.
 
 The Khronos pages (PASS/FAIL lines of a page), before and after:
@@ -195,13 +198,14 @@ The Khronos pages (PASS/FAIL lines of a page), before and after:
 All pages of `conformance/glsl` (316) and `conformance2/glsl3` (60), pages
 that pass: software renderer 313 and 54 before, 315 and 59 after; M1
 renderer 313 and 54 before, 315 and 60 after. No page that passed before
-fails. (Two pages failed once in a run of all pages because a script did
-not load; each passed three times alone, before and after.) What still fails: `shader-with-double-underscore` (Chrome fails it
+fails. (In each run of all pages one page did not load a script, because
+the lookup of the server's name failed; each such page passed three times
+alone.) What still fails: `shader-with-double-underscore` (Chrome fails it
 too) and, on the software renderer, `texture-bias`.
 
 ## Differences from Chrome
 
-In 9 of the 122 shaders Chrome 159 on macOS gives other values. In each,
+In 9 of the 123 shaders Chrome 159 on macOS gives other values. In each,
 an operand writes a variable that an operand to its left reads, and
 Chrome reads the variable after the write:
 

@@ -33,8 +33,8 @@ use std::path::Path;
 use swb_glsl::{Bindings, Limits, Stage, compile, link};
 use swb_gpu_ipc::{
     AttribType, BufferSource, BufferTarget, BufferUsage, Channel, Command, ContextAttributes, Data,
-    DrawMode, Event, GpuHost, HostConfig, ReadRequest, ShaderKind, TEST_DEADLINE, UniformName,
-    UniformValues, encode_uniform_names,
+    DrawMode, Event, GpuHost, ReadRequest, ShaderKind, TEST_DEADLINE, UniformName, UniformValues,
+    encode_uniform_names,
 };
 
 const SIZE: u32 = 16;
@@ -169,6 +169,7 @@ const CASES: &[Case] = &[
     ("counter6", "int counter(int n, int i) { bool s0 = true; while (s0 || (i++ < 3)) { s0 = false; n++; } return n; }\nvoid main() { o = V(counter(u_zero, u_zero), 0, 0, 10); }", [4, 0, 0, 10]),
     ("counter4", "int counter(int n, int i) { bool s0 = true; while (true) { bool bar = s0 || (i++ < 3); bool foo = !bar; if (foo) { break; } s0 = false; n++; } return n; }\nvoid main() { o = V(counter(u_zero, u_zero), 0, 0, 10); }", [4, 0, 0, 10]),
     ("counter7", "int counter(int n, int i) { do { n++; } while (i++ < 3); return n; }\nvoid main() { o = V(counter(u_zero, u_zero), 0, 0, 10); }", [4, 0, 0, 10]),
+    ("for-false", "void main() { int n = 0; for (int i = 0; u_false && ft(); i++) { n++; } for (int j = 0; j < 2 && (u_false || ff()); j++) { n++; } o = V(g, n, 0, 10); }", [1, 0, 0, 10]),
     // More forms of `?:`.
     ("ternary-float-calls", "float fa() { g++; return 1.0; }\nfloat fb() { h++; return 2.0; }\nvoid main() { float r = u_true ? fa() : fb(); float s = u_false ? fa() : fb(); o = V(g, h, r, s); }", [1, 1, 1, 2]),
     ("ternary-vector-calls", "vec4 fa() { g++; return vec4(1.0); }\nvec4 fb() { h++; return vec4(2.0); }\nvoid main() { vec4 r = u_true ? fa() : fb(); o = V(g, h, r.x, r.w); }", [1, 0, 1, 1]),
@@ -598,7 +599,8 @@ fn expressions_with_effects_have_the_values_of_the_language() {
 #[test]
 #[ignore = "by hand: it runs on the GPU of the machine"]
 fn expressions_with_effects_on_the_accelerated_renderer() {
-    let mut config = HostConfig::for_tests(Some(Path::new(env!("CARGO_BIN_EXE_swb"))));
+    let binary = Path::new(env!("CARGO_BIN_EXE_swb"));
+    let mut config = swb_gpu_ipc::HostConfig::for_tests(Some(binary));
     config
         .env
         .push(("SWB_WEBGL_RENDERER".into(), "accelerated".into()));
