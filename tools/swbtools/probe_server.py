@@ -368,11 +368,24 @@ class CaseServer:
         """The second origin: `http://127.0.0.1:PORT2`."""
         return f"http://127.0.0.1:{self._httpds[1].server_address[1]}"
 
+    @property
+    def localhost_origin(self) -> str:
+        """`http://localhost:PORT`: the page's server under the host name `localhost`
+        (M24 step 1a; another host for the zoom of a site, the same port as `origin`)."""
+        return f"http://localhost:{self._httpds[0].server_address[1]}"
+
+    @property
+    def localhost_other_origin(self) -> str:
+        """`http://localhost:PORT2`: the second server under `localhost`."""
+        return f"http://localhost:{self._httpds[1].server_address[1]}"
+
     def substitute(self, text: str, folder: str = "") -> str:
-        """Replaces `$ORIGIN`, `$OTHER` and `$FOLDER` (the name of the case
-        folder, `case-N`) in a text."""
+        """Replaces `$ORIGIN`, `$OTHER`, `$LOCALHOST`, `$LOCALHOST_OTHER` and `$FOLDER` (the
+        name of the case folder, `case-N`) in a text."""
         return (
-            text.replace("$ORIGIN", self.origin)
+            text.replace("$LOCALHOST_OTHER", self.localhost_other_origin)
+            .replace("$LOCALHOST", self.localhost_origin)
+            .replace("$ORIGIN", self.origin)
             .replace("$OTHER", self.other_origin)
             .replace("$FOLDER", folder)
         )

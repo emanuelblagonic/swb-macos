@@ -9,11 +9,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from swbtools import browser, paths
+from swbtools import browser, paths, swb
 from swbtools.live_stream import FORMS, Plan
+from swbtools.xinput import parse_keys
 
 DEFAULT_VIEWPORT = browser.LAYOUT_VIEWPORT
 QUERY_KINDS = ("boxes", "rects", "style", "js", "ink", "pixels", "watch")
+MAX_WAIT_MS = 600_000
 
 
 class ProbeError(Exception):
@@ -130,6 +132,19 @@ class Case:
     query: str = ""
     """The query of the page's URL (`?demo&t=5`), in Chromium and in swb (M18
     step 1: a game that reads `location.search`); empty or starting with `?`."""
+    scale: float = 1.0
+    """The device scale factor (M24 steps 1a and 1c; `0 < scale <= 8`, as swb's `--scale`):
+    Chromium runs the case in a browser launched with that real device scale factor and a
+    window of `viewport` device px (so the CSS viewport is `viewport / scale`), swb gets
+    `--scale` and the fractional `--size`. In a `window` case it is the desktop's scale
+    factor (`--force-device-scale-factor`)."""
+    window: bool = False
+    """True runs the case in a Chromium with a window on a private X display, with input
+    through the X server (`probe_window.py`); no swb run."""
+    fixture: str | None = None
+    """The name of a fixture (`fixtures/pages/NAME`, or `fixtures/js/NAME` with
+    `fixture_js`) that a `window` case loads, with its resources, instead of `html`."""
+    fixture_js: bool = False
 
 
 @dataclass(frozen=True)
@@ -343,6 +358,8 @@ def _parse_case(
     default_now: datetime | None = None,
     default_now_frozen: bool = False,
     default_page: Page | None = None,
+    default_scale: float = 1.0,
+    default_window: bool = False,
 ) -> Case:
     if not isinstance(item, dict):
         raise ProbeError(f"case {number}: must be an object")
@@ -351,7 +368,10 @@ def _parse_case(
         raise ProbeError(f"case {number}: missing name")
     where = f"case {name!r}"
     html = item.get("html")
-    if "html" not in item and (page := _parse_page(item, where, default_page)) is not None:
+    fixture, fixture_js = _parse_fixture(item, where)
+    if fixture is not None:
+        html = ""
+    elif "html" not in item and (page := _parse_page(item, where, default_page)) is not None:
         html = page_text(page, where)
     elif "html" in item and ("html_file" in item or "html_replace" in item):
         raise ProbeError(f"{where}: html and html_file cannot be used together")
@@ -384,9 +404,18 @@ def _parse_case(
         raise ProbeError(f"{where}: query must be a string that starts with ? (no #)")
     files = _parse_files(item.get("files", {}), where)
     resources = _parse_resources(item.get("resources", {}), where)
-    steps = parse_steps(item.get("steps", []), where)
+    scale = _parse_scale(item["scale"], where) if "scale" in item else default_scale
+    window = _parse_flag(item["window"], where, "window") if "window" in item else default_window
+    if window and not javascript:
+        raise ProbeError(f"{where}: a window case needs javascript")
+    if fixture is not None and not window:
+        raise ProbeError(f"{where}: fixture belongs to a window case")
+    steps = parse_steps(item.get("steps", []), where, window)
     if steps and not javascript:
         raise ProbeError(f"{where}: steps need javascript")
+    if scale != 1 and not window and any("viewport" in step for step in steps):
+        # The step is Playwright's viewport override, which would replace the real scale.
+        raise ProbeError(f"{where}: a viewport step does not work in a case with a scale")
     http = _parse_flag(item.get("http", False), where, "http")
     ranges = item.get("ranges", True)
     if ranges != "ignore":
@@ -423,7 +452,33 @@ def _parse_case(
         now,
         now_frozen,
         query,
+        scale,
+        window,
+        fixture,
+        fixture_js,
     )
+
+
+def _parse_scale(value: Any, where: str) -> float:
+    """The `scale` key: a number above 0 and at most swb's `MAX_SCALE`."""
+    if not swb.valid_scale(value):
+        raise ProbeError(f"{where}: scale must be a number above 0 and at most {swb.MAX_SCALE:g}")
+    return float(value)
+
+
+def _parse_fixture(item: dict[str, Any], where: str) -> tuple[str | None, bool]:
+    """The `fixture` and `fixture_js` keys of a case: the name of a fixture directory."""
+    name = item.get("fixture")
+    js = item.get("fixture_js", False)
+    if name is None:
+        if "fixture_js" in item:
+            raise ProbeError(f"{where}: fixture_js needs fixture")
+        return None, False
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
+        raise ProbeError(f"{where}: fixture must be the name of a fixture directory")
+    if "html" in item or "html_file" in item or "html_replace" in item:
+        raise ProbeError(f"{where}: fixture and html cannot be used together")
+    return name, _parse_flag(js, where, "fixture_js")
 
 
 # The step kinds of `swb_automation::run_steps` that the probe tool also runs
@@ -455,7 +510,16 @@ STEP_KINDS = (
     "forward",
     "shot",
 )
+WINDOW_STEP_KINDS = ("xkey", "xkeydown", "xkeyup", "xwheel", "xnumlock", "goto", "reload")
+"""The steps of the `window` cases (M24 step 1a; `probe_window.py`): input through the X
+server (`xkey`, `xkeydown`, `xkeyup`, `xwheel`, `xnumlock`) and two navigations of the
+browser (`goto`, `reload`). Chromium only, an error in a case without `window`."""
 _POINT_STEPS = ("click", "dblclick", "rightclick", "middleclick", "hover")
+STEP_OPTIONS = ("modifiers", "frame", "at", "settle", "interval_ms")
+"""The keys of a step that are not its kind."""
+X_MODIFIERS = ("ctrl", "shift", "alt", "meta")
+"""The modifiers of an `xwheel` step (names of `xinput.KEY_ALIASES`)."""
+MAX_WHEEL_NOTCHES = 200
 
 
 def _is_point(argument: Any) -> bool:
@@ -466,8 +530,52 @@ def _is_point(argument: Any) -> bool:
     )
 
 
-def parse_steps(value: Any, where: str) -> tuple[dict[str, Any], ...]:
-    """The `steps` of a case: objects with one key of `STEP_KINDS`."""
+def _is_ms(value: Any, limit: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= limit
+
+
+def _window_step_problem(kind: str, argument: Any, item: dict[str, Any]) -> str | None:
+    """What is wrong with the argument and options of a window step, or `None`."""
+    allowed = {
+        "xkey": {"settle"},
+        "xwheel": {"settle", "at", "modifiers", "interval_ms"},
+    }.get(kind, set())
+    options = set(item) - {kind}
+    if options - allowed:
+        return f"{sorted(options - allowed)[0]} does not belong to {kind}"
+    if "settle" in item and not _is_ms(item["settle"], 60_000):
+        return "settle is milliseconds, 0 to 60000"
+    if kind in ("xkey", "xkeydown", "xkeyup"):
+        try:
+            parse_keys(argument if isinstance(argument, str) else "")
+        except ValueError as error:
+            return str(error)
+    elif kind == "xwheel":
+        ok = isinstance(argument, int) and not isinstance(argument, bool)
+        if not ok or argument == 0 or abs(argument) > MAX_WHEEL_NOTCHES:
+            return f"xwheel is a number of notches, not 0, at most {MAX_WHEEL_NOTCHES}"
+        at = item.get("at")
+        if not (_is_point(at) and all(v >= 0 for v in at)):
+            return "xwheel needs at, [x, y] in the viewport"
+        modifiers = item.get("modifiers", [])
+        if not isinstance(modifiers, list) or any(m not in X_MODIFIERS for m in modifiers):
+            return f"xwheel modifiers are names of {', '.join(X_MODIFIERS)}"
+        if "interval_ms" in item and not _is_ms(item["interval_ms"], 5000):
+            return "interval_ms is milliseconds, 0 to 5000"
+    elif kind == "xnumlock":
+        if not isinstance(argument, bool):
+            return "xnumlock is true or false"
+    elif kind == "goto":
+        if not isinstance(argument, str) or not argument:
+            return "goto is a URL"
+    elif argument is not True:
+        return "reload is true"
+    return None
+
+
+def parse_steps(value: Any, where: str, window: bool = False) -> tuple[dict[str, Any], ...]:
+    """The `steps` of a case: objects with one key of `STEP_KINDS` (and, in a `window` case,
+    of `WINDOW_STEP_KINDS`), and the options of their kind."""
     if not isinstance(value, list):
         raise ProbeError(f"{where}: steps must be a list")
     steps = []
@@ -476,10 +584,22 @@ def parse_steps(value: Any, where: str) -> tuple[dict[str, Any], ...]:
             raise ProbeError(f"{where}, step {number}: a step is an object with one key")
         modifiers = item.get("modifiers")
         frame = item.get("frame")
-        rest = {k: v for k, v in item.items() if k not in ("modifiers", "frame")}
+        rest = {k: v for k, v in item.items() if k not in STEP_OPTIONS}
         if len(rest) != 1:
             raise ProbeError(f"{where}, step {number}: a step is an object with one key")
         ((kind, argument),) = rest.items()
+        if kind in WINDOW_STEP_KINDS:
+            if not window:
+                raise ProbeError(f'{where}, step {number}: {kind} needs "window": true')
+            problem = _window_step_problem(kind, argument, item)
+            if problem:
+                raise ProbeError(f"{where}, step {number}: {problem}")
+            steps.append(item)
+            continue
+        if {"at", "settle", "interval_ms"} & set(item):
+            raise ProbeError(
+                f"{where}, step {number}: at, settle and interval_ms belong to x steps"
+            )
         if modifiers is not None and not (
             kind in _POINT_STEPS
             and isinstance(modifiers, list)
@@ -759,12 +879,16 @@ def _parse_data(data: Any) -> list[Case]:
     animations = _parse_flag(data.get("animations", False), "file", "animations")
     now = _parse_now(data.get("now"), "file")
     now_frozen = _parse_flag(data.get("now_frozen", False), "file", "now_frozen")
+    scale = _parse_scale(data["scale"], "file") if "scale" in data else 1.0
+    window = _parse_flag(data.get("window", False), "file", "window")
     page = _parse_page(data, "file")
     if page is not None and page.source is not None:
         # Check the file's own page even when every case has its own `html`.
         page_text(page, "file")
     cases = [
-        _parse_case(item, i, viewport, zone, javascript, animations, now, now_frozen, page)
+        _parse_case(
+            item, i, viewport, zone, javascript, animations, now, now_frozen, page, scale, window
+        )
         for i, item in enumerate(data["cases"], 1)
     ]
     seen: set[str] = set()

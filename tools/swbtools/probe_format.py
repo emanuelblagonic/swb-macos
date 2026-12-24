@@ -81,6 +81,9 @@ class CaseResult:
     """Why swb has no dump for this case, if `--with-swb` was given."""
     renderer: str | None = None
     """The WebGL renderer string that the page saw (`--webgl`), else None."""
+    swb_skipped: str | None = None
+    """Why swb did not run this case with `--with-swb` (a window case), if so. Not a
+    failure: it does not change the exit status."""
 
 
 def _num(value: float) -> str:
@@ -176,6 +179,8 @@ def format_text(results: Sequence[CaseResult]) -> str:
             lines.extend(format_row(result.name, row))
         if result.swb_error:
             lines.append(f"{result.name}  swb    {result.swb_error}")
+        if result.swb_skipped:
+            lines.append(f"{result.name}  swb    {result.swb_skipped}")
     return "\n".join(lines)
 
 
@@ -219,6 +224,8 @@ def format_json(results: Sequence[CaseResult], compact: bool = False) -> str:
         }
         if result.swb_error:
             entry["swb_error"] = result.swb_error
+        if result.swb_skipped:
+            entry["swb_skipped"] = result.swb_skipped
         if result.renderer:
             entry["renderer"] = result.renderer
         cases.append(entry)

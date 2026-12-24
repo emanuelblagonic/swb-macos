@@ -1,0 +1,1303 @@
+{
+ "viewport": [
+  1280,
+  800
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "z9-text-67",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#s{font:16px/1.4 serif;margin:0 0 8px}#t{font:15px/1.4 sans-serif;margin:0}#m{font:13px/1.3 monospace;margin:8px 0 0}</style><div id=w><p id=s>The quick brown fox jumps over the lazy dog, again and again until the line wraps around at the end of the box.</p><p id=t>Sphinx of black quartz, judge my vow: pack my box with five dozen liquor jugs.</p><p id=m>0123456789 abcdefghij</p></div>",
+   "measure": [
+    {
+     "boxes": "#w, #s, #t, #m"
+    },
+    {
+     "pixels": "#s",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       8
+      ],
+      [
+       40,
+       10
+      ],
+      [
+       100,
+       12
+      ]
+     ]
+    },
+    {
+     "pixels": "#t",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       12,
+       9
+      ],
+      [
+       60,
+       8
+      ]
+     ]
+    },
+    {
+     "ink": "#s"
+    },
+    {
+     "ink": "#t"
+    },
+    {
+     "ink": "#m"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 0.666667
+  },
+  {
+   "name": "z9-text-90",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#s{font:16px/1.4 serif;margin:0 0 8px}#t{font:15px/1.4 sans-serif;margin:0}#m{font:13px/1.3 monospace;margin:8px 0 0}</style><div id=w><p id=s>The quick brown fox jumps over the lazy dog, again and again until the line wraps around at the end of the box.</p><p id=t>Sphinx of black quartz, judge my vow: pack my box with five dozen liquor jugs.</p><p id=m>0123456789 abcdefghij</p></div>",
+   "measure": [
+    {
+     "boxes": "#w, #s, #t, #m"
+    },
+    {
+     "pixels": "#s",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       8
+      ],
+      [
+       40,
+       10
+      ],
+      [
+       100,
+       12
+      ]
+     ]
+    },
+    {
+     "pixels": "#t",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       12,
+       9
+      ],
+      [
+       60,
+       8
+      ]
+     ]
+    },
+    {
+     "ink": "#s"
+    },
+    {
+     "ink": "#t"
+    },
+    {
+     "ink": "#m"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 0.9
+  },
+  {
+   "name": "z9-text-110",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#s{font:16px/1.4 serif;margin:0 0 8px}#t{font:15px/1.4 sans-serif;margin:0}#m{font:13px/1.3 monospace;margin:8px 0 0}</style><div id=w><p id=s>The quick brown fox jumps over the lazy dog, again and again until the line wraps around at the end of the box.</p><p id=t>Sphinx of black quartz, judge my vow: pack my box with five dozen liquor jugs.</p><p id=m>0123456789 abcdefghij</p></div>",
+   "measure": [
+    {
+     "boxes": "#w, #s, #t, #m"
+    },
+    {
+     "pixels": "#s",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       8
+      ],
+      [
+       40,
+       10
+      ],
+      [
+       100,
+       12
+      ]
+     ]
+    },
+    {
+     "pixels": "#t",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       12,
+       9
+      ],
+      [
+       60,
+       8
+      ]
+     ]
+    },
+    {
+     "ink": "#s"
+    },
+    {
+     "ink": "#t"
+    },
+    {
+     "ink": "#m"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 1.1
+  },
+  {
+   "name": "z9-text-125",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#s{font:16px/1.4 serif;margin:0 0 8px}#t{font:15px/1.4 sans-serif;margin:0}#m{font:13px/1.3 monospace;margin:8px 0 0}</style><div id=w><p id=s>The quick brown fox jumps over the lazy dog, again and again until the line wraps around at the end of the box.</p><p id=t>Sphinx of black quartz, judge my vow: pack my box with five dozen liquor jugs.</p><p id=m>0123456789 abcdefghij</p></div>",
+   "measure": [
+    {
+     "boxes": "#w, #s, #t, #m"
+    },
+    {
+     "pixels": "#s",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       8
+      ],
+      [
+       40,
+       10
+      ],
+      [
+       100,
+       12
+      ]
+     ]
+    },
+    {
+     "pixels": "#t",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       12,
+       9
+      ],
+      [
+       60,
+       8
+      ]
+     ]
+    },
+    {
+     "ink": "#s"
+    },
+    {
+     "ink": "#t"
+    },
+    {
+     "ink": "#m"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 1.25
+  },
+  {
+   "name": "z9-text-150",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#s{font:16px/1.4 serif;margin:0 0 8px}#t{font:15px/1.4 sans-serif;margin:0}#m{font:13px/1.3 monospace;margin:8px 0 0}</style><div id=w><p id=s>The quick brown fox jumps over the lazy dog, again and again until the line wraps around at the end of the box.</p><p id=t>Sphinx of black quartz, judge my vow: pack my box with five dozen liquor jugs.</p><p id=m>0123456789 abcdefghij</p></div>",
+   "measure": [
+    {
+     "boxes": "#w, #s, #t, #m"
+    },
+    {
+     "pixels": "#s",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       8
+      ],
+      [
+       40,
+       10
+      ],
+      [
+       100,
+       12
+      ]
+     ]
+    },
+    {
+     "pixels": "#t",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       12,
+       9
+      ],
+      [
+       60,
+       8
+      ]
+     ]
+    },
+    {
+     "ink": "#s"
+    },
+    {
+     "ink": "#t"
+    },
+    {
+     "ink": "#m"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 1.5
+  },
+  {
+   "name": "z9-borders-67",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#b1{border:1px solid #000;height:30px;margin-bottom:10px}#b3{border:3px solid #c00;height:30px;margin-bottom:10px}#r{border:3px solid #036;border-radius:14px;background:#cde;height:60px;margin-bottom:10px}#l{height:1px;background:#000;margin-bottom:10px}#d{border:1px dashed #080;height:20px}</style><div id=w><div id=b1></div><div id=b3></div><div id=r></div><div id=l></div><div id=d></div></div>",
+   "measure": [
+    {
+     "boxes": "#w, #b1, #b3, #r, #l, #d"
+    },
+    {
+     "pixels": "#b1",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       15
+      ]
+     ]
+    },
+    {
+     "pixels": "#b3",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       100,
+       1
+      ]
+     ]
+    },
+    {
+     "pixels": "#r",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       8,
+       8
+      ],
+      [
+       20,
+       1
+      ],
+      [
+       300,
+       30
+      ]
+     ]
+    },
+    {
+     "pixels": "#l",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       1
+      ]
+     ]
+    },
+    {
+     "ink": "#b1"
+    },
+    {
+     "ink": "#b3"
+    },
+    {
+     "ink": "#r"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 0.666667
+  },
+  {
+   "name": "z9-borders-90",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#b1{border:1px solid #000;height:30px;margin-bottom:10px}#b3{border:3px solid #c00;height:30px;margin-bottom:10px}#r{border:3px solid #036;border-radius:14px;background:#cde;height:60px;margin-bottom:10px}#l{height:1px;background:#000;margin-bottom:10px}#d{border:1px dashed #080;height:20px}</style><div id=w><div id=b1></div><div id=b3></div><div id=r></div><div id=l></div><div id=d></div></div>",
+   "measure": [
+    {
+     "boxes": "#w, #b1, #b3, #r, #l, #d"
+    },
+    {
+     "pixels": "#b1",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       15
+      ]
+     ]
+    },
+    {
+     "pixels": "#b3",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       100,
+       1
+      ]
+     ]
+    },
+    {
+     "pixels": "#r",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       8,
+       8
+      ],
+      [
+       20,
+       1
+      ],
+      [
+       300,
+       30
+      ]
+     ]
+    },
+    {
+     "pixels": "#l",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       1
+      ]
+     ]
+    },
+    {
+     "ink": "#b1"
+    },
+    {
+     "ink": "#b3"
+    },
+    {
+     "ink": "#r"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 0.9
+  },
+  {
+   "name": "z9-borders-110",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#b1{border:1px solid #000;height:30px;margin-bottom:10px}#b3{border:3px solid #c00;height:30px;margin-bottom:10px}#r{border:3px solid #036;border-radius:14px;background:#cde;height:60px;margin-bottom:10px}#l{height:1px;background:#000;margin-bottom:10px}#d{border:1px dashed #080;height:20px}</style><div id=w><div id=b1></div><div id=b3></div><div id=r></div><div id=l></div><div id=d></div></div>",
+   "measure": [
+    {
+     "boxes": "#w, #b1, #b3, #r, #l, #d"
+    },
+    {
+     "pixels": "#b1",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       15
+      ]
+     ]
+    },
+    {
+     "pixels": "#b3",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       100,
+       1
+      ]
+     ]
+    },
+    {
+     "pixels": "#r",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       8,
+       8
+      ],
+      [
+       20,
+       1
+      ],
+      [
+       300,
+       30
+      ]
+     ]
+    },
+    {
+     "pixels": "#l",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       1
+      ]
+     ]
+    },
+    {
+     "ink": "#b1"
+    },
+    {
+     "ink": "#b3"
+    },
+    {
+     "ink": "#r"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 1.1
+  },
+  {
+   "name": "z9-borders-125",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#b1{border:1px solid #000;height:30px;margin-bottom:10px}#b3{border:3px solid #c00;height:30px;margin-bottom:10px}#r{border:3px solid #036;border-radius:14px;background:#cde;height:60px;margin-bottom:10px}#l{height:1px;background:#000;margin-bottom:10px}#d{border:1px dashed #080;height:20px}</style><div id=w><div id=b1></div><div id=b3></div><div id=r></div><div id=l></div><div id=d></div></div>",
+   "measure": [
+    {
+     "boxes": "#w, #b1, #b3, #r, #l, #d"
+    },
+    {
+     "pixels": "#b1",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       15
+      ]
+     ]
+    },
+    {
+     "pixels": "#b3",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       100,
+       1
+      ]
+     ]
+    },
+    {
+     "pixels": "#r",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       8,
+       8
+      ],
+      [
+       20,
+       1
+      ],
+      [
+       300,
+       30
+      ]
+     ]
+    },
+    {
+     "pixels": "#l",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       1
+      ]
+     ]
+    },
+    {
+     "ink": "#b1"
+    },
+    {
+     "ink": "#b3"
+    },
+    {
+     "ink": "#r"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 1.25
+  },
+  {
+   "name": "z9-borders-150",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#b1{border:1px solid #000;height:30px;margin-bottom:10px}#b3{border:3px solid #c00;height:30px;margin-bottom:10px}#r{border:3px solid #036;border-radius:14px;background:#cde;height:60px;margin-bottom:10px}#l{height:1px;background:#000;margin-bottom:10px}#d{border:1px dashed #080;height:20px}</style><div id=w><div id=b1></div><div id=b3></div><div id=r></div><div id=l></div><div id=d></div></div>",
+   "measure": [
+    {
+     "boxes": "#w, #b1, #b3, #r, #l, #d"
+    },
+    {
+     "pixels": "#b1",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       15
+      ]
+     ]
+    },
+    {
+     "pixels": "#b3",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       100,
+       1
+      ]
+     ]
+    },
+    {
+     "pixels": "#r",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       8,
+       8
+      ],
+      [
+       20,
+       1
+      ],
+      [
+       300,
+       30
+      ]
+     ]
+    },
+    {
+     "pixels": "#l",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       1
+      ]
+     ]
+    },
+    {
+     "ink": "#b1"
+    },
+    {
+     "ink": "#b3"
+    },
+    {
+     "ink": "#r"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 1.5
+  },
+  {
+   "name": "z9-image-67",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#i{width:75px;height:75px;display:block;margin-bottom:10px}#g{height:40px;background:linear-gradient(90deg,#f00,#00f);margin-bottom:10px}#l{height:1px;background:#444}</style><div id=w><img id=i src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAIAAAC2BqGFAAADL0lEQVR4nO3cQWrbQBiG4VHQEdSewATRhdbG6Agm6AjG6AgmqCeoMT6CCTqCMT6CCFrPyhitvbHP0HZj6EpvUgwfpXw/2U0eAq+z+WdIkixrwvjEfB+ewthX8V6RrdC+oW3QvqJt0b6g7dE+o73u4TSFsxBCCE8ffYPtp6xDi6xDi6xDi6xDi6xDi6xDi6xDi6xDi2xyyUvahc4l4Fh2ZA9oa7QbtFu0S7RHtDO0w4hNQgih+EI2/Tc////POrTIOrTIOrTIOrTIOrTIOrTIOrTIOrTIpsXtGxzH/ER7VIe2QrtD26BdoW3RztH2aCdoryc49V2HyDq0yDq0yDq0yDq0yDq0yDq0yDq0yDq0yKYxu9EudPoKOJZo92hrtGu0W7QLtEe0U7TDiL2/GZL1XYfIOrTIOrTIOrTIOrTIOrTIOrTIOrTIOrTIpsWNcMxHl6jwFIoObYV2h7ZBu0Lbop2j7dFO0F7h8NG7jp+2n7QOLbK+vRNZhxZZhxZZhxZZhxZZhxZZhxbZNGYZ7UKnG+BYot2jrdGu0W7RLtAe0U7RDiP2/mZI1ncdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIpsWtzMcxzynPaqjv6yLFdod2gbtCm2Ldo62RztBe83h1HcdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIpvGDP836akDHEu0e7Q12jXaLdoF2iPaKdphxN7fDMn6rkNkHVpkHVpkHVpkHVpkHVpkHVpkHVpkHVpk0+J2gOOYV7RHdXuyFdod2gbtCm2Ldo62RztBe63g1HcdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIptc8oF2ofMOcCxrsge0NdoN2i3aJdoj2hnaYcTe3wzJ+q5DZB1aZB1aZB1aZB1aZB1aZB1aZB1aZB1aZJMsa+A45g3tUe9rshXaN7QN2le0LdoXtD3aZ7RXKum7DpF1aJF1aJF1aJF1aJF1aJF1aJH9MHTywA+2/TOPfICev5jkkv+iXej8HXAsf5A9oK3RbtBu0S7RHtHO0A4j9v5mSNa/0aJxaNE4tGgcWjQOLRqHFo1Di8ahRePQovkNiQDmPP7GtpMAAAAASUVORK5CYII='><div id=g></div><div id=l></div></div>",
+   "measure": [
+    {
+     "boxes": "#w, #i, #g, #l"
+    },
+    {
+     "pixels": "#i",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       10
+      ],
+      [
+       40,
+       40
+      ],
+      [
+       74,
+       74
+      ]
+     ]
+    },
+    {
+     "pixels": "#g",
+     "points": [
+      [
+       0,
+       20
+      ],
+      [
+       300,
+       20
+      ],
+      [
+       599,
+       20
+      ]
+     ]
+    },
+    {
+     "pixels": "#l",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       300,
+       0
+      ]
+     ]
+    },
+    {
+     "ink": "#i"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 0.666667
+  },
+  {
+   "name": "z9-image-90",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#i{width:75px;height:75px;display:block;margin-bottom:10px}#g{height:40px;background:linear-gradient(90deg,#f00,#00f);margin-bottom:10px}#l{height:1px;background:#444}</style><div id=w><img id=i src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAIAAAC2BqGFAAADL0lEQVR4nO3cQWrbQBiG4VHQEdSewATRhdbG6Agm6AjG6AgmqCeoMT6CCTqCMT6CCFrPyhitvbHP0HZj6EpvUgwfpXw/2U0eAq+z+WdIkixrwvjEfB+ewthX8V6RrdC+oW3QvqJt0b6g7dE+o73u4TSFsxBCCE8ffYPtp6xDi6xDi6xDi6xDi6xDi6xDi6xDi6xDi2xyyUvahc4l4Fh2ZA9oa7QbtFu0S7RHtDO0w4hNQgih+EI2/Tc////POrTIOrTIOrTIOrTIOrTIOrTIOrTIOrTIpsXtGxzH/ER7VIe2QrtD26BdoW3RztH2aCdoryc49V2HyDq0yDq0yDq0yDq0yDq0yDq0yDq0yDq0yKYxu9EudPoKOJZo92hrtGu0W7QLtEe0U7TDiL2/GZL1XYfIOrTIOrTIOrTIOrTIOrTIOrTIOrTIOrTIpsWNcMxHl6jwFIoObYV2h7ZBu0Lbop2j7dFO0F7h8NG7jp+2n7QOLbK+vRNZhxZZhxZZhxZZhxZZhxZZhxbZNGYZ7UKnG+BYot2jrdGu0W7RLtAe0U7RDiP2/mZI1ncdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIpsWtzMcxzynPaqjv6yLFdod2gbtCm2Ldo62RztBe83h1HcdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIpvGDP836akDHEu0e7Q12jXaLdoF2iPaKdphxN7fDMn6rkNkHVpkHVpkHVpkHVpkHVpkHVpkHVpkHVpk0+J2gOOYV7RHdXuyFdod2gbtCm2Ldo62RztBe63g1HcdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIptc8oF2ofMOcCxrsge0NdoN2i3aJdoj2hnaYcTe3wzJ+q5DZB1aZB1aZB1aZB1aZB1aZB1aZB1aZB1aZJMsa+A45g3tUe9rshXaN7QN2le0LdoXtD3aZ7RXKum7DpF1aJF1aJF1aJF1aJF1aJF1aJH9MHTywA+2/TOPfICev5jkkv+iXej8HXAsf5A9oK3RbtBu0S7RHtHO0A4j9v5mSNa/0aJxaNE4tGgcWjQOLRqHFo1Di8ahRePQovkNiQDmPP7GtpMAAAAASUVORK5CYII='><div id=g></div><div id=l></div></div>",
+   "measure": [
+    {
+     "boxes": "#w, #i, #g, #l"
+    },
+    {
+     "pixels": "#i",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       10
+      ],
+      [
+       40,
+       40
+      ],
+      [
+       74,
+       74
+      ]
+     ]
+    },
+    {
+     "pixels": "#g",
+     "points": [
+      [
+       0,
+       20
+      ],
+      [
+       300,
+       20
+      ],
+      [
+       599,
+       20
+      ]
+     ]
+    },
+    {
+     "pixels": "#l",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       300,
+       0
+      ]
+     ]
+    },
+    {
+     "ink": "#i"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 0.9
+  },
+  {
+   "name": "z9-image-110",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#i{width:75px;height:75px;display:block;margin-bottom:10px}#g{height:40px;background:linear-gradient(90deg,#f00,#00f);margin-bottom:10px}#l{height:1px;background:#444}</style><div id=w><img id=i src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAIAAAC2BqGFAAADL0lEQVR4nO3cQWrbQBiG4VHQEdSewATRhdbG6Agm6AjG6AgmqCeoMT6CCTqCMT6CCFrPyhitvbHP0HZj6EpvUgwfpXw/2U0eAq+z+WdIkixrwvjEfB+ewthX8V6RrdC+oW3QvqJt0b6g7dE+o73u4TSFsxBCCE8ffYPtp6xDi6xDi6xDi6xDi6xDi6xDi6xDi6xDi2xyyUvahc4l4Fh2ZA9oa7QbtFu0S7RHtDO0w4hNQgih+EI2/Tc////POrTIOrTIOrTIOrTIOrTIOrTIOrTIOrTIpsXtGxzH/ER7VIe2QrtD26BdoW3RztH2aCdoryc49V2HyDq0yDq0yDq0yDq0yDq0yDq0yDq0yDq0yKYxu9EudPoKOJZo92hrtGu0W7QLtEe0U7TDiL2/GZL1XYfIOrTIOrTIOrTIOrTIOrTIOrTIOrTIOrTIpsWNcMxHl6jwFIoObYV2h7ZBu0Lbop2j7dFO0F7h8NG7jp+2n7QOLbK+vRNZhxZZhxZZhxZZhxZZhxZZhxbZNGYZ7UKnG+BYot2jrdGu0W7RLtAe0U7RDiP2/mZI1ncdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIpsWtzMcxzynPaqjv6yLFdod2gbtCm2Ldo62RztBe83h1HcdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIpvGDP836akDHEu0e7Q12jXaLdoF2iPaKdphxN7fDMn6rkNkHVpkHVpkHVpkHVpkHVpkHVpkHVpkHVpk0+J2gOOYV7RHdXuyFdod2gbtCm2Ldo62RztBe63g1HcdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIptc8oF2ofMOcCxrsge0NdoN2i3aJdoj2hnaYcTe3wzJ+q5DZB1aZB1aZB1aZB1aZB1aZB1aZB1aZB1aZJMsa+A45g3tUe9rshXaN7QN2le0LdoXtD3aZ7RXKum7DpF1aJF1aJF1aJF1aJF1aJF1aJH9MHTywA+2/TOPfICev5jkkv+iXej8HXAsf5A9oK3RbtBu0S7RHtHO0A4j9v5mSNa/0aJxaNE4tGgcWjQOLRqHFo1Di8ahRePQovkNiQDmPP7GtpMAAAAASUVORK5CYII='><div id=g></div><div id=l></div></div>",
+   "measure": [
+    {
+     "boxes": "#w, #i, #g, #l"
+    },
+    {
+     "pixels": "#i",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       10
+      ],
+      [
+       40,
+       40
+      ],
+      [
+       74,
+       74
+      ]
+     ]
+    },
+    {
+     "pixels": "#g",
+     "points": [
+      [
+       0,
+       20
+      ],
+      [
+       300,
+       20
+      ],
+      [
+       599,
+       20
+      ]
+     ]
+    },
+    {
+     "pixels": "#l",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       300,
+       0
+      ]
+     ]
+    },
+    {
+     "ink": "#i"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 1.1
+  },
+  {
+   "name": "z9-image-125",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#i{width:75px;height:75px;display:block;margin-bottom:10px}#g{height:40px;background:linear-gradient(90deg,#f00,#00f);margin-bottom:10px}#l{height:1px;background:#444}</style><div id=w><img id=i src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAIAAAC2BqGFAAADL0lEQVR4nO3cQWrbQBiG4VHQEdSewATRhdbG6Agm6AjG6AgmqCeoMT6CCTqCMT6CCFrPyhitvbHP0HZj6EpvUgwfpXw/2U0eAq+z+WdIkixrwvjEfB+ewthX8V6RrdC+oW3QvqJt0b6g7dE+o73u4TSFsxBCCE8ffYPtp6xDi6xDi6xDi6xDi6xDi6xDi6xDi6xDi2xyyUvahc4l4Fh2ZA9oa7QbtFu0S7RHtDO0w4hNQgih+EI2/Tc////POrTIOrTIOrTIOrTIOrTIOrTIOrTIOrTIpsXtGxzH/ER7VIe2QrtD26BdoW3RztH2aCdoryc49V2HyDq0yDq0yDq0yDq0yDq0yDq0yDq0yDq0yKYxu9EudPoKOJZo92hrtGu0W7QLtEe0U7TDiL2/GZL1XYfIOrTIOrTIOrTIOrTIOrTIOrTIOrTIOrTIpsWNcMxHl6jwFIoObYV2h7ZBu0Lbop2j7dFO0F7h8NG7jp+2n7QOLbK+vRNZhxZZhxZZhxZZhxZZhxZZhxbZNGYZ7UKnG+BYot2jrdGu0W7RLtAe0U7RDiP2/mZI1ncdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIpsWtzMcxzynPaqjv6yLFdod2gbtCm2Ldo62RztBe83h1HcdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIpvGDP836akDHEu0e7Q12jXaLdoF2iPaKdphxN7fDMn6rkNkHVpkHVpkHVpkHVpkHVpkHVpkHVpkHVpk0+J2gOOYV7RHdXuyFdod2gbtCm2Ldo62RztBe63g1HcdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIptc8oF2ofMOcCxrsge0NdoN2i3aJdoj2hnaYcTe3wzJ+q5DZB1aZB1aZB1aZB1aZB1aZB1aZB1aZB1aZJMsa+A45g3tUe9rshXaN7QN2le0LdoXtD3aZ7RXKum7DpF1aJF1aJF1aJF1aJF1aJF1aJH9MHTywA+2/TOPfICev5jkkv+iXej8HXAsf5A9oK3RbtBu0S7RHtHO0A4j9v5mSNa/0aJxaNE4tGgcWjQOLRqHFo1Di8ahRePQovkNiQDmPP7GtpMAAAAASUVORK5CYII='><div id=g></div><div id=l></div></div>",
+   "measure": [
+    {
+     "boxes": "#w, #i, #g, #l"
+    },
+    {
+     "pixels": "#i",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       10
+      ],
+      [
+       40,
+       40
+      ],
+      [
+       74,
+       74
+      ]
+     ]
+    },
+    {
+     "pixels": "#g",
+     "points": [
+      [
+       0,
+       20
+      ],
+      [
+       300,
+       20
+      ],
+      [
+       599,
+       20
+      ]
+     ]
+    },
+    {
+     "pixels": "#l",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       300,
+       0
+      ]
+     ]
+    },
+    {
+     "ink": "#i"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 1.25
+  },
+  {
+   "name": "z9-image-150",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;background:#fff}#w{width:600px}#i{width:75px;height:75px;display:block;margin-bottom:10px}#g{height:40px;background:linear-gradient(90deg,#f00,#00f);margin-bottom:10px}#l{height:1px;background:#444}</style><div id=w><img id=i src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAIAAAC2BqGFAAADL0lEQVR4nO3cQWrbQBiG4VHQEdSewATRhdbG6Agm6AjG6AgmqCeoMT6CCTqCMT6CCFrPyhitvbHP0HZj6EpvUgwfpXw/2U0eAq+z+WdIkixrwvjEfB+ewthX8V6RrdC+oW3QvqJt0b6g7dE+o73u4TSFsxBCCE8ffYPtp6xDi6xDi6xDi6xDi6xDi6xDi6xDi6xDi2xyyUvahc4l4Fh2ZA9oa7QbtFu0S7RHtDO0w4hNQgih+EI2/Tc////POrTIOrTIOrTIOrTIOrTIOrTIOrTIOrTIpsXtGxzH/ER7VIe2QrtD26BdoW3RztH2aCdoryc49V2HyDq0yDq0yDq0yDq0yDq0yDq0yDq0yDq0yKYxu9EudPoKOJZo92hrtGu0W7QLtEe0U7TDiL2/GZL1XYfIOrTIOrTIOrTIOrTIOrTIOrTIOrTIOrTIpsWNcMxHl6jwFIoObYV2h7ZBu0Lbop2j7dFO0F7h8NG7jp+2n7QOLbK+vRNZhxZZhxZZhxZZhxZZhxZZhxbZNGYZ7UKnG+BYot2jrdGu0W7RLtAe0U7RDiP2/mZI1ncdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIpsWtzMcxzynPaqjv6yLFdod2gbtCm2Ldo62RztBe83h1HcdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIpvGDP836akDHEu0e7Q12jXaLdoF2iPaKdphxN7fDMn6rkNkHVpkHVpkHVpkHVpkHVpkHVpkHVpkHVpk0+J2gOOYV7RHdXuyFdod2gbtCm2Ldo62RztBe63g1HcdIuvQIuvQIuvQIuvQIuvQIuvQIuvQIuvQIptc8oF2ofMOcCxrsge0NdoN2i3aJdoj2hnaYcTe3wzJ+q5DZB1aZB1aZB1aZB1aZB1aZB1aZB1aZB1aZJMsa+A45g3tUe9rshXaN7QN2le0LdoXtD3aZ7RXKum7DpF1aJF1aJF1aJF1aJF1aJF1aJH9MHTywA+2/TOPfICev5jkkv+iXej8HXAsf5A9oK3RbtBu0S7RHtHO0A4j9v5mSNa/0aJxaNE4tGgcWjQOLRqHFo1Di8ahRePQovkNiQDmPP7GtpMAAAAASUVORK5CYII='><div id=g></div><div id=l></div></div>",
+   "measure": [
+    {
+     "boxes": "#w, #i, #g, #l"
+    },
+    {
+     "pixels": "#i",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       10
+      ],
+      [
+       40,
+       40
+      ],
+      [
+       74,
+       74
+      ]
+     ]
+    },
+    {
+     "pixels": "#g",
+     "points": [
+      [
+       0,
+       20
+      ],
+      [
+       300,
+       20
+      ],
+      [
+       599,
+       20
+      ]
+     ]
+    },
+    {
+     "pixels": "#l",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       300,
+       0
+      ]
+     ]
+    },
+    {
+     "ink": "#i"
+    },
+    {
+     "js": "[devicePixelRatio, innerWidth, innerHeight]"
+    }
+   ],
+   "scale": 1.5
+  },
+  {
+   "name": "z9-textwidth-05",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;font-family:serif}span{white-space:nowrap}</style><div><span id=s8 style='font-size:8px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s10 style='font-size:10px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s12 style='font-size:12px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s14 style='font-size:14px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s16 style='font-size:16px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s24 style='font-size:24px'>The quick brown fox jumps over the lazy dog</span></div>",
+   "measure": [
+    {
+     "boxes": "#s8, #s10, #s12, #s14, #s16, #s24"
+    }
+   ],
+   "scale": 0.5
+  },
+  {
+   "name": "z9-textwidth-067",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;font-family:serif}span{white-space:nowrap}</style><div><span id=s8 style='font-size:8px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s10 style='font-size:10px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s12 style='font-size:12px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s14 style='font-size:14px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s16 style='font-size:16px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s24 style='font-size:24px'>The quick brown fox jumps over the lazy dog</span></div>",
+   "measure": [
+    {
+     "boxes": "#s8, #s10, #s12, #s14, #s16, #s24"
+    }
+   ],
+   "scale": 0.666667
+  },
+  {
+   "name": "z9-textwidth-08",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;font-family:serif}span{white-space:nowrap}</style><div><span id=s8 style='font-size:8px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s10 style='font-size:10px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s12 style='font-size:12px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s14 style='font-size:14px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s16 style='font-size:16px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s24 style='font-size:24px'>The quick brown fox jumps over the lazy dog</span></div>",
+   "measure": [
+    {
+     "boxes": "#s8, #s10, #s12, #s14, #s16, #s24"
+    }
+   ],
+   "scale": 0.8
+  },
+  {
+   "name": "z9-textwidth-09",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;font-family:serif}span{white-space:nowrap}</style><div><span id=s8 style='font-size:8px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s10 style='font-size:10px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s12 style='font-size:12px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s14 style='font-size:14px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s16 style='font-size:16px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s24 style='font-size:24px'>The quick brown fox jumps over the lazy dog</span></div>",
+   "measure": [
+    {
+     "boxes": "#s8, #s10, #s12, #s14, #s16, #s24"
+    }
+   ],
+   "scale": 0.9
+  },
+  {
+   "name": "z9-textwidth-1",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;font-family:serif}span{white-space:nowrap}</style><div><span id=s8 style='font-size:8px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s10 style='font-size:10px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s12 style='font-size:12px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s14 style='font-size:14px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s16 style='font-size:16px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s24 style='font-size:24px'>The quick brown fox jumps over the lazy dog</span></div>",
+   "measure": [
+    {
+     "boxes": "#s8, #s10, #s12, #s14, #s16, #s24"
+    }
+   ]
+  },
+  {
+   "name": "z9-textwidth-11",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;font-family:serif}span{white-space:nowrap}</style><div><span id=s8 style='font-size:8px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s10 style='font-size:10px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s12 style='font-size:12px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s14 style='font-size:14px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s16 style='font-size:16px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s24 style='font-size:24px'>The quick brown fox jumps over the lazy dog</span></div>",
+   "measure": [
+    {
+     "boxes": "#s8, #s10, #s12, #s14, #s16, #s24"
+    }
+   ],
+   "scale": 1.1
+  },
+  {
+   "name": "z9-textwidth-125",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;font-family:serif}span{white-space:nowrap}</style><div><span id=s8 style='font-size:8px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s10 style='font-size:10px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s12 style='font-size:12px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s14 style='font-size:14px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s16 style='font-size:16px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s24 style='font-size:24px'>The quick brown fox jumps over the lazy dog</span></div>",
+   "measure": [
+    {
+     "boxes": "#s8, #s10, #s12, #s14, #s16, #s24"
+    }
+   ],
+   "scale": 1.25
+  },
+  {
+   "name": "z9-textwidth-15",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;font-family:serif}span{white-space:nowrap}</style><div><span id=s8 style='font-size:8px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s10 style='font-size:10px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s12 style='font-size:12px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s14 style='font-size:14px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s16 style='font-size:16px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s24 style='font-size:24px'>The quick brown fox jumps over the lazy dog</span></div>",
+   "measure": [
+    {
+     "boxes": "#s8, #s10, #s12, #s14, #s16, #s24"
+    }
+   ],
+   "scale": 1.5
+  },
+  {
+   "name": "z9-textwidth-2",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:8px;font-family:serif}span{white-space:nowrap}</style><div><span id=s8 style='font-size:8px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s10 style='font-size:10px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s12 style='font-size:12px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s14 style='font-size:14px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s16 style='font-size:16px'>The quick brown fox jumps over the lazy dog</span></div><div><span id=s24 style='font-size:24px'>The quick brown fox jumps over the lazy dog</span></div>",
+   "measure": [
+    {
+     "boxes": "#s8, #s10, #s12, #s14, #s16, #s24"
+    }
+   ],
+   "scale": 2
+  }
+ ]
+}

@@ -19,6 +19,26 @@ log = logging.getLogger(__name__)
 SWB_TIMEOUT_S = 300
 """Upper limit for one swb run (the page load timeout is swb's `--timeout`)."""
 
+MAX_SCALE = 8.0
+"""The largest `--scale` of swb (`MAX_SCALE` of the engine); a probe case's `scale` and
+`compare --scale` use the same limit."""
+
+
+def valid_scale(scale: object) -> bool:
+    """True if `scale` is a number that swb's `--scale` accepts: above 0, at most
+    `MAX_SCALE` (a bool, NaN and infinity are not)."""
+    return (
+        isinstance(scale, (int, float))
+        and not isinstance(scale, bool)
+        and 0 < scale <= MAX_SCALE  # NaN fails both comparisons
+    )
+
+
+def scale_option(scale: float) -> list[str]:
+    """The `--scale` option of swb for `scale`: none at scale 1 (swb's default, so that the
+    command lines of scale-1 runs stay as they are)."""
+    return [] if scale == 1 else ["--scale", f"{scale:g}"]
+
 
 def find_swb(explicit: Path | None = None) -> Path | None:
     """Returns the swb binary: `explicit`, the `SWB` environment variable,
@@ -48,14 +68,25 @@ def record_missing_command(swb: Path, fixture: Path, url: str) -> list[str]:
     return [str(swb), "--headless", "--record-missing", str(fixture), url]
 
 
+def size_text(value: float) -> str:
+    """A viewport side for `--size` (CSS px; swb takes fractions): a whole number as it is,
+    else up to 4 decimals (`1163.6364`)."""
+    return f"{value:.4f}".rstrip("0").rstrip(".") if value != int(value) else str(int(value))
+
+
 def replay_options(
-    swb: Path, fixture: Path, viewport: tuple[int, int], animations: bool = False
+    swb: Path,
+    fixture: Path,
+    viewport: tuple[float, float],
+    animations: bool = False,
+    scale: float = 1.0,
 ) -> list[str]:
     """The start of a command line that serves all requests from the fixture
     and uses the test fonts and the viewport size. `compare` and `perf` use
     the same settings. Animations are off, as in Chromium's references
     (docs/testing.md, "Animations in the references"), unless `animations`
-    (the exit test of videojs.org runs with them on)."""
+    (the exit test of videojs.org runs with them on). `viewport` is in CSS px; with `scale`
+    (`compare --scale`) swb draws at that device pixel ratio (`--scale`)."""
     width, height = viewport
     return [
         str(swb),
@@ -64,7 +95,8 @@ def replay_options(
         str(fixture),
         "--test-fonts",
         "--size",
-        f"{width}x{height}",
+        f"{size_text(width)}x{size_text(height)}",
+        *scale_option(scale),
         *([] if animations else ["--animations", "off"]),
     ]
 
@@ -73,16 +105,17 @@ def replay_command(
     swb: Path,
     fixture: Path,
     url: str,
-    viewport: tuple[int, int],
+    viewport: tuple[float, float],
     boxes: Path,
     screenshot: Path,
     extra: list[str] | None = None,
+    scale: float = 1.0,
 ) -> list[str]:
     """Command line that loads `url` from the fixture with the test fonts and
     writes a box dump and a first-viewport screenshot. `extra` are
-    additional swb options, for example `--js`."""
+    additional swb options, for example `--js`; `scale` is `--scale`."""
     return [
-        *replay_options(swb, fixture, viewport),
+        *replay_options(swb, fixture, viewport, scale=scale),
         "--dump-boxes",
         str(boxes),
         "--screenshot",
@@ -93,12 +126,17 @@ def replay_command(
 
 
 def full_page_command(
-    swb: Path, fixture: Path, url: str, viewport: tuple[int, int], screenshot: Path
+    swb: Path,
+    fixture: Path,
+    url: str,
+    viewport: tuple[float, float],
+    screenshot: Path,
+    scale: float = 1.0,
 ) -> list[str]:
     """Command line that loads `url` from the fixture with the test fonts and
-    writes a full-page screenshot."""
+    writes a full-page screenshot (`scale`: `--scale`)."""
     return [
-        *replay_options(swb, fixture, viewport),
+        *replay_options(swb, fixture, viewport, scale=scale),
         "--full-page",
         "--screenshot",
         str(screenshot),
@@ -109,7 +147,7 @@ def full_page_command(
 def probe_command(
     swb: Path,
     url: str,
-    viewport: tuple[int, int],
+    viewport: tuple[float, float],
     boxes: Path,
     screenshot: Path | None = None,
     extra: list[str] | None = None,
@@ -129,7 +167,7 @@ def probe_command(
         "--headless",
         "--test-fonts",
         "--size",
-        f"{width}x{height}",
+        f"{size_text(width)}x{size_text(height)}",
         *off,
         "--dump-boxes",
         str(boxes),

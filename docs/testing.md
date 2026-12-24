@@ -996,6 +996,44 @@ viewport screenshot), `reference-boxes-...json`, `reference-fullpage-...png`,
 `diff-...png`, `diff-fullpage-...png`, `report-...html`. The summary line
 prints the report path.
 
+#### At a scale: `compare --scale Z [--width-only]` (M24 steps 1a and 1c)
+
+`compare --scale Z` and `reference --scale Z [--js]` compare at a device
+scale factor Z, as a page zoom of Z gives it: a window of W x H device px
+(the fixture's viewport, 1280 x 800), so a CSS viewport of W / Z x H / Z,
+which is fractional (1163.64 x 727.27 at 1.1). Chromium runs with a real
+device scale factor, as described in "Probe page zoom (M24 step 1a)" (the
+same layout and pixels as a real zoom; DevTools' scale emulation is not);
+swb gets `--scale Z` and the fractional `--size` (swb accepts fractions).
+The box dump is in CSS px; the pixel score compares the two device-pixel
+screenshots (both W x H).
+
+`--width-only` (needs `--scale`): both browsers at scale 1 with the CSS
+viewport `round(W / Z) x round(H / Z)`. It is the baseline that separates
+the effect of the width from the effect of the scale: the **scale effect**
+is the score at `--scale Z` minus the score at `--scale Z --width-only`;
+the **width effect** is the width-only score minus the score at scale 1.
+
+The references are in `out/reference-xZ/NAME/` (page fixtures; the scale-1
+ones stay committed in the fixture) and `out/js-reference-xZ/NAME/`
+(`-wZ` with `--width-only`; `-x1.25`: the scale as `{Z:g}`). `compare
+--scale` makes a missing reference and never replaces one: delete the
+directory to capture it again after the fixture changed. `compare --js
+--scale` needs the scale-1 reference of `reference --js` and makes only
+the scaled ones. Output: `out/compare/NAME-xZ/` and `out/compare/js-NAME-xZ/`
+(`-wZ`); the summary line starts with `NAME-xZ` or `NAME-wZ`. Works with
+`--all` and `--js`; not with `--click`, `--full-page` (a full-page capture
+under a real scale is cut to whole CSS px) or `--update-scores`.
+At scale 1 the paths and command lines are as before
+(`tools/tests/test_probe_zoom.py`). `just compare --all --scale 1.25`
+passes the arguments through.
+
+The fixtures hold the `srcset` candidates that a width of 1280 CSS px at
+scale 1 picks. At other widths and scales both browsers ask for other
+candidates, which are missing (`not in fixture` in the log), and the two
+browsers lay out a failed image differently (roadmap backlog). The scale
+effect cancels most of this, the plain scores at a scale do not.
+
 To see which images swb requests (for example to check image source
 selection), run swb with `RUST_LOG=swb_engine=debug` and look for the
 `image request:` lines.
@@ -1492,6 +1530,9 @@ temporary directory, loaded by navigation.
   document that accepts the requests of scripts (`TestDocument::
   accepting_fetches` in `tests/common/mod.rs`) and gets the responses from
   the test (`ScriptRuntime::api_fetch_completed`).
+- `scale` and `window` (file and case, optional; M24 step 1a): a device
+  scale factor, and a case that runs in Chromium with a window for the
+  browser's own zoom; see "Probe page zoom (M24 step 1a)".
 - `steps` (case, optional; needs `"javascript": true`): input to send
   before the queries, in order, for the events of the user's input (M8
   feature 6d2). Chromium gets it through Playwright's mouse and keyboard
@@ -2615,6 +2656,166 @@ Virtual time inside a task (ADR 0028 section 7, "Virtual time inside a task"): t
 `crates/web/src/clock.rs` (`virtual_time_moves_with_the_work_of_the_scripts`); `compare --js` of the games and the
 hostile cases `virtual-time-endless-wait`, `virtual-time-many-reads` and `focus-fixup-100000-changes`
 (`hostile_cases/virtual_time.py`).
+
+### Probe page zoom (M24 step 1a)
+
+**At a scale.** `scale` (file and case, default 1; above 0 and at most 8,
+as swb's `--scale`): the device scale factor, as of a browser zoom. The
+case's `viewport` is then the window in device px, and the CSS viewport is
+`viewport / scale`, fractional (110 % of 1280 x 800: 1163.64 x 727.27).
+Chromium runs the case in a headless browser of its own, launched with
+`--force-device-scale-factor=Z` and `--window-size=floor(W / Z),floor(H /
+Z)` (Chromium rounds the device size of the window up, so the layout
+viewport is W / Z exactly), and a context without a viewport
+(`no_viewport`). This is a real device scale factor, not DevTools'
+emulation (`device_scale_factor` of a context, which the tools used in
+step 1a): under a real scale, as under a browser zoom, Chromium rounds
+border widths down to whole device px, rounds the heights of text lines to
+whole device px and shapes text at the device size; the emulation does
+none of this. Measured against the zoom of the window cases (`z9-*`, 67 to
+150 %): the boxes are equal (0.00 px), the pixels and the `ink` of borders
+and images are equal, and text is equal except 1 px in the vertical `bbox`
+of two `ink` rows at 110 %. Playwright's screenshot under a scale is cut to
+whole CSS px (1280 x 799 at 0.9), so the tools take it through DevTools
+(`Page.captureScreenshot` with a clip of `(W + 0.4) / Z x (H + 0.4) / Z`
+CSS px) and repeat the last row or column (right and bottom edges) when
+the image is 1 or 2 px short (at 1.75, for example); a screenshot of any other
+size is an error. Some scales cannot give a window of W x H device px: at
+3 (300 %), 2.25 and 6, `floor(1280 / Z) * Z` is 1278, so Chromium would lay
+out a whole CSS width where a zoomed window has a fractional one; the tools
+refuse them with the nearest window size. A `viewport` step (Playwright's
+viewport override) is an error in a case with a scale. swb gets `--scale Z`
+and the fractional `--size`. `boxes`
+are in CSS px; `pixels` reads the device pixel under each point
+(`round(left * Z)` plus `floor((x + 0.5) * Z)`, so that at scale 1 it is
+`left + x`); `ink` cuts the device pixels `round(edge * Z)` of the box out
+of a full-page screenshot (the same function for both browsers) and gives
+its `bbox` in device px. There is one browser per scale and window, started
+by the first case that needs it. At scale 1 nothing changes.
+
+**Window cases.** Playwright's keyboard and wheel go to the page through
+DevTools and never reach the browser's own shortcuts (zoom). A case (or
+file) with `"window": true` (needs `"javascript": true`) runs in Playwright's
+full Chromium (`headless=False`) on a private `Xvfb` that the tool starts and
+stops by its PID (`gui_latency.start_xvfb`, 5120 x 1440; it refuses the
+desktop's display), with input through XTEST (`xinput.XDisplay`); the code is
+`tools/swbtools/probe_window.py`.
+
+- One Chromium per case: Chromium keeps the zoom per host for the life of
+  a profile, so a case must not see the zoom of the case before it. The
+  profile directory has a short path (`~/.cache/swb-window-*` when the
+  temporary directory's path is long; removed after the case) and is also
+  Chromium's `TMPDIR`: a headed Chromium stops at its start with SIGTRAP
+  when that path is longer than about 100 characters (Unix socket paths),
+  as in a worktree. Flags: the test settings of `browser.py`,
+  `--ozone-platform=x11`, `--mute-audio`, `--hide-scrollbars` (a headed
+  Chromium has 15 px scrollbars that the headless shell and swb do not
+  have), no GPU flag. The environment has no `WAYLAND_*`, and `DISPLAY` is
+  the private display (`probe_window.chromium_environment`).
+- No viewport emulation. The tool resizes the X window (`move_resize`; Xvfb
+  has no window manager) until `innerWidth x innerHeight` is the case's
+  `viewport` at 100 %, and fails with a message if it cannot (a window
+  larger than the screen: at scale 2 use 800 x 500). `outerHeight` is then
+  the viewport plus about 87 px of browser interface.
+- `scale` of a window case is the desktop's scale factor:
+  `--force-device-scale-factor=Z`, and the window is `viewport * Z` X
+  pixels. The zoom multiplies it (`devicePixelRatio` is Z times the zoom).
+- Before the steps, the tool gives the X window the focus and waits until
+  the page has the keyboard focus (`document.hasFocus()`) and 300 ms more:
+  a key that comes earlier does not reach the page (the browser still
+  zooms). Each case starts with Num Lock off.
+- Steps (window cases only; an error elsewhere):
+  - `{"xkey": "ctrl+equal"}`: X key symbol names joined by `+`, pressed in
+    order and released in reverse; `ctrl`, `shift`, `alt` and `meta` stand
+    for `Control_L`, `Shift_L`, `Alt_L` and `Super_L`. A name stands for a
+    key code; no Shift is added: `plus` is the key `=` (the same code as
+    `equal`), so `ctrl+plus` is `ctrl+equal`, and the shifted form is
+    `ctrl+shift+equal`. `KP_0` and `KP_Insert` are one key code; Num Lock
+    decides which one the page sees. `"settle": MS` (default 200) waits
+    after the key.
+  - `{"xkeydown": "..."}` and `{"xkeyup": "..."}`: press and release
+    apart. The X server repeats a held key: the first repeat 660 ms after
+    the press, then every 40 ms (about 25 a second); the page sees
+    `keydown` with `repeat: true`.
+  - `{"xwheel": N, "at": [x, y], "modifiers": ["ctrl"]}`: moves the
+    pointer to the point (x, y) of the page area in CSS px at 100 % (screen
+    position = origin + point x scale), holds the modifiers, turns the
+    wheel N notches (button 4 for N < 0, up; 5 for N > 0, down; one press
+    and release per notch) and releases the modifiers. `"interval_ms"`
+    (default 30) between the notches, `"settle"` (default 200). XTEST has
+    only the wheel buttons: the pixel deltas of a touchpad cannot be sent.
+  - `{"xnumlock": true}` or `false`: Num Lock on or off (a press of the
+    `Num_Lock` key when the state differs; the page sees that key too).
+  - `{"goto": URL}` (Playwright's `goto`: any URL, also `about:blank` and
+    `file:`) and `{"reload": true}`; `back` and `forward` as before (add a
+    `wait`).
+  - `{"record": "EXPR"}`: evaluates EXPR in the current page and keeps
+    the value as a row `record  #N EXPR  VALUE`, also across navigations
+    (for the cases of the zoom per host). In other cases `record` is as
+    before.
+  - `eval`, `wait`, `click`, `hover` and `shot` run through Playwright as
+    before. A click under a browser zoom uses DevTools coordinates: do not
+    trust it.
+- The page's state between steps: a page script appends to an array
+  (`resize` listeners, `eval` steps), and a final `js` query returns it.
+- `pixels` and `ink` read the X screen (`XGetImage` of the page area), not
+  Playwright's screenshot, which under a browser zoom is cut to the
+  viewport's size in CSS px (853 x 533 at 150 %). They see the viewport
+  only (elements below it are white); the scale is the page's
+  `devicePixelRatio` at the time of the query.
+- Placeholders in the page, the resources, the steps and the `js` queries
+  of a window case: `$ORIGIN` (`http://127.0.0.1:PORT`), `$OTHER` (the
+  second port), `$LOCALHOST` (`http://localhost:PORT`, the same server under
+  another host name), `$LOCALHOST_OTHER` (`localhost` on the second port),
+  `$FOLDER` (`case-N`), `$FILEDIR` (the `file:` URL of the directory of the
+  case's files and resources, with a trailing `/`; window cases only).
+  `$LOCALHOST` and `$LOCALHOST_OTHER` also work in the cases with
+  `resources` or `http` that are not window cases.
+- `fixture` and `fixture_js` (window cases): the page is a fixture
+  (`fixtures/pages/NAME` or `fixtures/js/NAME`) with every request answered
+  from it (`Replayer`), Chromium offline, the page clock at the capture
+  time, and the waits of `reference --js`. The timing cases use it.
+- With `--with-swb` a window case does not run in swb (swb's headless runs
+  have no browser zoom): the output has `CASE  swb    skipped: ...`
+  (`swb_skipped` in JSON), and the last line is `swb: N window case(s)
+  skipped`. The exit status does not change.
+
+Tests: `tools/tests/test_probe_zoom.py` (the keys and steps and their
+errors, the key order on a fake display, the wheel, the command lines and
+paths at scale 1 and at other scales, the placeholders, and window runs
+when Xvfb and Chromium are there).
+
+**The case files.** `tools/probes/zoom-chromium.json` (66 window cases,
+JavaScript on, 1280 x 800 unless a case says otherwise; the browser's own
+zoom), `tools/probes/zoom-scale.json` (the 15 `z9-*` pages as headless
+cases with `scale`, which give the same answers as the window cases, and
+9 `z9-textwidth-*` cases: the widths and heights of one sentence at six font
+sizes and nine scales) and `tools/probes/zoom-images.json` (`missing-*`:
+failed images with and without `alt`, `width` and `height`, `srcset`,
+`picture`, `loading=lazy`; `srcset-*`: `currentSrc` for five `sizes`
+values at eight scales).
+
+| Cases | Question |
+|---|---|
+| `steps` | 12 x `ctrl+equal`, 20 x `ctrl+minus`, `ctrl+0`: the state after each key (`dpr`, `iw`, `ih`, `ow`, `sw`, `vw`, `vs`, `cw`, `bw` = the width of a `width: 100%` block, `mmExact`, `mmRound`, `mmDpi`: `matchMedia('(resolution: ...)')`) |
+| `form-*` (14) | each key form, Num Lock on and off for the keypad: the zoom after it, `keydown`, `keypress`, `keyup` |
+| `cancel-keydown`, `-keypress`, `-keyup` | a page that cancels the key |
+| `cancel-wheel-*` (5) | `wheel` listeners on the window and an element: default, active, passive |
+| `held-key`, `held-key-minus` | `xkeydown`, 1500 ms, `xkeyup` |
+| `wheel-top-*`, `wheel-scrolled-*` (8), `wheel-steps`, `wheel-plain` | Ctrl + wheel: 1 and 3 notches, up and down, at the top and scrolled; the `wheel` events and the scroll |
+| `events` | `resize`, `visualViewport` `resize` and `scroll`, `matchMedia` `change`, `ResizeObserver`, `scroll` per step, in order |
+| `scroll-*` (6) | a page of 24,000 px of numbered lines: `scrollY` and the first visible line after each step, at 5,000 px, at the top, at the end, a short page, `overflow-anchor: none`, 13 px into a line |
+| `host-*` (5) | the zoom per host: navigations (the same host, the other port, `localhost` on both ports), independence, Back, Forward, Reload, `about:blank` and `file:`, frames of other hosts |
+| `z9-*` (15) | text, borders and a rounded box, an image and a gradient at 67, 90, 110, 125 and 150 % by keys: `boxes`, `pixels`, `ink` |
+| `desktop-scale-2` | `scale: 2`: `ctrl+equal`, `ctrl+minus` twice |
+| `timing-*` (3) | the Wikipedia, YouTube and GitHub fixtures: the time from an `eval` to `resize` and to the first and second `requestAnimationFrame` after a `ctrl+equal` (a timing run: only with the owner's agreement) |
+
+Time: `zoom-chromium.json` 2 min 39 s (about 1 s to start each Chromium;
+the timing cases 15 to 25 s each for the fixture's load);
+`zoom-scale.json` 5 s; `compare --scale 1.25 senko-net` 1.3 s with the
+reference capture; all 14 page fixtures and 15 JavaScript fixtures at 8 and
+4 scales, each with `--scale`, `--width-only` and scale 1, 7.5 minutes (three
+runs at a time).
 
 ### Probe the voxel game (M23 step 1)
 

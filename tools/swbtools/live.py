@@ -64,13 +64,19 @@ async def capture_live(
     clicks: list[str],
     output: LiveOutput,
     system_fonts: bool = False,
+    scale: float = 1.0,
 ) -> LiveResult:
     """Replays the fixture in Chromium, applies the clicks, and writes the
     box dump and the wanted screenshots. The full-page screenshot comes last,
     and the box dump is read again after it: Playwright's full-page capture
-    must not change the layout."""
+    must not change the layout. With a `scale` other than 1 Chromium has that real device
+    scale factor and `viewport` is the window in device px (the screenshots are in device px)."""
     replayer = Replayer(Fixture(fixture_path))
-    async with browser.session(viewport, system_fonts, offline=True) as (_, context, page):
+    async with browser.session(viewport, system_fonts, offline=True, scale=scale) as (
+        _,
+        context,
+        page,
+    ):
         await replayer.attach(context, page)
         await load_settled(page, url)
         await click_and_settle(page, clicks)

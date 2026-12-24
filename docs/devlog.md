@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-24: M24 step 1, the zoom survey
+
+- Tools: window cases of the probe tool (Chromium with a window on a
+  private Xvfb, keys and wheel through XTEST, because Playwright's input
+  does not reach the browser's own shortcuts); `compare --scale Z` with a
+  real device scale factor and `--width-only`; three case files.
+- Chromium's zoom: 17 steps from 25 to 500 %, the page gets the key first
+  and a cancelled `keydown` (or non-passive `wheel`) keeps the zoom, a held
+  key zooms one step, one step per wheel notch, the zoom per host name
+  (not per port), `scrollY` kept. Details: roadmap, "M24 step 1: results".
+- Learned: DevTools' scale emulation is not a zoom. Under a zoom (and a
+  real device scale factor), Chromium lays the page out in device pixels:
+  line heights and border widths are whole device px, and text is shaped
+  at the device size. swb lays out in CSS px and scales only the raster,
+  which explains most of its gap at the zoom levels (Hacker News at 90 %:
+  geometry -0.91). Step 4 is now that layout change.
+- The BBC page's drop at every zoom level comes from the width and the
+  fixture (missing `srcset` candidates, failed images laid out
+  differently), not from the zoom.
+- Next: the timing run (owner's agreement), the ADR (step 2).
+
 ## 2026-12-24: the M24 plan (page zoom)
 
 - The owner chose M24: page zoom in the GUI as in Chromium and Firefox

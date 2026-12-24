@@ -11,6 +11,16 @@ Chromium"):
   `out/compare/js-NAME/` ("Compare with JavaScript on" in docs/testing.md).
 - `--full-page` adds Chromium's and swb's full-page screenshots, a
   full-page pixel score and the list of differing regions.
+- `--scale Z` compares at a device scale factor (a page zoom of Z): a window of W x H
+  device px (the fixture's viewport), so a CSS viewport of W / Z x H / Z (fractional).
+  Chromium has the real device scale factor (`--force-device-scale-factor`, as under a
+  browser zoom: borders are rounded to device px), swb `--scale Z` and the fractional
+  `--size`. The references are kept per scale (`out/reference-x1.25/NAME/`,
+  `out/js-reference-x1.25/NAME/`), the output in `out/compare/NAME-x1.25/`; at scale 1 all
+  paths stay as they are.
+- `--scale Z --width-only` is the baseline of that: both browsers at scale 1 with the CSS
+  viewport `round(W / Z) x round(H / Z)` (`NAME-w1.25`, `out/reference-w1.25/`,
+  `out/js-reference-w1.25/`). The difference of the two runs is what the scale itself changes.
 - `--click SELECTOR` compares the page after clicks. Chromium's boxes and
   screenshots then come from a live capture, not from the committed
   reference. All file names of such a run end with the state name, so that
@@ -40,7 +50,13 @@ from swbtools.pages import (
     read_meta,
 )
 from swbtools.pixels import compare_screenshots
-from swbtools.reference import parse_captured
+from swbtools.reference import (
+    effective,
+    parse_captured,
+    reference,
+    reference_js,
+    scaled_viewport,
+)
 from swbtools.report import write_report
 from swbtools.scoring import Scores, compare
 from swbtools.swb_state import StateError, capture_state
@@ -69,6 +85,12 @@ class Options:
     """Selectors to click, in order, in both browsers."""
     javascript: bool = False
     """Compare a fixture of `fixtures/js/` with JavaScript on."""
+    scale: float = 1.0
+    """The device scale factor of both browsers (`--scale`); the window is the fixture's
+    viewport in device px, the CSS viewport that divided by the scale (`scaled_viewport`)."""
+    width_only: bool = False
+    """With `scale`: both browsers at scale 1 with the whole CSS viewport of the zoom
+    (`--width-only`, `width_only_viewport`)."""
 
 
 def state_suffix(clicks: tuple[str, ...]) -> str:
@@ -89,18 +111,27 @@ def named(file: str, suffix: str) -> str:
     return f"{stem}{suffix}{dot}{extension}"
 
 
-def output_dir(name: str, javascript: bool = False) -> Path:
+def output_dir(
+    name: str, javascript: bool = False, scale: float = 1.0, width_only: bool = False
+) -> Path:
     """Returns `out/compare/<name>/`, or `out/compare/js-<name>/` for a
-    JavaScript fixture."""
+    JavaScript fixture. At a `scale` other than 1 the name ends with `-x1.25` (`-w1.25`
+    with `width_only`)."""
+    suffix = paths.scale_suffix(scale, width_only)
     if javascript:
-        return paths.out_dir() / "compare" / f"js{paths.variant()}-{name}"
-    return paths.out_dir() / "compare" / name
+        return paths.out_dir() / "compare" / f"js{paths.variant()}-{name}{suffix}"
+    return paths.out_dir() / "compare" / f"{name}{suffix}"
 
 
-def reference_path(name: str, javascript: bool = False) -> Path:
-    """Returns the directory of Chromium's reference output."""
+def reference_path(
+    name: str, javascript: bool = False, scale: float = 1.0, width_only: bool = False
+) -> Path:
+    """Returns the directory of Chromium's reference output (at a `scale` other than 1,
+    one in `out/`: `out/reference-x1.25/NAME/`, `-w1.25` with `width_only`)."""
     if javascript:
-        return paths.js_reference_dir(name)
+        return paths.js_reference_dir(name, scale, width_only)
+    if scale != 1:
+        return paths.scaled_reference_dir(name, scale, width_only)
     return paths.fixture_dir(name) / REFERENCE_DIR
 
 
@@ -138,12 +169,18 @@ def run_swb(
     output: Path,
     full_page: bool = False,
     javascript: bool = False,
+    scale: float = 1.0,
+    width_only: bool = False,
 ) -> bool:
     """Runs swb on the fixture. Returns True if it wrote a box dump. With
     `full_page`, a second run writes the full-page screenshot. With
-    `javascript`, swb gets `--js` and the clock options."""
+    `javascript`, swb gets `--js` and the clock options. With `scale` swb gets `--scale`
+    and the CSS viewport of `scaled_viewport` (with `width_only` scale 1 and the whole CSS
+    viewport of the zoom)."""
     fixture = paths.fixture_directory(name, javascript)
     meta = read_meta(fixture)
+    window, scale = effective(meta.viewport, scale, width_only)
+    viewport = scaled_viewport(window, scale)
     extra = swb_js_options(javascript, meta.captured)
     for stale in (SWB_BOXES, SWB_SCREENSHOT, SWB_FULL_PAGE):
         (output / stale).unlink(missing_ok=True)
@@ -151,10 +188,11 @@ def run_swb(
         swb_binary,
         fixture,
         meta.url,
-        meta.viewport,
+        viewport,
         output / SWB_BOXES,
         output / SWB_SCREENSHOT,
         extra,
+        scale,
     )
     status = swb.run(command, log_file=output / SWB_LOG)
     if status != 0:
@@ -164,7 +202,7 @@ def run_swb(
         return False
     if full_page:
         command = swb.full_page_command(
-            swb_binary, fixture, meta.url, meta.viewport, output / SWB_FULL_PAGE
+            swb_binary, fixture, meta.url, viewport, output / SWB_FULL_PAGE, scale
         )
         if swb.run(command, log_file=output / SWB_FULL_PAGE_LOG) != 0:
             log.error("%s: swb failed to take the full-page screenshot", name)
@@ -210,6 +248,7 @@ def run_chromium_state(name: str, output: Path, options: Options, suffix: str) -
     success."""
     fixture = paths.fixture_directory(name, False)
     meta = read_meta(fixture)
+    window, scale = effective(meta.viewport, options.scale, options.width_only)
     live = LiveOutput(
         boxes=output / named(REFERENCE_LIVE_BOXES, suffix),
         viewport_png=output / named(REFERENCE_COPY, suffix) if options.clicks else None,
@@ -217,7 +256,14 @@ def run_chromium_state(name: str, output: Path, options: Options, suffix: str) -
     )
     try:
         result = asyncio.run(
-            capture_live(fixture, meta.url, meta.viewport, list(options.clicks), live)
+            capture_live(
+                fixture,
+                meta.url,
+                window,
+                list(options.clicks),
+                live,
+                scale=scale,
+            )
         )
     except Exception as error:
         log.error("%s: Chromium could not reach the state: %s", name, error)
@@ -240,8 +286,13 @@ def compare_fixture(
     options = options or Options()
     js = options.javascript
     fixture = paths.fixture_directory(name, js)
-    reference_dir = reference_path(name, js)
+    scale = options.scale
+    width_only = options.width_only
+    reference_dir = reference_path(name, js, scale, width_only)
     suffix = state_suffix(options.clicks)
+    if scale != 1 and (options.clicks or options.full_page):
+        log.error("%s: --scale does not work with --click or --full-page", name)
+        return None
     if js and (options.full_page or options.clicks):
         log.error("%s: --js does not work with --full-page or --click", name)
         return None
@@ -250,12 +301,17 @@ def compare_fixture(
         return None
     # A state is compared with a live capture; only the plain run needs the
     # committed reference.
-    if not options.clicks and not (reference_dir / REFERENCE_BOXES).is_file():
+    missing = not options.clicks and not (reference_dir / REFERENCE_BOXES).is_file()
+    if missing and (scale == 1 or not make_scaled_reference(name, js, scale, width_only)):
         log.error(
-            "%s: no reference; run `swbtools reference %s%s`", name, "--js " if js else "", name
+            "%s: no reference; run `swbtools reference %s%s%s`",
+            name,
+            "--js " if js else "",
+            f"--scale {scale:g} {'--width-only ' if width_only else ''}" if scale != 1 else "",
+            name,
         )
         return None
-    output = output_dir(name, js)
+    output = output_dir(name, js, scale, width_only)
     output.mkdir(parents=True, exist_ok=True)
     if swb_binary is not None and not run_outputs(name, swb_binary, output, options, suffix):
         return None
@@ -318,7 +374,7 @@ def compare_fixture(
     )
     print(
         summary_line(
-            f"js-{name}" if js else name,
+            (f"js-{name}" if js else name) + paths.scale_suffix(scale, width_only),
             scores,
             comparison.alignment.identical,
             report,
@@ -328,13 +384,39 @@ def compare_fixture(
     return scores
 
 
+def make_scaled_reference(
+    name: str, javascript: bool, scale: float, width_only: bool = False
+) -> bool:
+    """Makes Chromium's reference of a fixture at a `scale` other than 1 (the references
+    at the zoom levels are not committed: the first `compare --scale` makes them, as
+    `reference --scale` does). Returns True if it wrote one."""
+    log.info("%s: making the reference at scale %g", name, scale)
+    status = (
+        reference_js([name], False, scale, width_only)
+        if javascript
+        else reference([name], False, scale, width_only)
+    )
+    return (
+        status == 0
+        and (reference_path(name, javascript, scale, width_only) / REFERENCE_BOXES).is_file()
+    )
+
+
 def run_outputs(name: str, swb_binary: Path, output: Path, options: Options, suffix: str) -> bool:
     """Runs swb and, if needed, Chromium. Returns True on success."""
     if options.clicks:
         return run_swb_state(name, swb_binary, output, options, suffix) and run_chromium_state(
             name, output, options, suffix
         )
-    if not run_swb(name, swb_binary, output, options.full_page, options.javascript):
+    if not run_swb(
+        name,
+        swb_binary,
+        output,
+        options.full_page,
+        options.javascript,
+        options.scale,
+        options.width_only,
+    ):
         return False
     return not options.full_page or run_chromium_state(name, output, options, suffix)
 

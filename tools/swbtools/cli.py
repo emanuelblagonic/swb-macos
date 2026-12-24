@@ -104,14 +104,47 @@ def cmd_capture_missing(args: argparse.Namespace) -> int:
     return capture_missing(args.name, args.swb, args.system_fonts)
 
 
+def scale_argument(text: str) -> float:
+    """The value of `--scale`: a number above 0 and at most swb's `MAX_SCALE`."""
+    try:
+        scale = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not swb.valid_scale(scale):
+        raise argparse.ArgumentTypeError(f"must be above 0 and at most {swb.MAX_SCALE:g}")
+    return scale
+
+
+def _add_scale(p: argparse.ArgumentParser, what: str) -> None:
+    p.add_argument(
+        "--scale",
+        type=scale_argument,
+        default=1.0,
+        metavar="Z",
+        help=f"{what} at device scale factor Z (a page zoom of Z): the window is the "
+        "fixture's viewport in device px, the CSS viewport that divided by Z, the screenshots "
+        "are in device px; the references are kept per scale (out/reference-xZ, "
+        "out/js-reference-xZ); default 1",
+    )
+    p.add_argument(
+        "--width-only",
+        action="store_true",
+        help=f"with --scale Z: {what} at scale 1 with the CSS viewport round(W / Z) x "
+        "round(H / Z) (the baseline of the scale; paths end with -wZ instead of -xZ)",
+    )
+
+
 def cmd_reference(args: argparse.Namespace) -> int:
     names = _names(args)
     if names is None:
         log.error("give fixture names or --all")
         return 2
+    if args.width_only and args.scale == 1:
+        log.error("--width-only needs --scale other than 1")
+        return 2
     if args.js:
-        return reference_js(names, args.system_fonts)
-    return reference(names, args.system_fonts)
+        return reference_js(names, args.system_fonts, args.scale, args.width_only)
+    return reference(names, args.system_fonts, args.scale, args.width_only)
 
 
 def cmd_compare(args: argparse.Namespace) -> int:
@@ -119,9 +152,22 @@ def cmd_compare(args: argparse.Namespace) -> int:
     if names is None:
         log.error("give fixture names or --all")
         return 2
-    options = Options(full_page=args.full_page, clicks=tuple(args.click), javascript=args.js)
+    options = Options(
+        full_page=args.full_page,
+        clicks=tuple(args.click),
+        javascript=args.js,
+        scale=args.scale,
+        width_only=args.width_only,
+    )
+    if args.width_only and args.scale == 1:
+        log.error("--width-only needs --scale other than 1")
+        return 2
     if args.js and (options.full_page or options.clicks):
         log.error("--js does not work with --full-page or --click")
+        return 2
+    if args.scale != 1 and (options.clicks or options.full_page or args.update_scores):
+        # A full-page capture under a real device scale is cut to whole CSS px.
+        log.error("--scale does not work with --click, --full-page or --update-scores")
         return 2
     if args.update_scores and (options.full_page or options.clicks):
         log.error("--update-scores works only with the plain comparison")
@@ -642,6 +688,7 @@ def _add_reference(commands: Commands) -> None:
         help="JavaScript on: the fixtures of fixtures/js (local only); the output goes to "
         "out/js-reference/NAME/ and --all means all of them",
     )
+    _add_scale(p, "the reference")
     p.set_defaults(func=cmd_reference)
 
 
@@ -692,6 +739,7 @@ def _add_compare(commands: Commands) -> None:
         "comparison (repeatable; applied in order). Chromium's boxes and screenshots are then a "
         "live capture, and the output files get a state suffix",
     )
+    _add_scale(p, "compare")
     p.set_defaults(func=cmd_compare)
 
 

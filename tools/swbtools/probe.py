@@ -153,6 +153,20 @@ A case file is JSON (committed ones are in `tools/probes/`):
   evaluates it in that frame, swb with `--eval-frame` (until scripts run in
   frames, swb answers `FrameError`).
 
+- `scale` (file and case, optional; default 1; above 0, at most 8; M24 steps 1a and 1c): the
+  device scale factor, as of a browser zoom. `viewport` is then the window in device px (the
+  CSS viewport is `viewport / scale`, fractional). Chromium runs the case in a browser of its
+  own, launched with a real device scale factor (`--force-device-scale-factor` and
+  `--window-size`, no DevTools emulation: the borders are rounded to device px as under a
+  zoom); swb gets `--scale` and the fractional `--size`. `boxes` stay in CSS px, `pixels`
+  read the device pixel under each point and `ink` the device pixels of the box.
+- `window` (file and case, optional; needs `javascript`; M24 step 1a): runs the case in
+  Chromium with a window on a private Xvfb, with input through the X server, so that the
+  browser's own shortcuts (zoom) see it. Extra steps: `xkey`, `xkeydown`, `xkeyup`, `xwheel`,
+  `xnumlock`, `goto`, `reload`; `record` keeps a value as a row. Placeholders `$LOCALHOST`,
+  `$LOCALHOST_OTHER`, `$FILEDIR`; the keys `fixture` and `fixture_js` load a fixture. Not run in
+  swb. See `probe_window.py` and docs/testing.md.
+
 Chromium has the settings of the other tools (`browser.py`: bundled fonts,
 JavaScript disabled unless the case sets `javascript`, scale 1). The page is a
 file in a temporary directory, loaded by navigation (see `measure.py`).
@@ -178,14 +192,16 @@ import asyncio
 import io
 import json
 import logging
+import math
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
-from playwright.async_api import Page
+from playwright.async_api import Browser, Page, async_playwright
 
 from swbtools import browser, paths, swb
 from swbtools.boxes import BoxDump, Rect, read_dump, round2, union
@@ -209,6 +225,8 @@ from swbtools.probe_format import (
     format_text,
 )
 from swbtools.probe_server import CaseServer, _serve_case, _write_case_files
+from swbtools.probe_window import Hooks, WindowRunner
+from swbtools.reference import scaled_viewport
 
 log = logging.getLogger(__name__)
 
@@ -271,24 +289,37 @@ def compare_ink(
     return SwbInk(swb_ink, swb_bbox, outside)
 
 
-def ink_in(screenshot: Image.Image, rect: Rect) -> tuple[float, tuple[int, int, int, int] | None]:
-    """The ink of the area `rect` (CSS px at scale 1) of a screenshot."""
+def ink_in(
+    screenshot: Image.Image, rect: Rect, scale: float = 1.0
+) -> tuple[float, tuple[int, int, int, int] | None]:
+    """The ink of the area `rect` (CSS px) of a screenshot at device scale `scale`: the
+    device pixels of the box, `round(edge * scale)` for each edge."""
     x, y, w, h = rect
-    box = (round(x), round(y), round(x + w), round(y + h))
+    box = (
+        round(x * scale),
+        round(y * scale),
+        round((x + w) * scale),
+        round((y + h) * scale),
+    )
     return ink_of_image(screenshot.crop(box))
 
 
 def pixels_in(
-    screenshot: Image.Image, area: Rect, points: Sequence[Sequence[int]]
+    screenshot: Image.Image, area: Rect, points: Sequence[Sequence[int]], scale: float = 1.0
 ) -> list[tuple[int, int, int]]:
-    """The RGB values of a screenshot at `points`, in px from the top left
-    of `area` (a point outside the image is white)."""
+    """The RGB values of a screenshot at `points`, in CSS px from the top left
+    of `area` (a point outside the image is white). At a device scale other than 1 the
+    value is that of the device pixel under the point: `round(left * scale)` plus
+    `floor((x + 0.5) * scale)` (the middle of the point's CSS px, so that at scale 1 it
+    is the pixel `left + x`)."""
     rgb = screenshot.convert("RGB")
-    left, top = round(area[0]), round(area[1])
+    left, top = round(area[0] * scale), round(area[1] * scale)
     values = []
     for x, y in points:
-        inside = 0 <= left + x < rgb.width and 0 <= top + y < rgb.height
-        values.append(rgb.getpixel((left + x, top + y)) if inside else (255, 255, 255))
+        px = left + (x if scale == 1 else math.floor((x + 0.5) * scale))
+        py = top + (y if scale == 1 else math.floor((y + 0.5) * scale))
+        inside = 0 <= px < rgb.width and 0 <= py < rgb.height
+        values.append(rgb.getpixel((px, py)) if inside else (255, 255, 255))
     return values  # type: ignore[return-value]
 
 
@@ -306,20 +337,24 @@ def compare_pixels(
 
 
 def attach_swb(
-    result: CaseResult, dump: BoxDump, tolerance: float, screenshot: Image.Image | None = None
+    result: CaseResult,
+    dump: BoxDump,
+    tolerance: float,
+    screenshot: Image.Image | None = None,
+    scale: float = 1.0,
 ) -> None:
     """Sets the swb comparison on each `boxes` row of the result, and on
-    each `ink` and `pixels` row if there is a screenshot."""
+    each `ink` and `pixels` row if there is a screenshot (device pixels at `scale`)."""
     for row in result.rows:
         if row.kind == "boxes" and "index" in row.data:
             row.swb = compare_box(
                 row.data["tag"], row.data["index"], row.data["rect"], dump, tolerance
             )
         elif row.kind == "ink" and screenshot is not None and row.data.get("area"):
-            ink, bbox = ink_in(screenshot, row.data["area"])
+            ink, bbox = ink_in(screenshot, row.data["area"], scale)
             row.swb_ink = compare_ink(row.data["ink"], row.data["bbox"], ink, bbox, tolerance)
         elif row.kind == "pixels" and screenshot is not None and row.data.get("area"):
-            swb_pixels = pixels_in(screenshot, row.data["area"], row.data["points"])
+            swb_pixels = pixels_in(screenshot, row.data["area"], row.data["points"], scale)
             row.swb_pixels = compare_pixels(row.data["pixels"], swb_pixels)
 
 
@@ -441,43 +476,89 @@ async def _screenshot(page: Page, clip: dict[str, float], animations: bool = Fal
     raise AssertionError("unreachable")
 
 
-async def _ink_rows(page: Page, selector: str, animations: bool = False) -> list[Row]:
+Shooter = Callable[[], Awaitable[tuple[Image.Image, tuple[float, float]]]]
+"""What a window case uses instead of Playwright's screenshot (whose image under a browser
+zoom is cropped to the CSS size of the viewport): the image of the page area in device
+pixels, and the document point (scroll offset) at its top left corner."""
+
+
+def _shifted(rect: Rect, offset: tuple[float, float]) -> Rect:
+    """`rect` (document coordinates) in the coordinates of an image of the viewport."""
+    return (rect[0] - offset[0], rect[1] - offset[1], rect[2], rect[3])
+
+
+async def _ink_rows(
+    page: Page,
+    selector: str,
+    animations: bool = False,
+    scale: float = 1.0,
+    shoot: Shooter | None = None,
+) -> list[Row]:
+    """The ink of each match. At a device scale other than 1 the values are of device
+    pixels: the box is cut from one full-page screenshot with `ink_in`, as swb's is. With
+    `shoot` (a window case) the image is that of the viewport."""
     elements = await page.evaluate(_ELEMENTS_JS, selector)
     if not elements:
         return [Row("ink", selector, {"matched": False})]
+    whole = None
+    offset = (0.0, 0.0)
+    if shoot is not None:
+        whole, offset = await shoot()
     rows = []
     for n, element in enumerate(elements, 1):
         rect = union(element["rects"])
         if rect is None or rect[2] <= 0 or rect[3] <= 0:
             rows.append(Row("ink", _label(selector, n), {"ink": 0.0, "bbox": None}))
             continue
-        x, y, w, h = rect
-        clip = {"x": x, "y": y, "width": w, "height": h}
-        png = await _screenshot(page, clip, animations)
-        ink, bbox = ink_of(png)
+        if shoot is not None:
+            assert whole is not None
+            ink, bbox = ink_in(whole, _shifted(rect, offset), scale)
+        elif scale == 1:
+            x, y, w, h = rect
+            clip = {"x": x, "y": y, "width": w, "height": h}
+            ink, bbox = ink_of(await _screenshot(page, clip, animations))
+        else:
+            if whole is None:
+                png = await page.screenshot(
+                    full_page=True, animations="allow" if animations else "disabled", caret="hide"
+                )
+                whole = Image.open(io.BytesIO(png))
+            ink, bbox = ink_in(whole, rect, scale)
         rows.append(Row("ink", _label(selector, n), {"ink": ink, "bbox": bbox, "area": rect}))
     return rows
 
 
 async def _pixel_rows(
-    page: Page, selector: str, points: Sequence[Sequence[int]], animations: bool = False
+    page: Page,
+    selector: str,
+    points: Sequence[Sequence[int]],
+    animations: bool = False,
+    scale: float = 1.0,
+    shoot: Shooter | None = None,
 ) -> list[Row]:
-    """The RGB values at `points` (px from the top left of the element's
-    border box) of a screenshot of the whole page, for each match."""
+    """The RGB values at `points` (CSS px from the top left of the element's
+    border box; at a device `scale` the pixel under each point) of a screenshot of the
+    whole page, for each match. With `shoot` (a window case) the image is that of the
+    viewport."""
     elements = await page.evaluate(_ELEMENTS_JS, selector)
     if not elements:
         return [Row("pixels", selector, {"matched": False})]
-    png = await page.screenshot(
-        full_page=True, animations="allow" if animations else "disabled", caret="hide"
-    )
+    offset = (0.0, 0.0)
+    if shoot is not None:
+        image, offset = await shoot()
+    else:
+        png = await page.screenshot(
+            full_page=True, animations="allow" if animations else "disabled", caret="hide"
+        )
+        image = Image.open(io.BytesIO(png))
     rows = []
-    with Image.open(io.BytesIO(png)) as image:
+    with image:
         for n, element in enumerate(elements, 1):
             rect = union(element["rects"])
             if rect is None:
                 rows.append(Row("pixels", _label(selector, n), {"matched": False}))
                 continue
-            pixels = pixels_in(image, rect, points)
+            pixels = pixels_in(image, _shifted(rect, offset), points, scale)
             data = {"pixels": pixels, "points": [list(p) for p in points], "area": rect}
             rows.append(Row("pixels", _label(selector, n), data))
     return rows
@@ -513,14 +594,25 @@ async def _watch_rows(page: Page, query: Query) -> list[Row]:
 
 
 async def _run_query(
-    page: Page, query: Query, animations: bool = False, js_timeout_s: float = JS_TIMEOUT_S
+    page: Page,
+    query: Query,
+    animations: bool = False,
+    js_timeout_s: float = JS_TIMEOUT_S,
+    scale: float | None = 1.0,
+    shoot: Shooter | None = None,
 ) -> list[Row]:
     """Runs one query. A failing selector or expression gives an error row.
     `animations` leaves the page's animations as they are in screenshots;
-    `js_timeout_s` is how long a `js` query may run."""
+    `js_timeout_s` is how long a `js` query may run. `scale` is the device scale
+    factor of the page for `pixels` and `ink` (None: read the page's
+    `devicePixelRatio`, for a window case, where a zoom changes it); `shoot` takes the
+    screenshot of a window case."""
     try:
+        if scale is None and query.kind in ("pixels", "ink"):
+            scale = float(await page.evaluate("window.devicePixelRatio"))
+        scale = 1.0 if scale is None else scale
         if query.kind == "pixels":
-            return await _pixel_rows(page, query.target, query.points, animations)
+            return await _pixel_rows(page, query.target, query.points, animations, scale, shoot)
         if query.kind == "watch":
             return await _watch_rows(page, query)
         if query.kind == "js":
@@ -535,7 +627,7 @@ async def _run_query(
                 raise ProbeError(f"the value is not JSON: {error}") from error
             return [Row("js", query.target, {"value": value})]
         if query.kind == "ink":
-            return await _ink_rows(page, query.target, animations)
+            return await _ink_rows(page, query.target, animations, scale, shoot)
         if query.kind == "style":
             styles = await page.evaluate(_STYLE_JS, [query.target, list(query.props)])
             if not styles:
@@ -712,7 +804,10 @@ async def probe_case(
     the path of the page file and its URL (`http:` from `server` for a case
     with resources or `http`, else `file:`). `shots` is the directory of the
     `shot` steps."""
-    await set_viewport(page, case.viewport)
+    if case.scale == 1:
+        # At another scale the window is that of the browser's launch (`_scaled_browser`);
+        # a viewport override would replace the real device scale factor.
+        await set_viewport(page, case.viewport)
     if case.resources or case.http:
         if server is None:
             raise ProbeError(f"case {case.name!r}: resources need the case server")
@@ -738,7 +833,9 @@ async def probe_case(
     result = CaseResult(case.name, case.viewport)
     for query in case.queries:
         result.rows.extend(
-            await _run_query(page, query, case.animations, case.js_timeout_s or JS_TIMEOUT_S)
+            await _run_query(
+                page, query, case.animations, case.js_timeout_s or JS_TIMEOUT_S, case.scale
+            )
         )
     return result, path, url
 
@@ -882,16 +979,13 @@ def attach_live_comparison(result: CaseResult, name: str) -> None:
 # --- Running ---------------------------------------------------------------
 
 
-async def _new_context_page(page: Page, case: Case) -> Page:
-    """A page in a new browser context with the time zone and the
+async def _new_context_page(chromium: Browser, case: Case) -> Page:
+    """A page in a new browser context of `chromium` with the time zone and the
     JavaScript setting of the case (the context is closed with the
     browser)."""
-    chromium = page.context.browser
-    if chromium is None:
-        raise ProbeError("the page has no browser")
     try:
         context = await browser.new_context(
-            chromium, case.viewport, case.time_zone, case.javascript
+            chromium, case.viewport, case.time_zone, case.javascript, case.scale
         )
     except Exception as error:
         message = first_line(error)
@@ -914,6 +1008,8 @@ def _compare_with_swb(
     attaches its boxes, ink and values to the result. A JavaScript case
     runs with `--js` and `--eval` for its `js` queries."""
     extra = [JS_OPTION] if case.javascript else []
+    extra += swb.scale_option(case.scale)
+    viewport = scaled_viewport(case.viewport, case.scale)
     if case.now is not None:
         extra += ["--now", str(int(case.now.timestamp() * 1000))]
         if case.now_frozen:
@@ -932,16 +1028,49 @@ def _compare_with_swb(
         extra += eval_arguments(case.queries)
     wants_ink = any(query.kind in ("ink", "pixels") for query in case.queries)
     try:
-        run = run_swb(
-            binary, path, case.viewport, directory, wants_ink, extra, url, case.animations
-        )
-        attach_swb(result, run.dump, tolerance, run.image)
+        run = run_swb(binary, path, viewport, directory, wants_ink, extra, url, case.animations)
+        attach_swb(result, run.dump, tolerance, run.image, case.scale)
         if case.javascript:
             attach_swb_values(result, run.stdout)
             if case.live:
                 attach_live_comparison(result, case.name)
     except ProbeError as error:
         result.swb_error = str(error)
+
+
+WINDOW_SKIPPED = "skipped: a window case does not run in swb (no browser zoom in headless runs)"
+"""What the output says for a window case with `--with-swb`."""
+
+
+async def _run_window_case(
+    runner: WindowRunner,
+    case: Case,
+    number: int,
+    directory: Path,
+    server: CaseServer,
+    shots: Path | None,
+) -> CaseResult:
+    hooks = Hooks(run_steps, _run_query, first_line, JS_TIMEOUT_S)
+    return await runner.run(case, number, directory, server, hooks, shots)
+
+
+async def _scaled_browser(
+    stack: AsyncExitStack,
+    browsers: dict[tuple[float, tuple[int, int]], Browser],
+    case: Case,
+    chromium_args: Sequence[str],
+) -> Browser:
+    """The headless Chromium with the real device scale factor and the window of the case
+    (`browser.launch`), started on the first case that needs it and closed with `stack`."""
+    key = (case.scale, case.viewport)
+    if key not in browsers:
+        playwright = await stack.enter_async_context(async_playwright())
+        chromium = await browser.launch(
+            playwright, extra_args=chromium_args, window=case.viewport, scale=case.scale
+        )
+        stack.push_async_callback(chromium.close)
+        browsers[key] = chromium
+    return browsers[key]
 
 
 async def _probe_all(
@@ -951,16 +1080,46 @@ async def _probe_all(
     page: Page,
     directory: Path,
     shots: Path | None = None,
+    chromium_args: Sequence[str] = (),
 ) -> list[CaseResult]:
     results = []
-    pages = {(None, False, None, False): page}
-    needs_server = any(case.resources or case.http for case in cases)
+    chromium = page.context.browser
+    if chromium is None:
+        raise ProbeError("the page has no browser")
+    pages = {(None, False, None, False, 1.0, None): page}
+    scaled: dict[tuple[float, tuple[int, int]], Browser] = {}
+    needs_server = any(case.resources or case.http or case.window for case in cases)
     server = CaseServer(directory) if needs_server else None
+    runner = WindowRunner() if any(case.window for case in cases) else None
+    stack = AsyncExitStack()
     try:
+        if runner is not None:
+            await runner.__aenter__()
         for number, case in enumerate(cases, 1):
-            key = (case.time_zone, case.javascript, case.now, case.now_frozen)
+            if case.window:
+                assert runner is not None and server is not None
+                result = await _run_window_case(runner, case, number, directory, server, shots)
+                if binary is not None:
+                    result.swb_skipped = WINDOW_SKIPPED
+                result.renderer = browser.RENDERER
+                results.append(result)
+                continue
+            at_scale = case.scale != 1
+            key = (
+                case.time_zone,
+                case.javascript,
+                case.now,
+                case.now_frozen,
+                case.scale,
+                case.viewport if at_scale else None,
+            )
             if key not in pages:
-                pages[key] = await _new_context_page(page, case)
+                owner = chromium
+                if at_scale:
+                    # A real device scale factor is a switch of the launch: one browser per
+                    # scale and window (M24 step 1c).
+                    owner = await _scaled_browser(stack, scaled, case, chromium_args)
+                pages[key] = await _new_context_page(owner, case)
             # Input steps get a page of their own: the mouse position of a
             # page carries over to its next document.
             case_page = await pages[key].context.new_page() if case.steps else pages[key]
@@ -976,6 +1135,9 @@ async def _probe_all(
             result.renderer = browser.RENDERER
             results.append(result)
     finally:
+        await stack.aclose()
+        if runner is not None:
+            await runner.__aexit__(None, None, None)
         if server is not None:
             server.close()
     return results
@@ -1009,7 +1171,7 @@ def probe(
         results = asyncio.run(
             browser.in_chromium(
                 lambda page, directory: _probe_all(
-                    cases, swb_binary, tolerance, page, directory, shots
+                    cases, swb_binary, tolerance, page, directory, shots, chromium_args
                 ),
                 chromium_args,
             )
@@ -1018,6 +1180,9 @@ def probe(
         log.error("%s", error)
         return 2
     print(format_json(results, compact) if as_json else format_text(results))
+    skipped = sum(1 for r in results if r.swb_skipped)
+    if skipped and not as_json:
+        print(f"swb: {skipped} window case(s) skipped")
     if any_error(results):
         return 1
     return 1 if swb_binary is not None and any_outside(results) else 0

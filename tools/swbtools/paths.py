@@ -105,14 +105,33 @@ def variant() -> str:
     )
 
 
-def js_reference_dir(name: str) -> Path:
+def scale_suffix(scale: float, width_only: bool = False) -> str:
+    """The suffix of the references and output directories of `--scale` runs: empty at
+    scale 1 (the paths of the scale-1 runs stay as they are), else `-x1.25`; with
+    `--width-only` (the CSS viewport of the zoom at scale 1) `-w1.25`."""
+    if scale == 1:
+        return ""
+    return f"-{'w' if width_only else 'x'}{scale:g}"
+
+
+def js_reference_dir(name: str, scale: float = 1.0, width_only: bool = False) -> Path:
     """Returns `out/js-reference/NAME/`: Chromium's output with JavaScript on
     for the JavaScript fixture `name` (local only, like the fixture). With
     `--no-shared-worker` or `--no-intl`: `out/js-reference-legacy/NAME/`,
-    `out/js-reference-legacy-nointl/NAME/` and so on."""
+    `out/js-reference-legacy-nointl/NAME/` and so on. With a `scale` other than
+    1 (`reference --scale`): `out/js-reference-x1.25/NAME/` (`-w1.25` with `--width-only`)."""
     if not name or "/" in name or name.startswith("."):
         raise ValueError(f"invalid fixture name {name!r}")
-    return out_dir() / f"js-reference{variant()}" / name
+    return out_dir() / f"js-reference{variant()}{scale_suffix(scale, width_only)}" / name
+
+
+def scaled_reference_dir(name: str, scale: float, width_only: bool = False) -> Path:
+    """Returns `out/reference-x1.25/NAME/`: Chromium's output for the page fixture `name` at
+    a device scale factor other than 1. (The scale-1 reference is committed in the
+    fixture's `reference/`; the scaled ones are generated and stay in `out/`.)"""
+    if not name or "/" in name or name.startswith("."):
+        raise ValueError(f"invalid fixture name {name!r}")
+    return out_dir() / f"reference{scale_suffix(scale, width_only)}" / name
 
 
 def js_scores_file() -> Path:
