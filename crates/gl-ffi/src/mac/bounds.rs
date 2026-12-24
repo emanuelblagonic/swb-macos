@@ -119,26 +119,25 @@ impl Layout {
 
 /// The largest index of `bytes` (little-endian indices of the type `kind`)
 /// that is not the restart index; `None` if all are, or for no index.
-pub(crate) fn largest_index(bytes: &[u8], kind: u32) -> Option<u32> {
+/// Without primitive restart (`restart` false) the maximum of the type is
+/// an index as the others.
+pub(crate) fn largest_index(bytes: &[u8], kind: u32, restart: bool) -> Option<u32> {
+    let vertex = |&v: &u32| !restart || v != restart_index(kind);
     match kind {
-        GL_UNSIGNED_BYTE => bytes
-            .iter()
-            .map(|&b| u32::from(b))
-            .filter(|&v| v != 0xFF)
-            .max(),
+        GL_UNSIGNED_BYTE => bytes.iter().map(|&b| u32::from(b)).filter(vertex).max(),
         GL_UNSIGNED_SHORT => bytes
             .as_chunks::<2>()
             .0
             .iter()
             .map(|c| u32::from(u16::from_le_bytes(*c)))
-            .filter(|&v| v != 0xFFFF)
+            .filter(vertex)
             .max(),
         GL_UNSIGNED_INT => bytes
             .as_chunks::<4>()
             .0
             .iter()
             .map(|c| u32::from_le_bytes(*c))
-            .filter(|&v| v != u32::MAX)
+            .filter(vertex)
             .max(),
         _ => None,
     }
@@ -153,6 +152,9 @@ pub(crate) struct IndexRange {
     pub(crate) offset: u64,
     /// The number of indices.
     pub(crate) count: u64,
+    /// True if primitive restart is on: the maximum of the type is the
+    /// restart index and no vertex.
+    pub(crate) restart: bool,
 }
 
 impl IndexRange {
@@ -179,15 +181,16 @@ const BLOCK: usize = 4096;
 #[derive(Debug, Default)]
 struct IndexCopy {
     data: Vec<u8>,
-    /// By index type: bytes, shorts, ints.
-    blocks: [Option<Vec<Option<u32>>>; 3],
+    /// Without and with primitive restart, then by index type: bytes,
+    /// shorts, ints.
+    blocks: [[Option<Vec<Option<u32>>>; 3]; 2],
 }
 
 impl IndexCopy {
     /// The largest index of the indices of `bytes` (a range of the data
     /// that starts at a multiple of the index size) that is not the restart
-    /// index.
-    fn largest(&mut self, bytes: std::ops::Range<usize>, kind: u32) -> Option<u32> {
+    /// index (`restart`: primitive restart is on).
+    fn largest(&mut self, bytes: std::ops::Range<usize>, kind: u32, restart: bool) -> Option<u32> {
         let (size, slot) = match kind {
             GL_UNSIGNED_BYTE => (1, 0),
             GL_UNSIGNED_SHORT => (2, 1),
@@ -195,8 +198,9 @@ impl IndexCopy {
             _ => return None,
         };
         let data = &self.data;
-        let scan =
-            |from: usize, to: usize| largest_index(data.get(from..to).unwrap_or_default(), kind);
+        let scan = |from: usize, to: usize| {
+            largest_index(data.get(from..to).unwrap_or_default(), kind, restart)
+        };
         // The whole blocks inside the range, in blocks of the buffer (a
         // range that starts between two indices of the type has none: its
         // indices are not those of the blocks).
@@ -206,9 +210,9 @@ impl IndexCopy {
         if !bytes.start.is_multiple_of(size) || first >= last {
             return scan(bytes.start, bytes.end);
         }
-        let maxima = self.blocks[slot].get_or_insert_with(|| {
+        let maxima = self.blocks[usize::from(restart)][slot].get_or_insert_with(|| {
             data.chunks_exact(block)
-                .map(|chunk| largest_index(chunk, kind))
+                .map(|chunk| largest_index(chunk, kind, restart))
                 .collect()
         });
         let middle = maxima
@@ -341,7 +345,7 @@ impl Bounds {
     }
 
     /// The largest index of `range` of the element array buffer `serial`
-    /// that is not the restart index (`Ok(None)` if there is none), or
+    /// that is not the restart index of the range (`Ok(None)` if there is none), or
     /// `Err` if the range leaves the buffer or the contents are not known.
     /// `read` gives the contents of the whole buffer (as many bytes as the
     /// size that it gets) when the layer has no copy.
@@ -362,14 +366,14 @@ impl Bounds {
                 }
                 slot.insert(IndexCopy {
                     data,
-                    blocks: [None, None, None],
+                    blocks: Default::default(),
                 })
             }
         };
         if bytes.end > copy.data.len() {
             return Err(OutOfBounds);
         }
-        Ok(copy.largest(bytes, range.kind))
+        Ok(copy.largest(bytes, range.kind, range.restart))
     }
 }
 
@@ -462,22 +466,31 @@ mod tests {
 
     #[test]
     fn largest_indices_skip_the_restart_index() {
-        assert_eq!(largest_index(&[1, 0xFF, 7], GL_UNSIGNED_BYTE), Some(7));
-        assert_eq!(largest_index(&[0xFF, 0xFF], GL_UNSIGNED_BYTE), None);
-        assert_eq!(largest_index(&[], GL_UNSIGNED_INT), None);
+        assert_eq!(
+            largest_index(&[1, 0xFF, 7], GL_UNSIGNED_BYTE, true),
+            Some(7)
+        );
+        assert_eq!(largest_index(&[0xFF, 0xFF], GL_UNSIGNED_BYTE, true), None);
+        assert_eq!(largest_index(&[], GL_UNSIGNED_INT, true), None);
         let shorts: Vec<u8> = [0u16, 1, 2, 0xFFFF, 9]
             .iter()
             .flat_map(|v| v.to_le_bytes())
             .collect();
-        assert_eq!(largest_index(&shorts, GL_UNSIGNED_SHORT), Some(9));
+        assert_eq!(largest_index(&shorts, GL_UNSIGNED_SHORT, true), Some(9));
         // The bytes of a short restart index are not a restart index of
         // bytes.
-        assert_eq!(largest_index(&[0xFE, 0xFF], GL_UNSIGNED_BYTE), Some(0xFE));
+        assert_eq!(
+            largest_index(&[0xFE, 0xFF], GL_UNSIGNED_BYTE, true),
+            Some(0xFE)
+        );
         let ints: Vec<u8> = [u32::MAX, u32::MAX - 1]
             .iter()
             .flat_map(|v| v.to_le_bytes())
             .collect();
-        assert_eq!(largest_index(&ints, GL_UNSIGNED_INT), Some(u32::MAX - 1));
+        assert_eq!(
+            largest_index(&ints, GL_UNSIGNED_INT, true),
+            Some(u32::MAX - 1)
+        );
     }
 
     fn range(kind: u32, offset: u64, count: u64) -> IndexRange {
@@ -485,6 +498,41 @@ mod tests {
             kind,
             offset,
             count,
+            restart: true,
+        }
+    }
+
+    /// Without primitive restart (a WebGL 1 context) the maximum of the
+    /// type is a vertex: the largest index counts it, in a scan and in the
+    /// block maxima, and the maxima of the two modes do not mix.
+    #[test]
+    fn largest_indices_count_the_maximum_without_primitive_restart() {
+        assert_eq!(
+            largest_index(&[1, 0xFF, 7], GL_UNSIGNED_BYTE, false),
+            Some(0xFF)
+        );
+        let ints: Vec<u8> = [3, u32::MAX].iter().flat_map(|v| v.to_le_bytes()).collect();
+        assert_eq!(largest_index(&ints, GL_UNSIGNED_INT, false), Some(u32::MAX));
+        // Three blocks of shorts; the maximum of the type is in the second.
+        let mut values = vec![5u16; 3 * BLOCK];
+        values[BLOCK + 9] = 0xFFFF;
+        let data: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let mut bounds = Bounds::default();
+        bounds.set_size(1, 10, data.len() as u64);
+        let all = range(GL_UNSIGNED_SHORT, 0, 3 * BLOCK as u64);
+        let off = IndexRange {
+            restart: false,
+            ..all
+        };
+        for _ in 0..2 {
+            assert_eq!(
+                bounds.largest_index(1, off, |_| Some(data.clone())),
+                Ok(Some(0xFFFF))
+            );
+            assert_eq!(
+                bounds.largest_index(1, all, |_| Some(data.clone())),
+                Ok(Some(5))
+            );
         }
     }
 
@@ -578,7 +626,7 @@ mod tests {
                     };
                     assert_eq!(
                         bounds.largest_index(1, range, |_| Some(data.clone())),
-                        Ok(largest_index(&data[bytes], kind)),
+                        Ok(largest_index(&data[bytes], kind, true)),
                         "{range:?}"
                     );
                 }

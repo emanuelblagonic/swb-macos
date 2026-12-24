@@ -53,12 +53,13 @@ fn fresh_failures(queries: &'static [(&'static str, &'static str)]) -> Vec<Strin
 }
 
 /// The global names without those of WebGL: `globals.txt` is the list of a
-/// default build; a build with the feature `webgl` has the 17 names of the
-/// WebGL interfaces too (ADR 0060 section 9), after all others.
+/// default build; a build with the feature `webgl` has the 18 names of the
+/// WebGL interfaces too (ADR 0060 section 9; `WebGLRenderingContext`: ADR
+/// 0180 section 6), after all others.
 fn without_webgl(list: &str) -> String {
     let (webgl, rest): (Vec<&str>, Vec<&str>) =
         list.lines().partition(|line| line.starts_with("WebGL"));
-    let expected = if cfg!(feature = "webgl") { 17 } else { 0 };
+    let expected = if cfg!(feature = "webgl") { 18 } else { 0 };
     assert_eq!(webgl.len(), expected, "{webgl:?}");
     rest.join("\n")
 }

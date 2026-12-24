@@ -719,6 +719,10 @@ pub enum Command<'a> {
         block: &'a str,
         binding: u32,
     },
+    /// Primitive restart with the maximum of the index type as the restart
+    /// index: on in a new context (WebGL 2 §5.18), off for a WebGL 1
+    /// context, where the maximum is a vertex (ADR 0180 section 6).
+    PrimitiveRestart { on: bool },
 }
 
 /// The operation numbers of the records.
@@ -817,6 +821,7 @@ mod op {
     // records.
     pub(super) const BIND_UNIFORM_BUFFER: u32 = 120;
     pub(super) const UNIFORM_BLOCK_BINDING: u32 = 121;
+    pub(super) const PRIMITIVE_RESTART: u32 = 122;
 }
 
 /// The largest `GLsizei` and `GLint` count.
@@ -1148,7 +1153,7 @@ fn read_binding_point(r: &mut Reader<'_>) -> Result<u32, Error> {
     r.u32_max("uniform buffer binding", MAX_UNIFORM_BUFFER_BINDINGS - 1)
 }
 
-/// Decodes the records of the uniform buffers (ADR 0180).
+/// Decodes the records of the uniform buffers and of WebGL 1 (ADR 0180).
 fn decode_uniform_buffers<'a>(
     op: u32,
     r: &mut Reader<'a>,
@@ -1168,6 +1173,7 @@ fn decode_uniform_buffers<'a>(
                 binding: read_binding_point(r)?,
             })
         }
+        op::PRIMITIVE_RESTART => Ok(Command::PrimitiveRestart { on: r.bool()? }),
         other => Err(Error::UnknownCommand(other)),
     }
 }
@@ -1309,6 +1315,7 @@ impl Command<'_> {
             Command::EndQuery { .. } => op::END_QUERY,
             Command::BindUniformBuffer { .. } => op::BIND_UNIFORM_BUFFER,
             Command::UniformBlockBinding { .. } => op::UNIFORM_BLOCK_BINDING,
+            Command::PrimitiveRestart { .. } => op::PRIMITIVE_RESTART,
         }
     }
 
@@ -1859,6 +1866,7 @@ impl Command<'_> {
                 w.str(block);
                 w.u32(*binding);
             }
+            Command::PrimitiveRestart { on } => w.bool(*on),
             _ => {}
         }
     }

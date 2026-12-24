@@ -3437,7 +3437,7 @@ SWB_WEBGL_RENDERER=software cargo test -p swb-gl-ffi --features driver-tests --t
 cargo test -p swb-gpu -p swb-gpu-ipc --all-features --target aarch64-apple-darwin
 cargo test -p swb --features webgl --target aarch64-apple-darwin --test gpu_process --test gpu_process_hostile \
     --test gpu_process_shaders --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag \
-    --test gpu_process_uniform_blocks
+    --test gpu_process_uniform_blocks --test gpu_process_webgl1
 cargo test -p swb-web --features webgl --target aarch64-apple-darwin
 cargo test -p swb-engine --features webgl --target aarch64-apple-darwin --test webgl
 cargo test -p swb-automation --features webgl --target aarch64-apple-darwin --test voxel_game
@@ -3529,7 +3529,17 @@ context: `essl1-compile-1` to `-4`, `essl1-compile-order`, `essl1-compile-order2
 `essl1-extra-compile2` (978 compiles: the status and the log), `essl1-link-1`, `essl1-link-2` and `essl1-extra-link` (129 links: the statuses, the
 logs, the active attributes with their locations, the active uniforms), `essl1-frag-outputs` (14 draws into two color
 buffers: which buffer gets the color of `gl_FragColor` and of `gl_FragData`, and which draw is an error) and
-`essl1-canvas-outputs` (14 draws to the canvas with shaders that write a color or none).
+`essl1-canvas-outputs` (14 draws to the canvas with shaders that write a color or none). The cases of step 3 (WebGL
+1): `webgl1-context` (the three context ids on one canvas and on new ones, the interface with its members and
+constants), `webgl1-parameters` (146 answers of `getParameter`, with and without the extensions), `webgl1-enums`
+(218 calls: each value of each enumeration of the two versions, with the error), `webgl1-teximage` (40 `texImage2D`
+calls with formats, internal formats and types), `webgl1-textures` (64 calls: sides that are no powers of two,
+levels, `texSubImage2D`, `copyTexImage2D`, `generateMipmap`), `webgl1-framebuffers` (157 steps: the three depth and
+stencil points, the statuses and their order), `webgl1-npot` (24 steps and draws: which textures sample as opaque
+black), `webgl1-extensions` (220 steps of the 11 extensions: before and after `getExtension`, the members, the
+constants, the shader directives), `webgl1-draws` (529 steps: indices of each type with and without the largest
+value, arrays that are too small, instances, shaders of the wrong version, uploads from views and from a canvas)
+and `webgl1-late-extensions` (35 shaders with an `#extension` directive after the first token, in both versions).
 
 **The tests.**
 
@@ -3546,13 +3556,33 @@ buffers: which buffer gets the color of `gl_FragColor` and of `gl_FragData`, and
 | `crates/swb/tests/gpu_process_uniform_blocks.rs` | The real GPU process: blocks read their buffers (whole, a range, after `bufferSubData`, another binding point); a channel that draws without the bytes of a block (no buffer, a small one, a deleted one, a smaller one after the bind, ranges outside) keeps its context, and on macOS the pixel shows that the draw was not done or read zeros; bad records end the context and not the process |
 | `crates/swb/tests/gpu_process_shaders.rs` | The driver compiles and links the emitted text of every uniform block case that the checker accepts (112 cases more), and of every GLSL ES 1.00 case, with the limits of a WebGL 1 context with the four extensions and with those of a WebGL 2 context (about 800 cases more) |
 | `crates/web/src/webgl/tests_uniform_buffers.rs` | The rules of the context against a recorder, with Chrome's answers of the three call cases: the bindings, the buffer types, the queries, `uniformBlockBinding`, the draw rule, the records |
+| `crates/web/tests/webgl1.rs` with `tests/webgl/chrome159-webgl1.json` | WebGL 1: the pages of the ten `webgl1-*` cases run in a script runtime against a recorder, and every answer is Chrome's but for the departures that the test names with their reasons (the limits, the class strings of the extension objects, the logs after their first error, `texSubImage2D` from a canvas, the state after a refused `vertexAttribPointer`). Three tests read the records: `PrimitiveRestart { on: false }` is the first record of a WebGL 1 context and a WebGL 2 context has none; a texture that WebGL 1 does not sample leaves its unit for the draw and comes back; the three depth and stencil points reach the driver as its two |
+| `crates/web/src/webgl/webgl1.rs`, `webgl1_textures.rs`, `array_bounds.rs` (unit tests) | The tables of WebGL 1: the names of `getParameter` are sorted, a value of WebGL 2 is no value, an extension adds its values; the formats of `texImage2D` with and without the extensions; sides that are no powers of two; an enabled array that the program reads must hold the last vertex or the last instance |
+| `crates/swb/tests/gpu_process_webgl1.rs` | The real GPU process: without primitive restart the largest index of a type is a vertex (bytes and shorts; on macOS a buffer that is one vertex short stops the draw); a unit without a texture samples opaque black, which the texture rule of WebGL 1 relies on; a renderbuffer is attached before its storage |
+| `crates/gl-ffi/src/mac/bounds.rs` (unit tests), `crates/gpu-ipc/tests/codec.rs` | macOS: the index maxima of the two modes (with and without primitive restart) are kept apart; the record `PrimitiveRestart` in the round trip |
+| `crates/glsl/src/pp/tests.rs`, `crates/webidl` (unit tests) | A late `#extension` directive that disables is an error in a WebGL 1 shader, for a known name, for `all` and for an unknown name; `[LegacyNoInterfaceObject]` gives an interface without a name on the global object; an overloaded operation with one argument count |
+
+**The hostile cases.** `hostile_cases/webgl1.py` has the case `webgl1-hostile-draws` (the table of "WebGL builds of
+the set"). `webgl-draw-of-2-31-vertices` got the answer of macOS for its `drawArrays` call. With the scratch runner
+of "WebGL on macOS" the 11 WebGL cases are ok on the software renderer (debug build), and the new case also on the
+accelerated renderer. The Python tools of the set were not linted or tested here (no `uv`, Python 3.9): run `just
+tools-check` and `just hostile-webgl webgl1-hostile-draws` on Linux.
 
 **The Khronos conformance pages** (<https://registry.khronos.org/webgl/sdk/tests/>) were opened as web pages in
 Chrome and in swb, one at a time, and the `PASS` and `FAIL` lines of each page were counted; a page passes when it says
 `TEST COMPLETE` and has no `FAIL` line. The suite is not in the repository and was not downloaded; the runner was a
-scratch script. The counts are in ADR 0180, "Measurements". Until the WebGL 1 interface exists (step 3 of the ADR),
-swb needs the name `WebGLRenderingContext` for the pages' utility script; the runs of step 1 gave it with
-`--init-script` (the constants of `WebGL2RenderingContext` on an empty function).
+scratch script. The counts are in ADR 0180, "Measurements". Before the WebGL 1 interface existed (step 3 of the ADR),
+swb needed the name `WebGLRenderingContext` for the pages' utility script; the runs of steps 1 and 2 gave it with
+`--init-script` (the constants of `WebGL2RenderingContext` on an empty function). The runs of step 3 need no such
+script. Two things to know for a new run:
+
+- Many pages write `TEST COMPLETE` when their script was read and do their checks after it, in timers and animation
+  frames. Count a page only when it is settled (`--virtual-time --settle-ms 20000`), not at the first `TEST COMPLETE`:
+  a run that polled for the line gave counts that were too good.
+- swb has no synchronous `XMLHttpRequest`. 13 pages of the directories of ADR 0180 read a shader or a script with one
+  and fail for that alone. The second column of swb in the ADR is a run with an init script that answered such a
+  request from the storage of the page after a first load had fetched the files (measurement only, not in the
+  repository).
 
 ### Media: test files, real files and probes (M14)
 
@@ -6213,7 +6243,8 @@ hold; 1.6 GiB), `media-100-streams` (MP4 and Ogg fail, WebM keeps 16
 streams), `media-stalled-open` (a server that never sends a byte: since M16 step 2b no
 error, one `stalled` at 3.24 s of page time; before it code 3 after 10 s).
 
-**WebGL builds of the set** (M23 steps 5a4b, 5b2 and 5b3, ADR 0060 section 11; `hostile_cases/webgl.py`). The 10 cases with
+**WebGL builds of the set** (M23 steps 5a4b, 5b2 and 5b3, ADR 0060 section 11; `hostile_cases/webgl.py`, and
+`hostile_cases/webgl1.py` with the case of ADR 0180). The 11 cases with
 `Case.webgl` need a build with the feature `webgl`: a binary whose `--version` does not say `webgl: in this build`
 skips them with a line `skipped (needs a WebGL build: just hostile-webgl)`. `just hostile-webgl [NAME...]` (and `just
 check-webgl`) runs them with the test build (`target/debug/swb`, as `just test-webgl` builds it): `swbtools hostile
@@ -6230,12 +6261,13 @@ build, 2026-12-22:
 | `webgl-buffers-past-the-memory-limit` | 24 buffers of 64 MiB: 15 fit, 9 `OUT_OF_MEMORY` (one warning); 40 uploads of 16 MiB; the same 15 fit again; the context draws | 1.9 s, 1,208 MiB (2,048) |
 | `webgl-textures-past-the-memory-limit` | 8192 x 8192 RGBA8 textures until the page's 1 GiB is full; 16384 x 16384 RGBA32F and a 2048^3 array: `OUT_OF_MEMORY` | 1.2 s, 977 MiB (2,048) |
 | `webgl-1000-contexts` | 1,000 contexts in one task: 16 live, 984 lost (one warning), their events in later tasks, no restore | 7.4 s, 668 MiB (1,536) |
-| `webgl-draw-of-2-31-vertices` | `drawArrays(POINTS, 0, 2^31-1)` on 16 x 16, deadline 1.5 s: llvmpipe's memory grows at about 2.4 GB/s up to the GPU process's data limit (3 GiB, about 2.4 GiB resident); the deadline ends the process; lost and restored; `drawElements` of 2^31-1 indices: `INVALID_OPERATION` | 6.1 s, 2,506 MiB (3,584) |
+| `webgl-draw-of-2-31-vertices` | `drawArrays(POINTS, 0, 2^31-1)` on 16 x 16, deadline 1.5 s: llvmpipe's memory grows at about 2.4 GB/s up to the GPU process's data limit (3 GiB, about 2.4 GiB resident); the deadline ends the process; lost and restored; `drawElements` of 2^31-1 indices: `INVALID_OPERATION`. On macOS the context refuses the `drawArrays` call too (`INVALID_OPERATION`, ADR 0180 section 6), and the page expects that there (`navigator.platform`) | 6.1 s, 2,506 MiB (3,584) |
 | `webgl-endless-shader` | the endless fragment shader on 16 x 16, deadline 1.5 s: lost at the deadline, restored on a new process, draws there | 6.1 s, 205 MiB (1,024) |
 | `webgl-lost-and-restored-in-a-loop` | each restore draws the endless shader again: 3 losses, 2 restores, then no WebGL for the page (blamed 3 times) | 12.1 s, 203 MiB (1,024) |
 | `webgl-many-programs` | 1,100 programs (1,024 linked, 76 `OUT_OF_MEMORY`), 4,200 shaders (4,096 live, 106 `OUT_OF_MEMORY`) | 1.1 s, 343 MiB (1,536) |
 | `webgl-resizes-in-a-loop` | 300 resizes in one task (one resize reaches the GPU process), then 20 tasks between 20000 x 20000 (4939 x 4939 by the memory rule) and 64 x 32, each with a draw and a present | 15.5 s, 1,879 MiB (3,072) |
 | `webgl-framebuffers-and-queries` | M23 step 5b3: renderbuffers of 4 GiB and 1 GiB (`OUT_OF_MEMORY`), 2^31-1 samples, a 256 MiB multisampled renderbuffer that the GPU process clears, blits with rectangles of 2^31-1 and -2^31 (also from the multisampled drawing buffer), 70,000 queries (65,536 made), one query ended 2,000 times in a task, a query left active, an active query deleted, 100,000 syncs, a renderbuffer deleted while attached to a framebuffer that is not bound; the results come in a later task, the context draws | 5.2 s, 595 MiB (3,072) |
+| `webgl1-hostile-draws` | ADR 0180 section 6, a WebGL 1 context with its 11 extensions: indices with the largest value of each type past arrays of 3 vertices, counts and offsets near 2^31 and 2^32, instances with an array of one element, a texture that WebGL 1 does not sample on every unit with 300 draws, more attachments and draw buffers than the limit, one depth texture at the three depth and stencil points (`FRAMEBUFFER_UNSUPPORTED`), 3,000 vertex array objects, five shaders that WebGL 1 refuses; the context stays and draws. **Never run on Linux** | macOS, software renderer: 1.9 s, 72 MiB (2,048) |
 | `webgl-texture-uploads` | M23 step 5b2: sizes of 2^31-1, a 4 GiB RGBA32F image (`OUT_OF_MEMORY`), unpack parameters near 2^31 with small views and `null`, offsets near 2^31 in sub uploads and copies, image sources in every state, an upload of 64 MiB and 16 KiB in parts that reads back; the context draws | 1.1 s, 478 MiB (3,072) |
 
 `SWB_GPU_DEADLINE_MS` (100 to 5,000; `crates/swb/src/webgl.rs`) shortens the deadline of the GPU process's replies

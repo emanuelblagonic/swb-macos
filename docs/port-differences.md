@@ -201,8 +201,28 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   from measurements in Chrome 159: a function with a return type needs a `return` statement, a fragment input that
   only an uncalled function names needs its vertex output, `float, a;` compiles, the name of a struct is checked after
   its members, a global that a global initializer names counts as used.
+- WebGL 1 (ADR 0180 section 6; new on all systems, **the Linux path was not compiled or run**): `swb-web`
+  (`webgl/webgl1.rs`, `webgl1_members.rs`, `webgl1_textures.rs`, `webgl1_framebuffers.rs`, `webgl1_extensions.rs`,
+  `array_bounds.rs`, and hunks in `html/canvas.rs`, `webgl/mod.rs`, `context.rs`, `bindings.rs`, `object_bindings.rs`,
+  `programs.rs`, `framebuffers.rs`, `uploads.rs`, `textures.rs`, `uniforms.rs`, `draws.rs`, `vertex.rs`, `members.rs`;
+  `idl/webgl.idl` with `WebGLRenderingContext` and eleven extension interfaces; the generated files of
+  `web/src/generated/`), `swb-webidl` (`[LegacyNoInterfaceObject]`, interface names with an underscore, overloads
+  with one argument count), `swb-gpu-ipc` (the record `PrimitiveRestart` with the number 122), `swb-gpu` (`execute.rs`:
+  the record; a new renderbuffer is bound once at its creation), `swb-gl-ffi` (`vertex.rs`: on Linux the record turns
+  `GL_PRIMITIVE_RESTART_FIXED_INDEX` on or off; on macOS `mac/` keeps the index maxima of both modes), `swb-glsl`
+  (`pp/mod.rs`: a late `#extension` directive that disables is an error in a WebGL 1 shader), `swb/Cargo.toml` (the
+  test programs `gpu_process_uniform_blocks` and `gpu_process_webgl1` need the feature `webgl`), `justfile`
+  (`test-webgl` names `gpu_process_webgl1`). Rules that changed for WebGL 2 contexts too, on both systems, from
+  measurements in Chrome 159: `RED_BITS` to `STENCIL_BITS` are those of the bound draw framebuffer. One rule is for
+  macOS only (`array_bounds::CHECKED`): a draw that reads past an enabled array is `INVALID_OPERATION` at the call, in
+  both versions, as in Chrome 159 on macOS; on Linux the draw runs with the driver's robust buffer access, as the
+  recorded answers of Chromium 148 say.
 - Tests: a table of macOS values in `engine/tests/webgl.rs` (the Linux values stay), `cfg` parts in the GPU process
-  tests of `swb`.
+  tests of `swb`; `web/tests/webgl.rs` has the macOS answers of the array check as departures on macOS only
+  (`refused_on_macos`), and no longer expects `null` from `getContext('webgl')`; `web/tests/lazy_interfaces.rs` counts
+  18 WebGL names. The hostile set: the new case `webgl1-hostile-draws` (`tools/swbtools/hostile_cases/webgl1.py`, **never
+  run on Linux, the Python not linted**), and `webgl-draw-of-2-31-vertices` expects `INVALID_OPERATION` from its
+  `drawArrays` call when `navigator.platform` names a Mac.
 
 ### Drawing
 

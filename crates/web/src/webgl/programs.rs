@@ -235,7 +235,7 @@ impl Context {
             max_combined_uniform_blocks: count(0x8A2E),
             max_uniform_block_size: count(0x8A30),
             dialect: swb_glsl::Dialect::native(),
-            ..swb_glsl::Limits::default()
+            ..self.webgl1_checker_limits()
         }
     }
 
@@ -606,7 +606,7 @@ impl Context {
             self.error(ErrorCode::InvalidValue);
             return;
         }
-        if name.chars().count() > MAX_NAME || !valid_name(name) {
+        if name.chars().count() > self.name_limit(MAX_NAME) || !valid_name(name) {
             self.error(ErrorCode::InvalidValue);
             return;
         }
@@ -908,7 +908,7 @@ impl Context {
     /// `INVALID_VALUE` for a long name or a character outside the GLSL
     /// set; false (no error) for a reserved prefix.
     fn query_name(&mut self, name: &str) -> bool {
-        if name.chars().count() > MAX_NAME || !valid_name(name) {
+        if name.chars().count() > self.name_limit(MAX_NAME) || !valid_name(name) {
             self.error(ErrorCode::InvalidValue);
             return false;
         }

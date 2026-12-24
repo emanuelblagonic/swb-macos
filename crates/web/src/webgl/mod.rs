@@ -40,6 +40,7 @@
 //! cancels it gets the context back in the next task (`restore`), unless
 //! the loss came from the context limit or the sink allows no restore.
 
+mod array_bounds;
 mod bindings;
 mod blits;
 mod buffers;
@@ -81,6 +82,11 @@ mod uniform_buffers;
 mod uniforms;
 mod uploads;
 mod vertex;
+mod webgl1;
+mod webgl1_extensions;
+mod webgl1_framebuffers;
+mod webgl1_members;
+mod webgl1_textures;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -102,9 +108,12 @@ pub(crate) use page::PageGl;
 use page::{ContextShared, HOST_CONTEXTS};
 pub(crate) use present::canvas_image;
 pub use sink::{GpuSink, HostBudget, Recorder};
+pub(crate) use webgl1::Version;
 
 /// The message of `webglcontextcreationerror` (Chromium's).
 const CREATION_FAILED: &str = "Failed to create WebGL2RenderingContext.";
+/// The same for a WebGL 1 context.
+const CREATION_FAILED_1: &str = "Failed to create WebGLRenderingContext.";
 
 /// Gives the runtime `sink` for its WebGL contexts, on the host whose
 /// budget is `host` (one per `GpuHost`).
@@ -115,13 +124,15 @@ pub(crate) fn set_sink(rt: &mut Runtime, sink: Rc<RefCell<dyn GpuSink>>, host: A
 }
 
 /// `getContext('webgl2', options)` of the canvas element `node` (WebGL 1
-/// §5.2.1, ADR 0060 section 4): the same object at each call; `None` (and
+/// §5.2.1, ADR 0060 section 4), or `getContext('webgl', options)` for
+/// [`Version::WebGl1`]: the same object at each call; `None` (and
 /// the event `webglcontextcreationerror`) if the context cannot be made.
 /// The caller answers `null` for a canvas with another context.
 pub(crate) fn get_context(
     cx: &mut Cx<'_>,
     node: NodeId,
     options: Value,
+    version: Version,
 ) -> b::Result<Option<Gc<Object>>> {
     if let Some(context) = side_object(cx.rt, node, Slot::WebGl)? {
         return Ok(Some(context));
@@ -138,26 +149,22 @@ pub(crate) fn get_context(
         return Ok(Some(context));
     }
     let made = if let Some(page) = state(cx.rt)?.webgl.clone() {
-        make_context(cx.rt, &page, node, attributes)?
+        make_context(cx.rt, &page, node, attributes, version)?
     } else {
-        log::debug!("getContext('webgl2'): the page has no GPU host; null");
+        log::debug!("getContext of WebGL: the page has no GPU host; null");
         None
     };
+    let (class, message) = match version {
+        Version::WebGl1 => (g::WEB_GL_RENDERING_CONTEXT, CREATION_FAILED_1),
+        Version::WebGl2 => (g::WEB_GL2_RENDERING_CONTEXT, CREATION_FAILED),
+    };
     let Some(ctx) = made else {
-        fire_context_event(
-            cx.rt,
-            node,
-            "webglcontextcreationerror",
-            true,
-            CREATION_FAILED,
-        )?;
+        fire_context_event(cx.rt, node, "webglcontextcreationerror", true, message)?;
         return Ok(None);
     };
     present::attach_canvas(cx.rt, node, &ctx)?;
     let data = cx.rt.alloc_host_data(ContextData::new(ctx, node))?;
-    let object = cx
-        .rt
-        .new_host_object(realm, g::WEB_GL2_RENDERING_CONTEXT, data)?;
+    let object = cx.rt.new_host_object(realm, class, data)?;
     set_side_object(cx.rt, node, Slot::WebGl, object)?;
     queue_lost_events(cx.rt)?;
     Ok(Some(object))
@@ -185,12 +192,22 @@ fn make_context(
     page: &Rc<PageGl>,
     node: NodeId,
     attributes: Attributes,
+    version: Version,
 ) -> VmResult<Option<Context>> {
     let canvas = dom(rt)?
         .element(node)
         .map_or((300, 150), swb_dom::canvas_size);
     let doc = state(rt)?.doc.key;
-    Ok(create(page, node, doc, canvas, attributes))
+    Ok(create(page, node, doc, canvas, attributes).map(|mut ctx| {
+        ctx.set_version(version);
+        ctx
+    }))
+}
+
+/// The version of the WebGL context of the canvas element `node`, if it
+/// has one.
+pub(crate) fn context_version(rt: &mut Runtime, node: NodeId) -> VmResult<Option<Version>> {
+    Ok(context_data(rt, node)?.map(|data| data.ctx.version))
 }
 
 /// Makes a context in the page's sink for a canvas of `canvas` pixels: the
@@ -352,11 +369,11 @@ pub(crate) fn restore_context(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
     let Some(page) = state(rt)?.webgl.clone() else {
         return Ok(());
     };
-    let attributes = match context_data(rt, node)? {
-        Some(data) => data.ctx.attributes,
+    let (attributes, version) = match context_data(rt, node)? {
+        Some(data) => (data.ctx.attributes, data.ctx.version),
         None => return Ok(()),
     };
-    let Some(ctx) = make_context(rt, &page, node, attributes)? else {
+    let Some(ctx) = make_context(rt, &page, node, attributes, version)? else {
         log::warn!("WebGL: a lost context could not be restored");
         return Ok(());
     };

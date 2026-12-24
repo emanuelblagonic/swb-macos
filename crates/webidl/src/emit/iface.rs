@@ -115,6 +115,10 @@ impl Gen<'_> {
         self.async_iterable_glue(iface, &mut glue)?;
         let trait_name = format!("{}Impl", iface.name);
         let _ = writeln!(out, "/// The hand-written behaviour of `{}`.", iface.name);
+        if iface.name.contains('_') {
+            // The names of WebGL's extension interfaces (`EXT_frag_depth`).
+            out.push_str("#[allow(non_camel_case_types)]\n");
+        }
         let _ = writeln!(out, "pub trait {trait_name}: b::Host {{");
         out.push_str(&trait_items);
         out.push_str("}\n\n");
@@ -668,7 +672,15 @@ impl Gen<'_> {
                     "        b::glue::require_arguments(call, {min_required})?;"
                 );
             }
-            let _ = writeln!(glue, "        match call.argc().min({max_args}) {{");
+            // Overloads that all take one number of arguments (`bufferData`
+            // of WebGL 1) need no choice by the count: a block, no `match`
+            // with one arm.
+            let one_count = min_required == max_args;
+            if one_count {
+                glue.push_str("        {\n");
+            } else {
+                let _ = writeln!(glue, "        match call.argc().min({max_args}) {{");
+            }
             // A run of counts without an overload, merged into one arm (a
             // range for more than one count).
             let mut failing: Vec<String> = Vec::new();
@@ -697,6 +709,11 @@ impl Gen<'_> {
                 } else {
                     count.to_string()
                 };
+                let head = if one_count {
+                    String::new()
+                } else {
+                    format!("{arm} => ")
+                };
                 if entries.is_empty() {
                     failing.push(arm);
                     continue;
@@ -711,7 +728,7 @@ impl Gen<'_> {
                             &methods[entry.index],
                             constructor,
                         )?;
-                        let _ = writeln!(glue, "            {arm} => {{\n{body}            }}");
+                        let _ = writeln!(glue, "            {head}{{\n{body}            }}");
                     }
                     entries => {
                         let d = distinguishing_index(self, entries, count).ok_or_else(|| {
@@ -726,7 +743,7 @@ impl Gen<'_> {
                             .collect();
                         let _ = writeln!(
                             glue,
-                            "            {arm} => {{\n                let v = rt.arg(call, {d});\n                let which = b::overload::select(rt, v, &[{}])?;\n                match which {{",
+                            "            {head}{{\n                let v = rt.arg(call, {d});\n                let which = b::overload::select(rt, v, &[{}])?;\n                match which {{",
                             candidates.join(", ")
                         );
                         for (i, entry) in entries.iter().enumerate() {

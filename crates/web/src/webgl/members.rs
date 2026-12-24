@@ -106,7 +106,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         this: Platform,
         name: String,
     ) -> b::Result<Option<Gc<Object>>> {
-        w::get_extension(cx, this, name)
+        w::get_extension(cx, this, &name)
     }
 
     /// `undefined drawingBufferStorage(GLenum sizedFormat, unsigned long width, unsigned long height)`: not done.

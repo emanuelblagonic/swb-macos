@@ -1154,7 +1154,8 @@ ADR 0060 sections 1, 4 and 5; M23 step 5a4a; the Cargo feature `webgl`.
    document gets a `Channel` of its own (`engine/src/webgl.rs`), which the
    runtimes of the page share as their `GpuSink`; a new document starts with
    no blame. Without a host a page has no WebGL.
-2. `getContext('webgl2')` makes the context in the GPU process and asks the
+2. `getContext('webgl2')` (and `getContext('webgl')`, see "WebGL 1"
+   below) makes the context in the GPU process and asks the
    lent document for the canvas bitmap (`EngineHost::new_canvas`, at the
    drawing buffer's size), whose frame source is the context
    (`web/src/webgl/present.rs`). A clear or a draw into the drawing buffer,
@@ -1230,6 +1231,40 @@ ADR 0180 sections 1 to 4. A uniform block goes through four places:
    (`gl-ffi/src/mac/uniform_blocks.rs`); there every buffer but an
    element array buffer has storage of a multiple of 16 bytes, zero after
    its size, because Apple's drivers read a block's size rounded up to 16.
+
+## WebGL 1
+
+ADR 0180 section 6. `getContext('webgl')` and `'experimental-webgl'` give
+a `WebGLRenderingContext`. It is the same `Context` as a WebGL 2 context
+with `Version::WebGl1`, on the same driver context; the GPU process does
+not know the version. The parts, all in `web/src/webgl/`:
+
+1. `webgl1_members.rs`: the members of the interface. Each calls the
+   member of `WebGL2RenderingContext`; where WebGL 1 takes fewer values of
+   an enumeration it asks `webgl1.rs` (`has`, `only`) first and passes a
+   value that no version has, so that the shared code reports
+   `INVALID_ENUM` at its own check.
+2. `webgl1.rs`: the version, the enumeration filters, the bits of the
+   enabled extensions, the limits of the checker (GLSL ES 1.00 only, the
+   flags of the shader extensions).
+3. `webgl1_textures.rs`: the formats of `texImage2D` and `texSubImage2D`,
+   and the textures whose sides are no powers of two: for a draw that
+   WebGL 1 samples as opaque black, the texture is off its unit (two
+   records before the draw, two after it).
+4. `webgl1_framebuffers.rs`: the three depth and stencil attachment
+   points of WebGL 1 beside the two of the driver, the status, the
+   attachment queries.
+5. `webgl1_extensions.rs`: the table of the eleven extensions whose
+   features WebGL 2 has, with a hook in `getExtension` and
+   `getSupportedExtensions`; the extension objects.
+6. `array_bounds.rs` (both versions, macOS only): a draw whose enabled
+   arrays do not hold its last vertex is `INVALID_OPERATION` at the call.
+   The GPU process checks every draw itself.
+
+One record is new: `PrimitiveRestart { on }` (`gpu-ipc/src/command.rs`).
+A WebGL 1 context sends it first, with `false`: the largest index of a
+type is a vertex there. On macOS the index check of the layer counts that
+index then (`gl-ffi/src/mac/bounds.rs`).
 
 ## The JavaScript setting
 

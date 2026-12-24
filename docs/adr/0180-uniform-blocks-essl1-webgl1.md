@@ -19,7 +19,7 @@ first.
 
 This ADR adds them in three steps, one section group each. Sections 1 to
 4 are the uniform blocks (step 1), section 5 is GLSL ES 1.00 (step 2).
-The section for WebGL 1 comes with its step.
+Section 6 is WebGL 1 (step 3).
 
 All behaviour of Chrome that this ADR names is measured in Chrome 159 on
 macOS (headless), with the probe cases of `tools/probes/webgl-shaders.json`;
@@ -362,6 +362,148 @@ use it. The second holds only where the emitted text has no precisions
 answers of Chromium 148 on llvmpipe), so with the GLSL ES 3.00 dialect
 the link fails in the checker, with Chromium's sentence, as before.
 
+### 6. WebGL 1
+
+**One context, two versions.** `getContext('webgl')` and its old name
+`getContext('experimental-webgl')` give a `WebGLRenderingContext`. It is
+the `Context` of ADR 0060 with `Version::WebGl1`: the same shadow state,
+the same records, the same GPU process, the same driver context (OpenGL
+ES 3.0 or OpenGL 4.1). A canvas has one context: after a context of one
+version, the id of the other version gives `null` (measured). A restored
+context keeps its version.
+
+The interface is in `crates/web/idl/webgl.idl` as the specification has
+it (WebGL 1 §5.14: the mixins `WebGLRenderingContextBase` and
+`WebGLRenderingContextOverloads`), with the constant `RGB8`, which
+Chromium has. `swb-webidl` got `[LegacyNoInterfaceObject]` for the
+extension interfaces, which have no name on the global object.
+
+**Members** (`webgl1_members.rs`). A member with the same signature in
+both interfaces calls the member of `WebGL2RenderingContext`. Where WebGL
+1 takes fewer values of an enumeration, the member asks `webgl1::has`
+(22 roles: buffer targets and usages, capabilities, blend equations and
+factors, hints, pixel store names, texture targets and parameters,
+attribute types and names, index types, program names, framebuffer
+targets and attachments, renderbuffer formats and names, the formats and
+types of `readPixels` and `copyTexImage2D`, the names of `getParameter`)
+and passes a value that no version has (`NO_ENUM`) in place of a value
+that only WebGL 2 has. The shared code then reports `INVALID_ENUM` at the
+place of its own check, so the order of the errors of a call is one for
+both versions. The shared code asks the context for its version only
+where a rule differs and is no enumeration:
+
+- `getParameter`: the 89 names of WebGL 1 and those of the enabled
+  extensions; `VERSION` is `WebGL 1.0 (OpenGL ES 2.0 swb)` and
+  `SHADING_LANGUAGE_VERSION` is `WebGL GLSL ES 1.0 (OpenGL ES GLSL ES 1.0
+  swb)` (the form of Chromium's strings). The limits are those of the
+  WebGL 2 context.
+- `blendColor` clamps its values to 0..1 (OpenGL ES 2.0.25 §4.1.6).
+- A name of an attribute or a uniform has at most 256 characters (WebGL 1
+  §6.21; WebGL 2: 1,024).
+- `uniformMatrix*fv` with `transpose` true is `INVALID_VALUE`.
+
+**Shaders.** The checker gets `Limits::webgl1`, a token length of 256,
+and one flag for each shader extension that the page enabled
+(`Context::webgl1_checker_limits`). A WebGL 1 context takes GLSL ES 1.00
+only: it refuses a shader with `#version 300 es`. An
+`#extension` directive after the first token is a warning, but an error
+when it disables (`extension directive with disable behavior must occur
+before any non-preprocessor tokens`, measured).
+
+**Textures** (`webgl1_textures.rs`). `texImage2D` takes the unsized
+formats with the types `UNSIGNED_BYTE`, `UNSIGNED_SHORT_5_6_5`,
+`UNSIGNED_SHORT_4_4_4_4` and `UNSIGNED_SHORT_5_5_5_1`; the internal format
+is the format. `image_format` turns the arguments of a call into those of
+WebGL 2 so that the shared code gives Chromium's error for each wrong
+argument (an unknown internal format: `INVALID_VALUE`; an unknown format
+or type: `INVALID_ENUM`; a pair that does not fit: `INVALID_OPERATION`).
+`texSubImage2D` takes the format and the type of the image only, for
+views and for image sources. The rules for sides that are no powers of
+two (§6.10):
+
+- a level above 0 with such a side is `INVALID_VALUE`, and
+  `generateMipmap` of such a base level is `INVALID_OPERATION`;
+- a draw samples such a texture as opaque black unless its minifying
+  filter is `NEAREST` or `LINEAR` and both wrap modes are
+  `CLAMP_TO_EDGE`. The drivers sample these textures. So for the record
+  of the draw the context takes each such texture that a sampler of the
+  program names from its unit (`ActiveTexture`, `BindTexture` with no
+  texture) and binds it again after the draw. A unit without a texture
+  samples opaque black in OpenGL ES 3.0 and in OpenGL 4.1 (the GPU
+  process test checks it on the driver).
+
+**Framebuffers** (`webgl1_framebuffers.rs`). `DEPTH_ATTACHMENT`,
+`STENCIL_ATTACHMENT` and `DEPTH_STENCIL_ATTACHMENT` are three attachment
+points (WebGL 1 §6.8). The shadow keeps the three beside the depth and
+the stencil point of the driver and gives the driver the image of the
+depth point, or else of the depth-stencil point, as its depth attachment,
+and the same for stencil. `checkFramebufferStatus` in Chromium's order:
+more than one of the three points with an image is
+`FRAMEBUFFER_UNSUPPORTED`; then each attachment
+(`FRAMEBUFFER_INCOMPLETE_ATTACHMENT`: an image of the wrong kind for its
+point, no size); then color images of different formats or one image at
+two points (`FRAMEBUFFER_UNSUPPORTED`, with `WEBGL_draw_buffers`); then
+different sizes (`FRAMEBUFFER_INCOMPLETE_DIMENSIONS`). A texture level
+above 0 is `INVALID_VALUE` without `OES_fbo_render_mipmap`.
+
+**Draws.**
+
+- No primitive restart: the largest index of a type is a vertex. The new
+  record `PrimitiveRestart { on }` (number 122) is the first record of a
+  WebGL 1 context. On macOS the layer turns `GL_PRIMITIVE_RESTART` off,
+  and its index check counts the largest index too; it keeps the maxima
+  of the two modes apart. On Linux the record turns
+  `GL_PRIMITIVE_RESTART_FIXED_INDEX` off. The browser's own index check
+  (`draws.rs`) has the same two modes. A WebGL 2 context sends no such
+  record: what it does is unchanged.
+- The index type `UNSIGNED_INT` needs `OES_element_index_uint`.
+- Attribute 0 needs no array, as in WebGL 2: a draw with attribute 0
+  disabled reads its current value. OpenGL ES 3.0 and the core profile
+  of OpenGL 4.1 have no special attribute 0, so the layer makes nothing
+  up (measured with `webgl1-draws`).
+- There is no vertex array object but the default one without
+  `OES_vertex_array_object`, and no divisor without
+  `ANGLE_instanced_arrays`. A draw with instances needs an active
+  attribute of the program with the divisor 0, enabled or not; a program
+  without attributes has none (`INVALID_OPERATION`, measured).
+- An enabled array that the program reads must hold the last vertex of
+  the draw (with a divisor: the last instance), or the draw is
+  `INVALID_OPERATION` (WebGL 1 §6.6). This check (`array_bounds.rs`) runs
+  on macOS only, and there for both versions: the GPU process of macOS
+  does not do such a draw (ADR 0179 section 5), and before this ADR its
+  error came after the call. Chrome 159 on macOS answers the same in
+  both versions (measured). On Linux the driver has robust buffer access
+  and the draw runs, as in Chromium there. The check is the answer for
+  the page only. The GPU process checks every draw itself.
+
+**Extensions** (`webgl1_extensions.rs`). The eleven extensions whose
+features the WebGL 2 context has: `ANGLE_instanced_arrays`,
+`EXT_blend_minmax`, `EXT_frag_depth`, `EXT_shader_texture_lod`,
+`EXT_sRGB`, `OES_element_index_uint`, `OES_fbo_render_mipmap`,
+`OES_standard_derivatives`, `OES_vertex_array_object`,
+`WEBGL_depth_texture` and `WEBGL_draw_buffers`. They are a table with a
+hook in `getExtension` and `getSupportedExtensions` of a WebGL 1 context
+(a WebGL 2 context gets nothing from the table). `getExtension` sets a
+bit of the context (`Enabled`) and gives one object for each extension,
+the same at every call. The members of an extension object call the
+member of WebGL 2 with the feature, on their context; after a loss they
+set `INVALID_OPERATION` and do nothing. The formats of
+`WEBGL_depth_texture` and `EXT_sRGB` are sized formats of WebGL 2 for the
+shared code (`DEPTH_COMPONENT16`, `DEPTH_COMPONENT24`,
+`DEPTH24_STENCIL8`; `SRGB8`, `SRGB8_ALPHA8`); a depth texture takes no
+pixels, no level above 0 and no cube face, and an sRGB texture no
+`generateMipmap`.
+
+**Rules that changed for both versions**, because Chrome 159 has them for
+both and the Khronos pages need them:
+
+- `RED_BITS` to `STENCIL_BITS` are those of the bound draw framebuffer:
+  of the image at color attachment 0 (0 when it is not color-renderable),
+  at the depth point and at the stencil point.
+- The GPU process binds a new renderbuffer once, so that it is an object
+  that a page can attach before `renderbufferStorage`.
+- The check of the arrays on macOS (above).
+
 ## Known differences
 
 - **`UNIFORM_BUFFER_OFFSET_ALIGNMENT` is 256 on macOS** (Apple's value;
@@ -407,6 +549,33 @@ the link fails in the checker, with Chromium's sentence, as before.
   A shader with a write or a call with an effect in such an operand gives
   a wrong picture. The emitter does not rewrite them into `if`
   statements.
+- WebGL 1, extensions: Chrome 159 lists 39 extensions on this machine;
+  swb has the 11 of section 6. The other 28 (float and half-float
+  textures, compressed textures, `WEBGL_lose_context`,
+  `WEBGL_debug_renderer_info`, `EXT_texture_filter_anisotropic` and
+  others) belong to the general extension mechanism, which is not in
+  this ADR. A page that needs one of them does not work yet.
+- WebGL 1, the class string of an extension object is the name of the
+  IDL interface (`[object OES_vertex_array_object]`); Chrome has its own
+  names (`[object OESVertexArrayObject]`).
+- WebGL 1, limits: 64 combined texture units (Chrome: 32, so
+  `activeTexture(TEXTURE0 + 32)` is `INVALID_ENUM` there), 31 varying
+  vectors (30), points up to 256 pixels on the software renderer and 64
+  on the accelerated one (511), 6 draw buffers and color attachments
+  with `WEBGL_draw_buffers` (8).
+- WebGL 1, `texSubImage2D` from a canvas: Chrome takes a format or a type
+  other than the image's (for example `RGB` onto an `RGBA` image); swb
+  refuses it with `INVALID_OPERATION`, as both browsers do for an
+  `ImageData`, an image and an array view.
+- WebGL 1: Chrome has the member `texElementSubImage2D` (no
+  specification has it); swb does not.
+- A `vertexAttribPointer` call that fails: Chrome keeps the size and the
+  type of the call in the attribute's state; swb keeps the state of the
+  last good call.
+- A WebGL 1 context and `#version 300 es`: Chrome's log has a second
+  line (`syntax error`); swb's log ends at the first error (ADR 0061
+  section 6). Chrome 159's logs have no NUL character at the end; swb's
+  have one, as Chromium 148 had.
 
 ## Measurements
 
@@ -503,6 +672,93 @@ uniform block cases, with no failure.
 draws its map on both renderers (before: it stopped at the first uniform
 block, `ProjectionUBO`).
 
+**WebGL 1 (step 3).** Probe cases (the numbers are the answers of one
+run; Chrome's answers are in
+`crates/web/tests/webgl/chrome159-webgl1.json`). swb gives the same
+answers on both renderers but for the largest point size.
+
+| Case | What | swb against Chrome |
+|---|---|---|
+| `webgl1-context` | the three context ids, the interface, its members and constants | equal but for Chrome's 28 other extensions and `texElementSubImage2D` |
+| `webgl1-parameters` | 146 answers of `getParameter` | equal but for 5 limits and the word `swb` in the two version strings |
+| `webgl1-enums` | 218 calls, each value of each enumeration | equal but for 3 (texture unit 32; the state after a refused `vertexAttribPointer`) |
+| `webgl1-teximage` | 40 `texImage2D` calls | equal |
+| `webgl1-textures` | 64 texture calls | equal but for 1 (`texSubImage2D` from a canvas) |
+| `webgl1-framebuffers` | 157 steps of attachments and statuses | equal |
+| `webgl1-npot` | 24 steps and draws with sides that are no powers of two | equal, the pixels too |
+| `webgl1-extensions` | 220 steps of the 11 extensions | equal but for 15 class strings, 3 answers with the number of draw buffers, 1 log |
+| `webgl1-draws` | 529 steps: indices, arrays, instances, shaders, uploads | equal but for 13 logs after their first line and 144 `texSubImage2D` calls from a canvas |
+| `webgl1-late-extensions` | 35 shaders with a late `#extension`, in both versions | every status equal; the logs equal up to the first error |
+
+The Khronos pages in WebGL 1 mode (the default of the pages). swb has no
+synchronous `XMLHttpRequest`, and 13 of these pages read a file with one.
+The column "with the files" is a run in which a test script gave such a
+page the files that it asked for (measurement only: the script is not in
+the repository).
+
+| Directory | Pages | Chrome 159 | swb | swb with the files |
+|---|---|---|---|---|
+| `conformance/attribs` | 16 | 16 | 16 | 16 |
+| `conformance/buffers` | 13 | 13 | 9 | 13 |
+| `conformance/context` | 21 | 21 | 18 | 19 |
+| `conformance/programs` | 12 | 12 | 11 | 12 |
+| `conformance/renderbuffers` | 7 | 7 | 7 | 7 |
+| `conformance/rendering` | 44 | 44 | 38 | 40 |
+| `conformance/state` | 9 | 9 | 8 | 9 |
+| `conformance/textures/misc` | 60 | 60 | 47 | 48 |
+| `conformance/uniforms` | 30 | 30 | 26 | 28 |
+| the nine | 212 | 212 | 180 | 192 |
+| `conformance/glsl` | 316 | 315 | 312 | 313 |
+
+A page counts when it says `TEST COMPLETE` and has no `FAIL` line. A page
+that ends early without a `FAIL` line counts too: 11 of swb's pages of
+the nine directories have fewer checks than in Chrome, because they skip
+the part that needs `WEBGL_lose_context` (4 pages), a float or compressed
+texture extension (2) or a source of textures that swb does not have
+(4: `ImageBitmap`, `ImageDecoder` and others), or because they are
+slower than the wait of the run (`multisample-corruption`).
+
+The 20 pages of the nine directories that fail with the files, by cause
+(docs/roadmap.md has a line for each; none is a rule of this ADR):
+
+- sources of textures and their unpack rules, 11 pages of
+  `textures/misc`: videos (5), `texture-upload-size`, `gl-teximage`, an
+  SVG image, an `OffscreenCanvas`, and `UNPACK_PREMULTIPLY_ALPHA_WEBGL`
+  and `UNPACK_FLIP_Y_WEBGL` with the 16-bit types (2);
+- rules of both versions, 4 pages (they fail with `?webglVersion=2`
+  too): a cube map with a missing face as an attachment
+  (`cube-incomplete-fbo`), a feedback loop with a texture that is not
+  complete (`rendering-sampling-feedback-loop`), a new context after many
+  dropped ones (`OUT_OF_MEMORY`, `context-creation-and-destruction`), a
+  canvas without premultiplied alpha (`premultiplyalpha-test`);
+- Apple's software renderer, 4 pages that pass on the accelerated
+  renderer: `gl-scissor-test`, `clipping-wide-points`,
+  `rendering-stencil-large-viewport`, `uniform-default-values` (its
+  `samplerCube` cases);
+- `out-of-bounds-uniform-array-access` does not end in the debug build
+  (script time).
+
+The 3 pages of `conformance/glsl` that fail with the files: the page that
+fails in Chrome too (`shader-with-double-underscore`) and the 2 pages of
+Apple's `&&`, `||` and `?:` defect. A first run of these directories
+showed six more faults, which step 3 fixed: a late `#extension`
+directive that disables, names of 257 characters, `blendColor` without
+clamping, the color bits of a framebuffer, a renderbuffer attached
+before its storage, `texSubImage2D` with another type than the image's.
+
+The directories of steps 1 and 2 again with the code of step 3, with the
+files: `conformance2/buffers` 6 of 13 and `conformance2/uniforms` 9 of 9
+(as before), `conformance2/glsl3` 54 of 60 (`attrib-location-length-limits`
+passes with its file), `conformance/glsl` with `?webglVersion=2` 307 of
+310 (Chrome: 309; the two pages that ask for a WebGL 1 context pass now).
+
+Target pages (headless, both renderers): <https://get.webgl.org/> says
+"Your browser supports WebGL" and draws its cube;
+<https://webglsamples.org/blob/blob.html> draws;
+<https://webglsamples.org/aquarium/aquarium.html> draws with its WebGL 2
+path, and with its WebGL 1 path when a test script hides `webgl2` (24
+shaders, 60 frames in a second on the accelerated renderer).
+
 ## Consequences
 
 - Pages with uniform buffers work on Linux and on macOS. The Linux path
@@ -521,3 +777,18 @@ block, `ProjectionUBO`).
   `glGetActiveUniformBlockiv`, with the signatures of the Khronos
   registry. `swbtools khronos-registry` on Linux must give the same
   lines.
+- Pages that ask for `webgl` or `experimental-webgl` get a context. They
+  get the limits of the WebGL 2 context and 11 extensions; a page that
+  needs float textures, compressed textures or `WEBGL_lose_context`
+  waits for the general extension mechanism.
+- On macOS a draw that reads past an array is `INVALID_OPERATION` at the
+  call, in both versions (before: an error after the call, from the GPU
+  process). The GPU process keeps its own check; the browser's check
+  costs one pass over the enabled arrays for each draw.
+- A draw of a WebGL 1 context with a texture that WebGL 1 does not
+  sample costs two records before and two after it for each such
+  texture.
+- The Linux paths of step 3 were not compiled or run: the
+  `PrimitiveRestart` record in `gl-ffi/src/vertex.rs`
+  (`GL_PRIMITIVE_RESTART_FIXED_INDEX`), and the browser without the
+  array check (docs/port-differences.md).

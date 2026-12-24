@@ -600,6 +600,8 @@ fn all_commands() -> Vec<Command<'static>> {
             block: "_bLights[1]",
             binding: 255,
         },
+        Command::PrimitiveRestart { on: false },
+        Command::PrimitiveRestart { on: true },
         Command::DeleteShader { shader: 4 },
         Command::DeleteBuffer { buffer: 1 },
         Command::DeleteTexture { texture: 2 },

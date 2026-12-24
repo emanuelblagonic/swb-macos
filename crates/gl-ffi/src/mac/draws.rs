@@ -41,6 +41,7 @@ use crate::consts::{
 use crate::context::GlContext;
 use crate::loader::GlFunctions;
 use crate::mac::bounds::{IndexRange, Layout, Reads, element_size, restart_index};
+use crate::mac::consts::GL_PRIMITIVE_RESTART;
 use crate::mac::consts::{
     GL_ACTIVE_ATTRIBUTES, GL_BUFFER_SIZE, GL_CURRENT_PROGRAM, GL_FLOAT_MAT2, GL_FLOAT_MAT2X3,
     GL_FLOAT_MAT2X4, GL_FLOAT_MAT3, GL_FLOAT_MAT3X2, GL_FLOAT_MAT3X4, GL_FLOAT_MAT4,
@@ -272,12 +273,16 @@ impl GlContext {
                 kind,
                 offset,
             } => {
+                let restart = !self.mac.no_restart.get();
                 let range = IndexRange {
                     kind,
                     offset: offset as u64,
                     count: non_negative(count)?,
+                    restart,
                 };
-                self.set_restart_index(kind);
+                if restart {
+                    self.set_restart_index(kind);
+                }
                 if range.count == 0 || instances == 0 {
                     None
                 } else {
@@ -320,6 +325,20 @@ impl GlContext {
             // disabled.
             unsafe { (gl.enable_vertex_attrib_array)(index) };
         }
+    }
+
+    /// Primitive restart with the maximum of the index type as the restart
+    /// index: on in a new context (WebGL 2 §5.18), off for a WebGL 1
+    /// context, which has none. The index check of the draws
+    /// ([`GlContext::bounded_draw`]) follows: without primitive restart the
+    /// maximum of the type is a vertex that the arrays must have.
+    pub fn primitive_restart(&self, on: bool) -> Result<(), Error> {
+        let gl = self.gl()?;
+        self.mac.no_restart.set(!on);
+        let switch = if on { gl.enable } else { gl.disable };
+        // SAFETY: a capability of OpenGL 4.1.
+        unsafe { switch(GL_PRIMITIVE_RESTART) };
+        Ok(())
     }
 
     /// Sets the primitive restart index to the maximum of the index type

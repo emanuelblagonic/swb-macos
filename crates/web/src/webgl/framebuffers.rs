@@ -205,10 +205,13 @@ pub(super) fn stencil_index8_info() -> FormatInfo {
 }
 
 /// The attachment points of a framebuffer: the six color attachments,
-/// depth and stencil (`DEPTH_STENCIL_ATTACHMENT` sets both).
-const POINTS: usize = 8;
-const DEPTH_POINT: usize = 6;
-const STENCIL_POINT: usize = 7;
+/// depth and stencil (`DEPTH_STENCIL_ATTACHMENT` sets both), and the
+/// depth, stencil and depth-stencil points of a WebGL 1 context, which
+/// has three (`webgl1_framebuffers.rs`; empty in a WebGL 2 context).
+const POINTS: usize = 11;
+pub(super) const DEPTH_POINT: usize = 6;
+pub(super) const STENCIL_POINT: usize = 7;
+pub(super) const WEBGL1_POINTS: usize = 8;
 
 /// A framebuffer object.
 #[derive(Debug)]
@@ -429,7 +432,7 @@ impl Context {
     }
 
     /// One attachment point let go of `attached`'s object.
-    fn release_attachment(&mut self, attached: Attached) {
+    pub(super) fn release_attachment(&mut self, attached: Attached) {
         match attached {
             Attached::Texture { texture, .. } | Attached::Layer { texture, .. } => {
                 if let Some(t) = self.shadow.textures.textures.get_mut(&texture) {
@@ -447,7 +450,7 @@ impl Context {
     }
 
     /// One more attachment point has `attached`'s object.
-    fn hold_attachment(&mut self, attached: Attached, points: u32) {
+    pub(super) fn hold_attachment(&mut self, attached: Attached, points: u32) {
         match attached {
             Attached::Texture { texture, .. } | Attached::Layer { texture, .. } => {
                 if let Some(t) = self.shadow.textures.textures.get_mut(&texture) {
@@ -487,6 +490,9 @@ impl Context {
         for attached in released {
             self.release_attachment(attached);
         }
+        if let Some(id) = self.shadow.framebuffers.draw {
+            self.webgl1_sync_points(id);
+        }
     }
 
     /// Attaches `attached` (or nothing) at `attachment` of `framebuffer`
@@ -498,6 +504,9 @@ impl Context {
         attached: Option<Attached>,
         command: &Command<'_>,
     ) {
+        if self.webgl1_set_attachment(framebuffer, attachment, attached) {
+            return;
+        }
         let points = points_of(attachment);
         let mut released = Vec::new();
         if let Some(state) = self.shadow.framebuffers.framebuffers.get_mut(&framebuffer) {
@@ -544,6 +553,11 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         };
+        // WebGL 1 takes level 0 only, without `OES_fbo_render_mipmap`.
+        if level != 0 && self.lacks(super::webgl1::Extension::FboRenderMipmap) {
+            self.error(ErrorCode::InvalidValue);
+            return;
+        }
         let attached = match texture {
             None => None,
             Some(object) => {
@@ -725,7 +739,7 @@ impl Context {
     /// attachment, also a color attachment past `MAX_COLOR_ATTACHMENTS`
     /// (Chromium, measured: probe case `framebuffer-calls`; OpenGL ES 3.0.6
     /// §4.4.2.4 says `INVALID_OPERATION`).
-    fn attachment_arg(&mut self, attachment: u32) -> Option<Attachment> {
+    pub(super) fn attachment_arg(&mut self, attachment: u32) -> Option<Attachment> {
         let color = attachment.wrapping_sub(COLOR_ATTACHMENT0);
         let a = Attachment::from_gl(attachment)
             .filter(|_| color >= 16 || color < self.limits.count(MAX_COLOR_ATTACHMENTS));
@@ -830,6 +844,9 @@ impl Context {
         let Some(state) = self.shadow.framebuffers.framebuffers.get(&id) else {
             return FRAMEBUFFER_COMPLETE;
         };
+        if self.webgl1() {
+            return self.webgl1_framebuffer_status(state);
+        }
         if state.points.iter().all(Option::is_none) {
             return INCOMPLETE_MISSING_ATTACHMENT;
         }
@@ -986,6 +1003,28 @@ impl Context {
             return back.then(|| self.default_color_image());
         }
         self.draw_attachment(i).and_then(|a| self.attached_image(a))
+    }
+
+    /// `RED_BITS` to `STENCIL_BITS` (`pname`) of the draw framebuffer
+    /// object (OpenGL ES 3.0.6 Table 6.35): the bits of the image at color
+    /// attachment 0, at the depth point and at the stencil point; 0
+    /// without an image, for an image without the component and for a
+    /// color image that is not color-renderable. Chromium, measured in
+    /// both versions: probe case `webgl1-draws`.
+    pub(super) fn framebuffer_bits(&self, pname: u32) -> u32 {
+        const RED_BITS: u32 = 0x0D52;
+        let point = match pname {
+            0x0D56 => DEPTH_POINT,
+            0x0D57 => STENCIL_POINT,
+            _ => 0,
+        };
+        let id = self.shadow.framebuffers.draw;
+        let state = id.and_then(|id| self.shadow.framebuffers.framebuffers.get(&id));
+        state
+            .and_then(|state| state.points[point])
+            .and_then(|a| self.attached_image(a))
+            .filter(|facts| point != 0 || facts.info.color_renderable)
+            .map_or(0, |facts| facts.bits(RED_SIZE + (pname - RED_BITS)))
     }
 
     /// The class of the values of the color buffer at draw buffer `i` of
@@ -1170,6 +1209,9 @@ impl Context {
         let Some(target) = self.framebuffer_target(target) else {
             return Param::Null;
         };
+        if self.webgl1() {
+            return self.webgl1_attachment_parameter(attachment, pname);
+        }
         let Some(id) = self.bound_framebuffer(target) else {
             return self.default_attachment_parameter(attachment, pname);
         };

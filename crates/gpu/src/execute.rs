@@ -533,6 +533,7 @@ impl Live {
                 let handle = optional(&objects.buffers, *buffer)?;
                 gl.bind_uniform_buffer(*index, handle, *range)?;
             }
+            Command::PrimitiveRestart { on } => gl.primitive_restart(*on)?,
             Command::UniformBlockBinding {
                 program,
                 block,
@@ -1239,6 +1240,11 @@ impl Live {
         match command {
             Command::CreateRenderbuffer { renderbuffer } => {
                 let handle = self.gl.create_renderbuffer()?;
+                // A name is a renderbuffer object from its first bind
+                // (OpenGL ES 3.0.6 §4.4.2.1): a page may attach the
+                // renderbuffer before it gives it storage.
+                self.gl.bind_renderbuffer(Some(&handle))?;
+                self.gl.bind_renderbuffer(None)?;
                 self.objects.renderbuffers.insert(*renderbuffer, handle);
             }
             Command::DeleteRenderbuffer { renderbuffer } => {

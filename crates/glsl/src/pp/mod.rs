@@ -1134,7 +1134,7 @@ impl<'a> Preprocessor<'a> {
     /// 3.00 has no extension in swb; GLSL ES 1.00 in a WebGL 1 context has
     /// those that the context enabled. No macro expansion on the line.
     fn extension(&mut self, directive: &PpToken) -> Result<(), Diagnostic> {
-        self.extension_place(directive)?;
+        let late = self.extension_place(directive)?;
         let name = self.line_token()?;
         if matches!(name.kind, PpKind::Newline | PpKind::Eof) && self.version == Version::Es100 {
             return Err(error_at(directive, "\n", "invalid extension directive"));
@@ -1159,6 +1159,14 @@ impl<'a> Preprocessor<'a> {
             "disable" => Behavior::Disabled,
             _ => return Err(self.error(&name, "behavior invalid")),
         };
+        if late && state == Behavior::Disabled {
+            // A WebGL 1 context takes a late directive with a warning, but
+            // not one that disables (Chromium, measured: probe case
+            // `webgl1-late-extensions`).
+            self.warnings.pop();
+            let message = "extension directive with disable behavior must occur before any non-preprocessor tokens";
+            return Err(error_at(directive, "\n", message));
+        }
         let require = behavior_text == "require";
         let behavior_text = behavior_text.to_owned();
         let end = self.line_token()?;
@@ -1204,10 +1212,11 @@ impl<'a> Preprocessor<'a> {
 
     /// `#extension` after a token that is not part of a directive: an error
     /// in a WebGL 2 context, a warning in a WebGL 1 context (WebGL 2
-    /// §6.24; Chromium, measured).
-    fn extension_place(&mut self, directive: &PpToken) -> Result<(), Diagnostic> {
+    /// §6.24; Chromium, measured). True when it gave the warning (the last
+    /// of the warnings).
+    fn extension_place(&mut self, directive: &PpToken) -> Result<bool, Diagnostic> {
         if !self.seen_text {
-            return Ok(());
+            return Ok(false);
         }
         let message = match (self.version, self.limits.webgl1) {
             (Version::Es300, _) => {
@@ -1223,7 +1232,7 @@ impl<'a> Preprocessor<'a> {
                     "\n",
                     "extension directive should occur before any non-preprocessor tokens",
                 ));
-                return Ok(());
+                return Ok(true);
             }
         };
         Err(error_at(directive, "\n", message))

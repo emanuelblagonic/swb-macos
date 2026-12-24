@@ -482,4 +482,20 @@ fn essl1_sources() {
         text,
         "x !\n : extension directive must occur before any non-preprocessor tokens in ESSL1"
     );
+    // A late directive that disables is an error in WebGL 1 too, for every
+    // name (probe case `webgl1-late-extensions`); before the first token
+    // it is none.
+    for name in ["GL_OES_standard_derivatives", "all", "GL_FOO_bar"] {
+        let (text, _, warnings) = run(&format!("x\n#extension {name} : disable\ny"), &webgl1);
+        assert_eq!(
+            (text.as_str(), warnings),
+            (
+                "x !\n : extension directive with disable behavior must occur before any non-preprocessor tokens",
+                0
+            ),
+            "{name}"
+        );
+    }
+    let (text, _, _) = run("#extension all : disable\nx", &webgl1);
+    assert_eq!(text, "x");
 }

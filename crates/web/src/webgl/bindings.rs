@@ -36,6 +36,9 @@ pub(crate) struct ContextData {
     /// `drawingBufferColorSpace` and `unpackColorSpace`: kept, not used
     /// (the drawing buffer is sRGB).
     color_spaces: [PredefinedColorSpace; 2],
+    /// The objects of the WebGL 1 extensions that the page enabled
+    /// (`webgl1_extensions.rs`).
+    pub(super) extensions: Vec<(super::webgl1::Extension, Gc<Object>)>,
 }
 
 impl ContextData {
@@ -47,6 +50,7 @@ impl ContextData {
             objects: HashMap::new(),
             pending: HashSet::new(),
             color_spaces: [PredefinedColorSpace::Srgb; 2],
+            extensions: Vec::new(),
         }
     }
 }
@@ -54,6 +58,9 @@ impl ContextData {
 impl GenericData for ContextData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         for object in self.objects.values() {
+            tracer.object(*object);
+        }
+        for (_, object) in &self.extensions {
             tracer.object(*object);
         }
     }
@@ -266,16 +273,19 @@ pub(crate) fn get_supported_extensions(
     cx: &mut Cx<'_>,
     this: Platform,
 ) -> b::Result<Option<Vec<String>>> {
-    Ok(ctx(cx, this)?.live().then(Vec::new))
+    if !ctx(cx, this)?.live() {
+        return Ok(None);
+    }
+    super::webgl1_extensions::supported(cx, this).map(Some)
 }
 
 pub(crate) fn get_extension(
     cx: &mut Cx<'_>,
     this: Platform,
-    name: String,
+    name: &str,
 ) -> b::Result<Option<Gc<Object>>> {
-    let _ = (data(cx, this)?, name);
-    Ok(None)
+    let _ = data(cx, this)?;
+    super::webgl1_extensions::get(cx, this, name)
 }
 
 pub(crate) fn get_parameter(cx: &mut Cx<'_>, this: Platform, pname: u32) -> b::Result<Value> {

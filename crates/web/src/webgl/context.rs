@@ -218,6 +218,10 @@ pub(crate) struct Context {
     next_id: HashMap<ObjectKind, u32>,
     /// The members that logged their warning (not done).
     pub(super) warned: HashSet<&'static str>,
+    /// WebGL 1 or WebGL 2 (`webgl1.rs`).
+    pub(crate) version: super::webgl1::Version,
+    /// The WebGL 1 extensions that the page enabled.
+    pub(super) enabled: super::webgl1::Enabled,
 }
 
 impl std::fmt::Debug for Context {
@@ -262,6 +266,8 @@ impl Context {
             seen_loss: false,
             next_id: HashMap::new(),
             warned: HashSet::new(),
+            version: super::webgl1::Version::default(),
+            enabled: super::webgl1::Enabled::default(),
         }
     }
 
@@ -1047,6 +1053,7 @@ impl Context {
             // The strings (ADR 0060 section 10).
             0x1F00 => Param::Text("WebKit"),
             0x1F01 => Param::Text("WebKit WebGL"),
+            0x1F02 | 0x8B8C if self.webgl1() => Param::Text(super::webgl1::text(pname)),
             0x1F02 => Param::Text("WebGL 2.0 (OpenGL ES 3.0 swb)"),
             0x8B8C => Param::Text("WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 swb)"),
             // The state of this module.
@@ -1074,6 +1081,10 @@ impl Context {
             0x8A28 => buffer(self.shadow.uniform.generic), // UNIFORM_BUFFER_BINDING
             0x85B5 => self.vertex_array_binding(),   // VERTEX_ARRAY_BINDING
             0x8CA7 => self.renderbuffer_binding(),   // RENDERBUFFER_BINDING
+            // RED_BITS to STENCIL_BITS of a framebuffer object.
+            0x0D52..=0x0D57 if self.shadow.framebuffers.draw.is_some() => {
+                Param::Int(i64::from(self.framebuffer_bits(pname)))
+            }
             // The drawing buffer (WebGL 1 §2.2, the attributes).
             0x0D52..=0x0D54 => Param::Int(8), // RED_BITS, GREEN_BITS, BLUE_BITS
             0x0D55 => bits(attrs.alpha, 8),   // ALPHA_BITS

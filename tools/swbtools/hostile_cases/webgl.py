@@ -391,8 +391,9 @@ setTimeout(() => {
     "buffer access keeps the reads in a buffer of 3 vertices) on a canvas of 16 x 16 with a "
     "deadline of 1.5 s: `drawArrays(POINTS, 0, 2^31-1)` gives no error; if the GPU process does "
     "not finish it in time, the deadline ends the process and the context is lost and "
-    "restored. An indexed draw of 2^31-1 indices past its index buffer is INVALID_OPERATION and "
-    "draws nothing. The page goes on (its timer runs)",
+    "restored. On macOS, which has no robust buffer access, the context refuses the draw at the "
+    "call with INVALID_OPERATION (ADR 0180 section 6). An indexed draw of 2^31-1 indices past "
+    "its index buffer is INVALID_OPERATION and draws nothing. The page goes on (its timer runs)",
     time_limit_s=30,
     rss_limit_mib=3584,
     swb_args=real_run(6000),
@@ -420,7 +421,8 @@ gl.drawElements(gl.TRIANGLES, 2147483647, gl.UNSIGNED_INT, 0);
 const e1 = gl.getError();
 gl.drawArrays(gl.POINTS, 0, 2147483647);
 const e2 = gl.getError();
-check(e1 === gl.INVALID_OPERATION && e2 === 0, 'errors ' + e1 + ' ' + e2);
+const past = navigator.platform.startsWith('Mac') ? gl.INVALID_OPERATION : 0;
+check(e1 === gl.INVALID_OPERATION && e2 === past, 'errors ' + e1 + ' ' + e2);
 setTimeout(() => {
   check(lost === restored, 'events ' + lost + ' ' + restored);
   const seen = {e1, e2, lost, restored, contextLost: gl.isContextLost()};

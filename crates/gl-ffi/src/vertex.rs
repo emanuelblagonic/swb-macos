@@ -766,6 +766,19 @@ impl GlContext {
         Ok(())
     }
 
+    /// Primitive restart with the maximum of the index type as the restart
+    /// index (`PRIMITIVE_RESTART_FIXED_INDEX`, OpenGL ES 3.0.6 §2.9.1) on
+    /// or off; a WebGL 1 context turns it off (ADR 0180 section 6).
+    #[cfg(not(target_os = "macos"))]
+    pub fn primitive_restart(&self, on: bool) -> Result<(), Error> {
+        const GL_PRIMITIVE_RESTART_FIXED_INDEX: u32 = 0x8D69;
+        if on {
+            self.enable(GL_PRIMITIVE_RESTART_FIXED_INDEX)
+        } else {
+            self.disable(GL_PRIMITIVE_RESTART_FIXED_INDEX)
+        }
+    }
+
     /// `glDrawElements` with an offset into the element array buffer;
     /// refused without one or if an enabled attribute has no buffer.
     pub fn draw_elements(
