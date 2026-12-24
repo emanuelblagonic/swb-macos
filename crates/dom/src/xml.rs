@@ -2,9 +2,12 @@
 //! `new Document()`; ADR 0173) and the XML serialization of
 //! `XMLSerializer` (`xml/serialize.rs`).
 //!
-//! swb parses no XML: these documents are made by scripts only. The main
-//! document of the arena is always an HTML document.
+//! `DOMParser` parses XML into such a document (`xml/parse.rs`,
+//! `xml/build.rs`; ADR 0182). The main document of the arena is always
+//! an HTML document.
 
+mod build;
+mod parse;
 mod serialize;
 
 pub use serialize::to_xml;
@@ -15,8 +18,8 @@ use crate::tree::{Document, NodeData, NodeId};
 /// What an XML document is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct XmlDocument {
-    /// Its content type: `application/xml`, `application/xhtml+xml` or
-    /// `image/svg+xml`.
+    /// Its content type: `application/xml`, `application/xhtml+xml`,
+    /// `image/svg+xml` or `text/xml`.
     pub content_type: &'static str,
     /// True for the document of `new Document()`, whose interface is
     /// `Document` and not `XMLDocument`.

@@ -256,6 +256,17 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   `GL_BUFFER_SIZE` before the driver call, on Linux as on macOS (there Mesa would answer `INVALID_OPERATION`
   itself). `BufferTarget` of the protocol has the two targets, and five new commands (131 to 135). `justfile`:
   `test-webgl` runs the new test `gpu_process_pixel_buffers`.
+- Transform feedback (ADR 0181 section 4): shared code, not compiled for Linux. `swb-gl-ffi` loads 11 more
+  functions (`glGenTransformFeedbacks`, `glDeleteTransformFeedbacks`, `glBindTransformFeedback`, the begin, end,
+  pause and resume calls, `glTransformFeedbackVaryings`, `glGetTransformFeedbackVarying`, `glBindBufferBase`,
+  `glBindBufferRange`; all in OpenGL ES 3.0, hand-added to `khronos-commands.txt`). The layer gives the driver the
+  buffers of a capture only between the begin and the end, as ranges that end inside the buffers, and refuses
+  itself every draw that OpenGL ES refuses (a draw that does not fit, another mode, a draw with indices): Mesa
+  would refuse most of them too, Apple's OpenGL 4.1 does not. `TRANSFORM_FEEDBACK_BUFFER` is a target that the
+  layer records only, as the pixel buffer targets. `BufferTarget` and `IdKind` of the protocol have one more
+  member each; nine new commands (136 to 144). `vertex.rs`: `target_serial` moved here from `mac/draws.rs` (now
+  for all systems). `justfile`: `test-webgl` runs the new test `gpu_process_transform_feedback`. The probe cases
+  `tf`, `tf-2`, `tf-3` of `engine/tests/webgl_chrome_mac.rs` are `cfg(target_os = "macos")`.
 
 - The messages of the GPU process have bounds for a process that misbehaves: 1 s for a whole message, 16 MiB for the
   events that the page did not ask for (`gpu-ipc/src/host/wire.rs`, `channel.rs`; ADR 0060 section 11).

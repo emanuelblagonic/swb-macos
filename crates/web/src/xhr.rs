@@ -43,7 +43,8 @@
 //! - One `progress` event; Chromium fires one per chunk of a large body and
 //!   a last one with `readyState` 4.
 //! - `responseXML` and `responseType` `"document"` are `null` for an XML
-//!   response (swb has no XML parser); a `Document` as the body of `send()`
+//!   response (the XML parser of ADR 0182 is not used for responses yet);
+//!   a `Document` as the body of `send()`
 //!   is sent as its string.
 //! - `statusText` is the standard reason phrase of the status.
 //! - The credentials in the URL and the `user` and `password` arguments of
@@ -832,7 +833,8 @@ fn type_name(kind: ResponseType) -> &'static str {
     }
 }
 
-/// The document of an HTML response, or `None` (XML is not parsed).
+/// The document of an HTML response, or `None` (an XML response is not
+/// parsed yet, roadmap).
 fn html_document(rt: &mut Runtime, realm: u32, text: &str, mime: &str) -> b::Result<Option<Value>> {
     let essence = crate::mime::essence(mime);
     if !(essence == "text/html" || essence.is_empty()) {

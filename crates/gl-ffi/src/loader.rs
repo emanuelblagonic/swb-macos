@@ -224,6 +224,15 @@ function_table!(GlFunctions {
     framebuffer_texture_layer: c"glFramebufferTextureLayer" => fn(u32, u32, u32, i32, i32);
     get_internalformativ: c"glGetInternalformativ" => fn(u32, u32, u32, i32, *mut i32);
     // Queries.
+    gen_transform_feedbacks: c"glGenTransformFeedbacks" => fn(i32, *mut u32);
+    delete_transform_feedbacks: c"glDeleteTransformFeedbacks" => fn(i32, *const u32);
+    bind_transform_feedback: c"glBindTransformFeedback" => fn(u32, u32);
+    begin_transform_feedback: c"glBeginTransformFeedback" => fn(u32);
+    end_transform_feedback: c"glEndTransformFeedback" => fn();
+    pause_transform_feedback: c"glPauseTransformFeedback" => fn();
+    resume_transform_feedback: c"glResumeTransformFeedback" => fn();
+    transform_feedback_varyings: c"glTransformFeedbackVaryings" => fn(u32, i32, *const *const c_char, u32);
+    get_transform_feedback_varying: c"glGetTransformFeedbackVarying" => fn(u32, u32, i32, *mut i32, *mut i32, *mut u32, *mut c_char);
     gen_queries: c"glGenQueries" => fn(i32, *mut u32);
     delete_queries: c"glDeleteQueries" => fn(i32, *const u32);
     begin_query: c"glBeginQuery" => fn(u32, u32);
@@ -267,7 +276,8 @@ function_table!(GlFunctions {
     uniform_matrix4x2fv: c"glUniformMatrix4x2fv" => fn(i32, i32, u8, *const f32);
     uniform_matrix3x4fv: c"glUniformMatrix3x4fv" => fn(i32, i32, u8, *const f32);
     uniform_matrix4x3fv: c"glUniformMatrix4x3fv" => fn(i32, i32, u8, *const f32);
-    // Uniform buffers and uniform blocks (`uniform_blocks.rs`).
+    // Uniform buffers and uniform blocks (`uniform_blocks.rs`). The two
+    // indexed binds are those of transform feedback too.
     bind_buffer_base: c"glBindBufferBase" => fn(u32, u32, u32);
     bind_buffer_range: c"glBindBufferRange" => fn(u32, u32, u32, isize, isize);
     get_uniform_block_index: c"glGetUniformBlockIndex" => fn(u32, *const c_char) -> u32;

@@ -162,7 +162,12 @@ impl Context {
         let offset = self
             .unpack_offset(offset, ErrorCode::InvalidOperation)
             .ok_or(())?;
-        let size = self.shadow.pixel.unpack.map(|id| self.buffer_size(id));
+        // Not a buffer that transform feedback holds
+        // (`transform_feedback.rs`).
+        let buffer = self.shadow.pixel.unpack;
+        let size = buffer
+            .filter(|&id| !self.feedback_refuses(id))
+            .map(|id| self.buffer_size(id));
         if !size.is_some_and(|size| ends_inside(offset, expected, size)) {
             self.error(ErrorCode::InvalidOperation);
             return Err(());

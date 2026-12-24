@@ -30,13 +30,13 @@ const SWB_VALUES: &[Departure] = &[
     (
         "xml",
         0,
-        "error: NotSupportedError: Failed to execute 'parseFromString' on 'DOMParser': swb does not parse XML documents.",
-        "swb has no XML parser (ADR 0173), so no processing instruction or CDATA section node can be made by parsing",
+        r#"["ALL: #document r pi:pi t:cd c:x e t:tx","ELEMENT: r e","ATTRIBUTE: ","TEXT: t:cd t:tx","CDATA: ","ENTITY_REFERENCE: ","ENTITY: ","PI: pi:pi","COMMENT: c:x","DOCUMENT: #document","DOCUMENT_TYPE: ","DOCUMENT_FRAGMENT: ","NOTATION: ","ZERO: ","EL+TEXT: r t:cd e t:tx","TEXT+COMMENT: t:cd c:x t:tx","HIGH: ","BIT12: ","BIT31: "]"#,
+        "a CDATA section of a parsed XML document is a text node in swb (ADR 0182): the arena has no CDATASection nodes",
     ),
     (
         "xml",
         1,
-        "error: NotSupportedError: Failed to execute 'parseFromString' on 'DOMParser': swb does not parse XML documents.",
+        r#"[7,"pi","data","ProcessingInstruction","pi:pi>",5,["7:pi","3:#text","8:#comment","1:e","3:#text"]]"#,
         "as above",
     ),
     (

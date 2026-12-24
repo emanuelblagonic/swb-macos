@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -160,14 +160,25 @@ pub(crate) struct Logged {
 /// body that ends after `cut` bytes (the headers claim the whole range),
 /// and each later one a 302 to `to`. The media byte source asks again where
 /// a body ended, so the next range comes from `to`.
+///
+/// A detour that is [held](Detour::held) answers its redirects only after
+/// [`Detour::release`]. The demuxer needs the bytes after the cut before
+/// it gives the first frame; while they do not come it waits for the
+/// limit of the pipeline (10 s) and then decodes what it has. So a test
+/// with a held detour has a video with frames of the first body only,
+/// reads it, and lets the later range through after that. (Without the
+/// hold, the failure of the later range and the first decode race, and a
+/// video that lost has no frame at all.)
 pub(crate) struct Detour {
     pub(crate) host: &'static str,
     pub(crate) name: &'static str,
     pub(crate) bodies: usize,
     pub(crate) cut: usize,
     pub(crate) to: &'static str,
-    /// The requests that it answered.
+    /// The requests that it got.
     pub(crate) seen: AtomicUsize,
+    /// Its redirects wait (see the type).
+    held: AtomicBool,
 }
 
 impl Detour {
@@ -185,6 +196,27 @@ impl Detour {
             cut,
             to,
             seen: AtomicUsize::new(0),
+            held: AtomicBool::new(false),
+        }
+    }
+
+    /// The same detour; its redirects wait for [`Detour::release`].
+    pub(crate) fn held(self) -> Detour {
+        self.held.store(true, Ordering::Relaxed);
+        self
+    }
+
+    /// Lets the redirects through.
+    pub(crate) fn release(&self) {
+        self.held.store(false, Ordering::Relaxed);
+    }
+
+    /// Waits (on the network thread of the request) while the detour is
+    /// held, at most 60 s.
+    fn wait_released(&self) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        while self.held.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(2));
         }
     }
 }
@@ -481,6 +513,7 @@ impl Fetcher for MediaSite {
         if let Some(detour) = detour
             && detour.seen.fetch_add(1, Ordering::Relaxed) >= detour.bodies
         {
+            detour.wait_released();
             let location = ("location".to_owned(), detour.to.to_owned());
             return Ok(MediaSite::reply(request, 302, vec![location], Vec::new()));
         }

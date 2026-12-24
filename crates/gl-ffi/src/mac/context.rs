@@ -63,6 +63,7 @@ impl GlContext {
             vertex: VertexShadow::default(),
             pack: PixelLayout::INITIAL,
             unpack: PixelLayout::INITIAL,
+            feedback: RefCell::default(),
             mac: MacState::default(),
         };
         let gl = context.gl()?;

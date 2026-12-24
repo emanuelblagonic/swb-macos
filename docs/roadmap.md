@@ -4022,14 +4022,36 @@ findings to the area where they belong.
   below. google.com asks for a captcha.
 - HTML parser: Chrome 159 makes a processing instruction of `<?t d>` in HTML
   and serializes it as `<?t d?>`; swb makes a comment, as Chromium 148 did.
-- There is no XML parser (ADR 0173 has the documents and the serializer).
-  `DOMParser` for `text/xml`, `application/xml`,
-  `application/xhtml+xml` and `image/svg+xml` throws `NotSupportedError`
-  (Chromium returns an `XMLDocument`); `createCDATASection` always
-  throws (HTML documents only, M20 step 2). `XMLHttpRequest.responseXML` and
-  `responseType` `"document"` are `null` for XML responses, and a `Document`
-  as the body of `send()` is sent as its string. (M8 features 6a, 6b and
-  10b)
+- XML (ADR 0173 has the documents and the serializer, ADR 0182 the parser
+  of `DOMParser`; 2026-12-24). What is left:
+  - `XMLHttpRequest.responseXML` and `responseType` `"document"` are
+    `null` for XML responses: the response path does not call the parser
+    yet (it needs the encoding of the XML declaration and a document
+    that is `null` when the text is not well-formed). A `Document` as the
+    body of `send()` is sent as its string. (M8 features 6a, 6b and 10b)
+  - No entity of a document type is expanded: a reference to an entity of
+    the internal subset is a `parsererror` (Chrome expands). Some SVG
+    files of Adobe Illustrator declare their namespaces as entities
+    (`xmlns="&ns_svg;"`). Wanted: an expansion with a bound on the
+    expanded bytes and on the depth, and no recursion.
+  - `CDATASection` nodes do not exist: the parser makes text nodes and
+    `createCDATASection` always throws (M20 step 2).
+  - Not done: default attributes of `ATTLIST` declarations, the comments
+    and processing instructions of the internal subset as nodes,
+    `xmlEncoding` and `xmlStandalone` from the XML declaration, the
+    `innerHTML` setter with the XML fragment parser in XML documents,
+    XML documents as pages (an `application/xhtml+xml` navigation uses
+    the HTML parser).
+  - Elements nest 512 deep (Chrome: 5,000); errors of Namespaces in XML
+    end the document (Chrome goes on); a start tag that the end of the
+    text cuts makes no element.
+- three.js `webgl_loader_gltf.html` (2026-12-24): the page stays empty.
+  `UltraHDRLoader` reads the XMP metadata with the XML parser (same
+  values as Chrome), then computes 2 million pixels of the environment
+  map in one JavaScript task, which ends at the task time limit of 5 s
+  ("a body read: terminated: the time limit was exceeded"). A loop like
+  the loader's takes 4.6 s in swb. It needs a faster interpreter for
+  typed array loops, or the limit must not count this kind of task.
 - `web`: `p::-webkit-foo` throws `SyntaxError` (Chromium accepts unknown
   prefixed pseudo-elements); `createHTMLDocument` documents report
   `readyState` `complete` (Chromium: `loading`).
@@ -4875,6 +4897,82 @@ findings to the area where they belong.
     misc`, 42 pages: 39 in Chrome, 26 in swb after this step
     (`pbo-texture-uploads`, `tex-unpack-params` and
     `tex-unpack-params-with-flip-y-and-premultiply-alpha` are new).
+- WebGL transform feedback (ADR 0181 section 4), what is left
+  (2026-12-24):
+  - A deleted buffer leaves the binding points of every transform
+    feedback object. OpenGL ES (appendix D.1.2) and Chrome keep it at
+    the points of the objects that are not bound, and a capture can
+    write into it (3 assertions of the Khronos page
+    `transform_feedback/transform_feedback.html`). To follow them,
+    `swb-gl-ffi` must keep a deleted buffer alive in the driver while a
+    transform feedback object holds it, and do itself what the driver
+    does at a delete (the unbinds of the context and of the bound vertex
+    array); the bounds of draws on macOS depend on that state.
+  - A program that captures an array, an array element or a member of a
+    struct does not link. Chrome on macOS links a member of a struct.
+  - `MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS` is 64 (Apple's
+    OpenGL 4.1); Chrome has 128.
+  - The name of an output in the emitted shader has at most 256 bytes;
+    a longer one fails the link.
+  - The browser counts the vertices of a draw that the GPU process then
+    skips (a vertex range outside its buffers on macOS, a program that
+    the driver did not link): later draws of that capture are refused
+    earlier than the driver would need.
+  - `swb-gl-ffi`: two runs of the driver tests (of about twelve) hung in
+    Apple's software renderer: a `glDrawArrays` of a transform feedback
+    test waited in `cvmRequestFunctionPointerArrayWrite` of
+    `libCVMSPluginSupport` while every other test thread had ended. The
+    tests of that binary now use the driver one after the other on macOS
+    (`one_test_at_a_time` in `tests/driver.rs`). The GPU process draws
+    on one thread; if it ever draws on more, this must be looked at
+    again.
+  - Khronos `conformance2/transform_feedback`, 10 pages: 9 pass in Chrome
+    159 (`transform_feedback.html` did not finish headless: 62 pass, no
+    failure), 8 in swb. `simultaneous_binding.html` needs uniform
+    blocks; `transform_feedback.html` has 115 passes and 9 failures in
+    swb: the deleted buffer above, and programs of GLSL ES 1.00 shaders.
+    `conformance2/buffers`: 3 of 13 in swb now
+    (`get-buffer-sub-data-validity` is new); the others need
+    `UNIFORM_BUFFER`.
+- WebGL drawing buffer and extensions (ADR 0181 section 5), what is left
+  (2026-12-24):
+  - A `display-p3` drawing buffer is shown as sRGB, and `unpackColorSpace`
+    converts no upload. An `RGBA16F` drawing buffer is shown clamped to
+    [0, 1] (no extended range).
+  - `drawingBufferStorage` with a size over the area bound of a drawing
+    buffer (2^25 pixels) or over the page's memory is `OUT_OF_MEMORY`.
+    Chrome's answer for such sizes is not measured.
+  - Three extensions of Chrome's list that OpenGL 4.1 could carry are not
+    done: `WEBGL_provoking_vertex` (`glProvokingVertex`),
+    `WEBGL_polygon_mode` (`glPolygonMode`, `POLYGON_OFFSET_LINE`; the
+    GPU process draws nothing itself, so the mode cannot change its own
+    work) and `OES_draw_buffers_indexed` (`glEnablei`, `glBlendFunci`,
+    `glBlendEquationi`, `glColorMaski`; the blend and mask state of the
+    browser side must become one for each draw buffer, with the float
+    blend check and the indexed parameters). On Linux each needs an
+    extension of the OpenGL ES driver.
+  - The extensions that change the shading language
+    (`WEBGL_clip_cull_distance`, `WEBGL_blend_func_extended`,
+    `OES_sample_variables`, `OES_shader_multisample_interpolation`,
+    `NV_shader_noperspective_interpolation`, `EXT_conservative_depth`)
+    and `WEBGL_multi_draw` (`gl_DrawID`) need work in the shader checker
+    first. three.js draws a `BatchedMesh` in a loop without
+    `WEBGL_multi_draw`.
+- WebGL on macOS, found with the tests of the review fixes of ADR 0181
+  (2026-12-24): Apple's OpenGL answers `INVALID_OPERATION` to
+  `glCompressedTexSubImage2D` for a compressed image at a level above 0
+  when level 0 of the texture has a format of pixels (OpenGL ES takes
+  it). The page gets the error; the texture is not mipmap complete in
+  any case.
+- Media, found with the tests of videos whose ranges come from two
+  origins (2026-12-24): when a resource fails before its first frame is
+  decoded (the response of a later range arrives while the demuxer still
+  waits for it), the failure and the first decode race, and a video that
+  loses has no frame at all although `readyState` is 4. The tests
+  `media_origin.rs` and `webgl_chrome_mac.rs` failed for this when their
+  whole file ran (5 of 6 runs with 11 tests in parallel); they now hold
+  the later range at the test server until the video was read
+  (`Detour::held`), and take 10 s each.
 - Found during the macOS port of WebGL, in code of the original
   (2026-12-24): the GPU process on Linux never enables
   `PRIMITIVE_RESTART_FIXED_INDEX`, though WebGL 2 has primitive restart
@@ -6836,9 +6934,9 @@ findings to the area where they belong.
     Apple's software renderer); both 3 of 3 alone.
   - macOS, 2026-12-24, the tests of images and frames beside two other builds, load averages
     of 120 to 290: `webgl.rs` `a_small_read_into_a_large_view_writes_only_its_pixel` (the time
-    limit; 2 of 3 alone). (`a_video_with_ranges_of_two_origins_is_not_uploaded` failed there
-    as well, 12 of 60 times under load. Its video can fail before its first frame is decoded;
-    the test starts again then, 60 of 60.)
+    limit; 2 of 3 alone). (The test of a video with ranges of two origins failed there as
+    well: its video could fail before its first frame was decoded. The server holds the
+    second range now until the test lets it go.)
   - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
     once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,

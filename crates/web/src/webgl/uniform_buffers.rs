@@ -26,13 +26,9 @@ use super::context::{BufferKind, Context, ObjectKind, ObjectRef, Param};
 use super::programs::valid_name;
 
 const UNIFORM_BUFFER: u32 = 0x8A11;
-const TRANSFORM_FEEDBACK_BUFFER: u32 = 0x8C8E;
 const UNIFORM_BUFFER_BINDING: u32 = 0x8A28;
 const UNIFORM_BUFFER_START: u32 = 0x8A29;
 const UNIFORM_BUFFER_SIZE: u32 = 0x8A2A;
-const TRANSFORM_FEEDBACK_BUFFER_BINDING: u32 = 0x8C8F;
-const TRANSFORM_FEEDBACK_BUFFER_START: u32 = 0x8C84;
-const TRANSFORM_FEEDBACK_BUFFER_SIZE: u32 = 0x8C85;
 const MAX_UNIFORM_BUFFER_BINDINGS: u32 = 0x8A2F;
 const UNIFORM_BUFFER_OFFSET_ALIGNMENT: u32 = 0x8A34;
 const UNIFORM_BLOCK_BINDING: u32 = 0x8A3F;
@@ -83,6 +79,13 @@ impl UniformBuffers {
         self.points.get(index as usize).copied().unwrap_or_default()
     }
 
+    /// True if the buffer is at the generic binding or at a binding
+    /// point: it is then bound outside transform feedback (ADR 0181
+    /// section 4).
+    pub(super) fn binds(&self, buffer: u32) -> bool {
+        self.generic == Some(buffer) || self.points.iter().any(|p| p.buffer == Some(buffer))
+    }
+
     /// `deleteBuffer`: the generic binding and every binding point of the
     /// buffer have no buffer then (OpenGL ES 3.0.6 §2.10.1; Chrome,
     /// measured: start and size are 0 again).
@@ -126,11 +129,11 @@ impl Context {
 
     /// The checks that `bindBufferBase` and `bindBufferRange` share, with
     /// the buffer's id (`None` for `null`): the target (`INVALID_ENUM`;
-    /// the transform feedback target is a member that is not done), the
-    /// index (`INVALID_VALUE`) and the buffer.
+    /// the script members send `TRANSFORM_FEEDBACK_BUFFER` to
+    /// `transform_feedback.rs`, so it is no target here), the index
+    /// (`INVALID_VALUE`) and the buffer.
     fn indexed_binding_args(
         &mut self,
-        member: &'static str,
         target: u32,
         index: u32,
         buffer: Option<ObjectRef>,
@@ -138,16 +141,9 @@ impl Context {
         if !self.live() {
             return Err(Refused);
         }
-        match target {
-            UNIFORM_BUFFER => {}
-            TRANSFORM_FEEDBACK_BUFFER => {
-                self.not_done(member);
-                return Err(Refused);
-            }
-            _ => {
-                self.error(ErrorCode::InvalidEnum);
-                return Err(Refused);
-            }
+        if target != UNIFORM_BUFFER {
+            self.error(ErrorCode::InvalidEnum);
+            return Err(Refused);
         }
         if index >= self.uniform_binding_points() {
             self.error(ErrorCode::InvalidValue);
@@ -184,7 +180,7 @@ impl Context {
 
     /// `bindBufferBase` of `UNIFORM_BUFFER` (WebGL 2 §3.7.16).
     pub(crate) fn bind_buffer_base(&mut self, target: u32, index: u32, buffer: Option<ObjectRef>) {
-        let Ok(buffer) = self.indexed_binding_args("bindBufferBase", target, index, buffer) else {
+        let Ok(buffer) = self.indexed_binding_args(target, index, buffer) else {
             return;
         };
         self.bind_uniform_point(index, buffer, None);
@@ -204,7 +200,7 @@ impl Context {
         offset: i64,
         size: i64,
     ) {
-        let Ok(buffer) = self.indexed_binding_args("bindBufferRange", target, index, buffer) else {
+        let Ok(buffer) = self.indexed_binding_args(target, index, buffer) else {
             return;
         };
         if buffer.is_none() {
@@ -227,24 +223,19 @@ impl Context {
     /// `getIndexedParameter` (WebGL 2 §3.7.16): the buffer, the start and
     /// the size of a binding point of `UNIFORM_BUFFER`. An index past the
     /// binding points is `INVALID_VALUE` (`null`, or -1 for the numbers,
-    /// as Chrome). The names of the transform feedback buffers are not
-    /// done.
+    /// as Chrome). The script members send the names of the transform
+    /// feedback buffers to `transform_feedback.rs`: they are no names
+    /// here.
     pub(crate) fn indexed_parameter(&mut self, target: u32, index: u32) -> Param {
         if !self.live() {
             return Param::Null;
         }
-        match target {
-            UNIFORM_BUFFER_BINDING | UNIFORM_BUFFER_START | UNIFORM_BUFFER_SIZE => {}
-            TRANSFORM_FEEDBACK_BUFFER_BINDING
-            | TRANSFORM_FEEDBACK_BUFFER_START
-            | TRANSFORM_FEEDBACK_BUFFER_SIZE => {
-                self.not_done("getIndexedParameter (transform feedback buffers)");
-                return Param::Null;
-            }
-            _ => {
-                self.error(ErrorCode::InvalidEnum);
-                return Param::Null;
-            }
+        if !matches!(
+            target,
+            UNIFORM_BUFFER_BINDING | UNIFORM_BUFFER_START | UNIFORM_BUFFER_SIZE
+        ) {
+            self.error(ErrorCode::InvalidEnum);
+            return Param::Null;
         }
         if index >= self.uniform_binding_points() {
             self.error(ErrorCode::InvalidValue);
@@ -412,14 +403,19 @@ impl Context {
     /// The rule of the draws (WebGL 2 §5.26): every active uniform block
     /// of the program `id` has a buffer at its binding point that gives
     /// at least the block's bytes. The size of the buffer is the one that
-    /// it has now (a `bufferData` after the bind counts).
+    /// it has now (a `bufferData` after the bind counts). A buffer that is
+    /// at a binding point of the bound transform feedback object too is
+    /// no buffer for a block, with or without a capture (WebGL 2 §6.1:
+    /// "any attempted use of such a double bound buffer fails"; Chrome,
+    /// measured: probe case `tf-uniform-buffers`).
     pub(super) fn uniform_blocks_backed(&self, id: u32, link: &Program) -> bool {
         (0u32..).zip(&link.blocks).all(|(index, block)| {
             let point = self.shadow.uniform.point(self.block_binding(id, index));
-            point
-                .buffer
-                .and_then(|buffer| self.shadow.buffers.get(&buffer))
-                .is_some_and(|state| {
+            let Some(buffer) = point.buffer else {
+                return false;
+            };
+            !self.shadow.feedback.has_at_point(buffer)
+                && self.shadow.buffers.get(&buffer).is_some_and(|state| {
                     !state.deleted && point.available(state.size) >= u64::from(block.size)
                 })
         })

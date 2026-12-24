@@ -48,6 +48,7 @@ protocol_enum!(
         Uniform = 0x8A11 ("UNIFORM_BUFFER"),
         PixelPack = 0x88EB ("PIXEL_PACK_BUFFER"),
         PixelUnpack = 0x88EC ("PIXEL_UNPACK_BUFFER"),
+        TransformFeedback = 0x8C8E ("TRANSFORM_FEEDBACK_BUFFER"),
     }
 );
 
@@ -784,6 +785,35 @@ impl QueryTarget {
 }
 
 protocol_enum!(
+    /// The primitive mode of `beginTransformFeedback` (OpenGL ES 3.0.6
+    /// §2.15.2).
+    FeedbackMode {
+        Points = 0x0000 ("POINTS"),
+        Lines = 0x0001 ("LINES"),
+        Triangles = 0x0004 ("TRIANGLES"),
+    }
+);
+
+impl FeedbackMode {
+    /// The vertices of one primitive.
+    pub fn vertices(self) -> u64 {
+        match self {
+            FeedbackMode::Points => 1,
+            FeedbackMode::Lines => 2,
+            FeedbackMode::Triangles => 3,
+        }
+    }
+
+    /// The vertices that a draw of `count` vertices and `instances`
+    /// instances captures: whole primitives only (OpenGL ES 3.0.6
+    /// §2.15.2).
+    pub fn captured(self, count: u32, instances: u32) -> u64 {
+        let per = self.vertices();
+        (u64::from(count) / per * per).saturating_mul(u64::from(instances))
+    }
+}
+
+protocol_enum!(
     /// The error codes that the GPU process reports (`Errors`; OpenGL ES
     /// 3.0.6 §2.5).
     ErrorCode {
@@ -830,9 +860,9 @@ mod tests {
         assert_eq!(BufferTarget::from_gl(0x8A11), Some(BufferTarget::Uniform));
         assert_eq!(
             BufferTarget::from_gl(0x8C8E),
-            None,
-            "TRANSFORM_FEEDBACK_BUFFER"
+            Some(BufferTarget::TransformFeedback)
         );
+        assert_eq!(BufferTarget::from_gl(0x8F3F), None, "DRAW_INDIRECT_BUFFER");
         assert!(AttribType::Int.is_integer() && !AttribType::Float.is_integer());
         assert!(!AttribType::Int2101010Rev.is_integer());
         assert_eq!(Attachment::from_gl(0x8CE6), None, "COLOR_ATTACHMENT6");

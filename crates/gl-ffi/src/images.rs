@@ -32,6 +32,15 @@ use crate::pixels::{PixelLayout, transfer_size};
 #[path = "mac/formats.rs"]
 mod mac;
 
+/// macOS: gives the texture of the image target `target` the identity
+/// swizzle, for a new image whose format the core profile has (a
+/// compressed one, `compressed.rs`): the swizzle of an earlier `LUMINANCE`
+/// or `ALPHA` image of the texture goes.
+#[cfg(target_os = "macos")]
+pub(crate) fn identity_swizzle(gl: &GlFunctions, target: u32) {
+    mac::set_swizzle(gl, target, crate::consts::GL_RGBA8);
+}
+
 /// The most sample counts of a format that
 /// [`GlContext::internalformat_samples`] reads.
 pub(crate) const MAX_SAMPLE_COUNTS: i32 = 16;

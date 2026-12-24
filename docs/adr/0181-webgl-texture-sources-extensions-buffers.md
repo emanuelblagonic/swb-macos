@@ -116,7 +116,12 @@ of the media pipeline (ADR 0047 section 6) matter:
   it, at most 500 ms (`SCRIPT_FRAME_WAIT`). This is the only place where a
   script call waits for the media threads. Chrome gives the first frame in
   the same task as `loadeddata`; a page that makes a `VideoTexture` in that
-  event would get an error otherwise.
+  event would get an error otherwise. The wait holds the page's thread,
+  and the frame of a download that stalls does not come. So only the
+  first read of an element waits, and the waits of all elements of a page
+  take at most 500 ms in 2 s together (`ScriptWaits` in
+  `crates/engine/src/media/frames.rs`); a read that may not wait finds no
+  frame, as before the first one is decoded.
 - A playing pipeline is not asked to decode again (that is a seek, with a
   gap in the sound). The frames that it decoded before the first read have
   no pixels, so the reads of the next moments give the last frame that was
@@ -193,7 +198,14 @@ knows (21 names), and `ExtensionSet` a set of them. Three sets exist:
   `OES_texture_half_float_linear` and `WEBGL_color_buffer_float` are
   names of WebGL 1 only, `EXT_color_buffer_float` and `EXT_texture_norm16`
   of WebGL 2 only (`offered` in `crates/web/src/webgl/extensions.rs`). A
-  context knows its version (`Context::webgl_version`).
+  context knows its version (`Context::webgl_version`). For version 1
+  this table is only prepared: the contexts of this ADR are WebGL 2
+  contexts, and no check of a WebGL 1 call reads the extensions of this
+  table yet (the float texture types, the half float type enum of
+  `OES_texture_half_float`, float color buffers). The WebGL 1 context
+  came with its own table of the extensions whose features WebGL 2 has
+  (`webgl1_extensions.rs`); ADR 0183 joins the two tables and makes the
+  version 1 names of this one work.
 - **What the page enabled** (`Context::extensions`): an extension is off
   until `getExtension` returns its object (WebGL 1 section 5.14.14).
 
@@ -256,12 +268,22 @@ The bytes of the images are part of the page's WebGL memory (ADR 0060
 section 6).
 
 The GPU process does not trust these checks. It keeps its own record of
-the compressed images of each texture (`crates/gpu/src/execute/
-compressed.rs`: format and size of each level) and checks every command
-again before the driver sees it: a bound texture, the size against the
-driver's limits, the block rule, the data length, and for a region that
-the level is a compressed image of the same format that contains it. A
-command that fails loses its context. `swb-gl-ffi` checks the data length
+the images of each texture (`crates/gpu/src/execute/compressed.rs`: the
+format and size of each compressed level, and the size of the others) and
+checks every command again before the driver sees it: a bound texture,
+the size against the driver's limits, the block rule, the data length,
+and for a region that the level is a compressed image of the same format
+that contains it. A command that fails loses its context. The record of
+a compressed image stands for an image of the driver, so every command
+that changes an image changes the record: `TexImage`, `TexStorage*` and
+`GenerateMipmap` (the levels of its chain, from the base level's size
+to `TEXTURE_MAX_LEVEL`) put images of pixels in its place. A texture
+with immutable storage takes no second storage and no new image: the
+driver refuses them, so the record does not change. The browser sends
+none of these. The process loses the context for the compressed ones and
+for mipmaps of a compressed base image (which desktop OpenGL would
+make); the driver's error for the others goes to the page, as every
+driver error does. `swb-gl-ffi` checks the data length
 against the block size once more (`crates/gl-ffi/src/compressed.rs`),
 because the driver reads `imageSize` bytes from the pointer. The block
 sizes are in two tables (protocol and GL layer; neither crate depends on
@@ -420,6 +442,209 @@ A compressed image that comes from a buffer counts in the page's WebGL
 memory as one from a view does. A pixel buffer is a buffer like any
 other in the budget (ADR 0060 section 6).
 
+## 4. Transform feedback
+
+A program captures outputs of its vertex shader into buffers:
+`transformFeedbackVaryings` names them, `bindBufferBase` and
+`bindBufferRange` with `TRANSFORM_FEEDBACK_BUFFER` give the buffers, and
+the draws between `beginTransformFeedback` and `endTransformFeedback`
+write them. Pages use it for particle systems and for skinning on the
+GPU. All 10 members and `getIndexedParameter` for the three names of
+transform feedback are done.
+
+The danger is the write. OpenGL ES refuses a draw that would write more
+than the buffers hold. Desktop OpenGL does not: it drops what does not
+fit, and Apple's OpenGL 4.1 has no robust buffer access (ADR 0179 section
+5). So no layer relies on the driver for the limit: the browser side
+computes the room before each draw, and `swb-gl-ffi` computes it again
+with its own numbers.
+
+### The rules of the browser side
+
+The error codes and their order are Chrome's (probe cases `tf`, `tf-2`
+and `tf-3`), where OpenGL ES 3.0.6 §2.15 and WebGL 2 §3.7.15 and §5.1
+leave a choice.
+
+- **Objects.** A context has its own transform feedback object, bound
+  when `TRANSFORM_FEEDBACK_BINDING` is `null`. The four indexed binding
+  points belong to the object; the generic binding point
+  `TRANSFORM_FEEDBACK_BUFFER` belongs to the context, and `bindBuffer`,
+  `bindBufferBase` and `bindBufferRange` set it. An object that captures
+  (also while paused) is not deleted and its points do not change
+  (`INVALID_OPERATION`); an object that captures and is not paused cannot
+  be unbound.
+- **Binding points.** A range has a size above 0, and an offset and a
+  size that are multiples of 4 (`INVALID_VALUE`). It may end after the
+  buffer. An element array buffer is refused (the buffer type rule of
+  WebGL 2 §6.1), and a buffer that was at a transform feedback point is
+  no element array buffer after that.
+- **Outputs.** The names take effect at the next link; a link that
+  passed gives `TRANSFORM_FEEDBACK_VARYINGS` and
+  `getTransformFeedbackVarying`. A link fails when a name is no output of
+  the vertex shader, is there twice, is an array, an array element or a
+  struct, is `gl_Position` or `gl_PointSize` and the shader does not use
+  it, or is a `gl_` name of desktop OpenGL (`gl_NextBuffer`,
+  `gl_SkipComponents1`); when one output has more than 4 components in
+  the separate mode; and when all have more than 64 components in the
+  interleaved mode. The shader checker (ADR 0061) has the types, so the
+  browser answers the queries from its own tables and the driver is not
+  asked.
+- **Captures.** `beginTransformFeedback` needs a program that captures,
+  a buffer at each point that the program writes, and no buffer at two
+  points. While a capture runs and is not paused, the program in use
+  cannot change (`useProgram`) and cannot be linked. A paused capture
+  keeps its program: another may be in use, but not at the resume.
+- **Draws.** While a capture runs and is not paused: the mode of a draw
+  is that of the begin, a draw with indices is refused, and a draw that
+  would write past the room of a point is refused and writes nothing. The
+  room of a point is the range of its binding, cut at the end of the
+  buffer. A draw captures whole primitives only, for each instance.
+- **A buffer in two roles.** A buffer at a point of the bound transform
+  feedback object that is also bound to another kind of binding point
+  (`ARRAY_BUFFER`, an attribute of the bound vertex array object, a pixel
+  buffer target, a copy target, the generic binding or a binding point
+  of `UNIFORM_BUFFER`) is not read or written:
+  `bufferData`, `bufferSubData`, `getBufferSubData`, `copyBufferSubData`,
+  `readPixels` into it and uploads from it give `INVALID_OPERATION`. A
+  draw is refused when an enabled attribute or a uniform block of the
+  program reads a buffer of a point of the bound object, and during a
+  capture when any buffer of the object is so bound. A buffer of any
+  capture that runs (also paused, also of an object that is not bound) is
+  not read or written through any target.
+- **Uniform buffers (ADR 0180).** `bindBufferBase`, `bindBufferRange` and
+  `getIndexedParameter` choose by the target or the name: transform
+  feedback here, `UNIFORM_BUFFER` in `uniform_buffers.rs`, anything else
+  `INVALID_ENUM`. The two kinds of binding points are independent: a bind
+  of a uniform binding point is no error during a capture, the begin of a
+  capture is no error with a buffer in two roles (its draws are), and a
+  deleted buffer leaves the points of both kinds (probe case
+  `tf-uniform-buffers`: all 73 rows equal Chrome's).
+- **WebGL 1.** A context of version 1 has no transform feedback and no
+  pixel buffers: its interface has none of the members, and the filter
+  of ADR 0180 section 6 answers the names, the targets and
+  `RASTERIZER_DISCARD` with `INVALID_ENUM` before the shared code sees
+  them (probe case `webgl1-newer`).
+
+A draw that the browser accepts counts its vertices in the browser's
+shadow. The GPU process can skip a draw that the browser counted (a
+vertex range that fails the bounds of ADR 0179, a program that the driver
+did not link): the browser's count is then above the driver's, never
+below it, so the browser refuses a draw early, never late.
+
+### The commands and the GPU process
+
+Nine commands (`FeedbackCommand`, opcodes 136 to 144 of the extension
+range): create, delete, bind, bind a buffer to a point (with a range or
+without), begin, end, pause, resume, and the names of the outputs. The
+decoder checks the index of a point, the range (multiples of 4, a size
+above 0), the mode, and the names: at most 64, each a GLSL identifier of
+at most 256 bytes, none twice, and of the `gl_` names only `gl_Position`
+and `gl_PointSize`. The names are those of the emitted shader (`_uv` for
+the page's `v`, ADR 0061 section 5), and the browser sends them directly
+before the link.
+
+`swb-gl-ffi` keeps the state of every capture (module
+`transform_feedback`):
+
+- A bind of a buffer to a point is recorded only. The driver gets the
+  bindings when a capture begins: each point that the program writes, as
+  a range that ends inside the buffer. When the capture ends the driver's
+  points have no buffer again. So outside a capture the driver has no
+  buffer bound for transform feedback, and a deleted buffer cannot stay
+  in the driver's state.
+- At the begin the layer asks the driver what the program captures
+  (`glGetTransformFeedbackVarying`) and computes the bytes of a vertex at
+  each point. Before each draw it computes the vertices that the draw
+  writes and refuses the draw that does not fit, a draw of another mode,
+  a draw with indices, and a draw that reads a buffer that it writes.
+- While a buffer is in a capture, `glBufferData` on it is refused, the
+  program is not linked again and a deleted program lives until the end.
+  A deleted buffer ends the capture in the driver: the object still
+  captures for the caller, but no draw can write.
+- The GPU process uses no program when the driver did not link the one
+  that the page uses (ADR 0061). A capture then runs in the layer only
+  and the draws are skipped.
+- On macOS each draw that captured tells the bounds of draws
+  (`mac/bounds.rs`) that the bytes of its buffers changed: the index
+  maxima of such a buffer are computed again before it is used as an
+  element array buffer. A page cannot bind a buffer of both kinds, but
+  the GPU process does not rely on the browser for that.
+- On macOS the layer keeps the page's uniform binding points
+  (ADR 0180), and a draw that captures into a buffer of such a point is
+  refused: a uniform block could read what the draw writes. The room of
+  a capture is the size that the page gave the buffer, not the padded
+  storage of ADR 0180, so a capture never writes into the padding.
+
+A refusal of the layer ends the context (`BadCommand`): the browser
+checked the same rule before it sent the command.
+
+OpenGL 4.1 has transform feedback objects with pause and resume in its
+core, so nothing is emulated. Measured on both Apple renderers: a paused
+capture writes nothing and the next draw after the resume continues
+where the capture stopped; `TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN` counts
+the primitives of the draws that were not paused.
+
+The transform feedback objects count in the page's object budget (65,536
+for each context, as the other object kinds).
+
+## 5. The storage and the color space of the drawing buffer
+
+`drawingBufferStorage(sizedFormat, width, height)` gives the drawing
+buffer a size that is not the canvas's and a color format (WebGL 1 "The
+Drawing Buffer"). The rules and their order are measured in Chrome
+(probe case `storage`); the code is `web/src/webgl/drawing_storage.rs`:
+
+1. A side of 0 or over `MAX_VIEWPORT_DIMS`: `INVALID_VALUE`.
+2. A context without alpha: `INVALID_OPERATION`. Its drawing buffer stays
+   `RGB8`, which `drawingBufferFormat` answers now (before: `RGBA8`).
+3. A format outside `RGBA8` and `SRGB8_ALPHA8`: `INVALID_ENUM`. `RGBA16F`
+   is a third format while `EXT_color_buffer_half_float` or
+   `EXT_color_buffer_float` is enabled.
+
+The call gives a new, cleared buffer, also when neither the size nor the
+format changes. The viewport, the scissor box and the size of the canvas
+stay. When the canvas gets another width or height afterwards, the
+drawing buffer takes the size of the canvas and keeps its format; a set
+of the size that the canvas has changes nothing. On a lost context the
+call does nothing, and `drawingBufferWidth`, `drawingBufferHeight` and
+`drawingBufferFormat` are 0.
+
+The memory rule of ADR 0060 section 6 holds: the buffer is charged to
+the page as at a resize, and an `RGBA16F` buffer costs 4 more bytes for
+each sample and for the resolve target. A buffer that the page's budget
+or the area bound of a drawing buffer does not hold is `OUT_OF_MEMORY`,
+and the old buffer stays (a resize by the canvas scales the size down;
+a size that the page names is not changed).
+
+The command is `ExtCommand::DrawingFormat` (operation 145). The decoder
+takes the three formats only, and `Command::extensions` names the two
+float extensions for `RGBA16F`, so the GPU process refuses it when the
+driver has no float color buffer. The GPU process keeps the format and
+uses it from the next resize on, which the browser sends with its next
+record. It does not follow the record for a context without alpha. The
+color renderbuffer of framebuffer 0 and the resolve target get the
+format. The present target is `SRGB8_ALPHA8` for an sRGB buffer and
+`RGBA8` otherwise: the frame that the page shows has the encoded bytes
+(a blit between two sRGB buffers copies them; one into `RGBA8` would
+decode them). A float buffer is shown clamped to [0, 1].
+
+`drawingBufferColorSpace` and `unpackColorSpace` keep `srgb` and
+`display-p3`. A new value of `drawingBufferColorSpace` gives a cleared
+drawing buffer, as in Chrome (a set of the present value does nothing).
+swb shows the drawing buffer as sRGB in both cases and converts no
+upload.
+
+A WebGL 1 context has `drawingBufferStorage` too. It takes `RGBA8`, and
+`SRGB8_ALPHA8` only after `getExtension('EXT_sRGB')` (Chrome, measured:
+probe case `webgl1-newer`). `RGBA16F` needs `EXT_color_buffer_half_float`,
+which a WebGL 1 context of swb gets with ADR 0183.
+
+`makeXRCompatible()` stays a rejected promise (`InvalidStateError`): swb
+has no XR device.
+
+The list of `getSupportedExtensions` was compared again with Chrome's 37
+names; "Known differences" has the result.
+
 ## Known differences from Chrome
 
 - No `VideoFrame` (no WebCodecs).
@@ -439,12 +664,24 @@ other in the budget (ADR 0060 section 6).
   `OES_shader_multisample_interpolation`,
   `NV_shader_noperspective_interpolation`,
   `WEBGL_shader_pixel_local_storage`) and `WEBGL_multi_draw`
-  (`gl_DrawID`), which need the shader checker; `OES_draw_buffers_indexed`;
-  `WEBGL_polygon_mode`, `WEBGL_provoking_vertex`, `EXT_clip_control`,
-  `EXT_polygon_offset_clamp`, `WEBGL_stencil_texturing`,
-  `WEBGL_render_shared_exponent`, `EXT_render_snorm`,
-  `EXT_texture_mirror_clamp_to_edge` (nobody asked for them yet). The
-  test `webgl_chrome_mac.rs` has the list with a reason for each.
+  (`gl_DrawID`), which need the shader checker; `EXT_clip_control`,
+  `EXT_polygon_offset_clamp` and `WEBGL_stencil_texturing` (OpenGL 4.1
+  has not what they need); `WEBGL_render_shared_exponent`,
+  `EXT_render_snorm` and `EXT_texture_mirror_clamp_to_edge` (not on both
+  Apple renderers); and three that OpenGL 4.1 could carry and that are
+  not done: `OES_draw_buffers_indexed`, `WEBGL_polygon_mode`,
+  `WEBGL_provoking_vertex` (roadmap). The test `webgl_chrome_mac.rs` has
+  the list with a reason for each.
+- The red, green, blue and alpha bits of an `RGBA16F` drawing buffer
+  (`getFramebufferAttachmentParameter` of `BACK`) are 16. Chrome answers
+  8.
+- `drawingBufferColorSpace = 'rec2020'` (and the same for
+  `unpackColorSpace`) is ignored, as Web IDL says for a value outside
+  the enumeration. Chrome throws a `TypeError`.
+- A `display-p3` drawing buffer is shown as sRGB, and `unpackColorSpace`
+  converts nothing.
+- `makeXRCompatible()` is rejected. Chrome's promise stays pending on a
+  machine without an XR device.
 - The 16-bit normalized formats need `EXT_texture_norm16`, as its
   specification says. Chrome's `texStorage2D` takes them without it.
   Uploads of images, canvases and videos into these formats, and
@@ -458,6 +695,20 @@ other in the budget (ADR 0060 section 6).
   `PIXEL_UNPACK_BUFFER`: `INVALID_OPERATION`, as the specification says
   and as `texImage2D` gives in Chrome. Chrome's `texImage3D` gives no
   error.
+- `MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS` is 64, the limit of
+  Apple's OpenGL 4.1 (Chrome: 128).
+- A deleted buffer leaves the binding points of every transform feedback
+  object. In Chrome (and in OpenGL ES, appendix D.1.2) it stays at the
+  points of the objects that are not bound. `swb-gl-ffi` forgets a
+  deleted buffer at once, so that no capture can write into it.
+- A program that captures a member of a struct does not link (Chrome
+  links it). Arrays and array elements fail in both.
+- Chrome keeps a wrong state after a `beginTransformFeedback` that fails
+  because one buffer is at two points (the next begin fails too). swb
+  does not copy that.
+- The error of a draw whose vertices are outside their buffers comes
+  from the GPU process on macOS (ADR 0179), after the call. During a
+  capture the browser has counted the vertices of such a draw.
 
 ## Tests
 
@@ -472,8 +723,10 @@ other in the budget (ADR 0060 section 6).
   `crates/gpu/src/extensions.rs` and `execute/compressed.rs` (the
   decisions, the block tables, the record of the images),
   `crates/swb/tests/gpu_process_compressed.rs` (the real GPU process:
-  what `Ready` names, compressed images and storage, and 15 bad commands
-  that each lose their context and nothing else), the hostile messages of
+  what `Ready` names, compressed images and storage, and 25 bad commands
+  that each lose their context and nothing else, among them a second
+  storage, a region that only a refused second storage would hold, and
+  the region of a level that mipmaps replaced), the hostile messages of
   `crates/gpu-ipc/tests/codec.rs`, and five probe cases in
   `webgl_chrome_mac.rs` (macOS only: the list follows the driver).
 - Pixel buffers: `crates/web/src/webgl/tests_pixel_buffers.rs` (the
@@ -489,6 +742,33 @@ other in the budget (ADR 0060 section 6).
   nothing else), the round trip and the limits of the commands in
   `crates/gpu-ipc/src/command/ext.rs`, and the probe cases `pbo`,
   `pbo-2` and `read-formats` in `webgl_chrome_mac.rs`.
+- The drawing buffer's storage: the unit tests of
+  `crates/web/src/webgl/drawing_storage.rs` (the order of the checks,
+  the size and the format with their records, the canvas afterwards, the
+  memory, a lost context), the record in
+  `crates/gpu-ipc/src/command/ext.rs` (three formats, the extensions of
+  the float one), `crates/swb/tests/gpu_process_framebuffers.rs` (the
+  real GPU process, with and without `antialias`: the format holds from
+  the next resize on, an sRGB buffer reads and shows 188 for 0.5, a
+  float buffer keeps 2.0 and -1.0 and shows them clamped, a context
+  without alpha keeps `RGB8`), and the probe case `storage` in
+  `webgl_chrome_mac.rs`.
+- Transform feedback: `crates/web/src/webgl/tests_transform_feedback.rs`
+  (the objects and their points, the outputs of a link and the names that
+  fail it, the limit of the components, begin, pause, resume and end with
+  what each state forbids, the room of a draw for each mode and for
+  ranges, a buffer in two roles, a buffer at a uniform binding point, the
+  records), `crates/gl-ffi/tests/parts/transform_feedback.rs` (the
+  driver: a capture stays inside its range, whole primitives, a pause,
+  the separate mode, deletes during a capture, a capture that reads a
+  uniform block and whose buffer has padded storage, and on macOS
+  captured indices in the bounds of a draw and a capture buffer at a
+  uniform binding point), `crates/swb/tests/gpu_process_transform_feedback.rs`
+  (the real GPU process: a capture with a pause and the count of its
+  primitives, 21 bad commands that each lose their context and nothing
+  else, and captured bytes as indices), the round trip and the limits of
+  the commands in `crates/gpu-ipc/src/command/feedback.rs`, and the probe
+  cases `tf`, `tf-2` and `tf-3` in `webgl_chrome_mac.rs`.
 - Unit tests of the straight pixels (`canvas_bitmap.rs`,
   `swb_paint::decode_straight`).
 - The origins of a video's ranges: `crates/net/src/media/origin.rs` (the
@@ -499,4 +779,15 @@ other in the budget (ADR 0060 section 6).
   `OffscreenCanvas` to the pixels of such a video throws a
   `SecurityError`; a new load, a `data:` URL and a `MediaSource` are
   readable) and `webgl_chrome_mac.rs` (the uploads of such a video and of
-  what was made of it).
+  what was made of it). The test server holds the later range until the
+  test has read the video (`Detour::held`): the video is readable with
+  its first range only, and the read converts a frame before the later
+  range fails the resource. Each of these tests waits 10 s for the
+  pipeline's limit.
+- The wait of a script read: `crates/engine/tests/media_script_reads.rs`
+  (two videos without a box whose downloads stall after the first block:
+  the first reads of both take the budget of one wait, later reads none;
+  a video whose bytes are there has its frame at the first read) and the
+  unit test of `ScriptWaits`.
+- A compressed image after a `LUMINANCE` or an `ALPHA` image of the same
+  texture: a driver test on macOS (`crates/gl-ffi/tests/macos/bounds.rs`).

@@ -15,7 +15,8 @@
 // - `send()` takes `any`: the code converts a `Document`, a `Blob`, a
 //   buffer, a `FormData`, a `URLSearchParams` or a string as the standard
 //   says (the generator cannot tell the buffer types apart).
-// - `responseXML` is `null` for an XML response (swb has no XML parser) and
+// - `responseXML` is `null` for an XML response (the XML parser of ADR 0182
+//   is not used for responses yet) and
 //   for `responseType` `"document"` of an XML response.
 // - `ProgressEvent` is the interface of the XHR standard (section
 //   "Interface ProgressEvent"), which replaced the W3C Progress Events

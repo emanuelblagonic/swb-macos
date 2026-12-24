@@ -44,6 +44,8 @@ pub const GL_CONTEXT_LOST: u32 = 0x0507;
 pub const GL_DEPTH_BUFFER_BIT: u32 = 0x0100;
 pub const GL_STENCIL_BUFFER_BIT: u32 = 0x0400;
 pub const GL_COLOR_BUFFER_BIT: u32 = 0x4000;
+pub const GL_POINTS: u32 = 0x0000;
+pub const GL_LINES: u32 = 0x0001;
 pub const GL_TRIANGLES: u32 = 0x0004;
 pub const GL_SCISSOR_TEST: u32 = 0x0C11;
 
@@ -75,6 +77,7 @@ pub const GL_UNIFORM_BLOCK_DATA_SIZE: u32 = 0x8A40;
 pub const GL_INVALID_INDEX: u32 = 0xFFFF_FFFF;
 pub const GL_PIXEL_PACK_BUFFER: u32 = 0x88EB;
 pub const GL_PIXEL_UNPACK_BUFFER: u32 = 0x88EC;
+pub const GL_TRANSFORM_FEEDBACK_BUFFER: u32 = 0x8C8E;
 pub const GL_MAP_READ_BIT: u32 = 0x0001;
 pub const GL_COLOR: u32 = 0x1800;
 pub const GL_DEPTH: u32 = 0x1801;

@@ -9,7 +9,7 @@
 //! context always describes the context that the driver uses. A method
 //! returns an error, and calls nothing, when that fails.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::atomic::AtomicU64;
@@ -48,6 +48,7 @@ use crate::handles::Fence;
 use crate::loader::GlFunctions;
 use crate::loader::{EglHandle, driver_string};
 use crate::pixels::PixelLayout;
+use crate::transform_feedback::FeedbackShadow;
 use crate::vertex::VertexShadow;
 
 // macOS: a CGL context instead of an EGL context (ADR 0179).
@@ -167,6 +168,8 @@ pub struct GlContext {
     /// The pack and unpack parameters that the driver has now.
     pub(crate) pack: PixelLayout,
     pub(crate) unpack: PixelLayout,
+    /// The transform feedback objects and their captures.
+    pub(crate) feedback: RefCell<FeedbackShadow>,
     /// What only the macOS layer keeps (ADR 0179).
     #[cfg(target_os = "macos")]
     pub(crate) mac: mac::MacState,
@@ -200,6 +203,7 @@ impl GlContext {
             vertex: VertexShadow::default(),
             pack: PixelLayout::INITIAL,
             unpack: PixelLayout::INITIAL,
+            feedback: RefCell::default(),
         };
         let gl = context.gl()?;
         context.vertex = VertexShadow::create(gl);

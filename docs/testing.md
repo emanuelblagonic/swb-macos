@@ -133,7 +133,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Deep nesting test      | `crates/layout/tests/deep_nesting.rs` (documents nested beyond the box depth limit lay out and drop on a 2 MiB stack) | no |
 | Bundled fonts.conf test | `crates/text/tests/fontconfig_bundled.rs` (system mode with `fixtures/fonts/fonts.conf` picks the fonts of directory mode with the bundled map; runs itself again in a child process with `FONTCONFIG_FILE`) | no |
 | Engine.IO polling tests (M16 step 2d, ADR 0028 "Implementation notes (M16 step 2d)") | `crates/engine/tests/engineio_polling.rs`: a local Engine.IO v4 server over HTTP long polling (a `Fetcher` with the open packet and its `sid`, a GET that waits for a packet or the ping interval, a POST of packets, a ping and its pong; the exchange of Chromium against the real 1.fm server, `out/m16-s2d/chromium-visit2-polling.json`) and three tests: a page that makes the XHR calls of Engine.IO's polling transport (the messages in order, a held GET answered later, the pong), the 1.fm page's own Socket.IO client with `transports: ["polling"]` (needs the local fixture `fixtures/js/onefm-chilloutlounge`; prints `skipped` without it), and the same client with the page's `["websocket", "polling"]` (no request and `connect_error` `timeout`, as in the page: swb has no `WebSocket`). No network | no |
-| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_state.rs` (the records of M23 step 5b1: clears with clear values, masks and the scissor box across a present, `clearBuffer*`, blending, the depth and stencil tests, culling, an instanced draw, a vertex array object, buffer ranges, `getBufferSubData`, an upload over 64 MiB), `gpu_process_framebuffers.rs` (the records of M23 step 5b3: a multisampled renderbuffer resolved with a blit and read back, blits from the drawing buffer with and without `antialias` and into it, a layer of a 2D array texture as a color attachment, the zeros of a new renderbuffer, query results before the `Completed` of their flush, query records against the rules lose their context), `gpu_process_compressed.rs` (ADR 0181 section 2: the extensions that `Ready` names, compressed images and storage, bad compressed commands that each lose their context only), `gpu_process_pixel_buffers.rs` (ADR 0181 section 3: a pack into a buffer and uploads from one, transfers past the buffer that each lose their context only, packed bytes as the indices of a draw), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
+| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_state.rs` (the records of M23 step 5b1: clears with clear values, masks and the scissor box across a present, `clearBuffer*`, blending, the depth and stencil tests, culling, an instanced draw, a vertex array object, buffer ranges, `getBufferSubData`, an upload over 64 MiB), `gpu_process_framebuffers.rs` (the records of M23 step 5b3: a multisampled renderbuffer resolved with a blit and read back, blits from the drawing buffer with and without `antialias` and into it, a layer of a 2D array texture as a color attachment, the zeros of a new renderbuffer, query results before the `Completed` of their flush, query records against the rules lose their context), `gpu_process_compressed.rs` (ADR 0181 section 2: the extensions that `Ready` names, compressed images and storage, bad compressed commands that each lose their context only), `gpu_process_pixel_buffers.rs` (ADR 0181 section 3: a pack into a buffer and uploads from one, transfers past the buffer that each lose their context only, packed bytes as the indices of a draw), `gpu_process_transform_feedback.rs` (ADR 0181 section 4: a capture with a pause and the count of its primitives, commands that break a rule of a capture and each lose their context only, captured bytes as the indices of a draw), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
 | Measurement probes     | Probe files in `tools/probes/` whose Chromium values went into tests or code and that no test reads at run time (run them with `swbtools probe`): `aspect-ratio.json` (the `aspect-ratio` property in block, flex, grid and inline-block boxes), `details.json`, `details-2.json` and `details-marker.json` (the `details` and `summary` boxes, the marker), `flex-auto-margins.json` (auto margins of flex items), `glyph-positions.json` (letter spacing, subpixel columns), `grid-button.json` (buttons as grid containers and items), `host-sizes-auto.json` (cases `host-*`: `:host`, `:host()` and `:host-context()`; `auto-box-*`: the box of an image with `sizes=auto`; `contain-*`: flex items with `contain`), `inline-svg.json` (inline `<svg>` sizes, baselines and descendants), `svg-symbol.json` (M12 feature 3b: `use` of a `symbol` as a viewport, `var()` in presentation attributes, the pins of the OSM sprite, `z-index` of flex and grid items, `appearance: none` on selects; `--with-swb` compares), `web-cookies.json` and `web-storage.json` (the script side of cookies and Web Storage), `web-embedding.json` (interface objects and brand checks of the embedding API), `web-fetch.json` (`Headers`, `Request`, `Response`, abort), `web-fonts-2.json` (variable font settings and font descriptors), `web-scripting.json` (the scripting flag: `noscript`, `@media (scripting)`) | no |
 
 `cargo test` needs no network, no Python and no Chromium. Python and
@@ -3293,7 +3293,7 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   (`crates/web/tests/webgl/chromium-swiftshader.json`); the keys where swb departs are listed with their reason, and
   a departure that agrees with Chromium fails the test. `prototype` compares the members of
   `WebGL2RenderingContext` (227 functions with their `length`, the attributes, 559 constants) and the WebGL
-  interfaces. Also: a member of each kind that is not done, the sizes and the other context types of a canvas, one
+  interfaces. Also: the indexed buffer binding points of both kinds (`UNIFORM_BUFFER`, `TRANSFORM_FEEDBACK_BUFFER`; no member is left that is not done), the sizes and the other context types of a canvas, one
   flush per task, no WebGL names in a worker. `crates/web/tests/webgl_off.rs` (`#![cfg(not(feature = "webgl"))]`, in
   `just check`): a default build has no WebGL names and `getContext('webgl2')` is `null`. Step 5a3b adds the cases
   `program-calls`, `link`, `reflection`, `uniform-calls`, `texture-calls`, `framebuffer-calls`, `draw-calls` and
@@ -3438,7 +3438,7 @@ cargo test -p swb-gpu -p swb-gpu-ipc --all-features --target aarch64-apple-darwi
 cargo test -p swb --features webgl --target aarch64-apple-darwin --test gpu_process --test gpu_process_hostile \
     --test gpu_process_shaders --test gpu_process_state --test gpu_process_framebuffers --test gpu_process_flag \
     --test gpu_process_uniform_blocks --test gpu_process_webgl1 \
-    --test gpu_process_compressed --test gpu_process_pixel_buffers
+    --test gpu_process_compressed --test gpu_process_pixel_buffers --test gpu_process_transform_feedback
 cargo test -p swb-web --features webgl --target aarch64-apple-darwin
 cargo test -p swb-engine --features webgl --target aarch64-apple-darwin --test webgl
 cargo test -p swb-automation --features webgl --target aarch64-apple-darwin --test voxel_game
@@ -3609,16 +3609,32 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
   only, because the extensions follow the driver; both Apple renderers give the same answers. For each extension
   that Chrome has and swb does not, the test makes the departures of `extension-list` from one table
   (`NOT_IN_SWB`, with the reason). The cases of the pixel buffers (`pbo`, `pbo-2`, `read-formats`) run on macOS only too:
-  they use S3TC and the float formats.
+  they use S3TC and the float formats. The cases of transform feedback (`tf`, `tf-2`, `tf-3`) run on macOS only: they
+  read the limits of the driver. So does the case of the drawing buffer's storage (`storage`: `drawingBufferStorage`,
+  `drawingBufferFormat`, the two color space attributes; ADR 0181 section 5), which uses a float color buffer.
+  Two cases cover the points where ADR 0181 meets ADR 0180: `tf-uniform-buffers` (macOS only: a capture that reads
+  a uniform block, a buffer at binding points of both kinds, the indexed binding calls with both targets) and
+  `webgl1-newer` (a WebGL 1 context: no member, name or target of transform feedback and of the pixel buffers,
+  `drawingBufferStorage` with the formats of WebGL 1, an `ImageBitmap` and an `OffscreenCanvas` as sources).
 - **Video frames** are compared with a tolerance of 4 of 255 for each channel (the decoder's conversion to RGB), at
   points that lie inside the color fields of the first frame of `fixtures/media/webm-vp8-vorbis.webm`.
 - **Without the feature `media`** the video case does not run; one test checks that a video uploads nothing then.
 - **Videos with ranges of two origins** (ADR 0181 section 1): the media test site can send the later ranges of a
   file to another URL (`Detour` of `common/media_site.rs`: the first body ends early, the next request gets a 302).
   `webgl_chrome_mac.rs` checks the uploads of such a video, `media_origin.rs` (feature `media` only) the ways of
-  Canvas 2D to its pixels. The video of these tests is in the document: a video without a box converts its first
-  frame at the first read, which is too late once the resource has failed. The byte source's own tests use the local
-  test server (`Route::redirecting_after`).
+  Canvas 2D to its pixels. A detour can hold its redirects (`Detour::held`, `release`): the demuxer needs the bytes
+  after the cut before it gives the first frame, waits for them for the limit of the pipeline (10 s) and then decodes
+  what it has. So these tests read the video while the later range waits at the server (the video is readable with
+  the page's own first range), and let the range through after that. Without the hold, the failure of the later range
+  and the first decode race, and the video that lost has no frame at all (the tests then failed under load). Each
+  of these tests takes 10 s. The byte source's own tests use the local test server (`Route::redirecting_after`).
+- **A script read of a video whose download stalls** (`media_script_reads.rs`, feature `media` only): two videos
+  without a box, every byte after the first block held at the server (`Detour::held`), a seek into the held part.
+  The first read of a video waits for its frame at most once, and all waits share one budget (`ScriptWaits`): the
+  test measures the real time of the reads (under 800 ms for the first reads of both, under 500 ms for six more).
+  It takes about 20 s (each pipeline waits 10 s for the held bytes before it opens).
+- **The driver tests of `swb-gl-ffi` on macOS** use the driver one after the other (`one_test_at_a_time` in
+  `tests/driver.rs`): Apple's software renderer hung twice when several test threads drew at once.
 - **Recording.** Each case is one page: the case's `html` and a script that evaluates the `js` rows and writes the
   values as JSON into `<pre id=__out>`. Chrome ran it headless (`--headless=new --virtual-time-budget=20000
   --dump-dom`, its own profile folder) from a local HTTP server, and the JSON went into the answers file. The scripts
@@ -5152,6 +5168,47 @@ the two `chip-shape` elements, "Chapters" and "Transcript", are in the closed en
 need the live network: the search suggestions for a text other than `web browser`, the replies of the
 comments and the sort menu (the fixture does not have them).
 
+### The XML parser of `DOMParser` (ADR 0182)
+
+`tools/probes/dom-xml-parser.json` (four cases, 160 `js` rows; answers
+`crates/engine/tests/data/dom-xml-parser.json`, Chrome 159 on macOS, compact; test
+`crates/engine/tests/dom_xml_parser.rs`). Each case has a prelude with the helpers `D` (the tree of a node as
+one string: elements with their namespaces and attributes, `T` text, `C` CDATA section, `#` comment, `PI`,
+`DT`), `X` (the tree of a text, or `ERROR`) and `R` (the line and the column of the `parsererror` report and
+the tree with the report replaced by the comment `PE`; empty text nodes are left out, because Chrome keeps one
+where it lost the text before an error).
+
+- `trees` (49 rows): well-formed documents (white space, attribute value normalization, line ends, CDATA
+  sections, comments, processing instructions, the XML declaration, the document type with and without an
+  internal subset, the entities of HTML with the public identifiers of XHTML), the document (`XMLDocument`,
+  `contentType`, `URL`, `xmlVersion`, `readyState`), the element interfaces by namespace, XHTML documents
+  (`title`, `body`, `getElementById`, names keep their case), templates, and the XMP metadata that the
+  `UltraHDRLoader` of three.js reads (`getElementsByTagName('rdf:Description')`,
+  `getAttribute('hdrgm:Version')`).
+- `namespaces` (30 rows): default and prefixed namespaces with their scope, `xml:` and `xmlns:` attributes,
+  and the errors of Namespaces in XML.
+- `errors` (75 rows): the two forms of the error document, and the line, the column and the kept nodes for
+  about 70 texts that are not well-formed.
+- `limits` (6 rows): entities of another resource (nothing is loaded), 6,000 and 600 nested elements, and a
+  `script` element, which never runs, also after `adoptNode`.
+
+`departures()` of the test has the 16 values of 12 rows where swb differs, each with its reason (ADR 0182,
+"Differences from Chrome"). To record again: the pages of the cases run in headless Chrome and the values of
+the `js` rows go to the answers file in the order of the probe file (`swbtools probe --json --compact` on a
+machine with the tools).
+
+Unit tests: `crates/dom/src/xml/parse_tests.rs` (the events, the errors with their positions, the bounds, and
+a loop over every prefix and over single-character changes of three sample documents: no panic) and the tests
+of `crates/dom/src/xml/build.rs` (the nodes, the error document, scripts, templates, the limits of the arena).
+Hostile pages: `dom-parser-xml-huge-js-on`, `dom-parser-xml-node-limit-js-on` and
+`dom-parser-xml-bounds-js-on` (`tools/swbtools/hostile_cases/dom.py`).
+
+The older probe file `tools/probes/web-xml.json` (M12, no answers file) was run by hand on 2026-12-24 in Chrome
+159 and in swb: of the 157 values of its 8 cases without a server, 145 are equal; the others are the
+differences of ADR 0182 (the messages of the reports, the element of a cut start tag, `xmlEncoding`, an entity
+of the internal subset, the node type of a CDATA section, 2,000 nested elements). Its cases `xhr-response-xml`
+and `fetch-and-parse-xml` need the server of the probe tool and were not run.
+
 ### `CDATASection` and the YouTube page's script errors (M20 step 2)
 
 `tools/probes/dom-cdata.json` (three cases, 34 `js` rows; answers `crates/engine/tests/data/dom-cdata.json`,
@@ -5166,9 +5223,10 @@ compact, two equal runs; test `crates/engine/tests/dom_cdata.rs`):
   swb follows the HTML Standard there and makes text (one departure in the test, three rows).
 - `xml-documents`: what Chromium does with `DOMParser` (`application/xml`, `image/svg+xml`),
   `createDocument` and `XMLSerializer` (nodes of type 4 with the name `#cdata-section`, cloning, `splitText`,
-  `]]>` in the data, serialization as `<![CDATA[...]]>`). swb has no XML documents (ADR 0028 section 3), so
-  the rows are departures (`DOMParser` refuses the XML types and there are no `CDATASection` nodes; since ADR
-  0173 there are `createDocument` and `XMLSerializer`). The rows are there for the day swb gets an XML parser.
+  `]]>` in the data, serialization as `<![CDATA[...]]>`). swb has no `CDATASection` nodes, so the rows are
+  departures: since ADR 0182 `DOMParser` parses the XML types and makes a text node of a CDATA section (node
+  type 3, the name `#text`, serialized as escaped text), and `createCDATASection` throws (since ADR 0173 there
+  are `createDocument` and `XMLSerializer`). The rows are there for the day swb gets `CDATASection` nodes.
 
 The fixture test `crates/automation/tests/youtube_watch.rs` (local fixture; skips when it is missing) loads
 `fixtures/js/youtube-watch` and checks that the app starts (the DOM has the markers of its templates) and

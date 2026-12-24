@@ -206,7 +206,7 @@ impl Context {
             return;
         }
         let Some(mode) = DrawMode::from_gl(mode) else {
-            self.error(ErrorCode::InvalidEnum);
+            self.error(self.bad_mode_error(negative));
             return;
         };
         if negative {
@@ -222,16 +222,21 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         }
-        if count == 0 || instances == Some(0) {
+        if instances == Some(0) {
             return;
         }
         let (first, count) = (first.cast_unsigned(), count.cast_unsigned());
+        let copies = instances.map_or(1, i32::cast_unsigned);
         let reads = Reads {
-            last_vertex: Some(u64::from(first) + u64::from(count) - 1),
-            instances: instances.map_or(1, |n| u64::from(n.cast_unsigned())),
+            last_vertex: (u64::from(first) + u64::from(count)).checked_sub(1),
+            instances: u64::from(copies),
         };
-        if self.arrays_are_too_small(&link, reads) {
+        if count > 0 && self.arrays_are_too_small(&link, reads) {
             self.error(ErrorCode::InvalidOperation);
+            return;
+        }
+        // Transform feedback last: a draw that passes counts its vertices.
+        if !self.feedback_draw(mode.gl(), count, copies, false) || count == 0 {
             return;
         }
         let hidden = self.webgl1_hide_textures(id);
@@ -308,8 +313,13 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         }
+        // Transform feedback takes no draw with indices; without a
+        // capture nothing is counted.
+        if draw.instances == Some(0) || !self.feedback_draw(mode.gl(), 0, 0, true) {
+            return;
+        }
         let count = u64::from(draw.count.cast_unsigned());
-        if count == 0 || draw.instances == Some(0) {
+        if count == 0 {
             return;
         }
         let too_small = match self.largest_checked_index(buffer, kind, offset, count) {
@@ -347,6 +357,18 @@ impl Context {
             },
         });
         self.webgl1_show_textures(&hidden);
+    }
+
+    /// The error of a draw whose mode is no draw mode: `INVALID_ENUM`.
+    /// While a capture of transform feedback runs, every mode but the
+    /// capture's is `INVALID_OPERATION`, also this one, and a negative
+    /// count comes before that (Chrome, measured: probe case `tf-3`).
+    fn bad_mode_error(&self, negative: bool) -> ErrorCode {
+        match (self.shadow.feedback.capturing(), negative) {
+            (false, _) => ErrorCode::InvalidEnum,
+            (true, true) => ErrorCode::InvalidValue,
+            (true, false) => ErrorCode::InvalidOperation,
+        }
     }
 
     /// The largest index of the range that is a vertex (`None`: the range

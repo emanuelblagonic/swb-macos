@@ -96,9 +96,10 @@ impl Context {
 
     /// The checks of an upload from the pixel unpack buffer after the
     /// checks of the call, each `INVALID_OPERATION`: the flip and
-    /// premultiply flags, the pixel store constraints, an offset that is
-    /// not a multiple of the type's size, and a transfer that does not end
-    /// inside the buffer. The unpack parameters of the upload.
+    /// premultiply flags, a buffer that transform feedback holds, the
+    /// pixel store constraints, an offset that is not a multiple of the
+    /// type's size, and a transfer that does not end inside the buffer.
+    /// The unpack parameters of the upload.
     fn unpack_range(
         &mut self,
         checked: &Checked,
@@ -108,9 +109,13 @@ impl Context {
         let (flip, premultiplied) = self.unpack_flags();
         let unpack = self.shadow.textures.store.unpack;
         let store = if three_d { unpack } else { flat(unpack) };
-        let size = self.shadow.pixel.unpack.map(|id| self.buffer_size(id))?;
+        let buffer = self.shadow.pixel.unpack?;
+        let size = self.buffer_size(buffer);
+        // Also not a buffer that transform feedback holds
+        // (`transform_feedback.rs`).
         let fits = !flip
             && !premultiplied
+            && !self.feedback_refuses(buffer)
             && store_takes(&store, checked.size, three_d)
             && offset.is_multiple_of(type_bytes(checked.kind.gl()))
             && transfer_size(checked.group, checked.size, &store)

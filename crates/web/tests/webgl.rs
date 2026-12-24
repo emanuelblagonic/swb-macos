@@ -245,33 +245,41 @@ fn parameters_through_scripts() {
     );
 }
 
-/// The rule for members that are not done (ADR 0060 section 10): a call of
-/// each kind of member gives `INVALID_OPERATION` once per call, records
-/// nothing, and returns what a lost context returns.
+/// The indexed binding points of both kinds side by side (ADR 0180, ADR
+/// 0181 section 4): `bindBufferBase`, `bindBufferRange` and
+/// `getIndexedParameter` take `UNIFORM_BUFFER` and
+/// `TRANSFORM_FEEDBACK_BUFFER`, another target is `INVALID_ENUM`, and
+/// `deleteBuffer` clears the points of both. No member is left that is
+/// "not done" (ADR 0060 section 10); `makeXRCompatible` gives a promise.
 #[test]
-fn members_that_are_not_done() {
-    let (mut rt, recorder) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
+fn indexed_buffer_points_of_both_kinds() {
+    let (mut rt, _recorder) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
     let js = "(() => { const gl = document.getElementById('c').getContext('webgl2'); const e = () => gl.getError(); \
-        const out = {}; \
-        out.none = [gl.beginTransformFeedback(gl.POINTS), e(), e()]; \
-        const t = gl.createTransformFeedback(); out.create = [Object.prototype.toString.call(t), e(), gl.isTransformFeedback(t), e()]; \
-        out.nullable = [gl.getTransformFeedbackVarying(gl.createProgram(), 0), e(), e()]; \
-        out.any = [gl.getIndexedParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING, 0), e(), e()]; \
+        const out = {}; const I = (name, i) => gl.getIndexedParameter(name, i); \
+        const u = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, u); gl.bufferData(gl.UNIFORM_BUFFER, 512, gl.STATIC_DRAW); \
+        const t = gl.createBuffer(); gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, t); gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 64, gl.STATIC_DRAW); \
+        gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, u); gl.bindBufferRange(gl.UNIFORM_BUFFER, 2, u, 256, 16); \
+        gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, t); gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 1, t, 8, 16); \
+        out.bound = [e(), I(gl.UNIFORM_BUFFER_BINDING, 1) === u, I(gl.UNIFORM_BUFFER_START, 2), I(gl.UNIFORM_BUFFER_SIZE, 2), \
+            I(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING, 0) === t, I(gl.TRANSFORM_FEEDBACK_BUFFER_START, 1), I(gl.TRANSFORM_FEEDBACK_BUFFER_SIZE, 1), \
+            gl.getParameter(gl.UNIFORM_BUFFER_BINDING) === u, gl.getParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING) === t, e()]; \
+        gl.bindBufferBase(gl.ARRAY_BUFFER, 0, u); out.target = e(); \
+        out.name = [I(gl.ARRAY_BUFFER_BINDING, 0), e()]; \
+        gl.deleteBuffer(u); gl.deleteBuffer(t); \
+        out.deleted = [I(gl.UNIFORM_BUFFER_BINDING, 1), I(gl.UNIFORM_BUFFER_SIZE, 2), I(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING, 0), \
+            I(gl.TRANSFORM_FEEDBACK_BUFFER_SIZE, 1), gl.getParameter(gl.UNIFORM_BUFFER_BINDING), gl.getParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING), e()]; \
         out.xr = Object.prototype.toString.call(gl.makeXRCompatible()); \
         return out; })()";
-    let before = recorder.borrow().commands.len();
     assert_eq!(
         answer(&mut rt, js),
         serde_json::json!({
-            "none": [null, 1282, 0],
-            "create": ["[object WebGLTransformFeedback]", 1282, false, 1282],
-            "nullable": [null, 1282, 0],
-            "any": [null, 1282, 0],
+            "bound": [0, true, 256, 16, true, 8, 16, true, true, 0],
+            "target": 1280,
+            "name": [null, 1280],
+            "deleted": [null, 0, null, 0, null, null, 0],
             "xr": "[object Promise]",
         })
     );
-    // The only record is the program's.
-    assert_eq!(recorder.borrow().commands.len(), before + 1);
 }
 
 /// Setting `width` or `height` resizes the drawing buffer; a canvas with a

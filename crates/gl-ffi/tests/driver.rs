@@ -31,6 +31,7 @@ use swb_gl_ffi::{
 /// `SWB_DRIVER_TESTS_ON_GPU=1`.
 #[cfg(target_os = "macos")]
 fn context() -> GlContext {
+    one_test_at_a_time();
     let choice = std::env::var(swb_gl_ffi::RENDERER_ENV).unwrap_or_default();
     let on_gpu = choice == "accelerated" && std::env::var_os("SWB_DRIVER_TESTS_ON_GPU").is_some();
     assert!(
@@ -46,6 +47,30 @@ fn context() -> GlContext {
         info.renderer
     );
     context
+}
+
+/// macOS: lets the tests of this binary use the driver one after the
+/// other. The thread of a test takes a lock at its first context and keeps
+/// it until the thread ends (the contexts of the test are gone then).
+///
+/// Apple's software renderer does not hold several threads that draw at
+/// once: twice in about twelve runs of this binary a `glDrawArrays` never
+/// came back (it waited in `cvmRequestFunctionPointerArrayWrite` of
+/// `libCVMSPluginSupport` for a wake-up, while every other test thread had
+/// ended). The GPU process draws on one thread.
+#[cfg(target_os = "macos")]
+fn one_test_at_a_time() {
+    use std::cell::RefCell;
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
+    static DRIVER: Mutex<()> = Mutex::new(());
+    thread_local! {
+        static HELD: RefCell<Option<MutexGuard<'static, ()>>> = const { RefCell::new(None) };
+    }
+    HELD.with(|held| {
+        held.borrow_mut()
+            .get_or_insert_with(|| DRIVER.lock().unwrap_or_else(PoisonError::into_inner));
+    });
 }
 
 /// A context on llvmpipe; panics unless glvnd is limited to Mesa's vendor
@@ -483,8 +508,8 @@ fn the_layer_refuses_what_would_read_or_write_other_memory() {
     );
     let buffer = gl.create_buffer().expect("buffer");
     assert!(
-        gl.bind_buffer(0x8C8E, Some(&buffer)).is_err(),
-        "TRANSFORM_FEEDBACK_BUFFER"
+        gl.bind_buffer(0x8F3F, Some(&buffer)).is_err(),
+        "DRAW_INDIRECT_BUFFER"
     );
     assert!(
         gl.buffer_data(GL_ARRAY_BUFFER, BufferData::Size(16), GL_STATIC_DRAW)
@@ -1305,3 +1330,6 @@ mod macos_uniform_blocks;
 
 #[path = "parts/pixel_buffers.rs"]
 mod pixel_buffers;
+
+#[path = "parts/transform_feedback.rs"]
+mod transform_feedback;

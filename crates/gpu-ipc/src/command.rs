@@ -28,8 +28,13 @@ use crate::enums::{
 use crate::wire::{Reader, Writer};
 
 mod ext;
+mod feedback;
 
-pub use ext::ExtCommand;
+pub use ext::{DRAWING_FORMATS, ExtCommand};
+pub use feedback::{
+    FeedbackCommand, MAX_FEEDBACK_BUFFERS, MAX_FEEDBACK_NAME, MAX_FEEDBACK_VARYINGS,
+    decode_varying_names, encode_varying_names,
+};
 
 /// The largest data that a record holds inline (ADR 0060 section 2).
 pub const INLINE_DATA_MAX: usize = 64 << 10;
@@ -100,6 +105,8 @@ pub enum IdKind {
     Renderbuffer,
     /// A query object of the current context.
     Query,
+    /// A transform feedback object of the current context.
+    TransformFeedback,
 }
 
 /// The ids that exist, as the GPU process knows them when it decodes a

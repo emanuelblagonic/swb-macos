@@ -47,6 +47,7 @@ mod buffers;
 mod compressed;
 mod context;
 mod drawing;
+mod drawing_storage;
 mod draws;
 mod errors;
 mod extension_bindings;
@@ -82,9 +83,13 @@ mod tests_present;
 #[cfg(test)]
 mod tests_textures;
 #[cfg(test)]
+mod tests_transform_feedback;
+#[cfg(test)]
 mod tests_uniform_buffers;
 mod texture_bindings;
 mod textures;
+mod transform_feedback;
+mod transform_feedback_bindings;
 mod uniform_buffer_bindings;
 mod uniform_buffers;
 mod uniforms;

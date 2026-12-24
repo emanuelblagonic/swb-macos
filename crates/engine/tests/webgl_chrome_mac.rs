@@ -23,7 +23,17 @@
 //!   compressed uploads from a buffer, and the order of the errors; the
 //!   forms that a bound unpack buffer refuses and the constraints of the
 //!   pixel store parameters (`pbo-2`); the formats and types that
-//!   `readPixels` takes (`read-formats`).
+//!   `readPixels` takes (`read-formats`);
+//! - the storage of the drawing buffer (`storage`): `drawingBufferStorage`,
+//!   `drawingBufferFormat`, `drawingBufferColorSpace`, `unpackColorSpace`;
+//! - transform feedback with the uniform buffers of ADR 0180
+//!   (`tf-uniform-buffers`): a capture that reads a uniform block, a
+//!   buffer at binding points of both kinds, and the calls of the indexed
+//!   binding points;
+//! - a WebGL 1 context (`webgl1-newer`): it has no member, name or target
+//!   of transform feedback and of the pixel buffers, it has
+//!   `drawingBufferStorage` with the formats of WebGL 1, and it takes an
+//!   `ImageBitmap` and an `OffscreenCanvas` as texture sources.
 //!
 //! The answers do not depend on the renderer: the cases read back what they
 //! upload. The pages are served from `http://main.test/` (a video of a
@@ -94,6 +104,36 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "`texImage3D` with `null` while a buffer is bound to `PIXEL_UNPACK_BUFFER`: `INVALID_OPERATION` as the specification says and as `texImage2D` gives in Chrome too (Chrome: no error)",
     ),
     (
+        "tf",
+        ".objects[11][0]",
+        "64",
+        "`MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS` is the limit of Apple's OpenGL 4.1 (Chrome: 128)",
+    ),
+    (
+        "tf",
+        ".buffers[44][0]",
+        "false",
+        "a deleted buffer leaves the binding points of every transform feedback object (Chrome: of the bound one only; ADR 0181 section 4)",
+    ),
+    (
+        "tf-3",
+        ".r[16][1]",
+        "0",
+        "the vertex ranges of a draw are checked in the GPU process (ADR 0179): `INVALID_OPERATION` comes after the flush, not with the call",
+    ),
+    (
+        "webgl1-newer",
+        ".webgl1[46][1]",
+        "\"false,false\"",
+        HALF_FLOAT_OF_WEBGL1,
+    ),
+    (
+        "webgl1-newer",
+        ".webgl1[47][1]",
+        "\"1280,35907\"",
+        HALF_FLOAT_OF_WEBGL1,
+    ),
+    (
         "extension-list",
         ".count",
         "14",
@@ -135,6 +175,30 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         ".renderer[6]",
         "\"WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 swb)\"",
         "the version names swb (ADR 0060 section 10)",
+    ),
+    (
+        "storage",
+        ".half[5][0]",
+        "16",
+        "the red bits of an `RGBA16F` drawing buffer are 16 (Chrome answers 8, the bits of its default buffer)",
+    ),
+    (
+        "storage",
+        ".spaces[6]",
+        "\"ok\"",
+        "`drawingBufferColorSpace = 'rec2020'` is ignored as every value outside the enumeration (Web IDL); Chrome throws a TypeError",
+    ),
+    (
+        "storage",
+        ".spaces[8]",
+        "\"ok\"",
+        "as the row above, for `unpackColorSpace`",
+    ),
+    (
+        "storage",
+        ".spaces[14]",
+        "\"InvalidStateError\"",
+        "`makeXRCompatible()` is rejected: swb has no XR device (ADR 0060 section 10); Chrome's promise stays pending without one",
     ),
     ("ext-misc", ".mirror", "null", NOT_OFFERED),
     ("ext-misc", ".polygon", "null", NOT_OFFERED),
@@ -275,8 +339,14 @@ const NOT_IN_SWB: &[(&str, &str)] = &[
         "WEBGL_multi_draw",
         "needs `gl_DrawID` in the shader checker",
     ),
-    ("WEBGL_polygon_mode", "not asked for"),
-    ("WEBGL_provoking_vertex", "not asked for"),
+    (
+        "WEBGL_polygon_mode",
+        "not done: OpenGL 4.1 has `glPolygonMode` (roadmap, WebGL)",
+    ),
+    (
+        "WEBGL_provoking_vertex",
+        "not done: OpenGL 4.1 has `glProvokingVertex` (roadmap, WebGL)",
+    ),
     ("WEBGL_render_shared_exponent", "not asked for"),
     ("WEBGL_shader_pixel_local_storage", "a draft"),
     ("WEBGL_stencil_texturing", "needs OpenGL 4.3"),
@@ -297,6 +367,8 @@ const NO_FORMATS: &str =
 
 /// Why a row of `ext-misc` has no answer.
 const NOT_OFFERED: &str = "swb does not offer the extension (see `NOT_IN_SWB`)";
+
+const HALF_FLOAT_OF_WEBGL1: &str = "a WebGL 1 context has the extensions of ADR 0180 section 6 only: `EXT_color_buffer_half_float` and `OES_texture_half_float` of ADR 0181 come with ADR 0183, so `drawingBufferStorage(RGBA16F)` stays `INVALID_ENUM` and the format stays `SRGB8_ALPHA8`";
 
 /// Why the colors of the transparent pixels of an `img` element are lost.
 const NO_STRAIGHT_IMAGE: &str = "`createImageBitmap` of an `img` element with `premultiplyAlpha: 'none'` takes the engine's decoded image, which is premultiplied: a pixel of alpha 0 is black (Chrome keeps its color; a `Blob` and an `ImageData` keep it in swb too)";
@@ -556,6 +628,65 @@ fn transfers_through_pixel_buffers() {
     });
 }
 
+/// Probe cases `tf`, `tf-2` and `tf-3`: transform feedback objects and
+/// their binding points, the outputs that a link captures, the rules of
+/// a capture and of its draws, the captured values, and the rule that a
+/// buffer is not at a binding point and elsewhere at once (ADR 0181
+/// section 4).
+#[cfg(target_os = "macos")]
+#[test]
+fn transform_feedback_follows_the_rules_of_a_capture() {
+    on_page_thread(|| {
+        let mut failures = run_case("tf", &[], 0);
+        failures.extend(run_case("tf-2", &[], 0));
+        failures.extend(run_case("tf-3", &[], 0));
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `tf-uniform-buffers`: a capture whose program reads a
+/// uniform block; a buffer at a binding point of the bound transform
+/// feedback object and at a binding of `UNIFORM_BUFFER` (no call uses it,
+/// no block reads it, no capture writes it); `bindBufferBase`,
+/// `bindBufferRange` and `getIndexedParameter` with both targets (ADR
+/// 0180, ADR 0181 section 4).
+#[cfg(target_os = "macos")]
+#[test]
+fn transform_feedback_meets_the_uniform_buffers() {
+    on_page_thread(|| {
+        let failures = run_case("tf-uniform-buffers", &[], 0);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `webgl1-newer`: what a WebGL 1 context has of the features
+/// of ADR 0181. No member, name, target or capability of transform
+/// feedback and of the pixel buffers (`INVALID_ENUM`);
+/// `drawingBufferStorage` with `RGBA8`, and `SRGB8_ALPHA8` only with
+/// `EXT_sRGB`; an `ImageBitmap` and an `OffscreenCanvas` upload as in
+/// WebGL 2.
+#[test]
+fn a_webgl1_context_has_the_sources_and_no_newer_buffer_targets() {
+    on_page_thread(|| {
+        let failures = run_case("webgl1-newer", &[], 0);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `storage`: `drawingBufferStorage` with its checks in
+/// Chromium's order, the formats and the sizes, the buffer of a canvas
+/// whose size changes afterwards, an sRGB and a float drawing buffer, the
+/// color space attributes, and a lost context (ADR 0181 section 5). macOS
+/// only: the float buffer and the size limits follow the driver.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_drawing_buffer_takes_storage_and_a_color_space() {
+    on_page_thread(|| {
+        let failures = run_case("storage", &[], 0);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
 /// Probe case `video-sources`: a video without data is `INVALID_VALUE`; a
 /// video with data uploads the frame that it shows at its natural size,
 /// with or without a box.
@@ -627,8 +758,7 @@ const UPLOADS_OF_V: &str = "(async () => { const gl = window.gl, T = gl.TEXTURE_
 
 /// Makes the context, binds textures and loads `src` into the video `v`
 /// in the document (after `loadeddata` or `error`); gives whether the
-/// video has data. The video has a box, so that its first frame is
-/// converted before the resource fails (see `media_origin.rs`).
+/// video has data.
 #[cfg(feature = "media")]
 fn load_video_js(src: &str) -> String {
     format!(
@@ -639,6 +769,19 @@ fn load_video_js(src: &str) -> String {
          return v.readyState >= 2; }})()"
     )
 }
+
+/// One upload of the video `window.v`: the name of its exception (or
+/// `ok`) and the WebGL error.
+#[cfg(feature = "media")]
+const FIRST_UPLOAD_OF_V: &str = "(() => { const gl = window.gl; let name = 'ok'; \
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } catch (e) { name = e.name; } \
+    return [name, gl.getError()]; })()";
+
+/// The state of the video `window.v`, for the message of a failure.
+#[cfg(feature = "media")]
+const STATE_OF_V: &str = "JSON.stringify({ready: v.readyState, network: v.networkState, \
+    error: v.error && [v.error.code, v.error.message], time: v.currentTime, \
+    size: [v.videoWidth, v.videoHeight], seeking: v.seeking})";
 
 /// Evaluates `js` until it gives `expected` (a response arrives on a
 /// network thread), at most 10 s, and returns the last value.
@@ -656,72 +799,88 @@ fn eventually(page: &mut Page, js: &str, expected: &Value) -> Value {
 
 /// Each `Range` request of a video has its own redirects (ADR 0181 section
 /// 1, HTML "verify a media response"). The first range is the page's own
-/// and the server sends the next one to another origin, or the reverse:
-/// the video is not origin-clean, whatever the URL of its first response
-/// is. Every upload of it, and of a bitmap or canvas made of it, throws a
-/// `SecurityError` and sets no WebGL error. (`media_origin.rs` has the same
-/// videos with Canvas 2D.)
-///
-/// The byte source refuses the range of the other origin, and the video
-/// fails there. On a busy machine that comes before the first frame is
-/// decoded; then there is nothing to upload, and the case starts again.
+/// and the server sends the next one to another origin: with the first
+/// range only the video uploads; after the later range it is not
+/// origin-clean, whatever the URL of its first response is. Every upload
+/// of it, and of a bitmap or canvas made of it, throws a `SecurityError`
+/// and sets no WebGL error. (`media_origin.rs` has the same videos with
+/// Canvas 2D.)
 #[cfg(feature = "media")]
 #[test]
-fn a_video_with_ranges_of_two_origins_is_not_uploaded() {
+fn a_video_with_a_later_range_of_another_origin_is_not_uploaded() {
     use common::media_site::Detour;
+    let detour = Detour::new(("main.test", "video.webm"), 1, CUT, OTHER_VIDEO);
+    ranges_of_two_origins("video.webm", "ok", vec![detour.held()]);
+}
+
+/// The reverse of the test above: the first range comes from another
+/// origin and the later one from the page's own. The video is not
+/// origin-clean before and after.
+#[cfg(feature = "media")]
+#[test]
+fn a_video_of_another_origin_with_a_later_range_of_the_pages_is_not_uploaded() {
+    use common::media_site::Detour;
+    let detours = vec![
+        Detour::new(("other.test", "video.webm"), 1, CUT, OWN_VIDEO).held(),
+        Detour::new(("main.test", "hop.webm"), 0, 0, OTHER_VIDEO),
+    ];
+    ranges_of_two_origins("hop.webm", "SecurityError", detours);
+}
+
+#[cfg(feature = "media")]
+const OTHER_VIDEO: &str = "http://other.test/case-1/video.webm";
+#[cfg(feature = "media")]
+const OWN_VIDEO: &str = "http://main.test/case-1/video.webm";
+/// One block of the byte source: the header and the first frames.
+#[cfg(feature = "media")]
+const CUT: usize = 65_536;
+
+/// Loads the video `src` of a site with `detours` (the first one is held:
+/// the later range waits at the server). `before` is the answer of an
+/// upload with the first range only (`ok` or the name of the exception);
+/// after the later range every upload is refused.
+#[cfg(feature = "media")]
+fn ranges_of_two_origins(
+    src: &'static str,
+    before: &'static str,
+    detours: Vec<common::media_site::Detour>,
+) {
     use std::sync::atomic::Ordering;
-    const OTHER: &str = "http://other.test/case-1/video.webm";
-    const OWN: &str = "http://main.test/case-1/video.webm";
-    // One block of the byte source: the header and the first frames.
-    const CUT: usize = 65_536;
-    on_page_thread(|| {
+    on_page_thread(move || {
         let cases = cases();
         let (case, _) = cases["video-sources"];
         let host = host();
         let files = [("video.webm", "fixtures/media/webm-vp8-vorbis.webm")];
         let s = "SecurityError";
         let refused = serde_json::json!([s, s, s, s, s, s, s, 0]);
-        let detours = |src: &str| match src {
-            "video.webm" => vec![Detour::new(("main.test", "video.webm"), 1, CUT, OTHER)],
-            _ => vec![
-                Detour::new(("other.test", "video.webm"), 1, CUT, OWN),
-                Detour::new(("main.test", "hop.webm"), 0, 0, OTHER),
-            ],
-        };
-        for src in ["video.webm", "hop.webm"] {
-            let (mut page, site) = (0..50)
-                .find_map(|_| {
-                    let mut site = site_of(case, &files);
-                    site.detours = detours(src);
-                    let (mut page, site) = open_site(site, &host);
-                    let loaded = common::media_probe::evaluate(&mut page, &load_video_js(src));
-                    assert_eq!(loaded, serde_json::json!(true), "{src}");
-                    let frame = common::media_probe::evaluate(
-                        &mut page,
-                        "createImageBitmap(v).then(() => true, () => false)",
-                    );
-                    (frame == serde_json::json!(true)).then_some((page, site))
-                })
-                .expect("a video with a frame");
-            // The range after the cut was asked for, and redirected.
-            let deadline = std::time::Instant::now() + Duration::from_secs(20);
-            while site.detours[0].seen.load(Ordering::Relaxed) < 2 {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "{src}: no later range"
-                );
-                page.run_event_loop(Duration::from_millis(1), Duration::from_secs(1));
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            assert_eq!(
-                eventually(&mut page, UPLOADS_OF_V, &refused),
-                refused,
-                "{src}"
+        let mut site = site_of(case, &files);
+        site.detours = detours;
+        let (mut page, site) = open_site(site, &host);
+        // The load ends when the pipeline stops waiting for the later
+        // range (see `Detour`): the frames of the first range are there.
+        let loaded = common::media_probe::evaluate(&mut page, &load_video_js(src));
+        assert_eq!(loaded, serde_json::json!(true), "{src}");
+        let before = serde_json::json!([before, 0]);
+        let first = eventually(&mut page, FIRST_UPLOAD_OF_V, &before);
+        let state = common::media_probe::evaluate(&mut page, STATE_OF_V);
+        assert_eq!(first, before, "{src}: the video is {state}");
+        // The range after the cut was asked for; now it is redirected.
+        site.detours[0].release();
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while site.detours[0].seen.load(Ordering::Relaxed) < 2 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{src}: no later range"
             );
-            page.run_event_loop(Duration::from_millis(200), Duration::from_secs(10));
-            let later = common::media_probe::evaluate(&mut page, UPLOADS_OF_V);
-            assert_eq!(later, refused, "{src}");
+            page.run_event_loop(Duration::from_millis(1), Duration::from_secs(1));
+            std::thread::sleep(Duration::from_millis(10));
         }
+        let uploads = eventually(&mut page, UPLOADS_OF_V, &refused);
+        let state = common::media_probe::evaluate(&mut page, STATE_OF_V);
+        assert_eq!(uploads, refused, "{src}: the video is {state}");
+        page.run_event_loop(Duration::from_millis(200), Duration::from_secs(10));
+        let later = common::media_probe::evaluate(&mut page, UPLOADS_OF_V);
+        assert_eq!(later, refused, "{src}");
     });
 }
 

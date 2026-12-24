@@ -147,9 +147,10 @@ fn indexed_bindings() {
     assert_eq!(error(&mut gl), INVALID_ENUM);
     gl.bind_buffer_range(0x1234, 0, own(&gl, b), 0, 16);
     assert_eq!(error(&mut gl), INVALID_ENUM);
-    // Transform feedback buffers are not done.
+    // The transform feedback target goes to `feedback_bind_buffer`
+    // (`transform_feedback.rs`): it is no target of this function.
     gl.bind_buffer_base(TRANSFORM_FEEDBACK_BUFFER, 0, own(&gl, b));
-    assert_eq!(error(&mut gl), INVALID_OPERATION);
+    assert_eq!(error(&mut gl), INVALID_ENUM);
 }
 
 #[test]

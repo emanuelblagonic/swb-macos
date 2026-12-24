@@ -37,8 +37,12 @@
 //! driver keeping a deleted buffer in a vertex array object that is not
 //! bound (OpenGL ES 3.0.6 Appendix D.1.2).
 //!
-//! The pixel buffer targets are never bound; `COPY_READ_BUFFER` and
-//! `COPY_WRITE_BUFFER` are (they change no pointer's meaning).
+//! The pixel buffer targets and the generic transform feedback target are
+//! recorded only: the driver has a pixel buffer bound only inside a
+//! transfer of the layer (`pixel_buffers.rs`, ADR 0181 section 3), and
+//! buffers at the transform feedback points only between a begin and an
+//! end (`transform_feedback.rs`, section 4). `COPY_READ_BUFFER` and
+//! `COPY_WRITE_BUFFER` are bound (they change no pointer's meaning).
 
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -49,8 +53,9 @@ use crate::consts::{
     GL_ARRAY_BUFFER, GL_BYTE, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_ELEMENT_ARRAY_BUFFER,
     GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_FIXED, GL_FLOAT, GL_HALF_FLOAT, GL_INT,
     GL_INT_2_10_10_10_REV, GL_MAP_READ_BIT, GL_MAX_VERTEX_ATTRIBS, GL_PIXEL_PACK_BUFFER,
-    GL_PIXEL_UNPACK_BUFFER, GL_SHORT, GL_UNIFORM_BUFFER, GL_UNSIGNED_BYTE, GL_UNSIGNED_INT,
-    GL_UNSIGNED_INT_2_10_10_10_REV, GL_UNSIGNED_SHORT, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
+    GL_PIXEL_UNPACK_BUFFER, GL_SHORT, GL_TRANSFORM_FEEDBACK_BUFFER, GL_UNIFORM_BUFFER,
+    GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_INT_2_10_10_10_REV, GL_UNSIGNED_SHORT,
+    GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
 };
 use crate::context::GlContext;
 use crate::data::{Bytes, BytesMut};
@@ -99,6 +104,11 @@ pub(crate) struct VertexShadow {
     /// bound only inside a call of the layer (`pixel_buffers.rs`).
     pub(crate) pixel_pack: u32,
     pub(crate) pixel_unpack: u32,
+    /// The buffer of the generic binding point `TRANSFORM_FEEDBACK_BUFFER`
+    /// (a name; 0: none), recorded only as the two above: the driver's
+    /// transform feedback bindings are those of a capture
+    /// (`transform_feedback.rs`).
+    pub(crate) feedback_buffer: u32,
     /// The number of attributes.
     count: usize,
     /// True once a draw was refused because the driver's bindings had no
@@ -175,6 +185,21 @@ impl VertexShadow {
         self.buffers.get(&name).copied().unwrap_or(0)
     }
 
+    /// The serial of the buffer bound to `target` (0: none).
+    pub(crate) fn target_serial(&self, target: u32) -> u64 {
+        match target {
+            GL_ARRAY_BUFFER => self.serial(self.array_buffer),
+            GL_COPY_READ_BUFFER => self.serial(self.copy_read),
+            GL_COPY_WRITE_BUFFER => self.serial(self.copy_write),
+            GL_UNIFORM_BUFFER => self.serial(self.uniform.generic),
+            GL_PIXEL_PACK_BUFFER => self.serial(self.pixel_pack),
+            GL_PIXEL_UNPACK_BUFFER => self.serial(self.pixel_unpack),
+            GL_TRANSFORM_FEEDBACK_BUFFER => self.serial(self.feedback_buffer),
+            GL_ELEMENT_ARRAY_BUFFER => self.current().map_or(0, |array| array.element_buffer),
+            _ => 0,
+        }
+    }
+
     /// Records a `glBindBuffer` of one of the bound targets.
     pub(crate) fn bind(&mut self, target: u32, buffer: u32) -> Result<(), Error> {
         let serial = self.serial(buffer);
@@ -185,6 +210,7 @@ impl VertexShadow {
             GL_UNIFORM_BUFFER => self.uniform.generic = buffer,
             GL_PIXEL_PACK_BUFFER => self.pixel_pack = buffer,
             GL_PIXEL_UNPACK_BUFFER => self.pixel_unpack = buffer,
+            GL_TRANSFORM_FEEDBACK_BUFFER => self.feedback_buffer = buffer,
             GL_ELEMENT_ARRAY_BUFFER => self.current_mut()?.element_buffer = serial,
             _ => return Err(Error::Refused("a buffer target outside the subset")),
         }
@@ -201,6 +227,7 @@ impl VertexShadow {
             GL_UNIFORM_BUFFER => self.uniform.generic != 0,
             GL_PIXEL_PACK_BUFFER => self.pixel_pack != 0,
             GL_PIXEL_UNPACK_BUFFER => self.pixel_unpack != 0,
+            GL_TRANSFORM_FEEDBACK_BUFFER => self.feedback_buffer != 0,
             GL_ELEMENT_ARRAY_BUFFER => self.current()?.element_buffer != 0,
             _ => return Err(Error::Refused("a buffer target outside the subset")),
         };
@@ -221,6 +248,7 @@ impl VertexShadow {
             &mut self.copy_write,
             &mut self.pixel_pack,
             &mut self.pixel_unpack,
+            &mut self.feedback_buffer,
         ] {
             if *binding == name {
                 *binding = 0;
@@ -239,6 +267,18 @@ impl VertexShadow {
                 }
             }
         }
+    }
+
+    /// True if an enabled attribute of the bound vertex array object
+    /// reads the buffer `serial`.
+    pub(crate) fn reads(&self, serial: u64) -> bool {
+        serial != 0
+            && self.current().is_ok_and(|array| {
+                array
+                    .attributes
+                    .iter()
+                    .any(|&(enabled, buffer)| enabled && buffer == serial)
+            })
     }
 
     /// Records an enable or disable; refused for an index that the driver
@@ -393,6 +433,7 @@ impl GlContext {
     pub fn delete_buffer(&mut self, buffer: Buffer) -> Result<(), Error> {
         let name = buffer.into_name_in(self.id)?;
         let gl = self.gl()?;
+        self.feedback_buffer_deleted(gl, self.vertex.serial(name));
         // SAFETY: one name.
         unsafe { (gl.delete_buffers)(1, &raw const name) };
         #[cfg(target_os = "macos")]
@@ -440,6 +481,7 @@ impl GlContext {
             BufferData::Size(size) => (size, std::ptr::null()),
         };
         let size = isize::try_from(size).map_err(|_| Error::Refused("buffer size"))?;
+        self.feedback_allows_storage(self.vertex.target_serial(target))?;
         let gl = self.gl()?;
         self.enter_pixel_target(gl, target);
         // SAFETY: the driver reads `size` bytes from `pointer`, which has
@@ -770,6 +812,7 @@ impl GlContext {
     ) -> Result<(), Error> {
         self.vertex.ready()?;
         self.vertex.check_attributes()?;
+        let captured = self.feedback_draw(mode, count, instances)?;
         let gl = self.gl()?;
         self.check_driver_bindings(gl, false)?;
         #[cfg(target_os = "macos")]
@@ -785,6 +828,9 @@ impl GlContext {
         }
         #[cfg(target_os = "macos")]
         GlContext::end_bounded_draw(gl, disabled);
+        if let Some(vertices) = captured {
+            self.feedback_drawn(vertices);
+        }
         Ok(())
     }
 
@@ -827,6 +873,7 @@ impl GlContext {
         self.vertex.ready()?;
         self.vertex.bound(GL_ELEMENT_ARRAY_BUFFER)?;
         self.vertex.check_attributes()?;
+        self.feedback_allows_elements()?;
         let gl = self.gl()?;
         self.check_driver_bindings(gl, true)?;
         #[cfg(target_os = "macos")]
@@ -860,7 +907,8 @@ mod tests {
     use super::VertexShadow;
     use crate::consts::{
         GL_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_ELEMENT_ARRAY_BUFFER, GL_FLOAT, GL_INT,
-        GL_INT_2_10_10_10_REV, GL_PIXEL_PACK_BUFFER, GL_PIXEL_UNPACK_BUFFER, GL_UNSIGNED_BYTE,
+        GL_INT_2_10_10_10_REV, GL_PIXEL_PACK_BUFFER, GL_PIXEL_UNPACK_BUFFER,
+        GL_TRANSFORM_FEEDBACK_BUFFER, GL_UNIFORM_BUFFER, GL_UNSIGNED_BYTE,
     };
 
     fn shadow() -> VertexShadow {
@@ -941,9 +989,23 @@ mod tests {
         assert_eq!((s.pixel_pack, s.pixel_unpack), (5, 5));
         s.deleted(5);
         assert_eq!((s.pixel_pack, s.pixel_unpack), (0, 0));
-        // TRANSFORM_FEEDBACK_BUFFER is outside the subset.
-        assert!(s.bind(0x8C8E, 4).is_err());
-        assert!(s.bound(0x8C8E).is_err());
+        // So is the generic binding point of transform feedback.
+        assert!(s.bound(GL_TRANSFORM_FEEDBACK_BUFFER).is_err());
+        s.bind(GL_TRANSFORM_FEEDBACK_BUFFER, 6).expect("target");
+        assert!(s.bound(GL_TRANSFORM_FEEDBACK_BUFFER).is_ok());
+        assert_eq!(s.target_serial(GL_TRANSFORM_FEEDBACK_BUFFER), s.serial(6));
+        s.deleted(6);
+        assert_eq!(s.feedback_buffer, 0);
+        // And the generic binding of the uniform buffers.
+        assert!(s.bound(GL_UNIFORM_BUFFER).is_err());
+        s.bind(GL_UNIFORM_BUFFER, 7).expect("target");
+        assert!(s.bound(GL_UNIFORM_BUFFER).is_ok());
+        assert_eq!(s.target_serial(GL_UNIFORM_BUFFER), s.serial(7));
+        s.deleted(7);
+        assert_eq!(s.uniform.generic, 0);
+        // A target outside the subset (DRAW_INDIRECT_BUFFER).
+        assert!(s.bind(0x8F3F, 4).is_err());
+        assert!(s.bound(0x8F3F).is_err());
         assert!(s.set_enabled(16, true).is_err());
         assert!(VertexShadow::default().ready().is_err());
         assert_eq!(VertexShadow::new(1, 1000).count, 64);

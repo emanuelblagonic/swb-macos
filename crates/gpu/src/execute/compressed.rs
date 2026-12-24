@@ -9,35 +9,71 @@
 //! target takes, a region inside the level that the process recorded, at
 //! block boundaries. The driver gets no compressed call that fails one of
 //! them. For that the process follows the texture bindings (the active
-//! unit and the texture of each unit and target) and the compressed
-//! levels of each texture; an image that another command replaces
-//! (`TexImage`, `TexStorage*`) leaves the record.
+//! unit and the texture of each unit and target) and the images of each
+//! texture: the compressed ones, and the sizes of the others, which give
+//! the levels that `GenerateMipmap` replaces.
+//!
+//! The record of a compressed image stands for an image of the driver.
+//! So every command that changes an image changes the record: `TexImage`,
+//! `TexStorage*` and `GenerateMipmap` put images that are not compressed
+//! in its place. A texture with immutable storage takes no new image and
+//! no new storage (OpenGL ES 3.0.6 §3.8.4): the driver refuses them, so
+//! the record does not change. The browser sends none of these. The
+//! process refuses the compressed ones, and mipmaps of a compressed image
+//! (§3.8.10), which desktop OpenGL would make; the driver's error for the
+//! others goes to the page as every driver error does.
 //!
 //! <https://registry.khronos.org/webgl/extensions/WEBGL_compressed_texture_s3tc/>
 
 use std::collections::HashMap;
 
 use swb_gl_ffi::{Bytes, GlContext, Pixels};
-use swb_gpu_ipc::{CompressedFormat, ExtCommand, ImageTarget, TextureTarget};
+use swb_gpu_ipc::{CompressedFormat, ExtCommand, ImageTarget, TextureParameter, TextureTarget};
 
 use super::{CUBE_FACES, DriverLimits, Env, Lost, bytes, check_image_size, refuse};
 
-/// A compressed image of a texture.
+/// An image of a texture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Level {
-    format: CompressedFormat,
+    /// The format of a compressed image; `None` for another image.
+    format: Option<CompressedFormat>,
     size: [u32; 3],
 }
 
-/// The texture bindings and the compressed images of a context.
+/// `TEXTURE_MAX_LEVEL` of a new texture (OpenGL ES 3.0.6 Table 6.10).
+const DEFAULT_MAX_LEVEL: u32 = 1000;
+
+/// What the process records of a texture.
+#[derive(Debug)]
+struct Texture {
+    /// The images, by image target and level.
+    images: HashMap<(ImageTarget, u32), Level>,
+    /// The levels of `texStorage*`: the storage is immutable.
+    immutable: Option<u32>,
+    /// `TEXTURE_BASE_LEVEL` and `TEXTURE_MAX_LEVEL`.
+    range: (u32, u32),
+}
+
+impl Default for Texture {
+    fn default() -> Texture {
+        Texture {
+            images: HashMap::new(),
+            immutable: None,
+            range: (0, DEFAULT_MAX_LEVEL),
+        }
+    }
+}
+
+/// The texture bindings and the images of the textures of a context.
 #[derive(Debug, Default)]
 pub(super) struct Shadow {
     /// The active texture unit.
     unit: u32,
     /// The texture of each unit and target that has one.
     bound: HashMap<(u32, TextureTarget), u32>,
-    /// The compressed images of each texture, by image target and level.
-    images: HashMap<u32, HashMap<(ImageTarget, u32), Level>>,
+    /// The record of each texture that got an image, storage or a level
+    /// range.
+    textures: HashMap<u32, Texture>,
 }
 
 /// The image targets of a texture target.
@@ -66,7 +102,7 @@ impl Shadow {
 
     /// `deleteTexture`: the texture leaves every binding.
     pub(super) fn delete(&mut self, texture: u32) {
-        self.images.remove(&texture);
+        self.textures.remove(&texture);
         self.bound.retain(|_, id| *id != texture);
     }
 
@@ -75,23 +111,164 @@ impl Shadow {
         self.bound.get(&(self.unit, target)).copied()
     }
 
-    /// An image that is not compressed replaced the image `level` of
-    /// `target`.
-    pub(super) fn replaced(&mut self, target: ImageTarget, level: u32) {
-        if let Some(images) = self
-            .current(target.texture_target())
-            .and_then(|id| self.images.get_mut(&id))
-        {
-            images.remove(&(target, level));
+    /// The record of the texture bound to `target` on the active unit.
+    fn texture(&mut self, target: TextureTarget) -> Option<&mut Texture> {
+        let id = self.current(target)?;
+        Some(self.textures.entry(id).or_default())
+    }
+
+    /// The image `level` of `target` of the bound texture, if the record
+    /// has one.
+    fn level(&self, target: ImageTarget, level: u32) -> Option<Level> {
+        let id = self.current(target.texture_target())?;
+        self.textures
+            .get(&id)?
+            .images
+            .get(&(target, level))
+            .copied()
+    }
+
+    /// `texParameteri`: the level range of the bound texture, which
+    /// `generateMipmap` reads.
+    pub(super) fn parameter(&mut self, target: TextureTarget, name: TextureParameter, value: i32) {
+        if !matches!(
+            name,
+            TextureParameter::BaseLevel | TextureParameter::MaxLevel
+        ) {
+            return;
+        }
+        let Some(texture) = self.texture(target) else {
+            return;
+        };
+        // The decoder refused a negative level.
+        let level = u32::try_from(value).unwrap_or(0);
+        if name == TextureParameter::BaseLevel {
+            texture.range.0 = level;
+        } else {
+            texture.range.1 = level;
         }
     }
 
-    /// `texStorage*` gave the texture of `target` images that are not
-    /// compressed.
-    pub(super) fn stored(&mut self, target: TextureTarget) {
-        if let Some(id) = self.current(target) {
-            self.images.remove(&id);
+    /// The bound texture of `target` gets the image `level` of `size`
+    /// (`format`: of a compressed image). False, and no change, if no
+    /// texture is bound or its storage is immutable: the driver refuses
+    /// the image.
+    fn set_image(
+        &mut self,
+        (target, level): (ImageTarget, u32),
+        format: Option<CompressedFormat>,
+        size: [u32; 3],
+    ) -> bool {
+        let Some(texture) = self.texture(target.texture_target()) else {
+            return false;
+        };
+        if texture.immutable.is_some() {
+            return false;
         }
+        texture
+            .images
+            .insert((target, level), Level { format, size });
+        true
+    }
+
+    /// `TexImage`: an image of `size` that is not compressed replaces the
+    /// image `level` of `target`, unless the driver refuses it (its error
+    /// goes to the page).
+    pub(super) fn replaced(&mut self, target: ImageTarget, level: u32, size: [u32; 3]) {
+        let _ = self.set_image((target, level), None, size);
+    }
+
+    /// `TexStorage*`: the bound texture of `target` gets its `levels`
+    /// images from `size` down, which are not compressed, unless the
+    /// driver refuses the storage (its error goes to the page).
+    pub(super) fn stored(&mut self, target: TextureTarget, levels: u32, size: [u32; 3]) {
+        let _ = self.set_storage(target, levels, None, size);
+    }
+
+    /// The storage of the bound texture of `target`. False, and no change,
+    /// where the driver refuses it: no texture is bound, the texture has
+    /// storage, or the levels are more than those of its largest side
+    /// (OpenGL ES 3.0.6 §3.8.4).
+    fn set_storage(
+        &mut self,
+        target: TextureTarget,
+        levels: u32,
+        format: Option<CompressedFormat>,
+        size: [u32; 3],
+    ) -> bool {
+        let largest = largest_side(target, size);
+        if levels == 0 || largest == 0 || levels > largest.ilog2() + 1 {
+            return false;
+        }
+        let Some(texture) = self.texture(target) else {
+            return false;
+        };
+        if texture.immutable.is_some() {
+            return false;
+        }
+        texture.immutable = Some(levels);
+        texture.images.clear();
+        for level in 0..levels {
+            let size = level_size(target, size, level);
+            for &face in image_targets(target) {
+                texture.images.insert((face, level), Level { format, size });
+            }
+        }
+        true
+    }
+
+    /// `generateMipmap` of the bound texture of `target`: the levels after
+    /// the base level, up to the last of the chain and `TEXTURE_MAX_LEVEL`,
+    /// get images that are not compressed (OpenGL ES 3.0.6 §3.8.10). A
+    /// texture with immutable storage has its images already. A base image
+    /// that is compressed gives no mipmaps in OpenGL ES; desktop OpenGL
+    /// would make them, so the process refuses the command.
+    pub(super) fn mipmaps(&mut self, target: TextureTarget) -> Result<(), Lost> {
+        let Some(texture) = self.texture(target) else {
+            return Ok(());
+        };
+        let faces = image_targets(target);
+        let (base, max) = texture.range;
+        // §3.8.10: the base level of immutable storage is one of its levels.
+        let base = match texture.immutable {
+            Some(levels) => base.min(levels.saturating_sub(1)),
+            None => base,
+        };
+        let Some(image) = faces
+            .first()
+            .and_then(|&face| texture.images.get(&(face, base)))
+        else {
+            // No base image: the driver refuses the call.
+            return Ok(());
+        };
+        let image = *image;
+        if image.format.is_some() {
+            return Err(refuse("mipmaps of a compressed image"));
+        }
+        let largest = largest_side(target, image.size);
+        if texture.immutable.is_some() || largest == 0 {
+            return Ok(());
+        }
+        let last = max.min(base.saturating_add(largest.ilog2()));
+        for level in base.saturating_add(1)..=last {
+            let size = level_size(target, image.size, level - base);
+            for &face in faces {
+                let plain = Level { format: None, size };
+                texture.images.insert((face, level), plain);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The side of a level 0 of `size` that gives the number of its levels:
+/// the depth counts only in a 3D texture.
+fn largest_side(target: TextureTarget, size: [u32; 3]) -> u32 {
+    let flat = size[0].max(size[1]);
+    if target == TextureTarget::Texture3d {
+        flat.max(size[2])
+    } else {
+        flat
     }
 }
 
@@ -266,7 +443,9 @@ impl Shadow {
             // (`pixel_buffers.rs`).
             ExtCommand::PackPixels { .. }
             | ExtCommand::UnpackImage { .. }
-            | ExtCommand::UnpackSubImage { .. } => {
+            | ExtCommand::UnpackSubImage { .. }
+            | ExtCommand::Feedback(_)
+            | ExtCommand::DrawingFormat { .. } => {
                 return Err(refuse("a pixel buffer command that was not run"));
             }
         }
@@ -286,14 +465,17 @@ impl Shadow {
         limits: &DriverLimits,
     ) -> Result<(), Lost> {
         check_image(target, level, format, size, limits)?;
-        let texture = self
-            .current(target.texture_target())
-            .ok_or_else(|| refuse("a compressed image without a texture"))?;
-        gl.compressed_tex_image_from(target.gl(), level as i32, format.gl(), size, data)?;
+        if self.current(target.texture_target()).is_none() {
+            return Err(refuse("a compressed image without a texture"));
+        }
         // Also an empty image: the browser has it as an image of the
         // format.
-        let images = self.images.entry(texture).or_default();
-        images.insert((target, level), Level { format, size });
+        if !self.set_image((target, level), Some(format), size) {
+            return Err(refuse(
+                "a compressed image for a texture with immutable storage",
+            ));
+        }
+        gl.compressed_tex_image_from(target.gl(), level as i32, format.gl(), size, data)?;
         Ok(())
     }
 
@@ -307,15 +489,14 @@ impl Shadow {
         data: Pixels<'_>,
     ) -> Result<(), Lost> {
         let image = self
-            .current(target.texture_target())
-            .and_then(|id| self.images.get(&id))
-            .and_then(|images| images.get(&(target, level)))
+            .level(target, level)
+            .filter(|image| image.format.is_some())
             .ok_or_else(|| refuse("a compressed region of an image that is not one"))?;
         let [block_width, block_height, _] = format.block();
         let layers = offset[2]
             .checked_add(size[2])
             .is_some_and(|end| end <= image.size[2]);
-        if image.format != format
+        if image.format != Some(format)
             || !span_fits(offset[0], size[0], image.size[0], block_width)
             || !span_fits(offset[1], size[1], image.size[1], block_height)
             || !layers
@@ -352,18 +533,14 @@ impl Shadow {
         let faces = image_targets(target);
         let first = faces.first().copied().unwrap_or(ImageTarget::Texture2d);
         check_image(first, 0, format, size, env.limits)?;
-        // OpenGL ES 3.0.6 §3.8.4: at most the levels of the largest side.
-        let largest = if target == TextureTarget::Texture3d {
-            size[0].max(size[1]).max(size[2])
-        } else {
-            size[0].max(size[1])
-        };
-        if levels == 0 || levels > largest.ilog2() + 1 {
-            return Err(refuse("more levels than the texture has"));
+        if self.current(target).is_none() {
+            return Err(refuse("compressed storage without a texture"));
         }
-        let texture = self
-            .current(target)
-            .ok_or_else(|| refuse("compressed storage without a texture"))?;
+        if !self.set_storage(target, levels, Some(format), size) {
+            return Err(refuse(
+                "compressed storage of too many levels, or for a texture that has storage",
+            ));
+        }
         let dimensions = [size[0] as i32, size[1] as i32, size[2] as i32];
         if matches!(
             target,
@@ -379,13 +556,10 @@ impl Shadow {
                 dimensions[1],
             )?;
         }
-        let images = self.images.entry(texture).or_default();
-        images.clear();
         for level in 0..levels {
             let size = level_size(target, size, level);
             for &face in faces {
                 fill_zero_blocks(gl, (face, level), format, size, env.zeros)?;
-                images.insert((face, level), Level { format, size });
             }
         }
         Ok(())
@@ -394,8 +568,8 @@ impl Shadow {
 
 #[cfg(test)]
 mod tests {
-    use super::{Shadow, level_size, span_fits, whole_blocks};
-    use swb_gpu_ipc::{ImageTarget, TextureTarget};
+    use super::{Level, Shadow, level_size, span_fits, whole_blocks};
+    use swb_gpu_ipc::{CompressedFormat, ImageTarget, TextureParameter, TextureTarget};
 
     #[test]
     fn levels_are_whole_blocks_of_level_0() {
@@ -450,9 +624,115 @@ mod tests {
         assert_eq!(shadow.current(TextureTarget::Texture2d), Some(8));
         shadow.bind(TextureTarget::Texture2d, None);
         assert_eq!(shadow.current(TextureTarget::Texture2d), None);
-        // Nothing to forget for a texture without compressed images.
-        shadow.replaced(ImageTarget::Texture2d, 0);
-        shadow.stored(TextureTarget::CubeMap);
+        // No texture is bound: nothing is recorded (the driver refuses).
+        shadow.replaced(ImageTarget::Texture2d, 0, [4, 4, 1]);
+        shadow.stored(TextureTarget::CubeMap, 1, [4, 4, 1]);
+        assert!(shadow.mipmaps(TextureTarget::Texture2d).is_ok());
+        assert!(shadow.textures.is_empty());
+    }
+
+    const D2: TextureTarget = TextureTarget::Texture2d;
+    const IMAGE: ImageTarget = ImageTarget::Texture2d;
+
+    fn dxt1() -> Option<CompressedFormat> {
+        CompressedFormat::from_gl(0x83F0)
+    }
+
+    fn plain(size: [u32; 3]) -> Level {
+        Level { format: None, size }
+    }
+
+    fn compressed(size: [u32; 3]) -> Level {
+        let format = dxt1();
+        Level { format, size }
+    }
+
+    /// A shadow with the texture 1 bound to `TEXTURE_2D`.
+    fn bound() -> Shadow {
+        let mut shadow = Shadow::default();
+        shadow.bind(D2, Some(1));
+        shadow
+    }
+
+    #[test]
+    fn immutable_storage_takes_no_image_and_no_storage() {
+        for format in [None, dxt1()] {
+            let stored = |size| Some(Level { format, size });
+            let mut shadow = bound();
+            assert!(shadow.set_image((IMAGE, 0), dxt1(), [8, 8, 1]));
+            assert!(shadow.set_storage(D2, 2, format, [8, 8, 1]));
+            assert_eq!(shadow.level(IMAGE, 1), stored([4, 4, 1]));
+            assert_eq!(shadow.level(IMAGE, 2), None);
+            // The record stays as the driver has it.
+            assert!(!shadow.set_storage(D2, 1, dxt1(), [16, 16, 1]));
+            shadow.stored(D2, 1, [16, 16, 1]);
+            assert!(!shadow.set_image((IMAGE, 0), dxt1(), [4, 4, 1]));
+            shadow.replaced(IMAGE, 1, [2, 2, 1]);
+            assert_eq!(shadow.level(IMAGE, 0), stored([8, 8, 1]));
+            assert_eq!(shadow.level(IMAGE, 1), stored([4, 4, 1]));
+            // Mipmaps: none of a compressed image; the others are there.
+            assert_eq!(shadow.mipmaps(D2).is_ok(), format.is_none());
+            // A deleted texture takes its record with it.
+            shadow.delete(1);
+            shadow.bind(D2, Some(1));
+            assert_eq!(shadow.level(IMAGE, 0), None);
+            assert!(shadow.set_storage(D2, 1, None, [16, 16, 1]));
+        }
+        // More levels than the largest side has (the layers of an array do
+        // not count): the driver refuses, the texture stays as it was.
+        let mut shadow = bound();
+        assert!(!shadow.set_storage(D2, 5, None, [8, 8, 1]));
+        assert!(!shadow.set_storage(D2, 2, dxt1(), [1, 1, 8]));
+        assert!(shadow.set_image((IMAGE, 0), dxt1(), [4, 4, 1]));
+        assert!(shadow.set_storage(D2, 4, None, [8, 2, 1]));
+    }
+
+    #[test]
+    fn mipmaps_replace_the_levels_of_the_chain() {
+        let mut shadow = bound();
+        shadow.replaced(IMAGE, 0, [8, 4, 1]);
+        for level in [1, 3, 4, 6] {
+            assert!(shadow.set_image((IMAGE, level), dxt1(), [4, 4, 1]));
+        }
+        // Levels 1 to 3 are the chain of 8 x 4; 4 and 6 are after it.
+        assert!(shadow.mipmaps(D2).is_ok());
+        assert_eq!(shadow.level(IMAGE, 1), Some(plain([4, 2, 1])));
+        assert_eq!(shadow.level(IMAGE, 2), Some(plain([2, 1, 1])));
+        assert_eq!(shadow.level(IMAGE, 3), Some(plain([1, 1, 1])));
+        assert_eq!(shadow.level(IMAGE, 4), Some(compressed([4, 4, 1])));
+        assert_eq!(shadow.level(IMAGE, 5), None);
+        assert_eq!(shadow.level(IMAGE, 6), Some(compressed([4, 4, 1])));
+        // `TEXTURE_MAX_LEVEL` ends the chain; the base level starts it.
+        let mut shadow = bound();
+        shadow.replaced(IMAGE, 1, [8, 8, 1]);
+        for level in [0, 2, 3] {
+            assert!(shadow.set_image((IMAGE, level), dxt1(), [4, 4, 1]));
+        }
+        // The base level 0 is compressed.
+        assert!(shadow.mipmaps(D2).is_err());
+        shadow.parameter(D2, TextureParameter::BaseLevel, 1);
+        shadow.parameter(D2, TextureParameter::MaxLevel, 2);
+        shadow.parameter(D2, TextureParameter::MinFilter, 7);
+        assert!(shadow.mipmaps(D2).is_ok());
+        assert_eq!(shadow.level(IMAGE, 0), Some(compressed([4, 4, 1])));
+        assert_eq!(shadow.level(IMAGE, 2), Some(plain([4, 4, 1])));
+        assert_eq!(shadow.level(IMAGE, 3), Some(compressed([4, 4, 1])));
+        // A base level without an image, and an empty image: nothing.
+        shadow.parameter(D2, TextureParameter::BaseLevel, 9);
+        assert!(shadow.mipmaps(D2).is_ok());
+        shadow.replaced(IMAGE, 9, [0, 0, 1]);
+        assert!(shadow.mipmaps(D2).is_ok());
+        assert_eq!(shadow.level(IMAGE, 10), None);
+        // Every face of a cube map gets the levels.
+        let mut shadow = Shadow::default();
+        shadow.bind(TextureTarget::CubeMap, Some(2));
+        for face in super::CUBE_FACES {
+            shadow.replaced(face, 0, [2, 2, 1]);
+        }
+        assert!(shadow.mipmaps(TextureTarget::CubeMap).is_ok());
+        for face in super::CUBE_FACES {
+            assert_eq!(shadow.level(face, 1), Some(plain([1, 1, 1])));
+        }
     }
 
     #[test]

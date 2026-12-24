@@ -65,8 +65,6 @@ const LINEAR: u32 = 0x2601;
 const SRGB: u32 = 0x8C40;
 
 // Formats of the drawing buffer (ADR 0060 section 4).
-const RGBA8: u32 = 0x8058;
-const RGB8: u32 = 0x8051;
 const DEPTH_COMPONENT24: u32 = 0x81A6;
 const DEPTH24_STENCIL8: u32 = 0x88F0;
 const STENCIL_INDEX8: u32 = 0x8D48;
@@ -791,13 +789,10 @@ impl Context {
     }
 
     /// The color buffer of the drawing buffer: `RGBA8` (`RGB8` with `alpha:
-    /// false`), multisampled with `antialias` (ADR 0060 section 4).
+    /// false`) or the format of `drawingBufferStorage`, multisampled with
+    /// `antialias` (ADR 0060 section 4).
     pub(super) fn default_color_image(&self) -> ImageFacts {
-        let (format, sized) = if self.attributes.alpha {
-            (RGBA8, swb_gpu_ipc::SizedFormat::Rgba8)
-        } else {
-            (RGB8, swb_gpu_ipc::SizedFormat::Rgb8)
-        };
+        let (format, sized) = self.drawing_color_format();
         ImageFacts {
             size: [self.size().0, self.size().1],
             info: format_info(sized),

@@ -33,6 +33,7 @@ use crate::drawing::{DrawingBuffer, PageBindings, PageState};
 
 mod compressed;
 mod pixel_buffers;
+mod transform_feedback;
 
 /// The size of the parts in which `BufferData::Zeroed` fills its zeros.
 pub(crate) const ZERO_PART: usize = 1 << 20;
@@ -185,6 +186,7 @@ struct Objects {
     programs: HashMap<u32, ProgramObject>,
     vertex_arrays: HashMap<u32, VertexArray>,
     samplers: HashMap<u32, Sampler>,
+    feedbacks: HashMap<u32, swb_gl_ffi::TransformFeedback>,
     in_use: Option<InUse>,
     /// The id of the program in use.
     current: Option<u32>,
@@ -400,6 +402,12 @@ impl Live {
         let objects = &mut self.objects;
         match command {
             Command::UseContext { .. } => {}
+            Command::Ext(swb_gpu_ipc::ExtCommand::Feedback(command)) => {
+                transform_feedback::execute(gl, objects, command)?;
+            }
+            Command::Ext(swb_gpu_ipc::ExtCommand::DrawingFormat { format }) => {
+                self.drawing.set_format(format.gl());
+            }
             Command::Ext(command) => {
                 if !self.execute_pixel_buffer(command, env)? {
                     self.objects
@@ -683,7 +691,10 @@ impl Live {
                 target,
                 parameter,
                 value,
-            } => gl.tex_parameteri(target.gl(), parameter.gl(), *value)?,
+            } => {
+                objects.compressed.parameter(*target, *parameter, *value);
+                gl.tex_parameteri(target.gl(), parameter.gl(), *value)?;
+            }
             Command::TexParameterFloat {
                 target,
                 parameter,
@@ -708,7 +719,9 @@ impl Live {
                 if *width > max || *height > max {
                     return Err(refuse("a texture larger than the driver's limit"));
                 }
-                objects.compressed.stored(*target);
+                objects
+                    .compressed
+                    .stored(*target, *levels, [*width, *height, 1]);
                 gl.tex_storage_2d(
                     target.gl(),
                     *levels as i32,
@@ -750,7 +763,7 @@ impl Live {
                 if !fits {
                     return Err(refuse("a texture larger than the driver's limit"));
                 }
-                objects.compressed.stored(*target);
+                objects.compressed.stored(*target, *levels, *size);
                 gl.tex_storage_3d(
                     target.gl(),
                     *levels as i32,
@@ -799,7 +812,10 @@ impl Live {
                     pixels,
                 )?;
             }
-            Command::GenerateMipmap { target } => gl.generate_mipmap(target.gl())?,
+            Command::GenerateMipmap { target } => {
+                objects.compressed.mipmaps(*target)?;
+                gl.generate_mipmap(target.gl())?;
+            }
             Command::BindFramebuffer {
                 target,
                 framebuffer,
@@ -1117,7 +1133,7 @@ impl Live {
                 pixels,
             } => {
                 check_image_size(*target, *size, limits)?;
-                objects.compressed.replaced(*target, *level);
+                objects.compressed.replaced(*target, *level, *size);
                 let data = match pixels {
                     Some(data) => Some(bytes(data, env.transfer)?),
                     None => None,

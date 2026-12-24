@@ -74,6 +74,11 @@ object_handle!(
     Query
 );
 object_handle!(
+    /// A transform feedback object (`glGenTransformFeedbacks`; the
+    /// context's own one has no handle).
+    TransformFeedback
+);
+object_handle!(
     /// A vertex array object of the page (`glGenVertexArrays`; the
     /// context's own one has no handle).
     VertexArray

@@ -195,6 +195,84 @@ def inner_html_node_limit_js_on() -> Page:
 
 
 @case(
+    "A script that parses XML with DOMParser, with JavaScript on: 100,000 elements with "
+    "300-byte attributes (30 MB), a text of 50 MB, a CDATA section of 20 MB of `]` and a "
+    "comment of 20 MB of `- `: the XML parser reads each character once and makes one copy "
+    "of the text (ADR 0182)",
+    swb_args=JS,
+    time_limit_s=10,
+    rss_limit_mib=1024,
+)
+def dom_parser_xml_huge_js_on() -> Page:
+    script = (
+        "<script>const p = new DOMParser(); "
+        "const piece = '<i title=\"' + 'y'.repeat(290) + '\">t</i>'; "
+        "const a = p.parseFromString('<r>' + piece.repeat(100000) + '</r>', 'text/xml'); "
+        "const b = p.parseFromString('<r>' + 'x'.repeat(50 * 1024 * 1024) + '</r>', "
+        "'application/xml'); "
+        "const c = p.parseFromString('<r><![CDATA[' + ']'.repeat(20 * 1024 * 1024) + ']]><!--' + "
+        "'- '.repeat(10 * 1024 * 1024) + '--></r>', 'text/xml'); "
+        "console.log(a.documentElement.childNodes.length, b.documentElement.firstChild.length, "
+        "c.documentElement.childNodes.length);"
+        "</script>"
+    )
+    return Page(doc("<p>text</p>" + script))
+
+
+@case(
+    "A script that parses an XML text of 2,000,000 empty elements with DOMParser, with "
+    "JavaScript on: the parser stops at the node limit before it makes a node and the task "
+    "ends (ADR 0182, ADR 0028 section 16)",
+    expect_log="the DOM node limit",
+    swb_args=JS,
+    time_limit_s=10,
+)
+def dom_parser_xml_node_limit_js_on() -> Page:
+    script = (
+        "<script>new DOMParser().parseFromString('<r>' + '<i/>'.repeat(2000000) + '</r>', "
+        "'text/xml'); console.log('not reached');</script>"
+    )
+    return Page(doc("<p>text</p>" + script))
+
+
+@case(
+    "A script that gives DOMParser XML texts at the bounds of the XML parser, with JavaScript "
+    "on (ADR 0182): 1,000,000 nested elements with and without end tags (the depth limit of "
+    "512), a tag with 200,000 attributes and one of them twice, 100,000 namespace declarations "
+    "in scope (the limit is 256), 40 entities that each hold the one before twice (no entity "
+    "of a document type is expanded), 1,000,000 entity declarations, 3,000,000 character "
+    "references, a name of 20 MB, and an attribute value, a comment, a CDATA section and a "
+    "processing instruction of 20 MB that the end of the text cuts: each ends with one error "
+    "or one document, in a time that is linear in the text",
+    swb_args=JS,
+    time_limit_s=10,
+    rss_limit_mib=1024,
+)
+def dom_parser_xml_bounds_js_on() -> Page:
+    script = (
+        "<script>const p = new DOMParser(); "
+        "const E = s => { const d = p.parseFromString(s, 'text/xml'); "
+        "return d.getElementsByTagName('parsererror').length; }; const n = 1000000; "
+        "let attrs = ''; for (let i = 0; i < 200000; i++) attrs += ' a' + i + '=\"1\"'; "
+        "let spaces = ''; "
+        "for (let i = 0; i < 100000; i++) spaces += ' xmlns:p' + i + '=\"urn:' + i + '\"'; "
+        "let laughs = '<!DOCTYPE r [<!ENTITY a0 \"ha\">'; "
+        "for (let i = 1; i < 40; i++) "
+        "laughs += '<!ENTITY a' + i + ' \"&a' + (i - 1) + ';&a' + (i - 1) + ';\">'; "
+        "laughs += ']><r>&a39;</r>'; "
+        "console.log([E('<a>'.repeat(n)), E('<a>'.repeat(n) + '</a>'.repeat(n)), "
+        "E('<r' + attrs + '/>'), E('<r' + attrs + ' a7=\"2\"/>'), E('<r' + spaces + '/>'), "
+        "E(laughs), E('<!DOCTYPE r [' + '<!ENTITY e \"v\">'.repeat(n)), "
+        "E('<r>' + '&#x41;'.repeat(3 * n) + '</r>'), E('<' + 'a'.repeat(20 * n) + '/>'), "
+        "E('<r a=\"' + 'x'.repeat(20 * n)), E('<r><!--' + 'x'.repeat(20 * n)), "
+        "E('<r><![CDATA[' + ']]'.repeat(10 * n)), E('<r><?p ' + '?'.repeat(20 * n)), "
+        "E('<r>' + '\\r'.repeat(20 * n) + '</r>'), E('</a>'.repeat(n))].join(' '));"
+        "</script>"
+    )
+    return Page(doc("<p>text</p>" + script))
+
+
+@case(
     "A page of 500,000 elements and a script that runs querySelectorAll('*'), a selector "
     "with a descendant combinator, :nth-child and :not on all of them, with JavaScript on: "
     "each query is one pass over the tree",

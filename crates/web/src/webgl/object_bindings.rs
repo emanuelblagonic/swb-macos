@@ -51,6 +51,7 @@ fn class(kind: ObjectKind) -> ClassId {
         ObjectKind::Sampler => g::WEB_GL_SAMPLER,
         ObjectKind::Renderbuffer => g::WEB_GL_RENDERBUFFER,
         ObjectKind::Query => g::WEB_GL_QUERY,
+        ObjectKind::TransformFeedback => g::WEB_GL_TRANSFORM_FEEDBACK,
     }
 }
 
@@ -91,6 +92,7 @@ fn ended(data: &ContextData, (kind, id): (ObjectKind, u32)) -> bool {
         ObjectKind::Framebuffer => !shadow.framebuffers.framebuffers.contains_key(&id),
         ObjectKind::Renderbuffer => !shadow.renderbuffers.objects.contains_key(&id),
         ObjectKind::Query => !shadow.queries.objects.contains_key(&id),
+        ObjectKind::TransformFeedback => !shadow.feedback.has(id),
     }
 }
 
@@ -212,6 +214,7 @@ pub(crate) fn delete(
         ObjectKind::Sampler => data.ctx.delete_sampler(object),
         ObjectKind::Renderbuffer => data.ctx.delete_renderbuffer(object),
         ObjectKind::Query => data.ctx.delete_query(object),
+        ObjectKind::TransformFeedback => data.ctx.delete_transform_feedback(object),
     }
     forget_ended(data, deleted);
     Ok(())
@@ -236,6 +239,7 @@ pub(crate) fn is(
         ObjectKind::Sampler => gl.is_sampler(object),
         ObjectKind::Renderbuffer => gl.is_renderbuffer(object),
         ObjectKind::Query => gl.is_query(object),
+        ObjectKind::TransformFeedback => gl.is_transform_feedback(object),
     })
 }
 
@@ -384,7 +388,10 @@ fn location_of(rt: &Runtime, location: Option<Platform>) -> b::Result<Option<Loc
 }
 
 /// A new `WebGLActiveInfo`.
-fn active_info(cx: &mut Cx<'_>, entry: Option<ActiveEntry>) -> b::Result<Option<Gc<Object>>> {
+pub(super) fn active_info(
+    cx: &mut Cx<'_>,
+    entry: Option<ActiveEntry>,
+) -> b::Result<Option<Gc<Object>>> {
     let Some(entry) = entry else { return Ok(None) };
     let realm = cx.realm();
     let data = cx.rt.alloc_host_data(ActiveInfo {

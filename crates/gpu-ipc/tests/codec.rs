@@ -1198,11 +1198,11 @@ fn hostile_records_give_their_errors() {
             |e| matches!(e, E::BadEnum { .. }),
         ),
         (
-            "sub-data at a transform feedback buffer",
+            "sub-data at a target outside WebGL 2 (DRAW_INDIRECT_BUFFER)",
             rec_bytes(
                 63,
                 &[
-                    words(&[0x8C8E]),
+                    words(&[0x8F3F]),
                     0u64.to_le_bytes().to_vec(),
                     vec![0],
                     words(&[0]),
@@ -1711,8 +1711,8 @@ fn hostile_uniform_buffer_records() -> Vec<(&'static str, Vec<u8>, Matcher)> {
             |e| matches!(e, E::OutOfRange { .. }),
         ),
         (
-            "the transform feedback target of a bind",
-            rec(17, &[0x8C8E, 1]),
+            "a target outside WebGL 2 (DRAW_INDIRECT_BUFFER) of a bind",
+            rec(17, &[0x8F3F, 1]),
             |e| matches!(e, E::BadEnum { .. }),
         ),
     ]

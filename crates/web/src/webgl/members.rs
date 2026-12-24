@@ -1,10 +1,8 @@
-//! The members of `WebGL2RenderingContext`: the trait of the generated glue,
-//! with the members that work delegating to `bindings.rs` and every other
-//! member under the rule for members that are not done (ADR 0060 section
-//! 10, [`super::bindings::not_done`]): no check, no record, a warning once
-//! per context and member, `INVALID_OPERATION`, and the result of a lost
-//! context (`null`, 0, `false`, -1 for a location, an invalidated object for
-//! `create*`). M23 step 5a3b moves its members out of the rule.
+//! The members of `WebGL2RenderingContext`: the trait of the generated glue.
+//! Each member delegates to `bindings.rs` or to the bindings file of its
+//! area. No member is left under the rule for members that are not done
+//! (ADR 0060 section 10; [`super::context::Context::not_done`] is the rule):
+//! ADR 0180 and ADR 0181 brought the last ones.
 
 #![allow(
     clippy::too_many_arguments,
@@ -14,7 +12,7 @@
 
 use swb_js::{Gc, Object, Value};
 
-use super::bindings::{self as w, not_done};
+use super::bindings as w;
 use super::compressed::{CompressedImage, CompressedRegion};
 use super::context::ObjectKind;
 use super::draws::Elements;
@@ -23,6 +21,7 @@ use super::object_bindings as o;
 use super::query_bindings as q;
 use super::state::ClearInput;
 use super::texture_bindings as tb;
+use super::transform_feedback_bindings as tf;
 use super::uniform_buffer_bindings as ub;
 use super::uniforms::{Form, UniformData};
 use super::uploads::{ImageSpec, Region};
@@ -111,16 +110,15 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         x::get_extension(cx, this, &name)
     }
 
-    /// `undefined drawingBufferStorage(GLenum sizedFormat, unsigned long width, unsigned long height)`: not done.
+    /// `undefined drawingBufferStorage(GLenum sizedFormat, unsigned long width, unsigned long height)`.
     fn drawing_buffer_storage(
         cx: &mut Cx<'_>,
         this: Platform,
-        _sized_format: u32,
-        _width: u32,
-        _height: u32,
+        sized_format: u32,
+        width: u32,
+        height: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "drawingBufferStorage")?;
-        Ok(())
+        w::drawing_buffer_storage(cx, this, sized_format, [width, height])
     }
 
     /// `undefined activeTexture(GLenum texture)`
@@ -2301,96 +2299,86 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         q::get_sync_parameter(cx, this, sync, pname)
     }
 
-    /// `WebGLTransformFeedback createTransformFeedback()`: not done.
+    /// `WebGLTransformFeedback createTransformFeedback()`
     fn create_transform_feedback(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        not_done(cx, this, "createTransformFeedback")?;
-        w::invalidated(cx, g::WEB_GL_TRANSFORM_FEEDBACK)
+        tf::create(cx, this)
     }
 
-    /// `undefined deleteTransformFeedback(WebGLTransformFeedback? tf)`: not done.
+    /// `undefined deleteTransformFeedback(WebGLTransformFeedback? tf)`
     fn delete_transform_feedback(
         cx: &mut Cx<'_>,
         this: Platform,
-        _tf: Option<Platform>,
+        tf: Option<Platform>,
     ) -> b::Result<()> {
-        not_done(cx, this, "deleteTransformFeedback")?;
-        Ok(())
+        o::delete(cx, this, tf, ObjectKind::TransformFeedback)
     }
 
-    /// `GLboolean isTransformFeedback(WebGLTransformFeedback? tf)`: not done.
+    /// `GLboolean isTransformFeedback(WebGLTransformFeedback? tf)`
     fn is_transform_feedback(
         cx: &mut Cx<'_>,
         this: Platform,
-        _tf: Option<Platform>,
+        tf: Option<Platform>,
     ) -> b::Result<bool> {
-        not_done(cx, this, "isTransformFeedback")?;
-        Ok(false)
+        o::is(cx, this, tf, ObjectKind::TransformFeedback)
     }
 
-    /// `undefined bindTransformFeedback(GLenum target, WebGLTransformFeedback? tf)`: not done.
+    /// `undefined bindTransformFeedback(GLenum target, WebGLTransformFeedback? tf)`
     fn bind_transform_feedback(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _tf: Option<Platform>,
+        target: u32,
+        tf: Option<Platform>,
     ) -> b::Result<()> {
-        not_done(cx, this, "bindTransformFeedback")?;
-        Ok(())
+        tf::bind(cx, this, target, tf)
     }
 
-    /// `undefined beginTransformFeedback(GLenum primitiveMode)`: not done.
+    /// `undefined beginTransformFeedback(GLenum primitiveMode)`
     fn begin_transform_feedback(
         cx: &mut Cx<'_>,
         this: Platform,
-        _primitive_mode: u32,
+        primitive_mode: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "beginTransformFeedback")?;
-        Ok(())
+        tf::begin(cx, this, primitive_mode)
     }
 
-    /// `undefined endTransformFeedback()`: not done.
+    /// `undefined endTransformFeedback()`
     fn end_transform_feedback(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        not_done(cx, this, "endTransformFeedback")?;
-        Ok(())
+        tf::end(cx, this)
     }
 
-    /// `undefined transformFeedbackVaryings(WebGLProgram program, sequence<DOMString> varyings, GLenum bufferMode)`: not done.
+    /// `undefined transformFeedbackVaryings(WebGLProgram program, sequence<DOMString> varyings, GLenum bufferMode)`
     fn transform_feedback_varyings(
         cx: &mut Cx<'_>,
         this: Platform,
-        _program: Platform,
-        _varyings: Vec<String>,
-        _buffer_mode: u32,
+        program: Platform,
+        varyings: Vec<String>,
+        buffer_mode: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "transformFeedbackVaryings")?;
-        Ok(())
+        tf::varyings(cx, this, program, varyings, buffer_mode)
     }
 
-    /// `WebGLActiveInfo? getTransformFeedbackVarying(WebGLProgram program, GLuint index)`: not done.
+    /// `WebGLActiveInfo? getTransformFeedbackVarying(WebGLProgram program, GLuint index)`
     fn get_transform_feedback_varying(
         cx: &mut Cx<'_>,
         this: Platform,
-        _program: Platform,
-        _index: u32,
+        program: Platform,
+        index: u32,
     ) -> b::Result<Option<Gc<Object>>> {
-        not_done(cx, this, "getTransformFeedbackVarying")?;
-        Ok(None)
+        tf::get_varying(cx, this, program, index)
     }
 
-    /// `undefined pauseTransformFeedback()`: not done.
+    /// `undefined pauseTransformFeedback()`
     fn pause_transform_feedback(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        not_done(cx, this, "pauseTransformFeedback")?;
-        Ok(())
+        tf::pause(cx, this, false)
     }
 
-    /// `undefined resumeTransformFeedback()`: not done.
+    /// `undefined resumeTransformFeedback()`
     fn resume_transform_feedback(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        not_done(cx, this, "resumeTransformFeedback")?;
-        Ok(())
+        tf::pause(cx, this, true)
     }
 
     /// `undefined bindBufferBase(GLenum target, GLuint index, WebGLBuffer? buffer)`
-    /// (`UNIFORM_BUFFER`; the transform feedback target is not done).
+    /// (`TRANSFORM_FEEDBACK_BUFFER` and `UNIFORM_BUFFER`).
     fn bind_buffer_base(
         cx: &mut Cx<'_>,
         this: Platform,
@@ -2398,11 +2386,14 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         index: u32,
         buffer: Option<Platform>,
     ) -> b::Result<()> {
-        ub::bind_buffer_base(cx, this, target, index, buffer)
+        if !tf::bind_buffer(cx, this, target, index, buffer, None)? {
+            ub::bind_buffer_base(cx, this, target, index, buffer)?;
+        }
+        Ok(())
     }
 
     /// `undefined bindBufferRange(GLenum target, GLuint index, WebGLBuffer? buffer, GLintptr offset, GLsizeiptr size)`
-    /// (`UNIFORM_BUFFER`; the transform feedback target is not done).
+    /// (`TRANSFORM_FEEDBACK_BUFFER` and `UNIFORM_BUFFER`).
     fn bind_buffer_range(
         cx: &mut Cx<'_>,
         this: Platform,
@@ -2412,18 +2403,23 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         offset: i64,
         size: i64,
     ) -> b::Result<()> {
-        ub::bind_buffer_range(cx, this, (target, index), buffer, (offset, size))
+        if !tf::bind_buffer(cx, this, target, index, buffer, Some((offset, size)))? {
+            ub::bind_buffer_range(cx, this, (target, index), buffer, (offset, size))?;
+        }
+        Ok(())
     }
 
     /// `any getIndexedParameter(GLenum target, GLuint index)` (the names
-    /// of `UNIFORM_BUFFER`; those of the transform feedback buffers are
-    /// not done).
+    /// of the transform feedback buffers and of `UNIFORM_BUFFER`).
     fn get_indexed_parameter(
         cx: &mut Cx<'_>,
         this: Platform,
         target: u32,
         index: u32,
     ) -> b::Result<Value> {
+        if let Some(value) = tf::get_indexed_parameter(cx, this, target, index)? {
+            return Ok(value);
+        }
         ub::get_indexed_parameter(cx, this, target, index)
     }
 
