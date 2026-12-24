@@ -629,6 +629,15 @@ capture writes nothing and the next draw after the resume continues
 where the capture stopped; `TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN` counts
 the primitives of the draws that were not paused.
 
+A paused capture can end while another program, or none, is in use (also by
+the delete of one of its buffers). Apple's drivers do not take that: the
+software renderer reads through a null pointer, which ended the GPU process
+of all pages, and the accelerated one keeps the capture. So the layer puts
+the program of the capture in use for `glEndTransformFeedback` and then the
+other program again. For that it keeps the delete of a program from the
+driver while the program is in use or in a capture (found by a review,
+2026-12-24; driver tests on both renderers).
+
 The transform feedback objects count in the page's object budget (65,536
 for each context, as the other object kinds).
 

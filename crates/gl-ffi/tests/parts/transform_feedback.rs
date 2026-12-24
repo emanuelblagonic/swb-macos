@@ -424,6 +424,92 @@ fn deletes_during_a_capture() {
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
 }
 
+/// A paused capture ends while another program, or none, is in use: the
+/// driver ends it too, so the next capture writes from the start of its
+/// range. In the second round the delete of its buffer ends it in the driver.
+#[test]
+fn a_paused_capture_ends_beside_another_program() {
+    let (mut gl, program, _keep) = scene();
+    let other = capture_program(&gl, &["v_twice"], false);
+    for in_use in [Some(&other), None] {
+        for delete_buffer in [false, true] {
+            let out = store(&mut gl, 96);
+            gl.use_program(Some(&program)).expect("use");
+            gl.bind_feedback_buffer(0, Some(&out), None).expect("base");
+            gl.begin_transform_feedback(GL_POINTS).expect("begin");
+            gl.draw_arrays(GL_POINTS, 0, 1).expect("draw");
+            gl.pause_transform_feedback().expect("pause");
+            gl.use_program(in_use).expect("use another");
+            if delete_buffer {
+                gl.delete_buffer(out).expect("delete");
+            }
+            gl.end_transform_feedback().expect("end");
+            let next = store(&mut gl, 96);
+            gl.use_program(Some(&program)).expect("use");
+            gl.bind_feedback_buffer(0, Some(&next), None).expect("base");
+            gl.begin_transform_feedback(GL_POINTS).expect("begin");
+            gl.draw_arrays(GL_POINTS, 0, 2).expect("draw");
+            gl.end_transform_feedback().expect("end");
+            let got = contents(&mut gl, &next, 96);
+            assert_eq!(got[..24], twice_and_sum(&[0, 1]));
+            assert_eq!(got[24..], [7; 72]);
+        }
+    }
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// Programs that are deleted while they are in use, or in a paused capture,
+/// live until neither is true.
+#[test]
+fn deleted_programs_beside_a_paused_capture() {
+    let (mut gl, program, _keep) = scene();
+    let out = store(&mut gl, 96);
+    gl.bind_feedback_buffer(0, Some(&out), None).expect("base");
+    // Deleted before the capture that uses it begins.
+    gl.delete_program(program).expect("delete");
+    gl.begin_transform_feedback(GL_POINTS).expect("begin");
+    gl.draw_arrays(GL_POINTS, 0, 1).expect("draw");
+    gl.pause_transform_feedback().expect("pause");
+    // Another program, deleted while it is in use at the end.
+    let other = capture_program(&gl, &["v_twice"], false);
+    gl.use_program(Some(&other)).expect("use");
+    gl.delete_program(other).expect("delete");
+    gl.end_transform_feedback().expect("end");
+    assert_eq!(contents(&mut gl, &out, 96)[..12], twice_and_sum(&[0]));
+    // It is still in use: it captures 8 bytes for each vertex.
+    gl.begin_transform_feedback(GL_POINTS).expect("begin");
+    gl.draw_arrays(GL_POINTS, 0, 1).expect("draw");
+    gl.end_transform_feedback().expect("end");
+    gl.use_program(None).expect("none");
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// The paused capture of an object that is not bound ends when the object is
+/// bound again after the delete of its buffer, beside another program.
+#[test]
+fn a_doomed_capture_ends_beside_no_program() {
+    let (mut gl, program, _keep) = scene();
+    let out = store(&mut gl, 96);
+    let object = gl.create_transform_feedback().expect("object");
+    gl.bind_transform_feedback(Some(&object)).expect("bind");
+    gl.bind_feedback_buffer(0, Some(&out), None).expect("base");
+    gl.begin_transform_feedback(GL_POINTS).expect("begin");
+    gl.pause_transform_feedback().expect("pause");
+    gl.bind_transform_feedback(None).expect("bind");
+    gl.use_program(None).expect("none");
+    gl.delete_buffer(out).expect("delete");
+    gl.bind_transform_feedback(Some(&object)).expect("bind");
+    gl.end_transform_feedback().expect("end");
+    let out = store(&mut gl, 96);
+    gl.use_program(Some(&program)).expect("use");
+    gl.bind_feedback_buffer(0, Some(&out), None).expect("base");
+    gl.begin_transform_feedback(GL_POINTS).expect("begin");
+    gl.draw_arrays(GL_POINTS, 0, 2).expect("draw");
+    gl.end_transform_feedback().expect("end");
+    assert_eq!(contents(&mut gl, &out, 96)[..24], twice_and_sum(&[0, 1]));
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
 /// Captured data in an element array buffer reaches the bounds of draws:
 /// the largest index of the buffer is computed again.
 #[cfg(target_os = "macos")]

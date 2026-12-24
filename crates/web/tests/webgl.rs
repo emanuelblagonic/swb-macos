@@ -552,6 +552,35 @@ fn dropped_contexts_make_room() {
     assert_eq!(made, serde_json::json!([false, 0]));
 }
 
+/// `bindBufferRange` with numbers past 2^31 is `INVALID_OPERATION`, before
+/// most of the checks for `INVALID_VALUE` (the answers of Chrome 159), and
+/// the context stays.
+#[test]
+fn buffer_ranges_past_the_limit() {
+    let (mut rt, _) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
+    let errors = answer(
+        &mut rt,
+        "(() => { const gl = document.getElementById('c').getContext('webgl2'); \
+         const errors = (to, ranges) => { const b = gl.createBuffer(); gl.bindBuffer(to, b); \
+           gl.bufferData(to, 64, gl.STATIC_DRAW); \
+           return ranges.map(([offset, size]) => { \
+             gl.bindBufferRange(to, 0, b, offset, size); return gl.getError(); }); }; \
+         const G = 2 ** 32; \
+         return [errors(gl.TRANSFORM_FEEDBACK_BUFFER, [[G, 4], [0, G], [G + 2, 4], [0, G / 2], \
+             [0, G / 2 - 4], [G / 2 - 4, 4], [2 ** 40, 2 ** 40], [-1, G], [G, -4], [G, 0], [-4, 4]]), \
+           errors(gl.UNIFORM_BUFFER, [[G, 4], [0, G], [G + 2, 4], [-1, G], [-4, 4], [0, G / 2], \
+             [G / 2 - 256, 4]]), gl.isContextLost()]; })()",
+    );
+    assert_eq!(
+        errors,
+        serde_json::json!([
+            [1282, 1282, 1282, 1282, 0, 0, 1282, 1281, 1282, 1282, 1281],
+            [1282, 1282, 1282, 1282, 1281, 1282, 0],
+            false
+        ])
+    );
+}
+
 /// `drawImage` of a WebGL canvas reads its drawing buffer now (here the
 /// recorder's color). (`toDataURL` needs the engine's canvas for its
 /// budget: `crates/engine/tests/webgl.rs` checks it.)

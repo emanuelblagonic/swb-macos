@@ -208,12 +208,13 @@ impl Context {
             return;
         }
         let alignment = self.limits.int(UNIFORM_BUFFER_OFFSET_ALIGNMENT).max(1);
-        if size <= 0 || offset < 0 || offset % alignment != 0 {
-            self.error(ErrorCode::InvalidValue);
+        if size > i64::from(i32::MAX) || offset > i64::from(i32::MAX) {
+            // Chromium's limit, before the other checks (measured).
+            self.error(ErrorCode::InvalidOperation);
             return;
         }
-        if size > i64::from(i32::MAX) || offset > i64::from(i32::MAX) {
-            self.error(ErrorCode::InvalidOperation);
+        if size <= 0 || offset < 0 || offset % alignment != 0 {
+            self.error(ErrorCode::InvalidValue);
             return;
         }
         let range = (offset.cast_unsigned(), size.cast_unsigned());

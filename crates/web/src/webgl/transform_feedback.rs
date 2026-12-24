@@ -574,6 +574,12 @@ impl Context {
         }
         let range = match (id, range) {
             (Some(_), Some((offset, size))) => {
+                // Chromium's limit, and the order of its errors (measured).
+                let limit = i64::from(i32::MAX);
+                if offset >= 0 && (offset > limit || size > limit) {
+                    self.error(ErrorCode::InvalidOperation);
+                    return;
+                }
                 let whole = |v: i64| u64::try_from(v).ok().filter(|v| v % 4 == 0);
                 let (Some(offset), Some(size)) = (whole(offset), whole(size).filter(|&s| s > 0))
                 else {

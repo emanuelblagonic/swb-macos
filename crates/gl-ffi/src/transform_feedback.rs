@@ -28,6 +28,12 @@
 //!   a deleted program lives until the capture ends. A buffer that is
 //!   deleted ends the capture in the driver: the object stays active for
 //!   the caller, but no draw can capture any more.
+//! - A paused capture can end while another program, or none, is in use.
+//!   Apple's drivers do not take that (the software renderer reads through
+//!   a null pointer, the accelerated one keeps the capture), so the layer
+//!   puts the program of the capture in use around the end. For that no
+//!   program in use may be on its last reference: the driver gets the
+//!   delete of a program only when it is not in use and in no capture.
 //! - Without a program in use, a capture runs in the layer only and no
 //!   draw can capture. The GPU process uses no program when the driver
 //!   did not link the one that the page uses.
@@ -113,7 +119,7 @@ pub(crate) struct FeedbackShadow {
     /// The objects by name; 0 is the context's own object.
     objects: HashMap<u32, Object>,
     bound: u32,
-    /// Programs whose delete waits for the end of a capture.
+    /// Programs whose delete waits: in use, or in a capture.
     waiting: Vec<u32>,
 }
 
@@ -146,6 +152,23 @@ impl FeedbackShadow {
         self.objects
             .values()
             .any(|object| object.capture.is_some_and(|c| c.program == program))
+    }
+
+    /// Deletes the waiting programs that are not in use and in no capture.
+    fn delete_waiting(&mut self, gl: &GlFunctions) {
+        if self.waiting.is_empty() {
+            return;
+        }
+        let used = program_in_use(gl);
+        for program in std::mem::take(&mut self.waiting) {
+            if program == used || self.holds_program(program) {
+                self.waiting.push(program);
+            } else {
+                // SAFETY: a name from glCreateProgram that the caller gave
+                // back.
+                unsafe { (gl.delete_program)(program) };
+            }
+        }
     }
 }
 
@@ -207,6 +230,11 @@ fn integer(gl: &GlFunctions, pname: u32) -> i32 {
     // SAFETY: the callers name queries that give one integer.
     unsafe { (gl.get_integerv)(pname, &raw mut value) };
     value
+}
+
+/// The program in use; 0 for none.
+fn program_in_use(gl: &GlFunctions) -> u32 {
+    u32::try_from(integer(gl, GL_CURRENT_PROGRAM)).unwrap_or(0)
 }
 
 /// One integer of `glGetProgramiv` of a program name of the driver.
@@ -408,7 +436,7 @@ impl GlContext {
         if object.capture.is_some() {
             return Err(Error::Refused("a begin while the object captures"));
         }
-        let program = u32::try_from(integer(gl, GL_CURRENT_PROGRAM)).unwrap_or(0);
+        let program = program_in_use(gl);
         let strides = if program == 0 {
             [0; FEEDBACK_BUFFERS]
         } else {
@@ -447,10 +475,14 @@ impl GlContext {
                 let used = strides[index] != 0;
                 bind_point(gl, index, used.then_some((point, capture.room[index])))?;
             }
-            // SAFETY: one enum of the three modes.
-            unsafe { (gl.begin_transform_feedback)(mode) };
-            // The driver must agree that it captures now.
-            if integer(gl, GL_TRANSFORM_FEEDBACK_ACTIVE) != 1 {
+            // The driver must agree that nothing captures before, and that
+            // it captures after.
+            let idle = integer(gl, GL_TRANSFORM_FEEDBACK_ACTIVE) == 0;
+            if idle {
+                // SAFETY: one enum of the three modes.
+                unsafe { (gl.begin_transform_feedback)(mode) };
+            }
+            if !idle || integer(gl, GL_TRANSFORM_FEEDBACK_ACTIVE) != 1 {
                 log::warn!("the driver did not begin a transform feedback");
                 unbind_points(gl);
                 capture.in_driver = false;
@@ -469,15 +501,7 @@ impl GlContext {
             return Err(Error::Refused("an end without a capture"));
         };
         end_in_driver(gl, &mut capture);
-        let waiting = std::mem::take(&mut shadow.waiting);
-        for program in waiting {
-            if shadow.holds_program(program) {
-                shadow.waiting.push(program);
-            } else {
-                // SAFETY: a name from glCreateProgram whose delete waited.
-                unsafe { (gl.delete_program)(program) };
-            }
-        }
+        shadow.delete_waiting(gl);
         Ok(())
     }
 
@@ -503,7 +527,7 @@ impl GlContext {
     pub fn resume_transform_feedback(&self) -> Result<(), Error> {
         let gl = self.gl()?;
         let mut shadow = self.feedback.borrow_mut();
-        let program = u32::try_from(integer(gl, GL_CURRENT_PROGRAM)).unwrap_or(0);
+        let program = program_in_use(gl);
         match &mut shadow.current().capture {
             Some(capture) if capture.paused && capture.program == program => {
                 capture.paused = false;
@@ -535,15 +559,20 @@ impl GlContext {
         Ok(())
     }
 
-    /// Before `glDeleteProgram`: true if a capture runs with the program;
-    /// the delete then waits for the end of the capture.
-    pub(crate) fn feedback_keeps_program(&self, program: u32) -> bool {
+    /// `glDeleteProgram`, now or when the program is not in use and no
+    /// capture runs with it any more.
+    pub(crate) fn delete_program_or_wait(&self, gl: &GlFunctions, program: u32) {
         let mut shadow = self.feedback.borrow_mut();
-        let keeps = shadow.holds_program(program);
-        if keeps && !shadow.waiting.contains(&program) {
+        if !shadow.waiting.contains(&program) {
             shadow.waiting.push(program);
         }
-        keeps
+        shadow.delete_waiting(gl);
+    }
+
+    /// After `glUseProgram`: the program that was in use can go, if its
+    /// delete waited.
+    pub(crate) fn delete_waiting_programs(&self, gl: &GlFunctions) {
+        self.feedback.borrow_mut().delete_waiting(gl);
     }
 
     /// Before `glBufferData`: refused while a capture has the buffer
@@ -739,12 +768,25 @@ fn unbind_points(gl: &GlFunctions) {
 }
 
 /// Ends the capture of the bound object in the driver, if the driver
-/// runs it.
+/// runs it, with the capture's program in use (module docs).
 fn end_in_driver(gl: &GlFunctions, capture: &mut Capture) {
     if capture.in_driver {
+        let used = program_in_use(gl);
+        if used != capture.program {
+            // Only a paused capture has another program beside it.
+            // SAFETY: the program of a capture is linked and not deleted
+            // before the capture ends; the driver's capture is paused.
+            unsafe { (gl.use_program)(capture.program) };
+        }
         // SAFETY: no arguments; the driver captures (or is paused).
         unsafe { (gl.end_transform_feedback)() };
         unbind_points(gl);
+        if used != capture.program {
+            // SAFETY: the driver never has the delete of a program in use
+            // (`FeedbackShadow::delete_waiting`), so the name is alive;
+            // 0 for none.
+            unsafe { (gl.use_program)(used) };
+        }
     }
     capture.in_driver = false;
     capture.doomed = false;

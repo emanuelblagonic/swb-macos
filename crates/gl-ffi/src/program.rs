@@ -118,16 +118,12 @@ impl GlContext {
         Ok(Program::new(name, self.id))
     }
 
-    /// `glDeleteProgram` (the driver keeps it while it is in use).
+    /// `glDeleteProgram`, when the program is not in use and does not
+    /// capture any more (`transform_feedback.rs`).
     pub fn delete_program(&self, program: Program) -> Result<(), Error> {
         let name = program.into_name_in(self.id)?;
         let gl = self.gl()?;
-        // A program that captures lives until its capture ends
-        // (`transform_feedback.rs`).
-        if !self.feedback_keeps_program(name) {
-            // SAFETY: one name.
-            unsafe { (gl.delete_program)(name) };
-        }
+        self.delete_program_or_wait(gl, name);
         Ok(())
     }
 
@@ -189,6 +185,7 @@ impl GlContext {
         let gl = self.gl()?;
         // SAFETY: one name.
         unsafe { (gl.use_program)(name) };
+        self.delete_waiting_programs(gl);
         Ok(())
     }
 
