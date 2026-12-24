@@ -21,8 +21,8 @@ use super::{
 use crate::Error;
 use crate::compressed::CompressedFormat;
 use crate::enums::{
-    Capability, ImageTarget, InternalFormat, PixelFormat, PixelType, TextureParameter,
-    TextureTarget,
+    Capability, ImageTarget, InternalFormat, PixelFormat, PixelType, RenderbufferFormat,
+    TextureParameter, TextureTarget,
 };
 use crate::extensions::Extension;
 use crate::wire::{Reader, Writer};
@@ -38,6 +38,16 @@ const UNPACK_IMAGE: u32 = 132;
 const UNPACK_SUB_IMAGE: u32 = 133;
 const UNPACK_COMPRESSED_IMAGE: u32 = 134;
 const UNPACK_COMPRESSED_SUB_IMAGE: u32 = 135;
+// 136 to 144: `feedback.rs`.
+const DRAWING_FORMAT: u32 = 145;
+
+/// The color formats that `drawingBufferStorage` takes (WebGL 1
+/// "The Drawing Buffer").
+pub const DRAWING_FORMATS: [RenderbufferFormat; 3] = [
+    RenderbufferFormat::Rgba8,
+    RenderbufferFormat::Srgb8Alpha8,
+    RenderbufferFormat::Rgba16f,
+];
 
 /// The largest offset into a buffer (`GLintptr` of a page is at most
 /// 2^53; a buffer is far smaller).
@@ -131,6 +141,10 @@ pub enum ExtCommand<'a> {
     },
     /// A transform feedback command (ADR 0181 section 4).
     Feedback(FeedbackCommand<'a>),
+    /// `drawingBufferStorage`: the color format that the drawing buffer
+    /// has from its next resize on (one of [`DRAWING_FORMATS`]; the
+    /// browser sends the resize with the next record).
+    DrawingFormat { format: RenderbufferFormat },
 }
 
 impl ExtCommand<'_> {
@@ -138,6 +152,7 @@ impl ExtCommand<'_> {
     pub(super) fn op(&self) -> u32 {
         match self {
             ExtCommand::Feedback(command) => command.op(),
+            ExtCommand::DrawingFormat { .. } => DRAWING_FORMAT,
             ExtCommand::CompressedTexImage { .. } => COMPRESSED_TEX_IMAGE,
             ExtCommand::CompressedTexSubImage { .. } => COMPRESSED_TEX_SUB_IMAGE,
             ExtCommand::CompressedTexStorage { .. } => COMPRESSED_TEX_STORAGE,
@@ -162,6 +177,7 @@ impl ExtCommand<'_> {
     pub(super) fn encode(&self, w: &mut Writer) {
         match self {
             ExtCommand::Feedback(command) => command.encode(w),
+            ExtCommand::DrawingFormat { format } => w.u32(format.gl()),
             ExtCommand::CompressedTexImage {
                 target,
                 level,
@@ -306,7 +322,8 @@ impl ExtCommand<'_> {
             ExtCommand::CompressedTexImage { .. }
             | ExtCommand::CompressedTexSubImage { .. }
             | ExtCommand::CompressedTexStorage { .. }
-            | ExtCommand::Feedback(_) => {}
+            | ExtCommand::Feedback(_)
+            | ExtCommand::DrawingFormat { .. } => {}
         }
     }
 
@@ -349,6 +366,8 @@ impl Command<'_> {
             }
         }
         match self {
+            Command::RenderbufferStorage { format, .. }
+            | Command::Ext(ExtCommand::DrawingFormat { format }) => format.extensions(),
             Command::Ext(command) => command.extension().map_or(&[], one),
             Command::TexStorage2d { format, .. }
             | Command::TexStorage3d { format, .. }
@@ -356,7 +375,6 @@ impl Command<'_> {
                 internal: InternalFormat::Sized(format),
                 ..
             } => format.extension().map_or(&[], one),
-            Command::RenderbufferStorage { format, .. } => format.extensions(),
             Command::TexParameter { parameter, .. }
             | Command::TexParameterFloat { parameter, .. }
             | Command::SamplerParameter { parameter, .. }
@@ -432,6 +450,15 @@ pub(super) fn decode<'a>(
     Ok(match op {
         feedback::FIRST_OP..=feedback::LAST_OP => {
             ExtCommand::Feedback(feedback::decode(op, r, ids)?)
+        }
+        DRAWING_FORMAT => {
+            let what = "drawing buffer format";
+            let format = read_enum(r, what, RenderbufferFormat::from_gl)?;
+            if !DRAWING_FORMATS.contains(&format) {
+                let value = format.gl();
+                return Err(Error::BadEnum { what, value });
+            }
+            ExtCommand::DrawingFormat { format }
         }
         COMPRESSED_TEX_IMAGE => {
             let target = read_enum(r, "image target", ImageTarget::from_gl)?;
@@ -733,6 +760,31 @@ mod tests {
         assert_eq!(
             Command::Ext(image(ImageTarget::Texture2d, [1, 1, 1], store, 0)).extensions(),
             []
+        );
+    }
+
+    #[test]
+    fn the_drawing_format_is_one_of_three() {
+        let format = |format| Command::Ext(ExtCommand::DrawingFormat { format });
+        for wanted in super::DRAWING_FORMATS {
+            assert!(round_trip(&format(wanted)).is_ok(), "{wanted:?}");
+        }
+        for other in [
+            RenderbufferFormat::Rgb8,
+            RenderbufferFormat::Rgba4,
+            RenderbufferFormat::Rgba32f,
+            RenderbufferFormat::Rgba8ui,
+            RenderbufferFormat::DepthComponent16,
+            RenderbufferFormat::Depth24Stencil8,
+        ] {
+            assert!(round_trip(&format(other)).is_err(), "{other:?}");
+        }
+        // The driver must have a float color buffer for the float format.
+        assert_eq!(format(RenderbufferFormat::Rgba8).extensions(), []);
+        assert_eq!(format(RenderbufferFormat::Srgb8Alpha8).extensions(), []);
+        assert_eq!(
+            format(RenderbufferFormat::Rgba16f).extensions(),
+            [Extension::ColorBufferFloat, Extension::ColorBufferHalfFloat]
         );
     }
 

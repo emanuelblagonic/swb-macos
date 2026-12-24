@@ -4780,6 +4780,30 @@ findings to the area where they belong.
     `conformance2/buffers`: 3 of 13 in swb now
     (`get-buffer-sub-data-validity` is new); the others need
     `UNIFORM_BUFFER`.
+- WebGL drawing buffer and extensions (ADR 0181 section 5), what is left
+  (2026-12-24):
+  - A `display-p3` drawing buffer is shown as sRGB, and `unpackColorSpace`
+    converts no upload. An `RGBA16F` drawing buffer is shown clamped to
+    [0, 1] (no extended range).
+  - `drawingBufferStorage` with a size over the area bound of a drawing
+    buffer (2^25 pixels) or over the page's memory is `OUT_OF_MEMORY`.
+    Chrome's answer for such sizes is not measured.
+  - Three extensions of Chrome's list that OpenGL 4.1 could carry are not
+    done: `WEBGL_provoking_vertex` (`glProvokingVertex`),
+    `WEBGL_polygon_mode` (`glPolygonMode`, `POLYGON_OFFSET_LINE`; the
+    GPU process draws nothing itself, so the mode cannot change its own
+    work) and `OES_draw_buffers_indexed` (`glEnablei`, `glBlendFunci`,
+    `glBlendEquationi`, `glColorMaski`; the blend and mask state of the
+    browser side must become one for each draw buffer, with the float
+    blend check and the indexed parameters). On Linux each needs an
+    extension of the OpenGL ES driver.
+  - The extensions that change the shading language
+    (`WEBGL_clip_cull_distance`, `WEBGL_blend_func_extended`,
+    `OES_sample_variables`, `OES_shader_multisample_interpolation`,
+    `NV_shader_noperspective_interpolation`, `EXT_conservative_depth`)
+    and `WEBGL_multi_draw` (`gl_DrawID`) need work in the shader checker
+    first. three.js draws a `BatchedMesh` in a loop without
+    `WEBGL_multi_draw`.
 - WebGL on macOS, found with the tests of the review fixes of ADR 0181
   (2026-12-24): Apple's OpenGL answers `INVALID_OPERATION` to
   `glCompressedTexSubImage2D` for a compressed image at a level above 0

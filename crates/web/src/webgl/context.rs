@@ -217,6 +217,8 @@ pub(crate) struct Context {
     pub(super) extensions: swb_gpu_ipc::ExtensionSet,
     /// The drawing buffer's size.
     size: (u32, u32),
+    /// The storage that `drawingBufferStorage` chose (`drawing_storage.rs`).
+    pub(super) drawing: super::drawing_storage::DrawingStorage,
     errors: ErrorFlags,
     /// The context saw its loss and dropped its shadow.
     seen_loss: bool,
@@ -265,6 +267,7 @@ impl Context {
             limits,
             extensions: swb_gpu_ipc::ExtensionSet::EMPTY,
             size,
+            drawing: super::drawing_storage::DrawingStorage::new(size),
             errors: ErrorFlags::default(),
             seen_loss: false,
             next_id: HashMap::new(),
@@ -972,10 +975,10 @@ impl Context {
     /// rules of `drawing.rs`, its old buffers count as free (ADR 0060
     /// section 4). The viewport does not change (WebGL 1 §2.3).
     pub(crate) fn resize(&mut self, canvas: (u32, u32)) {
-        if !self.live() {
+        if !self.live() || self.drawing.keeps(canvas) {
             return;
         }
-        let per_pixel = self.attributes.bytes_per_pixel();
+        let per_pixel = self.drawing_pixel_bytes();
         let old = self.drawing_bytes();
         let budget = self.page.available().saturating_add(old);
         let Some(size) = super::drawing::drawing_buffer_size(
@@ -995,6 +998,12 @@ impl Context {
             let _ = self.page.charge(&self.shared, old, old);
             return;
         }
+        self.new_drawing_buffer(size);
+    }
+
+    /// The drawing buffer has new, cleared storage of `size` (its memory is
+    /// charged).
+    pub(super) fn new_drawing_buffer(&mut self, size: (u32, u32)) {
         self.size = size;
         // The sink gets the size with the next record, present or read
         // (`PageGl::apply_resize`): the records before it ran at the old
@@ -1011,8 +1020,8 @@ impl Context {
     }
 
     /// The bytes of the drawing buffer.
-    fn drawing_bytes(&self) -> u64 {
-        u64::from(self.size.0) * u64::from(self.size.1) * self.attributes.bytes_per_pixel()
+    pub(super) fn drawing_bytes(&self) -> u64 {
+        u64::from(self.size.0) * u64::from(self.size.1) * self.drawing_pixel_bytes()
     }
 
     // ----- getParameter -----

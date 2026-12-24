@@ -1266,6 +1266,13 @@ ADR 0181. What it adds to the parts above:
    and each draw is checked against the room that is left. On macOS a
    draw that captured tells the bounds of draws that its buffers
    changed.
+5. The storage of the drawing buffer. `web/src/webgl/drawing_storage.rs`
+   has `drawingBufferStorage` and what follows from it: the size that
+   does not come from the canvas, the color format (the facts of
+   framebuffer 0 in `framebuffers.rs` come from it), the memory, and the
+   new buffer at a new `drawingBufferColorSpace`. The command is
+   `ExtCommand::DrawingFormat` (145); `gpu/src/drawing.rs` uses the
+   format at the next resize.
 
 ## The JavaScript setting
 

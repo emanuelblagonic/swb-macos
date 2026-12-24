@@ -19,9 +19,6 @@ use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{PredefinedColorSpace, WebGLContextAttributes};
 
-/// `RGBA8`, the format of the drawing buffer (`drawingBufferFormat`).
-const RGBA8: u32 = 0x8058;
-
 /// The data of a `WebGL2RenderingContext` object.
 pub(crate) struct ContextData {
     pub(crate) ctx: Context,
@@ -33,8 +30,9 @@ pub(crate) struct ContextData {
     /// attached or in use): the only script objects whose state can end
     /// later.
     pub(super) pending: HashSet<(ObjectKind, u32)>,
-    /// `drawingBufferColorSpace` and `unpackColorSpace`: kept, not used
-    /// (the drawing buffer is sRGB).
+    /// `drawingBufferColorSpace` and `unpackColorSpace`: kept. swb shows
+    /// the drawing buffer as sRGB and converts no upload; a new
+    /// `drawingBufferColorSpace` clears the drawing buffer, as in Chromium.
     color_spaces: [PredefinedColorSpace; 2],
     /// The objects of the extensions that `getExtension` returned (ADR
     /// 0181 section 2).
@@ -193,16 +191,26 @@ fn side(v: u32) -> i32 {
 }
 
 pub(crate) fn drawing_buffer_width(cx: &mut Cx<'_>, this: Platform) -> b::Result<i32> {
-    Ok(side(ctx(cx, this)?.size().0))
+    Ok(side(ctx(cx, this)?.drawing_buffer_size().0))
 }
 
 pub(crate) fn drawing_buffer_height(cx: &mut Cx<'_>, this: Platform) -> b::Result<i32> {
-    Ok(side(ctx(cx, this)?.size().1))
+    Ok(side(ctx(cx, this)?.drawing_buffer_size().1))
 }
 
 pub(crate) fn drawing_buffer_format(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
-    let _ = data(cx, this)?;
-    Ok(RGBA8)
+    Ok(ctx(cx, this)?.drawing_buffer_format())
+}
+
+/// `drawingBufferStorage(sizedFormat, width, height)` (`drawing_storage.rs`).
+pub(crate) fn drawing_buffer_storage(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    format: u32,
+    [width, height]: [u32; 2],
+) -> b::Result<()> {
+    ctx(cx, this)?.drawing_buffer_storage(format, width, height);
+    Ok(())
 }
 
 pub(crate) fn drawing_buffer_color_space(
@@ -217,7 +225,11 @@ pub(crate) fn set_drawing_buffer_color_space(
     this: Platform,
     value: PredefinedColorSpace,
 ) -> b::Result<()> {
-    data(cx, this)?.color_spaces[0] = value;
+    let data = data(cx, this)?;
+    if data.color_spaces[0] != value {
+        data.color_spaces[0] = value;
+        data.ctx.color_space_changed();
+    }
     Ok(())
 }
 

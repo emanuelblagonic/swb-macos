@@ -111,16 +111,15 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         x::get_extension(cx, this, &name)
     }
 
-    /// `undefined drawingBufferStorage(GLenum sizedFormat, unsigned long width, unsigned long height)`: not done.
+    /// `undefined drawingBufferStorage(GLenum sizedFormat, unsigned long width, unsigned long height)`.
     fn drawing_buffer_storage(
         cx: &mut Cx<'_>,
         this: Platform,
-        _sized_format: u32,
-        _width: u32,
-        _height: u32,
+        sized_format: u32,
+        width: u32,
+        height: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "drawingBufferStorage")?;
-        Ok(())
+        w::drawing_buffer_storage(cx, this, sized_format, [width, height])
     }
 
     /// `undefined activeTexture(GLenum texture)`

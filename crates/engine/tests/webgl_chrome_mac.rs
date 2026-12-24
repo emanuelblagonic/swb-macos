@@ -23,7 +23,9 @@
 //!   compressed uploads from a buffer, and the order of the errors; the
 //!   forms that a bound unpack buffer refuses and the constraints of the
 //!   pixel store parameters (`pbo-2`); the formats and types that
-//!   `readPixels` takes (`read-formats`).
+//!   `readPixels` takes (`read-formats`);
+//! - the storage of the drawing buffer (`storage`): `drawingBufferStorage`,
+//!   `drawingBufferFormat`, `drawingBufferColorSpace`, `unpackColorSpace`.
 //!
 //! The answers do not depend on the renderer: the cases read back what they
 //! upload. The pages are served from `http://main.test/` (a video of a
@@ -153,6 +155,30 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         ".renderer[6]",
         "\"WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 swb)\"",
         "the version names swb (ADR 0060 section 10)",
+    ),
+    (
+        "storage",
+        ".half[5][0]",
+        "16",
+        "the red bits of an `RGBA16F` drawing buffer are 16 (Chrome answers 8, the bits of its default buffer)",
+    ),
+    (
+        "storage",
+        ".spaces[6]",
+        "\"ok\"",
+        "`drawingBufferColorSpace = 'rec2020'` is ignored as every value outside the enumeration (Web IDL); Chrome throws a TypeError",
+    ),
+    (
+        "storage",
+        ".spaces[8]",
+        "\"ok\"",
+        "as the row above, for `unpackColorSpace`",
+    ),
+    (
+        "storage",
+        ".spaces[14]",
+        "\"InvalidStateError\"",
+        "`makeXRCompatible()` is rejected: swb has no XR device (ADR 0060 section 10); Chrome's promise stays pending without one",
     ),
     ("ext-misc", ".mirror", "null", NOT_OFFERED),
     ("ext-misc", ".polygon", "null", NOT_OFFERED),
@@ -293,8 +319,14 @@ const NOT_IN_SWB: &[(&str, &str)] = &[
         "WEBGL_multi_draw",
         "needs `gl_DrawID` in the shader checker",
     ),
-    ("WEBGL_polygon_mode", "not asked for"),
-    ("WEBGL_provoking_vertex", "not asked for"),
+    (
+        "WEBGL_polygon_mode",
+        "not done: OpenGL 4.1 has `glPolygonMode` (roadmap, WebGL)",
+    ),
+    (
+        "WEBGL_provoking_vertex",
+        "not done: OpenGL 4.1 has `glProvokingVertex` (roadmap, WebGL)",
+    ),
     ("WEBGL_render_shared_exponent", "not asked for"),
     ("WEBGL_shader_pixel_local_storage", "a draft"),
     ("WEBGL_stencil_texturing", "needs OpenGL 4.3"),
@@ -586,6 +618,20 @@ fn transform_feedback_follows_the_rules_of_a_capture() {
         let mut failures = run_case("tf", &[], 0);
         failures.extend(run_case("tf-2", &[], 0));
         failures.extend(run_case("tf-3", &[], 0));
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `storage`: `drawingBufferStorage` with its checks in
+/// Chromium's order, the formats and the sizes, the buffer of a canvas
+/// whose size changes afterwards, an sRGB and a float drawing buffer, the
+/// color space attributes, and a lost context (ADR 0181 section 5). macOS
+/// only: the float buffer and the size limits follow the driver.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_drawing_buffer_takes_storage_and_a_color_space() {
+    on_page_thread(|| {
+        let failures = run_case("storage", &[], 0);
         assert!(failures.is_empty(), "{failures:#?}");
     });
 }

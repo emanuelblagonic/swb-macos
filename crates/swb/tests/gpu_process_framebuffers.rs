@@ -7,6 +7,8 @@
 //! flush; query records that break the protocol's rules lose the context.
 //! (Sync objects have no record: the browser signals them from the
 //! `Completed` of their task's flush, `crates/engine/tests/webgl.rs`.)
+//! And the record of `drawingBufferStorage` (ADR 0181 section 5): the
+//! format of the drawing buffer from its next resize on.
 //!
 //! Run with `just check-webgl` (it needs EGL and Mesa's llvmpipe).
 
@@ -14,8 +16,8 @@ use std::path::Path;
 
 use swb_gpu_ipc::{
     Attachment, AttribType, BufferSource, BufferTarget, BufferUsage, Channel, ColorBuffer, Command,
-    ContextAttributes, Data, DrawMode, Event, FramebufferTarget, GpuHost, PixelFormat, PixelStore,
-    PixelType, QueryTarget, ReadRequest, RenderbufferFormat, ShaderKind, SizedFormat,
+    ContextAttributes, Data, DrawMode, Event, ExtCommand, FramebufferTarget, GpuHost, PixelFormat,
+    PixelStore, PixelType, QueryTarget, ReadRequest, RenderbufferFormat, ShaderKind, SizedFormat,
     TEST_DEADLINE, TextureTarget, UniformName, UniformValues, encode_uniform_names,
 };
 
@@ -552,5 +554,151 @@ fn query_records_against_the_rules_lose_the_context() {
             source: ColorBuffer::Back,
         }],
     );
+    complete(&mut channel);
+}
+
+/// The record of `drawingBufferStorage`.
+fn drawing_format(format: RenderbufferFormat) -> [Command<'static>; 1] {
+    [Command::Ext(ExtCommand::DrawingFormat { format })]
+}
+
+/// Presents and gives the frame image (RGBA).
+fn present(channel: &mut Channel, context: u32) -> Vec<u8> {
+    let sequence = channel.present(context).expect("a present");
+    channel
+        .wait_presented(context, sequence)
+        .expect("presented");
+    let mut frame = vec![0u8; (SIZE * SIZE * 4) as usize];
+    channel.read_frame(context, &mut frame).expect("the frame");
+    frame
+}
+
+/// True if each byte of `pixel` is at most 1 from that of `want`.
+fn near(pixel: [u8; 4], want: [u8; 4]) -> bool {
+    pixel.iter().zip(want).all(|(&a, b)| a.abs_diff(b) <= 1)
+}
+
+/// The format holds from the next resize on, with and without
+/// `antialias`: an sRGB buffer encodes what a clear or a draw writes (0.5
+/// is 188), a read gives the encoded bytes, and so does the frame that
+/// the page shows.
+#[test]
+fn the_drawing_format_holds_from_the_next_resize() {
+    for antialias in [false, true] {
+        let host = host();
+        let mut channel = Channel::new(&host);
+        let context = setup(&mut channel, antialias);
+        let gray = clear([0.5, 0.5, 0.5, 1.0]);
+        record(
+            &mut channel,
+            context,
+            &drawing_format(RenderbufferFormat::Srgb8Alpha8),
+        );
+        // The buffers of before the record are `RGBA8`.
+        record(&mut channel, context, &gray);
+        let image = read_pixels(&mut channel, context);
+        assert!(
+            near(pixel(&image, 3, 3), [128, 128, 128, 255]),
+            "{antialias}"
+        );
+        channel.resize(context, SIZE, SIZE).expect("a resize");
+        let image = read_pixels(&mut channel, context);
+        assert!(image.iter().all(|&b| b == 0), "cleared by the resize");
+        record(&mut channel, context, &gray);
+        let image = read_pixels(&mut channel, context);
+        assert!(
+            near(pixel(&image, 3, 3), [188, 188, 188, 255]),
+            "{antialias} {:?}",
+            pixel(&image, 3, 3)
+        );
+        // A draw of [0, 0.5, 0, 1] into the lower left triangle.
+        let draw = [
+            Command::Uniform {
+                location: 0,
+                values: UniformValues::Float {
+                    components: 4,
+                    values: vec![0.0, 0.5, 0.0, 1.0],
+                },
+            },
+            Command::DrawArrays {
+                mode: DrawMode::Triangles,
+                first: 0,
+                count: 3,
+            },
+        ];
+        record(&mut channel, context, &draw);
+        let image = read_pixels(&mut channel, context);
+        assert!(
+            near(pixel(&image, 1, 1), [0, 188, 0, 255]),
+            "{antialias} {:?}",
+            pixel(&image, 1, 1)
+        );
+        let frame = present(&mut channel, context);
+        assert!(near(pixel(&frame, SIZE - 2, 1), [188, 188, 188, 255]));
+        // The frame has its top row first.
+        assert!(near(pixel(&frame, 1, SIZE - 2), [0, 188, 0, 255]));
+        complete(&mut channel);
+    }
+}
+
+/// A float drawing buffer keeps values outside [0, 1]; the frame has them
+/// clamped.
+#[test]
+fn a_float_drawing_buffer_keeps_wide_values() {
+    for antialias in [false, true] {
+        let host = host();
+        let mut channel = Channel::new(&host);
+        let context = setup(&mut channel, antialias);
+        record(
+            &mut channel,
+            context,
+            &drawing_format(RenderbufferFormat::Rgba16f),
+        );
+        complete(&mut channel);
+        channel.resize(context, SIZE, SIZE).expect("a resize");
+        record(&mut channel, context, &clear([2.0, 0.5, -1.0, 1.0]));
+        let request = ReadRequest::Pixels {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            format: PixelFormat::Rgba,
+            kind: PixelType::Float,
+            pack: PixelStore::TIGHT,
+            offset: 0,
+        };
+        let bytes = channel.read(context, request, 16).expect("readPixels");
+        let (floats, _) = bytes.as_chunks::<4>();
+        let floats: Vec<f32> = floats.iter().map(|c| f32::from_le_bytes(*c)).collect();
+        assert_eq!(floats, [2.0, 0.5, -1.0, 1.0], "{antialias}");
+        let frame = present(&mut channel, context);
+        assert!(near(pixel(&frame, 3, 3), [255, 128, 0, 255]), "{antialias}");
+        complete(&mut channel);
+    }
+}
+
+/// A context without alpha keeps `RGB8`: the browser refuses
+/// `drawingBufferStorage` there, and the process does not follow a record
+/// that comes all the same.
+#[test]
+fn a_drawing_buffer_without_alpha_keeps_its_format() {
+    let host = host();
+    let mut channel = Channel::new(&host);
+    let attributes = ContextAttributes {
+        alpha: false,
+        ..attributes(false)
+    };
+    let context = channel
+        .create_context(attributes, SIZE, SIZE)
+        .expect("a context");
+    record(
+        &mut channel,
+        context,
+        &drawing_format(RenderbufferFormat::Srgb8Alpha8),
+    );
+    channel.resize(context, SIZE, SIZE).expect("a resize");
+    record(&mut channel, context, &clear([0.5, 0.5, 0.5, 0.0]));
+    let image = read_pixels(&mut channel, context);
+    assert!(near(pixel(&image, 3, 3), [128, 128, 128, 255]));
     complete(&mut channel);
 }

@@ -30,7 +30,7 @@ use crate::wire::{Reader, Writer};
 mod ext;
 mod feedback;
 
-pub use ext::ExtCommand;
+pub use ext::{DRAWING_FORMATS, ExtCommand};
 pub use feedback::{
     FeedbackCommand, MAX_FEEDBACK_BUFFERS, MAX_FEEDBACK_NAME, MAX_FEEDBACK_VARYINGS,
     decode_varying_names, encode_varying_names,

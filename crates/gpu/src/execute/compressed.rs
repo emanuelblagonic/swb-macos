@@ -444,7 +444,8 @@ impl Shadow {
             ExtCommand::PackPixels { .. }
             | ExtCommand::UnpackImage { .. }
             | ExtCommand::UnpackSubImage { .. }
-            | ExtCommand::Feedback(_) => {
+            | ExtCommand::Feedback(_)
+            | ExtCommand::DrawingFormat { .. } => {
                 return Err(refuse("a pixel buffer command that was not run"));
             }
         }

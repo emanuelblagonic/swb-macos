@@ -405,6 +405,9 @@ impl Live {
             Command::Ext(swb_gpu_ipc::ExtCommand::Feedback(command)) => {
                 transform_feedback::execute(gl, objects, command)?;
             }
+            Command::Ext(swb_gpu_ipc::ExtCommand::DrawingFormat { format }) => {
+                self.drawing.set_format(format.gl());
+            }
             Command::Ext(command) => {
                 if !self.execute_pixel_buffer(command, env)? {
                     self.objects

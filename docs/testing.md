@@ -3532,7 +3532,8 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
   that Chrome has and swb does not, the test makes the departures of `extension-list` from one table
   (`NOT_IN_SWB`, with the reason). The cases of the pixel buffers (`pbo`, `pbo-2`, `read-formats`) run on macOS only too:
   they use S3TC and the float formats. The cases of transform feedback (`tf`, `tf-2`, `tf-3`) run on macOS only: they
-  read the limits of the driver.
+  read the limits of the driver. So does the case of the drawing buffer's storage (`storage`: `drawingBufferStorage`,
+  `drawingBufferFormat`, the two color space attributes; ADR 0181 section 5), which uses a float color buffer.
 - **Video frames** are compared with a tolerance of 4 of 255 for each channel (the decoder's conversion to RGB), at
   points that lie inside the color fields of the first frame of `fixtures/media/webm-vp8-vorbis.webm`.
 - **Without the feature `media`** the video case does not run; one test checks that a video uploads nothing then.

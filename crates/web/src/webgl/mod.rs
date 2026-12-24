@@ -46,6 +46,7 @@ mod buffers;
 mod compressed;
 mod context;
 mod drawing;
+mod drawing_storage;
 mod draws;
 mod errors;
 mod extension_bindings;

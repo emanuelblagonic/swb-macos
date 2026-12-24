@@ -108,6 +108,10 @@ pub(crate) struct DrawingBuffer {
     pub(crate) height: u32,
     attributes: ContextAttributes,
     samples: i32,
+    /// The format of the color buffer of framebuffer 0 and of the resolve
+    /// target: `RGBA8` (`RGB8` without alpha) until `drawingBufferStorage`
+    /// names another one.
+    color: u32,
     /// The page's framebuffer 0.
     main: Target,
     /// The depth or stencil renderbuffer, its attachment and format.
@@ -151,6 +155,7 @@ impl DrawingBuffer {
             height,
             attributes,
             samples,
+            color: if attributes.alpha { GL_RGBA8 } else { GL_RGB8 },
             main,
             depth_stencil,
             resolve,
@@ -202,11 +207,13 @@ impl DrawingBuffer {
     /// Gives every renderbuffer its storage at the current size.
     fn allocate(&self, gl: &GlContext) -> Result<(), Failed> {
         let (width, height) = (self.width as i32, self.height as i32);
-        let color = if self.attributes.alpha {
-            GL_RGBA8
-        } else {
-            GL_RGB8
-        };
+        let color = self.color;
+        // The present target has the bytes that the page shows. Those of
+        // an sRGB buffer are the encoded ones: a blit between two sRGB
+        // buffers changes nothing, one into `RGBA8` would decode them in
+        // OpenGL ES (3.0.6 §4.3.3). A float buffer is shown clamped.
+        let srgb = RenderbufferFormat::Srgb8Alpha8.gl();
+        let shown = if color == srgb { srgb } else { GL_RGBA8 };
         gl.bind_renderbuffer(Some(&self.main.color))?;
         gl.renderbuffer_storage(self.samples, color, width, height)?;
         if let Some((renderbuffer, _, format)) = &self.depth_stencil {
@@ -218,9 +225,18 @@ impl DrawingBuffer {
             gl.renderbuffer_storage(0, color, width, height)?;
         }
         gl.bind_renderbuffer(Some(&self.present.color))?;
-        gl.renderbuffer_storage(0, GL_RGBA8, width, height)?;
+        gl.renderbuffer_storage(0, shown, width, height)?;
         gl.bind_renderbuffer(None)?;
         Ok(())
+    }
+
+    /// `drawingBufferStorage`: the color format `format` (one of
+    /// `swb_gpu_ipc::DRAWING_FORMATS`) from the next resize on. A context
+    /// without alpha keeps `RGB8` (the browser refuses the call there).
+    pub(crate) fn set_format(&mut self, format: u32) {
+        if self.attributes.alpha {
+            self.color = format;
+        }
     }
 
     /// A new size: new storage, cleared to the defaults (WebGL 1 §2.2);

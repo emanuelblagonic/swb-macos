@@ -567,6 +567,59 @@ the primitives of the draws that were not paused.
 The transform feedback objects count in the page's object budget (65,536
 for each context, as the other object kinds).
 
+## 5. The storage and the color space of the drawing buffer
+
+`drawingBufferStorage(sizedFormat, width, height)` gives the drawing
+buffer a size that is not the canvas's and a color format (WebGL 1 "The
+Drawing Buffer"). The rules and their order are measured in Chrome
+(probe case `storage`); the code is `web/src/webgl/drawing_storage.rs`:
+
+1. A side of 0 or over `MAX_VIEWPORT_DIMS`: `INVALID_VALUE`.
+2. A context without alpha: `INVALID_OPERATION`. Its drawing buffer stays
+   `RGB8`, which `drawingBufferFormat` answers now (before: `RGBA8`).
+3. A format outside `RGBA8` and `SRGB8_ALPHA8`: `INVALID_ENUM`. `RGBA16F`
+   is a third format while `EXT_color_buffer_half_float` or
+   `EXT_color_buffer_float` is enabled.
+
+The call gives a new, cleared buffer, also when neither the size nor the
+format changes. The viewport, the scissor box and the size of the canvas
+stay. When the canvas gets another width or height afterwards, the
+drawing buffer takes the size of the canvas and keeps its format; a set
+of the size that the canvas has changes nothing. On a lost context the
+call does nothing, and `drawingBufferWidth`, `drawingBufferHeight` and
+`drawingBufferFormat` are 0.
+
+The memory rule of ADR 0060 section 6 holds: the buffer is charged to
+the page as at a resize, and an `RGBA16F` buffer costs 4 more bytes for
+each sample and for the resolve target. A buffer that the page's budget
+or the area bound of a drawing buffer does not hold is `OUT_OF_MEMORY`,
+and the old buffer stays (a resize by the canvas scales the size down;
+a size that the page names is not changed).
+
+The command is `ExtCommand::DrawingFormat` (operation 145). The decoder
+takes the three formats only, and `Command::extensions` names the two
+float extensions for `RGBA16F`, so the GPU process refuses it when the
+driver has no float color buffer. The GPU process keeps the format and
+uses it from the next resize on, which the browser sends with its next
+record. It does not follow the record for a context without alpha. The
+color renderbuffer of framebuffer 0 and the resolve target get the
+format. The present target is `SRGB8_ALPHA8` for an sRGB buffer and
+`RGBA8` otherwise: the frame that the page shows has the encoded bytes
+(a blit between two sRGB buffers copies them; one into `RGBA8` would
+decode them). A float buffer is shown clamped to [0, 1].
+
+`drawingBufferColorSpace` and `unpackColorSpace` keep `srgb` and
+`display-p3`. A new value of `drawingBufferColorSpace` gives a cleared
+drawing buffer, as in Chrome (a set of the present value does nothing).
+swb shows the drawing buffer as sRGB in both cases and converts no
+upload.
+
+`makeXRCompatible()` stays a rejected promise (`InvalidStateError`): swb
+has no XR device.
+
+The list of `getSupportedExtensions` was compared again with Chrome's 37
+names; "Known differences" has the result.
+
 ## Known differences from Chrome
 
 - No `VideoFrame` (no WebCodecs).
@@ -586,12 +639,24 @@ for each context, as the other object kinds).
   `OES_shader_multisample_interpolation`,
   `NV_shader_noperspective_interpolation`,
   `WEBGL_shader_pixel_local_storage`) and `WEBGL_multi_draw`
-  (`gl_DrawID`), which need the shader checker; `OES_draw_buffers_indexed`;
-  `WEBGL_polygon_mode`, `WEBGL_provoking_vertex`, `EXT_clip_control`,
-  `EXT_polygon_offset_clamp`, `WEBGL_stencil_texturing`,
-  `WEBGL_render_shared_exponent`, `EXT_render_snorm`,
-  `EXT_texture_mirror_clamp_to_edge` (nobody asked for them yet). The
-  test `webgl_chrome_mac.rs` has the list with a reason for each.
+  (`gl_DrawID`), which need the shader checker; `EXT_clip_control`,
+  `EXT_polygon_offset_clamp` and `WEBGL_stencil_texturing` (OpenGL 4.1
+  has not what they need); `WEBGL_render_shared_exponent`,
+  `EXT_render_snorm` and `EXT_texture_mirror_clamp_to_edge` (not on both
+  Apple renderers); and three that OpenGL 4.1 could carry and that are
+  not done: `OES_draw_buffers_indexed`, `WEBGL_polygon_mode`,
+  `WEBGL_provoking_vertex` (roadmap). The test `webgl_chrome_mac.rs` has
+  the list with a reason for each.
+- The red, green, blue and alpha bits of an `RGBA16F` drawing buffer
+  (`getFramebufferAttachmentParameter` of `BACK`) are 16. Chrome answers
+  8.
+- `drawingBufferColorSpace = 'rec2020'` (and the same for
+  `unpackColorSpace`) is ignored, as Web IDL says for a value outside
+  the enumeration. Chrome throws a `TypeError`.
+- A `display-p3` drawing buffer is shown as sRGB, and `unpackColorSpace`
+  converts nothing.
+- `makeXRCompatible()` is rejected. Chrome's promise stays pending on a
+  machine without an XR device.
 - The 16-bit normalized formats need `EXT_texture_norm16`, as its
   specification says. Chrome's `texStorage2D` takes them without it.
   Uploads of images, canvases and videos into these formats, and
@@ -652,6 +717,17 @@ for each context, as the other object kinds).
   nothing else), the round trip and the limits of the commands in
   `crates/gpu-ipc/src/command/ext.rs`, and the probe cases `pbo`,
   `pbo-2` and `read-formats` in `webgl_chrome_mac.rs`.
+- The drawing buffer's storage: the unit tests of
+  `crates/web/src/webgl/drawing_storage.rs` (the order of the checks,
+  the size and the format with their records, the canvas afterwards, the
+  memory, a lost context), the record in
+  `crates/gpu-ipc/src/command/ext.rs` (three formats, the extensions of
+  the float one), `crates/swb/tests/gpu_process_framebuffers.rs` (the
+  real GPU process, with and without `antialias`: the format holds from
+  the next resize on, an sRGB buffer reads and shows 188 for 0.5, a
+  float buffer keeps 2.0 and -1.0 and shows them clamped, a context
+  without alpha keeps `RGB8`), and the probe case `storage` in
+  `webgl_chrome_mac.rs`.
 - Transform feedback: `crates/web/src/webgl/tests_transform_feedback.rs`
   (the objects and their points, the outputs of a link and the names that
   fail it, the limit of the components, begin, pause, resume and end with
