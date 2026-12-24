@@ -269,6 +269,7 @@ mod tests {
             lengths: LengthContext::DEFAULT,
             element: None,
             quirks: false,
+            scale: 1.0,
         };
         parse(css).map(|f| f.compute(&cx))
     }

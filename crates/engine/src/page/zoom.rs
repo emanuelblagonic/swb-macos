@@ -259,7 +259,7 @@ impl Page {
             return;
         }
         // The offset stays; the document clamps and snaps it to whole
-        // device px of the new zoom (`snap_scroll_offset_zoomed`).
+        // device px of the new zoom (`snap_scroll_offset_scaled`).
         self.update_layout();
         self.scroll_to(scrolled);
         self.note_scroll(Some(swb_dom::NodeId::DOCUMENT));

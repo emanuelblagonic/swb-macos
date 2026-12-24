@@ -438,6 +438,7 @@ impl FontContext {
         let mut loaded = LoadedFace::new(&path, data, font_index)?;
         let web = &self.web.faces[index];
         loaded.set_unicode_range(web.range.clone());
+        loaded.web = true;
         apply_descriptors(&mut loaded, &web.desc);
         let desc = FaceDesc {
             path,

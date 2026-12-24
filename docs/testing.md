@@ -2793,9 +2793,10 @@ errors, the key order on a fake display, the wheel, the command lines and
 paths at scale 1 and at other scales, the placeholders, and window runs
 when Xvfb and Chromium are there).
 
-**The Rust test** (M24 step 3): `crates/automation/tests/zoom.rs` runs 48
+**The Rust test** (M24 step 3): `crates/automation/tests/zoom.rs` runs 51
 window cases of `zoom-chromium.json` (all but `timing-*` and `z9-*`, whose
-boxes and pixels are step 4's) in swb with their steps
+boxes and pixels `compare --scale` covers; step 4a added the three
+`scroller-*` cases) in swb with their steps
 (`swb_automation::run_steps_recording`) against a simulated server on
 `127.0.0.1` and `localhost`, two ports, and compares the `js` and `record`
 answers with Chromium's in `crates/automation/tests/data/zoom-chromium.json`
@@ -2807,9 +2808,12 @@ answers; 26 s. The pages call `visualViewport`, which swb lacks: the test
 gives each page a stand-in and leaves out `vw`, `vh`, `vs` and the `vv-*`
 events on both sides. The module comment lists the other departures, each
 compared by a rule: `outerHeight` (Chromium's window has 87 px of
-interface) and `screen.*` (the X screen); `bw` and `ResizeObserver` widths
-within 1/64 px and the line layout of the scroll cases at 80, 90 and 110 %
-(step 4); `innerWidth` and `clientWidth` within 1 px (Chromium's rule is
+interface) and `screen.*` (the X screen); the place of the first visible
+line far down a page at a fractional zoom within 0.25 px, and in
+`scroll-wrapped` that place, the scroll height and its maximum within 4 px
+(swb does not truncate margins to layout units; ADR 0063 section 5; `bw`,
+the `ResizeObserver` widths and the other values of the scroll cases are
+equal since step 4a); `innerWidth` and `clientWidth` within 1 px (Chromium's rule is
 not known); the `deltaY` of a `wheel` event by its sign (Chromium shows
 the zoom from before or after the notch); the repeats of a held key; the
 order of the frames' messages; timestamps, ports and paths. The second
@@ -2817,12 +2821,46 @@ test, `srcset_candidates_follow_the_zoom`, checks that a zoom step chooses
 the `srcset` candidate again. Unit tests of the steps, the keys, the hosts
 and the view are in `crates/engine/src/page/zoom.rs`.
 
-**The case files.** `tools/probes/zoom-chromium.json` (67 window cases,
+**The scale test** (M24 step 4a): `crates/automation/tests/zoom_scale.rs`
+runs the 86 `z4-*` cases of `zoom-scale.json` in swb headless, each at
+its `scale`, and compares the `js` answers with Chromium's in
+`crates/automation/tests/data/zoom-scale.json` (one of three equal runs;
+only the `js` rows, without `label`; regenerate with `uv run --project
+tools swbtools probe --json --compact --case z4-...
+tools/probes/zoom-scale.json`, and keep the same cases). Numbers match
+within 1/64 device px (one layout unit) and a relative 1e-5. Each larger
+difference is a row of `DEPARTURES` with its largest accepted difference
+in device px and the reason (10 rows: line-height drift in `z4-lines` and
+`z4-leading`, flex positions, form controls, the computed `outline-width:
+medium`, the document's `scrollHeight` at 0.8). A row that accepts
+nothing fails the test: remove it. `ZOOM_SCALE_CASE=NAME` runs one case,
+`ZOOM_SCALE_DUMP=1` prints swb's answers; 11.5 s in debug.
+
+**The case files.** `tools/probes/zoom-chromium.json` (70 window cases,
 JavaScript on, 1280 x 800 unless a case says otherwise; the browser's own
 zoom), `tools/probes/zoom-scale.json` (the 15 `z9-*` pages as headless
 cases with `scale`, which give the same answers as the window cases, and
 9 `z9-textwidth-*` cases: the widths and heights of one sentence at six font
-sizes and nine scales) and `tools/probes/zoom-images.json` (`missing-*`:
+sizes and nine scales; and since M24 step 4a the 80 `z4-*` cases, ten
+kinds at 0.666667, 0.8, 0.9, 1, 1.1, 1.25, 1.5 and 2: `z4-lengths` (`width`
+and `height` px lengths), `z4-lines` (`normal` line heights, `sub` and
+`super`), `z4-text` (span widths: three families, five sizes, letter and
+word spacing), `z4-borders` (border and outline widths, `outline-offset`),
+`z4-flex` (line breaking), `z4-resolved` (`getComputedStyle` and element
+geometry), `z4-controls` (text fields, text areas, selects, small
+capitals), `z4-metrics` (ascent and descent of Liberation Sans, Serif and
+Mono at 16 sizes), `z4-webfont` (Roboto, the latin face of the YouTube
+fixture, and Liberation Sans as `@font-face` data URLs, subset to the
+glyphs `Xg` with fontTools: Chromium's answers are the same as with the
+whole fonts) and `z4-leading` (half-leading: sans and serif, 13 to 16 px,
+line heights 1.2 to 1.6, 20 and 23 px); each has a `js` query of the
+values and a `boxes` query, so that `--with-swb` prints swb's values next
+to Chromium's; and the 6 `z4-scroll-*` cases (fix round of step 4a) at
+0.666667, 0.8, 1, 1.1, 1.5 and 2: `scrollTop`, `scrollLeft` and
+`scrollHeight` of an `overflow: auto` box (3,333.7 px of content in
+200.7 px) and `scrollY` of a page of 5,001.3 px after `scrollTop =
+1235.3`, `1e9`, 0.5 and 0.25 and `scrollTo(0, 1235.3)`; 86 `z4-*` cases
+in all) and `tools/probes/zoom-images.json` (`missing-*`:
 failed images with and without `alt`, `width` and `height`, `srcset`,
 `picture`, `loading=lazy`; `srcset-*`: `currentSrc` for five `sizes`
 values at eight scales).
@@ -2837,6 +2875,7 @@ values at eight scales).
 | `wheel-top-*`, `wheel-scrolled-*` (8), `wheel-steps`, `wheel-plain` | Ctrl + wheel: 1 and 3 notches, up and down, at the top and scrolled; the `wheel` events and the scroll |
 | `events` | `resize`, `visualViewport` `resize` and `scroll`, `matchMedia` `change`, `ResizeObserver`, `scroll` per step, in order |
 | `scroll-*` (6) | a page of 24,000 px of numbered lines: `scrollY` and the first visible line after each step, at 5,000 px, at the top, at the end, a short page, `overflow-anchor: none`, 13 px into a line |
+| `scroller-fractional`, `scroller-5000`, `scroller-end` | an `overflow: auto` box of 300 lines (7,200 px in 300 px) with `scrollTop` set to 1234.56, 5,000 and its end, then 12 zoom steps: `scrollTop` and the range after each (whole device px under a zoom; M24 step 4a) |
 | `scroll-wrapped` | 150 paragraphs whose text wraps differently at each zoom, scrolled to 3,000 px: `scrollY` and the first visible paragraph and its offset after each step (scroll anchoring; M24 step 3) |
 | `host-*` (5) | the zoom per host: navigations (the same host, the other port, `localhost` on both ports), independence, Back, Forward, Reload, `about:blank` and `file:`, frames of other hosts |
 | `z9-*` (15) | text, borders and a rounded box, an image and a gradient at 67, 90, 110, 125 and 150 % by keys: `boxes`, `pixels`, `ink` |

@@ -80,6 +80,7 @@ fn paint(html: &str, open: &[&str]) -> (Document, DisplayList) {
             document: &doc,
             styles: &styles,
             viewport: Size::new(800.0, 600.0),
+            scale: 1.0,
             replaced: &NoReplacedSizes,
             controls: &NoFormControls,
             smil: None,

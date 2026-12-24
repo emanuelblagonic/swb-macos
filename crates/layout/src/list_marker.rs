@@ -97,7 +97,14 @@ pub(crate) fn shape_marker(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Shap
     };
     for run in runs {
         let text = &marker.text[run.range.clone()];
-        let glyph_run = ctx.fonts.shape(run.font, style.font_size, text, &options);
+        let glyph_run = fonts::shape(
+            ctx.fonts,
+            run.font,
+            style.font_size,
+            ctx.scale,
+            text,
+            &options,
+        );
         // Chromium draws the disclosure symbols without a font: they do not
         // change the height of the line (the symbol font here is a
         // fallback font with larger metrics).
@@ -109,8 +116,8 @@ pub(crate) fn shape_marker(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Shap
         } else {
             run.font
         };
-        let metrics = fonts::line_metrics(ctx.fonts, metrics_font, style.font_size);
-        let (above, below) = crate::inline::text_extent(style, metrics);
+        let metrics = fonts::line_metrics(ctx.fonts, metrics_font, style.font_size, ctx.scale);
+        let (above, below) = crate::inline::text_extent(style, metrics, ctx.scale);
         shaped.above = shaped.above.max(above);
         shaped.below = shaped.below.max(below);
         let glyphs = fonts::positioned_glyphs(&glyph_run);

@@ -82,9 +82,10 @@ pub(crate) fn plan(fonts: &FontContext, font: FontId, caps: FontVariantCaps) -> 
     }
 }
 
-/// The font size of synthesized small capitals for `size`.
-pub(crate) fn small_size(size: f32) -> f32 {
-    (size * 0.7).round()
+/// The font size of synthesized small capitals for `size`, rounded to
+/// whole device px at the page scale `scale` (ADR 0063 section 5).
+pub(crate) fn small_size(size: f32, scale: f32) -> f32 {
+    (size * scale * 0.7).round() / scale
 }
 
 /// A part of a text run that is shaped one way.
@@ -225,7 +226,9 @@ mod tests {
 
     #[test]
     fn small_size_rounds_to_whole_pixels() {
-        assert_eq!(small_size(14.08), 10.0);
-        assert_eq!(small_size(16.0), 11.0);
+        assert_eq!(small_size(14.08, 1.0), 10.0);
+        assert_eq!(small_size(16.0, 1.0), 11.0);
+        // 16 px at 0.9 is 14.4 device px; small capitals are 10 device px.
+        assert_eq!(small_size(16.0, 0.9), 10.0 / 0.9);
     }
 }

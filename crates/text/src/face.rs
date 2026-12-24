@@ -123,6 +123,9 @@ pub(crate) struct LoadedFace {
     /// For a web font face: `size-adjust` as a ratio. It scales the font
     /// size for shaping, metrics and rasterization.
     pub(crate) size_adjust: f32,
+    /// True for a web font face (`@font-face`), false for a face of a font
+    /// source (the system's fonts, the bundled ones).
+    pub(crate) web: bool,
     /// For a web font face: `ascent-override`, `descent-override` and
     /// `line-gap-override` as ratios of the adjusted font size.
     pub(crate) metric_overrides: MetricOverrides,
@@ -208,6 +211,7 @@ impl LoadedFace {
             has_color,
             range: None,
             size_adjust: 1.0,
+            web: false,
             metric_overrides: MetricOverrides::default(),
             variation_settings: Arc::from([]),
             features: Arc::from([]),

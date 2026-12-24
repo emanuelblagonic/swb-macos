@@ -4,6 +4,37 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-24: M24 step 4a, layout at the device scale
+
+- Under a page scale other than 1 (a zoom, or a HiDPI desktop), swb now
+  rounds as Chromium does, in device px: border widths, text (shaped at
+  the font size times the scale), line heights, `width` and `height`
+  lengths, the values that scripts read, and the scroll offsets of the
+  document and of elements. Each rule comes from 86 new probe cases at
+  six or eight real device scales.
+- A new test (`zoom_scale.rs`) runs these 86 cases in swb and compares
+  them with Chromium's answers, so a later change cannot lose a rule
+  unseen. It found two small differences (backlog).
+- Works item 6: the scale effect of the fixtures went from -0.04 to -0.22
+  (geometry) to about 0, except Wikipedia (step 4c). Hacker News at 90 %:
+  -0.91 to 0.00. At 100 % nothing changes (`just snapshot` equal); the
+  screenshots at scale 2 move towards Chromium.
+- Learned: Chromium's line metrics at a scale above 1 round a system
+  font's descent up and give the ascent the rest, but round each value of
+  a web font. The rule fits all 640 probe cases; why is not known.
+  Scroll offsets are whole device px of the page scale, not of the zoom:
+  step 3's rule was right only on a desktop of scale 1 (review finding).
+- Not done: margins, paddings and line heights stay in `f32` CSS px, not
+  in Chromium's 1/64 device px. On a long page this adds up to about 1.5
+  px (Wikipedia at scale 2); backlog.
+- The timing run of works item 7 (owner's agreement): Chromium shows a
+  zoom step on Wikipedia, YouTube and GitHub within 27 to 68 ms. swb's
+  style, layout and display list take 13, 3 and 59 ms; GitHub runs the
+  full style twice per step because of its own scripts (backlog). The
+  budget is 100 ms in the GUI, measured in step 6.
+- Next: step 4b (`srcset` at the exact width of a candidate), 4c
+  (Wikipedia at the zoomed widths), then step 5 (the GUI).
+
 ## 2026-12-24: M24 step 3, the zoom in the engine
 
 - The engine has page zoom (`page/zoom.rs`): the steps, the zoom per

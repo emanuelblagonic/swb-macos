@@ -4010,6 +4010,282 @@
     }
    ],
    "js_timeout_s": 120
+  },
+  {
+   "name": "scroller-fractional",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>.l{height:24px;font:16px/24px sans-serif}#sc{overflow:auto;height:300px;width:400px;border:1px solid}</style><body style='margin:0'><div id=sc><div class=l>Line 0</div><div class=l>Line 1</div><div class=l>Line 2</div><div class=l>Line 3</div><div class=l>Line 4</div><div class=l>Line 5</div><div class=l>Line 6</div><div class=l>Line 7</div><div class=l>Line 8</div><div class=l>Line 9</div><div class=l>Line 10</div><div class=l>Line 11</div><div class=l>Line 12</div><div class=l>Line 13</div><div class=l>Line 14</div><div class=l>Line 15</div><div class=l>Line 16</div><div class=l>Line 17</div><div class=l>Line 18</div><div class=l>Line 19</div><div class=l>Line 20</div><div class=l>Line 21</div><div class=l>Line 22</div><div class=l>Line 23</div><div class=l>Line 24</div><div class=l>Line 25</div><div class=l>Line 26</div><div class=l>Line 27</div><div class=l>Line 28</div><div class=l>Line 29</div><div class=l>Line 30</div><div class=l>Line 31</div><div class=l>Line 32</div><div class=l>Line 33</div><div class=l>Line 34</div><div class=l>Line 35</div><div class=l>Line 36</div><div class=l>Line 37</div><div class=l>Line 38</div><div class=l>Line 39</div><div class=l>Line 40</div><div class=l>Line 41</div><div class=l>Line 42</div><div class=l>Line 43</div><div class=l>Line 44</div><div class=l>Line 45</div><div class=l>Line 46</div><div class=l>Line 47</div><div class=l>Line 48</div><div class=l>Line 49</div><div class=l>Line 50</div><div class=l>Line 51</div><div class=l>Line 52</div><div class=l>Line 53</div><div class=l>Line 54</div><div class=l>Line 55</div><div class=l>Line 56</div><div class=l>Line 57</div><div class=l>Line 58</div><div class=l>Line 59</div><div class=l>Line 60</div><div class=l>Line 61</div><div class=l>Line 62</div><div class=l>Line 63</div><div class=l>Line 64</div><div class=l>Line 65</div><div class=l>Line 66</div><div class=l>Line 67</div><div class=l>Line 68</div><div class=l>Line 69</div><div class=l>Line 70</div><div class=l>Line 71</div><div class=l>Line 72</div><div class=l>Line 73</div><div class=l>Line 74</div><div class=l>Line 75</div><div class=l>Line 76</div><div class=l>Line 77</div><div class=l>Line 78</div><div class=l>Line 79</div><div class=l>Line 80</div><div class=l>Line 81</div><div class=l>Line 82</div><div class=l>Line 83</div><div class=l>Line 84</div><div class=l>Line 85</div><div class=l>Line 86</div><div class=l>Line 87</div><div class=l>Line 88</div><div class=l>Line 89</div><div class=l>Line 90</div><div class=l>Line 91</div><div class=l>Line 92</div><div class=l>Line 93</div><div class=l>Line 94</div><div class=l>Line 95</div><div class=l>Line 96</div><div class=l>Line 97</div><div class=l>Line 98</div><div class=l>Line 99</div><div class=l>Line 100</div><div class=l>Line 101</div><div class=l>Line 102</div><div class=l>Line 103</div><div class=l>Line 104</div><div class=l>Line 105</div><div class=l>Line 106</div><div class=l>Line 107</div><div class=l>Line 108</div><div class=l>Line 109</div><div class=l>Line 110</div><div class=l>Line 111</div><div class=l>Line 112</div><div class=l>Line 113</div><div class=l>Line 114</div><div class=l>Line 115</div><div class=l>Line 116</div><div class=l>Line 117</div><div class=l>Line 118</div><div class=l>Line 119</div><div class=l>Line 120</div><div class=l>Line 121</div><div class=l>Line 122</div><div class=l>Line 123</div><div class=l>Line 124</div><div class=l>Line 125</div><div class=l>Line 126</div><div class=l>Line 127</div><div class=l>Line 128</div><div class=l>Line 129</div><div class=l>Line 130</div><div class=l>Line 131</div><div class=l>Line 132</div><div class=l>Line 133</div><div class=l>Line 134</div><div class=l>Line 135</div><div class=l>Line 136</div><div class=l>Line 137</div><div class=l>Line 138</div><div class=l>Line 139</div><div class=l>Line 140</div><div class=l>Line 141</div><div class=l>Line 142</div><div class=l>Line 143</div><div class=l>Line 144</div><div class=l>Line 145</div><div class=l>Line 146</div><div class=l>Line 147</div><div class=l>Line 148</div><div class=l>Line 149</div><div class=l>Line 150</div><div class=l>Line 151</div><div class=l>Line 152</div><div class=l>Line 153</div><div class=l>Line 154</div><div class=l>Line 155</div><div class=l>Line 156</div><div class=l>Line 157</div><div class=l>Line 158</div><div class=l>Line 159</div><div class=l>Line 160</div><div class=l>Line 161</div><div class=l>Line 162</div><div class=l>Line 163</div><div class=l>Line 164</div><div class=l>Line 165</div><div class=l>Line 166</div><div class=l>Line 167</div><div class=l>Line 168</div><div class=l>Line 169</div><div class=l>Line 170</div><div class=l>Line 171</div><div class=l>Line 172</div><div class=l>Line 173</div><div class=l>Line 174</div><div class=l>Line 175</div><div class=l>Line 176</div><div class=l>Line 177</div><div class=l>Line 178</div><div class=l>Line 179</div><div class=l>Line 180</div><div class=l>Line 181</div><div class=l>Line 182</div><div class=l>Line 183</div><div class=l>Line 184</div><div class=l>Line 185</div><div class=l>Line 186</div><div class=l>Line 187</div><div class=l>Line 188</div><div class=l>Line 189</div><div class=l>Line 190</div><div class=l>Line 191</div><div class=l>Line 192</div><div class=l>Line 193</div><div class=l>Line 194</div><div class=l>Line 195</div><div class=l>Line 196</div><div class=l>Line 197</div><div class=l>Line 198</div><div class=l>Line 199</div><div class=l>Line 200</div><div class=l>Line 201</div><div class=l>Line 202</div><div class=l>Line 203</div><div class=l>Line 204</div><div class=l>Line 205</div><div class=l>Line 206</div><div class=l>Line 207</div><div class=l>Line 208</div><div class=l>Line 209</div><div class=l>Line 210</div><div class=l>Line 211</div><div class=l>Line 212</div><div class=l>Line 213</div><div class=l>Line 214</div><div class=l>Line 215</div><div class=l>Line 216</div><div class=l>Line 217</div><div class=l>Line 218</div><div class=l>Line 219</div><div class=l>Line 220</div><div class=l>Line 221</div><div class=l>Line 222</div><div class=l>Line 223</div><div class=l>Line 224</div><div class=l>Line 225</div><div class=l>Line 226</div><div class=l>Line 227</div><div class=l>Line 228</div><div class=l>Line 229</div><div class=l>Line 230</div><div class=l>Line 231</div><div class=l>Line 232</div><div class=l>Line 233</div><div class=l>Line 234</div><div class=l>Line 235</div><div class=l>Line 236</div><div class=l>Line 237</div><div class=l>Line 238</div><div class=l>Line 239</div><div class=l>Line 240</div><div class=l>Line 241</div><div class=l>Line 242</div><div class=l>Line 243</div><div class=l>Line 244</div><div class=l>Line 245</div><div class=l>Line 246</div><div class=l>Line 247</div><div class=l>Line 248</div><div class=l>Line 249</div><div class=l>Line 250</div><div class=l>Line 251</div><div class=l>Line 252</div><div class=l>Line 253</div><div class=l>Line 254</div><div class=l>Line 255</div><div class=l>Line 256</div><div class=l>Line 257</div><div class=l>Line 258</div><div class=l>Line 259</div><div class=l>Line 260</div><div class=l>Line 261</div><div class=l>Line 262</div><div class=l>Line 263</div><div class=l>Line 264</div><div class=l>Line 265</div><div class=l>Line 266</div><div class=l>Line 267</div><div class=l>Line 268</div><div class=l>Line 269</div><div class=l>Line 270</div><div class=l>Line 271</div><div class=l>Line 272</div><div class=l>Line 273</div><div class=l>Line 274</div><div class=l>Line 275</div><div class=l>Line 276</div><div class=l>Line 277</div><div class=l>Line 278</div><div class=l>Line 279</div><div class=l>Line 280</div><div class=l>Line 281</div><div class=l>Line 282</div><div class=l>Line 283</div><div class=l>Line 284</div><div class=l>Line 285</div><div class=l>Line 286</div><div class=l>Line 287</div><div class=l>Line 288</div><div class=l>Line 289</div><div class=l>Line 290</div><div class=l>Line 291</div><div class=l>Line 292</div><div class=l>Line 293</div><div class=l>Line 294</div><div class=l>Line 295</div><div class=l>Line 296</div><div class=l>Line 297</div><div class=l>Line 298</div><div class=l>Line 299</div></div><script>\nwindow.__log = [];\nfunction ss(label) { const e = document.getElementById('sc'); __log.push({l: label, dpr: devicePixelRatio, st: e.scrollTop, sh: e.scrollHeight, ch: e.clientHeight, max: e.scrollHeight - e.clientHeight}); }\n</script>",
+   "steps": [
+    {
+     "eval": "document.getElementById('sc').scrollTop = 1234.56"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "eval": "ss('start')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('1:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('2:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('3:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('4:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('5:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('6:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('7:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('8:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('9:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('10:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('11:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+0"
+    },
+    {
+     "eval": "ss('12:ctrl+0')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "__log"
+    }
+   ]
+  },
+  {
+   "name": "scroller-5000",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>.l{height:24px;font:16px/24px sans-serif}#sc{overflow:auto;height:300px;width:400px;border:1px solid}</style><body style='margin:0'><div id=sc><div class=l>Line 0</div><div class=l>Line 1</div><div class=l>Line 2</div><div class=l>Line 3</div><div class=l>Line 4</div><div class=l>Line 5</div><div class=l>Line 6</div><div class=l>Line 7</div><div class=l>Line 8</div><div class=l>Line 9</div><div class=l>Line 10</div><div class=l>Line 11</div><div class=l>Line 12</div><div class=l>Line 13</div><div class=l>Line 14</div><div class=l>Line 15</div><div class=l>Line 16</div><div class=l>Line 17</div><div class=l>Line 18</div><div class=l>Line 19</div><div class=l>Line 20</div><div class=l>Line 21</div><div class=l>Line 22</div><div class=l>Line 23</div><div class=l>Line 24</div><div class=l>Line 25</div><div class=l>Line 26</div><div class=l>Line 27</div><div class=l>Line 28</div><div class=l>Line 29</div><div class=l>Line 30</div><div class=l>Line 31</div><div class=l>Line 32</div><div class=l>Line 33</div><div class=l>Line 34</div><div class=l>Line 35</div><div class=l>Line 36</div><div class=l>Line 37</div><div class=l>Line 38</div><div class=l>Line 39</div><div class=l>Line 40</div><div class=l>Line 41</div><div class=l>Line 42</div><div class=l>Line 43</div><div class=l>Line 44</div><div class=l>Line 45</div><div class=l>Line 46</div><div class=l>Line 47</div><div class=l>Line 48</div><div class=l>Line 49</div><div class=l>Line 50</div><div class=l>Line 51</div><div class=l>Line 52</div><div class=l>Line 53</div><div class=l>Line 54</div><div class=l>Line 55</div><div class=l>Line 56</div><div class=l>Line 57</div><div class=l>Line 58</div><div class=l>Line 59</div><div class=l>Line 60</div><div class=l>Line 61</div><div class=l>Line 62</div><div class=l>Line 63</div><div class=l>Line 64</div><div class=l>Line 65</div><div class=l>Line 66</div><div class=l>Line 67</div><div class=l>Line 68</div><div class=l>Line 69</div><div class=l>Line 70</div><div class=l>Line 71</div><div class=l>Line 72</div><div class=l>Line 73</div><div class=l>Line 74</div><div class=l>Line 75</div><div class=l>Line 76</div><div class=l>Line 77</div><div class=l>Line 78</div><div class=l>Line 79</div><div class=l>Line 80</div><div class=l>Line 81</div><div class=l>Line 82</div><div class=l>Line 83</div><div class=l>Line 84</div><div class=l>Line 85</div><div class=l>Line 86</div><div class=l>Line 87</div><div class=l>Line 88</div><div class=l>Line 89</div><div class=l>Line 90</div><div class=l>Line 91</div><div class=l>Line 92</div><div class=l>Line 93</div><div class=l>Line 94</div><div class=l>Line 95</div><div class=l>Line 96</div><div class=l>Line 97</div><div class=l>Line 98</div><div class=l>Line 99</div><div class=l>Line 100</div><div class=l>Line 101</div><div class=l>Line 102</div><div class=l>Line 103</div><div class=l>Line 104</div><div class=l>Line 105</div><div class=l>Line 106</div><div class=l>Line 107</div><div class=l>Line 108</div><div class=l>Line 109</div><div class=l>Line 110</div><div class=l>Line 111</div><div class=l>Line 112</div><div class=l>Line 113</div><div class=l>Line 114</div><div class=l>Line 115</div><div class=l>Line 116</div><div class=l>Line 117</div><div class=l>Line 118</div><div class=l>Line 119</div><div class=l>Line 120</div><div class=l>Line 121</div><div class=l>Line 122</div><div class=l>Line 123</div><div class=l>Line 124</div><div class=l>Line 125</div><div class=l>Line 126</div><div class=l>Line 127</div><div class=l>Line 128</div><div class=l>Line 129</div><div class=l>Line 130</div><div class=l>Line 131</div><div class=l>Line 132</div><div class=l>Line 133</div><div class=l>Line 134</div><div class=l>Line 135</div><div class=l>Line 136</div><div class=l>Line 137</div><div class=l>Line 138</div><div class=l>Line 139</div><div class=l>Line 140</div><div class=l>Line 141</div><div class=l>Line 142</div><div class=l>Line 143</div><div class=l>Line 144</div><div class=l>Line 145</div><div class=l>Line 146</div><div class=l>Line 147</div><div class=l>Line 148</div><div class=l>Line 149</div><div class=l>Line 150</div><div class=l>Line 151</div><div class=l>Line 152</div><div class=l>Line 153</div><div class=l>Line 154</div><div class=l>Line 155</div><div class=l>Line 156</div><div class=l>Line 157</div><div class=l>Line 158</div><div class=l>Line 159</div><div class=l>Line 160</div><div class=l>Line 161</div><div class=l>Line 162</div><div class=l>Line 163</div><div class=l>Line 164</div><div class=l>Line 165</div><div class=l>Line 166</div><div class=l>Line 167</div><div class=l>Line 168</div><div class=l>Line 169</div><div class=l>Line 170</div><div class=l>Line 171</div><div class=l>Line 172</div><div class=l>Line 173</div><div class=l>Line 174</div><div class=l>Line 175</div><div class=l>Line 176</div><div class=l>Line 177</div><div class=l>Line 178</div><div class=l>Line 179</div><div class=l>Line 180</div><div class=l>Line 181</div><div class=l>Line 182</div><div class=l>Line 183</div><div class=l>Line 184</div><div class=l>Line 185</div><div class=l>Line 186</div><div class=l>Line 187</div><div class=l>Line 188</div><div class=l>Line 189</div><div class=l>Line 190</div><div class=l>Line 191</div><div class=l>Line 192</div><div class=l>Line 193</div><div class=l>Line 194</div><div class=l>Line 195</div><div class=l>Line 196</div><div class=l>Line 197</div><div class=l>Line 198</div><div class=l>Line 199</div><div class=l>Line 200</div><div class=l>Line 201</div><div class=l>Line 202</div><div class=l>Line 203</div><div class=l>Line 204</div><div class=l>Line 205</div><div class=l>Line 206</div><div class=l>Line 207</div><div class=l>Line 208</div><div class=l>Line 209</div><div class=l>Line 210</div><div class=l>Line 211</div><div class=l>Line 212</div><div class=l>Line 213</div><div class=l>Line 214</div><div class=l>Line 215</div><div class=l>Line 216</div><div class=l>Line 217</div><div class=l>Line 218</div><div class=l>Line 219</div><div class=l>Line 220</div><div class=l>Line 221</div><div class=l>Line 222</div><div class=l>Line 223</div><div class=l>Line 224</div><div class=l>Line 225</div><div class=l>Line 226</div><div class=l>Line 227</div><div class=l>Line 228</div><div class=l>Line 229</div><div class=l>Line 230</div><div class=l>Line 231</div><div class=l>Line 232</div><div class=l>Line 233</div><div class=l>Line 234</div><div class=l>Line 235</div><div class=l>Line 236</div><div class=l>Line 237</div><div class=l>Line 238</div><div class=l>Line 239</div><div class=l>Line 240</div><div class=l>Line 241</div><div class=l>Line 242</div><div class=l>Line 243</div><div class=l>Line 244</div><div class=l>Line 245</div><div class=l>Line 246</div><div class=l>Line 247</div><div class=l>Line 248</div><div class=l>Line 249</div><div class=l>Line 250</div><div class=l>Line 251</div><div class=l>Line 252</div><div class=l>Line 253</div><div class=l>Line 254</div><div class=l>Line 255</div><div class=l>Line 256</div><div class=l>Line 257</div><div class=l>Line 258</div><div class=l>Line 259</div><div class=l>Line 260</div><div class=l>Line 261</div><div class=l>Line 262</div><div class=l>Line 263</div><div class=l>Line 264</div><div class=l>Line 265</div><div class=l>Line 266</div><div class=l>Line 267</div><div class=l>Line 268</div><div class=l>Line 269</div><div class=l>Line 270</div><div class=l>Line 271</div><div class=l>Line 272</div><div class=l>Line 273</div><div class=l>Line 274</div><div class=l>Line 275</div><div class=l>Line 276</div><div class=l>Line 277</div><div class=l>Line 278</div><div class=l>Line 279</div><div class=l>Line 280</div><div class=l>Line 281</div><div class=l>Line 282</div><div class=l>Line 283</div><div class=l>Line 284</div><div class=l>Line 285</div><div class=l>Line 286</div><div class=l>Line 287</div><div class=l>Line 288</div><div class=l>Line 289</div><div class=l>Line 290</div><div class=l>Line 291</div><div class=l>Line 292</div><div class=l>Line 293</div><div class=l>Line 294</div><div class=l>Line 295</div><div class=l>Line 296</div><div class=l>Line 297</div><div class=l>Line 298</div><div class=l>Line 299</div></div><script>\nwindow.__log = [];\nfunction ss(label) { const e = document.getElementById('sc'); __log.push({l: label, dpr: devicePixelRatio, st: e.scrollTop, sh: e.scrollHeight, ch: e.clientHeight, max: e.scrollHeight - e.clientHeight}); }\n</script>",
+   "steps": [
+    {
+     "eval": "document.getElementById('sc').scrollTop = 5000"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "eval": "ss('start')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('1:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('2:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('3:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('4:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('5:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('6:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('7:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('8:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('9:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('10:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('11:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+0"
+    },
+    {
+     "eval": "ss('12:ctrl+0')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "__log"
+    }
+   ]
+  },
+  {
+   "name": "scroller-end",
+   "html": "<!DOCTYPE html><meta charset=utf-8><style>.l{height:24px;font:16px/24px sans-serif}#sc{overflow:auto;height:300px;width:400px;border:1px solid}</style><body style='margin:0'><div id=sc><div class=l>Line 0</div><div class=l>Line 1</div><div class=l>Line 2</div><div class=l>Line 3</div><div class=l>Line 4</div><div class=l>Line 5</div><div class=l>Line 6</div><div class=l>Line 7</div><div class=l>Line 8</div><div class=l>Line 9</div><div class=l>Line 10</div><div class=l>Line 11</div><div class=l>Line 12</div><div class=l>Line 13</div><div class=l>Line 14</div><div class=l>Line 15</div><div class=l>Line 16</div><div class=l>Line 17</div><div class=l>Line 18</div><div class=l>Line 19</div><div class=l>Line 20</div><div class=l>Line 21</div><div class=l>Line 22</div><div class=l>Line 23</div><div class=l>Line 24</div><div class=l>Line 25</div><div class=l>Line 26</div><div class=l>Line 27</div><div class=l>Line 28</div><div class=l>Line 29</div><div class=l>Line 30</div><div class=l>Line 31</div><div class=l>Line 32</div><div class=l>Line 33</div><div class=l>Line 34</div><div class=l>Line 35</div><div class=l>Line 36</div><div class=l>Line 37</div><div class=l>Line 38</div><div class=l>Line 39</div><div class=l>Line 40</div><div class=l>Line 41</div><div class=l>Line 42</div><div class=l>Line 43</div><div class=l>Line 44</div><div class=l>Line 45</div><div class=l>Line 46</div><div class=l>Line 47</div><div class=l>Line 48</div><div class=l>Line 49</div><div class=l>Line 50</div><div class=l>Line 51</div><div class=l>Line 52</div><div class=l>Line 53</div><div class=l>Line 54</div><div class=l>Line 55</div><div class=l>Line 56</div><div class=l>Line 57</div><div class=l>Line 58</div><div class=l>Line 59</div><div class=l>Line 60</div><div class=l>Line 61</div><div class=l>Line 62</div><div class=l>Line 63</div><div class=l>Line 64</div><div class=l>Line 65</div><div class=l>Line 66</div><div class=l>Line 67</div><div class=l>Line 68</div><div class=l>Line 69</div><div class=l>Line 70</div><div class=l>Line 71</div><div class=l>Line 72</div><div class=l>Line 73</div><div class=l>Line 74</div><div class=l>Line 75</div><div class=l>Line 76</div><div class=l>Line 77</div><div class=l>Line 78</div><div class=l>Line 79</div><div class=l>Line 80</div><div class=l>Line 81</div><div class=l>Line 82</div><div class=l>Line 83</div><div class=l>Line 84</div><div class=l>Line 85</div><div class=l>Line 86</div><div class=l>Line 87</div><div class=l>Line 88</div><div class=l>Line 89</div><div class=l>Line 90</div><div class=l>Line 91</div><div class=l>Line 92</div><div class=l>Line 93</div><div class=l>Line 94</div><div class=l>Line 95</div><div class=l>Line 96</div><div class=l>Line 97</div><div class=l>Line 98</div><div class=l>Line 99</div><div class=l>Line 100</div><div class=l>Line 101</div><div class=l>Line 102</div><div class=l>Line 103</div><div class=l>Line 104</div><div class=l>Line 105</div><div class=l>Line 106</div><div class=l>Line 107</div><div class=l>Line 108</div><div class=l>Line 109</div><div class=l>Line 110</div><div class=l>Line 111</div><div class=l>Line 112</div><div class=l>Line 113</div><div class=l>Line 114</div><div class=l>Line 115</div><div class=l>Line 116</div><div class=l>Line 117</div><div class=l>Line 118</div><div class=l>Line 119</div><div class=l>Line 120</div><div class=l>Line 121</div><div class=l>Line 122</div><div class=l>Line 123</div><div class=l>Line 124</div><div class=l>Line 125</div><div class=l>Line 126</div><div class=l>Line 127</div><div class=l>Line 128</div><div class=l>Line 129</div><div class=l>Line 130</div><div class=l>Line 131</div><div class=l>Line 132</div><div class=l>Line 133</div><div class=l>Line 134</div><div class=l>Line 135</div><div class=l>Line 136</div><div class=l>Line 137</div><div class=l>Line 138</div><div class=l>Line 139</div><div class=l>Line 140</div><div class=l>Line 141</div><div class=l>Line 142</div><div class=l>Line 143</div><div class=l>Line 144</div><div class=l>Line 145</div><div class=l>Line 146</div><div class=l>Line 147</div><div class=l>Line 148</div><div class=l>Line 149</div><div class=l>Line 150</div><div class=l>Line 151</div><div class=l>Line 152</div><div class=l>Line 153</div><div class=l>Line 154</div><div class=l>Line 155</div><div class=l>Line 156</div><div class=l>Line 157</div><div class=l>Line 158</div><div class=l>Line 159</div><div class=l>Line 160</div><div class=l>Line 161</div><div class=l>Line 162</div><div class=l>Line 163</div><div class=l>Line 164</div><div class=l>Line 165</div><div class=l>Line 166</div><div class=l>Line 167</div><div class=l>Line 168</div><div class=l>Line 169</div><div class=l>Line 170</div><div class=l>Line 171</div><div class=l>Line 172</div><div class=l>Line 173</div><div class=l>Line 174</div><div class=l>Line 175</div><div class=l>Line 176</div><div class=l>Line 177</div><div class=l>Line 178</div><div class=l>Line 179</div><div class=l>Line 180</div><div class=l>Line 181</div><div class=l>Line 182</div><div class=l>Line 183</div><div class=l>Line 184</div><div class=l>Line 185</div><div class=l>Line 186</div><div class=l>Line 187</div><div class=l>Line 188</div><div class=l>Line 189</div><div class=l>Line 190</div><div class=l>Line 191</div><div class=l>Line 192</div><div class=l>Line 193</div><div class=l>Line 194</div><div class=l>Line 195</div><div class=l>Line 196</div><div class=l>Line 197</div><div class=l>Line 198</div><div class=l>Line 199</div><div class=l>Line 200</div><div class=l>Line 201</div><div class=l>Line 202</div><div class=l>Line 203</div><div class=l>Line 204</div><div class=l>Line 205</div><div class=l>Line 206</div><div class=l>Line 207</div><div class=l>Line 208</div><div class=l>Line 209</div><div class=l>Line 210</div><div class=l>Line 211</div><div class=l>Line 212</div><div class=l>Line 213</div><div class=l>Line 214</div><div class=l>Line 215</div><div class=l>Line 216</div><div class=l>Line 217</div><div class=l>Line 218</div><div class=l>Line 219</div><div class=l>Line 220</div><div class=l>Line 221</div><div class=l>Line 222</div><div class=l>Line 223</div><div class=l>Line 224</div><div class=l>Line 225</div><div class=l>Line 226</div><div class=l>Line 227</div><div class=l>Line 228</div><div class=l>Line 229</div><div class=l>Line 230</div><div class=l>Line 231</div><div class=l>Line 232</div><div class=l>Line 233</div><div class=l>Line 234</div><div class=l>Line 235</div><div class=l>Line 236</div><div class=l>Line 237</div><div class=l>Line 238</div><div class=l>Line 239</div><div class=l>Line 240</div><div class=l>Line 241</div><div class=l>Line 242</div><div class=l>Line 243</div><div class=l>Line 244</div><div class=l>Line 245</div><div class=l>Line 246</div><div class=l>Line 247</div><div class=l>Line 248</div><div class=l>Line 249</div><div class=l>Line 250</div><div class=l>Line 251</div><div class=l>Line 252</div><div class=l>Line 253</div><div class=l>Line 254</div><div class=l>Line 255</div><div class=l>Line 256</div><div class=l>Line 257</div><div class=l>Line 258</div><div class=l>Line 259</div><div class=l>Line 260</div><div class=l>Line 261</div><div class=l>Line 262</div><div class=l>Line 263</div><div class=l>Line 264</div><div class=l>Line 265</div><div class=l>Line 266</div><div class=l>Line 267</div><div class=l>Line 268</div><div class=l>Line 269</div><div class=l>Line 270</div><div class=l>Line 271</div><div class=l>Line 272</div><div class=l>Line 273</div><div class=l>Line 274</div><div class=l>Line 275</div><div class=l>Line 276</div><div class=l>Line 277</div><div class=l>Line 278</div><div class=l>Line 279</div><div class=l>Line 280</div><div class=l>Line 281</div><div class=l>Line 282</div><div class=l>Line 283</div><div class=l>Line 284</div><div class=l>Line 285</div><div class=l>Line 286</div><div class=l>Line 287</div><div class=l>Line 288</div><div class=l>Line 289</div><div class=l>Line 290</div><div class=l>Line 291</div><div class=l>Line 292</div><div class=l>Line 293</div><div class=l>Line 294</div><div class=l>Line 295</div><div class=l>Line 296</div><div class=l>Line 297</div><div class=l>Line 298</div><div class=l>Line 299</div></div><script>\nwindow.__log = [];\nfunction ss(label) { const e = document.getElementById('sc'); __log.push({l: label, dpr: devicePixelRatio, st: e.scrollTop, sh: e.scrollHeight, ch: e.clientHeight, max: e.scrollHeight - e.clientHeight}); }\n</script>",
+   "steps": [
+    {
+     "eval": "document.getElementById('sc').scrollTop = 1e9"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "eval": "ss('start')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('1:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('2:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('3:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "eval": "ss('4:ctrl+equal')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('5:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('6:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('7:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('8:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('9:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('10:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+minus"
+    },
+    {
+     "eval": "ss('11:ctrl+minus')"
+    },
+    {
+     "xkey": "ctrl+0"
+    },
+    {
+     "eval": "ss('12:ctrl+0')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "__log"
+    }
+   ]
   }
  ]
 }

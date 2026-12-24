@@ -518,6 +518,7 @@ mod tests {
             lengths: LengthContext::DEFAULT,
             element: None,
             quirks,
+            scale: 1.0,
         };
         let is_font =
             |v: &LonghandValue| matches!(v.id(), LonghandId::FontFamily | LonghandId::FontSize);

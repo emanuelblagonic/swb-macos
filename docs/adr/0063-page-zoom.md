@@ -1,10 +1,11 @@
 # ADR 0063: Page zoom
 
-- Status: accepted (M24 step 2); sections 1 to 4 amended in step 3.
+- Status: accepted (M24 step 2); sections 1 to 4 amended in step 3;
+  section 5 built in step 4a ("As built"; the scroll rule of section 4
+  now uses S).
 - Date: 2026-12-24
 - Changes the statement of `docs/architecture.md`, "Units", that only the
-  raster uses the device pixel ratio (section 5; `architecture.md` changes
-  with step 4).
+  raster uses the device pixel ratio (section 5; changed in step 4a).
 
 ## Context
 
@@ -127,6 +128,8 @@ across a step: on a page whose paragraphs wrap differently at each zoom
 (case `scroll-wrapped`), `scrollY` stays 3000 and the first visible
 paragraph changes. swb adds no scroll anchoring. Scroll containers of
 elements keep whole CSS px offsets (step 4 checks Chromium's rule).
+Step 4a measured both with a real device scale: the rule uses S, not Z
+(section 5).
 
 ### 5. Layout at the device scale
 
@@ -155,6 +158,57 @@ same, so swb's layout at desktop scale 2 changes towards Chromium's too.
 The display list stays in CSS px and the raster in device px; paint does
 not change.
 
+As built (step 4a). Each rule below comes from probe cases with a real
+device scale (`tools/probes/zoom-scale.json`, the `z4-*` cases at 0.667,
+0.8, 0.9, 1, 1.1, 1.25, 1.5 and 2; three equal Chromium runs) or from
+window cases with the zoom keys (`scroller-*` of `zoom-chromium.json`):
+
+- border and outline widths, `outline-offset`: whole device px, a width
+  below 1 device px is 1 (`snap_border_width(px, scale)`);
+- text: shaped at the font size times S; advances and offsets in device
+  px, widths snapped up to 1/64 device px, letter and word spacing added
+  in device px;
+- line metrics: taken from the device size truncated to 1/100 px,
+  ascent, descent and line gap rounded in device px; above S = 1 the
+  descent of a system font rounds up and the ascent takes the rest of the
+  rounded sum, while a web font rounds each value (the mechanism is not
+  known: a black-box rule; `FontContext::is_web_font`);
+- the half-leading: floor of half the leading in whole device px; the
+  `+ 1` of `vertical-align: sub` and `super` is 1 device px; small
+  capitals sizes rounded in device px;
+- form controls: character widths at the device size, the content
+  widths of text fields, text areas and selects rounded up to whole
+  device px;
+- `width` and `height` px lengths, at S other than 1 only: truncated to
+  1/64 device px (Chromium's layout unit); flex line breaking with item
+  sizes in 1/64 device px;
+- the values that scripts read (`getComputedStyle`, element geometry,
+  `ResizeObserver`): layout units of 1/(64 S) CSS px; the viewport's
+  `scrollWidth` and `scrollHeight` from the content rounded to whole
+  device px;
+- the scroll offsets of elements and of the document: whole device px at
+  S, `round(v * S) / S` (round half up; at S = 2, 1235.3 becomes 1235.5);
+  their range is `(round(content * S) - round(port * S)) / S`
+  (`Scrollers::update(tree, scale)`, `clamp_scroll`; the `z4-scroll-*`
+  cases, S = 0.667 to 2). Step 3 used Z, which is the same at desktop
+  scale 1; at desktop scale 2 and zoom 1 the offsets are now multiples of
+  0.5 CSS px. At S = 1 they are whole CSS px.
+
+The test `crates/automation/tests/zoom_scale.rs` runs every `z4-*` case
+in swb at its scale and compares the values that scripts read with
+Chromium's, so that a later change cannot lose a rule unseen.
+
+Not done (backlog, "Page zoom"): margins, paddings, insets, `min-*` and
+`max-*`, gaps and line heights are not truncated to layout units (their
+computed values are what scripts read, and layout reads them in over 100
+places without the scale; up to 1/64 device px per box, 1.5 CSS px over
+13,000 px of Wikipedia at scale 2); interpolated border widths; the
+heights of `select` and text fields; `lh` with `line-height: normal`; the
+computed `outline-width: medium` (3 device px in Chromium); the width of
+`input size=20` at S = 1.1. The
+shaped text is cached per layout pass, so per scale; at S = 1 the
+divisions are by 1.0, with no extra pass or allocation.
+
 ### 6. The GUI
 
 The toolbar and the status bubble keep the desktop scale D; the page is
@@ -173,7 +227,8 @@ not check it. The raster works on the window's device px, which a zoom
 does not change; a zoom of 25 % gives a CSS viewport four times as wide
 (5120 CSS px for 1280 device px), a layout of that width. A zoom step
 costs a restyle, a layout and a raster of the page; works item 7 sets its
-time budget.
+time budget: 100 ms from the key to the first frame in the GUI on the
+large targets (Chromium: 27 to 68 ms; roadmap, "M24 step 1: results").
 
 ## Consequences
 

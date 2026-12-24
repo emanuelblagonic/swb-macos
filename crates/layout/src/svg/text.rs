@@ -168,7 +168,7 @@ fn shape_piece(
     let families = fonts::family_names(&style.font_family);
     let query = fonts::query(style, &families);
     let primary = fonts.select(&query);
-    let metrics = fonts::line_metrics(fonts, primary, size);
+    let metrics = fonts::line_metrics(fonts, primary, size, 1.0);
     let x_height = fonts.metrics(primary, size).x_height;
     let mut shaped = Shaped {
         advance: 0.0,

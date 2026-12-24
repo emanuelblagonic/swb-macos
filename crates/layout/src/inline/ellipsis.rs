@@ -66,13 +66,16 @@ impl LineBuilder<'_, '_> {
             .itemize(ELLIPSIS, &query)
             .into_iter()
             .next()?;
-        let glyph_run = self.ctx.fonts.shape(
+        let glyph_run = fonts::shape(
+            self.ctx.fonts,
             run.font,
             style.font_size,
+            self.ctx.scale,
             ELLIPSIS,
             &swb_text::ShapeOptions::default(),
         );
-        let metrics = fonts::line_metrics(self.ctx.fonts, run.font, style.font_size);
+        let metrics =
+            fonts::line_metrics(self.ctx.fonts, run.font, style.font_size, self.ctx.scale);
         let baseline_y = host.rect.y + host.baseline;
         let top = baseline_y - metrics.ascent;
         Some(TextFragment {

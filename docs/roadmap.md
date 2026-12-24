@@ -736,7 +736,7 @@ Steps:
    non-passive `wheel` keeps the zoom), an automation method for the tests,
    and the probe's window cases in swb through it.
 4. Layout at the device scale (`implementer-hard`; step 1 found the
-   causes): at a scale other than 1, Chromium lays a page out in device
+   causes; 4a done, results below): at a scale other than 1, Chromium lays a page out in device
    pixels and swb in CSS px. 4a: the heights of text lines in whole device
    px, border widths rounded down to whole device px, text shaped at the
    device size (font size times the scale), with the same results as
@@ -847,7 +847,18 @@ The numbers of the works items:
   least -0.01 in both. At 100 % the scores do not change. Step 4 reports
   the remaining effect; a target that the device-pixel rules cannot reach
   goes to the owner.
-- Item 7: after the timing run (owner's agreement).
+- Item 7: in the GUI, the time from a zoom key to the first frame at the
+  new zoom is at most 100 ms on each of the Wikipedia, YouTube and GitHub
+  fixtures (step 6 measures it on Xvfb; a timing run). The timing run of
+  2026-12-24 (owner's agreement; `out/m24/timing/report.md`, load 1 to 3):
+  Chromium, from the `eval` before `ctrl+equal` to the second
+  `requestAnimationFrame` after `resize` (the first frame at the new zoom
+  is between the first and the second), median of three runs: Wikipedia
+  27 ms, YouTube 68 ms, GitHub 38 ms. swb (release, step 4a; headless, the
+  zoom key and a screenshot, median of 10): 43, 28 and 98 ms, of which a
+  screenshot without a change (raster and PNG) takes 31, 8 and 23 ms; the
+  style, layout and display list of a step take 13, 3 and 59 ms. GitHub
+  runs the full style twice per step (backlog, "Style and restyle").
 
 ### M24 step 3: results (2026-12-24)
 
@@ -892,6 +903,64 @@ in swb (`--with-swb`). Data: `out/m24/notes-3.md` (local).
 - Review: Ctrl + wheel with a huge delta hung the page (an `f32` loop that
   never ended); a call now makes at most the steps to the end of the list.
 
+### M24 step 4a: results (2026-12-24)
+
+Layout at the device scale (ADR 0063 section 5, "As built"): under a
+page scale S other than 1, swb makes Chromium's roundings in device px:
+border and outline widths, text shaped at the device size, line metrics,
+the half-leading, `sub` and `super`, small capitals, form control widths,
+`width` and `height` px lengths, flex line breaking, the layout units of
+scripts, `ResizeObserver` sizes, the viewport's `scrollHeight`, and the
+scroll offsets and ranges of the document and of elements. Every rule
+comes from Chromium with a real device scale (the 86 `z4-*` cases of
+`tools/probes/zoom-scale.json` at six or eight scales, and the window
+cases `scroller-*`; three equal runs each); swb gives Chromium's values apart
+from 6 of 2,272 numbers in `z4-lines` and 2 of 288 in `z4-leading`. The
+cases at 1.5 and 2 are real device scales, so the rules hold on a HiDPI
+desktop too. Data: `out/m24/notes-4a.md`, `out/m24/s4a/tables.md`
+(local).
+
+- Works item 6, the scale effect (geometry / pixels), means over the 14
+  page fixtures at 0.5, 0.667, 0.8, 0.9, 1.1, 1.25, 1.5 and 2: before
+  -0.04 to -0.22 / -0.011 to -0.021, after -0.001, 0.000, -0.008,
+  -0.002, -0.054, 0.000, -0.021, -0.016 / -0.001 to -0.004. Over the 15
+  JavaScript fixtures at 0.667, 0.9, 1.25 and 2: before -0.03 to -0.18 /
+  -0.015 to -0.058, after -0.008, -0.007, -0.006, -0.001 / -0.010,
+  +0.010, -0.006, +0.001. Hacker News at 90 %: geometry -0.91 to 0.00.
+- Misses: `wikipedia-web-browser` (page) at 0.5, 0.8, 0.9, 1.1, 1.5 and 2
+  (the width itself, step 4c, and lengths not in layout units); it alone
+  takes the page means at 1.1, 1.5 and 2 past -0.01 (without it -0.001,
+  0.000 and -0.001). `bbc` pixels at 1.5 and 2 (step 4b and failed
+  images); `git-kernel-org` (JavaScript; low at scale 1 already);
+  `github-swb` at 0.667 and `ars-technica` at 0.5 (pixels; not
+  diagnosed); `osm-zagreb` (JavaScript; not deterministic). Backlog lines
+  "(M24 step 4a)".
+- `crates/automation/tests/zoom.rs`: `bw`, the `ResizeObserver` widths and
+  the scroll heights, maxima and offsets of the scroll cases are equal to
+  Chromium's; one rule stays (the first visible line far down a page
+  within 0.25 px; `scroll-wrapped` within 4 px: margins are not in layout
+  units). New unit tests: `crates/layout/src/scale_tests.rs`, `fonts`,
+  `compute.rs`, `cssom/resolved`.
+- At 100 %: `just snapshot` equal (418 files) apart from the 12 `@2`
+  shots, which move towards Chromium (`compare --scale 2` equal or better
+  for 11; `wikipedia-web-browser` geometry 0.801 to 0.782 while its pixels
+  go from 0.986 to 1.000: the lengths not in layout units). `just check`
+  green; hostile set 815 ok, 1 known failure.
+- Review: no bugs. Fix round: (1) the scroll rule uses S, not Z: the 6
+  `z4-scroll-*` cases (0.667 to 2) show offsets and ranges of elements
+  and of the document in whole device px at S (`round(v * S) / S`; at
+  S = 2, 1235.3 becomes 1235.5). At desktop scale 2 and zoom 1, swb's
+  offsets are now multiples of 0.5 CSS px; at desktop scale 1 nothing
+  changes. (2) `crates/automation/tests/zoom_scale.rs` checks all 86
+  `z4-*` cases against Chromium's answers (10 departure rows, 11.5 s).
+  It found two differences, now in the backlog: the computed
+  `outline-width: medium` and `input size=20` at 1.1. (3) Tiny fonts
+  above S = 1 keep a non-negative ascent; a scale that is not finite or
+  not above 0 counts as 1 in style. (4) The release-only stack overflow
+  of `deep_nesting` exists before the step too (backlog, M5). Snapshot
+  equal before and after the fix round (418 files). Data:
+  `out/m24/notes-4a-fix.md` (local).
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -904,6 +973,17 @@ findings to the area where they belong.
 
 #### Block layout, sizing and quirks
 
+- Layout units for the other lengths under a page scale: margins,
+  paddings, insets, `min-*` and `max-*`, gaps and line heights are not
+  truncated (or rounded) to 1/64 device px as in Chromium; `width` and
+  `height` px lengths are (ADR 0063 section 5). Their computed values are
+  what `getComputedStyle` shows, so the truncation belongs in layout,
+  which reads them in over 100 places without the scale. Effect: up to
+  1/64 device px per box; `scroll-wrapped` of `zoom.rs` 3 px at the end at
+  90 %, `wikipedia-web-browser` 1.5 px at 13,000 px at scale 2 (its
+  geometry at `--scale 2` 0.801 to 0.782 in step 4a). At scale 1 swb does
+  not truncate lengths either (10.3 px stays 10.3; Chromium 10.296875).
+  (M24 step 4a)
 - Narrow windows: at 640 CSS px (a 1280 px window at 200 %), both
   browsers at scale 1, the GitHub fixture loses 0.51 of its geometry
   score (0.56 with JavaScript) and the Craigslist posting with JavaScript
@@ -1014,6 +1094,12 @@ findings to the area where they belong.
 
 #### Inline layout, floats and positioning
 
+- `vertical-align: super` at a page scale of 0.9 is 1 device px off
+  Chromium (`vs` of `z4-lines`; the other scales are equal). The
+  JavaScript fixture `wikipedia-web-browser` at 125 %: the body text is 1
+  device px higher than Chromium's (pixels -0.054; `z4-leading` gives
+  Chromium's baseline in 286 of 288 cases, so the cause is elsewhere).
+  (M24 step 4a)
 - Inline layout: an inline-block in `<div dir=rtl>` sits at x 10.67 in swb,
   79.33 in Chromium; `::first-line { font-size: 30px }` gives another line
   height; `[atomic]<wbr>[atomic]` in a `nowrap` parent: Chromium breaks at
@@ -1263,6 +1349,10 @@ findings to the area where they belong.
 
 #### Values, units and colors
 
+- `lh` and `rlh` with `line-height: normal`
+  (`LengthContext::normal_line_height`) round in CSS px under a page
+  scale; `ex` and `ch` are ratios at a fixed measuring size, Chromium's
+  would be of the device size (not measured). (M24 step 4a)
 - `@property` and units: no `CSS.registerProperty` or `unregisterProperty`
   (GitHub's scripts do not call it); `<color>` values in `oklch()`, `lab()`
   or `color()` are kept as 8-bit sRGB; swb has no `lh`, `rlh`, `cap` and
@@ -1543,6 +1633,12 @@ findings to the area where they belong.
 
 ### Text and fonts
 
+- Line metrics of fractional font sizes: under a page scale they come
+  from the device size truncated to 1/100 px (as Chromium's), at scale 1
+  from the size as it is. Check with a probe (sizes such as 10.666 px at
+  scale 1) and use one rule. The rule for a system font's descent above
+  scale 1 (rounded up, the ascent takes the rest) is a black-box fit of
+  `z4-metrics`, not explained. (M24 step 4a)
 - Web fonts (ADR 0022), beyond part 2: `font-display` block and swap timers
   (all values act as `swap` with an infinite swap period); the angle of
   `oblique <angle>` in font matching and for the `slnt` axis (Chromium 148
@@ -1620,6 +1716,16 @@ findings to the area where they belong.
 
 #### Borders, outlines and shadows
 
+- Under a page scale: interpolated border widths and `outline-offset`
+  snap with the rule of scale 1 (the interpolation has no scale; equal end
+  values are kept); `outline-offset: -0.75px` at 0.667 (-0.5 device px)
+  is 0 in Chromium, -1 device px in swb (the rule for values below 1
+  device px; `z4-borders-067`). (M24 step 4a)
+- `getComputedStyle().outlineWidth` for `outline-width: medium` with
+  `outline-style: none` under a page scale: Chromium gives 3 device px
+  (`4.5px` at 0.667, `3.33333px` at 0.9, `1.5px` at 2), swb `3px`. The
+  used widths are equal (no outline is drawn). `z4-borders-*`, a row of
+  `DEPARTURES` in `crates/automation/tests/zoom_scale.rs`. (M24 step 4a)
 - Dashes of `dashed` and `dotted` borders and outlines: Chromium 148 draws
   dashes of 12 px with gaps of 6 px at width 6, swb 18 and 18
   (`tools/probes/outline-radius.json`, `ref-border-dashed-black`: 1,392
@@ -2978,6 +3084,14 @@ findings to the area where they belong.
 
 #### Forms and controls
 
+- Form controls under a page scale: the `select` box is 1 to 2 device px
+  higher than Chromium's at 0.667 to 0.9, a text field 0.75 device px at
+  1.25 (`z4-controls-*`); the text area's scroll bar is 15 CSS px at every
+  scale. (M24 step 4a)
+- `input size=20` at page scale 1.1 is 8.2 CSS px wider than Chromium's
+  (187.64 against 179.43; `z4-controls-11`, also in `--with-swb`); the
+  other scales are equal within 2 device px. Cause not found. (M24 step
+  4a)
 - `ImageData`: the `rgba-float16` pixel format (needs `Float16Array`) throws
   `NotSupportedError`; a first argument that is an object but no
   `Uint8ClampedArray` is a `TypeError` (Chromium takes the numeric
@@ -4932,6 +5046,13 @@ findings to the area where they belong.
 
 #### Style and restyle
 
+- A zoom step on the GitHub fixture runs the full style twice (24 ms
+  each, plus layout 5 ms each): once for the zoom, once more after the
+  page's own handlers of `resize` or `matchMedia` change something that
+  restyles the whole document (Wikipedia runs one pass, YouTube two small
+  ones). Find what GitHub's script changes and whether a narrower
+  invalidation covers it (M24 timing run, `out/m24/timing/`). (M24 step
+  4a)
 - Dependency index cost: the dependency index takes 9.1 to 9.7 ms on
   GitHub's 27,793 rules after each stylist build (three during GitHub's
   load); a cache of each selector's dependencies with the parsed rule would
@@ -5449,6 +5570,11 @@ findings to the area where they belong.
 
 #### Probe tool and compare
 
+- `osm-zagreb` (JavaScript) is not deterministic under `compare --js
+  --scale`: its map tiles load or not (pixels 0.45 or 0.99 in two runs in a
+  row). `github-swb` at 0.667 (pixels -0.029 page, -0.033 JavaScript) and
+  `ars-technica` at 0.5 (pixels -0.023) miss the pixel target of works
+  item 6 with equal geometry: not diagnosed. (M24 step 4a)
 - The fixtures hold the `srcset` candidates of a 1280 CSS px window at
   scale 1. `compare --scale` and `--width-only` ask for others, which are
   missing, so their plain scores mix the zoom with missing images (the
@@ -5890,7 +6016,8 @@ findings to the area where they belong.
   the 2 MiB stack in `grids_nested_in_flex_containers` (also on d8c1a78; the
   debug build of `just test` passes). The browser lays out on the main
   thread (8 MiB) and the hostile case `grid-flex-nesting` passes, but the
-  test's 2 MiB claim does not hold for release builds. (M5)
+  test's 2 MiB claim does not hold for release builds. (M5) Still so at
+  d0728222, before and after the changes of M24 step 4a. (M24 step 4a)
 
 ### Flaky tests
 

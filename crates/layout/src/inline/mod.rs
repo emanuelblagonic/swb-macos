@@ -863,36 +863,49 @@ struct Strut {
     font_size: f32,
     /// The used line height of the box.
     line_height: f32,
+    /// The page scale of the layout (ADR 0063 section 5).
+    scale: f32,
 }
 
 fn strut_metrics(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> Strut {
     let font = fonts::primary_font(ctx.fonts, style);
-    let metrics = fonts::line_metrics(ctx.fonts, font, style.font_size);
-    strut_for(style, metrics)
+    let metrics = fonts::line_metrics(ctx.fonts, font, style.font_size, ctx.scale);
+    strut_for(style, metrics, ctx.scale)
 }
 
 /// The ascent and descent, both including half-leading, of text with style
-/// `style` in a font with `metrics`: its contribution to the line height.
-pub(crate) fn text_extent(style: &ComputedStyle, metrics: LineMetrics) -> (f32, f32) {
-    let strut = strut_for(style, metrics);
+/// `style` in a font with `metrics` at the page scale `scale`: its
+/// contribution to the line height.
+pub(crate) fn text_extent(style: &ComputedStyle, metrics: LineMetrics, scale: f32) -> (f32, f32) {
+    let strut = strut_for(style, metrics, scale);
     (strut.above, strut.below)
 }
 
 /// The strut of a box with style `style` whose text uses a font with
-/// `metrics`. Also used for the line-height contribution of text.
-fn strut_for(style: &ComputedStyle, metrics: LineMetrics) -> Strut {
+/// `metrics`, at the page scale `scale`. Also used for the line-height
+/// contribution of text.
+fn strut_for(style: &ComputedStyle, metrics: LineMetrics, scale: f32) -> Strut {
     let content = metrics.ascent + metrics.descent;
     let line_height = clamp_length(style.used_line_height(metrics.normal_line_height()));
     let leading = line_height - content;
     // Blink gives the ascent side the floor of half the leading and the
-    // descent side the rest (`CalculateLeadingSpace` in LayoutNG).
-    let half = (leading / 2.0).floor();
+    // descent side the rest (`CalculateLeadingSpace` in LayoutNG), in
+    // whole device px (ADR 0063 section 5). Under a scale the leading in
+    // device px comes from values divided by the scale: 1/1000 device px of
+    // `f32` noise does not lose a px.
+    let device = leading * scale / 2.0;
+    let half = if scale == 1.0 {
+        device.floor()
+    } else {
+        (device + 1e-3).floor() / scale
+    };
     Strut {
         above: metrics.ascent + half,
         below: metrics.descent + (leading - half),
         metrics,
         font_size: style.font_size,
         line_height,
+        scale,
     }
 }
 
@@ -1598,9 +1611,12 @@ fn baseline_shift(
             VerticalAlignKeyword::Baseline
             | VerticalAlignKeyword::Top
             | VerticalAlignKeyword::Bottom => 0.0,
-            // As Blink: the parent's font size / 5 + 1 down, / 3 + 1 up.
-            VerticalAlignKeyword::Sub => parent.font_size / 5.0 + 1.0,
-            VerticalAlignKeyword::Super => -(parent.font_size / 3.0 + 1.0),
+            // As Blink: the parent's font size / 5 + 1 down, / 3 + 1 up;
+            // the 1 is a device px (measured in Chromium 148 with a real
+            // device scale, `vs` of `z4-lines-*`: at 2 the shift is 0.5 CSS
+            // px less than at 1).
+            VerticalAlignKeyword::Sub => parent.font_size / 5.0 + 1.0 / parent.scale,
+            VerticalAlignKeyword::Super => -(parent.font_size / 3.0 + 1.0 / parent.scale),
             VerticalAlignKeyword::TextTop => above - parent.metrics.ascent,
             VerticalAlignKeyword::TextBottom => parent.metrics.descent - (height - above),
             VerticalAlignKeyword::Middle => above - height / 2.0 - parent.metrics.x_height / 2.0,
@@ -1666,7 +1682,7 @@ fn placed_text(
     Some(PlacedText {
         glyphs: kept,
         text,
-        width: snapped_width(base, advance),
+        width: snapped_width(base, advance, run.scale),
         trailing_space: hanging,
     })
 }
@@ -1692,8 +1708,8 @@ fn text_fragment(
         .map(|g| {
             let p = PositionedGlyph {
                 id: g.id,
-                x: pen + g.x_offset,
-                y: -g.y_offset,
+                x: (pen + g.x_offset) / run.scale,
+                y: -g.y_offset / run.scale,
             };
             pen += g.advance;
             p
@@ -1752,7 +1768,7 @@ fn carets(
             cluster = Some(g.cluster);
             out.push(Caret {
                 offset: node_offset(g.cluster),
-                x: pen,
+                x: pen / run.scale,
             });
         }
         pen += g.advance;
@@ -1765,7 +1781,7 @@ fn carets(
         .map_or(run.text.end, |g| g.cluster);
     out.push(Caret {
         offset: node_offset(end),
-        x: pen,
+        x: pen / run.scale,
     });
     out
 }
@@ -1899,7 +1915,7 @@ mod tests {
         };
         let mut style = ComputedStyle::clone(&ComputedStyle::initial());
         style.font_size = 30.0;
-        let parent = strut_for(&style, metrics);
+        let parent = strut_for(&style, metrics, 1.0);
         let sub = VerticalAlign::Keyword(VerticalAlignKeyword::Sub);
         let sup = VerticalAlign::Keyword(VerticalAlignKeyword::Super);
         assert_eq!(baseline_shift(&sub, &parent, 0.0, 0.0, 0.0), 7.0);

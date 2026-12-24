@@ -2005,6 +2005,7 @@ fn compute(
         lengths,
         element,
         quirks: cx.quirks,
+        scale: cx.env.device_pixel_ratio,
     };
     let mut resolved = ResolvedVariables::default();
     let mut keyframe_resolved = ResolvedVariables::default();

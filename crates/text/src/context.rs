@@ -291,6 +291,14 @@ impl FontContext {
         }
     }
 
+    /// True if `font` is a face of a web font (`@font-face`), false for a
+    /// font of a font source and for the placeholder font.
+    pub fn is_web_font(&self, font: FontId) -> bool {
+        self.instance(font)
+            .and_then(|i| i.face.as_ref())
+            .is_some_and(|face| face.web)
+    }
+
     /// The synthetic styles of a font.
     pub fn synthesis(&self, font: FontId) -> Synthesis {
         self.instance(font)

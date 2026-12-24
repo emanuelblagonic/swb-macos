@@ -13,7 +13,7 @@ use super::{effects, transform};
 use crate::ComputedStyle;
 use crate::values::{
     CornerRadius, FontFamily, Gap, GenericFamily, LengthContext, LengthPercentage,
-    LengthPercentageOrAuto, SpecifiedLengthPercentage as Lp, SpecifiedTrackSize, TrackSize,
+    LengthPercentageOrAuto, Size, SpecifiedLengthPercentage as Lp, SpecifiedTrackSize, TrackSize,
 };
 
 /// What computing a value depends on.
@@ -29,6 +29,9 @@ pub(crate) struct ComputeContext<'a> {
     pub(crate) element: Option<&'a ElementData>,
     /// True in quirks mode.
     pub(crate) quirks: bool,
+    /// The page scale: device px per CSS px (ADR 0063 section 5). Border
+    /// and outline widths are snapped in device px.
+    pub(crate) scale: f32,
 }
 
 impl ComputeContext<'_> {
@@ -61,27 +64,76 @@ pub(crate) fn is_monospace(families: &[FontFamily]) -> bool {
     matches!(families, [FontFamily::Generic(GenericFamily::Monospace)])
 }
 
-/// Snaps a border or outline width as Chromium does at a device pixel ratio
-/// of 1: widths between 0 and 1 become 1, larger widths are floored.
-pub(crate) fn snap_border_width(px: f32) -> f32 {
+/// Snaps a border or outline width as Chromium does, in device px at the
+/// page scale `scale` (ADR 0063 section 5): widths between 0 and 1 device
+/// px become 1 device px, larger widths are floored to whole device px.
+/// Measured in Chromium 148 with a real device scale (`z4-borders-*` of
+/// `tools/probes/zoom-scale.json`): a 1 px border is 1.11 CSS px at 0.9 and
+/// 0.667 at 1.5; 3 px is 2.22 at 0.9. At scale 1 the widths are whole px.
+pub(crate) fn snap_border_width(px: f32, scale: f32) -> f32 {
+    let scale = sane_scale(scale);
     if px <= 0.0 || !px.is_finite() {
-        0.0
-    } else if px < 1.0 {
-        1.0
-    } else {
-        px.floor()
+        return 0.0;
     }
+    if scale == 1.0 {
+        return snap_whole(px);
+    }
+    let device = px * scale;
+    if !device.is_finite() {
+        return snap_whole(px);
+    }
+    snap_whole(device) / scale
+}
+
+/// The page scale as the snapping uses it: a scale that is not finite or not
+/// above 0 counts as 1 (as `layout_scale` does in layout).
+fn sane_scale(scale: f32) -> f32 {
+    if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    }
+}
+
+/// Snaps a positive width to whole px: below 1 is 1, else floored.
+fn snap_whole(px: f32) -> f32 {
+    if px < 1.0 { 1.0 } else { px.floor() }
 }
 
 /// `outline-offset` as Chromium 148 computes it: snapped as a border
 /// width, with its sign (`1.5px` is `1px`, `-0.75px` is `-1px`; measured
 /// in `outline-offset-values` of `tools/probes/css-transitions.json`,
-/// also for interpolated values).
-pub(crate) fn snap_outline_offset(px: f32) -> f32 {
+/// also for interpolated values), in device px at the page scale `scale`.
+pub(crate) fn snap_outline_offset(px: f32, scale: f32) -> f32 {
     if px < 0.0 {
-        -snap_border_width(-px)
+        -snap_border_width(-px, scale)
     } else {
-        snap_border_width(px)
+        snap_border_width(px, scale)
+    }
+}
+
+/// A `width` or `height` of a length in Chromium's layout units at a page
+/// scale `scale` other than 1: truncated to 1/64 device px (ADR 0063 section
+/// 5). Measured in Chromium 148 with a real device scale (`z4-lengths-*` of
+/// `tools/probes/zoom-scale.json`): `height: 24px` is 21.59375 device px at
+/// 0.9 and 26.390625 at 1.1, so 1000 such boxes are 23,991.5 CSS px high
+/// at 1.1. At scale 1 the length stays as it is (swb does not truncate
+/// lengths to 1/64 px there; layout units appear only where scripts read
+/// them). Percentages, `calc()`, margins, paddings and the other lengths
+/// are not truncated: their computed values are what scripts read.
+fn snap_size(size: Size, scale: f32) -> Size {
+    let scale = sane_scale(scale);
+    match size {
+        Size::LengthPercentage(LengthPercentage::Px(px)) if scale != 1.0 => {
+            // The length in device px as Chromium has it (`f32`), in units.
+            let snapped = (px * scale * 64.0).trunc() / (64.0 * scale);
+            Size::LengthPercentage(LengthPercentage::Px(if snapped.is_finite() {
+                snapped
+            } else {
+                px
+            }))
+        }
+        other => other,
     }
 }
 
@@ -200,8 +252,8 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::Transform(v) => s.transform = transform::compute_transform(v, cx),
         V::TransformOrigin(v) => s.transform_origin = transform::compute_transform_origin(v, cx),
         V::Clip(v) => s.clip = transform::compute_clip(v, cx),
-        V::Width(v) => s.width = v.compute_size(cx),
-        V::Height(v) => s.height = v.compute_size(cx),
+        V::Width(v) => s.width = snap_size(v.compute_size(cx), cx.scale),
+        V::Height(v) => s.height = snap_size(v.compute_size(cx), cx.scale),
         V::MinWidth(v) => s.min_width = v.compute_size(cx),
         V::MinHeight(v) => s.min_height = v.compute_size(cx),
         V::MaxWidth(v) => s.max_width = v.compute_max_size(cx),
@@ -216,10 +268,18 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::PaddingRight(v) => s.padding_right = cx.non_negative(v),
         V::PaddingBottom(v) => s.padding_bottom = cx.non_negative(v),
         V::PaddingLeft(v) => s.padding_left = cx.non_negative(v),
-        V::BorderTopWidth(v) => s.border_top_width = snap_border_width(cx.px(v)),
-        V::BorderRightWidth(v) => s.border_right_width = snap_border_width(cx.px(v)),
-        V::BorderBottomWidth(v) => s.border_bottom_width = snap_border_width(cx.px(v)),
-        V::BorderLeftWidth(v) => s.border_left_width = snap_border_width(cx.px(v)),
+        V::BorderTopWidth(v) => {
+            s.border_top_width = snap_border_width(cx.px(v), cx.scale);
+        }
+        V::BorderRightWidth(v) => {
+            s.border_right_width = snap_border_width(cx.px(v), cx.scale);
+        }
+        V::BorderBottomWidth(v) => {
+            s.border_bottom_width = snap_border_width(cx.px(v), cx.scale);
+        }
+        V::BorderLeftWidth(v) => {
+            s.border_left_width = snap_border_width(cx.px(v), cx.scale);
+        }
         V::BorderTopStyle(v) => s.border_top_style = *v,
         V::BorderRightStyle(v) => s.border_right_style = *v,
         V::BorderBottomStyle(v) => s.border_bottom_style = *v,
@@ -232,10 +292,10 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::BorderTopRightRadius(v) => s.border_top_right_radius = radius(cx, v),
         V::BorderBottomRightRadius(v) => s.border_bottom_right_radius = radius(cx, v),
         V::BorderBottomLeftRadius(v) => s.border_bottom_left_radius = radius(cx, v),
-        V::OutlineWidth(v) => s.outline_width = snap_border_width(cx.px(v)),
+        V::OutlineWidth(v) => s.outline_width = snap_border_width(cx.px(v), cx.scale),
         V::OutlineStyle(v) => s.outline_style = *v,
         V::OutlineColor(v) => s.outline_color = *v,
-        V::OutlineOffset(v) => s.outline_offset = snap_outline_offset(cx.px(v)),
+        V::OutlineOffset(v) => s.outline_offset = snap_outline_offset(cx.px(v), cx.scale),
         V::BackgroundColor(v) => s.background_color = *v,
         V::BackgroundImage(v) => {
             s.background_image = v
@@ -378,17 +438,58 @@ mod tests {
 
     #[test]
     fn border_width_snapping() {
-        assert_eq!(snap_border_width(0.0), 0.0);
-        assert_eq!(snap_border_width(-1.0), 0.0);
-        assert_eq!(snap_border_width(0.3), 1.0);
-        assert_eq!(snap_border_width(1.0), 1.0);
-        assert_eq!(snap_border_width(2.7), 2.0);
-        assert_eq!(snap_border_width(f32::NAN), 0.0);
-        assert_eq!(snap_outline_offset(1.5), 1.0);
-        assert_eq!(snap_outline_offset(-1.5), -1.0);
-        assert_eq!(snap_outline_offset(-0.75), -1.0);
-        assert_eq!(snap_outline_offset(2.7), 2.0);
-        assert_eq!(snap_outline_offset(0.0), 0.0);
+        assert_eq!(snap_border_width(0.0, 1.0), 0.0);
+        assert_eq!(snap_border_width(-1.0, 1.0), 0.0);
+        assert_eq!(snap_border_width(0.3, 1.0), 1.0);
+        assert_eq!(snap_border_width(1.0, 1.0), 1.0);
+        assert_eq!(snap_border_width(2.7, 1.0), 2.0);
+        assert_eq!(snap_border_width(f32::NAN, 1.0), 0.0);
+        assert_eq!(snap_outline_offset(1.5, 1.0), 1.0);
+        assert_eq!(snap_outline_offset(-1.5, 1.0), -1.0);
+        assert_eq!(snap_outline_offset(-0.75, 1.0), -1.0);
+        assert_eq!(snap_outline_offset(2.7, 1.0), 2.0);
+        assert_eq!(snap_outline_offset(0.0, 1.0), 0.0);
+    }
+
+    #[test]
+    fn border_widths_are_whole_device_px_at_a_scale() {
+        // Chromium 148 with a real device scale (`z4-borders-*`).
+        assert_eq!(snap_border_width(1.0, 0.9), 1.0 / 0.9);
+        assert_eq!(snap_border_width(3.0, 0.9), 2.0 / 0.9);
+        assert_eq!(snap_border_width(1.0, 1.5), 1.0 / 1.5);
+        assert_eq!(snap_border_width(1.5, 1.5), 2.0 / 1.5);
+        assert_eq!(snap_border_width(0.3, 2.0), 0.5);
+        assert_eq!(snap_outline_offset(-0.75, 0.8), -1.0 / 0.8);
+        // A width whose device size is not finite keeps the rule at 1.
+        assert_eq!(snap_border_width(3e38, 2.0), 3e38_f32.floor());
+    }
+
+    #[test]
+    fn a_scale_that_is_not_positive_counts_as_1() {
+        for scale in [0.0, -2.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(snap_border_width(3.7, scale), 3.0, "{scale}");
+            assert_eq!(snap_border_width(0.3, scale), 1.0, "{scale}");
+            assert_eq!(snap_outline_offset(-1.5, scale), -1.0, "{scale}");
+            let px = Size::LengthPercentage(LengthPercentage::Px(10.3));
+            assert_eq!(snap_size(px.clone(), scale), px, "{scale}");
+        }
+    }
+
+    #[test]
+    fn sizes_are_layout_units_at_a_scale() {
+        let px = |v: f32| Size::LengthPercentage(LengthPercentage::Px(v));
+        let device = |size: Size, scale: f32| match size {
+            Size::LengthPercentage(LengthPercentage::Px(v)) => v * scale * 64.0,
+            _ => f32::NAN,
+        };
+        // Chromium 148: 24 px is 1382/64 device px at 0.9, 1689/64 at 1.1.
+        assert!((device(snap_size(px(24.0), 0.9), 0.9) - 1382.0).abs() < 1e-3);
+        assert!((device(snap_size(px(24.0), 1.1), 1.1) - 1689.0).abs() < 1e-3);
+        assert_eq!(snap_size(px(10.3), 1.0), px(10.3));
+        assert_eq!(snap_size(px(24.0), 1.25), px(24.0));
+        let percent = Size::LengthPercentage(LengthPercentage::Percent(0.5));
+        assert_eq!(snap_size(percent.clone(), 0.9), percent);
+        assert_eq!(snap_size(Size::Auto, 0.9), Size::Auto);
     }
 
     #[test]

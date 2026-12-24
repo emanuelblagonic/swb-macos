@@ -173,7 +173,7 @@ fn layout_flex_items(
     // §9.3 step 5: a column container with an indefinite height breaks
     // lines at its max-height (at least its min-height).
     let line_limit = axes.main_available.unwrap_or(limits.max());
-    let lines = collect_lines(container, &items, &axes, line_limit);
+    let lines = collect_lines(container, &items, &axes, line_limit, ctx.scale);
 
     // §9.7: resolve flexible lengths, per line.
     let container_main = axes.main_available.unwrap_or_else(|| {
@@ -442,15 +442,17 @@ fn column_cross_is_definite(
 /// limit (the sizes it adds are multiples of 1/64 px, see [`layout_units`]).
 const LINE_FIT_EPSILON: f32 = 0.001;
 
-/// `size` truncated to 1/64 px. Chromium measures the sizes that it adds up
-/// for a line break in units of 1/64 px and truncates each one (measured:
-/// four items of `25.001%` of 1000 px fit one line, four of `25.003%` do
-/// not; `20% + 60% + 20%` of 976 px fits one line, while the `f32` sum is a
-/// little more than 976: BBC's cookie banner). The small
-/// addition keeps a size that is a multiple of 1/64 px in `f32` noise (for
-/// example 249.99998 for 250) from losing one unit.
-fn layout_units(size: f32) -> f32 {
-    (size * 64.0 + 0.01).floor() / 64.0
+/// `size` truncated to 1/64 device px at the page scale `scale`. Chromium
+/// measures the sizes that it adds up for a line break in units of 1/64
+/// device px and truncates each one (measured: four items of `25.001%` of
+/// 1000 px fit one line, four of `25.003%` do not; `20% + 60% + 20%` of 976
+/// px fits one line, while the `f32` sum is a little more than 976: BBC's
+/// cookie banner; at scale 2 four items of `25.001%` do not fit, `z4-flex-*`
+/// of `tools/probes/zoom-scale.json`). The small addition keeps a size that
+/// is a multiple of 1/64 device px in `f32` noise (for example 249.99998
+/// for 250) from losing one unit.
+fn layout_units(size: f32, scale: f32) -> f32 {
+    (size * scale * 64.0 + 0.01).floor() / (64.0 * scale)
 }
 
 /// §9.3: collects the items into flex lines of at most `line_limit` (the
@@ -461,6 +463,7 @@ fn collect_lines(
     items: &[Item<'_>],
     axes: &Axes,
     line_limit: f32,
+    scale: f32,
 ) -> Vec<std::ops::Range<usize>> {
     if is_single_line(container) {
         return std::iter::once(0..items.len()).collect();
@@ -468,9 +471,9 @@ fn collect_lines(
     let mut lines = Vec::new();
     let mut start = 0;
     let mut used = 0.0;
-    let gap = layout_units(axes.main_gap);
+    let gap = layout_units(axes.main_gap, scale);
     for (i, item) in items.iter().enumerate() {
-        let size = layout_units(item.outer_hypothetical());
+        let size = layout_units(item.outer_hypothetical(), scale);
         let with_gap = if i > start { used + gap + size } else { size };
         if i > start && with_gap > line_limit + LINE_FIT_EPSILON {
             lines.push(start..i);

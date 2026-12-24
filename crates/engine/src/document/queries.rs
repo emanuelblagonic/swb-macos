@@ -17,7 +17,7 @@ use super::DocumentState;
 use crate::focus;
 use crate::forms::{ControlType, InputType};
 use crate::hit_test::{self, DocumentHit};
-use crate::scrollers::{Align, scroll_range_zoomed, snap_scroll_offset_zoomed};
+use crate::scrollers::{Align, scroll_range_scaled, snap_scroll_offset_scaled};
 use crate::selection::{self, Selection, Snap, TextPosition};
 
 /// The scroll state of an element, as the DOM's `scrollLeft`,
@@ -170,11 +170,11 @@ impl DocumentState {
     pub(crate) fn clamp_scroll(&mut self) {
         let max = match &self.fragments {
             Some(fragments) => {
-                scroll_range_zoomed(fragments.scroll_size, self.view.viewport, self.view.zoom)
+                scroll_range_scaled(fragments.scroll_size, self.view.viewport, self.view.scale)
             }
             None => Point::new(swb_style::Length::MAX_PX, swb_style::Length::MAX_PX),
         };
-        self.scroll = snap_scroll_offset_zoomed(self.scroll, max, self.view.zoom);
+        self.scroll = snap_scroll_offset_scaled(self.scroll, max, self.view.scale);
     }
 
     /// The axes on which the user can scroll the viewport (horizontal,

@@ -837,8 +837,8 @@ fn scroll_offset(control: &Control, inner: &Inner, width: f32, height: f32) -> P
 /// descent, of the first available font of `style`.
 fn strut(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> (f32, f32, f32, f32) {
     let font = fonts::primary_font(ctx.fonts, style);
-    let metrics = fonts::line_metrics(ctx.fonts, font, style.font_size);
-    let (above, below) = inline::text_extent(style, metrics);
+    let metrics = fonts::line_metrics(ctx.fonts, font, style.font_size, ctx.scale);
+    let (above, below) = inline::text_extent(style, metrics, ctx.scale);
     (above, below, metrics.ascent, metrics.descent)
 }
 
@@ -872,10 +872,11 @@ enum CharWidth {
 }
 
 /// The character width of the primary font of `style` (see the module
-/// documentation).
+/// documentation), in device px: at the font size times the page scale
+/// (ADR 0063 section 5).
 fn char_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> CharWidth {
     let font = fonts::primary_font(ctx.fonts, style);
-    let size = style.font_size;
+    let size = style.font_size * ctx.scale;
     let metrics = ctx.fonts.metrics(font, size);
     let zero_width_family = match style.font_family.first() {
         Some(swb_style::FontFamily::Named(name)) => {
@@ -902,14 +903,16 @@ fn char_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> CharWidth {
     CharWidth::Zero(run.advance)
 }
 
-/// The content width of a text field `size` characters wide.
+/// The content width of a text field `size` characters wide: whole device
+/// px (measured in Chromium 148, `z4-controls-*` of
+/// `tools/probes/zoom-scale.json`).
 fn text_field_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, size: u32) -> f32 {
     let n = size.max(1) as f32;
     let width = match char_width(ctx, style) {
         CharWidth::Average { average, max } => average * n + max - average,
         CharWidth::Zero(zero) => zero * n,
     };
-    ceil_px(width)
+    ceil_px(width) / ctx.scale
 }
 
 /// The content width of a text area `cols` characters wide, with room
@@ -920,7 +923,7 @@ fn text_area_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, cols: u32
         CharWidth::Average { average, .. } => average * n,
         CharWidth::Zero(zero) => zero * n,
     };
-    ceil_px(width) + SCROLLBAR_WIDTH
+    ceil_px(width) / ctx.scale + SCROLLBAR_WIDTH
 }
 
 /// Rounds up, ignoring float noise below 1/1000 px.
@@ -928,7 +931,8 @@ fn ceil_px(v: f32) -> f32 {
     clamp_length((v - 0.001).ceil().max(0.0))
 }
 
-/// The width of the widest option label in the select's font, rounded up.
+/// The width of the widest option label in the select's font, rounded up
+/// to whole device px. The labels are shaped at the device size.
 fn options_width(
     ctx: &mut LayoutContext<'_>,
     style: &ComputedStyle,
@@ -945,17 +949,17 @@ fn options_width(
             let Some(text) = label.get(run.range.clone()) else {
                 continue;
             };
-            let shaped = ctx
-                .fonts
-                .shape(run.font, style.font_size, text, &shape_options);
+            let shaped =
+                ctx.fonts
+                    .shape(run.font, style.font_size * ctx.scale, text, &shape_options);
             width += shaped.advance;
         }
         widest = widest.max(width);
     }
     if round_up {
-        ceil_px(widest)
+        ceil_px(widest) / ctx.scale
     } else {
-        clamp_length(widest)
+        clamp_length(widest / ctx.scale)
     }
 }
 

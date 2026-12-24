@@ -18,10 +18,14 @@
 //!   the X screen (`screen.width` and `height`) are Chromium's: swb's window
 //!   is its page area, so `oh` is the viewport height and `screen.*` the
 //!   window's size, and neither changes with the zoom.
-//! - Fractional lengths of the layout (`bw`, the `ro` width, the scroll
-//!   height and the position of lines at 90 % and 110 %) differ by the
-//!   rounding of the layout: swb lays out in CSS px (step 4, ADR 0063
-//!   section 5).
+//! - The place of the first visible line (`first`) thousands of px down a
+//!   page at a fractional zoom: swb's layout adds up `f32` CSS px and does
+//!   not truncate margins to layout units (ADR 0063 section 5), Chromium
+//!   adds up layout units of 1/64 device px. The line's place is compared
+//!   within [`FAR_DOWN`]; in the case `scroll-wrapped` (150 paragraphs with
+//!   margins of 8 px: 7.1875 device px each in Chromium at 90 %, 7.2 in
+//!   swb) the line's place, the scroll height and its maximum within
+//!   [`MARGINS`].
 //! - Timestamps (`at`) and the position of the pointer in CSS px between
 //!   wheel notches (swb: the pointer's point divided by the zoom, as a
 //!   float; Chromium: the whole CSS px) are compared by rule.
@@ -222,17 +226,34 @@ fn recorded(lines: &[String]) -> Vec<Value> {
         .collect()
 }
 
-/// The tolerance of the lengths of the layout (`bw`, the width of a block, and
-/// `w`, the width of an observed box): swb lays out in layout units of 1/64
-/// CSS px, Chromium at a zoom in device px (step 4).
-const LAYOUT_UNIT: f64 = 1.0 / 64.0;
+/// How far the place of a line thousands of px down a page may be from
+/// Chromium's at a fractional zoom (see the module comment): measured 0.14
+/// px at 23,200 px (`scroll-end` at 110 %) and 0.2 px at 3,000 px with 150
+/// paragraphs (`scroll-wrapped`).
+const FAR_DOWN: f64 = 0.25;
 
-/// The tolerance for the numbers under `key`: the layout's rounding for lengths of
-/// boxes, else the `f32` noise of a viewport.
+/// The tolerance of the case `scroll-wrapped` (see the module comment):
+/// measured 1.1 px at 3,000 px and 3 px at the end of the page (90 %).
+const MARGINS: f64 = 4.0;
+
+/// Chromium's numbers under `keys` in `want` replaced by swb's in `got`
+/// where they are at most `tolerance` apart.
+fn within(want: &mut Map<String, Value>, got: &Value, keys: &[&str], tolerance: f64) {
+    for &key in keys {
+        if let (Some(a), Some(b)) = (
+            want.get(key).and_then(Value::as_f64),
+            got.get(key).and_then(Value::as_f64),
+        ) && (a - b).abs() <= tolerance
+        {
+            want.insert(key.into(), got[key].clone());
+        }
+    }
+}
+
+/// The tolerance for the numbers under `key`: the `f32` noise of a viewport
+/// and of the layout.
 fn tolerance(key: &str) -> f64 {
-    if matches!(key, "bw" | "w") {
-        LAYOUT_UNIT + 1e-3
-    } else if matches!(key, "iw" | "cw") {
+    if matches!(key, "iw" | "cw") {
         // Chromium's `innerWidth` is 426 for 426.67 and 1706 for 1706.67 but
         // 1164 for 1163.64 (backlog: the rule); swb rounds.
         1.0 + 1e-3
@@ -355,8 +376,14 @@ impl Departures<'_> {
         if map.get("t") == Some(&json!("wheel")) {
             self.wheel(map, got);
         }
-        if map.contains_key("sy") && map.contains_key("max") {
-            Self::scroll_at_fractional_zoom(map, got);
+        let tolerance = if self.case == "scroll-wrapped" {
+            within(map, got, &["sh", "max"], MARGINS);
+            MARGINS
+        } else {
+            FAR_DOWN
+        };
+        if let (Some(Value::Object(want)), Some(got)) = (map.get_mut("first"), got.get("first")) {
+            within(want, got, &["top", "bottom"], tolerance);
         }
         want
     }
@@ -381,38 +408,6 @@ impl Departures<'_> {
             && let Some(g) = got.get("sy")
         {
             map.insert("sy".into(), g.clone());
-        }
-    }
-
-    /// The scroll cases at a zoom where a line of 24 CSS px is not whole
-    /// device px (90 %, 80 %, 110 %): Chromium's lines are 21, 19 or 26
-    /// device px high, swb's 24 CSS px (step 4, ADR 0063 section 5), so the
-    /// scroll height, the maximum and the lines' offsets differ. `sy` and
-    /// the first visible line are still compared where the lines are equal.
-    fn scroll_at_fractional_zoom(map: &mut Map<String, Value>, got: &Value) {
-        let dpr = map.get("dpr").and_then(Value::as_f64).unwrap_or(1.0);
-        if (24.0 * dpr - (24.0 * dpr).round()).abs() < 1e-3 {
-            return;
-        }
-        // At the end of the page the offset is the end, whose place depends
-        // on the layout's height.
-        let (sy, max) = (
-            map.get("sy").and_then(Value::as_f64),
-            map.get("max").and_then(Value::as_f64),
-        );
-        if let (Some(sy), Some(max)) = (sy, max)
-            && (max - sy).abs() < 1.0
-            && let Some(g) = got.get("sy")
-        {
-            map.insert("sy".into(), g.clone());
-        }
-        for key in ["sh", "max"] {
-            if let Some(g) = got.get(key) {
-                map.insert(key.into(), g.clone());
-            }
-        }
-        if let (Some(first), Some(g)) = (map.get_mut("first"), got.get("first")) {
-            *first = g.clone();
         }
     }
 }

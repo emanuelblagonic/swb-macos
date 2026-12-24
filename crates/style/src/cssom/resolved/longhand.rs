@@ -173,7 +173,10 @@ fn side_of(name: &str, prefix: &str) -> Option<usize> {
 fn used_value(name: &str, style: &ComputedStyle, used: &UsedBox) -> Option<String> {
     let inline = used.kind == BoxKind::Inline;
     match name {
-        "width" | "height" if !inline => Some(layout_px(used_size(style, used, name == "width"))),
+        "width" | "height" if !inline => Some(layout_px(
+            used_size(style, used, name == "width"),
+            used.scale,
+        )),
         "min-width" | "min-height" => {
             let value = if name == "min-width" {
                 &style.min_width
@@ -221,13 +224,13 @@ fn used_value(name: &str, style: &ComputedStyle, used: &UsedBox) -> Option<Strin
                 {
                     return None;
                 }
-                return Some(layout_px(margin(style, used, side).0));
+                return Some(layout_px(margin(style, used, side).0, used.scale));
             }
             let side = side_of(name, "padding-")?;
             if paddings(style).get(side).is_some_and(|p| fixed(p)) {
                 return None;
             }
-            used.padding.get(side).map(|&p| layout_px(p))
+            used.padding.get(side).map(|&p| layout_px(p, used.scale))
         }
     }
 }
@@ -288,7 +291,7 @@ fn margin(style: &ComputedStyle, used: &UsedBox, side: usize) -> (f32, f32) {
     let all = margins(style);
     if let Some(lp) = all.get(side).and_then(|m| m.non_auto()) {
         let raw = lp.resolve(used.cb_width);
-        return (snap(f64::from(raw)) as f32, raw);
+        return (snap(f64::from(raw), used.scale) as f32, raw);
     }
     let horizontal = side % 2 == 1;
     let start = side == 3 || side == 0;
@@ -326,7 +329,7 @@ fn margin(style: &ComputedStyle, used: &UsedBox, side: usize) -> (f32, f32) {
         }
         _ => 0.0,
     };
-    (snap(f64::from(value)) as f32, value)
+    (snap(f64::from(value), used.scale) as f32, value)
 }
 
 /// The resolved value of an inset (CSSOM §9: the used value for
@@ -354,7 +357,7 @@ fn inset(name: &str, style: &ComputedStyle, used: &UsedBox) -> Option<String> {
             } else {
                 used.scrollport.1
             };
-            this.map(|lp| layout_px(lp.resolve(basis)))
+            this.map(|lp| layout_px(lp.resolve(basis), used.scale))
         }
         Position::Relative => {
             let basis = if horizontal {
@@ -363,7 +366,7 @@ fn inset(name: &str, style: &ComputedStyle, used: &UsedBox) -> Option<String> {
                 used.cb_height
             };
             Some(match (this, other) {
-                (Some(lp), _) => layout_px(lp.resolve(basis)),
+                (Some(lp), _) => layout_px(lp.resolve(basis), used.scale),
                 // Chromium negates the other side without layout units.
                 (None, Some(lp)) => px(-lp.resolve(basis)),
                 (None, None) => "0px".to_owned(),
@@ -383,21 +386,21 @@ fn inset(name: &str, style: &ComputedStyle, used: &UsedBox) -> Option<String> {
             let resolve = |side: usize| {
                 all.get(side)
                     .and_then(|i| i.non_auto())
-                    .map(|lp| snap(f64::from(lp.resolve(cb))))
+                    .map(|lp| snap(f64::from(lp.resolve(cb)), used.scale))
             };
             let (m_start, m_start_raw) = margin(style, used, start_side);
             let (m_end, _) = margin(style, used, end_side);
             let rest = |other: f64| {
-                snap(f64::from(cb))
+                snap(f64::from(cb), used.scale)
                     - other
-                    - snap(f64::from(size))
+                    - snap(f64::from(size), used.scale)
                     - f64::from(m_start)
                     - f64::from(m_end)
             };
             let start = match (resolve(start_side), resolve(end_side)) {
                 (Some(start), _) => start,
                 (None, Some(end)) => rest(end),
-                (None, None) => snap(f64::from(pos - m_start_raw)),
+                (None, None) => snap(f64::from(pos - m_start_raw), used.scale),
             };
             let value = if side == start_side {
                 start

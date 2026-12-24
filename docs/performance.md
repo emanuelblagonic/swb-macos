@@ -876,6 +876,32 @@ s). The part that dominates, the 2.4 s of script execution, is the
 interpreter's speed on the Next.js and styled-components code (about 1.7 G
 instructions per second); the next step for the time is there.
 
+## A page zoom step (M24, 2026-12-24)
+
+Works item 7 of M24: the time from a zoom key to the first frame at the
+new zoom. A timing run with the owner's agreement (load 1 to 3 on 20
+cores; data and script in `out/m24/timing/`, local). Chromium: the
+`timing-*` window cases of `tools/probes/zoom-chromium.json` (the
+`eval` before `ctrl+equal` to `resize` and to the first and second
+`requestAnimationFrame`; three runs). swb: release build of d0728222 with
+M24 step 4a, headless with the fixture, JavaScript on, 1280 x 800;
+`input.browserKey` with Control and `=` (or `-`) and then
+`page.screenshot`, 10 rounds; the stage times from
+`RUST_LOG=swb_engine=debug`.
+
+| Fixture | Chromium resize / raf1 / raf2 (ms, median of 3) | swb key + screenshot, in / out (ms, median of 10) | swb screenshot without a change (ms) | swb style / layout / display list per step (ms) |
+|---|---|---|---|---|
+| wikipedia-web-browser | 4.3 / 4.4 / 26.7 | 42.8 / 47.1 | 31.0 | 5.9 / 6.3 / 0.9 |
+| youtube-watch | 49.3 / 49.9 / 67.9 | 28.7 / 28.3 | 7.6 | 2.2 / 0.6 / 0.03 |
+| github-swb | 34.1 / 34.1 / 38.3 | 98.1 / 97.4 | 23.1 | 48.2 / 10.5 / 0.6 |
+
+The first frame at the new zoom is between `raf1` and `raf2` in
+Chromium. swb's screenshot includes the PNG encoding, so its times are an
+upper bound of the headless render. On GitHub the step runs the full
+style and layout twice (24 + 5 ms each): the page's own handlers change
+something after the zoom that restyles the whole document (roadmap
+backlog, "Style and restyle"). The budget: 100 ms in the GUI (step 6).
+
 ## Interaction in the GUI (M11 diagnosis)
 
 2026-11-15, after M10 (37acef8). The owner reported that GitHub and Ars

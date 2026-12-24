@@ -55,6 +55,8 @@ mod media;
 mod paint_restyle;
 mod positioned;
 mod replaced;
+#[cfg(test)]
+mod scale_tests;
 mod scroll;
 mod shape;
 #[cfg(test)]
@@ -142,6 +144,10 @@ pub struct LayoutInput<'a> {
     pub styles: &'a StyleMap,
     /// The viewport (initial containing block) size in CSS px.
     pub viewport: Size,
+    /// The page scale: device px per CSS px. Text is shaped and measured at
+    /// the device size, and the roundings that copy Chromium's are made in
+    /// device px (ADR 0063 section 5); 1 lays out as before.
+    pub scale: f32,
     /// Natural sizes of images and video posters.
     pub replaced: &'a dyn ReplacedSizes,
     /// The states of form controls.
@@ -154,6 +160,8 @@ pub struct LayoutInput<'a> {
 /// State shared by all layout functions during one layout pass.
 pub(crate) struct LayoutContext<'a> {
     pub(crate) fonts: &'a mut FontContext,
+    /// The page scale (see [`LayoutInput::scale`]); finite and above 0.
+    pub(crate) scale: f32,
     /// True if the document is in quirks mode.
     pub(crate) quirks: bool,
     /// True in quirks mode and limited-quirks mode: the line height quirks
@@ -201,6 +209,7 @@ impl<'a> LayoutContext<'a> {
     pub(crate) fn new(fonts: &'a mut FontContext) -> Self {
         LayoutContext {
             fonts,
+            scale: 1.0,
             quirks: false,
             line_height_quirks: false,
             shaped: HashMap::new(),
@@ -278,7 +287,7 @@ impl<'a> LayoutContext<'a> {
         if let Some(s) = self.shaped.get(&(ifc.id, root_wraps)) {
             return Rc::clone(s);
         }
-        let shaped = Rc::new(inline::shape_ifc(self.fonts, ifc, root_wraps));
+        let shaped = Rc::new(inline::shape_ifc(self.fonts, ifc, root_wraps, self.scale));
         self.shaped.insert((ifc.id, root_wraps), Rc::clone(&shaped));
         shaped
     }
@@ -342,6 +351,7 @@ pub fn layout(input: &LayoutInput<'_>, fonts: &mut FontContext) -> FragmentTree 
 
 /// Lays out a document with an existing layout context.
 pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) -> FragmentTree {
+    ctx.scale = layout_scale(input.scale);
     ctx.quirks = input.document.quirks_mode == swb_dom::QuirksMode::Quirks;
     ctx.line_height_quirks = input.document.quirks_mode != swb_dom::QuirksMode::NoQuirks;
     let viewport_overflow = viewport_overflow(input.document, input.styles);
@@ -391,6 +401,17 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
             .and_then(|root| input.styles.get(root))
             .is_some_and(|s| s.scrollbar_width == swb_style::ScrollbarWidth::None),
         viewport: input.viewport,
+        scale: ctx.scale,
+    }
+}
+
+/// The page scale that layout uses: `scale` if it is finite and above 0,
+/// else 1.
+fn layout_scale(scale: f32) -> f32 {
+    if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
     }
 }
 

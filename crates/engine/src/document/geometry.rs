@@ -99,25 +99,29 @@ struct TextPiece {
     carets: Arc<[Caret]>,
     /// True if its `white-space` preserves line breaks.
     breaks: bool,
+    /// The page scale of the layout (for its layout units).
+    scale: f32,
 }
 
-/// `value` in Chromium's layout units (a multiple of 1/64 px).
-fn unit(value: f32) -> f32 {
-    layout_unit(f64::from(value)) as f32
+/// `value` in Chromium's layout units at the page scale `scale` (a multiple
+/// of 1/64 device px; ADR 0063 section 5).
+fn unit(value: f32, scale: f32) -> f32 {
+    layout_unit(f64::from(value), scale) as f32
 }
 
 /// `value` rounded to a whole px as Chromium rounds layout units (halves
 /// up), saturated to `i32`.
-fn whole(value: f32) -> i32 {
+fn whole(value: f32, scale: f32) -> i32 {
     // `as` saturates; NaN becomes 0.
-    (f64::from(unit(value)) + 0.5).floor() as i32
+    (f64::from(unit(value, scale)) + 0.5).floor() as i32
 }
 
 /// The border box of `b` at `rect` in layout units: Chromium keeps the
 /// content size, the paddings and the borders in layout units each, so a
 /// box of 100.4 px with paddings of 0.3 px is 100.984375 px wide
 /// (100.390625 + 2 × 0.296875), not 101.
-fn snap_box(b: &BoxFragment, rect: Rect) -> Rect {
+fn snap_box(b: &BoxFragment, rect: Rect, scale: f32) -> Rect {
+    let unit = |v: f32| unit(v, scale);
     let (p, e) = (&b.padding, &b.border);
     let content_width = rect.width - p.left - p.right - e.left - e.right;
     let content_height = rect.height - p.top - p.bottom - e.top - e.bottom;
@@ -301,7 +305,8 @@ impl DocumentState {
         let Some(g) = self.box_geometry(node).cloned() else {
             return OffsetMetrics::default();
         };
-        let (width, height) = (whole(g.union.width), whole(g.union.height));
+        let scale = self.view.scale;
+        let (width, height) = (whole(g.union.width, scale), whole(g.union.height, scale));
         let body = self.dom.body();
         // Chromium lays out a `br` as text: it has an offset parent but no
         // offset box (all four values 0).
@@ -365,8 +370,8 @@ impl DocumentState {
         let first = g.first.origin() + self.sticky_shift(node, g.first);
         OffsetMetrics {
             parent,
-            left: whole_difference(first.x, origin.x),
-            top: whole_difference(first.y, origin.y),
+            left: whole_difference(first.x, origin.x, scale),
+            top: whole_difference(first.y, origin.y, scale),
             width,
             height,
         }
@@ -485,7 +490,11 @@ impl DocumentState {
     }
 
     /// The scrolling area of the viewport: the content, which is as high as
-    /// the client area if it does not fill it.
+    /// the client area if it does not fill it. The content's size is
+    /// rounded to whole device px at the page scale (measured in Chromium
+    /// 148, the case `scroll-5000` of `tools/probes/zoom-chromium.json`:
+    /// 1000 lines of 19.1875 device px at 80 % give a `scrollHeight` of
+    /// 23,985, not 23,984).
     pub(crate) fn viewport_scroll_size(&self) -> Size {
         let client = self.client_viewport();
         let content = self
@@ -495,7 +504,16 @@ impl DocumentState {
         if content.height <= self.view.viewport.height {
             Size::new(content.width, client.height)
         } else {
-            content
+            let scale = self.view.scale;
+            let device = |v: f32| {
+                let rounded = (v * scale).round() / scale;
+                if scale == 1.0 || !rounded.is_finite() {
+                    v
+                } else {
+                    rounded
+                }
+            };
+            Size::new(device(content.width), device(content.height))
         }
     }
 
@@ -517,6 +535,8 @@ impl DocumentState {
         if !self.geometry_flush(node) {
             return [0; 4];
         }
+        let scale = self.view.scale;
+        let (unit, whole) = (|v| unit(v, scale), |v| whole(v, scale));
         let viewport = self
             .has_viewport_client_area(node)
             .then(|| self.client_viewport());
@@ -574,11 +594,12 @@ impl DocumentState {
                 _ => Size::default(),
             }
         };
+        let scale = self.view.scale;
         ScrollMetrics {
             left: f64::from(offset.x),
             top: f64::from(offset.y),
-            width: whole(size.width),
-            height: whole(size.height),
+            width: whole(size.width, scale),
+            height: whole(size.height, scale),
         }
     }
 
@@ -716,6 +737,12 @@ impl DocumentState {
         }
         let g = self.box_geometry(node)?.clone();
         let style = self.query_computed_style(node, None)?;
+        // Layout units in device px at the page scale, then in CSS px:
+        // Chromium's observers report 1163.625 for a box 1280 device px
+        // wide at 110 % (the case `events` of
+        // `tools/probes/zoom-chromium.json`).
+        let scale = self.view.scale;
+        let unit = |v| unit(unit(v, scale), 1.0);
         // As `snap_box`: the content size and each padding and border are
         // layout units; the border box is their sum (measured: a width of
         // 100.4 px gives a content box of 100.390625 px).
@@ -752,6 +779,8 @@ impl DocumentState {
         if !self.geometry_flush(node) {
             return None;
         }
+        let scale = self.view.scale;
+        let unit = |v| unit(v, scale);
         let g = self.box_geometry(node)?;
         let [top, right, bottom, left] = g.border;
         let [pt, pr, pb, pl] = g.padding;
@@ -826,9 +855,10 @@ impl DocumentState {
         }
         let first = *self.painted_rects(target).first()?;
         let border = self.box_geometry(target).map_or([0.0; 4], |g| g.border);
+        let scale = self.view.scale;
         let padding = (
-            f64::from(first.x + unit(border[3])),
-            f64::from(first.y + unit(border[0])),
+            f64::from(first.x + unit(border[3], scale)),
+            f64::from(first.y + unit(border[0], scale)),
         );
         let positioned = std::iter::once(target)
             .chain(self.dom.flat_ancestors(target))
@@ -855,9 +885,9 @@ impl DocumentState {
     }
 }
 
-/// `a - b` in layout units, rounded to whole px.
-fn whole_difference(a: f32, b: f32) -> i32 {
-    let difference = f64::from(unit(a)) - f64::from(unit(b));
+/// `a - b` in layout units at the page scale `scale`, rounded to whole px.
+fn whole_difference(a: f32, b: f32, scale: f32) -> i32 {
+    let difference = f64::from(unit(a, scale)) - f64::from(unit(b, scale));
     (difference + 0.5).floor() as i32
 }
 
@@ -941,7 +971,7 @@ fn index_rects(
         let (Some(node), None) = (b.node, b.pseudo) else {
             return;
         };
-        let rect = map_rect(matrix, snap_box(b, layout_rect));
+        let rect = map_rect(matrix, snap_box(b, layout_rect, tree.scale));
         rects.entry(node).or_default().push(clamp(rect));
         if let BoxContent::Svg(svg) = &b.content {
             let content = b
@@ -980,6 +1010,7 @@ fn index_texts(
                 t.style.white_space,
                 swb_style::WhiteSpace::Normal | swb_style::WhiteSpace::Nowrap
             ),
+            scale: tree.scale,
         });
     });
     texts
@@ -1107,7 +1138,10 @@ fn line_breaks(
         };
         let mut rect = piece_box(next, (left.x, left.x));
         let share = k as f32 / count as f32;
-        rect.y = unit(piece.rect.y + (next.rect.y - piece.rect.y) * share);
+        rect.y = unit(
+            piece.rect.y + (next.rect.y - piece.rect.y) * share,
+            piece.scale,
+        );
         lines.push((rect, i + 1));
     }
 }
@@ -1144,6 +1178,7 @@ fn caret_span(carets: &[Caret], from: u32, to: u32) -> Option<(f32, f32)> {
 /// The rectangle of the horizontal extent `span` of a text fragment, before
 /// its transform, in layout units.
 fn piece_box(piece: &TextPiece, (left, right): (f32, f32)) -> Rect {
+    let unit = |v: f32| unit(v, piece.scale);
     let x0 = unit(piece.rect.x + left);
     let x1 = unit(piece.rect.x + right);
     Rect::new(x0, unit(piece.rect.y), x1 - x0, unit(piece.rect.height))

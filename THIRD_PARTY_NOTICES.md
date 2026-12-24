@@ -845,6 +845,10 @@ Fonts in the fixtures:
   The directory also holds `swb-variable.ttf`, a variable test font that
   was written for swb (boxes as glyphs, no third-party outlines; CC0 1.0),
   with the script that makes it.
+- `tools/probes/zoom-scale.json` (the `z4-webfont-*` cases): subsets to
+  the glyphs `X` and `g` of Roboto (the latin face of the YouTube
+  fixture; Apache License 2.0) and of Liberation Sans (SIL OFL 1.1, as in
+  `fixtures/fonts/`), as `@font-face` data URLs.
 
 ## Unicode Character Database and Unicode CLDR (Unicode License v3)
 
