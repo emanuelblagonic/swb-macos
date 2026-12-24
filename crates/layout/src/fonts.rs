@@ -1,7 +1,10 @@
 //! Bridges computed font properties to the `text` crate, and computes the
 //! font metrics that line layout uses.
 
-use swb_style::{ComputedStyle, FontFamily, FontUnitKey, FontUnitRatios, GenericFamily};
+use swb_style::{
+    ComputedStyle, FONT_UNIT_SIZES, FontFamily, FontUnitKey, FontUnitMeasure, FontUnitRatios,
+    GenericFamily,
+};
 use swb_text::{FamilyName, FontContext, FontId, FontQuery, FontStyle as TextFontStyle};
 
 use crate::fragment::PositionedGlyph;
@@ -90,16 +93,23 @@ fn query_for<'a>(
 }
 
 /// The `ex` and `ch` units of the first available font for the font
-/// properties of `key`, as fractions of the font size (ADR 0053). The
-/// engine calls it for the fonts that styles used; a web font that is not
-/// loaded is not available.
-pub fn font_unit_ratios(fonts: &mut FontContext, key: &FontUnitKey) -> FontUnitRatios {
+/// properties of `key`, as fractions of the font size (ADR 0053), at each size of
+/// [`FONT_UNIT_SIZES`] if they depend on it. The engine calls it for the fonts
+/// that styles used; a web font that is not loaded is not available.
+pub fn font_unit_ratios(fonts: &mut FontContext, key: &FontUnitKey) -> FontUnitMeasure {
     let families = family_names(&key.families);
-    let query = query_for(&families, key.weight, key.style, key.stretch, &[], None);
-    let ratios = fonts.unit_ratios(&query);
-    FontUnitRatios {
-        ex: ratios.ex,
-        ch: ratios.ch,
+    let mut at = |size: Option<f32>| {
+        let query = query_for(&families, key.weight, key.style, key.stretch, &[], size);
+        let ratios = fonts.unit_ratios(&query);
+        FontUnitRatios {
+            ex: ratios.ex,
+            ch: ratios.ch,
+        }
+    };
+    if key.sized {
+        FontUnitMeasure(FONT_UNIT_SIZES.map(|size| at(Some(size))))
+    } else {
+        at(None).into()
     }
 }
 
@@ -138,5 +148,39 @@ pub(crate) fn line_metrics(fonts: &FontContext, font: FontId, size: f32) -> Line
         line_gap: m.rounded_line_gap(),
         x_height: m.x_height,
         device_scale: m.device_scale,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(target_os = "macos")]
+    use super::*;
+
+    /// The sizes of [`FONT_UNIT_SIZES`] are enough for the system font.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_measures_of_the_system_font_are_linear() {
+        let mut fonts = FontContext::system();
+        let families = [FontFamily::Generic(GenericFamily::SystemUi)];
+        for (weight, stretch) in [(400.0, 100.0), (700.0, 100.0), (900.0, 150.0)] {
+            let key = FontUnitKey {
+                families: families.to_vec().into(),
+                weight,
+                style: swb_style::FontStyle::Normal,
+                stretch,
+                sized: true,
+            };
+            let measure = font_unit_ratios(&mut fonts, &key);
+            let names = family_names(&families);
+            for (size, (from, to)) in [(18.0, (0, 1)), (21.5, (1, 2)), (26.0, (2, 3))] {
+                let style = swb_style::FontStyle::Normal;
+                let query = query_for(&names, weight, style, stretch, &[], Some(size));
+                let direct = fonts.unit_ratios(&query);
+                let middle = f32::midpoint(measure.0[from].ch, measure.0[to].ch);
+                assert!((direct.ch - middle).abs() < 0.001, "{size}: {direct:?}");
+                let middle = f32::midpoint(measure.0[from].ex, measure.0[to].ex);
+                assert!((direct.ex - middle).abs() < 0.001, "{size}: {direct:?}");
+            }
+        }
     }
 }

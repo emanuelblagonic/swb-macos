@@ -917,6 +917,9 @@ impl Page {
         if node == old && !(node.is_some() && self.input.window_blurred) {
             return false;
         }
+        if node != old {
+            self.finish_in_document();
+        }
         if node.is_some() {
             self.regain_window_focus();
         }

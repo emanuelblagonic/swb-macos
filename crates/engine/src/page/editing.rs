@@ -12,6 +12,7 @@ use swb_web::{
 };
 
 use super::{Page, mac_keys};
+use crate::forms::{ControlType, InputType};
 use crate::input::{Key, Modifiers};
 use crate::selection::Selection;
 
@@ -109,6 +110,23 @@ fn action(key: &Key, modifiers: Modifiers, mac: bool) -> Option<Action> {
         }
         _ => None,
     }
+}
+
+/// A composition of an input method that runs in a document.
+#[derive(Clone, Debug)]
+pub(super) struct Composition {
+    place: CompositionPlace,
+    /// The text of the last update.
+    text: String,
+}
+
+/// Where a composition runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CompositionPlace {
+    /// A text control.
+    Control(NodeId),
+    /// Editable content with this host.
+    Host(NodeId),
 }
 
 impl Page {
@@ -297,32 +315,144 @@ impl Page {
 
     /// A step of a composition of the input method or of a dead key: the text
     /// that is being composed changes, or the composition ends. Editable
-    /// content shows the text while it is composed; a text control gets the
-    /// text at the end. Returns false if nothing editable has the focus.
+    /// content gets the text while it is composed; a text control shows it with
+    /// an underline and gets it at the end. Returns false if nothing editable
+    /// has the focus.
     pub fn compose(&mut self, step: &CompositionStep) -> bool {
+        self.in_focused_document(|p| p.compose_in_document(step))
+    }
+
+    /// Ends the composition as when the focus leaves: the composed text stays,
+    /// as in Chrome 159. Does nothing without a composition.
+    pub fn finish_composition(&mut self) {
+        self.in_focused_document(Page::finish_in_document);
+    }
+
+    /// True while the composition of the last [`CompositionStep::Update`] runs:
+    /// false when a script moved the focus or made the control read-only.
+    pub fn is_composing(&mut self) -> bool {
         self.in_focused_document(|p| {
-            if p.focused_host().is_none() {
-                return match step {
-                    CompositionStep::Commit(text) => p.insert_text_as(text, "insertText"),
-                    _ => p.has_editable_control(),
-                };
-            }
-            if p.script_input() {
-                let made = p.run_task(|s| s.user_composition(step));
-                return matches!(made, Some(Ok(true)));
-            }
-            p.edit_directly(|doc| {
-                let (text, ends) = match step {
-                    CompositionStep::Update(text) => (text.as_str(), false),
-                    CompositionStep::Commit(text) => (text.as_str(), true),
-                    CompositionStep::Cancel => ("", true),
-                };
-                doc.select_composed_text();
-                let outcome = doc.edit(EditKind::Compose, text);
-                doc.note_composed_text(!ends);
-                outcome.handled
-            })
+            let place = p.input.composition.as_ref().map(|c| c.place);
+            place.is_some() && place == p.composition_place()
         })
+    }
+
+    /// Where a composition goes now.
+    fn composition_place(&self) -> Option<CompositionPlace> {
+        match self.focused_host() {
+            Some(host) => Some(CompositionPlace::Host(host)),
+            None => self.editable_focus().map(CompositionPlace::Control),
+        }
+    }
+
+    fn compose_in_document(&mut self, step: &CompositionStep) -> bool {
+        let place = self.composition_place();
+        let running = self.input.composition.as_ref().map(|c| c.place);
+        if running.is_some() && running != place {
+            self.finish_in_document();
+        }
+        if let CompositionStep::Finish(_) = step {
+            self.finish_in_document();
+            return place.is_some();
+        }
+        let Some(place) = place else {
+            return false;
+        };
+        self.input.composition = match step {
+            CompositionStep::Update(text) => Some(Composition {
+                place,
+                text: text.clone(),
+            }),
+            _ => None,
+        };
+        match place {
+            CompositionPlace::Control(node) => match step {
+                CompositionStep::Update(text) => self.show_composed(node, text),
+                CompositionStep::Commit(text) => {
+                    self.show_composed(node, "");
+                    self.insert_text_as(text, "insertText")
+                }
+                _ => self.show_composed(node, ""),
+            },
+            CompositionPlace::Host(_) => self.compose_in_host(step),
+        }
+    }
+
+    fn compose_in_host(&mut self, step: &CompositionStep) -> bool {
+        if self.script_input() {
+            let made = self.run_task(|s| s.user_composition(step));
+            return matches!(made, Some(Ok(true)));
+        }
+        let (text, ends) = match step {
+            CompositionStep::Update(text) => (text.as_str(), false),
+            CompositionStep::Commit(text) => (text.as_str(), true),
+            CompositionStep::Cancel => ("", true),
+            CompositionStep::Finish(_) => {
+                if let Some(doc) = self.doc.as_deref_mut() {
+                    doc.note_composed_text(false);
+                }
+                return true;
+            }
+        };
+        self.edit_directly(|doc| {
+            doc.select_composed_text();
+            let outcome = doc.edit(EditKind::Compose, text);
+            doc.note_composed_text(!ends);
+            outcome.handled
+        })
+    }
+
+    /// [`Page::finish_composition`] in the current document, also after the
+    /// focus moved. The text of a control that can still be edited goes in like
+    /// typed text; else a script moved the focus or made the control read-only,
+    /// and the text goes in without `beforeinput` and `input` (Chrome fired them
+    /// during the composition).
+    pub(super) fn finish_in_document(&mut self) {
+        let Some(composition) = self.input.composition.take() else {
+            return;
+        };
+        let place = self.composition_place();
+        match composition.place {
+            CompositionPlace::Host(_) => {
+                self.compose_in_host(&CompositionStep::Finish(composition.text));
+            }
+            CompositionPlace::Control(node) if place == Some(composition.place) => {
+                if let Some(text) = self.take_composed(node) {
+                    self.insert_text_as(&text, "insertText");
+                }
+            }
+            CompositionPlace::Control(node) => {
+                let kept = self.doc.as_deref_mut().map(|d| d.keep_composed_text(node));
+                if kept == Some(true) {
+                    self.control_changed();
+                }
+            }
+        }
+    }
+
+    /// True if a password field has the focus and can be edited: the window
+    /// then allows no input method that shows the text.
+    pub fn is_password_focused(&mut self) -> bool {
+        self.in_focused_document(|p| {
+            let node = p.editable_focus();
+            node.and_then(|n| p.control_type(n)) == Some(ControlType::Input(InputType::Password))
+        })
+    }
+
+    /// The place of the caret in the viewport, for the window of an input
+    /// method: in the focused text control or in editable content.
+    pub fn caret_area(&mut self) -> Option<swb_layout::Rect> {
+        let frame = self.focused_frame_id();
+        let rect = self.in_focused_document(|p| {
+            let host = p.focused_host();
+            let (doc, fonts) = p.parts()?;
+            doc.update_layout(fonts);
+            match host {
+                Some(host) => doc.host_caret(host),
+                None => doc.control_caret(),
+            }
+        })?;
+        Some(rect.translate(self.frame_origin(frame)?))
     }
 
     // ----- Pointer -----

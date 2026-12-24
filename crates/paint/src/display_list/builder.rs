@@ -1632,6 +1632,14 @@ impl Builder<'_> {
             });
         }
         self.text_and_decorations(t, rect, baseline, decorations, None);
+        let composed = self.highlights.composed(t.node);
+        if let Some((x0, x1)) = composed.and_then(|(start, end)| t.x_range(start, end)) {
+            self.list.push(DisplayItem::Rect {
+                rect: Rect::new(rect.x + x0, rect.bottom() - 1.0, x1 - x0, 1.0),
+                radii: [(0.0, 0.0); 4],
+                color: style.text_fill_color.resolve(style.color),
+            });
+        }
         if let Some(selected) = selected {
             // The selected part again, in the selection color.
             self.list.push(DisplayItem::PushClip(selected));

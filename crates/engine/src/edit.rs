@@ -27,6 +27,20 @@ pub struct TextEdit {
     /// follows `anchor` and `cursor`.
     backward_caret: bool,
     history: TextHistory,
+    /// The text that an input method composes: shown in the place of the
+    /// selection, not part of the text.
+    composed: String,
+}
+
+/// What a field shows while an input method composes text in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShownText {
+    /// The text with the composed text in the place of the selection.
+    pub text: String,
+    /// The place of the composed text (empty if there is none).
+    pub composed: Range<usize>,
+    /// The caret: after the composed text.
+    pub caret: usize,
 }
 
 /// The most edits that the history of one text keeps.
@@ -132,6 +146,57 @@ impl TextEdit {
         }
     }
 
+    /// Sets the text that an input method composes; empty at the end of the
+    /// composition. An insertion or a new text ends it too. Returns true if it
+    /// changed.
+    pub fn set_composed(&mut self, text: &str) -> bool {
+        let text: String = text.chars().filter(|c| !c.is_control()).collect();
+        let changed = self.composed != text;
+        self.composed = text;
+        changed
+    }
+
+    /// Ends the composition and returns its text.
+    pub(crate) fn take_composed(&mut self) -> String {
+        std::mem::take(&mut self.composed)
+    }
+
+    /// Ends the composition and inserts its text. Returns true if there was one.
+    pub fn keep_composed(&mut self) -> bool {
+        let text = self.take_composed();
+        !text.is_empty() && self.insert(&text)
+    }
+
+    /// The offset in the text of offset `shown` in what the field shows: a
+    /// place in the composed text is the start of the selection.
+    pub(crate) fn offset_of_shown(&self, shown: usize) -> usize {
+        let range = self.selection();
+        let end = range.start + self.composed.len();
+        if self.composed.is_empty() || shown <= range.start {
+            shown
+        } else if shown < end {
+            range.start
+        } else {
+            range.end + (shown - end)
+        }
+    }
+
+    /// The text as a field shows it: `None` if nothing is composed.
+    pub fn shown_composition(&self) -> Option<ShownText> {
+        if self.composed.is_empty() {
+            return None;
+        }
+        let range = self.selection();
+        let mut text = self.text.clone();
+        text.replace_range(range.clone(), &self.composed);
+        let end = range.start + self.composed.len();
+        Some(ShownText {
+            text,
+            composed: range.start..end,
+            caret: end,
+        })
+    }
+
     /// Limits the length of typed and pasted text to `max` UTF-16 code
     /// units. Text that is already longer stays.
     pub fn set_max_len(&mut self, max: Option<usize>) {
@@ -158,6 +223,7 @@ impl TextEdit {
     /// page, not typed) and puts the caret at the end.
     pub fn replace_text(&mut self, text: &str) {
         text.clone_into(&mut self.text);
+        self.composed.clear();
         self.cursor = self.text.len();
         self.anchor = self.cursor;
         self.backward_caret = false;
@@ -254,6 +320,7 @@ impl TextEdit {
     /// other control characters except tabs are dropped. The text is cut to
     /// the maximum length. Returns true if the text changed.
     pub fn insert(&mut self, s: &str) -> bool {
+        self.composed.clear();
         let line_break = if self.multiline { '\n' } else { ' ' };
         let mut clean: String = s
             .replace("\r\n", "\n")
@@ -597,6 +664,37 @@ fn truncate_utf16(s: &mut String, max: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn composed_text_is_not_part_of_the_text() {
+        let mut edit = TextEdit::new();
+        edit.replace_text("aščb");
+        edit.select_range_utf16(1, 3, false);
+        assert_eq!(edit.shown_composition(), None);
+        assert!(edit.set_composed("ni\u{0}h"));
+        assert!(!edit.set_composed("nih"));
+        let shown = ShownText {
+            text: "anihb".to_owned(),
+            composed: 1..4,
+            caret: 4,
+        };
+        assert_eq!(edit.shown_composition(), Some(shown));
+        assert_eq!(edit.text(), "aščb");
+        edit.insert("你");
+        assert_eq!(edit.text(), "a你b");
+        assert_eq!(edit.shown_composition(), None);
+        edit.set_composed("x");
+        edit.replace_text("new");
+        assert_eq!(edit.shown_composition(), None);
+        assert!(!edit.keep_composed());
+        edit.select_range_utf16(1, 2, false);
+        edit.set_composed("xyz");
+        // Shown: "nxyzw".
+        let offsets: Vec<usize> = (0..6).map(|shown| edit.offset_of_shown(shown)).collect();
+        assert_eq!(offsets, [0, 1, 1, 1, 2, 3]);
+        assert!(edit.keep_composed());
+        assert_eq!(edit.text(), "nxyzw");
+    }
 
     #[test]
     fn undo_and_redo_join_typing_and_deletions() {

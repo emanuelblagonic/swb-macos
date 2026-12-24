@@ -172,7 +172,7 @@ winit = "0.30"
 # macOS only (ADR 0162): the bindings of Apple's frameworks that winit,
 # softbuffer and arboard use too, MIT or Zlib/Apache-2.0/MIT.
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSTextField", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSText", "NSTextField", "NSTextInputContext", "NSTextView", "NSView", "NSWindow", "objc2-core-foundation"] }
 objc2-core-foundation = "0.3"
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "objc2", "CGColorSpace", "CGError", "CGRemoteOperation", "libc"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSEnumerator", "NSGeometry", "NSObject", "NSString", "NSThread", "NSURL", "objc2-core-foundation"] }

@@ -113,8 +113,12 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "values-longhand-fonts",
         0,
-        r#"["Arial => Arial","\"Times New Roman\" => \"Times New Roman\"","sans-serif => sans-serif","'a b' => \"a b\"","Arial  ,  Helvetica => Arial, Helvetica","Helvetica Neue => \"Helvetica Neue\"","\"Arial\" => Arial","SANS-SERIF => sans-serif","'sans-serif' => \"sans-serif\"","system-ui => system-ui","-apple-system => system-ui","BlinkMacSystemFont, 'Segoe UI', Roboto => system-ui, \"Segoe UI\", Roboto","a\\,b => \"a,b\"","\"a\\\"b\" => \"a\\\"b\"","1abc => \"Times New Roman\"","serif, monospace => serif, monospace"]"#,
-        "swb parses `-apple-system` and `BlinkMacSystemFont` as `system-ui`",
+        if cfg!(target_os = "macos") {
+            r#"["Arial => Arial","\"Times New Roman\" => \"Times New Roman\"","sans-serif => sans-serif","'a b' => \"a b\"","Arial  ,  Helvetica => Arial, Helvetica","Helvetica Neue => \"Helvetica Neue\"","\"Arial\" => Arial","SANS-SERIF => sans-serif","'sans-serif' => \"sans-serif\"","system-ui => system-ui","-apple-system => -apple-system","BlinkMacSystemFont, 'Segoe UI', Roboto => system-ui, \"Segoe UI\", Roboto","a\\,b => \"a,b\"","\"a\\\"b\" => \"a\\\"b\"","1abc => \"Times New Roman\"","serif, monospace => serif, monospace"]"#
+        } else {
+            r#"["Arial => Arial","\"Times New Roman\" => \"Times New Roman\"","sans-serif => sans-serif","'a b' => \"a b\"","Arial  ,  Helvetica => Arial, Helvetica","Helvetica Neue => \"Helvetica Neue\"","\"Arial\" => Arial","SANS-SERIF => sans-serif","'sans-serif' => \"sans-serif\"","system-ui => system-ui","-apple-system => system-ui","BlinkMacSystemFont, 'Segoe UI', Roboto => system-ui, \"Segoe UI\", Roboto","a\\,b => \"a,b\"","\"a\\\"b\" => \"a\\\"b\"","1abc => \"Times New Roman\"","serif, monospace => serif, monospace"]"#
+        },
+        "swb parses `BlinkMacSystemFont`, and `-apple-system` except on macOS, as `system-ui`",
     ),
     (
         "values-longhand-images",
@@ -245,8 +249,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "pseudo",
         12,
-        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 316","::before  =>   0"," ::before => rgb(0, 128, 0) normal 316",":after => rgb(0, 0, 255) none 316","::-webkit-scrollbar => rgb(0, 128, 0) normal 316",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 316",":first-line => rgb(0, 128, 0) normal 316","::backdrop => rgb(0, 128, 0) normal 316","::part(x) => rgb(0, 128, 0) normal 316","::slotted(p) => rgb(0, 128, 0) normal 316","::details-content => rgb(0, 128, 0) normal 316"]"#,
-        "a declaration lists swb's properties (316; Chromium 456); `::first-line` is not styled",
+        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 317","::before  =>   0"," ::before => rgb(0, 128, 0) normal 317",":after => rgb(0, 0, 255) none 317","::-webkit-scrollbar => rgb(0, 128, 0) normal 317",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 317",":first-line => rgb(0, 128, 0) normal 317","::backdrop => rgb(0, 128, 0) normal 317","::part(x) => rgb(0, 128, 0) normal 317","::slotted(p) => rgb(0, 128, 0) normal 317","::details-content => rgb(0, 128, 0) normal 317"]"#,
+        "a declaration lists swb's properties (317; Chromium 456); `::first-line` is not styled",
     ),
     (
         "quirks",
@@ -257,7 +261,7 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "extra",
         13,
-        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,310,-1]"#,
+        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,311,-1]"#,
         "a declaration lists swb's properties (Chromium also `-webkit-border-image`, `mask-position`, ...)",
     ),
     (

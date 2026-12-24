@@ -1746,7 +1746,8 @@ findings to the area where they belong.
   (`Resolver::resolve` in `custom.rs`), so one element can copy up to about
   128 × 100,000 component values. Still bounded. (M1 maintenance)
 - Parser gaps: `font-family` serializes `-apple-system, BlinkMacSystemFont`
-  as `system-ui, system-ui`. (M10 diagnosis)
+  as `system-ui, system-ui` (on macOS as `-apple-system, system-ui`).
+  (M10 diagnosis)
 
 #### Values, units and colors
 
@@ -2440,7 +2441,7 @@ findings to the area where they belong.
   the whole text is that of the first piece); `rotate` on glyphs and
   `textLength`; `direction: rtl`; text decoration and `paint-order` (also
   for shapes); gradients and patterns as text fill (no paint servers in
-  inline SVG at all); `<textPath>`; `font-kerning`; synthetic bold of
+  inline SVG at all); `<textPath>`; synthetic bold of
   outlines; Chromium's box includes the ink overhang of a glyph and is
   measured at the font size that the transform scale gives (up to 1 px in
   `getBBox()`); text in SVG image files (resvg has no fonts there).
@@ -5442,8 +5443,8 @@ findings to the area where they belong.
 - Editable content (ADR 0168), missing: a blinking caret (text
   fields lack it too), a second caret place at the end of a line that wraps,
   drag and drop of text, `DataTransfer.items` and `files` (images that are
-  pasted), HTML on the clipboard after a copy, the underline of a composed text
-  and the place of the accent menu (`set_ime_cursor_area`), compositions with
+  pasted), HTML on the clipboard after a copy, the underline of a composed text,
+  compositions with
   their events in text fields (they get the result), `textInput` in text
   fields, spell checking, the commands of Chrome that no standard names
   (`findString`, `transpose`, `fontSizeDelta` and others), `types` of
@@ -6604,6 +6605,11 @@ findings to the area where they belong.
   - `swb-web` `thousands_of_workers_with_large_messages…` (time limit; macOS, load average
     32) and `script_animations.rs` `the_most_animations_of_a_page` (100,010 animations in
     one task; macOS, load average 60 to 90): once each, 3 of 3 alone.
+  - One run on macOS on 2026-12-24 at a load average of 200 to 400 (another build):
+    `hostile_class_toggles_among_20000_siblings`, `the_bytes_of_waiting_events_count` and
+    `the_most_animations_of_a_page` again, and `media_frame_loop.rs`
+    `a_hidden_window_converts_no_frames` and
+    `a_hidden_video_converts_no_frames_and_a_shown_one_does`; 3 of 3 alone.
   - `slow_replay.rs`
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
@@ -6637,7 +6643,8 @@ findings to the area where they belong.
     four times alone in a media build during a backup, 2026-12-22; three of
     three alone on 2026-12-23, also with `import-call-base-cors-absolute`,
     where `dep.js` arrives after `load`; both cases failed in runs of older
-    commits too)).
+    commits too; 2026-12-24 alone at a load average of 20, alternately: 1 of 4
+    pass, and 1 of 4 with a build of c9304e56)).
   - `swb-web` `node_iterator` `a_million_iterators_made_and_dropped_all_work`, and
     `osm_gaps_limits` `thousands_of_workers_with_large_messages_stay_bounded` and
     `an_element_with_many_attributes_reads_as_nodes` (the time limit of scripts; macOS,

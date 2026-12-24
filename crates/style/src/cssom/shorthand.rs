@@ -463,8 +463,8 @@ impl Parts<'_> {
         let p = parts(tokens);
         // Longhand indices: 0 style, 1 variant-caps, 2 feature settings,
         // 3 variation settings, 4 weight, 5 stretch, 6 size, 7 line
-        // height, 8 family.
-        let mut found: [Option<String>; 11] = Default::default();
+        // height, 8 family, 11 kerning.
+        let mut found: [Option<String>; 12] = Default::default();
         let mut i = 0;
         let mut previous: Option<usize> = None;
         while let Some(part) = p.get(i) {
@@ -520,7 +520,11 @@ impl Parts<'_> {
         Some(
             found
                 .into_iter()
-                .map(|f| f.map_or(Value::Implicit("normal"), Value::Text))
+                .enumerate()
+                .map(|(i, f)| {
+                    let initial = if i == 11 { "auto" } else { "normal" };
+                    f.map_or(Value::Implicit(initial), Value::Text)
+                })
                 .collect(),
         )
     }
@@ -990,10 +994,13 @@ fn any_order(def: &Shorthand, t: &[&str], implicit: &dyn Fn(usize) -> bool) -> S
 
 /// `font`: style, variant, weight and stretch without `normal`, the size
 /// with the line height, the families. `""` if the feature or variation
-/// settings are not `normal`.
+/// settings are not `normal` or the kerning is not `auto`.
 fn font(t: &[&str]) -> String {
     let get = |i: usize| t.get(i).copied().unwrap_or("");
     if get(2) != "normal" || get(3) != "normal" || get(9) != "normal" || get(10) != "normal" {
+        return String::new();
+    }
+    if get(11) != "auto" {
         return String::new();
     }
     if !matches!(get(1), "normal" | "small-caps") || get(5).ends_with('%') {

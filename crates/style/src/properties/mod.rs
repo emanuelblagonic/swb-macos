@@ -1068,10 +1068,13 @@ mod tests {
         assert!(!valid("font", "12px"));
         assert!(!valid("font", "bold serif"));
         let s = style("font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI'");
-        assert_eq!(
-            s.font_family[0],
+        // A family that does not exist in Chrome on macOS.
+        let apple = if cfg!(target_os = "macos") {
+            FontFamily::Named("-apple-system".into())
+        } else {
             FontFamily::Generic(GenericFamily::SystemUi)
-        );
+        };
+        assert_eq!(s.font_family[0], apple);
         assert_eq!(
             s.font_family[1],
             FontFamily::Generic(GenericFamily::SystemUi)

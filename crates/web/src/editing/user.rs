@@ -55,6 +55,9 @@ pub enum CompositionStep {
     Commit(String),
     /// The composition ends without a new text.
     Cancel,
+    /// The composition ends and the text that it shows stays: the focus left
+    /// (Chrome 159). The text is the one of the last update.
+    Finish(String),
 }
 
 /// The clipboard events of a gesture.
@@ -230,6 +233,13 @@ pub(crate) fn user_edit(rt: &mut Runtime, edit: &UserEdit) -> VmResult<bool> {
 /// something editable.
 pub(crate) fn compose(rt: &mut Runtime, step: &CompositionStep) -> VmResult<bool> {
     let composing = state(rt)?.doc.composition;
+    if let CompositionStep::Finish(text) = step {
+        // The host can have lost the focus or its place already.
+        if composing.is_some() {
+            end_composition(rt, None, text)?;
+        }
+        return Ok(composing.is_some());
+    }
     let Some(target) = engine_mut(rt)?.edit_target().filter(|t| !t.control) else {
         if composing.is_some() {
             end_composition(rt, None, "")?;
@@ -266,6 +276,8 @@ pub(crate) fn compose(rt: &mut Runtime, step: &CompositionStep) -> VmResult<bool
                 end_composition(rt, Some(target.node), "")?;
             }
         }
+        // Done above.
+        CompositionStep::Finish(_) => {}
     }
     Ok(true)
 }

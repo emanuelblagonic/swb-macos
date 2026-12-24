@@ -128,3 +128,90 @@ fn system_font_changes_with_the_size_as_in_chrome() {
         );
     }
 }
+
+/// The width of a text in Chrome 159 on macOS 26 by `font-stretch`.
+#[cfg(target_os = "macos")]
+#[test]
+fn font_stretch_is_the_width_axis_of_the_system_font() {
+    let mut ctx = FontContext::system();
+    let families = [Generic(GenericFamily::SystemUi)];
+    for (weight, size, stretch, expected) in [
+        (400.0, 16.0, 30.0, 101.55),
+        (400.0, 16.0, 75.0, 172.81),
+        (400.0, 16.0, 100.0, 198.5),
+        (400.0, 16.0, 125.0, 240.25),
+        (400.0, 16.0, 300.0, 281.94),
+        (700.0, 16.0, 75.0, 187.22),
+        (400.0, 40.0, 75.0, 404.69),
+    ] {
+        let mut query = FontQuery::new(&families);
+        query.weight = weight;
+        query.size = Some(size);
+        query.stretch = stretch;
+        let font = ctx.select(&query);
+        let text = "Hamburgefonstiv 0123 AVA";
+        let run = ctx.shape(font, size, text, &ShapeOptions::default());
+        assert!(
+            (run.advance / expected - 1.0).abs() < 0.005,
+            "{weight} {size} {stretch}: {} instead of {expected}",
+            run.advance
+        );
+    }
+}
+
+/// `ch` and `ex` of the system font in Chrome 159 on macOS 26.
+#[cfg(target_os = "macos")]
+#[test]
+fn units_of_the_system_font_follow_the_size() {
+    let mut ctx = FontContext::system();
+    let families = [Generic(GenericFamily::SystemUi)];
+    for (size, ch, ex) in [
+        (12.0, 0.62988, 0.52637),
+        (20.0, 0.62434, 0.52198),
+        (28.0, 0.60645, 0.50781),
+        (96.0, 0.60645, 0.50781),
+    ] {
+        let mut query = FontQuery::new(&families);
+        query.size = Some(size);
+        let ratios = ctx.unit_ratios(&query);
+        assert!((ratios.ch - ch).abs() < 0.002, "{size}: {ratios:?}");
+        assert!((ratios.ex - ex).abs() < 0.002, "{size}: {ratios:?}");
+    }
+}
+
+/// Characters that the fonts of the page lack come from Times first, also for
+/// a sans-serif font.
+#[cfg(target_os = "macos")]
+#[test]
+fn times_comes_before_the_fallback_order() {
+    let mut ctx = FontContext::system();
+    for (family, c, expected) in [
+        ("Georgia", "ἀ", "Times"),
+        ("Verdana", "ἀ", "Times"),
+        ("Georgia", "ƀ", "Times New Roman"),
+        ("Verdana", "ƀ", "Helvetica"),
+        ("Helvetica", "ἀ", "Helvetica"),
+    ] {
+        let families = [Named(family)];
+        let runs = ctx.itemize(c, &FontQuery::new(&families));
+        assert_eq!(runs.len(), 1);
+        let info = ctx.font_info(runs[0].font).unwrap();
+        assert_eq!(info.family, expected, "{c} after {family}");
+    }
+}
+
+/// `-apple-system` is no family in Chrome on macOS. With the test fonts it is
+/// the system font, as on the other systems.
+#[cfg(target_os = "macos")]
+#[test]
+fn apple_system_is_no_family() {
+    let families = [Named("-apple-system"), Named("Menlo")];
+    let mut ctx = FontContext::system();
+    let font = ctx.select(&FontQuery::new(&families));
+    assert_eq!(ctx.font_info(font).unwrap().family, "Menlo");
+
+    let families = [Named("-apple-system"), Named("Courier")];
+    let mut ctx = FontContext::for_tests();
+    let font = ctx.select(&FontQuery::new(&families));
+    assert_eq!(ctx.font_info(font).unwrap().family, "Liberation Sans");
+}

@@ -30,6 +30,23 @@ in commit messages, ADRs and other docs.
 - Next: a path that keeps the canvas frame on the GPU; the probe tool and the hostile runner on
   macOS; a Linux build of the shared changes, which nobody compiled.
 
+## 2026-12-23: small gaps of the macOS port: fonts and input methods
+
+- `-apple-system` is an unknown family in Chrome 159 on macOS, so it is one in swb
+  there. `font-stretch` moves the width axis of the system font; its `ch` and `ex`
+  follow the font size.
+- Fallback on macOS: Times first, then Core Text's list for the first font of the
+  text. A web font has the list of its class (`post` and `sFamilyClass`, measured
+  with changed copies of Georgia and Verdana). 44,726 of 48,856 character widths are
+  Chrome's (before: 39,015).
+- `font-kerning` is a property now, on all platforms; `none` turns `kern` off, and
+  `font-feature-settings` wins over it.
+- Text fields, the address field and the find bar show what an input method
+  composes, and its window gets the place of the caret. Scripts see the result only.
+  The text stays when the focus leaves, as in Chrome; password fields allow keyboard
+  layouts only.
+- Next: a person tries Pinyin and Japanese in the window.
+
 ## 2026-12-23: the original's M23 steps 5b3 to 8a, and the comparison
 
 - Merged senko/swb up to aeb34522: WebGL renderbuffers, blits, queries and syncs,

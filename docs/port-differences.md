@@ -31,6 +31,10 @@ original would have to look at each of them, above all at "What changes on Linux
 | System fonts | `crates/text/src/source/coretext.rs`, selected in `text/src/source/mod.rs:14` and `context.rs:1011` | Core Text (crate `core-text` 20.1) instead of fontconfig. Before, macOS had no fonts at all | ccc5d334 | 0006 |
 | Line height of Times, Helvetica, Courier | `text/src/metrics.rs:190` | +15 % ascent, as Chrome on macOS | 2b70716f | 0006 |
 | Optical size and tracking of the system font; `opsz` of web fonts | `text/src/system_ui.rs` | Off on Linux | ebc2fe8f, 88484747 | 0006 |
+| Width axis (`font-stretch`), `ch` and `ex` of the system font by size | `text/src/context.rs`, `style/src/font_units.rs` | Off on Linux | this commit | 0006 |
+| Fallback by the first font of the text, Times first | `text/src/source/coretext.rs` (`FallbackBase`), `text/src/itemize.rs` | Linux keeps one order for all text | this commit | 0006 |
+| `-apple-system` is no family | `style/src/values/mod.rs` (`APPLE_SYSTEM_IS_GENERIC`) | Linux: the system font | this commit | 0006 |
+| Composed text in text fields, the address field and the find bar; place of the candidates; no input methods in password fields | `engine/src/edit.rs`, `swb/src/gui/mod.rs` (`place_candidates`, `sync_input_method`), `macos/src/input_method.rs` | The code is for all systems; only macOS turns input methods on | this commit | 0168 §7 |
 | Emoji in color | `text/src/color_bitmap.rs`, gate `context.rs:776` | Reads Apple's `sbix` pictures. Linux still draws no color glyphs | 975e2978 | 0006 |
 | Weight of text | `text/src/smoothing.rs:24` | Thicker outline and coverage curves, only with the system fonts | ac85ce0d | 0006 |
 | Device pixels on Retina | `text/src/context.rs:316`, `style/src/cascade.rs:1973` | Line metrics and borders round to device pixels; Linux keeps CSS pixels | 975e2978 | 0006, 0007 |
@@ -153,6 +157,7 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - `performance` lists entries of type `resource`.
 - Two CSS animations of one property with implicit keyframes stack (0f84f148).
 - `background-origin: content-box`; transition hints of linear gradients (ignored before) and radial ones (new curve).
+- `font-kerning: none` turns the kerning of a font off; before, it had no effect.
 - Columns: pages with `column-count` or `column-width` have another geometry.
 - `img.width` and `img.height` without a box give the natural size, not 0.
 - Photos with an Exif orientation turn.
@@ -248,8 +253,8 @@ One thread for open sockets, up to 6 for handshakes (`net/src/websocket/mod.rs:6
 | Memory limit of tests (`.cargo/run-capped`, systemd) | No limit: without systemd the script starts the program directly |
 | fontconfig tests (`text/tests/fontconfig_bundled.rs`, 2 tests) | Not compiled |
 | Python tools for the window (`gui_latency`, `live_gui`, `media_gui`, `xinput`, `pw_private`, `procfs`) | Made for X11/Xvfb, PipeWire and `/proc`; not tried. Instead: `window.*` of the automation server |
-| Input methods | Linux: none in the GUI. macOS: dead keys and finished text; the text during the composition does not show |
+| Input methods | Linux: none in the GUI. macOS: dead keys, and compositions: text fields, the address field and the find bar show the text with an underline, scripts see only the result in a text field |
 | Primary selection (middle-click paste source) | Linux only (`gui/mod.rs:1464`) |
-| Fonts: PingFang, `font-stretch` of the system font, `ch` | Known gaps, see docs/macos-port.md |
+| Fonts: PingFang, the fallback of rare characters | Known gaps, see docs/macos-port.md |
 | Local fixtures (`fixtures/js/`) | Most are not on the Mac, so tests that need them skip |
 | CI | No macOS job; the workflow runs only for `main` and pull requests (`.github/workflows/ci.yml:5`) |

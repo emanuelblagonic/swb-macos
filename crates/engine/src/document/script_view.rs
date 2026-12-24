@@ -100,7 +100,14 @@ impl DocumentState {
             return 0;
         };
         let password = state.ty == ControlType::Input(InputType::Password);
-        value_offset(state.edit.text(), shown, password)
+        match state.edit.shown_composition() {
+            Some(composed) => {
+                state
+                    .edit
+                    .offset_of_shown(value_offset(&composed.text, shown, password))
+            }
+            None => value_offset(state.edit.text(), shown, password),
+        }
     }
 
     /// True for an option (or a group) of a closed drop-down list, whose

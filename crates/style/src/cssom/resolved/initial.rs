@@ -40,7 +40,6 @@ static INITIAL: &[(&str, &str)] = &[
     ("box-decoration-break", "slice"),
     ("caret-animation", "auto"),
     ("caret-shape", "auto"),
-    ("font-kerning", "auto"),
     ("font-language-override", "normal"),
     ("font-palette", "normal"),
     ("font-size-adjust", "none"),

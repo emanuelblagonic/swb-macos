@@ -17,8 +17,54 @@ pub(crate) mod directory;
 #[cfg(all(unix, not(any(target_vendor = "apple", target_os = "android"))))]
 pub(crate) mod fontconfig;
 
+use std::path::PathBuf;
+
+use skrifa::FontRef;
+use skrifa::raw::TableProvider;
+
 use crate::face::{FaceDesc, FamilyDesc};
 use crate::query::GenericFamily;
+
+/// The font that a fallback order belongs to: the first font of a text.
+/// `bold` asks for the bold order.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum FallbackBase {
+    /// A face of an installed file. `bold` is only for a variable font, which
+    /// has one face for all weights.
+    Installed {
+        path: PathBuf,
+        index: u32,
+        bold: bool,
+    },
+    /// A web font: only its class counts.
+    Web { class: DesignClass, bold: bool },
+}
+
+/// The classes of fonts with fallback orders of their own.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum DesignClass {
+    Serif,
+    SansSerif,
+    Monospace,
+}
+
+impl DesignClass {
+    /// The class of a font, as Chrome 159 on macOS sees it (measured with web
+    /// fonts): `isFixedPitch` of the `post` table, then the family class of
+    /// the `OS/2` table; the PANOSE numbers do not count.
+    pub(crate) fn of(font: &FontRef<'_>) -> Self {
+        if font.post().is_ok_and(|post| post.is_fixed_pitch() != 0) {
+            return DesignClass::Monospace;
+        }
+        let class = font.os2().map_or(0, |os2| os2.s_family_class()) >> 8;
+        // <https://learn.microsoft.com/en-us/typography/opentype/spec/ibmfc>
+        if matches!(class, 1..=5 | 7) {
+            DesignClass::Serif
+        } else {
+            DesignClass::SansSerif
+        }
+    }
+}
 
 /// A provider of font families and fallback faces.
 pub(crate) trait FontSource: Send {
@@ -41,6 +87,19 @@ pub(crate) trait FontSource: Send {
     /// `c`, with its position. If the caller cannot use the face, it calls
     /// again with `from` set to that position plus one.
     fn fallback_face(&mut self, c: char, language: &str, from: usize) -> Option<(usize, FaceDesc)>;
+
+    /// [`FontSource::fallback_face`] for text whose first font is `base`. A
+    /// source whose order depends on that font (Core Text) implements this;
+    /// the others ignore `base`.
+    fn fallback_face_for(
+        &mut self,
+        c: char,
+        language: &str,
+        _base: Option<&FallbackBase>,
+        from: usize,
+    ) -> Option<(usize, FaceDesc)> {
+        self.fallback_face(c, language, from)
+    }
 
     /// The installed face for a `local()` source: the first face whose
     /// full name or PostScript name equals `name` without regard to ASCII

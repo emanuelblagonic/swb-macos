@@ -86,6 +86,22 @@ GPU process; without it the accelerated renderer is first.
   (15 % of ascent plus descent), on macOS only (ADR 0006).
 - **System font**: its optical size and tracking follow the font size, as in
   Chrome, on macOS only (`text/src/system_ui.rs`, ADR 0006).
+  `font-stretch` is its width axis, and `ch` and `ex` follow the size too.
+- **`-apple-system`** is no family, as in the installed Chrome: the next name of
+  the list counts. Other systems keep it as `system-ui`
+  (`APPLE_SYSTEM_IS_GENERIC` in the style crate).
+- **Fallback**: Times first, then Core Text's list for the first font of the text
+  (ADR 0006).
+- **Input methods**: text fields, the address field and the find bar show the
+  composed text with an underline in the place of the selection
+  (`TextEdit::set_composed`); the text itself changes at the end. The window of the
+  candidates and the menu of accents get the place of the caret
+  (`Page::caret_area`, `App::place_candidates`).
+  When the focus leaves, at a click and at another tab the composed text stays and
+  the input method starts again. A password field allows keyboard layouts only
+  (`swb_macos::allow_only_layouts`), so that no window of candidates shows the
+  password. `set_ime_allowed(false)` would do it too, but winit then loses the
+  accent of dead keys.
 - **Font smoothing**: text is as thick as in Chrome on macOS, where the system
   makes it 15 to 30 % heavier (`text/src/smoothing.rs`, ADR 0006).
   `-webkit-font-smoothing: antialiased` gives plain text. It depends on
@@ -250,14 +266,16 @@ Found on the way and not fixed:
   progress bar without a value stands still.
   Number and date fields have the width of a text field and no buttons, and
   `type=color` shows its value as text.
-- **Keyboard.** The text that an input method composes (Pinyin, Japanese)
-  shows only when it is finished. A dead key gives scripts no `keydown`. In
+- **Keyboard.** A dead key gives scripts no `keydown`. In
   a read-only text field, Command with the left and right arrows moves in the
   history, not in the field.
-- **System font.** `font-stretch` does not reach its width axis (Chrome:
-  75 % makes text 10 to 14 % narrower). `ch` does not follow the font size
-  (Chrome: 0.630em at 12 px, 0.606em at 28 px; swb uses 0.606em).
-- **`font-kerning: none`** has no effect, in any font.
+- **Input methods.** Scripts do not see a composition in a text field: the value
+  changes at the end, without composition events. The composed text has one
+  underline, not a thicker one for the part that is being converted, and none in
+  editable content. Nobody has tried a real input method in the window: that the
+  candidates follow the caret, that a click ends the composition also for the input
+  method, and that a password field changes to a keyboard layout.
+- **`ex` of Times** is 0.4536 em, in Chrome 0.4487 em.
 - **Skia** (the font). Its weight axis goes from 0.48 to 3.2, not from 100
   to 900. swb clamps 400 to 3.2, so its text is always black.
 - **`@import` in style sheets** is not loaded, on any platform: its rules do not
@@ -278,12 +296,14 @@ Found on the way and not fixed:
 - **`Sec-Fetch-*`, the rest.** A request that a style sheet makes counts as one of the
   document, not of the sheet. Navigations of a frame and
   the first one of a new tab never say `Sec-Fetch-User`.
-- **Fallback in serif text** uses the sans-serif order (ADR 0006).
-- **Fallback before Times.** When the page's font exists but lacks a
-  character and the list names no other font, Chrome takes the character
-  from Times, swb from the fallback order.
-- **`-apple-system`** is the system font in swb (the style crate maps it to
-  `system-ui`, on all platforms), but Times in the measured Chrome.
+- **Fallback.** Rare characters after the end of Core Text's list, Chinese and
+  Indian scripts in the system font, and texts that mix symbols can get another
+  font than in Chrome (ADR 0006, update of 2026-12-23).
+- **Hoefler Text.** `font-family: "Hoefler Text"` takes the face of its ornaments
+  (`Hoefler Text Ornaments.ttf`), so its text comes from the fallback.
+- **Names of the system font.** In Chrome, `blinkmacsystemfont` in small letters
+  is unknown, and `"system-ui"` in quotes is the system font; in swb it is the
+  other way round.
 - **Cost of the first fallback.** The first character that the fallback
   order does not have, and the first `local()`, read all installed fonts'
   tables (0.5 s). A character that no font has is looked for in all faces,

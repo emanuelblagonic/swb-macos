@@ -9,7 +9,7 @@ use swb_dom::parse_html;
 
 use super::test_util::*;
 use super::*;
-use crate::font_units::{FontUnitKey, FontUnitRatios, FontUnits};
+use crate::font_units::{FontUnitKey, FontUnitMeasure, FontUnitRatios, FontUnits};
 use crate::values::{FontFamily, FontStyle};
 
 fn key(name: &str, weight: f32) -> FontUnitKey {
@@ -18,6 +18,7 @@ fn key(name: &str, weight: f32) -> FontUnitKey {
         weight,
         style: FontStyle::Normal,
         stretch: 100.0,
+        sized: false,
     }
 }
 
@@ -131,4 +132,28 @@ fn a_context_outside_the_cascade_keeps_half_an_em() {
         unit: LengthUnit::Ch,
     };
     assert_eq!(ch.to_px(&ctx), 100.0);
+}
+
+/// The size of an element does not make a new font: nested sizes in `ch` are
+/// right after one measure.
+#[test]
+fn nested_sizes_need_one_measure() {
+    let units = FontUnits::new();
+    let html = "<div id=a><div id=b><div id=c>x</div></div></div>";
+    let css = "body{font:17px system-ui}div{font-size:2ch}";
+    let ratio = |ch| ratios(0.5, ch);
+    let measure = FontUnitMeasure([ratio(0.6), ratio(0.55), ratio(0.5), ratio(0.5)]);
+    styled(html, css, &units);
+    let pending = units.take_pending();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].sized, cfg!(target_os = "macos"));
+    assert!(units.set(pending[0].clone(), measure));
+    let map = styled(html, css, &units);
+    assert_eq!(units.take_pending().len(), 0);
+    let doc = parse_html(html);
+    let size = |id| map.get(node(&doc, id)).expect("a style").font_size;
+    // 2ch at 17 px is 20.4 px; there 1ch is 0.536em; 21.869 px has 0.5213em.
+    assert!((size("a") - 20.4).abs() < 1e-3, "{}", size("a"));
+    assert!((size("b") - 21.869).abs() < 1e-3, "{}", size("b"));
+    assert!((size("c") - 22.801).abs() < 1e-2, "{}", size("c"));
 }

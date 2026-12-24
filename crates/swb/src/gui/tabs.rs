@@ -574,6 +574,7 @@ impl App {
         // What the user began in this page ends. First the lock: its end moves the
         // mouse in the page.
         self.end_lock();
+        self.finish_composition();
         self.flush_move();
         self.selecting = false;
         self.page_pressed = false;

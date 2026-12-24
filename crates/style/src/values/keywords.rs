@@ -1389,6 +1389,16 @@ keyword_enum! {
 }
 
 keyword_enum! {
+    /// `font-kerning`.
+    FontKerning {
+        Auto = "auto",
+        Normal = "normal",
+        None = "none",
+    }
+    default Auto
+}
+
+keyword_enum! {
     /// `text-rendering` (no effect: swb always kerns and shapes).
     TextRendering {
         Auto = "auto",

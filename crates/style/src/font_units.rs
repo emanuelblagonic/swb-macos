@@ -28,7 +28,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::ComputedStyle;
-use crate::values::{FontFamily, FontStyle};
+use crate::values::{FontFamily, FontStyle, GenericFamily};
 
 /// The font properties that select the font whose `ex` and `ch` a length
 /// uses: the family list, the weight, the style and the stretch.
@@ -42,6 +42,19 @@ pub struct FontUnitKey {
     pub style: FontStyle,
     /// The `font-stretch` value, in percent.
     pub stretch: f32,
+    /// True for a family list with the system font on macOS: its measures
+    /// depend on the font size ([`FontUnitMeasure`]). The size is not part of
+    /// the key, so that a document measures each font once.
+    pub sized: bool,
+}
+
+/// True if the measures of the first font of a list depend on the font size.
+fn has_sized_font(families: &[FontFamily]) -> bool {
+    cfg!(target_os = "macos")
+        && families.iter().any(|family| match family {
+            FontFamily::Generic(generic) => *generic == GenericFamily::SystemUi,
+            FontFamily::Named(name) => name.eq_ignore_ascii_case("BlinkMacSystemFont"),
+        })
 }
 
 impl FontUnitKey {
@@ -51,6 +64,7 @@ impl FontUnitKey {
             weight: style.font_weight,
             style: style.font_style,
             stretch: style.font_stretch,
+            sized: has_sized_font(&style.font_family),
         }
     }
 
@@ -70,6 +84,7 @@ impl PartialEq for FontUnitKey {
             && self.weight.to_bits() == other.weight.to_bits()
             && self.style == other.style
             && self.stretch.to_bits() == other.stretch.to_bits()
+            && self.sized == other.sized
     }
 }
 
@@ -81,6 +96,7 @@ impl std::hash::Hash for FontUnitKey {
         self.weight.to_bits().hash(state);
         self.style.hash(state);
         self.stretch.to_bits().hash(state);
+        self.sized.hash(state);
     }
 }
 
@@ -99,10 +115,46 @@ impl FontUnitRatios {
     pub const FALLBACK: FontUnitRatios = FontUnitRatios { ex: 0.5, ch: 0.5 };
 }
 
+/// The font sizes in px at which a font with a size ([`FontUnitKey::sized`]) is
+/// measured. Between them the measures of the system font of macOS are linear,
+/// below and above them constant (its axis `opsz`, measured on macOS 26 in five
+/// styles with steps of half a px).
+pub const FONT_UNIT_SIZES: [f32; 4] = [17.0, 19.0, 24.0, 28.0];
+
+/// The measures of a font at each size of [`FONT_UNIT_SIZES`]. All are equal for
+/// a font that does not change with the size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FontUnitMeasure(pub [FontUnitRatios; FONT_UNIT_SIZES.len()]);
+
+impl From<FontUnitRatios> for FontUnitMeasure {
+    fn from(ratios: FontUnitRatios) -> Self {
+        FontUnitMeasure([ratios; FONT_UNIT_SIZES.len()])
+    }
+}
+
+impl FontUnitMeasure {
+    /// The ratios at `size` px.
+    fn at(&self, size: f32) -> FontUnitRatios {
+        let mut below = (FONT_UNIT_SIZES[0], self.0[0]);
+        for (at, ratios) in FONT_UNIT_SIZES.into_iter().zip(self.0) {
+            if size < at && at > below.0 {
+                let part = ((size - below.0) / (at - below.0)).max(0.0);
+                let mix = |a: f32, b: f32| if a == b { a } else { a + (b - a) * part };
+                return FontUnitRatios {
+                    ex: mix(below.1.ex, ratios.ex),
+                    ch: mix(below.1.ch, ratios.ch),
+                };
+            }
+            below = (at, ratios);
+        }
+        below.1
+    }
+}
+
 #[derive(Default)]
 struct Inner {
     /// The measured fonts.
-    measured: HashMap<FontUnitKey, FontUnitRatios>,
+    measured: HashMap<FontUnitKey, FontUnitMeasure>,
     /// The fonts that styles used since the table was made.
     used: HashSet<FontUnitKey>,
     /// The used fonts that the engine has to measure.
@@ -147,9 +199,9 @@ impl FontUnits {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The measure of `key`, for a conversion of a length. A font that is
+    /// The measure of `key` at `size` px, for a conversion of a length. A font that is
     /// not measured yet gives the fallback and becomes pending.
-    fn ratios(&self, key: &FontUnitKey) -> FontUnitRatios {
+    fn ratios(&self, key: &FontUnitKey, size: f32) -> FontUnitRatios {
         let mut inner = self.lock();
         let found = inner.measured.get(key).copied();
         if !inner.used.contains(key) {
@@ -158,7 +210,7 @@ impl FontUnits {
                 inner.pending.push(key.clone());
             }
         }
-        found.unwrap_or(FontUnitRatios::FALLBACK)
+        found.map_or(FontUnitRatios::FALLBACK, |measure| measure.at(size))
     }
 
     /// Takes the fonts that styles used and that the engine has to
@@ -177,13 +229,14 @@ impl FontUnits {
     /// Records the measure of a font. True if it differs from what styles
     /// used until now (the measure before, or the fallback): the styles are
     /// out of date.
-    pub fn set(&self, key: FontUnitKey, ratios: FontUnitRatios) -> bool {
+    pub fn set(&self, key: FontUnitKey, measure: impl Into<FontUnitMeasure>) -> bool {
+        let measure = measure.into();
         let mut inner = self.lock();
         let before = inner
             .measured
-            .insert(key, ratios)
-            .unwrap_or(FontUnitRatios::FALLBACK);
-        before != ratios
+            .insert(key, measure)
+            .unwrap_or(FontUnitRatios::FALLBACK.into());
+        before != measure
     }
 
     /// The fonts that a face of a web font can change (a face loaded or
@@ -201,6 +254,8 @@ impl FontUnits {
 struct Scope {
     units: FontUnits,
     font: Option<FontUnitKey>,
+    /// The font size of that element in px.
+    size: f32,
 }
 
 thread_local! {
@@ -225,6 +280,7 @@ pub(crate) fn enter(units: &FontUnits) -> ScopeGuard {
     let new = Scope {
         units: units.clone(),
         font: None,
+        size: 0.0,
     };
     let previous = SCOPE.with(|scope| scope.borrow_mut().replace(new));
     ScopeGuard { previous }
@@ -234,10 +290,11 @@ pub(crate) fn enter(units: &FontUnits) -> ScopeGuard {
 /// `style` has the same font as the last call.
 pub(crate) fn set_font(style: &ComputedStyle) {
     SCOPE.with(|scope| {
-        if let Some(scope) = scope.borrow_mut().as_mut()
-            && !scope.font.as_ref().is_some_and(|key| key.is_font_of(style))
-        {
-            scope.font = Some(FontUnitKey::of(style));
+        if let Some(scope) = scope.borrow_mut().as_mut() {
+            scope.size = style.font_size;
+            if !scope.font.as_ref().is_some_and(|key| key.is_font_of(style)) {
+                scope.font = Some(FontUnitKey::of(style));
+            }
         }
     });
 }
@@ -250,7 +307,8 @@ pub(crate) fn current_ratios() -> FontUnitRatios {
             Some(Scope {
                 units,
                 font: Some(key),
-            }) => units.ratios(key),
+                size,
+            }) => units.ratios(key, *size),
             _ => FontUnitRatios::FALLBACK,
         }
     })
@@ -266,14 +324,15 @@ mod tests {
             weight: 400.0,
             style: FontStyle::Normal,
             stretch: 100.0,
+            sized: false,
         }
     }
 
     #[test]
     fn an_unmeasured_font_gives_the_fallback_and_becomes_pending() {
         let units = FontUnits::new();
-        assert_eq!(units.ratios(&key("A")), FontUnitRatios::FALLBACK);
-        assert_eq!(units.ratios(&key("A")), FontUnitRatios::FALLBACK);
+        assert_eq!(units.ratios(&key("A"), 16.0), FontUnitRatios::FALLBACK);
+        assert_eq!(units.ratios(&key("A"), 16.0), FontUnitRatios::FALLBACK);
         assert_eq!(units.take_pending(), vec![key("A")]);
         assert_eq!(units.take_pending().len(), 0);
     }
@@ -281,14 +340,34 @@ mod tests {
     #[test]
     fn set_tells_whether_the_styles_are_out_of_date() {
         let units = FontUnits::new();
-        units.ratios(&key("A"));
+        units.ratios(&key("A"), 16.0);
         units.take_pending();
         let measured = FontUnitRatios { ex: 0.45, ch: 0.53 };
         assert!(units.set(key("A"), measured));
-        assert_eq!(units.ratios(&key("A")), measured);
+        assert_eq!(units.ratios(&key("A"), 16.0), measured);
         assert!(!units.set(key("A"), measured));
         // The same as the fallback: the styles are right.
         assert!(!units.set(key("B"), FontUnitRatios::FALLBACK));
+    }
+
+    #[test]
+    fn measures_are_linear_between_the_sizes() {
+        let ratios = |ch| FontUnitRatios { ex: 0.5, ch };
+        let measure = FontUnitMeasure([ratios(0.8), ratios(0.7), ratios(0.6), ratios(0.6)]);
+        for (size, ch) in [
+            (f32::NAN, 0.6),
+            (-5.0, 0.8),
+            (0.0, 0.8),
+            (17.0, 0.8),
+            (18.0, 0.75),
+            (19.0, 0.7),
+            (21.5, 0.65),
+            (24.0, 0.6),
+            (1e30, 0.6),
+        ] {
+            assert!((measure.at(size).ch - ch).abs() < 1e-6, "{size}");
+            assert_eq!(measure.at(size).ex, 0.5);
+        }
     }
 
     #[test]
@@ -297,7 +376,7 @@ mod tests {
         // No style used a font: nothing to measure again.
         units.invalidate();
         assert_eq!(units.take_pending().len(), 0);
-        units.ratios(&key("A"));
+        units.ratios(&key("A"), 16.0);
         units.take_pending();
         units.set(key("A"), FontUnitRatios { ex: 0.4, ch: 0.5 });
         units.invalidate();
@@ -305,7 +384,7 @@ mod tests {
         assert_eq!(units.take_pending(), vec![key("A")]);
         assert_eq!(units.take_pending().len(), 0);
         // The old measure stays until the new one arrives.
-        assert_eq!(units.ratios(&key("A")).ex, 0.4);
+        assert_eq!(units.ratios(&key("A"), 16.0).ex, 0.4);
     }
 
     #[test]

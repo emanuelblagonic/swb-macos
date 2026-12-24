@@ -1778,3 +1778,178 @@ fn keys_in_large_documents() {
         }
     });
 }
+
+/// The first and last column of the underline of a composed text: the longest
+/// black line of at least 20 px.
+fn underline(page: &mut Page) -> Option<(u32, u32)> {
+    let pixels = render_viewport(page);
+    let mut longest = None;
+    for y in 0..60 {
+        let mut start = 0;
+        for x in 0..200 {
+            if rgb(&pixels, x, y) != (0, 0, 0) {
+                start = x + 1;
+            } else if x - start >= longest.map_or(19, |(a, b)| b - a + 1) {
+                longest = Some((start, x));
+            }
+        }
+    }
+    longest
+}
+
+/// A text field shows the text that an input method composes with an
+/// underline; its value changes at the end only.
+#[test]
+fn a_text_field_shows_a_composition() {
+    on_page_thread(|| {
+        let html = "<!DOCTYPE html><style>body { margin: 0 } input { display: block; margin: 0; border: 0; \
+                    padding: 0; appearance: none; outline: 0; font: 20px monospace }</style><input id=a value=abcd><input id=b type=password value=x>";
+        let site = Site::new("editing-field-composition");
+        let url = site.page("page.html", html);
+        let mut page = new_page(Arc::new(NetworkFetcher::new()), 2, Size::new(800.0, 600.0));
+        page.navigate(url);
+        finish_loading(&mut page, Duration::from_secs(30));
+        assert_eq!(page.caret_area(), None);
+        press(&mut page, "Tab");
+        press(&mut page, "Home");
+        press(&mut page, "ArrowRight");
+        press(&mut page, "Shift+ArrowRight");
+        // 12 px per character: `b` is selected.
+        assert!(page.compose(&CompositionStep::Update("nih".to_owned())));
+        // The caret touches its end.
+        let (start, end) = underline(&mut page).expect("an underline");
+        assert!(start == 12 && (47..=48).contains(&end), "{start} to {end}");
+        let caret = page.caret_area().expect("a caret");
+        assert!((caret.x - 48.0).abs() < 0.2, "{caret:?}");
+        assert!(caret.bottom() < 30.0, "{caret:?}");
+
+        assert!(page.compose(&CompositionStep::Cancel));
+        assert_eq!(underline(&mut page), None);
+        assert!(page.compose(&CompositionStep::Update("ni".to_owned())));
+        assert!(page.compose(&CompositionStep::Commit("你".to_owned())));
+        assert_eq!(underline(&mut page), None);
+        press(&mut page, "Home");
+        press(&mut page, "Shift+End");
+        assert_eq!(page.copy_selection(), "a你cd");
+
+        // The text of a field that loses the focus stays. A password shows as
+        // bullets.
+        assert!(!page.is_password_focused());
+        page.compose(&CompositionStep::Update("ni".to_owned()));
+        assert!(page.is_composing());
+        press(&mut page, "Tab");
+        assert!(!page.is_composing());
+        assert_eq!(underline(&mut page), None);
+        assert!(page.is_password_focused());
+        press(&mut page, "End");
+        page.compose(&CompositionStep::Update("ab".to_owned()));
+        assert_eq!(underline(&mut page).map(|u| u.0), Some(12));
+        page.finish_composition();
+        assert_eq!(underline(&mut page), None);
+        press(&mut page, "Shift+Tab");
+        press(&mut page, "End");
+        press(&mut page, "Shift+Home");
+        assert_eq!(page.copy_selection(), "ni");
+    });
+}
+
+/// The end of a composition by a click, by the focus and by a script. The
+/// values are those of Chrome 159, where the composed text is in the value from
+/// the start (`Input.imeSetComposition`); a click ends the composition there by
+/// the window of macOS.
+#[test]
+fn a_composition_ends_with_its_text() {
+    on_page_thread(|| {
+        let site = Site::new("editing-composition-ends");
+        let body = "<style>input,div{display:block;margin:0;border:0;padding:0;outline:0;\
+                    font:20px/24px monospace;height:24px}</style><input id=a value=abcd>\
+                    <input id=b type=password value=x><div id=e contenteditable>abcd</div><script>var L=[];\
+                    for(const t of ['compositionend','input','blur','change'])\
+                    addEventListener(t,x=>L.push(t+(x.data!=null?':'+x.data:'')),true)</script>";
+        let state = "[a.value,a.selectionStart,b.value,e.textContent,L.join(' ')].join('|')";
+        let field = "a.focus();a.setSelectionRange(1,1);0";
+        let host = "e.focus();getSelection().collapse(e.firstChild,1);0";
+        let cases = [
+            // Shown: "anihbcd"; between "b" and "c", and on the composed text.
+            (field, "click 60.5 12", "anihbcd|5|x|abcd|input:nih"),
+            (field, "click 24.5 12", "anihbcd|2|x|abcd|input:nih"),
+            (
+                field,
+                "click 500 36",
+                "anihbcd|4|x|abcd|input:nih change blur",
+            ),
+            (field, "Tab", "anihbcd|4|x|abcd|input:nih change blur"),
+            (field, "a.blur();0", "anihbcd|4|x|abcd|change blur"),
+            (field, "window", "anihbcd|4|x|abcd|input:nih blur"),
+            (field, "a.readOnly=true;0", "anihbcd|4|x|abcd|"),
+            (host, "window", "abcd|0|x|anihbcd|compositionend:nih blur"),
+            (
+                host,
+                "click 500 36",
+                "abcd|0|x|anihbcd|compositionend:nih blur",
+            ),
+            (
+                host,
+                "e.blur();0",
+                "abcd|0|x|anihbcd|blur compositionend:nih",
+            ),
+        ];
+        for (focus, act, expected) in cases {
+            let mut page = open(&site, body);
+            run(&mut page, focus);
+            assert!(page.compose(&CompositionStep::Update("nih".to_owned())));
+            assert!(page.is_composing(), "{act}");
+            run(&mut page, "L=[];0");
+            match act.split(' ').collect::<Vec<_>>()[..] {
+                ["Tab"] => press(&mut page, "Tab"),
+                ["window"] => page.set_window_focus(false),
+                ["click", x, y] => {
+                    let (x, y) = (x.parse().unwrap(), y.parse().unwrap());
+                    page.mouse_down(x, y, MouseButton::Primary, Modifiers::NONE, 1);
+                    page.mouse_up(x, y, MouseButton::Primary);
+                }
+                _ => {
+                    run(&mut page, act);
+                }
+            }
+            assert!(!page.is_composing(), "{act}");
+            if act.starts_with("a.read") {
+                // The rest of the composition does not reach the field.
+                assert!(!page.compose(&CompositionStep::Update("ho".to_owned())));
+                assert!(!page.compose(&CompositionStep::Commit("X".to_owned())));
+            }
+            page.finish_composition();
+            assert_eq!(text(&mut page, state), expected, "{act}");
+            // A new composition starts clean.
+            run(
+                &mut page,
+                "a.readOnly=false;b.focus();b.setSelectionRange(1,1);0",
+            );
+            assert!(page.compose(&CompositionStep::Update("ho".to_owned())));
+            assert!(page.compose(&CompositionStep::Commit("y".to_owned())));
+            assert_eq!(text(&mut page, "b.value"), "xy", "{act}");
+        }
+    });
+}
+
+/// The caret for the window of an input method: in editable content, in the
+/// viewport of the page.
+#[test]
+fn the_caret_area_follows_the_scroll_offset() {
+    on_page_thread(|| {
+        let html = "<!DOCTYPE html><body style='margin: 0; height: 3000px'>\
+                    <div contenteditable style='font: 20px monospace'>abc</div>";
+        let site = Site::new("editing-caret-area");
+        let url = site.page("page.html", html);
+        let mut page = new_page(Arc::new(NetworkFetcher::new()), 2, Size::new(800.0, 600.0));
+        page.navigate(url);
+        finish_loading(&mut page, Duration::from_secs(30));
+        page.mouse_down(100.0, 10.0, MouseButton::Primary, Modifiers::NONE, 1);
+        page.mouse_up(100.0, 10.0, MouseButton::Primary);
+        let caret = page.caret_area().expect("a caret");
+        assert!((caret.x - 36.0).abs() < 0.2, "{caret:?}");
+        page.wheel_page(0.0, 10.0);
+        let moved = page.caret_area().expect("a caret");
+        assert!(moved.y < caret.y, "{moved:?} after {caret:?}");
+    });
+}

@@ -317,6 +317,8 @@ fn values_as_in_chrome() {
             "optimizelegibility",
         ),
         ("font-optical-sizing", "none", "none", "none"),
+        ("font-kerning", "none", "none", "none"),
+        ("font-kerning", "bold", "", "auto"),
         ("orphans", "3", "3", "3"),
         ("orphans", "0", "", "2"),
         ("widows", "3", "3", "3"),
@@ -333,6 +335,36 @@ fn values_as_in_chrome() {
             let got: Vec<String> = serde_json::from_str(&value(&mut page, &script)).unwrap();
             assert_eq!(got, [declared, computed], "{property}: {css}");
         }
+    });
+}
+
+/// `font-kerning` turns the kerning of the font off; `font-feature-settings`
+/// wins over it, and the shorthand `font` resets it (Chrome 159).
+#[test]
+fn kerning_can_be_off() {
+    on_page_thread(|| {
+        let styles = [
+            "",
+            "font-kerning: normal",
+            "font-kerning: none",
+            "font-feature-settings: 'kern' 0",
+            "font-kerning: none; font-feature-settings: 'kern'",
+            "font-kerning: none; font: 40px Arial",
+        ];
+        let spans: Vec<String> = styles
+            .iter()
+            .map(|style| format!("<span style=\"font: 40px Arial; {style}\">AVAVAVAV</span><br>"))
+            .collect();
+        let mut page = load(&spans.concat());
+        let script =
+            "[...document.querySelectorAll('span')].map(s => s.getBoundingClientRect().width)";
+        let widths: Vec<f64> = serde_json::from_str(&value(&mut page, script)).unwrap();
+        let [kerned, normal, none, off, feature, shorthand] = widths[..] else {
+            panic!("{widths:?}");
+        };
+        assert!(none > kerned + 10.0, "{widths:?}");
+        assert_eq!(none, off);
+        assert_eq!([normal, feature, shorthand], [kerned; 3]);
     });
 }
 

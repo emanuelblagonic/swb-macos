@@ -21,8 +21,8 @@
 //! grid containers stay as specified (Chromium gives the used sizes);
 //! `aspect-ratio` gives the ratio as one number over 1; `oblique` with an
 //! angle, `cursor` images, `safe`/`unsafe` alignment and the alternative
-//! text of `content` are lost; `-apple-system` and `BlinkMacSystemFont` are
-//! `system-ui`; the auto margins of flex items in the main axis and of grid
+//! text of `content` are lost; `BlinkMacSystemFont` and (not on macOS)
+//! `-apple-system` are `system-ui`; the auto margins of flex items in the main axis and of grid
 //! items are `0px`.
 
 mod effects;
