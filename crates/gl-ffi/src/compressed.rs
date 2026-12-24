@@ -3,17 +3,22 @@
 //! that the layer passes to a driver, and the query of the largest
 //! anisotropy.
 //!
-//! The driver reads `imageSize` bytes of client memory. The layer computes
-//! that number itself from the format's block and the size of the image,
-//! and refuses a call whose data has another length or whose format is not
-//! in its table, so the driver never gets a length that the caller chose.
+//! The driver reads `imageSize` bytes of client memory, or of the pixel
+//! unpack buffer for [`Pixels::Buffer`] (`pixel_buffers.rs`). The layer
+//! computes that number itself from the format's block and the size of the
+//! image, and refuses a call whose data has another length, whose buffer
+//! ends before the last block, or whose format is not in its table, so the
+//! driver never gets a length that the caller chose.
 //! The blocks: `EXT_texture_compression_s3tc`, OpenGL 4.6 Appendix D (RGTC,
 //! BPTC), OpenGL ES 3.0.6 Appendix C (ETC2, EAC),
 //! `KHR_texture_compression_astc_hdr`.
 
 use crate::Error;
+use crate::consts::GL_PIXEL_UNPACK_BUFFER;
 use crate::context::GlContext;
 use crate::data::Bytes;
+use crate::loader::GlFunctions;
+use crate::pixel_buffers::{Pixels, end_unpack};
 
 /// `GL_TEXTURE_3D` and `GL_TEXTURE_2D_ARRAY`: the targets of the 3D
 /// functions.
@@ -86,16 +91,36 @@ fn image_size(format: u32, size: [u32; 3]) -> Result<u64, Error> {
         .ok_or(Error::Refused("a compressed image of too many bytes"))
 }
 
-/// The data length as the driver takes it, after the check that `data` is
-/// the image.
-fn checked_len(format: u32, size: [u32; 3], data: &Bytes<'_>) -> Result<i32, Error> {
-    let needed = image_size(format, size)?;
-    if data.len() as u64 != needed {
-        return Err(Error::Refused(
-            "compressed data of another length than the image's blocks",
-        ));
+impl GlContext {
+    /// The data length and the pointer as the driver takes them, after the
+    /// check that `data` is the image: bytes of exactly the image's
+    /// blocks, or a pixel unpack buffer that has them from the offset on.
+    fn checked_data(
+        &self,
+        gl: &GlFunctions,
+        format: u32,
+        size: [u32; 3],
+        data: Pixels<'_>,
+    ) -> Result<(i32, *const std::ffi::c_void), Error> {
+        let needed = image_size(format, size)?;
+        let len = i32::try_from(needed)
+            .map_err(|_| Error::Refused("a compressed image of too many bytes"))?;
+        let pointer = match data {
+            Pixels::Bytes(Some(bytes)) if bytes.len() as u64 == needed => bytes.pointer(),
+            Pixels::Bytes(_) => {
+                return Err(Error::Refused(
+                    "compressed data of another length than the image's blocks",
+                ));
+            }
+            Pixels::Buffer(offset) => std::ptr::without_provenance(self.buffer_offset(
+                gl,
+                GL_PIXEL_UNPACK_BUFFER,
+                offset,
+                needed,
+            )?),
+        };
+        Ok((len, pointer))
     }
-    i32::try_from(needed).map_err(|_| Error::Refused("a compressed image of too many bytes"))
 }
 
 fn sizes(size: [u32; 3]) -> Result<[i32; 3], Error> {
@@ -116,45 +141,46 @@ impl GlContext {
         size: [u32; 3],
         data: Bytes<'_>,
     ) -> Result<(), Error> {
-        let len = checked_len(format, size, &data)?;
+        self.compressed_tex_image_from(target, level, format, size, Pixels::Bytes(Some(data)))
+    }
+
+    /// [`GlContext::compressed_tex_image`] with the data of client memory
+    /// or of the pixel unpack buffer.
+    pub fn compressed_tex_image_from(
+        &mut self,
+        target: u32,
+        level: i32,
+        format: u32,
+        size: [u32; 3],
+        data: Pixels<'_>,
+    ) -> Result<(), Error> {
         let [width, height, depth] = sizes(size)?;
+        let three_d = matches!(target, GL_TEXTURE_3D | GL_TEXTURE_2D_ARRAY);
+        if !three_d && depth != 1 {
+            return Err(Error::Refused("a depth of a 2D compressed image"));
+        }
         let gl = self.gl()?;
-        if matches!(target, GL_TEXTURE_3D | GL_TEXTURE_2D_ARRAY) {
-            // SAFETY: no pixel unpack buffer is bound when the layer calls
-            // the driver, so the driver reads client memory: `len` bytes
-            // (OpenGL ES 3.0.6 §3.8.6), which is the length of `data`
-            // (checked above against the layer's own block table).
+        let (len, pointer) = self.checked_data(gl, format, size, data)?;
+        self.begin_unpack(gl, data);
+        if three_d {
+            // SAFETY: the driver reads `len` bytes (OpenGL ES 3.0.6
+            // §3.8.6): of client memory at `pointer` when no pixel unpack
+            // buffer is bound (the layer's rule), which is the length of
+            // the data; or of the buffer that `begin_unpack` just bound,
+            // from the offset `pointer` on, which the buffer has
+            // (`checked_data`, with the layer's own block table).
             unsafe {
                 (gl.compressed_tex_image_3d)(
-                    target,
-                    level,
-                    format,
-                    width,
-                    height,
-                    depth,
-                    0,
-                    len,
-                    data.pointer(),
+                    target, level, format, width, height, depth, 0, len, pointer,
                 );
             };
         } else {
-            if depth != 1 {
-                return Err(Error::Refused("a depth of a 2D compressed image"));
-            }
             // SAFETY: as above.
             unsafe {
-                (gl.compressed_tex_image_2d)(
-                    target,
-                    level,
-                    format,
-                    width,
-                    height,
-                    0,
-                    len,
-                    data.pointer(),
-                );
+                (gl.compressed_tex_image_2d)(target, level, format, width, height, 0, len, pointer);
             };
         }
+        end_unpack(gl, data);
         Ok(())
     }
 
@@ -171,48 +197,48 @@ impl GlContext {
         format: u32,
         data: Bytes<'_>,
     ) -> Result<(), Error> {
-        let len = checked_len(format, size, &data)?;
+        let data = Pixels::Bytes(Some(data));
+        self.compressed_tex_sub_image_from(target, level, offset, size, format, data)
+    }
+
+    /// [`GlContext::compressed_tex_sub_image`] with the data of client
+    /// memory or of the pixel unpack buffer.
+    pub fn compressed_tex_sub_image_from(
+        &mut self,
+        target: u32,
+        level: i32,
+        offset: [u32; 3],
+        size: [u32; 3],
+        format: u32,
+        data: Pixels<'_>,
+    ) -> Result<(), Error> {
         let [width, height, depth] = sizes(size)?;
         let [x, y, z] = sizes(offset)?;
+        let three_d = matches!(target, GL_TEXTURE_3D | GL_TEXTURE_2D_ARRAY);
+        if !three_d && (depth != 1 || z != 0) {
+            return Err(Error::Refused("a layer of a 2D compressed image"));
+        }
         let gl = self.gl()?;
-        if matches!(target, GL_TEXTURE_3D | GL_TEXTURE_2D_ARRAY) {
-            // SAFETY: as in `compressed_tex_image`: the driver reads `len`
-            // bytes of client memory, the length of `data`. A region
+        let (len, pointer) = self.checked_data(gl, format, size, data)?;
+        self.begin_unpack(gl, data);
+        if three_d {
+            // SAFETY: as in `compressed_tex_image_from`: the driver reads
+            // `len` bytes of the data or of the bound buffer. A region
             // outside the image is an error flag.
             unsafe {
                 (gl.compressed_tex_sub_image_3d)(
-                    target,
-                    level,
-                    x,
-                    y,
-                    z,
-                    width,
-                    height,
-                    depth,
-                    format,
-                    len,
-                    data.pointer(),
+                    target, level, x, y, z, width, height, depth, format, len, pointer,
                 );
             };
         } else {
-            if depth != 1 || z != 0 {
-                return Err(Error::Refused("a layer of a 2D compressed image"));
-            }
             // SAFETY: as above.
             unsafe {
                 (gl.compressed_tex_sub_image_2d)(
-                    target,
-                    level,
-                    x,
-                    y,
-                    width,
-                    height,
-                    format,
-                    len,
-                    data.pointer(),
+                    target, level, x, y, width, height, format, len, pointer,
                 );
             };
         }
+        end_unpack(gl, data);
         Ok(())
     }
 

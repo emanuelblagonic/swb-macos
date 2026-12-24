@@ -105,16 +105,16 @@ pub(crate) struct Region {
 /// What the checks that do not need the pixels give.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Checked {
-    target: ImageTarget,
-    texture: u32,
-    level: u32,
-    offset: [u32; 3],
-    size: [u32; 3],
-    group: u64,
-    format: PixelFormat,
-    kind: PixelType,
+    pub(super) target: ImageTarget,
+    pub(super) texture: u32,
+    pub(super) level: u32,
+    pub(super) offset: [u32; 3],
+    pub(super) size: [u32; 3],
+    pub(super) group: u64,
+    pub(super) format: PixelFormat,
+    pub(super) kind: PixelType,
     /// The image format of a `texImage*` (`None` for a sub upload).
-    new_format: Option<TexFormat>,
+    pub(super) new_format: Option<TexFormat>,
 }
 
 /// The kind of source, for the checks before the pixels are read.
@@ -123,6 +123,8 @@ pub(crate) enum SourceKind {
     View,
     Null,
     Image,
+    /// The pixel unpack buffer (`pixel_buffers.rs`).
+    Buffer,
 }
 
 impl SourceInfo {
@@ -170,7 +172,7 @@ pub(super) fn image_target(target: u32, three_d: bool) -> Option<ImageTarget> {
 }
 
 /// The image (face, level) of `target` and level `level`.
-fn slot(target: ImageTarget, level: u32) -> (u32, u32) {
+pub(super) fn slot(target: ImageTarget, level: u32) -> (u32, u32) {
     (target.face(), level)
 }
 
@@ -349,7 +351,7 @@ impl Context {
         three_d: bool,
         source: SourceKind,
     ) -> Option<Checked> {
-        if !self.live() {
+        if !self.live() || self.other_form_with_unpack_buffer(source) {
             return None;
         }
         let Some(target) = image_target(spec.target, three_d) else {
@@ -503,7 +505,7 @@ impl Context {
         three_d: bool,
         source: SourceKind,
     ) -> Option<Checked> {
-        if !self.live() {
+        if !self.live() || self.other_form_with_unpack_buffer(source) {
             return None;
         }
         let Some(image_target) = image_target(target, three_d) else {
@@ -520,7 +522,8 @@ impl Context {
         // WebGL 2 §5 "No ArrayBufferView matching texture type
         // FLOAT_32_UNSIGNED_INT_24_8_REV": `INVALID_ENUM` for a view of
         // `texSubImage3D` (Chromium, measured in step 5a3b).
-        if three_d && kind == FLOAT_32_UNSIGNED_INT_24_8_REV && source != SourceKind::Image {
+        let view = matches!(source, SourceKind::View | SourceKind::Null);
+        if three_d && kind == FLOAT_32_UNSIGNED_INT_24_8_REV && view {
             self.error(ErrorCode::InvalidEnum);
             return None;
         }
@@ -630,15 +633,7 @@ impl Context {
                 }
                 let size = checked.size;
                 let store = if three_d { unpack } else { flat(unpack) };
-                // WebGL 2 "Pixel store parameter constraints".
-                let outside_row = store.row_length > 0
-                    && u64::from(store.skip_pixels) + u64::from(size[0])
-                        > u64::from(store.row_length);
-                let outside_image = three_d
-                    && store.image_height > 0
-                    && u64::from(store.skip_rows) + u64::from(size[1])
-                        > u64::from(store.image_height);
-                if outside_row || outside_image {
+                if !store_takes(&store, size, three_d) {
                     return self.fail(ErrorCode::InvalidOperation);
                 }
                 let needed = transfer_size(checked.group, size, &store)
@@ -660,7 +655,7 @@ impl Context {
     }
 
     /// Records `code` and gives `None`.
-    fn fail<T>(&mut self, code: ErrorCode) -> Option<T> {
+    pub(super) fn fail<T>(&mut self, code: ErrorCode) -> Option<T> {
         self.error(code);
         None
     }
@@ -1022,9 +1017,23 @@ impl Context {
     }
 }
 
+/// WebGL 2 "Pixel store parameter constraints": the skipped pixels and
+/// the width are within the row length, and for a 3D transfer the skipped
+/// rows and the height within the image height. A row length or an image
+/// height of 0 is the width or the height, so skipped pixels need a row
+/// length (Chromium, measured: probe case `pbo-2`).
+pub(super) fn store_takes(store: &PixelStore, size: [u32; 3], three_d: bool) -> bool {
+    let within = |skip: u32, side: u32, length: u32| {
+        let length = if length > 0 { length } else { side };
+        u64::from(skip) + u64::from(side) <= u64::from(length)
+    };
+    within(store.skip_pixels, size[0], store.row_length)
+        && (!three_d || within(store.skip_rows, size[1], store.image_height))
+}
+
 /// The unpack parameters of a 2D upload: no image height and no image
 /// skips (WebGL 2: `UNPACK_SKIP_IMAGES` applies only to 3D entry points).
-fn flat(store: PixelStore) -> PixelStore {
+pub(super) fn flat(store: PixelStore) -> PixelStore {
     PixelStore {
         image_height: 0,
         skip_images: 0,
@@ -1077,6 +1086,46 @@ fn sub_record<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Chromium, measured (probe case `pbo-2`).
+    #[test]
+    fn the_constraints_of_the_pixel_store_parameters() {
+        let store = |row_length, skip_pixels, image_height, skip_rows| PixelStore {
+            row_length,
+            skip_pixels,
+            image_height,
+            skip_rows,
+            ..PixelStore::TIGHT
+        };
+        let size = [4, 4, 2];
+        for (row_length, skip_pixels, takes) in [
+            (0, 0, true),
+            (4, 0, true),
+            (3, 0, false),
+            (5, 2, false),
+            (6, 2, true),
+            (0, 2, false),
+        ] {
+            let store = store(row_length, skip_pixels, 0, 0);
+            assert_eq!(store_takes(&store, size, false), takes, "{store:?}");
+            assert_eq!(store_takes(&store, size, true), takes, "{store:?}");
+        }
+        for (image_height, skip_rows, takes) in [
+            (3, 0, false),
+            (5, 2, false),
+            (6, 2, true),
+            (0, 2, false),
+            (4, 0, true),
+        ] {
+            let store = store(0, 0, image_height, skip_rows);
+            assert_eq!(store_takes(&store, size, true), takes, "{store:?}");
+            // The rows of a 2D transfer have no image to stay in.
+            assert!(store_takes(&store, size, false), "{store:?}");
+        }
+        // A transfer of no pixel still has its skipped pixels.
+        assert!(!store_takes(&store(0, 2, 0, 0), [0, 0, 1], false));
+        assert!(store_takes(&store(5, 2, 0, 0), [0, 0, 1], false));
+    }
 
     #[test]
     fn regions_of_images() {

@@ -32,6 +32,7 @@ use swb_gpu_ipc::{
 use crate::drawing::{DrawingBuffer, PageBindings, PageState};
 
 mod compressed;
+mod pixel_buffers;
 
 /// The size of the parts in which `BufferData::Zeroed` fills its zeros.
 pub(crate) const ZERO_PART: usize = 1 << 20;
@@ -399,7 +400,13 @@ impl Live {
         let objects = &mut self.objects;
         match command {
             Command::UseContext { .. } => {}
-            Command::Ext(command) => objects.compressed.execute(gl, command, env)?,
+            Command::Ext(command) => {
+                if !self.execute_pixel_buffer(command, env)? {
+                    self.objects
+                        .compressed
+                        .execute(&mut self.gl, command, env)?;
+                }
+            }
             Command::CreateBuffer { buffer } => {
                 objects.buffers.insert(*buffer, gl.create_buffer()?);
             }

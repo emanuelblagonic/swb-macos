@@ -272,6 +272,154 @@ the other); a test of `swb-gpu` compares them for all 54 formats.
 zeros: the content of new storage is otherwise whatever the driver's
 memory holds.
 
+## 3. Pixel buffer objects
+
+A buffer bound to `PIXEL_PACK_BUFFER` takes the pixels of `readPixels`; a
+buffer bound to `PIXEL_UNPACK_BUFFER` gives the pixels of `texImage2D`,
+`texSubImage2D`, `texImage3D`, `texSubImage3D` and of the four
+`compressedTex*` calls. Pages use the first for reads that do not block:
+`readPixels` into a buffer, `fenceSync`, and `getBufferSubData` when the
+sync object is signaled.
+
+### The rules of the browser side
+
+The two targets take the buffers that `ARRAY_BUFFER` takes: a buffer that
+was bound to `ELEMENT_ARRAY_BUFFER` is `INVALID_OPERATION`, and the
+reverse (WebGL 2, "Buffer Object Binding"). `getParameter` answers
+`PIXEL_PACK_BUFFER_BINDING` and `PIXEL_UNPACK_BUFFER_BINDING`;
+`deleteBuffer` unbinds.
+
+The form of a call must match the binding (WebGL 2, "Texture objects" and
+"Reading back pixels"), and the order of the errors is Chrome's (probe
+case `pbo`):
+
+- `texImage*` and `texSubImage*` with an offset: the target
+  (`INVALID_ENUM`), no buffer at `PIXEL_UNPACK_BUFFER`
+  (`INVALID_OPERATION`), a negative offset (`INVALID_VALUE`), then the
+  checks of the other forms, then `UNPACK_FLIP_Y_WEBGL` or
+  `UNPACK_PREMULTIPLY_ALPHA_WEBGL` set, an offset that is not a multiple
+  of the size of the type, and a transfer that does not end inside the
+  buffer (`INVALID_OPERATION` each).
+- The forms with a view, `null` or an image, while a buffer is bound to
+  `PIXEL_UNPACK_BUFFER`: `INVALID_OPERATION` before every other check,
+  also before the check of an image source without pixels (probe case
+  `pbo-2`).
+- `readPixels` with an offset: a negative offset (`INVALID_VALUE`), no
+  buffer at `PIXEL_PACK_BUFFER` (`INVALID_OPERATION`), the checks of the
+  other form, then the multiple of the type and the end inside the buffer
+  (`INVALID_OPERATION`). The form with a view while a buffer is bound:
+  `INVALID_OPERATION` first.
+- `compressedTex*`: the form against the binding (`INVALID_OPERATION`)
+  first, then the checks of section 2; `imageSize` that is not the bytes
+  of the blocks is `INVALID_VALUE`; a negative offset and a range that
+  does not end inside the buffer are `INVALID_OPERATION`. The pixel store
+  parameters do not apply to compressed data.
+
+The bytes of a transfer are those of OpenGL ES 3.0.6 §3.7.2.1 with the
+pixel store parameters: the row length, the image height, the three skips
+and the alignment (`crates/web/src/webgl/uploads.rs` and `reads.rs`,
+shared with the forms that take a view). The range is checked against the
+browser's record of the buffer's size.
+
+The constraints of the pixel store parameters (WebGL 2, "Pixel store
+parameter constraints") hold for every transfer with pixels, in both
+directions (`uploads.rs`, `store_takes`): the skipped pixels and the
+width are within the row length, and for a 3D upload the skipped rows and
+the height within the image height; else `INVALID_OPERATION`. A row
+length or an image height of 0 is the width or the height of the
+transfer, so skipped pixels need a row length (Chrome, probe case
+`pbo-2`; before, swb took 0 as "no constraint", and `readPixels` did not
+check). The form with `null` has no pixels and no constraint.
+
+A `readPixels` rectangle that is partly outside the read framebuffer
+writes only the pixels inside; the bytes of the others stay as they were
+(WebGL 1, "Reading Pixels Outside the Framebuffer"). The check of the
+range uses the whole rectangle. The command carries the part inside, with
+pack parameters that put each pixel where the whole rectangle has it: the
+row length of the whole rectangle (or the page's), and the skips
+increased by the columns and rows that were cut off. A rectangle with no
+pixel inside sends no command.
+
+### The formats of `readPixels`
+
+Both forms of `readPixels` take the same pairs of `format` and `type`
+(probe case `read-formats`, all color-renderable formats). A format or
+type that only uploads have (`LUMINANCE`, `LUMINANCE_ALPHA`,
+`DEPTH_COMPONENT`, `DEPTH_STENCIL`, `UNSIGNED_INT_24_8`,
+`FLOAT_32_UNSIGNED_INT_24_8_REV`) is `INVALID_ENUM`; another pair that
+the read buffer does not take is `INVALID_OPERATION`. A read buffer takes
+the pair of OpenGL ES 3.0.6 §4.3.2 for its class and its own pair, which
+`IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` name. The own pair is
+Chrome's: the components and the type of the format (`RED_INTEGER` with
+`UNSIGNED_BYTE` for `R8UI`, `RGB` with `UNSIGNED_SHORT_5_6_5` for
+`RGB565`, ...). Before, an integer format named `RGBA` with
+`UNSIGNED_BYTE`, which `readPixels` then refused. The view of a read has
+the type of `type` (`BYTE`: `Int8Array`, `SHORT`: `Int16Array`, the
+packed 16-bit types: `Uint16Array`).
+
+A renderbuffer of a floating-point format is a complete color attachment
+with `EXT_color_buffer_float` (or the half-float one), as a texture is:
+section 2 missed the renderbuffer.
+
+### The commands and the GPU process
+
+Five commands (`crates/gpu-ipc/src/command/ext.rs`, operations 131 to
+135): `PackPixels`, `UnpackImage`, `UnpackSubImage`,
+`UnpackCompressedImage`, `UnpackCompressedSubImage`. Each has an offset
+of 64 bits (at most 2^53) in place of data. `BufferTarget` has the two
+targets.
+
+The GPU process does not trust the browser's record. Every transfer is
+checked again where the driver call is made, in `swb-gl-ffi`
+(`crates/gl-ffi/src/pixel_buffers.rs`): the layer computes the bytes of
+the transfer from the sizes, the format, the type and the pixel store
+parameters of the command (`pixels.rs`, as for a transfer from memory; the
+blocks for a compressed image), asks the driver for the size of the
+buffer (`glGetBufferParameteri64v`), and refuses a transfer that does not
+end inside it, or that has no buffer. A refusal ends the context as a bad
+command. OpenGL makes the driver answer such a transfer with
+`INVALID_OPERATION`, but Apple's OpenGL 4.1 has no robust buffer access
+(ADR 0179 section 5), so the layer does not rely on the driver here. On
+macOS the size is also not more than the size that the bounds of draws
+have for the buffer. The process itself (`crates/gpu/src/execute/
+pixel_buffers.rs`) checks the sizes against the driver's limits and that
+the offset is a multiple of the size of the type; the compressed commands
+get the checks of section 2 on the process's record of the images.
+
+With a buffer bound to a pixel buffer target, the driver takes the
+pointer of every pixel transfer as an offset. So that a pointer is never
+taken for the wrong kind, the layer keeps one rule: outside a function of
+the layer the driver has no buffer bound to either target. `bind_buffer`
+of these targets is recorded only. A function that needs the buffer
+(`bufferData`, `bufferSubData`, `copyBufferSubData` with such a target,
+and the transfers) binds it, calls the driver and unbinds it. An upload
+from memory and the reads of the browser (`readPixels` into a view, the
+frame of a present) therefore never see a buffer.
+
+The bytes of a transfer end with the last pixel of the last row; no
+padding follows it. Apple's driver wants the padding of that row inside
+the buffer too and answers `INVALID_OPERATION` when the buffer ends
+before it (measured on both renderers; a page that fills a buffer with
+exactly its pixels is common). The layer gives the driver such a
+transfer in parts: the images before the last one, the rows of the last
+image before its last row, and the last row alone with an alignment of 1.
+Each part is a transfer of the layer with its own check, and the padding
+of each part ends inside the buffer. The layer refuses a transfer from a
+buffer whose row length or image height is under the transfer's (the
+constraint above; its rows would overlap), so the parts are the same
+bytes as the whole.
+
+A pack writes into a buffer, so on macOS it tells the bounds of draws
+(`mac/bounds.rs`) that the bytes of the buffer changed, as `bufferSubData`
+does. A page cannot bind a pixel buffer to `ELEMENT_ARRAY_BUFFER` (the
+browser refuses it), but the GPU process does not rely on that either: a
+test packs a pixel over the indices of an element array buffer, and the
+next draw is checked with the new index.
+
+A compressed image that comes from a buffer counts in the page's WebGL
+memory as one from a view does. A pixel buffer is a buffer like any
+other in the budget (ADR 0060 section 6).
+
 ## Known differences from Chrome
 
 - No `VideoFrame` (no WebCodecs).
@@ -306,6 +454,10 @@ memory holds.
   format). In Chrome it is incomplete and samples opaque black.
 - `getTranslatedShaderSource` gives the page's source, and
   `getSupportedProfiles` of ASTC only `ldr`.
+- `texImage3D` with `null` while a buffer is bound to
+  `PIXEL_UNPACK_BUFFER`: `INVALID_OPERATION`, as the specification says
+  and as `texImage2D` gives in Chrome. Chrome's `texImage3D` gives no
+  error.
 
 ## Tests
 
@@ -324,6 +476,19 @@ memory holds.
   that each lose their context and nothing else), the hostile messages of
   `crates/gpu-ipc/tests/codec.rs`, and five probe cases in
   `webgl_chrome_mac.rs` (macOS only: the list follows the driver).
+- Pixel buffers: `crates/web/src/webgl/tests_pixel_buffers.rs` (the
+  bindings, the order of the errors, the ranges with the pixel store
+  parameters, the records with the part of a rectangle that is inside),
+  `crates/gl-ffi/tests/parts/pixel_buffers.rs` (the driver: a pack and
+  uploads at their offsets, the bytes outside a transfer unchanged, every
+  transfer past the buffer refused without a driver error, the buffer
+  calls on the two targets, and on macOS a pack into an index buffer that
+  the next draw is checked with), `crates/swb/tests/
+  gpu_process_pixel_buffers.rs` (the real GPU process: the same through
+  the commands, and 21 bad commands that each lose their context and
+  nothing else), the round trip and the limits of the commands in
+  `crates/gpu-ipc/src/command/ext.rs`, and the probe cases `pbo`,
+  `pbo-2` and `read-formats` in `webgl_chrome_mac.rs`.
 - Unit tests of the straight pixels (`canvas_bitmap.rs`,
   `swb_paint::decode_straight`).
 - The origins of a video's ranges: `crates/net/src/media/origin.rs` (the

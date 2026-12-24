@@ -100,6 +100,7 @@ glGenSamplers	void	GLsizei	GLuint *
 glGenTextures	void	GLsizei	GLuint *
 glGenVertexArrays	void	GLsizei	GLuint *
 glGenerateMipmap	void	GLenum
+glGetBufferParameteri64v	void	GLenum	GLenum	GLint64 *
 glGetError	GLenum
 glGetFloatv	void	GLenum	GLfloat *
 glGetGraphicsResetStatus	GLenum

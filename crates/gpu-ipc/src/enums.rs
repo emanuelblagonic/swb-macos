@@ -45,6 +45,8 @@ protocol_enum!(
         ElementArray = 0x8893 ("ELEMENT_ARRAY_BUFFER"),
         CopyRead = 0x8F36 ("COPY_READ_BUFFER"),
         CopyWrite = 0x8F37 ("COPY_WRITE_BUFFER"),
+        PixelPack = 0x88EB ("PIXEL_PACK_BUFFER"),
+        PixelUnpack = 0x88EC ("PIXEL_UNPACK_BUFFER"),
     }
 );
 
@@ -819,7 +821,11 @@ mod tests {
         assert!(!TextureParameter::WrapS.allows_float(1.0));
         assert_eq!(super::RenderbufferFormat::Rgba8.extensions(), []);
         assert_eq!(super::RenderbufferFormat::R32f.extensions().len(), 1);
-        assert_eq!(BufferTarget::from_gl(0x88EB), None, "PIXEL_PACK_BUFFER");
+        assert_eq!(BufferTarget::from_gl(0x88EB), Some(BufferTarget::PixelPack));
+        assert_eq!(
+            BufferTarget::from_gl(0x88EC),
+            Some(BufferTarget::PixelUnpack)
+        );
         assert_eq!(BufferTarget::from_gl(0x8A11), None, "UNIFORM_BUFFER");
         assert!(AttribType::Int.is_integer() && !AttribType::Float.is_integer());
         assert!(!AttribType::Int2101010Rev.is_integer());

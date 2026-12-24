@@ -199,8 +199,13 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   `engine/tests/webgl_chrome_mac.rs` are `cfg(target_os = "macos")`.
 - `swb-webidl`: the extended attribute `[LegacyNoInterfaceObject]`. Every generated file changed in its first line
   (the list of IDL files).
-- `crates/gl-ffi/tests/data/khronos-commands.txt` was edited by hand (four `glCompressedTex*` lines); the tool that
-  writes it needs a download.
+- `crates/gl-ffi/tests/data/khronos-commands.txt` was edited by hand (four `glCompressedTex*` lines, and
+  `glGetBufferParameteri64v` for the pixel buffers); the tool that writes it needs a download.
+- Pixel buffer objects (ADR 0181 section 3): `swb-gl-ffi` binds a buffer to `PIXEL_PACK_BUFFER` or
+  `PIXEL_UNPACK_BUFFER` only inside its own functions, and checks every transfer through one against
+  `GL_BUFFER_SIZE` before the driver call, on Linux as on macOS (there Mesa would answer `INVALID_OPERATION`
+  itself). `BufferTarget` of the protocol has the two targets, and five new commands (131 to 135). `justfile`:
+  `test-webgl` runs the new test `gpu_process_pixel_buffers`.
 
 ### Drawing
 

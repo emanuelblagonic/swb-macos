@@ -1240,6 +1240,17 @@ ADR 0181. What it adds to the parts above:
    (`gpu/src/execute/compressed.rs`); the block sizes are in
    `gpu-ipc/src/compressed.rs` and, for the last check before the
    driver, in `gl-ffi/src/compressed.rs`.
+3. Pixel buffer objects. The browser side keeps the two bindings and
+   checks the range of each transfer against its record of the buffer
+   (`web/src/webgl/pixel_buffers.rs`; `reads.rs` for a pack,
+   `compressed.rs` for blocks). The transfers are commands with an
+   offset in place of data (`gpu-ipc/src/command/ext.rs`, 131 to 135).
+   `gl-ffi/src/pixel_buffers.rs` is where the driver is called: the
+   driver has a buffer at `PIXEL_PACK_BUFFER` or `PIXEL_UNPACK_BUFFER`
+   only inside a function of the layer, and each transfer is checked
+   there against the size that the driver has for the buffer. On macOS
+   a pack tells the bounds of draws that the buffer changed
+   (`gl-ffi/src/mac/bounds.rs`).
 
 ## The JavaScript setting
 

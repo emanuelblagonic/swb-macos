@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 
-use swb_gl_ffi::{Bytes, GlContext};
+use swb_gl_ffi::{Bytes, GlContext, Pixels};
 use swb_gpu_ipc::{CompressedFormat, ExtCommand, ImageTarget, TextureTarget};
 
 use super::{CUBE_FACES, DriverLimits, Env, Lost, bytes, check_image_size, refuse};
@@ -221,20 +221,18 @@ impl Shadow {
                 size,
                 data,
             } => {
-                check_image(*target, *level, *format, *size, env.limits)?;
-                let texture = self
-                    .current(target.texture_target())
-                    .ok_or_else(|| refuse("a compressed image without a texture"))?;
-                let data = image_bytes(data, *format, *size, env)?;
-                gl.compressed_tex_image(target.gl(), *level as i32, format.gl(), *size, data)?;
-                // Also an empty image: the browser has it as an image of
-                // the format.
-                let image = Level {
-                    format: *format,
-                    size: *size,
-                };
-                let images = self.images.entry(texture).or_default();
-                images.insert((*target, *level), image);
+                let data = Pixels::Bytes(Some(image_bytes(data, *format, *size, env)?));
+                self.image(gl, (*target, *level), *format, *size, data, env.limits)?;
+            }
+            ExtCommand::UnpackCompressedImage {
+                target,
+                level,
+                format,
+                size,
+                source,
+            } => {
+                let data = Pixels::Buffer(*source);
+                self.image(gl, (*target, *level), *format, *size, data, env.limits)?;
             }
             ExtCommand::CompressedTexSubImage {
                 target,
@@ -244,36 +242,19 @@ impl Shadow {
                 format,
                 data,
             } => {
-                let image = self
-                    .current(target.texture_target())
-                    .and_then(|id| self.images.get(&id))
-                    .and_then(|images| images.get(&(*target, *level)))
-                    .ok_or_else(|| refuse("a compressed region of an image that is not one"))?;
-                let [block_width, block_height, _] = format.block();
-                let layers = offset[2]
-                    .checked_add(size[2])
-                    .is_some_and(|end| end <= image.size[2]);
-                if image.format != *format
-                    || !span_fits(offset[0], size[0], image.size[0], block_width)
-                    || !span_fits(offset[1], size[1], image.size[1], block_height)
-                    || !layers
-                {
-                    return Err(refuse(
-                        "a compressed region outside its image or its blocks",
-                    ));
-                }
-                let data = image_bytes(data, *format, *size, env)?;
-                if size.contains(&0) {
-                    return Ok(());
-                }
-                gl.compressed_tex_sub_image(
-                    target.gl(),
-                    *level as i32,
-                    *offset,
-                    *size,
-                    format.gl(),
-                    data,
-                )?;
+                let data = Pixels::Bytes(Some(image_bytes(data, *format, *size, env)?));
+                self.sub_image(gl, (*target, *level), [*offset, *size], *format, data)?;
+            }
+            ExtCommand::UnpackCompressedSubImage {
+                target,
+                level,
+                offset,
+                size,
+                format,
+                source,
+            } => {
+                let data = Pixels::Buffer(*source);
+                self.sub_image(gl, (*target, *level), [*offset, *size], *format, data)?;
             }
             ExtCommand::CompressedTexStorage {
                 target,
@@ -281,7 +262,79 @@ impl Shadow {
                 format,
                 size,
             } => self.storage(gl, *target, *levels, *format, *size, env)?,
+            // The other commands of the pixel buffers ran before
+            // (`pixel_buffers.rs`).
+            ExtCommand::PackPixels { .. }
+            | ExtCommand::UnpackImage { .. }
+            | ExtCommand::UnpackSubImage { .. } => {
+                return Err(refuse("a pixel buffer command that was not run"));
+            }
         }
+        Ok(())
+    }
+
+    /// A whole compressed image of the bound texture from `data` (bytes
+    /// that were checked to be the image, or the pixel unpack buffer,
+    /// which the layer checks).
+    fn image(
+        &mut self,
+        gl: &mut GlContext,
+        (target, level): (ImageTarget, u32),
+        format: CompressedFormat,
+        size: [u32; 3],
+        data: Pixels<'_>,
+        limits: &DriverLimits,
+    ) -> Result<(), Lost> {
+        check_image(target, level, format, size, limits)?;
+        let texture = self
+            .current(target.texture_target())
+            .ok_or_else(|| refuse("a compressed image without a texture"))?;
+        gl.compressed_tex_image_from(target.gl(), level as i32, format.gl(), size, data)?;
+        // Also an empty image: the browser has it as an image of the
+        // format.
+        let images = self.images.entry(texture).or_default();
+        images.insert((target, level), Level { format, size });
+        Ok(())
+    }
+
+    /// A region of a compressed image of the bound texture from `data`.
+    fn sub_image(
+        &self,
+        gl: &mut GlContext,
+        (target, level): (ImageTarget, u32),
+        [offset, size]: [[u32; 3]; 2],
+        format: CompressedFormat,
+        data: Pixels<'_>,
+    ) -> Result<(), Lost> {
+        let image = self
+            .current(target.texture_target())
+            .and_then(|id| self.images.get(&id))
+            .and_then(|images| images.get(&(target, level)))
+            .ok_or_else(|| refuse("a compressed region of an image that is not one"))?;
+        let [block_width, block_height, _] = format.block();
+        let layers = offset[2]
+            .checked_add(size[2])
+            .is_some_and(|end| end <= image.size[2]);
+        if image.format != format
+            || !span_fits(offset[0], size[0], image.size[0], block_width)
+            || !span_fits(offset[1], size[1], image.size[1], block_height)
+            || !layers
+        {
+            return Err(refuse(
+                "a compressed region outside its image or its blocks",
+            ));
+        }
+        if size.contains(&0) {
+            return Ok(());
+        }
+        gl.compressed_tex_sub_image_from(
+            target.gl(),
+            level as i32,
+            offset,
+            size,
+            format.gl(),
+            data,
+        )?;
         Ok(())
     }
 

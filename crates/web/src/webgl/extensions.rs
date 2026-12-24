@@ -22,8 +22,10 @@ use swb_gpu_ipc::{
 
 use super::context::{Context, ObjectRef, Param};
 use super::formats::{
-    FLOAT, FormatInfo, HALF_FLOAT, Kind, RED, RG, RGB, RGBA, UNSIGNED_BYTE,
-    UNSIGNED_INT_2_10_10_10_REV, UNSIGNED_INT_10F_11F_11F_REV, UNSIGNED_SHORT,
+    BYTE, FLOAT, FormatInfo, HALF_FLOAT, INT, Kind, RED, RED_INTEGER, RG, RG_INTEGER, RGB, RGBA,
+    RGBA_INTEGER, SHORT, UNSIGNED_BYTE, UNSIGNED_INT, UNSIGNED_INT_2_10_10_10_REV,
+    UNSIGNED_INT_10F_11F_11F_REV, UNSIGNED_SHORT, UNSIGNED_SHORT_4_4_4_4, UNSIGNED_SHORT_5_5_5_1,
+    UNSIGNED_SHORT_5_6_5,
 };
 use super::page::ContextShared;
 
@@ -118,11 +120,12 @@ impl ContextShared {
 /// implementation's own pair first (`IMPLEMENTATION_COLOR_READ_FORMAT` and
 /// `_TYPE`). OpenGL ES 3.0.6 §4.3.2 fixes `RGBA` with `UNSIGNED_BYTE` for
 /// normalized formats (and `UNSIGNED_INT_2_10_10_10_REV` for `RGB10_A2`),
+/// `RGBA_INTEGER` with `INT` or `UNSIGNED_INT` for integer formats,
 /// `EXT_color_buffer_float` `RGBA` with `FLOAT` for floating-point
-/// formats, `EXT_texture_norm16` `RGBA` with `UNSIGNED_SHORT`; the own
-/// pair of the floating-point and 16-bit formats is the format's (Chromium,
-/// measured: probe case `ext-float`). `None` for the integer formats,
-/// which `reads.rs` has.
+/// formats, `EXT_texture_norm16` `RGBA` with `UNSIGNED_SHORT`. The own
+/// pair is the format's own components and type (Chromium, measured:
+/// probe cases `ext-float` and `read-formats`); the driver of macOS takes
+/// every pair of the right class. `None` for a depth format.
 pub(super) fn read_pairs(info: &FormatInfo, sized: Option<SizedFormat>) -> Option<Vec<(u32, u32)>> {
     use SizedFormat as S;
     let base = match info.components.count_ones() {
@@ -146,14 +149,51 @@ pub(super) fn read_pairs(info: &FormatInfo, sized: Option<SizedFormat>) -> Optio
             (RGBA, UNSIGNED_BYTE),
         ]),
         Kind::Unorm | Kind::Snorm => {
-            let mut pairs = vec![(RGBA, UNSIGNED_BYTE)];
-            if sized == Some(S::Rgb10A2) {
-                pairs.insert(0, (RGBA, UNSIGNED_INT_2_10_10_10_REV));
-            }
-            Some(pairs)
+            let own = match sized {
+                Some(S::Rgb10A2) => (RGBA, UNSIGNED_INT_2_10_10_10_REV),
+                Some(S::R8) => (RED, UNSIGNED_BYTE),
+                Some(S::Rg8) => (RG, UNSIGNED_BYTE),
+                Some(S::Rgb565) => (RGB, UNSIGNED_SHORT_5_6_5),
+                Some(S::Rgba4) => (RGBA, UNSIGNED_SHORT_4_4_4_4),
+                Some(S::Rgb5A1) => (RGBA, UNSIGNED_SHORT_5_5_5_1),
+                _ => (RGBA, UNSIGNED_BYTE),
+            };
+            Some(with_own(own, (RGBA, UNSIGNED_BYTE)))
         }
-        Kind::Int | Kind::Uint | Kind::Depth => None,
+        Kind::Int | Kind::Uint => Some(integer_pairs(info, sized)),
+        Kind::Depth => None,
     }
+}
+
+/// `own` and then `fixed`, once if they are the same pair.
+fn with_own(own: (u32, u32), fixed: (u32, u32)) -> Vec<(u32, u32)> {
+    if own == fixed {
+        vec![fixed]
+    } else {
+        vec![own, fixed]
+    }
+}
+
+/// [`read_pairs`] of an integer format: its components with its type,
+/// then the pair of OpenGL ES.
+fn integer_pairs(info: &FormatInfo, sized: Option<SizedFormat>) -> Vec<(u32, u32)> {
+    let signed = info.kind == Kind::Int;
+    let format = match info.components.count_ones() {
+        1 => RED_INTEGER,
+        2 => RG_INTEGER,
+        _ => RGBA_INTEGER,
+    };
+    let kind = match (info.bits[0], signed) {
+        _ if sized == Some(SizedFormat::Rgb10A2ui) => UNSIGNED_INT_2_10_10_10_REV,
+        (8, true) => BYTE,
+        (8, false) => UNSIGNED_BYTE,
+        (16, true) => SHORT,
+        (16, false) => UNSIGNED_SHORT,
+        (_, true) => INT,
+        (_, false) => UNSIGNED_INT,
+    };
+    let fixed = (RGBA_INTEGER, if signed { INT } else { UNSIGNED_INT });
+    with_own((format, kind), fixed)
 }
 
 impl Context {
@@ -432,6 +472,7 @@ mod tests {
 
     #[test]
     fn the_pairs_of_a_read_follow_the_format() {
+        const RGBA_INTEGER: u32 = 0x8D99;
         let pairs = |f: SizedFormat| read_pairs(&TexFormat::Sized(f).info(), Some(f));
         assert_eq!(pairs(SizedFormat::Rgba8), Some(vec![(RGBA, UNSIGNED_BYTE)]));
         assert_eq!(
@@ -455,6 +496,38 @@ mod tests {
             ])
         );
         assert_eq!(pairs(SizedFormat::Rgb10A2).map(|p| p.len()), Some(2));
-        assert_eq!(pairs(SizedFormat::Rgba8ui), None);
+        // The integer formats: their components and type, then the pair
+        // of OpenGL ES (once when both are the same).
+        assert_eq!(
+            pairs(SizedFormat::Rgba8ui),
+            Some(vec![(RGBA_INTEGER, UNSIGNED_BYTE), (RGBA_INTEGER, 0x1405)])
+        );
+        assert_eq!(
+            pairs(SizedFormat::R16i),
+            Some(vec![(0x8D94, 0x1402), (RGBA_INTEGER, 0x1404)])
+        );
+        assert_eq!(
+            pairs(SizedFormat::Rg8i),
+            Some(vec![(0x8228, 0x1400), (RGBA_INTEGER, 0x1404)])
+        );
+        assert_eq!(
+            pairs(SizedFormat::Rgba32ui),
+            Some(vec![(RGBA_INTEGER, 0x1405)])
+        );
+        assert_eq!(
+            pairs(SizedFormat::Rgb10A2ui).map(|p| p[0]),
+            Some((RGBA_INTEGER, 0x8368))
+        );
+        // The small normalized formats.
+        assert_eq!(
+            pairs(SizedFormat::R8),
+            Some(vec![(RED, UNSIGNED_BYTE), (RGBA, UNSIGNED_BYTE)])
+        );
+        assert_eq!(
+            pairs(SizedFormat::Rgb565).map(|p| p[0]),
+            Some((0x1907, 0x8363))
+        );
+        assert_eq!(pairs(SizedFormat::Rgb8), Some(vec![(RGBA, UNSIGNED_BYTE)]));
+        assert_eq!(pairs(SizedFormat::DepthComponent16), None);
     }
 }

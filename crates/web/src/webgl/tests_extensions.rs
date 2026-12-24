@@ -165,6 +165,12 @@ fn float_formats_become_renderable_and_filterable() {
     // The pair of the implementation: RGBA and FLOAT.
     assert!(matches!(gl.parameter(0x8B9B), Param::Int(0x1908)));
     assert!(matches!(gl.parameter(0x8B9A), Param::Int(0x1406)));
+    // A renderbuffer of a floating-point format is an attachment like the
+    // texture.
+    gl.framebuffer_renderbuffer(FRAMEBUFFER, COLOR_ATTACHMENT0, RENDERBUFFER, own(&gl, r));
+    assert_eq!(error(&mut gl), 0);
+    assert_eq!(gl.check_framebuffer_status(FRAMEBUFFER), COMPLETE);
+    gl.framebuffer_texture_2d(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, own(&gl, t), 0);
     // A mipmap needs a filterable format too.
     gl.generate_mipmap(TEXTURE_2D);
     assert_eq!(error(&mut gl), INVALID_OPERATION);
@@ -200,7 +206,7 @@ fn region(offset: [i32; 2], size: [i32; 2], format: u32) -> CompressedRegion {
 
 #[test]
 fn compressed_images_follow_the_block_rules() {
-    use CompressedSource::{Buffer, OutOfRange, View};
+    use CompressedSource::{OutOfRange, View};
     let (mut gl, recorder) = context();
     texture(&mut gl, TEXTURE_2D);
     assert!(
@@ -234,7 +240,11 @@ fn compressed_images_follow_the_block_rules() {
     };
     fails(&mut gl, [8, 8], 0, View(31), INVALID_VALUE);
     fails(&mut gl, [8, 8], 0, OutOfRange, INVALID_VALUE);
-    fails(&mut gl, [8, 8], 0, Buffer, INVALID_OPERATION);
+    let no_buffer = CompressedSource::Buffer {
+        image_size: 32,
+        offset: 0,
+    };
+    fails(&mut gl, [8, 8], 0, no_buffer, INVALID_OPERATION);
     fails(&mut gl, [5, 5], 0, View(32), INVALID_OPERATION);
     fails(&mut gl, [3, 3], 1, View(8), INVALID_OPERATION);
     fails(&mut gl, [-1, 4], 0, View(8), INVALID_VALUE);

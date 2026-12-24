@@ -4712,6 +4712,37 @@ findings to the area where they belong.
     (`crates/engine/tests/webgl.rs`) ran into the time limit of scripts
     once when the 11 tests of the file ran together on the Mac (a loop
     over 62 MiB in a debug build); alone it takes 4.8 s and passes.
+- WebGL pixel buffers (ADR 0181 section 3), what is left (2026-12-24):
+  - `texImage3D` with `null` while a buffer is bound to
+    `PIXEL_UNPACK_BUFFER` is `INVALID_OPERATION` (the specification, and
+    Chrome's `texImage2D`); Chrome's `texImage3D` gives no error.
+  - The GPU process does not clip the rectangle of a read to the read
+    framebuffer (the browser does, for both forms of `readPixels`): a
+    compromised page process could read undefined values from outside
+    it. The same holds for the read into a view since ADR 0061.
+  - The packed 16-bit types of `readPixels` (`5_6_5`, `4_4_4_4`,
+    `5_5_5_1`) differ from Chrome by the rounding of the GPU on the
+    accelerated renderer (64487 against 64520 for one clear color); the
+    software renderer equals Chrome.
+  - The pair that `IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` name
+    for an integer or small normalized format is the format's own
+    (Chrome's). OpenGL 4.1 reads every such pair; an OpenGL ES driver on
+    Linux must take only the pair that it names, which can differ: then
+    `readPixels` gives the driver's error. Nobody ran this on Linux.
+  - Apple's driver refuses a transfer through a pixel buffer whose last
+    row has no padding inside the buffer; the layer splits such a
+    transfer (ADR 0181 section 3). The split runs on Linux too, where
+    the driver does not need it.
+  - An offset of 2^40 in the first form of the probe lost the context in
+    Chrome; the cause was not isolated and the case uses small offsets.
+  - Khronos `conformance2/reading`, 5 pages: 5 pass in Chrome 159, 3 in
+    swb; the two others (`format-r11f-g11f-b10f`,
+    `read-pixels-pack-parameters`) use GLSL ES 1.00 shaders.
+    `conformance2/buffers`, 13 pages: 12 in Chrome, 2 in swb; the others
+    need uniform buffers or transform feedback. `conformance2/textures/
+    misc`, 42 pages: 39 in Chrome, 26 in swb after this step
+    (`pbo-texture-uploads`, `tex-unpack-params` and
+    `tex-unpack-params-with-flip-y-and-premultiply-alpha` are new).
 - Found during the macOS port of WebGL, in code of the original
   (2026-12-24): the GPU process on Linux never enables
   `PRIMITIVE_RESTART_FIXED_INDEX`, though WebGL 2 has primitive restart
@@ -6589,6 +6620,12 @@ findings to the area where they belong.
     blocks; the reader can also get the bytes of the block that did not
     complete, before the retry drops them (the same race that
     `a_server_that_always_closes_early_fails_the_resource` allows for).
+  - `swb-engine` `webgl.rs`
+    `a_small_read_into_a_large_view_writes_only_its_pixel` (the 5 s
+    time limit of scripts; a loop over 62 MiB in a debug build): failed
+    twice on the Mac when the 11 tests of the file ran together (ADR
+    0181, sections 2 and 3); alone it takes 5 to 6 s of wall time and
+    passes.
   - `craigslist_posting` (5 s task limit; failed once in a full parallel
     workspace run, M8 feature 12b); `test_probe_reads_pixels_in_chromium`
     (`KeyError: 'pixels'`, next to a cargo build);

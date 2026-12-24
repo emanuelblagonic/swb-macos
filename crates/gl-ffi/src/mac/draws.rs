@@ -35,8 +35,8 @@ use super::{ArrayShadow, VertexShadow};
 use crate::Error;
 use crate::consts::{
     GL_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_ELEMENT_ARRAY_BUFFER,
-    GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_LINK_STATUS, GL_MAP_READ_BIT,
-    GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
+    GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_LINK_STATUS, GL_MAP_READ_BIT, GL_PIXEL_PACK_BUFFER,
+    GL_PIXEL_UNPACK_BUFFER, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
 };
 use crate::context::GlContext;
 use crate::loader::GlFunctions;
@@ -103,6 +103,8 @@ impl VertexShadow {
             GL_ARRAY_BUFFER => self.serial(self.array_buffer),
             GL_COPY_READ_BUFFER => self.serial(self.copy_read),
             GL_COPY_WRITE_BUFFER => self.serial(self.copy_write),
+            GL_PIXEL_PACK_BUFFER => self.serial(self.pixel_pack),
+            GL_PIXEL_UNPACK_BUFFER => self.serial(self.pixel_unpack),
             GL_ELEMENT_ARRAY_BUFFER => self.current().map_or(0, |array| array.element_buffer),
             _ => 0,
         }
@@ -201,6 +203,8 @@ impl GlContext {
             GL_ARRAY_BUFFER => self.vertex.array_buffer,
             GL_COPY_READ_BUFFER => self.vertex.copy_read,
             GL_COPY_WRITE_BUFFER => self.vertex.copy_write,
+            GL_PIXEL_PACK_BUFFER => self.vertex.pixel_pack,
+            GL_PIXEL_UNPACK_BUFFER => self.vertex.pixel_unpack,
             _ => 0,
         }
     }

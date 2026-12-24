@@ -22,6 +22,7 @@ use swb_gpu_ipc::{
 
 use super::context::Context;
 use super::formats::TexFormat;
+use super::pixel_buffers::ends_inside;
 use super::textures::{Image, level_size, max_levels};
 use super::uploads::image_target;
 
@@ -55,8 +56,9 @@ pub(crate) enum CompressedSource {
     View(usize),
     /// `srcOffset` or `srcLengthOverride` is past the end of the view.
     OutOfRange,
-    /// The form with an offset into the pixel unpack buffer.
-    Buffer,
+    /// The form with `imageSize` bytes of the pixel unpack buffer from
+    /// `offset` on (ADR 0181 section 3).
+    Buffer { image_size: i32, offset: i64 },
 }
 
 /// A compressed call that passed its checks and waits for its bytes.
@@ -71,6 +73,9 @@ pub(crate) struct CompressedUpload {
     offset: Option<[u32; 3]>,
     /// The bytes of the data.
     pub(crate) len: usize,
+    /// The offset of the data in the pixel unpack buffer; `None` for the
+    /// bytes of a view.
+    buffer: Option<u64>,
 }
 
 /// True if `side` texels at `level` are whole blocks of `block` texels at
@@ -89,9 +94,11 @@ fn at_blocks(offset: u32, size: u32, side: u32, block: u32) -> bool {
 }
 
 impl Context {
-    /// The checks of a compressed call up to the format: the target
-    /// (`INVALID_ENUM`), the bound texture (`INVALID_OPERATION`), the pixel
-    /// buffer form (no pixel unpack buffer is bound: `INVALID_OPERATION`),
+    /// The checks of a compressed call up to the format: the form of the
+    /// call against the binding of `PIXEL_UNPACK_BUFFER` (the form with an
+    /// offset needs a buffer there, the form with a view none:
+    /// `INVALID_OPERATION`; Chromium, measured: probe case `pbo`), the
+    /// target (`INVALID_ENUM`), the bound texture (`INVALID_OPERATION`),
     /// the format (`INVALID_ENUM`).
     fn compressed_start(
         &mut self,
@@ -103,15 +110,16 @@ impl Context {
         if !self.live() {
             return None;
         }
+        let from_buffer = matches!(source, CompressedSource::Buffer { .. });
+        if from_buffer != self.shadow.pixel.unpack.is_some() {
+            self.error(ErrorCode::InvalidOperation);
+            return None;
+        }
         let Some(target) = image_target(target, three_d) else {
             self.error(ErrorCode::InvalidEnum);
             return None;
         };
         let texture = self.bound_of(target.texture_target())?;
-        if source == CompressedSource::Buffer {
-            self.error(ErrorCode::InvalidOperation);
-            return None;
-        }
         let Some(format) = self.compressed_format(format) else {
             self.error(ErrorCode::InvalidEnum);
             return None;
@@ -119,23 +127,47 @@ impl Context {
         Some((target, texture, format))
     }
 
-    /// True (with `INVALID_VALUE`) if the data of `source` is not the
-    /// `expected` bytes; with `OUT_OF_MEMORY` if swb does not send that
-    /// much in one record.
-    fn compressed_data_fails(&mut self, source: CompressedSource, expected: Option<u64>) -> bool {
-        let fits = matches!(source, CompressedSource::View(len) if Some(len as u64) == expected);
-        if !fits {
+    /// The check of the data of `source` against the `expected` bytes of
+    /// the image: `Err` after an error, else the offset of the data in the
+    /// pixel unpack buffer (`None` for a view). A length that is not the
+    /// expected one is `INVALID_VALUE`. A view of more than swb sends in
+    /// one record is `OUT_OF_MEMORY`. For the buffer: a negative offset
+    /// (`INVALID_OPERATION`, not the `INVALID_VALUE` of the other calls:
+    /// Chromium, measured) and data that does not end inside the buffer
+    /// (`INVALID_OPERATION`).
+    fn compressed_data(
+        &mut self,
+        source: CompressedSource,
+        expected: Option<u64>,
+    ) -> Result<Option<u64>, ()> {
+        let len = match source {
+            CompressedSource::View(len) => Some(len as u64),
+            CompressedSource::Buffer { image_size, .. } => u64::try_from(image_size).ok(),
+            CompressedSource::OutOfRange => None,
+        };
+        let Some(expected) = expected.filter(|&bytes| Some(bytes) == len) else {
             self.error(ErrorCode::InvalidValue);
-            return true;
-        }
-        if expected.is_some_and(|bytes| bytes > AREA_MAX) {
-            if self.warned.insert("compressed texture size") {
-                log::warn!("WebGL: a compressed image is over what swb sends: OUT_OF_MEMORY");
+            return Err(());
+        };
+        let CompressedSource::Buffer { offset, .. } = source else {
+            if expected > AREA_MAX {
+                if self.warned.insert("compressed texture size") {
+                    log::warn!("WebGL: a compressed image is over what swb sends: OUT_OF_MEMORY");
+                }
+                self.error(ErrorCode::OutOfMemory);
+                return Err(());
             }
-            self.error(ErrorCode::OutOfMemory);
-            return true;
+            return Ok(None);
+        };
+        let offset = self
+            .unpack_offset(offset, ErrorCode::InvalidOperation)
+            .ok_or(())?;
+        let size = self.shadow.pixel.unpack.map(|id| self.buffer_size(id));
+        if !size.is_some_and(|size| ends_inside(offset, expected, size)) {
+            self.error(ErrorCode::InvalidOperation);
+            return Err(());
         }
-        false
+        Ok(Some(offset))
     }
 
     /// The checks of `compressedTexImage2D` and `compressedTexImage3D`:
@@ -179,9 +211,7 @@ impl Context {
             return None;
         }
         let expected = format.image_size(size);
-        if self.compressed_data_fails(source, expected) {
-            return None;
-        }
+        let buffer = self.compressed_data(source, expected).ok()?;
         Some(CompressedUpload {
             texture,
             target,
@@ -190,6 +220,7 @@ impl Context {
             size,
             offset: None,
             len: usize::try_from(expected?).ok()?,
+            buffer,
         })
     }
 
@@ -240,9 +271,7 @@ impl Context {
             return None;
         }
         let expected = format.image_size(size);
-        if self.compressed_data_fails(source, expected) {
-            return None;
-        }
+        let buffer = self.compressed_data(source, expected).ok()?;
         Some(CompressedUpload {
             texture,
             target,
@@ -251,18 +280,40 @@ impl Context {
             size,
             offset: Some(offset),
             len: usize::try_from(expected?).ok()?,
+            buffer,
         })
     }
 
-    /// Sends the checked call `upload` with its `bytes` (`upload.len` of
-    /// them): a whole image replaces the level's image and is charged to
-    /// the page.
-    pub(crate) fn compressed_upload(&mut self, upload: CompressedUpload, bytes: &[u8]) {
-        if bytes.len() != upload.len || !self.live() {
+    /// The image of a checked whole-image call: it replaces the level's
+    /// image and is charged to the page. False if the context is lost or
+    /// the page has no memory for it; true also for a sub image call.
+    fn compressed_image(&mut self, upload: &CompressedUpload) -> bool {
+        if !self.live() {
+            return false;
+        }
+        if upload.offset.is_some() {
+            return true;
+        }
+        let image = Image {
+            format: TexFormat::Compressed(upload.format),
+            size: upload.size,
+        };
+        self.set_image(
+            upload.texture,
+            upload.target.face(),
+            upload.level,
+            Some(image),
+        )
+    }
+
+    /// Sends the checked call `upload` whose data is in the pixel unpack
+    /// buffer.
+    pub(crate) fn compressed_upload_from_buffer(&mut self, upload: CompressedUpload) {
+        let Some(source) = upload.buffer else { return };
+        if !self.compressed_image(&upload) {
             return;
         }
         let CompressedUpload {
-            texture,
             target,
             level,
             format,
@@ -270,15 +321,40 @@ impl Context {
             offset,
             ..
         } = upload;
-        if offset.is_none() {
-            let image = Image {
-                format: TexFormat::Compressed(format),
+        self.record(&Command::Ext(match offset {
+            None => ExtCommand::UnpackCompressedImage {
+                target,
+                level,
+                format,
                 size,
-            };
-            if !self.set_image(texture, target.face(), level, Some(image)) {
-                return;
-            }
+                source,
+            },
+            Some(offset) => ExtCommand::UnpackCompressedSubImage {
+                target,
+                level,
+                offset,
+                size,
+                format,
+                source,
+            },
+        }));
+    }
+
+    /// Sends the checked call `upload` with its `bytes` (`upload.len` of
+    /// them): a whole image replaces the level's image and is charged to
+    /// the page.
+    pub(crate) fn compressed_upload(&mut self, upload: CompressedUpload, bytes: &[u8]) {
+        if bytes.len() != upload.len || upload.buffer.is_some() || !self.compressed_image(&upload) {
+            return;
         }
+        let CompressedUpload {
+            target,
+            level,
+            format,
+            size,
+            offset,
+            ..
+        } = upload;
         let Some(data) = self.inline_or_transfer(bytes) else {
             return;
         };

@@ -119,6 +119,7 @@ function_table!(GlFunctions {
     get_string: c"glGetString" => fn(u32) -> *const u8;
     get_stringi: c"glGetStringi" => fn(u32, u32) -> *const u8;
     get_integerv: c"glGetIntegerv" => fn(u32, *mut i32);
+    get_buffer_parameteri64v: c"glGetBufferParameteri64v" => fn(u32, u32, *mut i64);
     get_integer64v: c"glGetInteger64v" => fn(u32, *mut i64);
     get_vertex_attribiv: c"glGetVertexAttribiv" => fn(u32, u32, *mut i32);
     get_floatv: c"glGetFloatv" => fn(u32, *mut f32);

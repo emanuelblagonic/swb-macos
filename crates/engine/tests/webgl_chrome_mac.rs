@@ -16,7 +16,14 @@
 //!   `ext-compressed`, `ext-compressed-2`; macOS only, because the list
 //!   follows the driver): the names and the objects, what each changes
 //!   before and after `getExtension`, the compressed texture calls with
-//!   their checks, `WEBGL_lose_context`.
+//!   their checks, `WEBGL_lose_context`;
+//! - pixel buffer objects (`pbo`): the bindings, `readPixels` into a
+//!   buffer with the pack parameters and with rectangles that are partly
+//!   outside, `getBufferSubData` after a `fenceSync`, uploads and
+//!   compressed uploads from a buffer, and the order of the errors; the
+//!   forms that a bound unpack buffer refuses and the constraints of the
+//!   pixel store parameters (`pbo-2`); the formats and types that
+//!   `readPixels` takes (`read-formats`).
 //!
 //! The answers do not depend on the renderer: the cases read back what they
 //! upload. The pages are served from `http://main.test/` (a video of a
@@ -79,6 +86,12 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         ".cropped[1][3][1]",
         RESIZED_NONE,
         "a resized bitmap with `premultiplyAlpha: 'none'` is made from the premultiplied pixels (the resize runs on them), so its transparent pixels are black",
+    ),
+    (
+        "pbo",
+        ".unpack[49][1]",
+        "1282",
+        "`texImage3D` with `null` while a buffer is bound to `PIXEL_UNPACK_BUFFER`: `INVALID_OPERATION` as the specification says and as `texImage2D` gives in Chrome too (Chrome: no error)",
     ),
     (
         "extension-list",
@@ -525,6 +538,20 @@ fn compressed_textures_follow_the_rules_of_their_family() {
     on_page_thread(|| {
         let mut failures = run_case("ext-compressed", &[], 0);
         failures.extend(run_case("ext-compressed-2", &[], 0));
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe cases `pbo`, `pbo-2` and `read-formats`: pixel buffer objects,
+/// the constraints of the pixel store parameters, and the formats and
+/// types of `readPixels` for each color format (ADR 0181 section 3).
+#[cfg(target_os = "macos")]
+#[test]
+fn transfers_through_pixel_buffers() {
+    on_page_thread(|| {
+        let mut failures = run_case("pbo", &[], 0);
+        failures.extend(run_case("pbo-2", &[], 0));
+        failures.extend(run_case("read-formats", &[], 0));
         assert!(failures.is_empty(), "{failures:#?}");
     });
 }

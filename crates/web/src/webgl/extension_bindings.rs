@@ -195,19 +195,46 @@ fn compressed_view(
     })
 }
 
-/// `compressedTexImage2D` and `compressedTexImage3D` with a view
-/// (`Some`: the view, `srcOffset`, `srcLengthOverride`) or with an offset
-/// into the pixel unpack buffer (`None`).
+/// `compressedTexImage2D` and `compressedTexImage3D` with `imageSize`
+/// bytes of the pixel unpack buffer from `offset` on.
+pub(crate) fn compressed_tex_image_from_buffer(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    (image, three_d): (CompressedImage, bool),
+    (image_size, offset): (i32, i64),
+) -> b::Result<()> {
+    let source = CompressedSource::Buffer { image_size, offset };
+    let gl = ctx(cx, this)?;
+    if let Some(upload) = gl.compressed_tex_image(image, three_d, source) {
+        gl.compressed_upload_from_buffer(upload);
+    }
+    Ok(())
+}
+
+/// `compressedTexSubImage2D` and `compressedTexSubImage3D`, as
+/// [`compressed_tex_image_from_buffer`].
+pub(crate) fn compressed_tex_sub_image_from_buffer(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    (region, three_d): (CompressedRegion, bool),
+    (image_size, offset): (i32, i64),
+) -> b::Result<()> {
+    let source = CompressedSource::Buffer { image_size, offset };
+    let gl = ctx(cx, this)?;
+    if let Some(upload) = gl.compressed_tex_sub_image(region, three_d, source) {
+        gl.compressed_upload_from_buffer(upload);
+    }
+    Ok(())
+}
+
+/// `compressedTexImage2D` and `compressedTexImage3D` with a view (the
+/// view, `srcOffset`, `srcLengthOverride`).
 pub(crate) fn compressed_tex_image(
     cx: &mut Cx<'_>,
     this: Platform,
     (image, three_d): (CompressedImage, bool),
-    view: Option<(Gc<Object>, u64, u32)>,
+    (view, src_offset, length_override): (Gc<Object>, u64, u32),
 ) -> b::Result<()> {
-    let Some((view, src_offset, length_override)) = view else {
-        ctx(cx, this)?.compressed_tex_image(image, three_d, CompressedSource::Buffer);
-        return Ok(());
-    };
     let (buffer, from, source) = compressed_view(cx, view, src_offset, length_override)?;
     let Some(upload) = ctx(cx, this)?.compressed_tex_image(image, three_d, source) else {
         return Ok(());
@@ -223,12 +250,8 @@ pub(crate) fn compressed_tex_sub_image(
     cx: &mut Cx<'_>,
     this: Platform,
     (region, three_d): (CompressedRegion, bool),
-    view: Option<(Gc<Object>, u64, u32)>,
+    (view, src_offset, length_override): (Gc<Object>, u64, u32),
 ) -> b::Result<()> {
-    let Some((view, src_offset, length_override)) = view else {
-        ctx(cx, this)?.compressed_tex_sub_image(region, three_d, CompressedSource::Buffer);
-        return Ok(());
-    };
     let (buffer, from, source) = compressed_view(cx, view, src_offset, length_override)?;
     let Some(upload) = ctx(cx, this)?.compressed_tex_sub_image(region, three_d, source) else {
         return Ok(());

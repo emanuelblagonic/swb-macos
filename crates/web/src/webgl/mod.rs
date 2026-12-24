@@ -56,6 +56,7 @@ mod limits;
 mod members;
 mod object_bindings;
 mod page;
+mod pixel_buffers;
 mod present;
 mod programs;
 mod queries;
@@ -73,6 +74,8 @@ mod tests_extensions;
 mod tests_framebuffers;
 #[cfg(test)]
 mod tests_objects;
+#[cfg(test)]
+mod tests_pixel_buffers;
 #[cfg(test)]
 mod tests_present;
 #[cfg(test)]

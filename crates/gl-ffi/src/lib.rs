@@ -102,6 +102,7 @@ mod images;
 mod loader;
 #[cfg(target_os = "macos")]
 mod mac;
+mod pixel_buffers;
 mod pixels;
 mod program;
 mod queries;
@@ -126,6 +127,7 @@ pub use handles::{
 };
 #[cfg(target_os = "macos")]
 pub use mac::memory::memory_footprint;
+pub use pixel_buffers::Pixels;
 pub use pixels::{PixelLayout, group_size, transfer_size};
 pub use shm::{Access, SharedMemory, SharedRange};
 #[cfg(target_os = "macos")]

@@ -841,8 +841,10 @@ fn hostile_records_give_their_errors() {
         ("a new id in use", rec(2, &[1]), |e| {
             matches!(e, E::IdInUse { id: 1, .. })
         }),
-        ("a pixel buffer target", rec(17, &[0x88EB, 1]), |e| {
-            matches!(e, E::BadEnum { value: 0x88EB, .. })
+        // 0x88EA is a usage (`DYNAMIC_COPY`), next to the pixel buffer
+        // targets.
+        ("a buffer target that is none", rec(17, &[0x88EA, 1]), |e| {
+            matches!(e, E::BadEnum { value: 0x88EA, .. })
         }),
         (
             "a buffer usage",
@@ -1213,8 +1215,8 @@ fn hostile_records_give_their_errors() {
             |e| matches!(e, E::OutsideArea { .. }),
         ),
         (
-            "a copy of a pixel pack buffer",
-            rec_bytes(64, &[words(&[0x88EB, 0x8F37]), vec![0; 24]].concat()),
+            "a copy of a target that is none",
+            rec_bytes(64, &[words(&[0x88EA, 0x8F37]), vec![0; 24]].concat()),
             |e| matches!(e, E::BadEnum { .. }),
         ),
         (

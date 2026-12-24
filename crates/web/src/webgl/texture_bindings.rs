@@ -409,7 +409,11 @@ pub(crate) fn tex_image_source(
     // The source comes first: one without pixels is `INVALID_VALUE` before
     // every other check (Chromium, measured: probe case
     // `source-check-order`). A source keeps its pixels where they are; only
-    // the window of the upload is read, after the checks.
+    // the window of the upload is read, after the checks. Only a buffer
+    // at `PIXEL_UNPACK_BUFFER` comes before the source (probe case `pbo-2`).
+    if ctx(cx, this)?.image_form_with_unpack_buffer() {
+        return Ok(());
+    }
     let Some(image) = load_source(cx, this, source)? else {
         return Ok(());
     };
@@ -458,6 +462,9 @@ pub(crate) fn tex_sub_image_source(
     source: &Source,
 ) -> b::Result<()> {
     // The source comes first, as in `tex_image_source`.
+    if ctx(cx, this)?.image_form_with_unpack_buffer() {
+        return Ok(());
+    }
     let Some(image) = load_source(cx, this, source)? else {
         return Ok(());
     };

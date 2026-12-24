@@ -7,18 +7,28 @@
 //! destination with the page's pack parameters itself; bytes of pixels
 //! outside the read buffer stay as they were.
 //!
-//! The form with a `PIXEL_PACK_BUFFER` offset gives `INVALID_OPERATION`:
-//! no buffer can be bound there in M23 (ADR 0060 section 10).
+//! The form with an offset writes into the buffer bound to
+//! `PIXEL_PACK_BUFFER` (ADR 0181 section 3): the GPU process reads the
+//! part inside the read buffer straight into the buffer, with pack
+//! parameters that the browser computes so that each pixel has its place
+//! of the whole transfer.
 
-use swb_gpu_ipc::{ErrorCode, PixelFormat, PixelStore, PixelType, ReadRequest, SizedFormat};
+use swb_gpu_ipc::{
+    Command, ErrorCode, ExtCommand, PixelFormat, PixelStore, PixelType, ReadRequest, SizedFormat,
+};
 
 use super::context::Context;
 use super::extensions::read_pairs;
 use super::formats::{
-    FLOAT, HALF_FLOAT, UNSIGNED_INT_2_10_10_10_REV, UNSIGNED_INT_10F_11F_11F_REV, UNSIGNED_SHORT,
+    BYTE, DEPTH_COMPONENT, DEPTH_STENCIL, FLOAT, FLOAT_32_UNSIGNED_INT_24_8_REV, HALF_FLOAT,
+    LUMINANCE, LUMINANCE_ALPHA, SHORT, UNSIGNED_INT_2_10_10_10_REV, UNSIGNED_INT_10F_11F_11F_REV,
+    UNSIGNED_INT_24_8, UNSIGNED_SHORT, UNSIGNED_SHORT_4_4_4_4, UNSIGNED_SHORT_5_5_5_1,
+    UNSIGNED_SHORT_5_6_5,
 };
+use super::pixel_buffers::{ends_inside, type_bytes};
 use super::textures::{group_size, transfer_size};
 use super::uniforms::ValueClass;
+use super::uploads::store_takes;
 
 const RGBA: u32 = 0x1908;
 const RGBA_INTEGER: u32 = 0x8D99;
@@ -71,21 +81,25 @@ impl PixelRows {
 fn view_matches(kind: u32, element: Option<&str>) -> bool {
     let names: &[&str] = match kind {
         UNSIGNED_BYTE => &["Uint8", "Uint8Clamped"],
+        BYTE => &["Int8"],
         INT => &["Int32"],
         UNSIGNED_INT | UNSIGNED_INT_2_10_10_10_REV | UNSIGNED_INT_10F_11F_11F_REV => &["Uint32"],
-        UNSIGNED_SHORT | HALF_FLOAT => &["Uint16"],
+        UNSIGNED_SHORT
+        | HALF_FLOAT
+        | UNSIGNED_SHORT_5_6_5
+        | UNSIGNED_SHORT_4_4_4_4
+        | UNSIGNED_SHORT_5_5_5_1 => &["Uint16"],
+        SHORT => &["Int16"],
         FLOAT => &["Float32"],
         _ => &[],
     };
     element.is_some_and(|e| names.contains(&e))
 }
 
-/// The `format` and `type` that a read buffer of `class` takes (OpenGL ES
-/// 3.0.6 §4.3.2: normalized fixed point `RGBA`/`UNSIGNED_BYTE`, signed
-/// integer `RGBA_INTEGER`/`INT`, unsigned integer
-/// `RGBA_INTEGER`/`UNSIGNED_INT`; swb's implementation pair,
-/// `IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE`, is `RGBA`/`UNSIGNED_BYTE`
-/// too).
+/// The `format` and `type` that a read buffer of `class` takes when
+/// `extensions::read_pairs` has no pairs for its format (OpenGL ES 3.0.6
+/// §4.3.2: normalized fixed point `RGBA`/`UNSIGNED_BYTE`, signed integer
+/// `RGBA_INTEGER`/`INT`, unsigned integer `RGBA_INTEGER`/`UNSIGNED_INT`).
 fn pair_of(class: ValueClass) -> (u32, u32) {
     match class {
         ValueClass::Float => (RGBA, UNSIGNED_BYTE),
@@ -99,9 +113,8 @@ fn pair_of(class: ValueClass) -> (u32, u32) {
 type ReadSource = ([u32; 2], Vec<(u32, u32)>);
 
 impl Context {
-    /// The [`ReadSource`] of the read buffer (`extensions::read_pairs` for
-    /// the floating-point and normalized formats); the errors of
-    /// [`Context::read_image`].
+    /// The [`ReadSource`] of the read buffer (`extensions::read_pairs`);
+    /// the errors of [`Context::read_image`].
     fn read_source_pairs(&self) -> Result<ReadSource, ErrorCode> {
         let (size, info, attached) = self.read_image()?;
         let sized = attached
@@ -111,32 +124,24 @@ impl Context {
         Ok((size, pairs))
     }
 
-    /// `readPixels(x, y, width, height, format, type, dstData[, dstOffset])`:
-    /// the checks, then the read. `None` when nothing is written (an error,
-    /// a lost context, an empty rectangle).
-    pub(crate) fn read_pixels(
-        &mut self,
-        rect: [i32; 4],
-        format: u32,
-        kind: u32,
-        destination: ReadDestination,
-    ) -> Option<PixelRows> {
-        if !self.live() {
-            return None;
-        }
+    /// The checks of `readPixels` that both destinations share, in
+    /// Chromium's order (probe cases `read-pixels` and `pbo`): the enums
+    /// (`INVALID_ENUM`), the size (`INVALID_VALUE`), the read buffer, the
+    /// pair of `format` and `type` and the type of the view, and a
+    /// transfer size that no destination has (`INVALID_OPERATION`).
+    fn checked_read(&mut self, rect: [i32; 4], format: u32, kind: u32, into: Into) -> Option<Read> {
         let [x, y, width, height] = rect;
-        let (element, available) = match destination {
-            ReadDestination::Null | ReadDestination::OutOfRange => {
-                self.error(ErrorCode::InvalidValue);
-                return None;
-            }
-            ReadDestination::View { element, len } => (element, len),
-        };
-        // The enums before the size (Chromium, measured: probe case
-        // `read-pixels`).
-        let (Some(pixel_format), Some(pixel_type)) =
-            (PixelFormat::from_gl(format), PixelType::from_gl(kind))
-        else {
+        // No read buffer has these: they are formats and types of uploads
+        // only (Chromium, measured: probe case `read-formats`).
+        let upload_only = matches!(
+            format,
+            LUMINANCE | LUMINANCE_ALPHA | DEPTH_COMPONENT | DEPTH_STENCIL
+        ) || matches!(kind, UNSIGNED_INT_24_8 | FLOAT_32_UNSIGNED_INT_24_8_REV);
+        let (Some(pixel_format), Some(pixel_type), false) = (
+            PixelFormat::from_gl(format),
+            PixelType::from_gl(kind),
+            upload_only,
+        ) else {
             self.error(ErrorCode::InvalidEnum);
             return None;
         };
@@ -151,28 +156,81 @@ impl Context {
                 return None;
             }
         };
-        if !pairs.contains(&(format, kind)) || !view_matches(kind, element) {
+        let view_fits = match into {
+            Into::View(element) => view_matches(kind, element),
+            Into::PackBuffer => true,
+        };
+        if !pairs.contains(&(format, kind)) || !view_fits {
             self.error(ErrorCode::InvalidOperation);
             return None;
         }
         let group = group_size(format, kind)?;
         let pack = self.shadow.textures.store.pack();
-        let needed =
-            transfer_size(group, [width, height, 1], &pack).and_then(|n| usize::try_from(n).ok());
-        let Some(needed) = needed.filter(|&n| n <= available) else {
+        // The constraints of the pack parameters (`uploads::store_takes`),
+        // then a transfer size that no destination has.
+        let needed = Some(&pack)
+            .filter(|pack| store_takes(pack, [width, height, 1], false))
+            .and_then(|pack| transfer_size(group, [width, height, 1], pack));
+        let Some(needed) = needed else {
             self.error(ErrorCode::InvalidOperation);
             return None;
         };
+        Some(Read {
+            corner: [x, y],
+            size: [width, height],
+            pair: (pixel_format, pixel_type),
+            group,
+            pack,
+            needed,
+            buffer: size,
+        })
+    }
+
+    /// `readPixels(x, y, width, height, format, type, dstData[, dstOffset])`:
+    /// the checks, then the read. `None` when nothing is written (an error,
+    /// a lost context, an empty rectangle). With a buffer bound to
+    /// `PIXEL_PACK_BUFFER` the call is `INVALID_OPERATION`, before every
+    /// other check (ADR 0181 section 3).
+    pub(crate) fn read_pixels(
+        &mut self,
+        rect: [i32; 4],
+        format: u32,
+        kind: u32,
+        destination: ReadDestination,
+    ) -> Option<PixelRows> {
+        if !self.live() {
+            return None;
+        }
+        if self.shadow.pixel.pack.is_some() {
+            self.error(ErrorCode::InvalidOperation);
+            return None;
+        }
+        let (element, available) = match destination {
+            ReadDestination::Null | ReadDestination::OutOfRange => {
+                self.error(ErrorCode::InvalidValue);
+                return None;
+            }
+            ReadDestination::View { element, len } => (element, len),
+        };
+        let read = self.checked_read(rect, format, kind, Into::View(element))?;
+        let Some(needed) = usize::try_from(read.needed)
+            .ok()
+            .filter(|&n| n <= available)
+        else {
+            self.error(ErrorCode::InvalidOperation);
+            return None;
+        };
+        let ([x, y], [width, height], group) = (read.corner, read.size, read.group);
         if width == 0 || height == 0 {
             return None;
         }
-        let place = Placement::new(group, width, &pack);
-        let inside = clip([x, y], [width, height], size)?;
+        let place = Placement::new(group, width, &read.pack);
+        let inside = clip([x, y], [width, height], read.buffer)?;
         if !self.page.apply_resize(&self.shared) {
             self.live();
             return None;
         }
-        let pixels = self.read_rows(inside, (pixel_format, pixel_type), group)?;
+        let pixels = self.read_rows(inside, read.pair, group)?;
         let row_bytes = inside.width as usize * group as usize;
         let rows = (0..inside.height)
             .map(|r| {
@@ -191,12 +249,58 @@ impl Context {
         })
     }
 
-    /// `readPixels` with a `PIXEL_PACK_BUFFER` offset: no buffer is bound
-    /// there (WebGL 2 §5.14.12: `INVALID_OPERATION`).
-    pub(crate) fn read_pixels_to_buffer(&mut self) {
-        if self.live() {
-            self.error(ErrorCode::InvalidOperation);
+    /// `readPixels(x, y, width, height, format, type, offset)`: the pixels
+    /// go into the buffer bound to `PIXEL_PACK_BUFFER`, from its byte
+    /// `offset` on (ADR 0181 section 3). The checks in Chromium's order:
+    /// a negative offset (`INVALID_VALUE`), the buffer
+    /// (`INVALID_OPERATION`), the checks of the other form, then an offset
+    /// that is not a multiple of the type's size and a transfer that does
+    /// not end inside the buffer (`INVALID_OPERATION`).
+    ///
+    /// The GPU process gets the part of the rectangle inside the read
+    /// buffer, with pack parameters that put its pixels where the whole
+    /// rectangle has them, so the bytes of the pixels outside stay as they
+    /// were (WebGL 1 "Reading Pixels Outside the Framebuffer").
+    pub(crate) fn read_pixels_to_buffer(
+        &mut self,
+        rect: [i32; 4],
+        format: u32,
+        kind: u32,
+        offset: i64,
+    ) {
+        if !self.live() {
+            return;
         }
+        let Ok(offset) = u64::try_from(offset) else {
+            self.error(ErrorCode::InvalidValue);
+            return;
+        };
+        let Some(buffer) = self.shadow.pixel.pack else {
+            self.error(ErrorCode::InvalidOperation);
+            return;
+        };
+        let Some(read) = self.checked_read(rect, format, kind, Into::PackBuffer) else {
+            return;
+        };
+        if !offset.is_multiple_of(type_bytes(kind))
+            || !ends_inside(offset, read.needed, self.buffer_size(buffer))
+        {
+            self.error(ErrorCode::InvalidOperation);
+            return;
+        }
+        let Some((inside, pack)) = read.inside() else {
+            return;
+        };
+        self.record(&Command::Ext(ExtCommand::PackPixels {
+            x: inside.x,
+            y: inside.y,
+            width: inside.width,
+            height: inside.height,
+            format: read.pair.0,
+            kind: read.pair.1,
+            pack,
+            offset,
+        }));
     }
 
     /// Reads the rectangle `inside` (within the read buffer) in parts of at
@@ -249,6 +353,63 @@ impl Context {
             done += rows;
         }
         Some(pixels)
+    }
+}
+
+/// Where a `readPixels` call writes.
+#[derive(Clone, Copy)]
+enum Into {
+    /// A view, with the name of the type of its elements (`None`: a
+    /// `DataView`).
+    View(Option<&'static str>),
+    /// The buffer bound to `PIXEL_PACK_BUFFER`.
+    PackBuffer,
+}
+
+/// A `readPixels` call after the checks that do not concern its
+/// destination.
+struct Read {
+    corner: [i32; 2],
+    size: [u32; 2],
+    pair: (PixelFormat, PixelType),
+    group: u64,
+    pack: PixelStore,
+    /// The bytes of the transfer with `pack`.
+    needed: u64,
+    /// The size of the read buffer.
+    buffer: [u32; 2],
+}
+
+impl Read {
+    /// The part of the rectangle inside the read buffer, and the pack
+    /// parameters with which a read of that part alone writes each pixel
+    /// at its place in the whole transfer: the row length of the whole
+    /// rectangle, and the rows and pixels before the part as skips. `None`
+    /// if no pixel is inside.
+    fn inside(&self) -> Option<(Rect, PixelStore)> {
+        let inside = clip(self.corner, self.size, self.buffer)?;
+        let before = |part: i32, whole: i32| u32::try_from(i64::from(part) - i64::from(whole)).ok();
+        let row_length = if self.pack.row_length > 0 {
+            self.pack.row_length
+        } else {
+            self.size[0]
+        };
+        let pack = PixelStore {
+            row_length,
+            skip_pixels: self
+                .pack
+                .skip_pixels
+                .checked_add(before(inside.x, self.corner[0])?)?,
+            skip_rows: self
+                .pack
+                .skip_rows
+                .checked_add(before(inside.y, self.corner[1])?)?,
+            ..self.pack
+        };
+        // The protocol takes values up to `i32::MAX`; a larger skip has no
+        // buffer (the transfer is at most the buffer's size).
+        let max = i32::MAX as u32;
+        (pack.skip_pixels <= max && pack.skip_rows <= max).then_some((inside, pack))
     }
 }
 

@@ -111,7 +111,12 @@ impl Context {
         let storage = self.shadow.renderbuffers.objects.get(&id)?.storage?;
         Some(ImageFacts {
             size: storage.size,
-            info: renderbuffer_info(storage.format),
+            // A floating-point format is color-renderable with its
+            // extension, as a texture of the format is.
+            info: self.extended_info(
+                SizedFormat::from_gl(storage.format.gl()),
+                renderbuffer_info(storage.format),
+            ),
             samples: storage.samples,
             format: storage.format.gl(),
         })
