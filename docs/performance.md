@@ -3513,3 +3513,41 @@ Observations:
 - The slowest rows (small objects 11x, `forEach` 9.8x, `for` loop 7.9x,
   property update 5.1x) point at M7 work: inline caches for property access,
   the global cache, and callbacks that do not re-enter the interpreter.
+
+### WebGL pages in a window on macOS (2026-12-24)
+
+Frames per second for 4 s, 20 s after the load, in a window of 1280 x 818
+CSS px on a screen with 2 device pixels per CSS px (the release application
+in the background; headless Chrome 159 with the same size and scale, also
+with `--js-flags=--jitless`, its interpreter alone). Other builds ran on the
+machine, so a difference of a few frames says nothing.
+
+| Page | swb before | swb | Chrome | Chrome, interpreter only |
+|---|---|---|---|---|
+| three.js `webgl_volume_cloud`, `webgl_shaders_ocean`, `webgl_postprocessing_unreal_bloom`, a MapLibre globe | 59 to 61 | (same) | 60 to 61 | |
+| WebGL aquarium, 500 fish | | 60 | 61 | 60 |
+| WebGL aquarium, 5000 fish | 17 | 26 | 61 | 60 |
+| three.js `webgl_instancing_dynamic` (10,000 matrices per frame in script) | 7 | 8 | 61 | 16 |
+
+What changed:
+
+- **A canvas with a scale.** The aquarium has a canvas of 1024 x 1024 pixels
+  that CSS stretches over the window. The general path of the raster took
+  56 ms on one thread for 2560 x 1636 device pixels; `raster/scale.rs` takes
+  1.5 to 2.1 ms on six (`cargo test --release -p swb-paint --lib
+  scale::tests::time -- --ignored --nocapture`). Videos take the same path.
+- **Records that are sent early.** The page sent its records at the end of
+  the script, so the GPU process first waited for the script and then the
+  page for the GPU process (17 of 59 ms). Now 64 KiB of records go to a GPU
+  process that finished all it had (`Channel::flush_early`).
+- **Writes of elements.** `a[i] = v` and `a[0] = v` had no short path as the
+  reads have. `swb-js`, best of 3: 5 million writes into an array 185 to
+  145 ms, into a `Float32Array` 222 to 186 ms, 5 million reads of a
+  `Float32Array` 231 to 196 ms, 100,000 products of 4 x 4 matrices in arrays
+  132 to 101 ms, in `Float32Array`s 212 to 147 ms.
+
+What is left is script: 71 % of the time of a frame of the aquarium with
+5000 fish and about all of `webgl_instancing_dynamic`. swb has no compiler
+for JavaScript (ADR 0025). Link-time optimization over all crates
+(`lto = "fat"`, one codegen unit) did not help: the loop of the interpreter
+became 10 to 25 % slower.

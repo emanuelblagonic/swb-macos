@@ -385,6 +385,9 @@ pub struct Pipeline {
     /// ([`Pipeline::reduce_retained_image`]).
     reduced_from: Option<(u32, u32)>,
     generation: u64,
+    /// The video became painted, and no frame that was current since then
+    /// was looked at for its pixels ([`Pipeline::set_painted`]).
+    newly_painted: bool,
     first_frame_reported: bool,
     next_timeupdate: Option<i64>,
     /// The media time of the last update (or the seek target).
@@ -522,6 +525,7 @@ impl Pipeline {
             last_image: None,
             reduced_from: None,
             generation: 0,
+            newly_painted: false,
             first_frame_reported: false,
             next_timeupdate: None,
             position: 0,
@@ -1000,10 +1004,30 @@ impl Pipeline {
     /// again for it (M14 feature 10a: the owner may have dropped its image,
     /// [`Pipeline::drop_retained_image`]; [`Pipeline::is_suspended`] then
     /// turns false). A playing video shows its next frame.
+    ///
+    /// The frame that comes next can be decoded already, also without
+    /// pixels: the first one, or the one of a seek. Then the update that
+    /// makes it current does the same.
     pub fn set_painted(&mut self, painted: bool) {
         let was = std::mem::replace(&mut self.shared.lock().painted, painted);
-        let stale = self.current.as_ref().is_some_and(|c| c.image.is_none());
-        if painted && !was && stale {
+        if painted != was {
+            self.newly_painted = painted;
+            self.refresh_newly_painted();
+        }
+    }
+
+    /// The quiet seek of [`Pipeline::set_painted`], once the current frame
+    /// is known (no seek runs).
+    fn refresh_newly_painted(&mut self) {
+        if !self.newly_painted || self.seeking.is_some() {
+            return;
+        }
+        let Some(current) = &self.current else {
+            return;
+        };
+        let stale = current.image.is_none();
+        self.newly_painted = false;
+        if stale {
             self.quiet_seek();
         }
     }

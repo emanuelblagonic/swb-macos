@@ -123,6 +123,15 @@ struct LinkContext {
     lost: bool,
 }
 
+/// The records after which a page that still draws gives them to a GPU
+/// process that has nothing to do ([`Channel::flush_early`]). Only on macOS:
+/// it was not measured elsewhere.
+const EARLY_FLUSH: Option<usize> = if cfg!(target_os = "macos") {
+    Some(64 * 1024)
+} else {
+    None
+};
+
 /// The connection to one GPU process.
 struct Link {
     generation: u64,
@@ -142,6 +151,8 @@ struct Link {
     /// The buffer of the next flush.
     next_buffer: usize,
     encoder: Encoder,
+    /// The length of the encoder at the next look for an early flush.
+    early_at: usize,
     /// The context of the last record in the encoder.
     current: Option<u32>,
     next_sequence: u64,
@@ -345,10 +356,41 @@ impl Channel {
                 Err(Error::Full) if !link.encoder.is_empty() => {
                     self.flush()?;
                 }
-                other => return Ok(other?),
+                other => {
+                    other?;
+                    return self.flush_early();
+                }
             }
         }
         Err(HostError::Protocol(Error::Full))
+    }
+
+    /// Flushes in the middle of a frame when there are many records and the
+    /// GPU process finished all it had: it draws the first part while the
+    /// script makes the rest. (Without it the GPU process waits for the
+    /// script, then the page waits for the GPU process.) Never waits, and
+    /// leaves the two flushes of [`Channel::flush`] to the end of the frame.
+    fn flush_early(&mut self) -> Result<(), HostError> {
+        let (Some(step), Some(link)) = (EARLY_FLUSH, self.link.as_mut()) else {
+            return Ok(());
+        };
+        let len = link.encoder.bytes().len();
+        if len < link.early_at {
+            return Ok(());
+        }
+        link.early_at = len + step;
+        self.read_ready()?;
+        let idle = self.link.as_ref().is_some_and(|link| {
+            link.in_use.iter().all(Option::is_none)
+                && !link
+                    .pending
+                    .iter()
+                    .any(|p| matches!(p.reply, Reply::Completed(_)))
+        });
+        if idle {
+            self.flush()?;
+        }
+        Ok(())
     }
 
     /// Puts `bytes` (up to 64 MiB) into the transfer area for a record of
@@ -426,6 +468,7 @@ impl Channel {
             sequence,
         };
         link.encoder.clear();
+        link.early_at = EARLY_FLUSH.unwrap_or(usize::MAX);
         link.current = None;
         link.in_use[buffer] = Some(sequence);
         link.next_buffer = 1 - buffer;
@@ -880,6 +923,7 @@ impl Link {
             in_use: [None, None],
             next_buffer: 0,
             encoder: Encoder::new(COMMAND_BUFFER_SIZE as usize),
+            early_at: EARLY_FLUSH.unwrap_or(usize::MAX),
             current: None,
             next_sequence: 1,
             last_flush: 0,

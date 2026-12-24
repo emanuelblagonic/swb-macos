@@ -47,6 +47,8 @@ original would have to look at each of them, above all at "What changes on Linux
 | User agent | `net/src/network/mod.rs:44` | `Macintosh; Intel Mac OS X 10_15_7`; the Linux string is the same as before | 1b6290d9 | 0030 |
 | Showing frames | `crates/macos/src/surface.rs`, `swb/src/gui/screen.rs` | `IOSurface` buffers instead of softbuffer. The crate has `unsafe` code | ec4716dc | 0162 |
 | Large images on several threads | `paint/src/raster/parallel.rs:15` (`IMAGE_BANDS`) | Off on Linux, because single pixels differ by one level | ec4716dc | 0162 |
+| Large images with a scale (a WebGL canvas with fewer pixels than its place, a video) | `paint/src/raster/scale.rs` | Bilinear with one mix of two rows per device row; within one level of the general path. Off on Linux with the row above | (see git log) | 0162 |
+| WebGL commands that are sent before the script ends | `gpu-ipc/src/host/channel.rs` (`EARLY_FLUSH`) | 64 KiB of records go to a GPU process that has nothing to do. Off on Linux: not measured there | (see git log) | 0179 |
 | WebGL 2 | `gl-ffi/src/mac/` (CGL, the bounds check of draws, formats, shared memory, the memory reading), `gpu/src/mac.rs` (memory watch), `gpu-ipc/src/mac/`, `glsl/src/emit/apple.rs` (GLSL 4.10), `tools/macos/bundle.sh` | The system's OpenGL 4.1 core profile in place of EGL and OpenGL ES 3.0; Linux code unchanged in behaviour, but see "What changes on Linux" | 41ac0dd4, 9ab25cb5, f9a68f32, ed8a7e46 | 0179 |
 
 Target: Apple silicon only (`bundle.sh` builds `aarch64-apple-darwin`; `Info.plist` says macOS 11.0, but only macOS 26
@@ -254,6 +256,17 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   `GL_BUFFER_SIZE` before the driver call, on Linux as on macOS (there Mesa would answer `INVALID_OPERATION`
   itself). `BufferTarget` of the protocol has the two targets, and five new commands (131 to 135). `justfile`:
   `test-webgl` runs the new test `gpu_process_pixel_buffers`.
+
+### Script
+
+- `a[i] = v` and `a[0] = v` have a short path in the interpreter, and so have the reads of a typed array
+  (`js/src/object/element_access.rs`); the results are the same (test `element_writes`, checked against Node.js).
+
+### Media
+
+- A paused video that becomes visible between the decode of its first frame (or of the frame of a seek) and the
+  update that shows it gets its pixels; before, it stayed empty until it played (`media/src/pipeline/mod.rs`,
+  `newly_painted`).
 
 ### Drawing
 

@@ -107,6 +107,7 @@ mod path;
 mod radial;
 mod ramp;
 mod region;
+mod scale;
 mod shaded;
 mod strips;
 mod svg_clip;
@@ -1495,27 +1496,37 @@ impl Rasterizer<'_> {
             ..Paint::default()
         };
         // An image at its own size is copied, with the pixels that the
-        // sampler gives.
+        // sampler gives; a large one with a scale has a shorter path.
         let over = match blend_mode {
             tiny_skia::BlendMode::SourceOver => Some(true),
             tiny_skia::BlendMode::Source => Some(false),
             _ => None,
         };
         let copied = over
-            .filter(|_| !tiled && sx == 1.0 && sy == 1.0 && opacity == 1.0)
-            .map(|over| (pixmap.as_ref(), (tile.x, tile.y), over));
+            .filter(|_| !tiled && opacity == 1.0)
+            .filter(|_| {
+                (sx == 1.0 && sy == 1.0) || (in_bands && quality == FilterQuality::Bilinear)
+            })
+            .map(|over| {
+                let place = scale::Placement {
+                    origin: (tile.x, tile.y),
+                    scale: (sx, sy),
+                };
+                (pixmap.as_ref(), place, over)
+            });
         self.image_pieces(pieces, &paint, in_bands, copied);
     }
 
     /// Draws `pieces` of an image with `paint`. `copied`: the image, its
-    /// origin and whether it is composited, if it can be copied pixel for
-    /// pixel ([`copy::copy_image`]).
+    /// place and whether it is composited, if it can be copied pixel for
+    /// pixel ([`copy::copy_image`]) or takes the short path of a scale
+    /// ([`scale::scale_image`]).
     fn image_pieces(
         &mut self,
         pieces: Vec<Rect>,
         paint: &Paint<'_>,
         in_bands: bool,
-        copied: Option<(tiny_skia::PixmapRef<'_>, (f32, f32), bool)>,
+        copied: Option<(tiny_skia::PixmapRef<'_>, scale::Placement, bool)>,
     ) {
         for piece in pieces {
             let Some(r) = skia_rect(piece) else {
@@ -1523,8 +1534,12 @@ impl Rasterizer<'_> {
             };
             self.draw(piece, |p, t, m| {
                 if m.is_none()
-                    && copied.is_some_and(|(image, origin, over)| {
-                        copy::copy_image(p, r, image, origin, t, over)
+                    && copied.is_some_and(|(image, place, over)| {
+                        if place.scale == (1.0, 1.0) {
+                            copy::copy_image(p, r, image, place.origin, t, over)
+                        } else {
+                            scale::scale_image(p, r, image, place, t, over)
+                        }
                     })
                 {
                     return;

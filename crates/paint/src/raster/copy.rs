@@ -14,7 +14,7 @@ use super::parallel;
 const RUN: usize = 16;
 
 /// `v` as a whole number of pixels, if it is one.
-fn whole(v: f32) -> Option<i64> {
+pub(super) fn whole(v: f32) -> Option<i64> {
     // Every whole f32 of this size is exact.
     (v.fract() == 0.0 && v.abs() < 1e7).then_some(v as i64)
 }
@@ -94,7 +94,7 @@ pub(super) fn copy_image(
 }
 
 /// `SourceOver` of premultiplied pixels: opaque runs are copied.
-fn composite_row(out: &mut [u8], pixels: &[u8]) {
+pub(super) fn composite_row(out: &mut [u8], pixels: &[u8]) {
     for (out, pixels) in out.chunks_mut(RUN * 4).zip(pixels.chunks(RUN * 4)) {
         let (source, _) = pixels.as_chunks::<4>();
         // All alphas of the run in one value, without a branch per pixel.

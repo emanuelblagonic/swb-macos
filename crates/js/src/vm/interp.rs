@@ -622,7 +622,11 @@ impl Runtime {
                             // A constant index (`a[0]`): no cache entry;
                             // the element fast path, else the general
                             // read (String objects have their own).
-                            if let Some(value) = self.heap.index_get_fast(object, index) {
+                            if let Some(value) = self
+                                .heap
+                                .index_get_fast(object, index)
+                                .or_else(|| self.heap.typed_index_get_fast(object, index))
+                            {
                                 put!(dst, value);
                                 continue;
                             }
@@ -661,6 +665,13 @@ impl Runtime {
                     let outcome = if let Value::Object(object) = target {
                         let entry = code.cache(site);
                         if tri!(self.heap.cached_own_write(object, entry, value)) {
+                            continue;
+                        }
+                        // A constant index (`a[0] = v`) has no cache entry.
+                        if matches!(entry, SiteCache::Empty)
+                            && let PropertyKey::Index(index) = site!(site)
+                            && tri!(self.heap.index_set_fast(object, index, value))
+                        {
                             continue;
                         }
                         match tri!(self.heap.cached_set(object, entry)) {
@@ -715,7 +726,10 @@ impl Runtime {
                     // `undefined` past its end (`Heap::index_get_fast`).
                     if let (Value::Object(object), Value::Int(index)) = (target, key_value)
                         && index >= 0
-                        && let Some(value) = self.heap.index_get_fast(object, index as u32)
+                        && let Some(value) = self
+                            .heap
+                            .index_get_fast(object, index as u32)
+                            .or_else(|| self.heap.typed_index_get_fast(object, index as u32))
                     {
                         put!(dst, value);
                         continue;
@@ -741,6 +755,14 @@ impl Runtime {
                     let target = get!(obj);
                     let key_value = get!(key);
                     let value = get!(src);
+                    // The value of an element that is there
+                    // (`Heap::index_set_fast`).
+                    if let (Value::Object(object), Value::Int(index)) = (target, key_value)
+                        && index >= 0
+                        && tri!(self.heap.index_set_fast(object, index as u32, value))
+                    {
+                        continue;
+                    }
                     save!();
                     let key = match key_value {
                         Value::Int(index) if index >= 0 => PropertyKey::Index(index as u32),

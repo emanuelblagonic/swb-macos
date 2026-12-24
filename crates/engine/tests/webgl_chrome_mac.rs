@@ -661,6 +661,10 @@ fn eventually(page: &mut Page, js: &str, expected: &Value) -> Value {
 /// is. Every upload of it, and of a bitmap or canvas made of it, throws a
 /// `SecurityError` and sets no WebGL error. (`media_origin.rs` has the same
 /// videos with Canvas 2D.)
+///
+/// The byte source refuses the range of the other origin, and the video
+/// fails there. On a busy machine that comes before the first frame is
+/// decoded; then there is nothing to upload, and the case starts again.
 #[cfg(feature = "media")]
 #[test]
 fn a_video_with_ranges_of_two_origins_is_not_uploaded() {
@@ -677,25 +681,28 @@ fn a_video_with_ranges_of_two_origins_is_not_uploaded() {
         let files = [("video.webm", "fixtures/media/webm-vp8-vorbis.webm")];
         let s = "SecurityError";
         let refused = serde_json::json!([s, s, s, s, s, s, s, 0]);
-        let orders: [(&str, Vec<Detour>); 2] = [
-            (
-                "video.webm",
-                vec![Detour::new(("main.test", "video.webm"), 1, CUT, OTHER)],
-            ),
-            (
-                "hop.webm",
-                vec![
-                    Detour::new(("other.test", "video.webm"), 1, CUT, OWN),
-                    Detour::new(("main.test", "hop.webm"), 0, 0, OTHER),
-                ],
-            ),
-        ];
-        for (src, detours) in orders {
-            let mut site = site_of(case, &files);
-            site.detours = detours;
-            let (mut page, site) = open_site(site, &host);
-            let loaded = common::media_probe::evaluate(&mut page, &load_video_js(src));
-            assert_eq!(loaded, serde_json::json!(true), "{src}");
+        let detours = |src: &str| match src {
+            "video.webm" => vec![Detour::new(("main.test", "video.webm"), 1, CUT, OTHER)],
+            _ => vec![
+                Detour::new(("other.test", "video.webm"), 1, CUT, OWN),
+                Detour::new(("main.test", "hop.webm"), 0, 0, OTHER),
+            ],
+        };
+        for src in ["video.webm", "hop.webm"] {
+            let (mut page, site) = (0..50)
+                .find_map(|_| {
+                    let mut site = site_of(case, &files);
+                    site.detours = detours(src);
+                    let (mut page, site) = open_site(site, &host);
+                    let loaded = common::media_probe::evaluate(&mut page, &load_video_js(src));
+                    assert_eq!(loaded, serde_json::json!(true), "{src}");
+                    let frame = common::media_probe::evaluate(
+                        &mut page,
+                        "createImageBitmap(v).then(() => true, () => false)",
+                    );
+                    (frame == serde_json::json!(true)).then_some((page, site))
+                })
+                .expect("a video with a frame");
             // The range after the cut was asked for, and redirected.
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
             while site.detours[0].seen.load(Ordering::Relaxed) < 2 {

@@ -4891,6 +4891,11 @@ findings to the area where they belong.
 
 ### Media
 
+- A media resource whose byte source fails after the metadata and before the first frame is
+  current sends `loadeddata` with `readyState` 2 and shows no frame, also when frames are
+  decoded already (`Pipeline::update` returns before it takes one). Measure what Chromium does:
+  a server that cuts the body in the first frames. (macOS, 2026-12-24)
+
 #### Media Source Extensions
 
 - `MediaSource.isTypeSupported` answers false for Opus and FLAC in MP4, VP9,
@@ -6831,9 +6836,9 @@ findings to the area where they belong.
     Apple's software renderer); both 3 of 3 alone.
   - macOS, 2026-12-24, the tests of images and frames beside two other builds, load averages
     of 120 to 290: `webgl.rs` `a_small_read_into_a_large_view_writes_only_its_pixel` (the time
-    limit; 2 of 3 alone) and `webgl_chrome_mac.rs`
-    `a_video_with_ranges_of_two_origins_is_not_uploaded` (the video had no frame yet; 3 of 3
-    alone).
+    limit; 2 of 3 alone). (`a_video_with_ranges_of_two_origins_is_not_uploaded` failed there
+    as well, 12 of 60 times under load. Its video can fail before its first frame is decoded;
+    the test starts again then, 60 of 60.)
   - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
     once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,

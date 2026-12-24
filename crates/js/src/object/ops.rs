@@ -1071,7 +1071,12 @@ impl Heap {
     /// result is true either way (`TypedArraySetElement`). False when the
     /// fast path does not apply.
     #[inline(never)]
-    fn typed_set_fast(&mut self, object: Gc<Object>, index: u32, value: Value) -> Result<bool> {
+    pub(super) fn typed_set_fast(
+        &mut self,
+        object: Gc<Object>,
+        index: u32,
+        value: Value,
+    ) -> Result<bool> {
         let ObjectKind::TypedArray(data) = &self.object(object)?.kind else {
             return Ok(false);
         };

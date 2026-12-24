@@ -257,6 +257,36 @@ fn many_flushes_wait_for_completion_two_at_a_time() {
     assert_eq!(completed, 50);
 }
 
+/// The records of a long script go to a GPU process that has nothing to do
+/// before the script ends; while a flush is on its way they wait for the
+/// end of the frame.
+#[cfg(target_os = "macos")]
+#[test]
+fn many_records_are_sent_early_to_an_idle_process() {
+    let (host, _) = host(Behavior::Normal);
+    let mut channel = Channel::new(&host);
+    let ctx = context(&mut channel);
+    record(&mut channel, ctx);
+    assert_eq!(channel.last_flush(), None, "one record waits");
+    let mut most = 0;
+    while channel.last_flush().is_none() {
+        record(&mut channel, ctx);
+        most += 1;
+        assert!(most < 100_000, "an early flush");
+    }
+    let sequence = channel.last_flush().expect("a flush");
+    channel.wait_completed(sequence).expect("completed");
+    assert!(channel.flush().expect("nothing").is_none(), "all was sent");
+
+    let (host, _) = self::host(Behavior::HangOnFlush);
+    let mut channel = Channel::new(&host);
+    let ctx = context(&mut channel);
+    for _ in 0..4 * most {
+        record(&mut channel, ctx);
+    }
+    assert_eq!(channel.last_flush(), Some(1), "no second flush, no wait");
+}
+
 #[test]
 fn a_late_reply_ends_the_process_and_blames_the_page() {
     let (host, counts) = host(Behavior::HangOnFlush);
@@ -546,7 +576,9 @@ fn records_go_in_the_flushes_and_large_data_in_the_transfer_area() {
         )
         .expect("a record");
     }
-    let last = page.flush().expect("a flush").expect("records");
+    // (On macOS the last records may be sent already.)
+    page.flush().expect("a flush");
+    let last = page.last_flush().expect("a sequence number");
     page.wait_completed(last).expect("completed");
     let flushes = page
         .take_events()

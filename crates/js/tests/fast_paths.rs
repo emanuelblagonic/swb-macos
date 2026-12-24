@@ -1,7 +1,8 @@
 //! The fast paths of M8 feature 11a (ADR 0026 section 16): element reads
 //! (`a[i]` and `a[0]` of objects with ordinary elements, also past the end
 //! and at holes, with and without elements, getters, proxies, typed arrays
-//! and String objects on the prototype chain, arguments objects), `split`
+//! and String objects on the prototype chain, arguments objects), element
+//! writes, `split`
 //! (the short path, the cache of recent subjects), the plain-array checks
 //! of `concat`, `slice`, `filter` and `map` (`Symbol.species`,
 //! `constructor`, `Symbol.isConcatSpreadable`, subclasses, prototype
@@ -26,6 +27,12 @@ fn element_reads() {
 #[test]
 fn element_reads_on_other_chains() {
     check_cases(&INDEX[1..]);
+}
+
+/// Element writes (`a[i] = v`, `a[0] = v`) that replace a value and those that need the general steps: holes (also with a setter on the prototype), the end of the array, frozen, sealed and read-only elements, accessors, arguments objects, String objects, proxies, typed arrays (conversions, indices that are not valid, a reduced buffer), a typed array as prototype.
+#[test]
+fn element_writes() {
+    check_cases(WRITES);
 }
 
 /// `split` of subjects seen again (the cache), with limits, many pieces, long subjects, both widths, empty strings and conversions.
@@ -270,4 +277,43 @@ length,name false
 length,name,prototype true
 6 false 1,,3,4,5,6
 4 1,2,3,4 2 1",
+)];
+
+const WRITES: &[(&str, &str)] = &[(
+    r#"var i, r = { s: [], n: 0, push: function (x) { this.s = this.s.concat ? this.t(x) : x; }, t: function (x) { this.n++; this.log = (this.log || '') + x + ';'; return this.s; } };
+function t(f) { try { return f(); } catch (e) { return e.name; } }
+var a = [1, , 3]; for (i = 0; i < 4; i++) a[i] = i * 10; a[0] = 'x'; a[5] = 6; print(a.join(), a.length, 4 in a);
+Object.defineProperty(Array.prototype, 1, { set(v) { r.push('set' + v); }, get() { return 'G'; }, configurable: true });
+var h = [1, , 3]; h[1] = 5; i = 1; h[i] = 6; print(h.hasOwnProperty(1), r.log, h[1]); a[1] = 7; print(a[1], r.n); delete Array.prototype[1];
+var f = Object.freeze([1, 2]); i = 0; f[0] = 9; f[i] = 9; print(f.join(), t(function () { 'use strict'; f[0] = 9; }), t(function () { 'use strict'; f[i] = 9; }));
+var s = Object.seal([1, 2]); s[0] = 9; i = 2; s[i] = 9; s[2] = 9; print(s.join(), s.length); var n = Object.preventExtensions([1]); n[0] = 4; n[1] = 5; print(n.join());
+var d = [1, 2]; Object.defineProperty(d, 0, { value: 3, writable: false }); d[0] = 8; i = 0; d[i] = 8; d[1] = 8; print(d.join()); var g = [1]; Object.defineProperty(g, 0, { set(v) { r.push('own' + v); } }); g[0] = 1; g[i] = 2; print(r.log);
+function m(x, y) { arguments[0] = 'A'; var k = 1; arguments[k] = 'B'; arguments[2] = 'C'; return [x, y, arguments[0], arguments[1], arguments[2], arguments.length].join(); } print(m(1, 2), m(1)); function u(x) { 'use strict'; arguments[0] = 5; return x + ',' + arguments[0]; } print(u(1));
+var w = new String('abc'); i = 1; w[0] = 'z'; w[i] = 'z'; w[7] = 'q'; print(w + '', w[7], t(function () { 'use strict'; w[0] = 1; }));
+var p = new Proxy([1, 2], { set(o, k, v) { r.push(typeof k + k); o[k] = v * 2; return true; } }); p[0] = 5; i = 1; p[i] = 6; print(p.join(), r.log);
+var c = new Uint8ClampedArray(3); c[0] = 300; i = 1; c[i] = -5; c[2] = 1.5; c[3] = 7; i = -1; c[i] = 4; print(c.join(), c.length, 3 in c, c[3]);
+var q = new Float32Array([1.1, -0, NaN]); i = 1; print(q[0], 1 / q[i], q[2], q[3], q[i + 9]); q[0] = '2.5'; q[i] = { valueOf() { r.push('vo'); return 3; } }; q[2] = undefined; print(q.join(), r.log);
+var b = new BigInt64Array(2); b[0] = 5n; i = 1; b[i] = -1n; print(b.join(), typeof b[0], t(function () { b[0] = 1; }), t(function () { q[0] = 1n; })); var z = new Int16Array(new ArrayBuffer(4, { maxByteLength: 8 })); z.buffer.resize(2); z[1] = 5; z[0] = 70000; i = 1; print(z[i], z[0], z.length);
+var o = { 0: 'a', 1: 'b' }; o[0] = 'c'; i = 1; o[i] = 'd'; o[2] = 'e'; print(JSON.stringify(o)); var l = Object.create(new Float32Array(2)); l[0] = 1; i = 5; l[i] = 1; print(Object.keys(l).length, l[0]); var arr = [1, 2]; arr.n = 1; arr[1] = 3; print(arr.join("")); class S extends Array {} var k = new S(3); k[0] = 1; i = 1; k[i] = 2; print(k.join());"#,
+    r#"x,10,20,30,,6 6 false
+false set5;set6; G
+7 2
+1,2 TypeError TypeError
+9,2 2
+4
+3,8
+set5;set6;own1;own2;
+A,B,A,B,C,2 A,,A,B,C,1
+1,5
+abc q TypeError
+10,12 set5;set6;own1;own2;string0;string1;
+255,0,2 3 false undefined
+1.100000023841858 -Infinity NaN undefined undefined
+2.5,3,NaN set5;set6;own1;own2;string0;string1;vo;
+5,-1 bigint TypeError TypeError
+undefined 4464 1
+{"0":"c","1":"d","2":"e"}
+1 1
+13
+1,2,"#,
 )];

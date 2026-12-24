@@ -28,7 +28,7 @@ use swb_js_text::Str16;
 use crate::error::{Error, Result};
 use crate::heap::{Gc, Heap, RootSource};
 use crate::object::dense::DenseVec;
-use crate::object::{Elements, Object, ObjectKind};
+use crate::object::{Elements, Object, ObjectKind, RawValue, TypedArrayData};
 use crate::string::{MAX_ARRAY_LENGTH, PropertyKey};
 use crate::value::Value;
 
@@ -204,6 +204,57 @@ impl Heap {
         }
         self.protos_without_elements(record)
             .then_some(Value::Undefined)
+    }
+
+    /// `object[index] = value` (`[[Set]]` with an array index and the object
+    /// as the receiver, §10.1.9.1) when it only replaces a value: the object
+    /// has ordinary elements and stores this one in its dense vector, whose
+    /// elements are all writable data properties, or it is a typed array and
+    /// `value` needs no conversion by the runtime. Returns false for all
+    /// other cases (a hole, a mapped argument, the end of the vector, an
+    /// exotic object); the caller takes the general steps then. The
+    /// interpreter's `a[i] = v` and `a[0] = v`.
+    #[inline]
+    pub(crate) fn index_set_fast(
+        &mut self,
+        object: Gc<Object>,
+        index: u32,
+        value: Value,
+    ) -> Result<bool> {
+        let record = self.object_mut(object)?;
+        if let Elements::Dense(values) = &mut record.elements
+            && let Some(slot) = values.element_mut(index as usize)
+        {
+            if slot.is_internal() || value.is_internal() || !ordinary_elements(&record.kind) {
+                return Ok(false);
+            }
+            *slot = value;
+            return Ok(true);
+        }
+        if matches!(record.kind, ObjectKind::TypedArray(_)) {
+            return self.typed_set_fast(object, index, value);
+        }
+        Ok(false)
+    }
+
+    /// The Number at `index` of a typed array; `None` for other objects,
+    /// an index that is not valid, and the elements that are `BigInt`s (a
+    /// read makes a new one).
+    #[inline]
+    pub(crate) fn typed_index_get_fast(&self, object: Gc<Object>, index: u32) -> Option<Value> {
+        let ObjectKind::TypedArray(data) = &self.object(object).ok()?.kind else {
+            return None;
+        };
+        self.typed_number(data, index)
+    }
+
+    #[inline(never)]
+    fn typed_number(&self, data: &TypedArrayData, index: u32) -> Option<Value> {
+        match self.typed_get(data, index as usize).ok()?? {
+            RawValue::Int(int) => Some(Value::Int(int)),
+            RawValue::Number(number) => Some(Value::number(number)),
+            RawValue::BigInt64(_) | RawValue::BigUint64(_) => None,
+        }
     }
 
     /// Whether every prototype of the object `record` has ordinary
