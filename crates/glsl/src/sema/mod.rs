@@ -606,6 +606,7 @@ impl<'a> Sema<'a> {
             broadcast: self.essl1() && self.essl1_broadcast(),
             frag_data_size: self.frag_data_size(),
             folded_calls: self.folded_calls(),
+            facts: crate::link::FactsCache::default(),
             exprs: self
                 .exprs
                 .into_iter()

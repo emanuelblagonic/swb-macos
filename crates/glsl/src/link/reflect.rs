@@ -120,8 +120,9 @@ pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
         }
     }
     let mut uniforms = Vec::new();
+    let (of_vertex, of_fragment) = (v.named(Storage::Uniform), f.named(Storage::Uniform));
     for (_, x) in v.globals(Storage::Uniform) {
-        let used_in_fragment = f.find(Storage::Uniform, &x.name).is_some_and(|y| y.used);
+        let used_in_fragment = of_fragment.get(x.name.as_str()).is_some_and(|y| y.used);
         if x.used || used_in_fragment {
             enumerate(
                 v.info,
@@ -133,7 +134,7 @@ pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
         }
     }
     for (_, x) in f.globals(Storage::Uniform) {
-        if x.used && v.find(Storage::Uniform, &x.name).is_none() {
+        if x.used && !of_vertex.contains_key(x.name.as_str()) {
             enumerate(
                 f.info,
                 &x.name,

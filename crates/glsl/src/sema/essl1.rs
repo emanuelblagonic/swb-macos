@@ -603,6 +603,16 @@ impl Sema<'_> {
     /// The index of `array[index]`: a constant expression, or an
     /// expression of constants and loop indices without a call of a user
     /// function. A vertex shader may index a uniform with any expression.
+    ///
+    /// The uniform is a name: an array, a vector or a matrix that is a
+    /// uniform itself (`u[i]`, also in parentheses). What an expression
+    /// takes out of a uniform is not: a member of a struct (`u.v[i]`), an
+    /// element of an array or a column of a matrix (`m[i][j]`: the first
+    /// index is free, the second is not), a swizzle. Chrome 159 refuses
+    /// those in a vertex shader with the sentence for other variables
+    /// (probe case `essl1-uniform-index`, 71 shaders in both stages, the
+    /// same in WebGL 1 and WebGL 2; `tests/essl1.rs` has the answers), and
+    /// so does swb.
     pub(super) fn essl1_index(
         &self,
         tree: &Tree,

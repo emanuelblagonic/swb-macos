@@ -682,6 +682,153 @@ fn deep_expressions_in_the_emitter() {
     assert!(link_small_stack(VS_A, shader).linked);
 }
 
+/// Four struct types, each with `k` members of the one before it: `A` has
+/// `k` members of the type `leaf`, `D` has `k` to the power of 4 of them.
+fn nested_structs(k: usize, leaf: &str) -> String {
+    let mut out = String::new();
+    for (name, member) in [("A", leaf), ("B", "A"), ("C", "B"), ("D", "C")] {
+        let members = repeated(k, |i| format!("{member} m{i}; "));
+        let _ = writeln!(out, "struct {name} {{ {members}}};");
+    }
+    out
+}
+
+#[test]
+fn nested_structs_at_link() {
+    // 200 members at each of 4 levels: 1,600,000,000 floats in a value of
+    // `D`, from 7 KB of source. The link computes the layout, the sizes
+    // and the comparison of each struct type once, so every case here
+    // ends in a few milliseconds. The limit of the time is far above that
+    // (a walk of all the members takes hours) and stands for "does not
+    // hang".
+    const K: usize = 200;
+    let start = std::time::Instant::now();
+    let structs = nested_structs(K, "float");
+    let first = "m0.m0.m0.m0";
+    let vertex = |decls: &str| {
+        format!(
+            "#version 300 es\nprecision mediump float;\n{decls}void main() {{ gl_Position = vec4(1.0); }}\n"
+        )
+    };
+    // A uniform block, in the fragment shader and then in both stages.
+    let block = format!("{structs}uniform U {{ D d[{K}]; }};\n");
+    let fs = format!("{HEAD}{block}void main() {{ o = vec4(d[1].{first}); }}\n");
+    let size = "Size of uniform block U in FRAGMENT shader exceeds GL_MAX_UNIFORM_BLOCK_SIZE";
+    let p = link_small_stack(VS_A, fragment(fs.clone()));
+    assert!(p.log.contains(size), "{}", p.log);
+    let p = link_small_stack(&vertex(&block), fragment(fs.clone()));
+    let size = "Size of uniform block U in VERTEX shader exceeds GL_MAX_UNIFORM_BLOCK_SIZE";
+    assert!(p.log.contains(size), "{}", p.log);
+    // The last float of `A` has another type, or another precision, in
+    // the vertex shader: the comparison finds it and names its place.
+    let last = format!("float m{}; }}", K - 1);
+    let other_type = structs.replace(&last, &format!("int m{}; }}", K - 1));
+    let other_precision = structs.replace(&last, &format!("lowp float m{}; }}", K - 1));
+    assert!(other_type != structs && other_precision != structs);
+    for (other, kind) in [(&other_type, "Types"), (&other_precision, "Precisions")] {
+        let p = link_small_stack(
+            &vertex(&block.replace(&structs, other)),
+            fragment(fs.clone()),
+        );
+        let expected = format!(
+            "{kind} of uniform block 'U' member 'U.d.m0.m0.m0.m{}' differ",
+            K - 1
+        );
+        assert!(p.log.contains(&expected), "{}", p.log);
+    }
+    // A uniform of the default block: used, it is too large; not used, in
+    // both stages, the link compares the types and the precisions.
+    let fs = format!("{HEAD}{structs}uniform D u;\nvoid main() {{ o = vec4(u.{first}); }}\n");
+    let p = link_small_stack(VS_A, fragment(fs));
+    assert!(p.log.contains("uniforms count exceeds"), "{}", p.log);
+    let fs = format!("{HEAD}{structs}uniform D u;\nvoid main() {{ o = vec4(1.0); }}\n");
+    let p = link_small_stack(
+        &vertex(&format!("{structs}uniform D u;\n")),
+        fragment(fs.clone()),
+    );
+    assert!(p.linked, "{}", p.log);
+    assert_eq!(p.uniforms.len(), 0);
+    let p = link_small_stack(
+        &vertex(&format!("{other_type}uniform D u;\n")),
+        fragment(fs.clone()),
+    );
+    let types = "Types of uniform 'u' differ between VERTEX and FRAGMENT shaders.";
+    assert!(p.log.contains(types), "{}", p.log);
+    let p = link_small_stack(
+        &vertex(&format!("{other_precision}uniform D u;\n")),
+        fragment(fs),
+    );
+    let precisions = format!(
+        "Precisions of uniform 'u' member 'u.m0.m0.m0.m{}' differ",
+        K - 1
+    );
+    assert!(p.log.contains(&precisions), "{}", p.log);
+    // Samplers instead of floats: the count of the texture units.
+    let samplers = nested_structs(K, "sampler2D");
+    let fs = format!(
+        "{HEAD}{samplers}uniform D u;\nvoid main() {{ o = texture(u.{first}, vec2(0.0)); }}\n"
+    );
+    let p = link_small_stack(VS_A, fragment(fs));
+    assert!(
+        p.log.contains("texture image units count exceeds"),
+        "{}",
+        p.log
+    );
+    // A global of such a type that is as large as the checks allow
+    // (810,000 floats): the emitter writes one helper for the zero value
+    // of each type.
+    let structs = nested_structs(30, "float");
+    let fs = format!("{HEAD}{structs}D g;\nvoid main() {{ o = vec4(g.{first}); }}\n");
+    let p = link_small_stack(VS_A, fragment(fs.clone()));
+    assert!(p.linked, "{}", p.log);
+    let text = &p.fragment.as_ref().expect("text").text;
+    assert!(text.len() < 4 * fs.len(), "{}", text.len());
+    assert!(start.elapsed().as_secs() < 60, "{:?}", start.elapsed());
+}
+
+#[test]
+fn many_declarations_in_both_stages_at_link() {
+    // The link finds the declaration of the other stage by name in a map,
+    // so its work is linear in the declarations (a search through the
+    // list for each took 2 s for the uniforms and varyings below).
+    // 16,000 uniform blocks in each stage are compared, and then they are
+    // too many.
+    let vertex = |decls: &str| {
+        format!(
+            "#version 300 es\nprecision mediump float;\n{decls}void main() {{ gl_Position = vec4(1.0); }}\n"
+        )
+    };
+    let one = |decls: &str| format!("{HEAD}{decls}void main() {{ o = vec4(1.0); }}\n");
+    let blocks = repeated(16_000, |i| format!("uniform B{i} {{ float f{i}; }};\n"));
+    let p = link_small_stack(&vertex(&blocks), fragment(one(&blocks)));
+    let count = "VERTEX shader uniform block count exceeds GL_MAX_VERTEX_UNIFORM_BUFFERS (12)";
+    assert!(p.log.contains(count), "{}", p.log);
+    // The last block has another member type in the vertex shader.
+    let other = blocks.replace("float f15999;", "int f15999;");
+    assert_ne!(other, blocks);
+    let p = link_small_stack(&vertex(&other), fragment(one(&blocks)));
+    let types = "Types of uniform block 'B15999' member 'B15999.f15999' differ";
+    assert!(p.log.contains(types), "{}", p.log);
+    // Blocks that only the fragment shader has: the count of both stages.
+    let few = repeated(12, |i| format!("uniform V{i} {{ float v{i}; }};\n"));
+    let p = link_small_stack(&vertex(&few), fragment(one(&blocks)));
+    let count = "FRAGMENT shader uniform block count exceeds GL_MAX_FRAGMENT_UNIFORM_BUFFERS (12)";
+    assert!(p.log.contains(count), "{}", p.log);
+    // 20,000 uniforms and 20,000 varyings that both stages declare and
+    // do not use: the last uniform differs.
+    let uniforms = repeated(20_000, |i| format!("uniform float u{i};\n"));
+    let outputs = repeated(20_000, |i| format!("out float v{i};\n"));
+    let inputs = repeated(20_000, |i| format!("in float v{i};\n"));
+    let vs = vertex(&format!("{uniforms}{outputs}"));
+    let p = link_small_stack(&vs, fragment(one(&format!("{uniforms}{inputs}"))));
+    assert!(p.linked, "{}", p.log);
+    assert_eq!(p.uniforms.len(), 0);
+    let other = uniforms.replace("uniform float u19999;", "uniform int u19999;");
+    let p = link_small_stack(&vs, fragment(one(&format!("{other}{inputs}"))));
+    let types = "Types of uniform 'u19999' differ between VERTEX and FRAGMENT shaders.";
+    assert!(p.log.contains(types), "{}", p.log);
+}
+
 // ----- GLSL ES 1.00 (ADR 0180 section 5) -----
 
 /// The limits of a WebGL 1 context with the four shader extensions.

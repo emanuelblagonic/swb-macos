@@ -56,6 +56,15 @@ computes the offsets itself (`link/std140.rs`, the ten rules of OpenGL ES
 taken at the global scope, on a block and on a member, and decide the
 strides of matrices.
 
+**The facts of a struct type are computed once** (`link/facts.rs`): its
+std140 layout for both matrix packings, the cells that it takes in the
+grid of uniform vectors, and its samplers. A value of a struct of structs
+has more members than its source has bytes (four types of `k` members
+each give `k^4` values from `4k` declarations), so no walk of the link
+goes through the members of a value before a limit has shown that they
+are few: the size of a block and the counts of the uniform vectors and
+of the samplers come from the table.
+
 **The data size of a block is the end of its last member**, not rounded
 up: `{ vec4; float; vec3 }` is 44 bytes in Chrome. A page may draw with a
 buffer of exactly that size (section 4 has what that costs on macOS).
@@ -69,6 +78,13 @@ must not have the name of a uniform of the other stage, or of a member of
 another block there. The link sentences are Chrome's (probe cases
 `uniform-block-link` and `uniform-block-link-order`: 117 links, all with
 Chrome's status and log, and for a linked program Chrome's reflection).
+
+The comparison runs before the limits, on as many declarations as two
+sources of 1 MiB hold, so its work is linear in them: the blocks, the
+uniforms and the varyings of the other stage are found by name in a map,
+and two struct types that were compared without a difference are not
+compared again (a set of pairs of types, for the types and for the
+precisions).
 
 **Every block is active**, used or not, with all its members: std140
 leaves the driver nothing to remove. The blocks are listed for the vertex
@@ -277,7 +293,12 @@ context has enabled (`OES_standard_derivatives`, `EXT_shader_texture_lod`,
   `++`, `--`, `+=` or `-=` with a constant, and not assigned in the body.
   An index of an array, vector or matrix is a constant expression or is
   made of constants and loop indices; a vertex shader may index a uniform
-  with any expression. Each part of the `for` header is checked when it
+  with any expression. The uniform is then the name itself (parentheses
+  around it are allowed): the second index of `m[i][j]`, an array in a
+  struct (`u.v[i]`) and a swizzle (`u.xyz[i]`) get the error `Index
+  expression can only contain const or loop symbols` in Chrome too
+  (probe case `essl1-uniform-index`, 71 shaders, the same answers in
+  WebGL 1 and WebGL 2). Each part of the `for` header is checked when it
   is complete, so the first error of a shader is Chrome's.
 - A global initializer may name uniforms and other globals and call
   built-in functions, with the warning `global variable initializers
@@ -294,7 +315,7 @@ context has enabled (`OES_standard_derivatives`, `EXT_shader_texture_lod`,
   does not return a value`, also in GLSL ES 3.00, measured). A function
   cannot have the signature of a built-in function.
 
-The words and the places of the errors are Chrome's: 978 compiles in
+The words and the places of the errors are Chrome's: 1,077 compiles in
 three contexts (WebGL 1, WebGL 1 with the four extensions, WebGL 2) give
 the same status, and the same log up to the first error but for 7 cases
 (`tests/essl1.rs`).
@@ -309,6 +330,12 @@ the same status, and the same log up to the first error but for 7 cases
 | `gl_FragData[0]`, no directive | WebGL 1 with the extension | element 0 goes to every draw buffer |
 | `gl_FragData[0]` | WebGL 2, WebGL 1 without the extension | location 0 only; another index is an error |
 
+The rule of the index is for the array `gl_FragData` only. A component
+of `gl_FragColor` (`gl_FragColor[1]`) and of an element
+(`gl_FragData[0][1]`) takes every index that a vector takes, with or
+without the directive (probe case `essl1-color-index`, 28 shaders; the
+checker refused `gl_FragColor[1]` before this measurement).
+
 The link gives these as the outputs of the program, and the draw rule of
 WebGL 2 uses them as it uses declared outputs: a draw buffer with an
 image and without an output of the program is `INVALID_OPERATION`. This
@@ -322,7 +349,24 @@ and in WebGL 2). `getFragDataLocation` of the three names is -1.
 every draw buffer is an output array, and the page's `main` gets the
 name of a user function: the emitter's `main` calls it and then copies
 element 0 to the other elements, so a `return` in the page's `main` does
-not skip the copy. The built-in constants are written as numbers (the
+not skip the copy.
+
+**A fragment color at a variable index.** GLSL ES 1.00 takes
+`gl_FragData[i]` and `gl_FragColor[i]` with a loop index `i`. GLSL ES
+3.00 does not: an output that is an array takes a constant index only
+(§4.3.6), and Chrome refuses a variable index of an output vector too,
+so the checker does. For GLSL ES 3.00 the emitter writes such a shader
+through a plain global (`_ov`, a `vec4` or an array of them): the page's
+code reads and writes `_ov` in place of the output, the page's `main`
+gets the name of a user function, and the emitter's `main` calls it and
+then copies `_ov` to the outputs with constant indices. A `return` in
+the page's `main` does not skip the copy; after a `discard` no output
+counts. A shader with constant indices only has the text that it had,
+and so has every shader in GLSL 4.10, which takes the clamped index.
+`tests/essl1.rs` compiles the GLSL ES 3.00 text of every recorded shader
+with the checker again (`emitted_text_compiles_again`).
+
+The built-in constants are written as numbers (the
 limits of the context; `gl_MaxDrawBuffers` is 1 in a WebGL 1 context
 without the extension). A global initializer that is no constant
 expression is an assignment at the start of `main`. An attribute that
@@ -335,7 +379,8 @@ index. GLSL ES 3.00 wants a constant expression. For that dialect the
 call is a helper that selects the element with one `if` for each element
 (`_e0(i, p)`); the helper stands before the function that calls it
 first. A sampler element at a loop index in another place (an argument of
-a user function) has no such form: the emission fails and the link
+a user function), or of an array that is a member of a struct
+(`u.t[i]`), has no such form: the emission fails and the link
 reports it (`swb: a sampler array with a variable index is supported only
 as the sampler of a texture function`). On macOS such programs link.
 
@@ -543,7 +588,12 @@ both and the Khronos pages need them:
   name counts as a use and the draw runs.
 - With the GLSL ES 3.00 dialect (Linux): the two link differences of
   section 5 (precisions of a uniform that one stage does not use; a
-  sampler element at a loop index as an argument of a user function).
+  sampler element at a loop index as an argument of a user function, or
+  of an array that is a member of a struct). Three recorded GLSL ES 1.00
+  shaders have a GLSL ES 3.00 text with a form that a GLSL ES 3.00
+  compiler need not take (§5.7 and §5.9: the sequence operator with
+  arrays, `?:` with `void` operands); the emitter writes them as they
+  are, and a driver that refuses them fails the link there.
 - macOS: Apple's GLSL compiler runs the right operand of `&&` and `||`
   (software renderer) and both branches of `?:` (both renderers) always.
   A shader with a write or a call with an effect in such an operand gives
@@ -594,8 +644,9 @@ the shader cases are in `crates/glsl/tests/data/chrome159-uniform-blocks.json`):
 | `uniform-block-draws` | 45 draws | equal but for the offsets of 16 and for the mode order; the pixels equal on both renderers |
 
 **GLSL ES 1.00 (step 2).** Probe cases: `essl1-compile-1` to `-4`,
-`essl1-compile-order`, `essl1-compile-order2`, `essl1-extra-compile` and
-`essl1-extra-compile2` (978 compiles in three contexts: every status
+`essl1-compile-order`, `essl1-compile-order2`, `essl1-extra-compile`,
+`essl1-extra-compile2`, `essl1-uniform-index` and `essl1-color-index`
+(1,077 compiles in three contexts: every status
 equal, every log equal up to the first error but for 7 cases with other
 words; 1 case rejected on purpose), `essl1-link-1`, `essl1-link-2` and
 `essl1-extra-link` (129 links in two contexts: status, log, attributes
