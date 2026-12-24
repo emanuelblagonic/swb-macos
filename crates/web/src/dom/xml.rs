@@ -1,6 +1,7 @@
 //! XML documents and `XMLSerializer` (ADR 0173): `createDocument()`,
 //! `new Document()`, `createProcessingInstruction()` and the `xml*` members
-//! of `Document`. swb has no XML parser and no `CDATASection` nodes.
+//! of `Document`. `DOMParser` makes such documents from XML text (ADR
+//! 0182); swb has no `CDATASection` nodes.
 
 use swb_dom::{ElementData, NodeData, NodeId, QualName, XmlDocument};
 use swb_js::{Gc, GenericData, Object, Tracer, Value};

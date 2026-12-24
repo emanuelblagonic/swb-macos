@@ -4022,14 +4022,36 @@ findings to the area where they belong.
   below. google.com asks for a captcha.
 - HTML parser: Chrome 159 makes a processing instruction of `<?t d>` in HTML
   and serializes it as `<?t d?>`; swb makes a comment, as Chromium 148 did.
-- There is no XML parser (ADR 0173 has the documents and the serializer).
-  `DOMParser` for `text/xml`, `application/xml`,
-  `application/xhtml+xml` and `image/svg+xml` throws `NotSupportedError`
-  (Chromium returns an `XMLDocument`); `createCDATASection` always
-  throws (HTML documents only, M20 step 2). `XMLHttpRequest.responseXML` and
-  `responseType` `"document"` are `null` for XML responses, and a `Document`
-  as the body of `send()` is sent as its string. (M8 features 6a, 6b and
-  10b)
+- XML (ADR 0173 has the documents and the serializer, ADR 0182 the parser
+  of `DOMParser`; 2026-12-24). What is left:
+  - `XMLHttpRequest.responseXML` and `responseType` `"document"` are
+    `null` for XML responses: the response path does not call the parser
+    yet (it needs the encoding of the XML declaration and a document
+    that is `null` when the text is not well-formed). A `Document` as the
+    body of `send()` is sent as its string. (M8 features 6a, 6b and 10b)
+  - No entity of a document type is expanded: a reference to an entity of
+    the internal subset is a `parsererror` (Chrome expands). Some SVG
+    files of Adobe Illustrator declare their namespaces as entities
+    (`xmlns="&ns_svg;"`). Wanted: an expansion with a bound on the
+    expanded bytes and on the depth, and no recursion.
+  - `CDATASection` nodes do not exist: the parser makes text nodes and
+    `createCDATASection` always throws (M20 step 2).
+  - Not done: default attributes of `ATTLIST` declarations, the comments
+    and processing instructions of the internal subset as nodes,
+    `xmlEncoding` and `xmlStandalone` from the XML declaration, the
+    `innerHTML` setter with the XML fragment parser in XML documents,
+    XML documents as pages (an `application/xhtml+xml` navigation uses
+    the HTML parser).
+  - Elements nest 512 deep (Chrome: 5,000); errors of Namespaces in XML
+    end the document (Chrome goes on); a start tag that the end of the
+    text cuts makes no element.
+- three.js `webgl_loader_gltf.html` (2026-12-24): the page stays empty.
+  `UltraHDRLoader` reads the XMP metadata with the XML parser (same
+  values as Chrome), then computes 2 million pixels of the environment
+  map in one JavaScript task, which ends at the task time limit of 5 s
+  ("a body read: terminated: the time limit was exceeded"). A loop like
+  the loader's takes 4.6 s in swb. It needs a faster interpreter for
+  typed array loops, or the limit must not count this kind of task.
 - `web`: `p::-webkit-foo` throws `SyntaxError` (Chromium accepts unknown
   prefixed pseudo-elements); `createHTMLDocument` documents report
   `readyState` `complete` (Chromium: `loading`).

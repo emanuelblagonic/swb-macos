@@ -5086,6 +5086,47 @@ the two `chip-shape` elements, "Chapters" and "Transcript", are in the closed en
 need the live network: the search suggestions for a text other than `web browser`, the replies of the
 comments and the sort menu (the fixture does not have them).
 
+### The XML parser of `DOMParser` (ADR 0182)
+
+`tools/probes/dom-xml-parser.json` (four cases, 160 `js` rows; answers
+`crates/engine/tests/data/dom-xml-parser.json`, Chrome 159 on macOS, compact; test
+`crates/engine/tests/dom_xml_parser.rs`). Each case has a prelude with the helpers `D` (the tree of a node as
+one string: elements with their namespaces and attributes, `T` text, `C` CDATA section, `#` comment, `PI`,
+`DT`), `X` (the tree of a text, or `ERROR`) and `R` (the line and the column of the `parsererror` report and
+the tree with the report replaced by the comment `PE`; empty text nodes are left out, because Chrome keeps one
+where it lost the text before an error).
+
+- `trees` (49 rows): well-formed documents (white space, attribute value normalization, line ends, CDATA
+  sections, comments, processing instructions, the XML declaration, the document type with and without an
+  internal subset, the entities of HTML with the public identifiers of XHTML), the document (`XMLDocument`,
+  `contentType`, `URL`, `xmlVersion`, `readyState`), the element interfaces by namespace, XHTML documents
+  (`title`, `body`, `getElementById`, names keep their case), templates, and the XMP metadata that the
+  `UltraHDRLoader` of three.js reads (`getElementsByTagName('rdf:Description')`,
+  `getAttribute('hdrgm:Version')`).
+- `namespaces` (30 rows): default and prefixed namespaces with their scope, `xml:` and `xmlns:` attributes,
+  and the errors of Namespaces in XML.
+- `errors` (75 rows): the two forms of the error document, and the line, the column and the kept nodes for
+  about 70 texts that are not well-formed.
+- `limits` (6 rows): entities of another resource (nothing is loaded), 6,000 and 600 nested elements, and a
+  `script` element, which never runs, also after `adoptNode`.
+
+`departures()` of the test has the 16 values of 12 rows where swb differs, each with its reason (ADR 0182,
+"Differences from Chrome"). To record again: the pages of the cases run in headless Chrome and the values of
+the `js` rows go to the answers file in the order of the probe file (`swbtools probe --json --compact` on a
+machine with the tools).
+
+Unit tests: `crates/dom/src/xml/parse_tests.rs` (the events, the errors with their positions, the bounds, and
+a loop over every prefix and over single-character changes of three sample documents: no panic) and the tests
+of `crates/dom/src/xml/build.rs` (the nodes, the error document, scripts, templates, the limits of the arena).
+Hostile pages: `dom-parser-xml-huge-js-on`, `dom-parser-xml-node-limit-js-on` and
+`dom-parser-xml-bounds-js-on` (`tools/swbtools/hostile_cases/dom.py`).
+
+The older probe file `tools/probes/web-xml.json` (M12, no answers file) was run by hand on 2026-12-24 in Chrome
+159 and in swb: of the 157 values of its 8 cases without a server, 145 are equal; the others are the
+differences of ADR 0182 (the messages of the reports, the element of a cut start tag, `xmlEncoding`, an entity
+of the internal subset, the node type of a CDATA section, 2,000 nested elements). Its cases `xhr-response-xml`
+and `fetch-and-parse-xml` need the server of the probe tool and were not run.
+
 ### `CDATASection` and the YouTube page's script errors (M20 step 2)
 
 `tools/probes/dom-cdata.json` (three cases, 34 `js` rows; answers `crates/engine/tests/data/dom-cdata.json`,
@@ -5100,9 +5141,10 @@ compact, two equal runs; test `crates/engine/tests/dom_cdata.rs`):
   swb follows the HTML Standard there and makes text (one departure in the test, three rows).
 - `xml-documents`: what Chromium does with `DOMParser` (`application/xml`, `image/svg+xml`),
   `createDocument` and `XMLSerializer` (nodes of type 4 with the name `#cdata-section`, cloning, `splitText`,
-  `]]>` in the data, serialization as `<![CDATA[...]]>`). swb has no XML documents (ADR 0028 section 3), so
-  the rows are departures (`DOMParser` refuses the XML types and there are no `CDATASection` nodes; since ADR
-  0173 there are `createDocument` and `XMLSerializer`). The rows are there for the day swb gets an XML parser.
+  `]]>` in the data, serialization as `<![CDATA[...]]>`). swb has no `CDATASection` nodes, so the rows are
+  departures: since ADR 0182 `DOMParser` parses the XML types and makes a text node of a CDATA section (node
+  type 3, the name `#text`, serialized as escaped text), and `createCDATASection` throws (since ADR 0173 there
+  are `createDocument` and `XMLSerializer`). The rows are there for the day swb gets `CDATASection` nodes.
 
 The fixture test `crates/automation/tests/youtube_watch.rs` (local fixture; skips when it is missing) loads
 `fixtures/js/youtube-watch` and checks that the app starts (the DOM has the markers of its templates) and

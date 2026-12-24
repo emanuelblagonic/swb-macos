@@ -20,6 +20,9 @@ Format: source, license (for code), what it influenced.
   - RFC 6455 and the WebSockets Standard, https://websockets.spec.whatwg.org/ — ADR 0165.
   - Indexed Database API 3.0, https://w3c.github.io/IndexedDB/ — `crates/idb` (ADR 0169).
   - XML Path Language (XPath) 1.0, https://www.w3.org/TR/xpath-10/ — ADR 0173.
+  - Extensible Markup Language (XML) 1.0 (Fifth Edition), https://www.w3.org/TR/xml/, and
+    Namespaces in XML 1.0, https://www.w3.org/TR/xml-names/ — the XML parser of `DOMParser`
+    (`crates/dom/src/xml/parse.rs`, ADR 0182).
   - Subresource Integrity, https://w3c.github.io/webappsec-subresource-integrity/ — ADR 0176.
   - Referrer Policy, https://w3c.github.io/webappsec-referrer-policy/, and Fetch Metadata Request
     Headers, https://w3c.github.io/webappsec-fetch-metadata/ — `net/src/referrer.rs`,

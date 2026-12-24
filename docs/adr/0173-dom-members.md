@@ -72,6 +72,7 @@ output of Chrome, which differs from the standard in small points: an own defaul
 before a prefix in scope, and void HTML elements end with ` />`. The walk is iterative.
 
 There is no XML parser. `DOMParser` still refuses the XML types with `NotSupportedError`.
+(Since ADR 0182 `DOMParser` parses the XML types with a parser of `swb-dom`.)
 
 ### 6. XPath
 

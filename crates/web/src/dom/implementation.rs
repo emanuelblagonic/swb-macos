@@ -9,9 +9,8 @@
 //! `DOMParser` parses are "already started"), and their `noscript` content
 //! is markup ([`swb_dom::Document::scripting_for`]). A `DOMParser` document
 //! has the URL of the window's document; a `createHTMLDocument` document
-//! is `about:blank`. Departure: `DOMParser` refuses the XML types with a
-//! `NotSupportedError` (swb has no XML parser; Chromium returns an
-//! `XMLDocument`).
+//! is `about:blank`. For the XML types `DOMParser` makes an XML document
+//! with the XML parser of `swb_dom` (ADR 0182).
 
 use swb_dom::{ElementData, NodeData, NodeId, QualName, local_name, ns};
 use swb_js::{GenericData, Tracer};
@@ -161,22 +160,29 @@ impl g::dom_parser::DOMParserImpl for WebState {
         Ok(cx.new_instance::<WebState>(data)?)
     }
 
-    /// <https://w3c.github.io/DOM-Parsing/#dom-domparser-parsefromstring>
-    /// for `text/html`: the HTML parser with scripting disabled makes the
-    /// document; its scripts are marked "already started".
+    /// <https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-domparser-parsefromstring>:
+    /// for `text/html` the HTML parser with scripting disabled makes the
+    /// document, and its scripts are marked "already started". For the
+    /// XML types the XML parser of `swb_dom` makes an XML document; a
+    /// text that is not well-formed gives a document with a
+    /// `parsererror` element (ADR 0182).
     fn parse_from_string(
         cx: &mut Cx<'_>,
         _this: Platform,
         string: String,
         type_: SupportedType,
     ) -> b::Result<NodeId> {
-        if type_ != SupportedType::TextHtml {
-            return Err(Exception::dom(
-                "NotSupportedError",
-                "swb does not parse XML documents.",
-            ));
-        }
-        let result = swb_dom::parse_document(dom_mut(cx.rt)?, &string);
+        let xml = match type_ {
+            SupportedType::TextHtml => None,
+            SupportedType::TextXml => Some("text/xml"),
+            SupportedType::ApplicationXml => Some("application/xml"),
+            SupportedType::ApplicationXhtmlXml => Some("application/xhtml+xml"),
+            SupportedType::ImageSvgXml => Some("image/svg+xml"),
+        };
+        let result = match xml {
+            Some(content_type) => dom_mut(cx.rt)?.parse_xml_document(&string, content_type),
+            None => swb_dom::parse_document(dom_mut(cx.rt)?, &string),
+        };
         let document = dom_result(cx.rt, result)?;
         state_mut(cx.rt)?.doc.parsed_documents.insert(document);
         Ok(document)

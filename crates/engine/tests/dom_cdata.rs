@@ -7,10 +7,11 @@
 //! the constructor errors and `createCDATASection` in HTML documents (it throws
 //! `NotSupportedError`). `html-parser`: the CDATA sections of the HTML parser, which
 //! make `Text` nodes in SVG and `MathML` content and comments elsewhere, never a
-//! `CDATASection`. `xml-documents`: the nodes that an XML document has; swb has no XML
-//! parser and no `CDATASection` nodes (ADR 0173 section 5), so every row
-//! of the case departs ([`departures`]): the page's scripts (`ShadyDOM`) only need the
-//! interface object.
+//! `CDATASection`. `xml-documents`: the nodes that an XML document has; swb has no
+//! `CDATASection` nodes (ADR 0173 section 5): the XML parser makes a text node of a
+//! CDATA section (ADR 0182) and `createCDATASection` throws, so every row of the case
+//! departs ([`departures`]): the page's scripts (`ShadyDOM`) only need the interface
+//! object.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -22,10 +23,6 @@ use serde_json::json;
 
 const PROBE: &str = "tools/probes/dom-cdata.json";
 const ANSWERS: &str = include_str!("data/dom-cdata.json");
-
-/// The rows of `xml-documents` that call `parseFromString` with an XML type: swb
-/// refuses it with a `NotSupportedError` (`crates/web/src/dom/implementation.rs`).
-const XML_REFUSED: &str = "DOMException NotSupportedError: Failed to execute 'parseFromString' on 'DOMParser': swb does not parse XML documents.";
 
 /// The answer of `createCDATASection` in an XML document.
 const NO_CDATA: &str = "DOMException NotSupportedError: Failed to execute 'createCDATASection' on 'Document': swb has no CDATASection nodes.";
@@ -57,10 +54,31 @@ fn departures() -> Vec<Departure> {
         "",
         json!("a<btin textfo|a<btin textfo"),
     ));
-    // `DOMParser` refuses the XML types, so the nodes of an XML document cannot be
-    // made by parsing.
-    for row in 0..6 {
-        out.push(Departure::new("xml-documents", row, "", json!(XML_REFUSED)));
+    // The XML parser makes a text node of each CDATA section (ADR 0182), so the node
+    // type, the node name, the interface and the serialization are those of text.
+    let text = [
+        (
+            0,
+            "",
+            json!(
+                "3:#text:Text:\"a<b&c\" | 3:#text:Text:\"t\" | 3:#text:Text:\"\" | 1:e:Element:e"
+            ),
+        ),
+        (1, "", json!("3:#text:Text:\"a<b\"")),
+        (2, "/0", json!(3)),
+        (2, "/1", json!("#text")),
+        (2, "/8", json!(false)),
+        (2, "/10", json!("[object Text]")),
+        (3, "/0", json!(3)),
+        (3, "/1", json!("Text")),
+        (3, "/5", json!("Text")),
+        (3, "/6", json!("Text")),
+        (3, "/7", json!(3)),
+        (4, "", json!("<r>a&lt;b&amp;ct<e>in e</e></r>")),
+        (5, "", json!("<r>a&lt;b&amp;ct<e>in e</e></r>")),
+    ];
+    for (row, pointer, value) in text {
+        out.push(Departure::new("xml-documents", row, pointer, value));
     }
     // `createDocument` exists (ADR 0173), but the arena has no `CDATASection` nodes.
     for row in 6..14 {
@@ -93,7 +111,7 @@ fn the_html_parser_makes_text_nodes_and_comments_of_cdata_sections() {
 }
 
 #[test]
-fn xml_documents_are_not_supported_so_no_cdata_section_node_exists() {
+fn a_cdata_section_of_an_xml_document_is_a_text_node() {
     let failures = failures("xml-documents");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

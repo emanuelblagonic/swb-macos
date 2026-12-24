@@ -426,7 +426,7 @@ const XHR_DEPARTURES: &[Departure] = &[
         "response-types",
         6,
         r#"["readystatechange:1:0:undefined/undefined!Event","loadstart:1:0:0/0","readystatechange:2:200:undefined/undefined!Event","readystatechange:3:200:undefined/undefined!Event","progress:3:200:21/21c","readystatechange:4:200:undefined/undefined!Event","load:4:200:21/21c",["[object Null]",null,null],"loadend:4:200:21/21c"]"#,
-        "swb has no XML parser: `responseXML` of an XML response is `null`",
+        "`responseXML` of an XML response is `null`: the XML parser of ADR 0182 is not used for responses yet",
     ),
     (
         "response-types",

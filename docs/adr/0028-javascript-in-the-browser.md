@@ -1011,8 +1011,8 @@ the same values, and two tests in `crates/engine/tests/script_dom.rs`):
   `parseFromString` for `text/html` runs the parser with scripting off into
   a temporary arena and copies the nodes under a new document node (the
   scripts are "already started"; `URL` is the window document's URL, as in
-  Chromium; `defaultView` is null). The XML types throw `NotSupportedError`
-  (swb has no XML parser; Chromium returns an `XMLDocument`); other values
+  Chromium; `defaultView` is null). The XML types threw `NotSupportedError`
+  (swb had no XML parser; ADR 0182 adds it); other values
   throw Chromium's `TypeError` (`SupportedType` enum). `createHTMLDocument`
   makes the doctype, `html`, `head`, `title` if a title is given (also an
   empty one; `undefined` gives none), `body`; its `URL` is `about:blank`.
@@ -3707,7 +3707,8 @@ Chromium 148 each; the Rust tests run the same cases):
 - **Departures of XHR** (rows in `crates/engine/tests/probe_net.rs`): a
   synchronous `open` throws `InvalidAccessError`; one `progress` event (Chromium
   fires one per chunk and a last one at `readyState` 4); `responseXML` and
-  `responseType` `"document"` are `null` for XML (no XML parser) and the
+  `responseType` `"document"` are `null` for XML (the XML parser of ADR
+  0182 is not used for responses yet) and the
   HTML document has the URL of the page; `statusText` is the standard phrase;
   a `Document` body is sent as its string; the order of the members of the
   prototype (the generator's); an odd trailing byte of UTF-16 text.
