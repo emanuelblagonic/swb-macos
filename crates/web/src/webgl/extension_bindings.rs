@@ -13,7 +13,7 @@
 //!
 //! <https://registry.khronos.org/webgl/specs/latest/1.0/#5.14.14>
 
-use swb_gpu_ipc::{ErrorCode, Extension};
+use swb_gpu_ipc::Extension;
 use swb_js::{ClassId, Gc, GenericData, Object, Slots, Tracer, Value};
 
 use super::bindings::{ContextData, ctx, data, object_ref};
@@ -143,19 +143,16 @@ fn context_of(cx: &mut Cx<'_>, this: Platform) -> b::Result<Platform> {
 }
 
 /// The context object of the extension object `this` for a member that
-/// draws or changes objects. `None`, with `INVALID_OPERATION` on the
-/// context, when the context was lost after the extension was enabled
-/// (also when it was restored since: the page must enable the extension
-/// again).
+/// draws or changes objects. `None` when the context was lost after the
+/// extension was enabled (also when it was restored since: the page must
+/// enable the extension again); the member then does nothing and makes no
+/// error (Chrome 159, measured: probe case `webgl1-lost-extensions`; the
+/// Khronos page `conformance/offscreencanvas/context-lost` wants it so).
 pub(super) fn live_context_of(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Platform>> {
     let key = b::glue::generic_data::<ExtensionObject>(cx.rt, this)?.key;
     let context = context_of(cx, this)?;
     let ctx = ctx(cx, context)?;
-    if ctx.key() != key || !ctx.live() {
-        ctx.error(ErrorCode::InvalidOperation);
-        return Ok(None);
-    }
-    Ok(Some(context))
+    Ok((ctx.key() == key && ctx.live()).then_some(context))
 }
 
 impl g::web_gl_lose_context::WebGLLoseContextImpl for WebState {

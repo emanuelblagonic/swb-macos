@@ -62,6 +62,10 @@ pub(super) struct ShaderState {
     pub(super) kind: ShaderKind,
     /// The source of the last `shaderSource`.
     source: String,
+    /// The source of the last `compileShader`, while `source` is a later
+    /// one (`WEBGL_debug_shaders`). Its bytes stay in the page's count of
+    /// retained bytes.
+    compiled_source: Option<String>,
     /// The result of the last `compileShader`.
     compiled: Option<Rc<Shader>>,
     /// `deleteShader` was called: the shader ends when no program has it.
@@ -289,6 +293,7 @@ impl Context {
             ShaderState {
                 kind,
                 source: String::new(),
+                compiled_source: None,
                 compiled: None,
                 deleted: false,
                 attached: 0,
@@ -307,19 +312,21 @@ impl Context {
         let Some(id) = self.shader_arg(shader) else {
             return;
         };
-        let old = self
-            .shadow
-            .programs
-            .shaders
-            .get(&id)
-            .map_or(0, |s| s.source.len() as u64);
         if !self.page.retain(&self.shared, source.len() as u64) {
             self.error(ErrorCode::OutOfMemory);
             return;
         }
-        self.page.release_retained(&self.shared, old);
-        if let Some(state) = self.shadow.programs.shaders.get_mut(&id) {
-            state.source = source;
+        let Some(state) = self.shadow.programs.shaders.get_mut(&id) else {
+            return;
+        };
+        let old = std::mem::replace(&mut state.source, source);
+        // The first source after a compile is kept: it is what
+        // `getTranslatedShaderSource` answers with until the next compile.
+        let compiled = state.compiled.as_ref().is_some_and(|c| c.compiled);
+        if compiled && state.compiled_source.is_none() {
+            state.compiled_source = Some(old);
+        } else {
+            self.page.release_retained(&self.shared, old.len() as u64);
         }
     }
 
@@ -343,6 +350,9 @@ impl Context {
         let result = swb_glsl::compile(stage, &state.source, &limits);
         if let Some(state) = self.shadow.programs.shaders.get_mut(&id) {
             state.compiled = Some(Rc::new(result));
+            if let Some(old) = state.compiled_source.take() {
+                self.page.release_retained(&self.shared, old.len() as u64);
+            }
         }
     }
 
@@ -375,13 +385,19 @@ impl Context {
         }
     }
 
-    /// The source of shader `id` if its last compile succeeded, "" if
-    /// not; `None` for a shader without state (`WEBGL_debug_shaders`).
+    /// The source that the last compile of shader `id` had, if the compile
+    /// succeeded, "" if not; `None` for a shader without state
+    /// (`WEBGL_debug_shaders`). A `shaderSource` after the compile does not
+    /// change the answer (the Khronos page
+    /// `conformance/extensions/webgl-debug-shaders`).
     pub(super) fn shader_source_if_compiled(&self, id: u32) -> Option<String> {
         let state = self.shadow.programs.shaders.get(&id)?;
         let compiled = state.compiled.as_ref().is_some_and(|c| c.compiled);
         Some(if compiled {
-            state.source.clone()
+            state
+                .compiled_source
+                .clone()
+                .unwrap_or_else(|| state.source.clone())
         } else {
             String::new()
         })
@@ -435,8 +451,9 @@ impl Context {
             .get(&id)
             .is_some_and(|s| s.deleted && s.attached == 0);
         if free && let Some(state) = self.shadow.programs.shaders.remove(&id) {
+            let kept = state.compiled_source.as_ref().map_or(0, String::len);
             self.page
-                .release_retained(&self.shared, state.source.len() as u64);
+                .release_retained(&self.shared, (state.source.len() + kept) as u64);
             self.record(&Command::DeleteShader { shader: id });
         }
     }

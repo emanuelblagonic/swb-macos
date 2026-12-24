@@ -7,7 +7,11 @@
 //!   `webgl1-float`, `webgl1-float-pixels`, `webgl1-ext-misc`): one list
 //!   in Chrome's order, the objects with Chrome's class names, the
 //!   floating-point textures with their stored values (above 1, below 0),
-//!   what each extension turns on;
+//!   what each extension turns on; the members of the extension objects
+//!   on a lost and on a restored context (`webgl1-lost-extensions`);
+//! - `IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` by the state of the
+//!   read framebuffer, and the component type of an attachment
+//!   (`read-format-parameters`);
 //! - `texSubImage2D` from a canvas and from other sources with another
 //!   format or type than the image's (`tex-sub-image-sources`);
 //! - the unpack flags with views of the packed 16-bit types and of floats
@@ -446,4 +450,21 @@ fn a_2d_canvas_in_a_worker_feeds_its_placeholder() {
 #[test]
 fn webgl_in_a_worker_feeds_its_placeholder() {
     check("offscreen-worker-webgl");
+}
+
+/// The members of `OES_vertex_array_object`, `ANGLE_instanced_arrays` and
+/// `WEBGL_draw_buffers` do nothing and make no error on a lost context
+/// and, for the objects of before the loss, on a restored one.
+#[test]
+fn the_extension_members_of_a_lost_context_make_no_error() {
+    check("webgl1-lost-extensions");
+}
+
+/// The read format parameters are `null` with `INVALID_OPERATION` when the
+/// read framebuffer is not complete or its read buffer has no image, and
+/// they name the format of a multisampled image; the combined depth and
+/// stencil point has no component type.
+#[test]
+fn the_read_format_parameters_follow_the_read_framebuffer() {
+    check("read-format-parameters");
 }

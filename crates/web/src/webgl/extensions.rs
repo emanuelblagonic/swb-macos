@@ -491,23 +491,45 @@ impl Context {
                 Some(Param::Text("WebKit WebGL"))
             }
             COMPRESSED_TEXTURE_FORMATS => Some(Param::Uint32Array(self.compressed_formats())),
-            IMPLEMENTATION_COLOR_READ_FORMAT | IMPLEMENTATION_COLOR_READ_TYPE => {
-                let (_, info, attached) = self.read_image().ok()?;
+            _ => None,
+        }
+    }
+
+    /// `IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` (`None` for another
+    /// name): the first pair that `readPixels` takes for the image of the
+    /// read buffer. `null` with `INVALID_OPERATION` when the read
+    /// framebuffer is not complete or its read buffer has no image
+    /// (OpenGL ES 3.0.6 §6.1.1 has no rule; Chrome 159, measured: probe
+    /// case `read-format-parameters`; the Khronos page
+    /// `conformance/extensions/oes-texture-float` wants it so).
+    pub(super) fn read_format_parameter(&mut self, pname: u32) -> Option<Param> {
+        if !matches!(
+            pname,
+            IMPLEMENTATION_COLOR_READ_FORMAT | IMPLEMENTATION_COLOR_READ_TYPE
+        ) {
+            return None;
+        }
+        let pair = self
+            .read_buffer_image()
+            .ok()
+            .and_then(|(_, info, attached)| {
                 let sized = attached
                     .and_then(|a| self.attached_image(a))
                     .and_then(|facts| SizedFormat::from_gl(facts.format));
-                let (format, kind) = self.read_pairs_of(&info, sized)?.first().copied()?;
-                let value = if pname == IMPLEMENTATION_COLOR_READ_FORMAT {
-                    format
-                } else if self.webgl1() && kind == HALF_FLOAT {
-                    super::webgl1::HALF_FLOAT_OES
-                } else {
-                    kind
-                };
-                Some(Param::Int(i64::from(value)))
-            }
-            _ => None,
-        }
+                self.read_pairs_of(&info, sized)?.first().copied()
+            });
+        let Some((format, kind)) = pair else {
+            self.error(ErrorCode::InvalidOperation);
+            return Some(Param::Null);
+        };
+        let value = if pname == IMPLEMENTATION_COLOR_READ_FORMAT {
+            format
+        } else if self.webgl1() && kind == HALF_FLOAT {
+            super::webgl1::HALF_FLOAT_OES
+        } else {
+            kind
+        };
+        Some(Param::Int(i64::from(value)))
     }
 
     /// `COMPRESSED_TEXTURE_FORMATS`: the formats of the enabled

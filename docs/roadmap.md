@@ -4546,8 +4546,17 @@ findings to the area where they belong.
   one compressed texture suite; Chromium lists 29 to 32 extensions
   (`WEBGL_lose_context`, `EXT_color_buffer_float`, the compressed
   formats). (M23 step 3)
-- WebGL in workers (WebGL on an `OffscreenCanvas` in a window: ADR 0183 section 2). (M23 step 3)
-- Canvases in messages and workers (ADR 0183 section 3), what is open:
+- Canvases in messages and workers, WebGL in workers (ADR 0183 section
+  3), what is open:
+  - The Khronos page
+    `conformance/offscreencanvas/offscreencanvas-transfer-image-bitmap`
+    (and the one of `conformance2`) stops after 121 passed checks: it
+    starts 32 workers that never end, each with one context. swb gives
+    the workers of a page 8 channels, and the host has 32 contexts for
+    all pages, which the page's own 16 contexts and the workers' fill.
+    To pass, a worker without work must give its contexts back when it
+    collects them (a collection of all runtimes of the page when the
+    host is full), and the page needs more channels.
   - `createImageBitmap` of a canvas without pixels (a size of 0, or a
     detached `OffscreenCanvas`): the error is Chrome's
     (`InvalidStateError`), the message is not ("The image source's
@@ -4576,6 +4585,31 @@ findings to the area where they belong.
     at its tasks: until then the blame state of the host holds its
     oldest request, and an end of the GPU process by another page can
     be blamed on the worker's page.
+- Found with the Khronos pages of `conformance/extensions` (ADR 0183;
+  the pages that are not named pass, or their extension is not offered):
+  - Apple's software renderer keeps reading element 0 of an attribute
+    whose divisor went from 1 back to 0 (`vertexAttribDivisor(i, 1)`, an
+    instanced draw, `vertexAttribDivisor(i, 0)`, a draw: every vertex
+    has the first color; both versions). The accelerated renderer and
+    Chrome draw the attribute per vertex. `angle-instanced-arrays` has 4
+    failed checks of 168 from it on the software renderer. A way around
+    it belongs in `gl-ffi` (`vertex_attrib_divisor`).
+  - `ext-color-buffer-half-float` (115 passed, 30 failed):
+    `copyTexImage2D` and `copyTexSubImage2D` from a floating-point
+    framebuffer in a WebGL 1 context (the known difference of ADR 0183).
+  - `ext-texture-compression-rgtc` (87 passed, 4 failed): a level whose
+    implied base level has a size that is no multiple of 4 (4 by 12 for
+    level 1 of 2 by 6) must be `INVALID_VALUE`.
+  - `khr-parallel-shader-compile` (5 passed, 4 failed): its shader is
+    longer than the 1 MiB that swb takes (ADR 0061), so nothing compiles.
+  - `oes-texture-float-with-video`, `oes-texture-half-float-with-video`
+    (27 passed, 24 failed each): the colors of the video frames are
+    (255, 0, 0) and (0, 255, 0); the pages want those of Chrome's decoder
+    (234, 51, 35 and 117, 251, 76). Not looked at: the pages of
+    `conformance/textures/video` were not run for comparison.
+  - `angle-instanced-arrays-out-of-bounds`, `oes-element-index-uint`:
+    they load a shader with a synchronous `XMLHttpRequest`, which swb
+    does not have.
 - An asynchronous present in the GUI: show the previous image when the
   GPU process is late. Now a shader that does not end freezes the window
   for up to the 5 s deadline (ADR 0060 section 4). (M23 step 3)

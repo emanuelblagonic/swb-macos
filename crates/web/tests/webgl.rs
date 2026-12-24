@@ -328,9 +328,11 @@ fn a_task_flushes_once() {
     assert_eq!(recorder.commands.len(), 5, "{:?}", recorder.commands);
 }
 
-/// A worker has no WebGL names (ADR 0060 section 10).
+/// A worker has the WebGL names (ADR 0183 section 3; ADR 0060 section 10
+/// had none). `engine/tests/webgl_workers.rs` has the contexts of a
+/// worker.
 #[test]
-fn a_worker_has_no_webgl_names() {
+fn a_worker_has_the_webgl_names() {
     let (mut rt, _) = runtime("<!DOCTYPE html>");
     assert_eq!(
         answer(&mut rt, "typeof WebGL2RenderingContext"),
@@ -342,9 +344,9 @@ fn a_worker_has_no_webgl_names() {
     assert_eq!(
         answer(
             &mut worker,
-            "[typeof WebGL2RenderingContext, typeof WebGLBuffer]"
+            "[typeof WebGL2RenderingContext, typeof WebGLRenderingContext, typeof WebGLBuffer]"
         ),
-        serde_json::json!(["undefined", "undefined"])
+        serde_json::json!(["function", "function", "function"])
     );
 }
 

@@ -951,6 +951,21 @@ impl Context {
     /// multisampled one, a read buffer `NONE` or one without an image
     /// (`INVALID_OPERATION`).
     pub(super) fn read_image(&self) -> Result<([u32; 2], FormatInfo, Option<Attached>), ErrorCode> {
+        if let Some(id) = self.shadow.framebuffers.read
+            && self.framebuffer_status(id) == FRAMEBUFFER_COMPLETE
+            && self.framebuffer_samples(id) > 0
+        {
+            return Err(ErrorCode::InvalidOperation);
+        }
+        self.read_buffer_image()
+    }
+
+    /// [`Context::read_image`] without the rule for a multisampled
+    /// framebuffer: the image whose format the read parameters name
+    /// (`IMPLEMENTATION_COLOR_READ_FORMAT`).
+    pub(super) fn read_buffer_image(
+        &self,
+    ) -> Result<([u32; 2], FormatInfo, Option<Attached>), ErrorCode> {
         let Some(id) = self.shadow.framebuffers.read else {
             if self.shadow.framebuffers.default_read == ColorBuffer::None {
                 return Err(ErrorCode::InvalidOperation);
@@ -960,9 +975,6 @@ impl Context {
         };
         if self.framebuffer_status(id) != FRAMEBUFFER_COMPLETE {
             return Err(ErrorCode::InvalidFramebufferOperation);
-        }
-        if self.framebuffer_samples(id) > 0 {
-            return Err(ErrorCode::InvalidOperation);
         }
         let attached = self.read_attachment();
         match attached.and_then(|a| self.attached_image(a).map(|f| (f, a))) {

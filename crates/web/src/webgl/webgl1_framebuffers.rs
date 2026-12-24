@@ -248,6 +248,13 @@ impl Context {
                 let srgb = self.attached_image(a).is_some_and(|f| f.info.srgb);
                 int(if srgb { 0x8C40 } else { 0x2601 })
             }
+            // The combined point has no component type (OpenGL ES 3.0.6
+            // §6.1.13, as in a WebGL 2 context; Chrome 159, measured:
+            // probe case `read-format-parameters`).
+            (Some(_), COMPONENT_TYPE) if a == Attachment::DepthStencil => {
+                self.error(ErrorCode::InvalidOperation);
+                return Param::Null;
+            }
             // `WEBGL_color_buffer_float`, `EXT_color_buffer_half_float`:
             // FLOAT or UNSIGNED_NORMALIZED_EXT (the member layer lets the
             // name through with one of them).

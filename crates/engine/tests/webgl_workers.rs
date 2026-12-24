@@ -11,6 +11,8 @@
 //! - A GPU process that hangs on the work of a worker is blamed on the
 //!   worker's page (ADR 0060 section 5): after three ends neither the page
 //!   nor its workers get a context.
+//! - A worker of a page without a GPU host gets `null` and the event
+//!   `webglcontextcreationerror`.
 //!
 //! `webgl_complete.rs` has the answers of Chrome (probe case
 //! `offscreen-worker-webgl`, macOS). The GPU process is the `swb` binary
@@ -50,12 +52,16 @@ fn host(deadline: Duration) -> WebGlHost {
 
 /// [`PAGE`] with WebGL on `host` and the clock `mode`.
 fn open(host: &WebGlHost, mode: ClockMode) -> Page {
+    open_with(Some(host.clone()), mode)
+}
+
+/// [`PAGE`] with WebGL on `host` (`None`: the page has no GPU host).
+fn open_with(host: Option<WebGlHost>, mode: ClockMode) -> Page {
     let mut site = MediaSite::new(FOLDER, PAGE);
     site.data_urls = true;
-    let host = host.clone();
     let (page, _) = open_page(site, VIEW, mode, move |page| {
         page.set_javascript(true);
-        page.set_webgl_host(Some(host));
+        page.set_webgl_host(host);
     });
     page
 }
@@ -84,6 +90,33 @@ fn until_true(page: &mut Page, js: &str, limit: Duration) {
         evaluate(page, "got"),
         page.console_messages()
     );
+}
+
+/// A worker of a page without a GPU host: no context of either version,
+/// on a canvas of its own and on one of a placeholder element, and the
+/// event at the canvas.
+#[test]
+fn a_worker_of_a_page_without_a_gpu_host_gets_no_context() {
+    on_page_thread(|| {
+        let mut page = open_with(None, ClockMode::Virtual);
+        let worker = "const seen = []; const o = new OffscreenCanvas(4, 4); \
+            o.addEventListener('webglcontextcreationerror', (e) => seen.push(e.type)); \
+            const first = [o.getContext('webgl'), o.getContext('webgl2')]; \
+            onmessage = (e) => postMessage([first, e.data.getContext('webgl'), seen, typeof WebGLRenderingContext]);";
+        evaluate(
+            &mut page,
+            &format!(
+                "(() => {{ const w = mk({worker:?}); const o = placeholder().transferControlToOffscreen(); \
+                 w.postMessage(o, [o]); return 1; }})()"
+            ),
+        );
+        until_true(&mut page, "got.length === 1", Duration::from_secs(60));
+        let events = json!(["webglcontextcreationerror", "webglcontextcreationerror"]);
+        assert_eq!(
+            evaluate(&mut page, "got[0]"),
+            json!([[null, null], null, events, "function"])
+        );
+    });
 }
 
 /// A worker that makes three contexts and keeps them.

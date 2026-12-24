@@ -864,6 +864,8 @@ compile with a log and a `warn!` (ADR 0061 section 1; Chromium compiles
 them, measured).
 **`OffscreenCanvas` and WebGL in workers:** `OffscreenCanvas` does not
 exist in swb; a worker has no WebGL names. All three are backlog items.
+(Amended: WebGL 1 is ADR 0180; `OffscreenCanvas` and WebGL in workers
+are ADR 0183 sections 2 and 3.)
 
 ### 11. Tests
 

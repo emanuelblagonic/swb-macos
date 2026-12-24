@@ -164,6 +164,25 @@ without it would break pages that work now. `WEBGL_provoking_vertex` and
   the process must be safe alone: OpenGL 4.1 has no such clamp, and
   Apple's driver ended the process in `glGenerateMipmap` with a base
   level past the levels.
+- `getParameter` of `IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` is
+  `null` with `INVALID_OPERATION` when the read framebuffer is not
+  complete or its read buffer has no image (no color attachment,
+  `readBuffer(NONE)`). For a multisampled framebuffer it names the pair
+  of the image's format, though `readPixels` refuses the read. Before,
+  the answer was `RGBA` and `UNSIGNED_BYTE` in all these states (probe
+  case `read-format-parameters`).
+- `getFramebufferAttachmentParameter` of
+  `FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE_EXT` at
+  `DEPTH_STENCIL_ATTACHMENT` is `INVALID_OPERATION` in a WebGL 1 context
+  too (the same probe case).
+- A member of `OES_vertex_array_object`, `ANGLE_instanced_arrays` or
+  `WEBGL_draw_buffers` on a lost context, or on a restored one with the
+  object of before the loss, does nothing and makes no error; before,
+  it made `INVALID_OPERATION` (probe case `webgl1-lost-extensions`).
+- `getTranslatedShaderSource` answers with the source of the last
+  compile, also after a later `shaderSource`. The kept source stays in
+  the page's count of retained bytes until the next compile or the end
+  of the shader.
 
 ## 2. WebGL on `OffscreenCanvas`
 
@@ -555,6 +574,14 @@ worker's context: it takes the newest frame of the link.
   a storage, as a page process that does not clamp would send them.
 - Unit tests of `gpu/src/execute/levels.rs`, `webgl1.rs`,
   `webgl1_textures.rs` and `formats.rs`.
+- The Khronos pages of `conformance/extensions` (52) and of
+  `conformance/offscreencanvas` and `conformance2/offscreencanvas` (20),
+  on Apple's software renderer: `oes-texture-float` 119 and 0 (105 and
+  14 before the rules above), `oes-texture-half-float` 135 and 0 (123
+  and 12), `webgl-debug-shaders` 32 and 0 (31 and 1),
+  `offscreencanvas/context-lost` 2 and 0 (1 and 1), `context-lost-worker`
+  5 and 0 (4 and 1). The pages that still fail are in the roadmap
+  backlog.
 - The Khronos pages `cube-incomplete-fbo`,
   `rendering-sampling-feedback-loop`, `tex-image-with-format-and-type`
   and `tex-image-and-sub-image-2d-with-array-buffer-view` of

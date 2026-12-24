@@ -3682,6 +3682,10 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
   system (`just test-webgl` runs it): the end of a worker, a page and a worker that both wait for the GPU
   process (real and virtual time), the limits, the blame of a hang by a worker. The probe case
   `offscreen-worker-webgl` (`webgl_complete.rs`, macOS) has Chrome's answers; it was measured in real time.
+- The probe cases `webgl1-lost-extensions` (the members of the extension objects of WebGL 1 on a lost and on a
+  restored context) and `read-format-parameters` (`IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` by the state of
+  the read framebuffer, the component type of an attachment; both versions) came from failed checks of Khronos
+  pages (`conformance/offscreencanvas/context-lost`, `conformance/extensions/oes-texture-float`).
 
 ### Media: test files, real files and probes (M14)
 

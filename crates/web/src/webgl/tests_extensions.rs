@@ -386,7 +386,21 @@ fn debug_shaders_and_the_completion_status() {
     assert_eq!(gl.translated_shader_source(shader), "", "not compiled");
     gl.compile_shader(shader);
     assert_eq!(gl.translated_shader_source(shader), source);
+    // A new source changes the answer at the next compile only.
+    let later = "#version 300 es\nvoid main() { gl_Position = vec4(1.0); }\n";
+    gl.shader_source(shader, later.to_owned());
+    assert_eq!(gl.translated_shader_source(shader), source);
+    gl.shader_source(shader, later.to_owned());
+    assert_eq!(gl.translated_shader_source(shader), source);
+    assert_eq!(
+        gl.shared.retained.get(),
+        (source.len() + later.len()) as u64
+    );
+    gl.compile_shader(shader);
+    assert_eq!(gl.translated_shader_source(shader), later);
+    assert_eq!(gl.shared.retained.get(), later.len() as u64);
     gl.shader_source(shader, "nothing".to_owned());
+    assert_eq!(gl.shared.retained.get(), (later.len() + 7) as u64);
     gl.compile_shader(shader);
     assert_eq!(
         gl.translated_shader_source(shader),
@@ -394,7 +408,12 @@ fn debug_shaders_and_the_completion_status() {
         "the compile failed"
     );
     assert_eq!(error(&mut gl), 0);
+    // The kept source of a compile ends with the shader.
+    gl.shader_source(shader, source.to_owned());
+    gl.compile_shader(shader);
+    gl.shader_source(shader, later.to_owned());
     gl.delete_shader(Some(shader));
+    assert_eq!(gl.shared.retained.get(), 0);
     assert_eq!(gl.translated_shader_source(shader), "");
     assert_eq!(error(&mut gl), INVALID_OPERATION);
     let _ = INVALID_FRAMEBUFFER_OPERATION;

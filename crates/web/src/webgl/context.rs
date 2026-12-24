@@ -1064,6 +1064,9 @@ impl Context {
         if let Some(param) = self.extension_parameter(pname) {
             return param;
         }
+        if let Some(param) = self.read_format_parameter(pname) {
+            return param;
+        }
         if let Some(param) = self.fixed_parameter(pname) {
             return param;
         }
@@ -1136,9 +1139,7 @@ impl Context {
                 .map_or(Param::Null, |id| Param::Object(ObjectKind::Program, id)), // CURRENT_PROGRAM
             // The defaults of the state of members that are not done.
             0x86A3 => Param::Uint32Array(Vec::new()), // COMPRESSED_TEXTURE_FORMATS
-            0x8B9B => int(0x1908),                    // IMPLEMENTATION_COLOR_READ_FORMAT: RGBA
-            0x8B9A => int(0x1401), // IMPLEMENTATION_COLOR_READ_TYPE: UNSIGNED_BYTE
-            0x8E24 | 0x8E23 => Param::Bool(false), // TRANSFORM_FEEDBACK_ACTIVE, _PAUSED
+            0x8E24 | 0x8E23 => Param::Bool(false),    // TRANSFORM_FEEDBACK_ACTIVE, _PAUSED
             // The bindings of objects that are not made: SAMPLER_BINDING,
             // TRANSFORM_FEEDBACK_BINDING, TRANSFORM_FEEDBACK_BUFFER_BINDING.
             0x8919 | 0x8E25 | 0x8C8F => Param::Null,
