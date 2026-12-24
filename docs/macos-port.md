@@ -324,24 +324,27 @@ Found on the way and not fixed:
 WebGL was completed on 2026-12-24 (docs/devlog.md), with nothing half done.
 Candidates for the next round:
 
-1. Linux: `just check`, then the merge into `main`. Nothing of this branch ran
+1. The original's 5 commits after aeb34522 (up to ad8163e5, 2026-12-24): a
+   trial merge has conflicts in 21 files, most of them WebGL files that the
+   original's maintenance split. Then the full checks again.
+2. Linux: `just check`, then the merge into `main`. Nothing of this branch ran
    on Linux.
-2. A person uses the browser for some days: sign-in with a real account, files,
+3. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
-3. What pages miss most: `@import` in style sheets, `<mask>` and text in
+4. What pages miss most: `@import` in style sheets, `<mask>` and text in
    `<clipPath>` of SVG, `visualViewport` and
    `document.open()` after the load, `@scope`, number, date and
    color fields.
-4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
+5. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
    video calls (`RTCPeerConnection`, `navigator.mediaDevices`), passkeys
    (`navigator.credentials`), `AudioContext`, service workers with `caches` and
    push, `Notification`, `geolocation`, `navigator.locks`, `SharedWorker`,
    `SharedArrayBuffer`, view transitions, `CSS.highlights`, `navigation`,
    `scheduler`, `trustedTypes`, `cookieStore`, speech, `TouchEvent`,
    picture-in-picture, WebGPU.
-5. Safety and distribution: every tab runs in one process on one thread, cookies
+6. Safety and distribution: every tab runs in one process on one thread, cookies
    are not encrypted, there is no sandbox and no signature of a developer, so
    other Macs refuse the application.
-6. Large projects: a compiler for JavaScript and WebAssembly, WebGL over Metal if Apple
+7. Large projects: a compiler for JavaScript and WebAssembly, WebGL over Metal if Apple
    removes OpenGL,
    vertical and right-to-left text.

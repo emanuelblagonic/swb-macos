@@ -3,7 +3,10 @@
 This repository is a port of [senko/swb](https://github.com/senko/swb) to macOS on Apple
 silicon. The original is developed and tested on Linux; this port on macOS 26. The port
 started from the original's commit 9de7560f (2026-12-22) and contains its commits up to
-aeb34522 (2026-12-23, M23 step 8a).
+aeb34522 (2026-12-23, M23 step 8a). The original has 5 newer commits that are not here, up to
+ad8163e5 (2026-12-24, "M23 done"): faster raster paths for canvas images, the end of its
+WebGL 2 milestone, and a maintenance that moves much of its WebGL code. A trial merge has
+conflicts in 21 files.
 
 This page compares the two. "All" in a table means that the code has no condition for a
 platform, so a Linux build of this repository has the feature too. Commit hashes are
@@ -14,7 +17,7 @@ those of this repository.
 | | Original (Linux) | This port (macOS) |
 |---|---|---|
 | Window, fonts, keyboard, sound, video, JavaScript | yes | yes |
-| WebGL 2 | in work, for EGL and OpenGL ES | yes, on the OpenGL 4.1 of macOS (ADR 0179), and more of the interface: uniform buffers, transform feedback, pixel buffers, all texture sources (ADR 0180, 0181) |
+| WebGL 2 | yes, for EGL and OpenGL ES; off in the default build. Finished on 2026-12-24 for its target page, a voxel game, without the parts in the next column | yes, on the OpenGL 4.1 of macOS (ADR 0179), and more of the interface: uniform buffers, transform feedback, pixel buffers, all texture sources (ADR 0180, 0181) |
 | WebGL 1, WebGL extensions, `OffscreenCanvas` with WebGL and in workers | no | yes, the code is for all systems (ADR 0180, 0181, 0183) |
 | Pointer lock | yes | yes, from the original |
 | Tabs, history, bookmarks, downloads, menus, find, zoom | no | yes, on macOS only |
