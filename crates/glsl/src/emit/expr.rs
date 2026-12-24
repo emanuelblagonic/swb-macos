@@ -14,19 +14,43 @@ use crate::tree::{AssignOp, BinaryOp, Callee, ExprId, ExprKind, TypeBase, UnaryO
 use crate::types::{BUILTIN_DEPTH_RANGE, Base, Scalar, Target, Type};
 
 /// The precedence levels, from the loosest.
-const COMMA: u8 = 1;
-const ASSIGN: u8 = 2;
+pub(super) const COMMA: u8 = 1;
+pub(super) const ASSIGN: u8 = 2;
 const TERNARY: u8 = 3;
 const PREFIX: u8 = 15;
-const POSTFIX: u8 = 16;
+pub(super) const POSTFIX: u8 = 16;
 const PRIMARY: u8 = 17;
 
 /// A piece of work: an expression to write where at least `min` binds, or
 /// text.
-enum Task {
+pub(super) enum Task {
     Expr(ExprId, u8),
     Text(&'static str),
     Owned(String),
+}
+
+/// How the index of `a[i]` is written (ADR 0061 section 5).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Bound {
+    /// A bare integer literal: the checker has range-checked it.
+    Literal,
+    /// `clamp(i, 0, N)`, with the largest index.
+    Clamp(u32),
+    /// `min(i, Nu)` for an index of type `uint`, with the largest index.
+    Min(u32),
+    /// Neither a size nor a type is known: `0`, and the emission fails.
+    Unknown,
+}
+
+impl Bound {
+    /// The text before and after the index expression.
+    pub(super) fn wrap(self) -> (&'static str, String) {
+        match self {
+            Self::Clamp(n) => ("clamp(", format!(", 0, {n})")),
+            Self::Min(n) => ("min(", format!(", {n}u)")),
+            Self::Literal | Self::Unknown => ("", String::new()),
+        }
+    }
 }
 
 fn binary(op: BinaryOp) -> (u8, &'static str) {
@@ -70,6 +94,26 @@ fn assign(op: AssignOp) -> &'static str {
         A::BitXor => " ^= ",
         A::BitOr => " |= ",
     }
+}
+
+/// The binary operator of a compound assignment (`+=` has `+`): its
+/// precedence and text. `None` for `=`.
+pub(super) fn compound(op: AssignOp) -> Option<(u8, &'static str)> {
+    use AssignOp as A;
+    use BinaryOp as B;
+    Some(binary(match op {
+        A::Assign => return None,
+        A::Mul => B::Mul,
+        A::Div => B::Div,
+        A::Mod => B::Mod,
+        A::Add => B::Add,
+        A::Sub => B::Sub,
+        A::Shl => B::Shl,
+        A::Shr => B::Shr,
+        A::BitAnd => B::BitAnd,
+        A::BitXor => B::BitXor,
+        A::BitOr => B::BitOr,
+    }))
 }
 
 /// The text of a float literal that reads back as the same `f32`.
@@ -123,7 +167,7 @@ impl Emitter<'_> {
     }
 
     /// The precedence of a node and its parts in order.
-    fn node(&mut self, e: ExprId) -> (u8, Vec<Task>) {
+    pub(super) fn node(&mut self, e: ExprId) -> (u8, Vec<Task>) {
         use Task::{Expr, Owned, Text};
         let tree = self.tree;
         match &tree.expr(e).kind {
@@ -182,16 +226,7 @@ impl Emitter<'_> {
             ),
             ExprKind::Index(a, i) => (POSTFIX, self.index(*a, *i)),
             ExprKind::Field(a, f) => {
-                let field = match self.info.exprs.get(a.index()).map(|t| t.ty) {
-                    Some(t) if t.array.is_none() => match t.base {
-                        Base::Struct(id) if id != BUILTIN_DEPTH_RANGE => {
-                            interface_name(tree.name(*f))
-                        }
-                        Base::Block(_) => interface_name(tree.name(*f)),
-                        _ => tree.name(*f).to_owned(),
-                    },
-                    _ => tree.name(*f).to_owned(),
-                };
+                let field = self.field_name(*a, *f);
                 (POSTFIX, vec![Expr(*a, POSTFIX), Text("."), Owned(field)])
             }
             ExprKind::Call { callee, args } => (PRIMARY, self.call(e, *callee, args)),
@@ -209,14 +244,25 @@ impl Emitter<'_> {
         }
     }
 
-    /// `a[i]`, with the index clamped to the size of `a` (an array, the
-    /// components of a vector, the columns of a matrix), unless it is a bare
-    /// integer literal, which the checker has range-checked. A constant
-    /// expression is clamped too: its value can be undefined (`1/0`), and the
-    /// driver would fold it its own way. The index is evaluated once, as in
-    /// the source.
-    fn index(&self, a: ExprId, i: ExprId) -> Vec<Task> {
-        use Task::{Expr, Owned, Text};
+    /// The emitted name of the field or swizzle `f` of `a`.
+    pub(super) fn field_name(&self, a: ExprId, f: crate::NameId) -> String {
+        let name = self.tree.name(f);
+        match self.info.exprs.get(a.index()).map(|t| t.ty) {
+            Some(t) if t.array.is_none() => match t.base {
+                Base::Struct(id) if id != BUILTIN_DEPTH_RANGE => interface_name(name),
+                Base::Block(_) => interface_name(name),
+                _ => name.to_owned(),
+            },
+            _ => name.to_owned(),
+        }
+    }
+
+    /// How the index of `a[i]` is written: clamped to the size of `a` (an
+    /// array, the components of a vector, the columns of a matrix), unless
+    /// it is a bare integer literal, which the checker has range-checked. A
+    /// constant expression is clamped too: its value can be undefined
+    /// (`1/0`), and the driver would fold it its own way.
+    pub(super) fn bound(&self, a: ExprId, i: ExprId) -> Bound {
         if self.variable_sampler_index(a, i) {
             // Not the sampler of a texture function (`call` writes that).
             self.essl1.sampler_index.set(true);
@@ -234,32 +280,38 @@ impl Emitter<'_> {
                     _ => None,
                 },
             });
-        let mut parts = vec![Expr(a, POSTFIX), Text("[")];
+        let literal = matches!(self.tree.expr(i).kind, ExprKind::Int(_) | ExprKind::Uint(_));
         match (index, size) {
-            (Some(t), Some(n))
-                if n > 0
-                    && !matches!(self.tree.expr(i).kind, ExprKind::Int(_) | ExprKind::Uint(_)) =>
-            {
+            (Some(t), Some(n)) if n > 0 && !literal => {
                 if t.ty.as_scalar() == Some(Scalar::Uint) {
-                    parts.push(Text("min("));
-                    parts.push(Expr(i, ASSIGN));
-                    parts.push(Owned(format!(", {}u)", n - 1)));
+                    Bound::Min(n - 1)
                 } else {
-                    parts.push(Text("clamp("));
-                    parts.push(Expr(i, ASSIGN));
-                    parts.push(Owned(format!(", 0, {})", n - 1)));
+                    Bound::Clamp(n - 1)
                 }
             }
-            // A bare literal: the checker has range-checked it.
-            _ if matches!(self.tree.expr(i).kind, ExprKind::Int(_) | ExprKind::Uint(_)) => {
-                parts.push(Expr(i, COMMA));
-            }
+            _ if literal => Bound::Literal,
             // Anything else without a known size or type fails closed: no
             // unclamped index is ever written.
             _ => {
                 self.unsafe_access.set(true);
-                parts.push(Text("0"));
+                Bound::Unknown
             }
+        }
+    }
+
+    /// `a[i]` with its bound ([`Self::bound`]). The index is evaluated
+    /// once, as in the source.
+    fn index(&self, a: ExprId, i: ExprId) -> Vec<Task> {
+        use Task::{Expr, Owned, Text};
+        let bound = self.bound(a, i);
+        let (open, close) = bound.wrap();
+        let mut parts = vec![Expr(a, POSTFIX), Text("[")];
+        match bound {
+            Bound::Clamp(_) | Bound::Min(_) => {
+                parts.extend([Text(open), Expr(i, ASSIGN), Owned(close)]);
+            }
+            Bound::Literal => parts.push(Expr(i, COMMA)),
+            Bound::Unknown => parts.push(Text("0")),
         }
         parts.push(Text("]"));
         parts

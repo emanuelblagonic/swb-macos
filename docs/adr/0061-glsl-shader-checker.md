@@ -489,7 +489,8 @@ source never reaches the driver.
     watchdog of ADR 0060 section 5 handles a shader that does not end),
     checks of integer division by zero (an undefined value, not undefined
     behaviour, GLSL §1.3), a rewrite of `?:` or of short-circuit
-    operators.
+    operators (the GLSL 4.10 dialect of macOS has one, for expressions
+    with effects: ADR 0185).
 - **Line numbers.** The emitted text has its own lines. Driver logs never
   reach the page (ADR 0060 section 3); the `warn!` of a driver failure
   shows the emitted text with its line numbers.

@@ -195,8 +195,8 @@ either side: bytes are copied in and out, as before.
 Apple's compiler takes no GLSL ES 3.00. The checker gets a dialect
 (`swb_glsl::Dialect`, a field of `Limits`): `Es300` (the default, and
 the text of Linux, unchanged) and `AppleGl410`. `Dialect::native()` is
-the one of the system. `crates/glsl/src/emit/apple.rs` holds every
-difference:
+the one of the system. `crates/glsl/src/emit/apple.rs` holds the
+differences, with the exception that the list names:
 
 - the version line `#version 410 core` (GLSL 4.10 takes the precision
   statements and qualifiers and gives them no meaning);
@@ -210,6 +210,10 @@ difference:
   make Apple's compiler end the process;
 - a flag in place of a `continue` in a `switch` in a loop: Apple's
   linker refuses such a program;
+- an expression with an effect that Apple's compiler evaluates wrongly
+  (`&&`, `||`, `?:` without a result, `.length()`, an index of an
+  `inout` argument) is written as statements (`effects.rs`, `lower.rs`;
+  ADR 0185);
 - the value of each call of a built-in function that the checker folded
   (GLSL ES 3.00 section 4.3.3), in place of the call: a literal, or a
   constructor of literals. Apple's compiler takes fewer calls as

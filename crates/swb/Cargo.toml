@@ -78,6 +78,10 @@ name = "gpu_process_shaders"
 required-features = ["webgl"]
 
 [[test]]
+name = "gpu_process_shader_effects"
+required-features = ["webgl"]
+
+[[test]]
 name = "gpu_process_state"
 required-features = ["webgl"]
 

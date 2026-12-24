@@ -682,6 +682,109 @@ fn deep_expressions_in_the_emitter() {
     assert!(link_small_stack(VS_A, shader).linked);
 }
 
+/// The emitted text of a fragment shader for the dialect of macOS, on a
+/// thread with a 2 MiB stack.
+fn apple_text(source: String) -> String {
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(move || {
+            let limits = Limits {
+                dialect: swb_glsl::Dialect::AppleGl410,
+                ..Limits::default()
+            };
+            let shader = compile(Stage::Fragment, &source, &limits);
+            assert!(shader.compiled, "{}", shader.log);
+            swb_glsl::emit(&shader, &limits).expect("emitted").text
+        })
+        .expect("the thread starts")
+        .join()
+        .expect("the emission does not panic")
+}
+
+#[test]
+fn expressions_with_effects_in_the_emitter() {
+    // The dialect of macOS writes an expression with an effect in an
+    // operand that the language may skip as statements (ADR 0185): no
+    // recursion for long chains, and a text linear in the source for
+    // every form.
+    let globals = concat!(
+        "uniform bool t;\nint g;\nvec4 v;\nint k;\n",
+        "bool f() { g++; return true; }\n",
+        "int h(inout int a, int b) { a += b; return a; }\n",
+    );
+    let text = |body: String| {
+        let source = format!("{HEAD}{globals}void main() {{ {body} }}\n");
+        (source.len(), apple_text(source).len())
+    };
+    let chains: [&dyn Fn(usize) -> String; 9] = [
+        // An effect in every operand of a chain of `&&`.
+        &|n| format!("bool a = {};", vec!["f()"; n].join(" && ")),
+        // Statements at the start and at the end of a chain of operators.
+        &|n| format!("int a = (t && f() ? 1 : 0){};", " + 1".repeat(n)),
+        &|n| format!("int a = {}(t && f() ? 1 : 0);", "g + ".repeat(n)),
+        // An operand with statements in every term.
+        &|n| {
+            format!(
+                "int a = {};",
+                vec!["(g + (t && f() ? 1 : 0))"; n].join(" + ")
+            )
+        },
+        // Swizzles of a `?:` with an effect, and a place with as many.
+        &|n| format!("vec4 a = (t ? (v = vec4(1.0)) : v){};", ".xyzw".repeat(n)),
+        &|n| format!("v{} = (t && f()) ? vec4(1.0) : v;", ".xyzw".repeat(n)),
+        // Every operand of a sequence, every statement, every argument.
+        &|n| format!("{};", vec!["t && f()"; n].join(", ")),
+        &|n| "t ? g++ : g--; ".repeat(n),
+        &|n| format!("k = {};", vec!["h(k, t && f() ? 1 : 0)"; n].join(" + ")),
+    ];
+    for (i, chain) in chains.iter().enumerate() {
+        let (small, large) = (text(chain(2_000)), text(chain(20_000)));
+        assert!(large.1 < 12 * small.1, "chain {i}: {small:?} {large:?}");
+        assert!(large.1 < 40 * large.0, "chain {i}: {large:?}");
+    }
+    // Deep: operands, branches, indices, arguments, and loops of each
+    // kind (a level of most of these forms is two of the parser's 256; a
+    // loop without a block is one).
+    let d = 100;
+    for body in [
+        format!(
+            "bool a = {}f(){};",
+            "t && (f() || (".repeat(d),
+            "))".repeat(d)
+        ),
+        format!("int a = {}g++{};", "t ? g-- : (".repeat(d), ")".repeat(d)),
+        format!(
+            "int a[2]; int b = {}0{};",
+            "a[t && f() ? 1 : ".repeat(d),
+            "]".repeat(d)
+        ),
+        format!(
+            "k = {}1{};",
+            "h(k, t && f() ? 1 : ".repeat(d),
+            ")".repeat(d)
+        ),
+        format!("{} {{ g++; }}", "while (t && f())".repeat(2 * d + 50)),
+        format!(
+            "{} g++; {}",
+            "do {".repeat(d),
+            "} while (t || f());".repeat(d)
+        ),
+        format!(
+            "{} {{ g++; }}",
+            "for (int i = (t && f()) ? 0 : 1; i < 2 && f(); (i++, t && f()))".repeat(2 * d + 50)
+        ),
+        format!(
+            "{} if (t) continue; {}",
+            "for (int i = 0; bool b = i < 2 && f(); (i++, b && f())) {".repeat(d),
+            "}".repeat(d)
+        ),
+    ] {
+        let start: String = body.chars().take(24).collect();
+        let (source, emitted) = text(body);
+        assert!(emitted < 80 * source, "{start}: {source} {emitted}");
+    }
+}
+
 /// Four struct types, each with `k` members of the one before it: `A` has
 /// `k` members of the type `leaf`, `D` has `k` to the power of 4 of them.
 fn nested_structs(k: usize, leaf: &str) -> String {

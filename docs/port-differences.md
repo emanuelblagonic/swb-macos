@@ -50,6 +50,7 @@ original would have to look at each of them, above all at "What changes on Linux
 | Large images with a scale (a WebGL canvas with fewer pixels than its place, a video) | `paint/src/raster/scale.rs` | Bilinear with one mix of two rows per device row; within one level of the general path. Off on Linux with the row above | (see git log) | 0162 |
 | WebGL commands that are sent before the script ends | `gpu-ipc/src/host/channel.rs` (`EARLY_FLUSH`) | 64 KiB of records go to a GPU process that has nothing to do. Off on Linux: not measured there | (see git log) | 0179 |
 | WebGL 2 | `gl-ffi/src/mac/` (CGL, the bounds check of draws, formats, shared memory, the memory reading), `gpu/src/mac.rs` (memory watch), `gpu-ipc/src/mac/`, `glsl/src/emit/apple.rs` (GLSL 4.10), `tools/macos/bundle.sh` | The system's OpenGL 4.1 core profile in place of EGL and OpenGL ES 3.0; Linux code unchanged in behaviour, but see "What changes on Linux" | 41ac0dd4, 9ab25cb5, f9a68f32, ed8a7e46 | 0179 |
+| Shader expressions with effects | `glsl/src/emit/effects.rs`, `glsl/src/emit/lower.rs` | Apple's GLSL compiler runs the right operand of `&&` and `||` always, does not evaluate the object of `.length()`, evaluates the index of an `inout` argument twice and refuses a `?:` without a result. For the GLSL 4.10 text such an expression is written as statements with temporaries. The GLSL ES 3.00 text of Linux is the same byte for byte | (see git log) | 0185 |
 
 Target: Apple silicon only (`bundle.sh` builds `aarch64-apple-darwin`; `Info.plist` says macOS 11.0, but only macOS 26
 was used; older versions were not tried).
@@ -231,6 +232,13 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   18 WebGL names. The hostile set: the new case `webgl1-hostile-draws` (`tools/swbtools/hostile_cases/webgl1.py`, **never
   run on Linux, the Python not linted**), and `webgl-draw-of-2-31-vertices` expects `INVALID_OPERATION` from its
   `drawArrays` call when `navigator.platform` names a Mac.
+- Expressions with effects in shaders (ADR 0185; for the GLSL 4.10 dialect only): `swb-glsl` (`emit/effects.rs` and
+  `emit/lower.rs` are new, and `emit/mod.rs` makes their analysis for that dialect only; `emit/expr.rs` shows a few
+  items to them and builds the text of an index from a new value, `Bound`, with the same result). The GLSL ES 3.00
+  text does not change (the unit test `the_text_of_glsl_es_stays`, and the tests of the recorded shaders).
+  `swb/Cargo.toml` and `justfile` (`test-webgl`) name the new test program `gpu_process_shader_effects`, **which was
+  not compiled or run on Linux**: with the text of Linux it prints the shaders whose values differ from the
+  specification's and checks only that the programs link and that the context lives.
 
 ### WebGL extensions and texture sources (ADR 0181)
 

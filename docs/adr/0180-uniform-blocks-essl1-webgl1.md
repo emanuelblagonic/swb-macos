@@ -595,10 +595,8 @@ both and the Khronos pages need them:
   arrays, `?:` with `void` operands); the emitter writes them as they
   are, and a driver that refuses them fails the link there.
 - macOS: Apple's GLSL compiler runs the right operand of `&&` and `||`
-  (software renderer) and both branches of `?:` (both renderers) always.
-  A shader with a write or a call with an effect in such an operand gives
-  a wrong picture. The emitter does not rewrite them into `if`
-  statements.
+  always. Done since: ADR 0185 writes such an expression as statements.
+  (A `?:` with a result was measured again and evaluates one branch.)
 - WebGL 1, extensions: Chrome 159 lists 39 extensions on this machine;
   swb has the 11 of section 6. The other 28 (float and half-float
   textures, compressed textures, `WEBGL_lose_context`,
@@ -670,7 +668,8 @@ The Khronos pages of `conformance/glsl`, opened with `?webglVersion=2`
 The page that fails in Chrome too is `shader-with-double-underscore`
 (both reject `a__b`). Of swb's 4 others, 2 ask for a WebGL 1 context by
 hand, and 2 show a defect of Apple's GLSL compiler that the emitter does
-not work around: `sequence-operator-evaluation-order` and
+not work around (done since: ADR 0185, 315 of 316 pages):
+`sequence-operator-evaluation-order` and
 `shader-with-short-circuiting-operators` (the right operand of `&&` and
 `||` and both branches of `?:` run always: with a write in them the
 picture is wrong; on the software renderer for all three operators, on

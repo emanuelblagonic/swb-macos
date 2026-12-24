@@ -94,3 +94,4 @@ number that the original repository gives to one of its own.
 | 0182 | [An XML parser for `DOMParser`](0182-xml-parser.md) | 2026-12-24 | accepted (amends ADR 0173 section 5) |
 | 0183 | [WebGL extensions of both versions, `OffscreenCanvas`, workers](0183-webgl-offscreen-workers.md) | 2026-12-24 | accepted (amends ADR 0057, ADR 0060, ADR 0180 and ADR 0181) |
 | 0184 | [Synchronous `XMLHttpRequest` in a window](0184-synchronous-requests-in-a-window.md) | 2026-12-24 | accepted (amends ADR 0028 section 12) |
+| 0185 | [Effects in shader expressions, for Apple's GLSL compiler](0185-effects-in-shader-expressions.md) | 2026-12-24 | accepted (amends ADR 0061 section 5, ADR 0179 section 6 and ADR 0180) |
