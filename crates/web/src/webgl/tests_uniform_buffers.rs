@@ -128,8 +128,11 @@ fn indexed_bindings() {
         assert_eq!(error(&mut gl), code, "range {offset} {size}");
         assert_eq!(point(&mut gl, 2)[1], Param::Int(alignment), "state kept");
     }
-    // Without a buffer the offset and the size are not checked.
+    // Without a buffer only the numbers that no range has are errors.
     gl.bind_buffer_range(UNIFORM_BUFFER, 2, None, 3, -5);
+    assert_eq!(error(&mut gl), INVALID_VALUE);
+    assert_eq!(point(&mut gl, 2)[1], Param::Int(alignment), "state kept");
+    gl.bind_buffer_range(UNIFORM_BUFFER, 2, None, 3, 0);
     assert_eq!(error(&mut gl), 0);
     assert_eq!(point(&mut gl, 2), none);
     assert_eq!(gl.parameter(BINDING), Param::Null);

@@ -30,8 +30,8 @@ use super::context::{Context, MAX_BUFFER_DATA};
 use super::formats::{
     FLOAT, FLOAT_32_UNSIGNED_INT_24_8_REV, FloatCopies, HALF_FLOAT, LUMINANCE_ALPHA, RGBA,
     TexFormat, UNSIGNED_BYTE, UNSIGNED_SHORT_4_4_4_4, UNSIGNED_SHORT_5_5_5_1, convert_rgba8,
-    copy_compatible, copy_format, float_rgba, group_size, half, half_value, image_source_pairs,
-    strides, transfer_size, view_types,
+    copy_compatible, copy_compatible_webgl1, copy_format, float_rgba, group_size, half, half_value,
+    image_source_pairs, strides, transfer_size, view_types,
 };
 use super::framebuffers::FRAMEBUFFER_COMPLETE;
 use super::textures::Image;
@@ -1143,7 +1143,12 @@ impl Context {
             }
         };
         let feedback = attached.is_some_and(|a| a.is_image(dest.0, dest.1, dest.2, dest.3));
-        if !copy_compatible(format, &info) || feedback {
+        let compatible = if self.webgl1() {
+            copy_compatible_webgl1(format, &info)
+        } else {
+            copy_compatible(format, &info)
+        };
+        if !compatible || feedback {
             self.error(ErrorCode::InvalidOperation);
             return None;
         }

@@ -217,6 +217,18 @@ fn uniform_list_fits(result: &Program) -> bool {
         && elements <= swb_gpu_ipc::MAX_UNIFORM_ELEMENTS
 }
 
+/// A parameter of a shader or a program of a lost context: `null`, but
+/// `COMPLETION_STATUS_KHR` is true, so that a page that waits for it ends
+/// (`KHR_parallel_shader_compile`; Chrome 159, measured, also without the
+/// extension).
+fn lost_parameter(pname: u32) -> Param {
+    if pname == COMPLETION_STATUS {
+        Param::Bool(true)
+    } else {
+        Param::Null
+    }
+}
+
 impl Context {
     /// The checker's limits: the context's (ADR 0060 section 6), and the
     /// dialect of the emitted text that the system's driver takes (GLSL ES
@@ -362,7 +374,7 @@ impl Context {
     /// `COMPILE_STATUS`; `null` with `INVALID_ENUM` for another name.
     pub(crate) fn shader_parameter(&mut self, shader: ObjectRef, pname: u32) -> Param {
         if !self.live() {
-            return Param::Null;
+            return lost_parameter(pname);
         }
         let Some(id) = self.own(shader) else {
             return Param::Null;
@@ -875,7 +887,7 @@ impl Context {
     /// that passed; `null` with `INVALID_ENUM` for another name.
     pub(crate) fn program_parameter(&mut self, program: ObjectRef, pname: u32) -> Param {
         if !self.live() {
-            return Param::Null;
+            return lost_parameter(pname);
         }
         let Some(id) = self.own(program) else {
             return Param::Null;

@@ -264,7 +264,7 @@ driver never sees an enum that it does not have.
 | `WEBGL_lose_context` | `loseContext` loses the context as the GPU process does, but the context is not restored by itself: `restoreContext` restores it, and only after a `webglcontextlost` event that the page canceled. Every other call of the two is `INVALID_OPERATION`. |
 | `WEBGL_debug_renderer_info` | `UNMASKED_VENDOR_WEBGL` and `UNMASKED_RENDERER_WEBGL` are the strings of `VENDOR` and `RENDERER` ("WebKit", "WebKit WebGL"): no name of a driver or a GPU leaves the browser (ADR 0060 section 10). |
 | `WEBGL_debug_shaders` | `getTranslatedShaderSource` gives the source of the page for a shader that compiled, and the empty string for another. The text that swb gives the driver stays inside. |
-| `KHR_parallel_shader_compile` | `COMPLETION_STATUS_KHR` is always true: the checker compiles in the call (ADR 0061). |
+| `KHR_parallel_shader_compile` | `COMPLETION_STATUS_KHR` is always true: the checker compiles in the call (ADR 0061). It is also true on a lost context, with or without the extension (Chrome 159, measured), so that a page that waits for it ends. |
 
 On both Apple renderers (the GPU of an M1 Max and the software renderer)
 a context offers 14 extensions: every row of the table but BPTC, ETC and

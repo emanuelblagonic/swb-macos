@@ -106,6 +106,7 @@ mod webgl1_members;
 mod webgl1_textures;
 
 use std::cell::RefCell;
+use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -115,6 +116,7 @@ use swb_js::{Gc, Object, Runtime, Value, VmResult};
 use crate::bindings::{self as b, Cx, Platform};
 use crate::generated as g;
 use crate::generated::types::WebGLContextAttributes;
+use crate::html::canvas::{ContextKind, existing_context};
 use crate::reach::collect_canvases;
 use crate::state::{DocKey, Slot, WebState, dom, set_side_object, side_object, state, state_mut};
 
@@ -163,14 +165,15 @@ pub(crate) fn get_context(
     options: Value,
     version: Version,
 ) -> b::Result<Option<Gc<Object>>> {
-    if let Some(context) = side_object(cx.rt, node, Slot::WebGl)? {
-        return Ok(Some(context));
+    if let ControlFlow::Break(answer) = existing_context(cx.rt, node, ContextKind::WebGl(version))?
+    {
+        return Ok(answer);
     }
     let realm = cx.realm();
     let attributes = read_attributes(cx, options)?;
-    // An option getter may have called `getContext` on this canvas.
-    if let Some(context) = side_object(cx.rt, node, Slot::WebGl)? {
-        return Ok(Some(context));
+    if let ControlFlow::Break(answer) = existing_context(cx.rt, node, ContextKind::WebGl(version))?
+    {
+        return Ok(answer);
     }
     let owner = Owner::Element(node);
     let Some(ctx) = make_context_or_event(cx.rt, owner, None, attributes, version)? else {
@@ -302,6 +305,12 @@ fn make_context(
         ctx.set_version(version);
         ctx
     }))
+}
+
+/// True if the canvas element `node` has a WebGL context that is lost.
+pub(crate) fn canvas_lost(rt: &mut Runtime, node: NodeId) -> VmResult<bool> {
+    let context = side_object(rt, node, Slot::WebGl)?;
+    Ok(context.is_some_and(|context| offscreen_lost(rt, context)))
 }
 
 /// The version of the WebGL context of the canvas element `node`, if it

@@ -32,6 +32,7 @@ mod styles;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -47,6 +48,7 @@ use crate::generated::types::{
     CanvasColorType, CanvasRenderingContext2DSettings, CanvasToneMapping, CanvasToneMappingMode,
     PredefinedColorSpace,
 };
+use crate::html::canvas::{ContextKind, existing_context};
 use crate::state::{Slot, dom, engine_mut, set_side_object, side_object};
 
 /// The most entries of the cache of parsed `font` strings of a context; a
@@ -137,10 +139,13 @@ pub(crate) fn get_context(
     node: NodeId,
     options: Value,
 ) -> b::Result<Option<Gc<Object>>> {
-    if let Some(context) = side_object(cx.rt, node, Slot::Canvas2d)? {
-        return Ok(Some(context));
+    if let ControlFlow::Break(answer) = existing_context(cx.rt, node, ContextKind::TwoD)? {
+        return Ok(answer);
     }
     let settings = read_settings(cx, options)?;
+    if let ControlFlow::Break(answer) = existing_context(cx.rt, node, ContextKind::TwoD)? {
+        return Ok(answer);
+    }
     let size = dom(cx.rt)?
         .element(node)
         .map_or((300, 150), swb_dom::canvas_size);
@@ -632,6 +637,24 @@ pub(crate) fn canvas_source(rt: &mut Runtime, node: NodeId) -> b::Result<CanvasS
         height,
         canvas: Some(canvas),
     })
+}
+
+/// True if the canvas element `node` was drawn on and its 2D context has no
+/// `willReadFrequently`. Chromium holds such a bitmap in the GPU, and
+/// `texSubImage2D` has other rules for it
+/// (`webgl::Context::canvas_sub_image_pair`; Chrome 159, measured with 11
+/// kinds of canvases).
+#[cfg(feature = "webgl")]
+pub(crate) fn is_drawn(rt: &mut Runtime, node: NodeId) -> b::Result<bool> {
+    if let Some(context) = side_object(rt, node, Slot::Canvas2d)?
+        && let Some((_, swb_js::HostData::Generic(handle))) = rt.host_object(context.into())
+        && let Ok(data) = rt.heap().generic::<ContextData>(handle)
+        && data.settings.will_read_frequently
+    {
+        return Ok(false);
+    }
+    let canvas = crate::canvas_offscreen::element_canvas(rt, node)?;
+    Ok(canvas.is_some_and(|canvas| canvas.try_borrow().is_ok_and(|c| c.drawn())))
 }
 
 /// The canvas of an `OffscreenCanvas` with a 2D context as a texture source;

@@ -177,7 +177,9 @@ impl Context {
 
     /// The checks of `compressedTexImage2D` and `compressedTexImage3D`:
     /// after [`Context::compressed_start`], the level, the sizes and the
-    /// border (`INVALID_VALUE`), an immutable texture, a format that a
+    /// border (`INVALID_VALUE`; in WebGL 1 also a level above 0 whose sides
+    /// are no powers of two, for every format: Chrome 159, measured), an
+    /// immutable texture, a format that a
     /// `TEXTURE_3D` does not take and an image that is not whole blocks at
     /// level 0 (`INVALID_OPERATION`), the length of the data
     /// (`INVALID_VALUE`).
@@ -197,7 +199,10 @@ impl Context {
         let size = image.size.map(i32::cast_unsigned);
         let texture_target = target.texture_target();
         let cube = texture_target == TextureTarget::CubeMap;
-        if !self.image_fits(texture_target, level, size) || (cube && size[0] != size[1]) {
+        if !self.image_fits(texture_target, level, size)
+            || (cube && size[0] != size[1])
+            || self.webgl1_level_is_wrong(level, size)
+        {
             self.error(ErrorCode::InvalidValue);
             return None;
         }

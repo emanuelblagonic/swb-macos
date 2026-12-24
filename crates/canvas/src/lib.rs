@@ -245,6 +245,8 @@ pub struct Canvas {
     budget: DocumentCanvasState,
     /// The bitmap changed since the last [`Canvas::take_changed`].
     changed: bool,
+    /// Something was drawn once ([`Canvas::drawn`]).
+    drawn: bool,
     /// HTML's origin-clean flag: false once an image of another origin was
     /// drawn (`getImageData` then throws). A new size sets it again
     /// (Chromium, measured), `reset()` does not.
@@ -277,6 +279,7 @@ impl Canvas {
             skipped_saves: 0,
             budget: budget.clone(),
             changed: true,
+            drawn: false,
             origin_clean: true,
             frame_source: None,
             glyph_bounds: measure::BoundsCache::default(),
@@ -298,7 +301,8 @@ impl Canvas {
         self.stack = Vec::new();
         self.skipped_saves = 0;
         self.origin_clean = true;
-        self.note_change();
+        self.changed = true;
+        self.budget.note_change();
         if width == 0 || height == 0 {
             return;
         }
@@ -405,8 +409,15 @@ impl Canvas {
         std::mem::take(&mut self.changed)
     }
 
+    /// True once a call changed pixels. A new size or `reset()` does not
+    /// make it false again.
+    pub fn drawn(&self) -> bool {
+        self.drawn
+    }
+
     fn note_change(&mut self) {
         self.changed = true;
+        self.drawn = true;
         self.budget.note_change();
     }
 

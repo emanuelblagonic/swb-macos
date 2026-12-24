@@ -30,14 +30,16 @@
 //! content attributes can; measured in Chrome 159, probe case
 //! `offscreen-transfer` of `tools/probes/webgl-complete.json`).
 
+use std::ops::ControlFlow;
+
 use swb_dom::NodeId;
-use swb_js::{Gc, Object, Value};
+use swb_js::{Gc, Object, Runtime, Value};
 
 use crate::bindings::reflect::UnsignedLimit;
 use crate::bindings::{self as b, Cx, Exception};
 use crate::events::{DispatchTarget, TrustedEvent, fire_trusted};
 use crate::generated as g;
-use crate::state::WebState;
+use crate::state::{Slot, WebState, side_object};
 
 /// The context ids of WebGL (the WebGL specification: `webgl` and `webgl2`;
 /// `experimental-webgl` is the legacy alias that Matomo and older pages
@@ -56,6 +58,50 @@ fn check_resizable(cx: &mut Cx<'_>, node: NodeId) -> b::Result<()> {
         ));
     }
     Ok(())
+}
+
+/// The kinds of context of a canvas element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ContextKind {
+    TwoD,
+    #[cfg(feature = "webgl")]
+    WebGl(crate::webgl::Version),
+}
+
+/// `InvalidStateError` for a canvas element that transferred its control.
+fn check_no_placeholder(rt: &Runtime, node: NodeId) -> b::Result<()> {
+    if crate::canvas_offscreen::is_placeholder(rt, node)? {
+        return Err(Exception::dom(
+            "InvalidStateError",
+            "Cannot get context from a canvas that has transferred its control to offscreen.",
+        ));
+    }
+    Ok(())
+}
+
+/// The answer of `getContext` for the canvas element `node` when no context
+/// is made: its context if it is of the kind `wanted`; `null` for another
+/// kind (a canvas has one context, measured in Chromium); an
+/// `InvalidStateError` after `transferControlToOffscreen()`. `Continue`: the
+/// caller makes the context. It asks before it reads the options and after,
+/// because a getter of them can call `getContext` or transfer the canvas.
+pub(crate) fn existing_context(
+    rt: &mut Runtime,
+    node: NodeId,
+    wanted: ContextKind,
+) -> b::Result<ControlFlow<Option<Gc<Object>>>> {
+    check_no_placeholder(rt, node)?;
+    if let Some(context) = side_object(rt, node, Slot::Canvas2d)? {
+        let context = (wanted == ContextKind::TwoD).then_some(context);
+        return Ok(ControlFlow::Break(context));
+    }
+    #[cfg(feature = "webgl")]
+    if let Some(context) = side_object(rt, node, Slot::WebGl)? {
+        let version = crate::webgl::context_version(rt, node)?;
+        let same = version.is_some_and(|v| wanted == ContextKind::WebGl(v));
+        return Ok(ControlFlow::Break(same.then_some(context)));
+    }
+    Ok(ControlFlow::Continue(()))
 }
 
 impl g::html_canvas_element::HTMLCanvasElementImpl for WebState {
@@ -96,8 +142,7 @@ impl g::html_canvas_element::HTMLCanvasElementImpl for WebState {
                 "Cannot transfer control from a canvas for more than one time.",
             ));
         }
-        let has_2d =
-            crate::state::side_object(cx.rt, this, crate::state::Slot::Canvas2d)?.is_some();
+        let has_2d = side_object(cx.rt, this, Slot::Canvas2d)?.is_some();
         #[cfg(feature = "webgl")]
         let has_webgl = crate::webgl::has_context(cx.rt, this)?;
         #[cfg(not(feature = "webgl"))]
@@ -130,42 +175,26 @@ impl g::html_canvas_element::HTMLCanvasElementImpl for WebState {
         context_id: String,
         options: Value,
     ) -> b::Result<Option<Gc<Object>>> {
-        if crate::canvas_offscreen::is_placeholder(cx.rt, this)? {
-            return Err(Exception::dom(
-                "InvalidStateError",
-                "Cannot get context from a canvas that has transferred its control to offscreen.",
-            ));
-        }
-        let has_2d =
-            crate::state::side_object(cx.rt, this, crate::state::Slot::Canvas2d)?.is_some();
-        #[cfg(feature = "webgl")]
-        let has_webgl = crate::webgl::has_context(cx.rt, this)?;
-        #[cfg(not(feature = "webgl"))]
-        let has_webgl = false;
         if context_id == "2d" {
-            // A canvas has one kind of context (measured in Chromium:
-            // `getContext('2d')` after `'webgl2'` is `null`).
-            if has_webgl {
-                return Ok(None);
-            }
             return crate::canvas_2d::get_context(cx, this, options);
         }
         #[cfg(feature = "webgl")]
         if is_webgl(&context_id) {
             // `webgl` and its old name `experimental-webgl` are WebGL 1
-            // (ADR 0180 section 6). A canvas has one context: the other
-            // version is `null` then (measured in Chromium).
+            // (ADR 0180 section 6).
             let version = if context_id == "webgl2" {
                 crate::webgl::Version::WebGl2
             } else {
                 crate::webgl::Version::WebGl1
             };
-            let other = crate::webgl::context_version(cx.rt, this)?.is_some_and(|v| v != version);
-            if has_2d || other {
-                return Ok(None);
-            }
             return crate::webgl::get_context(cx, this, options, version);
         }
+        check_no_placeholder(cx.rt, this)?;
+        let has_2d = side_object(cx.rt, this, Slot::Canvas2d)?.is_some();
+        #[cfg(feature = "webgl")]
+        let has_webgl = crate::webgl::has_context(cx.rt, this)?;
+        #[cfg(not(feature = "webgl"))]
+        let has_webgl = false;
         log::debug!("canvas.getContext({context_id:?}): swb has no such context; null");
         if is_webgl(&context_id) && !has_2d && !has_webgl {
             let event = TrustedEvent {

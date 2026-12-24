@@ -150,11 +150,12 @@ pub(crate) fn has(enabled: ExtensionSet, role: Role, value: u32) -> bool {
             _ => matches!(value, 0x1401 | 0x1403),
         },
         // DELETE_STATUS, LINK_STATUS, VALIDATE_STATUS, ATTACHED_SHADERS,
-        // ACTIVE_UNIFORMS, ACTIVE_ATTRIBUTES; COMPLETION_STATUS_KHR.
-        Role::ProgramParameter => match value {
-            0x91B1 => ext(Extension::ParallelShaderCompile),
-            _ => matches!(value, 0x8B80 | 0x8B82 | 0x8B83 | 0x8B85 | 0x8B86 | 0x8B89),
-        },
+        // ACTIVE_UNIFORMS, ACTIVE_ATTRIBUTES. The shared code checks
+        // COMPLETION_STATUS_KHR (a lost context needs no extension for it).
+        Role::ProgramParameter => matches!(
+            value,
+            0x8B80 | 0x8B82 | 0x8B83 | 0x8B85 | 0x8B86 | 0x8B89 | 0x91B1
+        ),
         // FRAMEBUFFER.
         Role::FramebufferTarget => value == 0x8D40,
         // COLOR_ATTACHMENT0, DEPTH_ATTACHMENT, STENCIL_ATTACHMENT,
@@ -387,11 +388,6 @@ mod tests {
             (Extension::TextureFilterAnisotropic, Role::Parameter, 0x84FF),
             (Extension::DepthClamp, Role::Parameter, 0x864F),
             (Extension::DebugRendererInfo, Role::Parameter, 0x9246),
-            (
-                Extension::ParallelShaderCompile,
-                Role::ProgramParameter,
-                0x91B1,
-            ),
             (
                 Extension::WebglColorBufferFloat,
                 Role::RenderbufferFormat,

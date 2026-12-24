@@ -344,6 +344,15 @@ fn load_source(cx: &mut Cx<'_>, this: Platform, source: &Source) -> b::Result<Op
     let (width, height, pixels) = match *source {
         Source::HTMLCanvasElement(node) => {
             if super::has_context(cx.rt, node)? {
+                let (w, h) = crate::state::dom(cx.rt)?
+                    .element(node)
+                    .map_or((300, 150), swb_dom::canvas_size);
+                // The canvas of a lost context, as an `OffscreenCanvas`
+                // below; the size 0 is an error first (Chrome 159, measured).
+                if w != 0 && h != 0 && super::canvas_lost(cx.rt, node)? {
+                    ctx(cx, this)?.error(ErrorCode::InvalidOperation);
+                    return Ok(None);
+                }
                 drawing_buffer_source(super::canvas_image(cx.rt, node)?)
             } else {
                 let canvas = crate::canvas_2d::canvas_source(cx.rt, node)?;
@@ -519,7 +528,8 @@ pub(crate) fn tex_image_source(
     // `source-check-order`). A source keeps its pixels where they are; only
     // the window of the upload is read, after the checks. Only a buffer
     // at `PIXEL_UNPACK_BUFFER` comes before the source (probe case `pbo-2`).
-    if ctx(cx, this)?.image_form_with_unpack_buffer() {
+    let gl = ctx(cx, this)?;
+    if !gl.live() || gl.image_form_with_unpack_buffer() {
         return Ok(());
     }
     let Some(image) = load_source(cx, this, source)? else {
@@ -560,12 +570,17 @@ pub(crate) fn tex_sub_image_view(
     )
 }
 
-/// True if the image source is a canvas.
-pub(crate) fn is_canvas(source: &Source) -> bool {
-    matches!(
-        source,
-        Source::HTMLCanvasElement(_) | Source::OffscreenCanvas(_)
-    )
+/// True if the image source is a canvas whose pixels Chromium has in the
+/// GPU: with a WebGL context, an `OffscreenCanvas`, or with a 2D context
+/// that drew ([`crate::canvas_2d::is_drawn`]).
+pub(crate) fn is_canvas(rt: &mut swb_js::Runtime, source: &Source) -> b::Result<bool> {
+    match *source {
+        Source::HTMLCanvasElement(node) => {
+            Ok(super::has_context(rt, node)? || crate::canvas_2d::is_drawn(rt, node)?)
+        }
+        Source::OffscreenCanvas(_) => Ok(true),
+        _ => Ok(false),
+    }
 }
 
 /// `texSubImage2D` and `texSubImage3D` with an image source; `sized` is
@@ -578,7 +593,8 @@ pub(crate) fn tex_sub_image_source(
     source: &Source,
 ) -> b::Result<()> {
     // The source comes first, as in `tex_image_source`.
-    if ctx(cx, this)?.image_form_with_unpack_buffer() {
+    let gl = ctx(cx, this)?;
+    if !gl.live() || gl.image_form_with_unpack_buffer() {
         return Ok(());
     }
     let Some(image) = load_source(cx, this, source)? else {
@@ -592,7 +608,7 @@ pub(crate) fn tex_sub_image_source(
         width: image.width,
         height: image.height,
     };
-    let format_type = if !three_d && is_canvas(source) {
+    let format_type = if !three_d && is_canvas(cx.rt, source)? {
         ctx(cx, this)?.canvas_sub_image_pair(target, region.level, format_type)
     } else {
         format_type

@@ -574,7 +574,7 @@ impl WebGLRenderingContextImpl for WebState {
         type_: u32,
         source: ImageSource,
     ) -> b::Result<()> {
-        let canvas = super::texture_bindings::is_canvas(&source);
+        let canvas = super::texture_bindings::is_canvas(cx.rt, &source)?;
         let (format, type_) =
             w::ctx(cx, this)?.webgl1_sub_image_format(target, level, (format, type_), canvas);
         <WebState as V2>::tex_sub_image2_d_2(

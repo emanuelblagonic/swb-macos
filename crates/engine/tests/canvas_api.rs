@@ -676,3 +676,74 @@ fn weak_references_forget_dropped_canvases() {
         assert_eq!(got, json!([["gone", "gone", 255], [0, 1]]));
     });
 }
+
+/// The last frame of an element that transferred its control goes when the
+/// page dropped the element: a page that makes such canvases again and
+/// again never fills the budget.
+#[test]
+fn dropped_placeholders_make_room() {
+    on_page_thread(|| {
+        let (mut page, _site) = open(PAGE);
+        let got = run(
+            &mut page,
+            "const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); \
+             const make = async () => { const c = document.createElement('canvas'); \
+               c.width = c.height = 2048; document.body.append(c); \
+               const o = c.transferControlToOffscreen(); \
+               const g = o.getContext('2d'); g.fillStyle = '#f00'; g.fillRect(5, 5, 1, 1); \
+               for (let i = 0; i < 4; i++) await frame(); \
+               const k = document.createElement('canvas'); k.width = k.height = 9; \
+               const h = k.getContext('2d'); h.drawImage(c, 0, 0); \
+               return [c, px(5, 5, h)[0]]; }; \
+             return (async () => { const [held] = await make(); const seen = []; \
+               for (let i = 0; i < 40; i++) { const [c, red] = await make(); seen.push(red); c.remove(); } \
+               held.remove(); await make(); \
+               const k = document.createElement('canvas'); k.width = k.height = 9; \
+               const h = k.getContext('2d'); h.drawImage(held, 0, 0); \
+               return [seen.filter(red => red === 255).length, px(5, 5, h)[0]]; })();",
+        );
+        assert_eq!(got, json!([40, 255]));
+    });
+}
+
+/// The `width` and `height` attributes of a placeholder follow each frame,
+/// also one of the same size.
+#[test]
+fn the_size_attributes_of_a_placeholder_follow_each_frame() {
+    on_page_thread(|| {
+        let (mut page, _site) = open(PAGE);
+        let got = run(
+            &mut page,
+            "const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); \
+             return (async () => { const c = document.createElement('canvas'); \
+               document.body.append(c); const o = c.transferControlToOffscreen(); \
+               const g = o.getContext('2d'), seen = []; \
+               const draw = async () => { g.fillRect(0, 0, 1, 1); for (let i = 0; i < 4; i++) await frame(); \
+                 seen.push(c.getAttribute('width') + 'x' + c.getAttribute('height')); }; \
+               await draw(); c.setAttribute('width', '7'); await frame(); \
+               seen.push(c.getAttribute('width')); await draw(); \
+               o.height = 20; await draw(); return seen; })();",
+        );
+        assert_eq!(got, json!(["nullxnull", "7", "300xnull", "300x20"]));
+    });
+}
+
+/// A getter of the options of `getContext` that makes a context or
+/// transfers the canvas: the call answers as if that came before it.
+#[test]
+fn getters_of_the_context_options() {
+    on_page_thread(|| {
+        let (mut page, _site) = open(PAGE);
+        let got = run(
+            &mut page,
+            "const canvas = () => document.createElement('canvas'); \
+             const get = (c, id, getter) => { try { return c.getContext(id, { get alpha() { getter(c); return true; } }); } \
+               catch (e) { return e.name; } }; \
+             let inner; const port = new MessageChannel().port1; \
+             return [get(canvas(), '2d', c => { c.transferControlToOffscreen(); }), \
+               get(canvas(), '2d', c => { inner = c.getContext('2d'); }) === inner, \
+               get(new OffscreenCanvas(4, 4), '2d', c => { port.postMessage(c, [c]); })];",
+        );
+        assert_eq!(got, json!(["InvalidStateError", true, "InvalidStateError"]));
+    });
+}

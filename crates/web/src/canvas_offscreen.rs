@@ -78,9 +78,11 @@ impl Linked {
 struct Placeholder {
     /// The frames that the element shows.
     canvas: Rc<RefCell<Canvas>>,
-    /// The size that the `width` and `height` content attributes got last
-    /// from a frame (at first, the size of the element at the transfer).
-    size: (u32, u32),
+    /// The frame source of `canvas`.
+    source: Rc<PlaceholderSource>,
+    /// The number of the frame whose size the `width` and `height` content
+    /// attributes got last.
+    synced: u64,
 }
 
 /// The placeholder canvases of a document: the two ends that the document
@@ -100,6 +102,17 @@ impl Placeholders {
     /// True if a canvas has pixels that its placeholder does not have yet.
     pub(crate) fn has_frames(&self) -> bool {
         self.linked.iter().any(|linked| linked.changed())
+    }
+
+    /// The elements that transferred their control.
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = NodeId> {
+        self.elements.keys().copied()
+    }
+
+    /// The element `node`, which no script can reach any more, is no
+    /// placeholder: its last frame goes, and its link takes no more.
+    pub(crate) fn forget(&mut self, node: NodeId) {
+        self.elements.remove(&node);
     }
 
     /// Each canvas gives its placeholder the bitmap, if it changed; the
@@ -148,28 +161,32 @@ pub(crate) fn element_canvas(
 }
 
 /// A step of the rendering update of the current document: each placeholder
-/// canvas element whose `OffscreenCanvas` gave a frame of a new size gets
-/// that size in its `width` and `height` content attributes (Chrome 159,
-/// measured, case `offscreen-transfer`: the attributes follow at a frame,
-/// not at the assignment to the `OffscreenCanvas`). An attribute that a
-/// script set in between stays until the next frame of another size.
+/// canvas element whose `OffscreenCanvas` gave a frame gets the size of the
+/// frame in its `width` and `height` content attributes, if they say another
+/// size (Chrome 159, measured, case `offscreen-transfer`: the attributes
+/// follow at a frame, not at the assignment to the `OffscreenCanvas`). An
+/// attribute that a script set in between stays until the next frame.
 pub(crate) fn sync_placeholder_sizes(rt: &mut Runtime) -> b::Result<()> {
-    let mut changes = Vec::new();
+    let mut frames = Vec::new();
     for (&node, placeholder) in &mut state_mut(rt)?.doc.placeholders.elements {
         let Ok(mut canvas) = placeholder.canvas.try_borrow_mut() else {
             continue;
         };
         canvas.fill_frame();
-        let size = (canvas.width(), canvas.height());
-        if size != placeholder.size {
-            placeholder.size = size;
-            changes.push((node, size));
+        let shown = placeholder.source.shown();
+        if shown != placeholder.synced {
+            placeholder.synced = shown;
+            frames.push((node, (canvas.width(), canvas.height())));
         }
     }
-    for (node, (width, height)) in changes {
-        for (name, value) in [("width", width), ("height", height)] {
-            let name = QualName::new(None, ns!(), LocalName::from(name));
-            crate::dom::set_attribute(rt, node, &name, &value.to_string())?;
+    for (node, size) in frames {
+        let now = crate::state::dom(rt)?.element(node);
+        let now = now.map_or((300, 150), swb_dom::canvas_size);
+        for (name, value, now) in [("width", size.0, now.0), ("height", size.1, now.1)] {
+            if value != now {
+                let name = QualName::new(None, ns!(), LocalName::from(name));
+                crate::dom::set_attribute(rt, node, &name, &value.to_string())?;
+            }
         }
     }
     Ok(())
@@ -188,6 +205,12 @@ pub(crate) fn transfer_control(
     node: NodeId,
     size: (u32, u32),
 ) -> b::Result<Gc<Object>> {
+    if let Some(budget) = engine_mut(cx.rt)?.canvas_budget()
+        && budget.collection_due()
+    {
+        // The last frames of placeholder elements that the page dropped.
+        canvas_source::collect_for_canvases(cx.rt, &budget);
+    }
     let engine = engine_mut(cx.rt)?;
     // The element's canvas has a size and no bitmap until a frame comes: it
     // takes no memory of the canvas budget for pixels that nobody draws.
@@ -195,12 +218,16 @@ pub(crate) fn transfer_control(
         return Err(unavailable());
     };
     let frames = engine.placeholder_frames();
+    let source = Rc::new(PlaceholderSource::new(Arc::clone(&frames)));
     if let Ok(mut canvas) = canvas.try_borrow_mut() {
         canvas.show_frame(None, size, true);
-        let source = PlaceholderSource::new(Arc::clone(&frames));
-        canvas.set_frame_source(Some(Rc::new(source)));
+        canvas.set_frame_source(Some(Rc::<PlaceholderSource>::clone(&source)));
     }
-    let placeholder = Placeholder { canvas, size };
+    let placeholder = Placeholder {
+        canvas,
+        source,
+        synced: 0,
+    };
     let placeholders = &mut state_mut(cx.rt)?.doc.placeholders;
     placeholders.elements.insert(node, placeholder);
     let realm = cx.realm();
@@ -575,8 +602,12 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
         }
         let (canvas, budget) = (Rc::clone(&data.canvas), data.budget.clone());
         let settings = read_settings(cx, options)?;
-        // A getter of the settings may have made a context.
+        // A getter of the settings may have made a context or transferred
+        // the canvas.
         let data = data_of(cx.rt, this)?;
+        if data.detached {
+            return Err(detached_error("OffscreenCanvas object is detached"));
+        }
         if let Some(context) = data.context {
             return Ok((!data.webgl).then_some(context));
         }
@@ -682,6 +713,9 @@ fn gl_context(
         return Ok(answer);
     }
     let attributes = crate::webgl::read_attributes(cx, options)?;
+    if data_of(cx.rt, this)?.detached {
+        return Err(detached_error("OffscreenCanvas object is detached"));
+    }
     // A getter of the options may have made a context.
     if let Some(answer) = existing(cx.rt)? {
         return Ok(answer);

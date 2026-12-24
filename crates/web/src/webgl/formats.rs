@@ -1207,9 +1207,60 @@ pub(super) fn copy_compatible(dest: TexFormat, source: &FormatInfo) -> bool {
     }
 }
 
+/// [`copy_compatible`] for a WebGL 1 context (OpenGL ES 2.0.25 §3.7.2
+/// Table 3.9): only the components count, and a floating-point value that a
+/// normalized image takes is clamped (Chrome 159, measured with 7 sources
+/// and 15 destinations, with `EXT_color_buffer_half_float` and
+/// `WEBGL_color_buffer_float`). The driver has an `RGB`, a luminance or an
+/// alpha image of floats as `RGBA`, where its copy would store the source's
+/// other components, so of the floating-point images only `RGBA` takes a
+/// copy; Chrome copies into the others too.
+pub(super) fn copy_compatible_webgl1(dest: TexFormat, source: &FormatInfo) -> bool {
+    if dest
+        .unsized_float()
+        .is_some_and(|(base, _)| base != UnsizedFormat::Rgba)
+        || matches!(dest, TexFormat::Compressed(_))
+    {
+        return false;
+    }
+    let to = dest.info();
+    let colors = |kind: Kind| matches!(kind, Kind::Unorm | Kind::Float);
+    to.components & !L & !source.components == 0
+        && colors(to.kind)
+        && colors(source.kind)
+        && to.srgb == source.srgb
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_of_webgl_1_ask_only_for_the_components() {
+        use UnsizedFormat::{Alpha, Luminance, LuminanceAlpha, Rgb, Rgba};
+        let base = |format, kind| TexFormat::Unsized(format, kind);
+        let image = |format, kind| base(format, kind).info();
+        for kind in [UNSIGNED_BYTE, FLOAT, HALF_FLOAT] {
+            let (rgba, rgb) = (image(Rgba, kind), image(Rgb, kind));
+            for to in [Rgba, Rgb, Alpha, Luminance, LuminanceAlpha] {
+                let dest = base(to, UNSIGNED_BYTE);
+                assert!(copy_compatible_webgl1(dest, &rgba), "{to:?} {kind:#x}");
+                assert_eq!(
+                    copy_compatible_webgl1(dest, &rgb),
+                    matches!(to, Rgb | Luminance),
+                    "{to:?} {kind:#x}"
+                );
+            }
+            assert!(copy_compatible_webgl1(base(Rgba, FLOAT), &rgba));
+            assert!(!copy_compatible_webgl1(base(Rgba, FLOAT), &rgb));
+            assert!(!copy_compatible_webgl1(base(Luminance, FLOAT), &rgba));
+        }
+        let depth = format_info(SizedFormat::DepthComponent16);
+        assert!(!copy_compatible_webgl1(
+            base(Luminance, UNSIGNED_BYTE),
+            &depth
+        ));
+    }
 
     #[test]
     fn transfer_sizes() {

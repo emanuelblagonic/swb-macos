@@ -37,8 +37,8 @@ use swb_js::{Gc, Object, Runtime, Tracer, VmResult};
 
 use crate::bindings as b;
 use crate::state::{
-    DocKey, DocState, Slot, WebState, engine, engine_mut, remove_side_object, side_objects, state,
-    state_mut,
+    DocKey, DocState, Slot, WebState, engine, engine_mut, existing_wrapper, remove_side_object,
+    side_objects, state, state_mut,
 };
 
 /// The elements that get events from outside the scripts of their tree.
@@ -282,7 +282,8 @@ pub(crate) fn run(rt: &mut Runtime, search: Search) -> VmResult<Vec<u64>> {
 
 /// Runs a collection that also frees the canvases of the current document
 /// whose elements left it and that no script can reach: their contexts, with
-/// the memory of the GPU process, and their bitmaps.
+/// the memory of the GPU process, their bitmaps, and the last frames of those
+/// that transferred their control.
 ///
 /// The caller must hold no object that only its Rust locals reach. A canvas
 /// that it names by its node alone counts as unreachable.
@@ -304,6 +305,16 @@ pub(crate) fn collect_canvases(rt: &mut Runtime) -> VmResult<()> {
             object,
         }));
     }
+    // The elements that transferred their control: they keep their last frame.
+    // A script needs the wrapper of the element for that call.
+    for node in state(rt)?.doc.placeholders.nodes().collect::<Vec<_>>() {
+        if !engine(rt)?.dom().is_connected(node)
+            && let Some(object) = existing_wrapper(rt, node)?
+        {
+            let id = node.index() as u64;
+            candidates.push(Candidate { id, node, object });
+        }
+    }
     // The table has no order; the first candidate stands for its tree.
     candidates.sort_unstable_by_key(|candidate| candidate.id);
     let Some(search) = Search::new(state(rt)?, engine(rt)?.dom(), &candidates, 1) else {
@@ -319,6 +330,7 @@ pub(crate) fn collect_canvases(rt: &mut Runtime) -> VmResult<()> {
             for slot in slots {
                 remove_side_object(rt, candidate.node, slot)?;
             }
+            state_mut(rt)?.doc.placeholders.forget(candidate.node);
             engine_mut(rt)?.forget_canvas(candidate.node);
         }
     }

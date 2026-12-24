@@ -62,8 +62,6 @@ const PROBE: &str = "tools/probes/webgl-complete.json";
 /// Chrome's answers on macOS.
 const ANSWERS: &str = include_str!("data/webgl-complete-chrome-mac.json");
 
-const COPY: &str = "`copyTexImage2D` and `copyTexSubImage2D` between a floating-point image and a normalized one: swb has the rule of OpenGL ES 3.0.6 §3.8.5 for both versions (`INVALID_OPERATION`), Chrome copies";
-
 const BPTC: &str = "neither Apple renderer has the BPTC formats";
 
 const TABLE: &str = "a WebGL 2 image of an unsized format takes the pairs of OpenGL ES 3.0.6 Table 3.3, as Chromium 148 on Linux does (probe case `tex-image-calls`); Chrome 159 on macOS takes only the pairs of the effective format";
@@ -82,11 +80,6 @@ const INCOMPLETE: &str = "36054";
 /// Where swb departs from Chrome: (case, row, path of the value, swb's
 /// value, reason).
 const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
-    ("webgl1-float", 0, "[62][1][1]", "1282", COPY),
-    ("webgl1-float", 0, "[63][1][1]", "1282", COPY),
-    ("webgl1-float", 0, "[64][1][1]", "1282", COPY),
-    ("webgl1-float", 0, "[65][1][1]", "1282", COPY),
-    ("webgl1-float", 1, "[43][1][1]", "1282", COPY),
     ("webgl1-ext-misc", 0, "[53][1]", "null", BPTC),
     (
         "webgl1-ext-misc",

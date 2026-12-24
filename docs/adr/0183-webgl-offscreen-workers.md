@@ -133,6 +133,10 @@ without it would break pages that work now. `WEBGL_provoking_vertex` and
   names: the pixels get the format and type of the image. Only the type
   `UNSIGNED_SHORT_5_5_5_1` keeps its check. Other sources keep the rule
   of the image's format and type (probe case `tex-sub-image-sources`).
+  Only for a canvas whose pixels Chrome has in the GPU: one with a WebGL
+  context, an `OffscreenCanvas`, or one with a 2D context that drew and
+  has no `willReadFrequently`; any other canvas keeps the checks (probe
+  case `webgl1-sources`, and the Khronos page `tex-sub-image-2d-bad-args`).
 - `UNPACK_PREMULTIPLY_ALPHA_WEBGL` applies to views of
   `UNSIGNED_SHORT_4_4_4_4` (rounded to 4 bits), `UNSIGNED_SHORT_5_5_5_1`
   (alpha 0 gives 0) and of floats; `UNPACK_FLIP_Y_WEBGL` to all of them
@@ -163,7 +167,8 @@ without it would break pages that work now. `WEBGL_provoking_vertex` and
   the page. This is in the GPU process, not in the browser side, because
   the process must be safe alone: OpenGL 4.1 has no such clamp, and
   Apple's driver ended the process in `glGenerateMipmap` with a base
-  level past the levels.
+  level past the levels. A storage that the driver refused counts too, so
+  of two storages of a texture the one with fewer levels is the bound.
 - `getParameter` of `IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` is
   `null` with `INVALID_OPERATION` when the read framebuffer is not
   complete or its read buffer has no image (no color attachment,
@@ -380,7 +385,8 @@ element's document makes it (`EngineHost::placeholder_frames`).
   flag makes a rendering update due, which gives the element the size of
   the frame in its `width` and `height` content attributes (Chrome 159,
   measured: the attributes follow at a frame, not at the assignment to
-  the `OffscreenCanvas`). A read of the element by a script
+  the `OffscreenCanvas`; a value that a script set in between goes at the
+  next frame, also one of the same size). A read of the element by a script
   (`drawImage`, `toDataURL`) takes the newest frame at once.
 - The page's thread never waits for the thread of the canvas, and the
   thread of the canvas never waits for the page: each side holds the
@@ -401,6 +407,11 @@ element's document makes it (`EngineHost::placeholder_frames`).
   leave a frame of any size in each slot.
 - The link moves with the canvas in a transfer. The element keeps the
   last frame when the canvas or its worker ends.
+- An element that left the document and that no script can reach gives
+  its last frame back: it is a candidate of the search for dropped
+  canvases (`web/src/reach.rs`, ADR 0051 section 7), which
+  `transferControlToOffscreen()` runs too when the budget is half full.
+  The link is closed then: later frames are dropped.
 
 Probe cases `offscreen-transfer` (a canvas in the window) and
 `offscreen-worker-2d` (a canvas in a worker).
@@ -499,9 +510,13 @@ worker's context: it takes the newest frame of the link.
 
 ## Known differences from Chrome
 
-- `copyTexImage2D` and `copyTexSubImage2D` between a floating-point
-  image and a normalized one are `INVALID_OPERATION` (OpenGL ES 3.0.6
-  section 3.8.5); Chrome's WebGL 1 context copies.
+- `copyTexSubImage2D` into a floating-point image of `RGB`, `ALPHA`,
+  `LUMINANCE` or `LUMINANCE_ALPHA` of a WebGL 1 context is
+  `INVALID_OPERATION`: the driver has such an image as `RGBA`, and its
+  copy would store the other components too. Chrome copies. (All other
+  copies between floating-point and normalized images of WebGL 1 work as
+  in Chrome: only the components count, and a normalized image clamps the
+  values. Probe case `webgl1-copies`.)
 - A WebGL 2 image of an unsized format takes the pairs of OpenGL ES
   3.0.6 Table 3.3 in `texSubImage2D`, as Chromium 148 on Linux does;
   Chrome 159 on macOS takes only the pairs of the effective format.

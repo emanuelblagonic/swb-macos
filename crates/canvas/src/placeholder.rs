@@ -107,6 +107,8 @@ pub struct PlaceholderFrames {
     frame: Mutex<Option<Frame>>,
     /// The number of frames that were pushed.
     pushed: AtomicU64,
+    /// The element is gone: a frame that comes is dropped.
+    closed: AtomicBool,
     /// Tells the thread of the element that a frame came.
     wake: Arc<dyn Fn() + Send + Sync>,
     transit: Arc<FramesInTransit>,
@@ -130,6 +132,7 @@ impl PlaceholderFrames {
         Arc::new(PlaceholderFrames {
             frame: Mutex::new(None),
             pushed: AtomicU64::new(0),
+            closed: AtomicBool::new(false),
             wake,
             transit,
         })
@@ -138,10 +141,13 @@ impl PlaceholderFrames {
     /// A new frame of a canvas of `size`: its pixels (`None` without a
     /// bitmap) and their origin-clean flag. Any thread. An older frame that
     /// the element did not take goes. Past the limit of the frames in
-    /// transit the frame has no pixels.
+    /// transit the frame has no pixels. Without an element the frame goes.
     pub fn push(&self, pixels: Option<Arc<Pixmap>>, size: (u32, u32), origin_clean: bool) {
         let old = {
             let mut slot = self.frame.lock().unwrap_or_else(PoisonError::into_inner);
+            if self.closed.load(Ordering::Acquire) {
+                return;
+            }
             // The old frame leaves first: a canvas replaces its own frame
             // also at the limit.
             let old = slot.take();
@@ -171,6 +177,17 @@ impl PlaceholderFrames {
     /// The number of frames that were pushed (no lock).
     pub fn pushed(&self) -> u64 {
         self.pushed.load(Ordering::Acquire)
+    }
+
+    /// The element is gone: the frame that waits goes, and no other comes.
+    fn close(&self) {
+        let mut slot = self.frame.lock().unwrap_or_else(PoisonError::into_inner);
+        self.closed.store(true, Ordering::Release);
+        let old = slot.take();
+        drop(slot);
+        if let Some(old) = old {
+            self.transit.release(old.bytes);
+        }
     }
 
     /// Takes the newest frame, with its number, if it is newer than `seen`.
@@ -212,6 +229,18 @@ impl PlaceholderSource {
             frames,
             seen: Cell::new(0),
         }
+    }
+
+    /// The number of the frame that the canvas shows (0: none yet).
+    pub fn shown(&self) -> u64 {
+        self.seen.get()
+    }
+}
+
+impl Drop for PlaceholderSource {
+    /// The canvas of the element is gone.
+    fn drop(&mut self) {
+        self.frames.close();
     }
 }
 

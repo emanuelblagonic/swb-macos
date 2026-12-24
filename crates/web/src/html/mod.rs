@@ -38,7 +38,7 @@
 //! describes in prose.
 
 pub(crate) mod activation;
-mod canvas;
+pub(crate) mod canvas;
 mod classes;
 mod command;
 pub(crate) mod dialog;

@@ -1,4 +1,4 @@
-//! Copies, mipmaps, blits and framebuffers of WebGL 2 in the engine with a
+//! Copies, mipmaps, blits and framebuffers of WebGL in the engine with a
 //! real GPU process (ADR 0181 section 6), against the answers of Chrome 159
 //! on macOS (`tests/data/webgl-framebuffers-chrome-mac.json`, the probe
 //! cases of `tools/probes/webgl-framebuffers.json`):
@@ -20,6 +20,10 @@
 //!   that are deleted while a framebuffer that is not bound has them.
 //! - The built-in constants of the shaders (`shader-limits`): each is the
 //!   limit of the context.
+//! - WebGL 1 (`webgl1-sources`, `webgl1-copies`): the canvases whose pixels
+//!   `texSubImage2D` takes in any format, sources and calls of a lost
+//!   context, the sides of compressed levels, and copies from
+//!   floating-point framebuffers.
 //! - A buffer that is deleted while transform feedback objects have it
 //!   (`tf-deleted-buffer`).
 //!
@@ -72,6 +76,18 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ("tf-deleted-buffer", ".capture[9]", "0", DELETED_CAPTURE),
     ("tf-deleted-buffer", ".capture[11]", "1282", DELETED_CAPTURE),
     ("tf-deleted-buffer", ".query[1]", "0", DELETED_CAPTURE),
+    (
+        "webgl1-copies",
+        ".floats.RGBA",
+        "[1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282]",
+        FLOAT_COMPONENTS,
+    ),
+    (
+        "webgl1-copies",
+        ".floats.RGB",
+        "[1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282,1282]",
+        FLOAT_COMPONENTS,
+    ),
 ];
 
 /// The reason of the departures of `renderbuffer-depth-stencil`.
@@ -84,6 +100,11 @@ const FAILED_STORAGE: &str = "a call that fails changes no state (Chrome: \
 const DELETED_CAPTURE: &str = "no capture begins with a deleted buffer that a \
     transform feedback object kept: the GPU process has forgotten the \
     buffer (Chrome: the capture runs and writes into it; ADR 0181 section 4)";
+
+/// The reason of the departures of `webgl1-copies`.
+const FLOAT_COMPONENTS: &str = "no copy into a floating-point image of \
+    `RGB`, `ALPHA`, `LUMINANCE` or `LUMINANCE_ALPHA`: the driver has it as \
+    `RGBA` (Chrome copies the components of the format; ADR 0181 section 6)";
 
 /// The cases whose numbers can be 1 off Chrome's: the values of filtered
 /// and converted pixels. Chrome's GPU rounds the weights of its filter and
@@ -301,4 +322,16 @@ fn a_deleted_buffer_stays_at_the_points_of_unbound_objects() {
 #[test]
 fn deleted_images_stay_with_their_framebuffer() {
     check(&["deleted-attachments"]);
+}
+
+/// Probe cases `webgl1-sources` and `webgl1-copies`: `texSubImage2D` takes other formats than
+/// the image's only from a canvas that was drawn on, without
+/// `willReadFrequently`; a canvas with a lost context is
+/// `INVALID_OPERATION`; the calls of a lost context make no error and
+/// `COMPLETION_STATUS_KHR` is true there; a compressed level above 0 needs
+/// sides that are powers of two; a copy needs only the components in the
+/// source, and a normalized image clamps the values.
+#[test]
+fn webgl_1_sources_levels_and_copies() {
+    check(&["webgl1-sources", "webgl1-copies"]);
 }

@@ -22,7 +22,10 @@ const MAX_LEVEL: i32 = 1000;
 /// What the process knows of the levels of one texture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Texture {
-    /// The levels of its first `texStorage*`.
+    /// The levels of its `texStorage*`: the fewest of all calls. A page
+    /// makes one storage. A page process that does not keep the rules can
+    /// send more, and the driver takes the first that it accepts; the
+    /// smallest is in the levels of whichever it took.
     immutable: Option<u32>,
     /// `TEXTURE_BASE_LEVEL` as the page set it.
     base: i32,
@@ -116,14 +119,14 @@ impl Levels {
     /// parameters that the driver gets after it, if the storage moves the
     /// base level that the page set before, or lifts the maximum level to
     /// it. (A maximum level past the levels is the state of every new
-    /// texture.) A second storage of a texture changes nothing: the
-    /// driver refuses it.
+    /// texture.) A second storage changes something only if it has fewer
+    /// levels ([`Texture::immutable`]).
     pub(super) fn stored(&mut self, target: TextureTarget, levels: u32) -> Updates {
         let Some(&texture) = self.bound.get(&(self.unit, target)) else {
             return [None, None];
         };
         let state = self.textures.entry(texture).or_default();
-        if state.immutable.is_some() {
+        if state.immutable.is_some_and(|before| before <= levels) {
             return [None, None];
         }
         state.immutable = Some(levels);
@@ -197,12 +200,29 @@ mod tests {
         );
     }
 
+    /// The driver refuses the first storage (15 levels of 1 by 1 pixel) and
+    /// takes the second: its base level stays in the levels that it has.
+    #[test]
+    fn a_storage_that_the_driver_refused_does_not_count() {
+        let mut levels = bound(1);
+        assert_eq!(levels.stored(T2, 15), [None, None]);
+        assert_eq!(
+            levels.parameter(T2, BASE, 14),
+            [Some((BASE, 14)), Some((MAX, 14))]
+        );
+        assert_eq!(levels.stored(T2, 1), [Some((BASE, 0)), Some((MAX, 0))]);
+        assert_eq!(
+            levels.parameter(T2, BASE, 14),
+            [Some((BASE, 0)), Some((MAX, 0))]
+        );
+    }
+
     #[test]
     fn a_storage_clamps_what_the_page_set_before() {
         let mut levels = bound(1);
         levels.parameter(T2, BASE, 5);
         assert_eq!(levels.stored(T2, 2), [Some((BASE, 1)), Some((MAX, 1))]);
-        // A second storage changes nothing.
+        // A second storage of more levels changes nothing.
         assert_eq!(levels.stored(T2, 9), [None, None]);
         assert_eq!(
             levels.parameter(T2, BASE, 5),

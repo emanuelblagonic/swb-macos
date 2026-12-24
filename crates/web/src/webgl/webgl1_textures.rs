@@ -401,7 +401,9 @@ impl Context {
     }
 
     /// The format and type of a `texSubImage2D` call whose source is a
-    /// canvas. Chromium copies a canvas into the image whatever format
+    /// canvas with its pixels in the GPU
+    /// ([`super::texture_bindings::is_canvas`]; another canvas keeps the
+    /// checks). Chromium copies such a canvas into the image whatever format
     /// and type the call names, if both are a pair of pixel data: the
     /// pixels get the format and type of the image (measured, both
     /// versions: probe case `tex-sub-image-sources`). The type

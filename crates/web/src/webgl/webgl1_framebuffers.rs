@@ -172,16 +172,20 @@ impl Context {
                 return INCOMPLETE_ATTACHMENT;
             }
             if i < DEPTH_POINT {
-                colors.push((a, facts.format));
+                let bits = facts.info.bits.iter().map(|&b| u32::from(b)).sum();
+                colors.push((a, bits));
             }
             images.push(facts);
         }
         // One image at two color attachments (as WebGL 2), or color
-        // attachments of different formats.
-        let repeated = colors
-            .iter()
-            .enumerate()
-            .any(|(i, (a, format))| colors[i + 1..].iter().any(|(b, f)| a == b || format != f));
+        // attachments with different bits for a pixel of the page's format
+        // (Chrome 159, measured with 13 formats: `RGBA4`, `RGB5_A1` and
+        // `RGB565` go together, `RGBA` and `RGB` floats do not).
+        let repeated = colors.iter().enumerate().any(|(i, (a, bits))| {
+            colors[i + 1..]
+                .iter()
+                .any(|(b, other)| a == b || bits != other)
+        });
         if repeated {
             return FRAMEBUFFER_UNSUPPORTED;
         }
