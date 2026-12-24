@@ -9612,6 +9612,34 @@ impl FileOrUsvStringOrFormData {
     }
 }
 
+/// The union type `(HTMLCanvasElement or OffscreenCanvas)`.
+#[derive(Clone, Debug)]
+pub enum HTMLCanvasElementOrOffscreenCanvas {
+    /// `HTMLCanvasElement`.
+    HTMLCanvasElement(b::NodeId),
+    /// `OffscreenCanvas`.
+    OffscreenCanvas(b::Platform),
+}
+
+impl HTMLCanvasElementOrOffscreenCanvas {
+    /// Converts a JavaScript value (Web IDL §3.2.25).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<HTMLCanvasElementOrOffscreenCanvas> {
+        if b::convert::is_platform_object(rt, value) {
+            if rt.implements(value, super::HTML_CANVAS_ELEMENT) { return Ok(HTMLCanvasElementOrOffscreenCanvas::HTMLCanvasElement(b::convert::node(rt, value, super::HTML_CANVAS_ELEMENT, "HTMLCanvasElement")?)); }
+            if rt.implements(value, super::OFFSCREEN_CANVAS) { return Ok(HTMLCanvasElementOrOffscreenCanvas::OffscreenCanvas(b::convert::platform(rt, value, super::OFFSCREEN_CANVAS, "OffscreenCanvas")?)); }
+        }
+        Err(b::Exception::NotOfType("(HTMLCanvasElement or OffscreenCanvas)".into()))
+    }
+
+    /// Converts to a JavaScript value.
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        match self {
+            HTMLCanvasElementOrOffscreenCanvas::HTMLCanvasElement(x) => b::to_js::node::<H>(rt, realm, *x),
+            HTMLCanvasElementOrOffscreenCanvas::OffscreenCanvas(x) => swb_js::VmResult::Ok(swb_js::Value::Object((*x).object)),
+        }
+    }
+}
+
 /// The union type `(Element or HTMLCollection)`.
 #[derive(Clone, Debug)]
 pub enum HTMLCollectionOrElement {

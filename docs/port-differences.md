@@ -272,6 +272,25 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
 - `justfile`: `test-webgl` runs the new test `gpu_process_levels`. `engine/tests/webgl_complete.rs` is
   `cfg(target_os = "macos")`; the helpers of `webgl_chrome_mac.rs` moved to `engine/tests/common/webgl_cases.rs`.
 
+### WebGL on `OffscreenCanvas` (ADR 0183 section 2)
+
+New in shared code, written on the Mac; **nobody compiled or ran it for Linux**. Nothing of it is in the GPU
+process or in the driver code: the browser side reads the drawing buffer and resizes it with the messages that it
+had.
+
+- `OffscreenCanvas.getContext('webgl' | 'webgl2')` gives a context (`web/src/webgl/offscreen.rs`,
+  `web/src/canvas_offscreen.rs`); `gl.canvas` is the union `(HTMLCanvasElement or OffscreenCanvas)` (IDL and three
+  generated files). `Task::WebGlContextLost` and `Task::WebGlContextRestore` carry `webgl::Owner`, not a node.
+- **Changed behaviour on both systems:** `getContext` of an `OffscreenCanvas` with a string outside
+  `OffscreenRenderingContextId` throws a `TypeError` (before: `null`); `webglcontextrestored` is cancelable;
+  `drawingBufferWidth` and `drawingBufferHeight` of a lost context are 0; `OffscreenCanvas` has `oncontextlost`
+  and `oncontextrestored`. `web/tests/webgl.rs` expects the cancelable event now.
+- `swb_canvas::Canvas::encode_allowed_of` is new (the work budget of a JPEG or WebP of a drawing buffer); the
+  recorder sink of the tests has the new field `resizes`; the test document of `web/tests/common` has a canvas
+  budget.
+- `web/tests/webgl_offscreen.rs` runs on both systems (a recorder, no driver). The cases `offscreen-webgl-*` of
+  `engine/tests/webgl_complete.rs` are macOS only.
+
 ### Drawing
 
 - An image at its own size in device pixels (a canvas, a video, a picture) is copied in place of sampled

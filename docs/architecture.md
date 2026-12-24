@@ -1329,6 +1329,18 @@ ADR 0183. What it changes in the parts above:
 3. The GPU process clamps the level range of an immutable texture
    before the driver gets it (`gpu/src/execute/levels.rs`), because
    OpenGL 4.1 does not.
+4. A WebGL context belongs to an `Owner` (`web/src/webgl/page.rs`): a
+   canvas element or an `OffscreenCanvas`. The context of an
+   `OffscreenCanvas` (`web/src/webgl/offscreen.rs`,
+   `web/src/canvas_offscreen.rs`) has no canvas bitmap in the engine and
+   no frames: nothing presents it. A read of the canvas (`drawImage`,
+   `createImageBitmap`, `convertToBlob`, a texture upload) reads the
+   drawing buffer through the sink as a read of a WebGL canvas element
+   does; `transferToImageBitmap` reads it and asks the sink for new
+   storage of the same size. The page finds the context of a loss event
+   by a number in a table that does not keep the object alive
+   (`PageGl::offscreen`), so a dropped canvas is collected and its
+   context leaves the limits of ADR 0060 section 6.
 
 ## The JavaScript setting
 

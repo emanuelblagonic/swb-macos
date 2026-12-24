@@ -234,6 +234,9 @@ pub struct Recorder {
     pub transferred: Vec<u8>,
     /// The contexts that exist, with their sizes.
     pub contexts: Vec<(u32, u32, u32)>,
+    /// The resizes, in order: the context and its new size. Each gives the
+    /// context a new, cleared drawing buffer.
+    pub resizes: Vec<(u32, u32, u32)>,
     /// The number of flushes that carried records.
     pub flushes: u32,
     /// When true, `create_context` fails.
@@ -298,6 +301,7 @@ impl GpuSink for Recorder {
         if let Some(entry) = self.contexts.iter_mut().find(|c| c.0 == context) {
             *entry = (context, width, height);
         }
+        self.resizes.push((context, width, height));
         Ok(())
     }
 

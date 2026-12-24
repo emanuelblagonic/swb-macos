@@ -3650,6 +3650,14 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
 - `crates/swb/tests/gpu_process_levels.rs` (in `just test-webgl`) sends records with `TEXTURE_BASE_LEVEL` and
   `TEXTURE_MAX_LEVEL` outside a texture's storage to a GPU process, as a page process that does not clamp would,
   and reads the result of `generateMipmap` and of a draw.
+- The cases `offscreen-webgl-*` (ADR 0183 section 2) are rows of steps: each step is an expression that can be a
+  promise, and the row gives `[step, value]` pairs. A step that does not settle in 1.5 s gives `"never"`. Headless
+  Chrome with a virtual time budget runs one animation frame for a page, so the steps wait with timers, not with
+  `requestAnimationFrame`.
+- `crates/web/tests/webgl_offscreen.rs` runs the same subject with a recorder as the GPU process (no driver, both
+  systems): it can count the contexts of the sink, so it has the test of a dropped canvas
+  (`a_dropped_offscreen_canvas_frees_its_context`). A collection frees the context for the page at once; the sink
+  ends it at the end of the next task, so the test runs one script before it counts.
 
 ### Media: test files, real files and probes (M14)
 

@@ -134,6 +134,10 @@ impl EngineHost for TestDocument {
         ))))
     }
 
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        self.canvases.clone()
+    }
+
     fn dom_mut(&mut self) -> &mut Document {
         &mut self.dom
     }

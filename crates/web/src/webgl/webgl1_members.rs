@@ -68,7 +68,7 @@ impl WebGLRenderingContextImpl for WebState {
     }
 
     same! {
-        fn canvas() -> b::NodeId;
+        fn canvas() -> t::HTMLCanvasElementOrOffscreenCanvas;
         fn drawing_buffer_width() -> i32;
         fn drawing_buffer_height() -> i32;
         fn drawing_buffer_format() -> u32;

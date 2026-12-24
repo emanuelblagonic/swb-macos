@@ -154,18 +154,23 @@ pub(crate) fn canvas_image(rt: &mut Runtime, node: NodeId) -> VmResult<Option<Ca
     let Ok(data) = rt.heap_mut().generic_mut::<super::ContextData>(handle) else {
         return Ok(None);
     };
-    let ctx = &mut data.ctx;
+    Ok(Some(image_of(&mut data.ctx)))
+}
+
+/// The pixels of the drawing buffer of `ctx` now; no pixels for a lost
+/// context or a failed read.
+pub(super) fn image_of(ctx: &mut Context) -> CanvasImage {
     let canvas = ctx.shared.canvas.borrow().upgrade();
     let (pixels, straight) = if ctx.live() {
         read_drawing_buffer(ctx)
     } else {
         (None, None)
     };
-    Ok(Some(CanvasImage {
+    CanvasImage {
         pixels,
         straight,
         canvas,
-    }))
+    }
 }
 
 /// What [`canvas_image`] gives.
@@ -178,7 +183,8 @@ pub(crate) struct CanvasImage {
     /// colors of a low alpha (Chromium, measured: the Khronos page
     /// `premultiplyalpha-test`).
     pub(crate) straight: Option<Arc<Vec<u8>>>,
-    /// The canvas bitmap (for its document's budgets).
+    /// The canvas bitmap of a canvas element (for its document's
+    /// budgets).
     pub(crate) canvas: Option<Rc<RefCell<Canvas>>>,
 }
 

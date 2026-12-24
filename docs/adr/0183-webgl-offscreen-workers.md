@@ -163,6 +163,92 @@ without it would break pages that work now. `WEBGL_provoking_vertex` and
   Apple's driver ended the process in `glGenerateMipmap` with a base
   level past the levels.
 
+## 2. WebGL on `OffscreenCanvas`
+
+`new OffscreenCanvas(w, h).getContext('webgl' | 'webgl2')` gives a
+context of that version (HTML, "the `OffscreenCanvas` interface"; probe
+cases `offscreen-webgl-basics`, `-reads`, `-sources`, `-loss`,
+`-limit`). It is the context of a canvas element without the element's
+parts (`web/src/webgl/offscreen.rs`).
+
+### The canvas of a context
+
+A context belongs to an `Owner`: a canvas element (its node) or an
+`OffscreenCanvas` (a number). The loss events, the restore and the
+tasks of both (`Task::WebGlContextLost`, `Task::WebGlContextRestore`)
+carry the owner. `gl.canvas` is the union `(HTMLCanvasElement or
+OffscreenCanvas)`.
+
+The page must find the context of a number, and must not keep it alive:
+a canvas that the script dropped has to be collected, because its
+context counts in the limit of 16 contexts for a page and its drawing
+buffer in the page's memory. The script heap gives the host no weak
+references. So the page has a table from the number to the context
+object that the collector does not see (`PageGl::offscreen`), and the
+data of the context object owns the entry (`OffscreenEntry`): when the
+collector frees the object, `Drop` takes the entry out of the table
+before the place of the object can be used again. A lookup also compares
+the owner in the data that it finds. The context object holds the
+`OffscreenCanvas` object (for `canvas` and as the target of events), and
+the canvas holds its context, so either one keeps the other.
+
+When a context cannot be made (the host's limit, the memory budget), the
+page collects once and tries again: contexts of dropped canvases count
+until their objects are collected. The sink ends a collected context at
+the end of the next task; the page's counts change at once.
+
+### One context for a canvas
+
+`getContext` follows HTML's table: the same object for the kind of
+context that the canvas has, `null` for another kind (`2d` after
+`webgl2`, `webgl` after `webgl2`). The argument is the enumeration
+`OffscreenRenderingContextId`: `bitmaprenderer` and `webgpu` give `null`
+(swb has no such context), and any other string is a `TypeError`, also
+`experimental-webgl` (Chrome, measured). An `OffscreenCanvas` with a
+WebGL context has no bitmap of its own: the bitmap of the 2D canvas
+leaves the canvas budget when the context is made.
+
+### Size, frames and reads
+
+- A new `width` or `height` gives the drawing buffer the size, cleared
+  (WebGL 1 section 2.2). The same value changes nothing, and the
+  viewport stays (measured).
+- Nothing presents an `OffscreenCanvas` that has no placeholder element,
+  so nothing clears its drawing buffer, also with
+  `preserveDrawingBuffer: false` (measured: the pixels are there after a
+  task and after a frame). The context has no canvas bitmap in the
+  engine and no frames.
+- The canvas is an image source with the pixels of the drawing buffer
+  now, top row first: `drawImage`, `createPattern`, `createImageBitmap`,
+  `texImage2D` and `texSubImage2D` (of another context and of its own),
+  `convertToBlob`. The read is the read of a canvas element
+  (`present::image_of`): premultiplied pixels, and the straight ones of
+  a context with `premultipliedAlpha: false` for a texture upload. A
+  canvas of this kind is always origin-clean: WebGL takes no image of
+  another origin.
+- `transferToImageBitmap()` reads the drawing buffer into an
+  `ImageBitmap` and gives the context a new drawing buffer of the same
+  size, cleared: the sink gets a resize to the size that it has
+  (`Context::replace_drawing_buffer`), which makes new storage and keeps
+  the context's state. Older bitmaps keep their pixels.
+- A lost context has no pixels (measured): `drawingBufferWidth` and
+  `drawingBufferHeight` are 0 (for an element too),
+  `transferToImageBitmap()` is an `InvalidStateError`, `convertToBlob()`
+  a `NotReadableError`, `drawImage` draws nothing, `createImageBitmap`
+  gives a transparent bitmap, and a texture upload from the canvas is
+  `INVALID_OPERATION`.
+
+### Events
+
+`webglcontextlost`, `webglcontextrestored` and
+`webglcontextcreationerror` fire at the `OffscreenCanvas` object
+(`OffscreenCanvas` is an `EventTarget`). A canvas that was collected
+gets none. Every WebGL context event is cancelable (WebGL 1 section
+5.15.1, and Chrome): `webglcontextrestored` was not before, for elements
+too. `OffscreenCanvas` has the attributes `oncontextlost` and
+`oncontextrestored`; they get no event, because a 2D context of swb is
+never lost.
+
 ## Known differences from Chrome
 
 - `copyTexImage2D` and `copyTexSubImage2D` between a floating-point
@@ -183,6 +269,12 @@ without it would break pages that work now. `WEBGL_provoking_vertex` and
 - `generateMipmap` of a texture that is not immutable, with a base level
   above 0 and no images below it: Apple's driver leaves the texture
   incomplete (it draws black); Chrome draws the texture.
+- `drawImage` of an `OffscreenCanvas` in the task of its
+  `transferToImageBitmap()` draws the new, cleared drawing buffer, as
+  HTML says and as `readPixels` shows in both; Chrome still draws the
+  image that it gave away.
+- `getContext('bitmaprenderer')` gives `null`: swb has no
+  `ImageBitmapRenderingContext`.
 
 ## Tests
 
@@ -190,6 +282,10 @@ without it would break pages that work now. `WEBGL_provoking_vertex` and
   with a GPU process and compares with Chrome's answers
   (`tests/data/webgl-complete-chrome-mac.json`), with a list of
   departures.
+- `crates/web/tests/webgl_offscreen.rs`: section 2 with a recorder as
+  the GPU process: one context for a canvas, the size, the reads, the
+  transfer, the events, the context limit, and the end of a canvas that
+  the script dropped (its context leaves the sink and the page's count).
 - `crates/web/tests/webgl1.rs`: the cases of ADR 0180 with the new
   list, Chrome's class names and Chrome's rule for a canvas source (three
   departures are gone).

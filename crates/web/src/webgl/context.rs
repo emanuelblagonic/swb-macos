@@ -1006,6 +1006,21 @@ impl Context {
         self.shared.mark_drawn();
     }
 
+    /// The drawing buffer left the context (`transferToImageBitmap` of an
+    /// `OffscreenCanvas`): the context gets a new one of the same size,
+    /// cleared. The sink makes it as it makes the buffer of a new size
+    /// (`PageGl::apply_resize`): new storage, cleared, with the page's
+    /// state kept.
+    pub(crate) fn replace_drawing_buffer(&mut self) {
+        if !self.live() {
+            return;
+        }
+        self.shared.resize_pending.set(true);
+        self.shared.presented.set(None);
+        self.shared.drew.set(false);
+        self.shared.mark_drawn();
+    }
+
     /// The bytes of the drawing buffer.
     fn drawing_bytes(&self) -> u64 {
         u64::from(self.size.0) * u64::from(self.size.1) * self.attributes.bytes_per_pixel()

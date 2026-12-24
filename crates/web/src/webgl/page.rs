@@ -14,6 +14,7 @@ use std::sync::Arc;
 use swb_canvas::Canvas;
 use swb_dom::NodeId;
 use swb_gpu_ipc::{ErrorCode, Event, QueryResult};
+use swb_js::{Gc, Object};
 
 use super::sink::{GpuSink, HostBudget};
 use crate::state::DocKey;
@@ -33,6 +34,42 @@ pub(crate) const HOST_CONTEXTS: u32 = 32;
 /// that the contexts of a page keep (ADR 0060 section 6).
 pub(crate) const RETAINED_LIMIT: u64 = 64 << 20;
 
+/// The canvas of a context (ADR 0183 section 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Owner {
+    /// A canvas element.
+    Element(NodeId),
+    /// An `OffscreenCanvas`: its number in the page's table
+    /// ([`PageGl::offscreen`]).
+    Offscreen(u64),
+}
+
+/// The place of the context of an `OffscreenCanvas` in the page's table.
+/// It lives in the data of the context object, so the place ends when the
+/// object is collected.
+pub(crate) struct OffscreenEntry {
+    page: Rc<PageGl>,
+    id: u64,
+}
+
+impl std::fmt::Debug for OffscreenEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OffscreenEntry")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for OffscreenEntry {
+    fn drop(&mut self) {
+        // No code holds a borrow of the table while the collector runs.
+        match self.page.offscreens.try_borrow_mut() {
+            Ok(mut table) => drop(table.remove(&self.id)),
+            Err(_) => log::error!("WebGL: the table of OffscreenCanvas contexts is in use"),
+        }
+    }
+}
+
 /// What a context and its page both see: the context's place, its loss,
 /// and the bytes that it holds.
 #[derive(Debug)]
@@ -42,8 +79,8 @@ pub(crate) struct ContextShared {
     pub(crate) key: u64,
     /// The sink's id of the context.
     pub(crate) id: u32,
-    /// The canvas element and its document.
-    pub(crate) element: NodeId,
+    /// The canvas and its document.
+    pub(crate) owner: Owner,
     pub(crate) doc: DocKey,
     /// The webgl context lost flag (WebGL 1 §5.15.2).
     pub(crate) lost: Cell<bool>,
@@ -86,19 +123,19 @@ pub(crate) struct ContextShared {
 
 impl ContextShared {
     /// The shared state of a new context `id` of the sink, with the key
-    /// `key`, for the canvas `element` of `doc`, with a drawing buffer of
+    /// `key`, for the canvas `owner` of `doc`, with a drawing buffer of
     /// `size` that has not been presented.
     pub(crate) fn new(
         key: u64,
         id: u32,
-        element: NodeId,
+        owner: Owner,
         doc: DocKey,
         size: (u32, u32),
     ) -> ContextShared {
         ContextShared {
             key,
             id,
-            element,
+            owner,
             doc,
             lost: Cell::new(false),
             manual: Cell::default(),
@@ -159,7 +196,14 @@ pub(crate) struct PageGl {
     /// The sink's ids of the contexts that ended since the last task end.
     destroyed: RefCell<Vec<u32>>,
     /// The canvases whose context the page lost (an event each).
-    lost_events: RefCell<Vec<(DocKey, NodeId)>>,
+    lost_events: RefCell<Vec<(DocKey, Owner)>>,
+    /// The context objects of the `OffscreenCanvas` objects, by the number
+    /// of [`Owner::Offscreen`]. The table does not keep them alive: an
+    /// entry leaves it when its object is collected ([`OffscreenEntry`]),
+    /// before the collector can give the place to another object.
+    offscreens: RefCell<HashMap<u64, Gc<Object>>>,
+    /// The next number of [`Owner::Offscreen`].
+    next_offscreen: Cell<u64>,
     /// True after a warning about the memory limit.
     memory_warned: Cell<bool>,
     /// True after a warning about the context limits.
@@ -202,6 +246,8 @@ impl PageGl {
             contexts: RefCell::new(Vec::new()),
             destroyed: RefCell::new(Vec::new()),
             lost_events: RefCell::new(Vec::new()),
+            offscreens: RefCell::default(),
+            next_offscreen: Cell::new(1),
             memory_warned: Cell::new(false),
             contexts_warned: Cell::new(false),
             dirty: Cell::new(false),
@@ -211,6 +257,30 @@ impl PageGl {
             fences: Cell::new(false),
             link: Cell::new(None),
         }
+    }
+
+    /// A new number for the context of an `OffscreenCanvas`.
+    pub(crate) fn new_offscreen_id(&self) -> u64 {
+        let id = self.next_offscreen.get();
+        self.next_offscreen.set(id + 1);
+        id
+    }
+
+    /// Puts the context object `context` of an `OffscreenCanvas` into the
+    /// table under the number `id`. The entry must go into the object's
+    /// data.
+    pub(crate) fn add_offscreen(self: &Rc<Self>, id: u64, context: Gc<Object>) -> OffscreenEntry {
+        self.offscreens.borrow_mut().insert(id, context);
+        OffscreenEntry {
+            page: Rc::clone(self),
+            id,
+        }
+    }
+
+    /// The context object of the `OffscreenCanvas` with the number `id`,
+    /// if it is alive.
+    pub(crate) fn offscreen(&self, id: u64) -> Option<Gc<Object>> {
+        self.offscreens.borrow().get(&id).copied()
     }
 
     /// The number of the current task.
@@ -420,7 +490,7 @@ impl PageGl {
         self.end(context);
         self.lost_events
             .borrow_mut()
-            .push((context.doc, context.element));
+            .push((context.doc, context.owner));
     }
 
     /// Every live context of the page is lost, restorably: what a killed
@@ -565,7 +635,7 @@ impl PageGl {
     /// contexts that ended and sends the records; a flush that fails, and a
     /// GPU process that ended, lose the contexts. Gives the canvases whose
     /// context was lost.
-    pub(crate) fn end_of_task(&self) -> Vec<(DocKey, NodeId)> {
+    pub(crate) fn end_of_task(&self) -> Vec<(DocKey, Owner)> {
         let pending = !self.destroyed.borrow().is_empty() || self.dirty.get();
         let mut failed = false;
         if pending && let Ok(mut sink) = self.sink.try_borrow_mut() {

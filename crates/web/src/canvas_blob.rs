@@ -22,7 +22,8 @@ use crate::state::{Slot, dom, engine_mut, side_object, state_mut};
 enum Subject {
     /// The canvas of a 2D context.
     Canvas(Rc<RefCell<Canvas>>),
-    /// The drawing buffer of a WebGL canvas, charged to its canvas.
+    /// The drawing buffer of a WebGL canvas, charged to its canvas (for an
+    /// `OffscreenCanvas`, the canvas without a bitmap that it keeps).
     #[cfg(feature = "webgl")]
     Drawing(Arc<Pixmap>, Rc<RefCell<Canvas>>),
     /// A canvas without a bitmap: transparent, of this size.
@@ -101,7 +102,11 @@ fn encode_lossy(
         let Some(pixels) = drawing.cloned().or_else(|| canvas.snapshot()) else {
             return Ok(None);
         };
-        if !canvas.encode_allowed() {
+        let allowed = match drawing {
+            Some(pixels) => canvas.encode_allowed_of(pixels),
+            None => canvas.encode_allowed(),
+        };
+        if !allowed {
             return Ok(None);
         }
         pixels
@@ -279,6 +284,23 @@ pub(crate) fn offscreen_blob(
     }
     let subject = Subject::Canvas(Rc::clone(canvas));
     check_clean(&subject, "Tainted canvases may not be exported.")?;
+    let file = encode(rt, &subject, &options.type_, options.quality)?
+        .ok_or_else(|| Exception::dom("EncodingError", "The canvas could not be encoded."))?;
+    blob_of(rt, realm, file)
+}
+
+/// The blob of `convertToBlob()` of an `OffscreenCanvas` with a WebGL
+/// context: the file of `pixels`, its drawing buffer. `canvas` is the
+/// canvas (without a bitmap) of the `OffscreenCanvas`, for the budgets.
+#[cfg(feature = "webgl")]
+pub(crate) fn drawing_blob(
+    rt: &mut Runtime,
+    realm: u32,
+    pixels: Arc<Pixmap>,
+    canvas: &Rc<RefCell<Canvas>>,
+    options: &ImageEncodeOptions,
+) -> b::Result<Gc<Object>> {
+    let subject = Subject::Drawing(pixels, Rc::clone(canvas));
     let file = encode(rt, &subject, &options.type_, options.quality)?
         .ok_or_else(|| Exception::dom("EncodingError", "The canvas could not be encoded."))?;
     blob_of(rt, realm, file)

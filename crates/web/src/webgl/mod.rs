@@ -23,6 +23,8 @@
 //!   `invalidate(Sub)Framebuffer`; the query and sync objects.
 //! - `present.rs`: the canvas bitmap of a context, its frames (the present
 //!   of ADR 0060 section 4) and the reads of the canvas.
+//! - `offscreen.rs`: the context of an `OffscreenCanvas` (ADR 0183
+//!   section 2).
 //! - `sink.rs`: [`GpuSink`] (a page's `swb_gpu_ipc::Channel`, or the
 //!   [`Recorder`] of the tests) and [`HostBudget`].
 //! - `limits.rs`, `drawing.rs`, `errors.rs`: the limits, the attributes
@@ -56,6 +58,7 @@ mod framebuffers;
 mod limits;
 mod members;
 mod object_bindings;
+mod offscreen;
 mod page;
 mod pixel_buffers;
 mod present;
@@ -110,11 +113,16 @@ use crate::state::{DocKey, Slot, WebState, dom, set_side_object, side_object, st
 
 pub(crate) use bindings::ContextData;
 use context::Context;
-use drawing::Attributes;
+pub(crate) use drawing::Attributes;
 use limits::Limits;
-pub(crate) use page::PageGl;
+pub(crate) use offscreen::{
+    canvas_resized as offscreen_resized, image as offscreen_image, is_lost as offscreen_lost,
+    new_context as offscreen_context, take_image as take_offscreen_image,
+    version as offscreen_version,
+};
 use page::{ContextShared, HOST_CONTEXTS};
-pub(crate) use present::canvas_image;
+pub(crate) use page::{Owner, PageGl};
+pub(crate) use present::{CanvasImage, canvas_image};
 pub use sink::{GpuSink, HostBudget, Recorder};
 pub(crate) use webgl1::Version;
 
@@ -146,36 +154,93 @@ pub(crate) fn get_context(
         return Ok(Some(context));
     }
     let realm = cx.realm();
-    let options = match options {
-        Value::Object(_) => options,
-        // As for `2d`: options that are no dictionary count as none.
-        _ => Value::Undefined,
-    };
-    let attributes = attributes_of(&WebGLContextAttributes::from_js(cx.rt, realm, options)?);
+    let attributes = read_attributes(cx, options)?;
     // An option getter may have called `getContext` on this canvas.
     if let Some(context) = side_object(cx.rt, node, Slot::WebGl)? {
         return Ok(Some(context));
     }
-    let made = if let Some(page) = state(cx.rt)?.webgl.clone() {
-        make_context(cx.rt, &page, node, attributes, version)?
+    let owner = Owner::Element(node);
+    let Some(ctx) = make_context_or_event(cx.rt, owner, None, attributes, version)? else {
+        return Ok(None);
+    };
+    present::attach_canvas(cx.rt, node, &ctx)?;
+    let data = cx.rt.alloc_host_data(ContextData::new(ctx, owner))?;
+    let object = cx.rt.new_host_object(realm, class_of(version), data)?;
+    set_side_object(cx.rt, node, Slot::WebGl, object)?;
+    queue_lost_events(cx.rt)?;
+    Ok(Some(object))
+}
+
+/// The class of the context object of `version`.
+fn class_of(version: Version) -> swb_js::ClassId {
+    match version {
+        Version::WebGl1 => g::WEB_GL_RENDERING_CONTEXT,
+        Version::WebGl2 => g::WEB_GL2_RENDERING_CONTEXT,
+    }
+}
+
+/// Makes the context of the canvas `owner` in the page's sink. When it
+/// cannot be made, a collection runs once and the page tries again: the
+/// contexts and drawing buffers of dropped canvases count in the limits
+/// until their objects are collected. `None` after the event
+/// `webglcontextcreationerror` at the canvas (`target` is the
+/// `OffscreenCanvas` object) if it still fails.
+///
+/// The caller must hold no object that only its Rust locals reach
+/// (`target` is the receiver of the call of `getContext`).
+fn make_context_or_event(
+    rt: &mut Runtime,
+    owner: Owner,
+    target: Option<Gc<Object>>,
+    attributes: Attributes,
+    version: Version,
+) -> VmResult<Option<Context>> {
+    let made = if let Some(page) = state(rt)?.webgl.clone() {
+        let first = make_context(rt, &page, owner, target, attributes, version)?;
+        if first.is_some() {
+            first
+        } else {
+            rt.collect();
+            make_context(rt, &page, owner, target, attributes, version)?
+        }
     } else {
         log::debug!("getContext of WebGL: the page has no GPU host; null");
         None
     };
-    let (class, message) = match version {
-        Version::WebGl1 => (g::WEB_GL_RENDERING_CONTEXT, CREATION_FAILED_1),
-        Version::WebGl2 => (g::WEB_GL2_RENDERING_CONTEXT, CREATION_FAILED),
+    if made.is_none() {
+        let message = match version {
+            Version::WebGl1 => CREATION_FAILED_1,
+            Version::WebGl2 => CREATION_FAILED,
+        };
+        let target = match (owner, target) {
+            (Owner::Element(node), _) => Some(wrap_canvas(rt, node)?),
+            (Owner::Offscreen(_), target) => target,
+        };
+        if let Some(target) = target {
+            crate::events::misc::fire_webgl_context_event(
+                rt,
+                target,
+                "webglcontextcreationerror",
+                true,
+                message,
+            )?;
+        }
+    }
+    Ok(made)
+}
+
+/// The attributes of the options of `getContext` (WebGL 1 §5.2). Options
+/// that are no dictionary count as none, as for `2d`. The conversion can
+/// run script.
+pub(crate) fn read_attributes(cx: &mut Cx<'_>, options: Value) -> b::Result<Attributes> {
+    let realm = cx.realm();
+    let options = match options {
+        Value::Object(_) => options,
+        _ => Value::Undefined,
     };
-    let Some(ctx) = made else {
-        fire_context_event(cx.rt, node, "webglcontextcreationerror", true, message)?;
-        return Ok(None);
-    };
-    present::attach_canvas(cx.rt, node, &ctx)?;
-    let data = cx.rt.alloc_host_data(ContextData::new(ctx, node))?;
-    let object = cx.rt.new_host_object(realm, class, data)?;
-    set_side_object(cx.rt, node, Slot::WebGl, object)?;
-    queue_lost_events(cx.rt)?;
-    Ok(Some(object))
+    Ok(attributes_of(&WebGLContextAttributes::from_js(
+        cx.rt, realm, options,
+    )?))
 }
 
 /// The attributes of `getContext` (WebGL 1 §5.2).
@@ -194,19 +259,26 @@ fn attributes_of(a: &WebGLContextAttributes) -> Attributes {
     }
 }
 
-/// Makes the context of the canvas `node` (see [`create`]).
+/// Makes the context of the canvas `owner` (see [`create`]); `canvas` is
+/// the `OffscreenCanvas` object.
 fn make_context(
     rt: &mut Runtime,
     page: &Rc<PageGl>,
-    node: NodeId,
+    owner: Owner,
+    canvas: Option<Gc<Object>>,
     attributes: Attributes,
     version: Version,
 ) -> VmResult<Option<Context>> {
-    let canvas = dom(rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
+    let size = match owner {
+        Owner::Element(node) => dom(rt)?
+            .element(node)
+            .map_or((300, 150), swb_dom::canvas_size),
+        Owner::Offscreen(_) => canvas
+            .and_then(|canvas| crate::canvas_offscreen::canvas_size(rt, canvas))
+            .unwrap_or((300, 150)),
+    };
     let doc = state(rt)?.doc.key;
-    Ok(create(page, node, doc, canvas, attributes).map(|mut ctx| {
+    Ok(create(page, owner, doc, size, attributes).map(|mut ctx| {
         ctx.set_version(version);
         ctx
     }))
@@ -215,7 +287,7 @@ fn make_context(
 /// The version of the WebGL context of the canvas element `node`, if it
 /// has one.
 pub(crate) fn context_version(rt: &mut Runtime, node: NodeId) -> VmResult<Option<Version>> {
-    Ok(context_data(rt, node)?.map(|data| data.ctx.version))
+    Ok(context_data(rt, Owner::Element(node))?.map(|data| data.ctx.version))
 }
 
 /// Makes a context in the page's sink for a canvas of `canvas` pixels: the
@@ -224,7 +296,7 @@ pub(crate) fn context_version(rt: &mut Runtime, node: NodeId) -> VmResult<Option
 /// 4 and 6). `None` if any of them fails.
 pub(crate) fn create(
     page: &Rc<PageGl>,
-    node: NodeId,
+    owner: Owner,
     doc: DocKey,
     canvas: (u32, u32),
     attributes: Attributes,
@@ -261,7 +333,7 @@ pub(crate) fn create(
         }
         Err(_) => return None,
     };
-    let shared = Rc::new(ContextShared::new(page.new_key(), id, node, doc, size));
+    let shared = Rc::new(ContextShared::new(page.new_key(), id, owner, doc, size));
     page.add(Rc::clone(&shared));
     let bytes = u64::from(size.0) * u64::from(size.1) * per_pixel;
     if !page.charge(&shared, bytes, bytes) {
@@ -280,16 +352,10 @@ pub(crate) fn create(
 /// The canvas element's `width` or `height` was set: the drawing buffer
 /// gets the new size (WebGL 1 §2.2).
 pub(crate) fn size_changed(rt: &mut Runtime, element: NodeId) -> VmResult<()> {
-    let Some(context) = side_object(rt, element, Slot::WebGl)? else {
-        return Ok(());
-    };
     let Some(size) = dom(rt)?.element(element).map(swb_dom::canvas_size) else {
         return Ok(());
     };
-    let Some((_, swb_js::HostData::Generic(handle))) = rt.host_object(context.into()) else {
-        return Ok(());
-    };
-    if let Ok(data) = rt.heap_mut().generic_mut::<ContextData>(handle) {
+    if let Some(data) = context_data(rt, Owner::Element(element))? {
         data.ctx.resize(size);
     }
     Ok(())
@@ -321,9 +387,9 @@ fn queue_lost_events(rt: &mut Runtime) -> VmResult<()> {
         return Ok(());
     };
     let doc = state(rt)?.doc.key;
-    for (lost_doc, node) in page.end_of_task() {
+    for (lost_doc, owner) in page.end_of_task() {
         if lost_doc == doc {
-            crate::event_loop::queue_task(rt, crate::event_loop::Task::WebGlContextLost(node))?;
+            crate::event_loop::queue_task(rt, crate::event_loop::Task::WebGlContextLost(owner))?;
         }
     }
     Ok(())
@@ -332,69 +398,96 @@ fn queue_lost_events(rt: &mut Runtime) -> VmResult<()> {
 /// The task of a lost context: fires `webglcontextlost` at the canvas
 /// (WebGL 1 §5.15.2: cancelable, `statusMessage` ""). If the page canceled
 /// it and the loss can be undone, the restore follows in a task.
-pub(crate) fn fire_context_lost(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
-    let not_canceled = fire_context_event(rt, node, "webglcontextlost", true, "")?;
+pub(crate) fn fire_context_lost(rt: &mut Runtime, owner: Owner) -> VmResult<()> {
+    let not_canceled = fire_context_event(rt, owner, "webglcontextlost", true, "")?;
     // A loss by `WEBGL_lose_context` waits for `restoreContext`.
-    if context_data(rt, node)?.is_some_and(|d| d.ctx.shared.manual_loss_event(!not_canceled)) {
+    if context_data(rt, owner)?.is_some_and(|d| d.ctx.shared.manual_loss_event(!not_canceled)) {
         return Ok(());
     }
-    if !not_canceled && restorable(rt, node)? {
-        crate::event_loop::queue_task(rt, crate::event_loop::Task::WebGlContextRestore(node))?;
+    if !not_canceled && restorable(rt, owner)? {
+        crate::event_loop::queue_task(rt, crate::event_loop::Task::WebGlContextRestore(owner))?;
     }
     Ok(())
 }
 
-/// True if the WebGL context of the canvas `node` is lost and may come
+/// True if the WebGL context of the canvas `owner` is lost and may come
 /// back: a loss by the GPU process (not by the context limit), on a page
 /// whose sink allows it.
-fn restorable(rt: &mut Runtime, node: NodeId) -> VmResult<bool> {
+fn restorable(rt: &mut Runtime, owner: Owner) -> VmResult<bool> {
     let Some(page) = state(rt)?.webgl.clone() else {
         return Ok(false);
     };
-    let Some(data) = context_data(rt, node)? else {
+    let Some(data) = context_data(rt, owner)? else {
         return Ok(false);
     };
     let shared = &data.ctx.shared;
     Ok(shared.lost.get() && shared.restorable.get() && page.restore_allowed())
 }
 
-/// The data of the WebGL context of the canvas `node`.
-fn context_data(rt: &mut Runtime, node: NodeId) -> VmResult<Option<&mut ContextData>> {
-    let Some(object) = side_object(rt, node, Slot::WebGl)? else {
-        return Ok(None);
-    };
-    let Some((_, swb_js::HostData::Generic(handle))) = rt.host_object(object.into()) else {
-        return Ok(None);
-    };
-    Ok(rt.heap_mut().generic_mut::<ContextData>(handle).ok())
+/// The context object of the canvas `owner`, if the canvas has one (and,
+/// for an `OffscreenCanvas`, if the object is alive).
+fn context_object(rt: &Runtime, owner: Owner) -> VmResult<Option<Gc<Object>>> {
+    match owner {
+        Owner::Element(node) => side_object(rt, node, Slot::WebGl),
+        Owner::Offscreen(id) => Ok(state(rt)?
+            .webgl
+            .as_ref()
+            .and_then(|page| page.offscreen(id))),
+    }
 }
 
-/// The task that restores the lost context of the canvas `node` (WebGL 1
+/// The data of the context object `object`.
+fn data_of_object(rt: &mut Runtime, object: Gc<Object>) -> Option<&mut ContextData> {
+    let (_, swb_js::HostData::Generic(handle)) = rt.host_object(object.into())? else {
+        return None;
+    };
+    rt.heap_mut().generic_mut::<ContextData>(handle).ok()
+}
+
+/// The data of the WebGL context of the canvas `owner`.
+fn context_data(rt: &mut Runtime, owner: Owner) -> VmResult<Option<&mut ContextData>> {
+    let Some(object) = context_object(rt, owner)? else {
+        return Ok(None);
+    };
+    // The owner is compared, so that an entry of the table of
+    // `OffscreenCanvas` contexts can never give another context.
+    Ok(data_of_object(rt, object).filter(|data| data.owner == owner))
+}
+
+/// The task that restores the lost context of the canvas `owner` (WebGL 1
 /// §5.15.3): a new drawing buffer of the canvas's size with the same
 /// attributes, new state (the objects of the lost context stay invalid),
 /// no errors; then `webglcontextrestored`. Nothing if the context cannot
 /// be made now (the page stays without it).
-pub(crate) fn restore_context(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
-    if !restorable(rt, node)? {
+pub(crate) fn restore_context(rt: &mut Runtime, owner: Owner) -> VmResult<()> {
+    if !restorable(rt, owner)? {
         return Ok(());
     }
     let Some(page) = state(rt)?.webgl.clone() else {
         return Ok(());
     };
-    let (attributes, version) = match context_data(rt, node)? {
-        Some(data) => (data.ctx.attributes, data.ctx.version),
+    let (attributes, version, canvas) = match context_data(rt, owner)? {
+        Some(data) => (
+            data.ctx.attributes,
+            data.ctx.version,
+            data.offscreen.as_ref().map(|o| o.0),
+        ),
         None => return Ok(()),
     };
-    let Some(ctx) = make_context(rt, &page, node, attributes, version)? else {
+    let Some(ctx) = make_context(rt, &page, owner, canvas, attributes, version)? else {
         log::warn!("WebGL: a lost context could not be restored");
         return Ok(());
     };
-    present::attach_canvas(rt, node, &ctx)?;
-    if let Some(data) = context_data(rt, node)? {
+    if let Owner::Element(node) = owner {
+        present::attach_canvas(rt, node, &ctx)?;
+    }
+    if let Some(data) = context_data(rt, owner)? {
         data.restore(ctx);
     }
     queue_lost_events(rt)?;
-    fire_context_event(rt, node, "webglcontextrestored", false, "").map(drop)
+    // WebGL 1 §5.15.1 "fire a WebGL context event": every such event is
+    // cancelable (Chromium 159, measured, also this one).
+    fire_context_event(rt, owner, "webglcontextrestored", true, "").map(drop)
 }
 
 /// Between tasks: applies what the GPU process reported (ADR 0060 section
@@ -435,16 +528,32 @@ pub(crate) fn lose_all(rt: &mut Runtime) {
     }
 }
 
-/// Fires a `WebGLContextEvent` at the canvas `node`.
+/// The script object of the canvas element `node`.
+fn wrap_canvas(rt: &mut Runtime, node: NodeId) -> VmResult<Gc<Object>> {
+    let realm = crate::state::doc_realm(rt)?;
+    <WebState as b::Host>::wrap_node(rt, realm, node)
+}
+
+/// Fires a `WebGLContextEvent` at the canvas `owner`; true if it was not
+/// canceled (and for an `OffscreenCanvas` that was collected, which gets
+/// no event).
 fn fire_context_event(
     rt: &mut Runtime,
-    node: NodeId,
+    owner: Owner,
     kind: &str,
     cancelable: bool,
     message: &str,
 ) -> VmResult<bool> {
-    let realm = crate::state::doc_realm(rt)?;
-    let target = <WebState as b::Host>::wrap_node(rt, realm, node)?;
+    let target = match owner {
+        Owner::Element(node) => wrap_canvas(rt, node)?,
+        Owner::Offscreen(_) => {
+            let canvas = context_data(rt, owner)?.and_then(|d| d.offscreen.as_ref().map(|o| o.0));
+            let Some(canvas) = canvas else {
+                return Ok(true);
+            };
+            canvas
+        }
+    };
     crate::events::misc::fire_webgl_context_event(rt, target, kind, cancelable, message)
 }
 

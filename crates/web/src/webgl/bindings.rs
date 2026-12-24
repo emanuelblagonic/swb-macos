@@ -11,12 +11,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use swb_dom::NodeId;
 use swb_js::{ClassId, Gc, GenericData, Object, Runtime, Slots, Tracer, Value};
 
 use super::context::{BufferInput, Context, ObjectKind, ObjectRef, Param};
+use super::page::{OffscreenEntry, Owner};
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
+use crate::generated::types::HTMLCanvasElementOrOffscreenCanvas as CanvasUnion;
 use crate::generated::types::{PredefinedColorSpace, WebGLContextAttributes};
 
 /// `RGBA8`, the format of the drawing buffer (`drawingBufferFormat`).
@@ -25,8 +26,11 @@ const RGBA8: u32 = 0x8058;
 /// The data of a `WebGL2RenderingContext` object.
 pub(crate) struct ContextData {
     pub(crate) ctx: Context,
-    /// The canvas element.
-    pub(crate) element: NodeId,
+    /// The canvas.
+    pub(crate) owner: Owner,
+    /// The `OffscreenCanvas` object of [`Owner::Offscreen`], and the
+    /// context's place in the page's table.
+    pub(crate) offscreen: Option<(Gc<Object>, OffscreenEntry)>,
     /// The script objects of the context's WebGL objects, by kind and id.
     pub(super) objects: HashMap<(ObjectKind, u32), Gc<Object>>,
     /// The objects that the script deleted and whose state stays (still
@@ -42,11 +46,12 @@ pub(crate) struct ContextData {
 }
 
 impl ContextData {
-    /// The data of a new context of the canvas `element`.
-    pub(crate) fn new(ctx: Context, element: NodeId) -> ContextData {
+    /// The data of a new context of the canvas `owner`.
+    pub(crate) fn new(ctx: Context, owner: Owner) -> ContextData {
         ContextData {
             ctx,
-            element,
+            owner,
+            offscreen: None,
             objects: HashMap::new(),
             pending: HashSet::new(),
             color_spaces: [PredefinedColorSpace::Srgb; 2],
@@ -59,6 +64,9 @@ impl GenericData for ContextData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         for object in self.objects.values().chain(self.extensions.values()) {
             tracer.object(*object);
+        }
+        if let Some((canvas, _)) = &self.offscreen {
+            tracer.object(*canvas);
         }
     }
 
@@ -184,20 +192,39 @@ pub(super) fn param_value(cx: &mut Cx<'_>, this: Platform, param: Param) -> b::R
 
 // ----- Attributes and the context -----
 
-pub(crate) fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<NodeId> {
-    Ok(data(cx, this)?.element)
+/// `canvas`: the element, or the `OffscreenCanvas`.
+pub(crate) fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasUnion> {
+    let data = data(cx, this)?;
+    let (owner, offscreen) = (data.owner, data.offscreen.as_ref().map(|o| o.0));
+    match (owner, offscreen) {
+        (Owner::Element(node), _) => Ok(CanvasUnion::HTMLCanvasElement(node)),
+        (Owner::Offscreen(_), Some(object)) => {
+            let value = Value::Object(object);
+            let canvas =
+                b::convert::platform(cx.rt, value, g::OFFSCREEN_CANVAS, "OffscreenCanvas")?;
+            Ok(CanvasUnion::OffscreenCanvas(canvas))
+        }
+        (Owner::Offscreen(_), None) => Err(b::glue::illegal_invocation()),
+    }
 }
 
 fn side(v: u32) -> i32 {
     i32::try_from(v).unwrap_or(i32::MAX)
 }
 
+/// The size of the drawing buffer; a lost context has none (Chromium 159,
+/// measured: 0 by 0).
+fn drawing_buffer_size(cx: &mut Cx<'_>, this: Platform) -> b::Result<(u32, u32)> {
+    let ctx = ctx(cx, this)?;
+    Ok(if ctx.live() { ctx.size() } else { (0, 0) })
+}
+
 pub(crate) fn drawing_buffer_width(cx: &mut Cx<'_>, this: Platform) -> b::Result<i32> {
-    Ok(side(ctx(cx, this)?.size().0))
+    Ok(side(drawing_buffer_size(cx, this)?.0))
 }
 
 pub(crate) fn drawing_buffer_height(cx: &mut Cx<'_>, this: Platform) -> b::Result<i32> {
-    Ok(side(ctx(cx, this)?.size().1))
+    Ok(side(drawing_buffer_size(cx, this)?.1))
 }
 
 pub(crate) fn drawing_buffer_format(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {

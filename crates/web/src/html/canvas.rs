@@ -5,8 +5,9 @@
 //! in a build with the Cargo feature `webgl` the WebGL 2 context (`webgl2`,
 //! ADR 0060) and the WebGL 1 context (`webgl` and its old name
 //! `experimental-webgl`, ADR 0180 section 6; both in `crate::webgl`), and
-//! no `bitmaprenderer` or `OffscreenCanvas` (M12 owner decision, ADR 0060
-//! section 10), so the method answers `null` for every other context id:
+//! no `bitmaprenderer`, so the method answers `null` for every other
+//! context id (`OffscreenCanvas.getContext` is in
+//! `crate::canvas_offscreen`):
 //! the standard says `null` when the user agent does not support the
 //! context type. A canvas has one context: with a 2D context it answers
 //! `null` for the WebGL ids, with a WebGL context `null` for `2d` and for

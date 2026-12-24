@@ -51,6 +51,13 @@ impl Canvas {
         charge(&self.budget, self.width, self.height).is_some()
     }
 
+    /// [`Canvas::encode_allowed`] for `pixels` that are not the canvas's
+    /// bitmap (the drawing buffer of a WebGL context), which can have
+    /// another size.
+    pub fn encode_allowed_of(&self, pixels: &Pixmap) -> bool {
+        charge(&self.budget, pixels.width(), pixels.height()).is_some()
+    }
+
     /// The PNG of a transparent image of `width` by `height` pixels: what
     /// `toDataURL()` gives for a canvas that has no context. It builds no
     /// bitmap, and its work is charged to `budget` like [`Canvas::to_png`].

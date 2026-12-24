@@ -2119,7 +2119,8 @@ findings to the area where they belong.
 #### Canvas 2D
 
 - Left after ADR 0167: `ImageBitmap` over `postMessage`; `transferControlToOffscreen`;
-  `OffscreenCanvas` `oncontextlost` and `oncontextrestored`; `drawImage` of an SVG image or a video (draws
+  `ImageBitmapRenderingContext` (`getContext('bitmaprenderer')` is `null`); `convertToBlob()` of an
+  `OffscreenCanvas` without a context gives a blob (Chrome 159: `InvalidStateError`); `drawImage` of an SVG image or a video (draws
   nothing); WebP with loss. `textBaseline` `top` and `middle` use other metrics than
   Chromium (1 to 2 px: Chromium takes the OS/2 typographic ascent).
 
@@ -4545,7 +4546,7 @@ findings to the area where they belong.
   one compressed texture suite; Chromium lists 29 to 32 extensions
   (`WEBGL_lose_context`, `EXT_color_buffer_float`, the compressed
   formats). (M23 step 3)
-- `OffscreenCanvas`, and WebGL in workers. (M23 step 3)
+- WebGL in workers (WebGL on an `OffscreenCanvas` in a window: ADR 0183 section 2). (M23 step 3)
 - An asynchronous present in the GUI: show the previous image when the
   GPU process is late. Now a shader that does not end freezes the window
   for up to the 5 s deadline (ADR 0060 section 4). (M23 step 3)

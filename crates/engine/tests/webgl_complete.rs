@@ -16,7 +16,11 @@
 //!   with textures that are not complete (`fbo-rules`); the levels of a
 //!   texture that a framebuffer can use, and `generateMipmap` of a base
 //!   level without pixels (`mip-level-ranges`);
-//! - a WebGL canvas drawn into a 2D canvas (`premultiplied-canvas`).
+//! - a WebGL canvas drawn into a 2D canvas (`premultiplied-canvas`);
+//! - WebGL on an `OffscreenCanvas` in a window (`offscreen-webgl-basics`,
+//!   `-reads`, `-sources`, `-loss`, `-limit`): the context and its
+//!   canvas, the size, the reads of the drawing buffer,
+//!   `transferToImageBitmap`, the context events, the context limit.
 //!
 //! The cases run on macOS only: the lists and the formats follow the
 //! driver. The GPU process is the `swb` binary next to the test binary's
@@ -53,6 +57,8 @@ const ABOVE_ALPHA: &str = "a premultiplied drawing buffer whose color is above i
 const EMPTY_RANGE: &str = "`TEXTURE_MAX_LEVEL` below `TEXTURE_BASE_LEVEL`: no level is in the range (OpenGL ES 3.0.6 §4.4.4.1; the Khronos page `immutable-tex-render-feedback` expects this); Chrome takes the base level";
 
 const BASE_MIPMAP: &str = "`generateMipmap` of a texture whose base level is above 0 and whose lower levels have no image: Apple's driver leaves the texture incomplete (roadmap backlog, WebGL)";
+
+const TRANSFERRED: &str = "`drawImage` of an `OffscreenCanvas` in the task of its `transferToImageBitmap()`: the canvas has its new, cleared drawing buffer (HTML; `readPixels` gives the same in both); Chrome still draws the image that it gave away";
 
 /// `FRAMEBUFFER_INCOMPLETE_ATTACHMENT`.
 const INCOMPLETE: &str = "36054";
@@ -146,7 +152,19 @@ const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
         "[26,26,255,255]",
         ABOVE_ALPHA,
     ),
+    ("offscreen-webgl-reads", 0, "[8][1][1]", CLEAR, TRANSFERRED),
+    ("offscreen-webgl-reads", 1, "[8][1][1]", CLEAR, TRANSFERRED),
+    ("offscreen-webgl-reads", 2, "[8][1][1]", CLEAR, TRANSFERRED),
+    ("offscreen-webgl-reads", 3, "[8][1][1]", CLEAR, TRANSFERRED),
+    ("offscreen-webgl-reads", 4, "[8][1][1]", BLACK, TRANSFERRED),
+    ("offscreen-webgl-reads", 5, "[8][1][1]", BLACK, TRANSFERRED),
+    ("offscreen-webgl-reads", 6, "[8][1][1]", CLEAR, TRANSFERRED),
+    ("offscreen-webgl-reads", 7, "[8][1][1]", CLEAR, TRANSFERRED),
 ];
+
+/// A transparent pixel, and the pixel of a cleared buffer without alpha.
+const CLEAR: &str = "[0,0,0,0]";
+const BLACK: &str = "[0,0,0,255]";
 
 /// A sub-image of white pixels without an error.
 const WHITE: &str = "[0,[255,255,255,255]]";
@@ -319,4 +337,46 @@ fn the_levels_that_a_framebuffer_can_use() {
 #[test]
 fn a_webgl_canvas_drawn_into_a_2d_canvas() {
     check("premultiplied-canvas");
+}
+
+/// Probe case `offscreen-webgl-basics`: `getContext` of an
+/// `OffscreenCanvas` gives a WebGL context of either version whose
+/// `canvas` is the `OffscreenCanvas`; one context per canvas; a new size
+/// gives a new, cleared drawing buffer and the same size changes nothing;
+/// nothing clears the drawing buffer between tasks.
+#[test]
+fn webgl_on_an_offscreen_canvas() {
+    check("offscreen-webgl-basics");
+}
+
+/// Probe case `offscreen-webgl-reads`: the drawing buffer through
+/// `drawImage`, `createImageBitmap` and `convertToBlob`, with each alpha
+/// mode, and `transferToImageBitmap`, which leaves a cleared buffer.
+#[test]
+fn an_offscreen_canvas_reads_as_its_drawing_buffer() {
+    check("offscreen-webgl-reads");
+}
+
+/// Probe case `offscreen-webgl-sources`: an `OffscreenCanvas` with a WebGL
+/// context as the source of a texture upload (of another context and of
+/// its own), of `drawImage` and of a pattern.
+#[test]
+fn an_offscreen_canvas_with_webgl_is_an_image_source() {
+    check("offscreen-webgl-sources");
+}
+
+/// Probe case `offscreen-webgl-loss`: `webglcontextlost` and
+/// `webglcontextrestored` fire at the `OffscreenCanvas`; what a canvas
+/// with a lost context gives.
+#[test]
+fn the_context_events_of_an_offscreen_canvas() {
+    check("offscreen-webgl-loss");
+}
+
+/// Probe case `offscreen-webgl-limit`: the contexts of `OffscreenCanvas`
+/// objects and of elements share the limit of 16 for a page; the oldest is
+/// lost and its canvas gets the event.
+#[test]
+fn offscreen_canvases_count_in_the_context_limit() {
+    check("offscreen-webgl-limit");
 }

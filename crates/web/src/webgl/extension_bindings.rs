@@ -88,7 +88,9 @@ impl ContextData {
     /// page enables the other extensions again and gets new objects.
     pub(crate) fn restore(&mut self, ctx: Context) {
         let kept = self.extensions.remove(&Extension::LoseContext);
-        *self = ContextData::new(ctx, self.element);
+        let offscreen = self.offscreen.take();
+        *self = ContextData::new(ctx, self.owner);
+        self.offscreen = offscreen;
         if let Some(object) = kept {
             self.extensions.insert(Extension::LoseContext, object);
         }
@@ -168,9 +170,9 @@ impl g::web_gl_lose_context::WebGLLoseContextImpl for WebState {
     fn restore_context(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
         let context = context_of(cx, this)?;
         let data = data(cx, context)?;
-        let node = data.element;
+        let owner = data.owner;
         if data.ctx.restore_by_extension() {
-            let task = crate::event_loop::Task::WebGlContextRestore(node);
+            let task = crate::event_loop::Task::WebGlContextRestore(owner);
             crate::event_loop::queue_task(cx.rt, task)?;
         }
         Ok(())

@@ -9,8 +9,8 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `WebGLRenderingContext`.
 pub trait WebGLRenderingContextImpl: b::Host {
-    /// `readonly attribute HTMLCanvasElement canvas`.
-    fn canvas(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<b::NodeId>;
+    /// `readonly attribute (HTMLCanvasElement or OffscreenCanvas) canvas`.
+    fn canvas(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<super::types::HTMLCanvasElementOrOffscreenCanvas>;
 
     /// `readonly attribute GLsizei drawingBufferWidth`.
     fn drawing_buffer_width(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<i32>;
@@ -462,7 +462,7 @@ fn get_canvas<H: WebGLRenderingContextImpl>(rt: &mut swb_js::Runtime, call: &swb
     b::glue::run(rt, call, b::Context::Getter("WebGLRenderingContext", "canvas"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::WEB_GL_RENDERING_CONTEXT)?;
         let result = <H as WebGLRenderingContextImpl>::canvas(&mut b::Cx::new(rt, call, super::WEB_GL_RENDERING_CONTEXT), this)?;
-        Ok(b::to_js::node::<H>(rt, call.realm(), result)?)
+        Ok(result.to_js::<H>(rt, call.realm())?)
     })
 }
 

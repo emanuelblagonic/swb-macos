@@ -14,6 +14,7 @@ use swb_dom::NodeId;
 use swb_js::{Runtime, Value};
 
 use crate::bindings::{self as b, Exception};
+use crate::canvas_offscreen::OffscreenPixels;
 use crate::generated as g;
 use crate::state::{Slot, dom, engine_mut, side_object};
 
@@ -89,8 +90,12 @@ pub(crate) enum Source {
     Image(NodeId),
     /// An `ImageBitmap`: its pixels, `None` after `close()`.
     Bitmap(Option<(Arc<Pixmap>, bool)>),
-    /// An `OffscreenCanvas`.
+    /// An `OffscreenCanvas` without a WebGL context.
     Offscreen(Rc<RefCell<Canvas>>),
+    /// An `OffscreenCanvas` of this size with a WebGL context (the context
+    /// object).
+    #[cfg(feature = "webgl")]
+    OffscreenGl(swb_js::Gc<swb_js::Object>, (u32, u32)),
     /// An `HTMLVideoElement`.
     Video(NodeId),
     /// A source that draws nothing without an error (an SVG `image`).
@@ -117,8 +122,13 @@ pub(crate) fn source_of(rt: &Runtime, value: Value) -> b::Result<Source> {
     if let Some(bitmap) = crate::canvas_bitmap::pixels_of(rt, value) {
         return Ok(Source::Bitmap(bitmap));
     }
-    if let Some(canvas) = crate::canvas_offscreen::canvas_of(rt, value) {
-        return Ok(Source::Offscreen(canvas));
+    match crate::canvas_offscreen::pixels_of(rt, value) {
+        Some(OffscreenPixels::Canvas(canvas)) => return Ok(Source::Offscreen(canvas)),
+        #[cfg(feature = "webgl")]
+        Some(OffscreenPixels::WebGl(context, size)) => {
+            return Ok(Source::OffscreenGl(context, size));
+        }
+        None => {}
     }
     Err(Exception::NotOfType(IMAGE_SOURCE_TYPE.into()))
 }
@@ -208,6 +218,14 @@ pub(crate) fn resolve(
             })
         }
         Source::Offscreen(canvas) => of_canvas(canvas, own),
+        #[cfg(feature = "webgl")]
+        Source::OffscreenGl(context, (w, h)) => {
+            if *w == 0 || *h == 0 {
+                return Err(empty_canvas());
+            }
+            let image = crate::webgl::offscreen_image(rt, *context);
+            Ok(of_drawing_buffer(image, (f64::from(*w), f64::from(*h))))
+        }
         Source::Canvas(node) => of_element(rt, *node, own),
         Source::Image(node) => of_image(rt, *node),
         // HTML "check the usability of the image argument": a video without
@@ -250,20 +268,7 @@ fn of_element(
     };
     #[cfg(feature = "webgl")]
     if let Some(image) = crate::webgl::canvas_image(rt, node)? {
-        // A WebGL canvas: its drawing buffer now (ADR 0060 section 4),
-        // which can be smaller than the canvas.
-        let Some(pixels) = image.pixels else {
-            return Ok(resolved(Pixels::Transparent));
-        };
-        let scale = (
-            f64::from(pixels.width()) / natural.0,
-            f64::from(pixels.height()) / natural.1,
-        );
-        return Ok(Resolved {
-            natural,
-            scale,
-            pixels: Pixels::Shared(pixels, true),
-        });
+        return Ok(of_drawing_buffer(Some(image), natural));
     }
     let canvas = side_object(rt, node, Slot::Canvas2d)?
         .and_then(|context| crate::canvas_2d::canvas_of_context(rt, context));
@@ -271,6 +276,29 @@ fn of_element(
         Some(canvas) => of_canvas(&canvas, own),
         // A canvas that never made a context is transparent.
         None => Ok(resolved(Pixels::Transparent)),
+    }
+}
+
+/// [`resolve`] of a canvas of the size `natural` with a WebGL context: its
+/// drawing buffer now (ADR 0060 section 4), which can be smaller than the
+/// canvas. Without pixels (a lost context) the canvas is transparent.
+#[cfg(feature = "webgl")]
+fn of_drawing_buffer(image: Option<crate::webgl::CanvasImage>, natural: (f64, f64)) -> Resolved {
+    let Some(pixels) = image.and_then(|image| image.pixels) else {
+        return Resolved {
+            natural,
+            scale: (1.0, 1.0),
+            pixels: Pixels::Transparent,
+        };
+    };
+    let scale = (
+        f64::from(pixels.width()) / natural.0,
+        f64::from(pixels.height()) / natural.1,
+    );
+    Resolved {
+        natural,
+        scale,
+        pixels: Pixels::Shared(pixels, true),
     }
 }
 

@@ -461,7 +461,7 @@ fn a_lost_context_comes_back_after_prevent_default() {
         answer(&mut rt, "log"),
         serde_json::json!([
             ["lost", "", true, true],
-            ["restored", false, false, 0, false, 300, null]
+            ["restored", true, false, 0, false, 300, null]
         ])
     );
     let now = recorder.borrow().contexts.clone();

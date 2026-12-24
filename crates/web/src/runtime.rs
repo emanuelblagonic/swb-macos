@@ -1090,12 +1090,12 @@ impl ScriptRuntime {
                 crate::intersection_observer::deliver(rt)
             }),
             #[cfg(feature = "webgl")]
-            Task::WebGlContextLost(node) => self.task("the event 'webglcontextlost'", |rt| {
-                crate::webgl::fire_context_lost(rt, node).map_err(task_error)
+            Task::WebGlContextLost(owner) => self.task("the event 'webglcontextlost'", |rt| {
+                crate::webgl::fire_context_lost(rt, owner).map_err(task_error)
             }),
             #[cfg(feature = "webgl")]
-            Task::WebGlContextRestore(node) => self.task("the restore of a WebGL context", |rt| {
-                crate::webgl::restore_context(rt, node).map_err(task_error)
+            Task::WebGlContextRestore(owner) => self.task("the restore of a WebGL context", |rt| {
+                crate::webgl::restore_context(rt, owner).map_err(task_error)
             }),
             Task::CanvasBlob(id) => self.task("a toBlob callback", |rt| {
                 crate::canvas_blob::run_blob(rt, id)
