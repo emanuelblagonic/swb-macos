@@ -12,16 +12,17 @@
 # Everything is built with WebGL (the feature `webgl`, ADR 0179), as the
 # application is; WEBGL=0 builds without it. The WebGL tests (the driver tests
 # of gl-ffi, the GPU process tests of swb, the tests of web, engine and
-# automation with a GPU process) run on Apple's software renderer only, as
-# `just check-webgl` runs them on llvmpipe: `tools/macos/check.sh webgl` is the
-# crates of that recipe. The voxel game test of automation takes about 10
+# automation with a GPU process) run on Apple's software renderer, as
+# `just check-webgl` runs them on llvmpipe; the driver tests run a second time
+# on the accelerated one. `tools/macos/check.sh webgl` is the crates of that
+# recipe. The voxel game test of automation takes about 10
 # minutes on that renderer.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 export PATH="$HOME/.cargo/bin:$PATH" TMPDIR="$PWD/tmp" ROOT="$PWD"
 target=(--target aarch64-apple-darwin --locked)
-[ $# -gt 0 ] || { sed -n '2,19s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,20s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 if [ "$1" = all ]; then
     set -- automation canvas css dom engine gl-ffi glsl gpu gpu-ipc idb js js-regexp js-syntax \
         js-text layout macos media media-ffi net paint style swb text wasm web webidl
@@ -118,7 +119,7 @@ done
 
 one() {
     case "$2" in /*) program=$2 ;; *) program=$ROOT/$2 ;; esac
-    name=$(basename "$program")
+    name=$(basename "$program")${3:+-$3}
     cd "$ROOT/crates/$1"
     CARGO_MANIFEST_DIR=$PWD "$program" --test-threads=3 > "$ROOT/tmp/check/$1/$name.log" 2>&1 ||
         echo "FAILED $1 $name"
@@ -126,6 +127,15 @@ one() {
 export -f one
 # shellcheck disable=SC2016
 xargs -P "${JOBS:-6}" -L1 bash -c 'one "$0" "$1"' < "$queue" | tee tmp/check/failed
+# The driver tests again, on the accelerated renderer, which has faults that the
+# other one does not have (`crates/gl-ffi/src/mac/deletes.rs`, `blits.rs`).
+driver=$(sed -nE 's/^gl-ffi (.*\/driver-[0-9a-f]+)$/\1/p' "$queue" | tail -1)
+if [ "$webgl" = 1 ] && [ -n "$driver" ]; then
+    (
+        export SWB_DRIVER_TESTS_ON_GPU=1 SWB_WEBGL_RENDERER=accelerated
+        one gl-ffi "$driver" accelerated
+    ) | tee -a tmp/check/failed
+fi
 for crate in "$@"; do
     cat "tmp/check/$crate"/*.log | awk -v c="$crate" \
         '/^test result/ { p += $4; f += $6 } END { print c ": " p + 0 " passed, " f + 0 " failed" }'

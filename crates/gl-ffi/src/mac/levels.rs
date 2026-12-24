@@ -207,6 +207,7 @@ impl GlContext {
             GL_TEXTURE_CUBE_MAP => GL_TEXTURE_BINDING_CUBE_MAP,
             _ => GL_TEXTURE_BINDING_2D,
         };
+        self.leave_cleared(gl);
         let texture = integer(gl, binding);
         let read = integer(gl, GL_READ_FRAMEBUFFER_BINDING);
         let Ok(framebuffer) = generate(gl.gen_framebuffers) else {

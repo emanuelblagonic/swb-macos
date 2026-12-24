@@ -21,22 +21,22 @@
 //! # Clears of an sRGB framebuffer
 //!
 //! The driver keeps a clear until something needs the pixels. When a clear,
-//! a draw or a blit into another framebuffer with a linear image comes
-//! before any draw into the cleared one, the kept clear of an sRGB image
-//! stores the color without the encoding (0.2 gives 51, not 124; OpenGL ES
-//! 3.0.6 §4.2.3 encodes it). A clear of another sRGB image in between makes
-//! the driver right. So when the page leaves a framebuffer whose sRGB image
-//! it cleared (another draw framebuffer, another image at the same one),
-//! the layer clears its own framebuffer, whose image is sRGB for this
-//! reason.
+//! a draw or a blit into another framebuffer with a linear image, or a copy
+//! into a linear texture, comes before any draw into the cleared
+//! framebuffer, the kept clear of an sRGB image stores the color without the
+//! encoding (0.2 gives 51, not 124; OpenGL ES 3.0.6 §4.2.3 encodes it). A
+//! clear of another sRGB image in between makes the driver right. So when the
+//! page leaves a framebuffer whose sRGB image it cleared (a framebuffer
+//! binding or an attachment changes, or it copies into a texture), the layer
+//! clears its own framebuffer, whose image is sRGB for this reason.
 
 use std::cell::Cell;
 
 use super::mac_levels::integer;
 use super::{delete, generate};
 use crate::consts::{
-    GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_DRAW_FRAMEBUFFER, GL_READ_FRAMEBUFFER,
-    GL_RENDERBUFFER, GL_SCISSOR_TEST,
+    GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_DRAW_FRAMEBUFFER, GL_RENDERBUFFER,
+    GL_SCISSOR_TEST,
 };
 use crate::context::GlContext;
 use crate::loader::GlFunctions;
@@ -65,10 +65,10 @@ impl GlContext {
         }
     }
 
-    /// Before the draw framebuffer or one of its images changes: the second
-    /// fault of the module docs.
-    pub(super) fn leave_cleared(&self, gl: &GlFunctions, target: u32) {
-        if target != GL_READ_FRAMEBUFFER && self.mac.elsewhere.srgb_cleared.get() {
+    /// Before a framebuffer binding or an attachment changes, and before a
+    /// copy into a texture: the second fault of the module docs.
+    pub(super) fn leave_cleared(&self, gl: &GlFunctions) {
+        if self.mac.elsewhere.srgb_cleared.get() {
             self.draw_elsewhere(gl);
         }
     }

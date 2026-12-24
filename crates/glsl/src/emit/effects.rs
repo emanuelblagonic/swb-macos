@@ -426,12 +426,19 @@ fn facts(
                     b &= !EFFECT;
                 }
                 // Apple's compiler evaluates the place of an `out` or `inout`
-                // argument after the other arguments and after the body.
+                // argument after the other arguments and after the body, and
+                // copies the values back one after the other. So an index
+                // changes with a global that the body writes, with an effect
+                // of another argument, and with the copy to another one.
                 let writes = functions.get(f as usize).copied().unwrap_or(true);
+                let out = |k: usize| direction(k).copied().is_some_and(copies_out);
                 let stable = |e: ExprId| of(&e) & STABLE != 0;
                 let late = |(k, a): (usize, &ExprId)| {
-                    direction(k).copied().is_some_and(copies_out)
-                        && (effect(a) || writes && !fixed_place(tree, *a, stable))
+                    let changes = || {
+                        let mut others = args.iter().enumerate().filter(|(i, _)| *i != k);
+                        writes || others.any(|(i, other)| effect(other) || out(i))
+                    };
+                    out(k) && (effect(a) || !fixed_place(tree, *a, stable) && changes())
                 };
                 if args.iter().enumerate().any(late) {
                     b |= UNFOLD;

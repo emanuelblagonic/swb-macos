@@ -136,6 +136,10 @@ const CASES: &[Case] = &[
     ("index-effect-out-global", "void set(out int x) { x = g + 1; }\nint bump() { return g++; }\nvoid main() { int a[3] = int[3](0, 0, 0); set(a[bump()]); o = V(g, a[0], a[1], a[2]); }", [1, 2, 0, 0]),
     ("index-out-changed-by-body", "void set(out int x) { g = 2; x = 7; }\nvoid main() { int a[3] = int[3](0, 0, 0); set(a[g]); o = V(g, a[0], a[1], a[2]); }", [2, 7, 0, 0]),
     ("index-inout-changed-by-body", "void add(inout int x) { g = 2; x += 3; }\nvoid main() { int a[3] = int[3](1, 2, 3); add(a[g]); o = V(g, a[0], a[1], a[2]); }", [2, 4, 2, 3]),
+    ("index-inout-changed-by-argument", "void add(inout int x, int v) { x += v; }\nvoid main() { int a[3] = int[3](1, 2, 3); int n = 0; add(a[n], n++ + 5); o = V(n, a[0], a[1], a[2]); }", [1, 6, 2, 3]),
+    ("index-inout-changed-by-call", "int bump() { return g++; }\nvoid add(inout int x, int v) { x += v; }\nvoid main() { int a[3] = int[3](1, 2, 3); add(a[g], bump() + 5); o = V(g, a[0], a[1], a[2]); }", [1, 6, 2, 3]),
+    ("index-inout-changed-by-copy", "void f(inout int i, inout int x) { i += 2; x += 3; }\nvoid main() { int a[3] = int[3](1, 2, 3); int n = 0; f(n, a[n]); o = V(n, a[0], a[1], a[2]); }", [2, 4, 2, 3]),
+    ("index-out-changed-by-copy", "void f(out int i, out int x) { i = 2; x = 7; }\nvoid main() { int a[3] = int[3](1, 2, 3); int n = 0; f(n, a[n]); o = V(n, a[0], a[1], a[2]); }", [2, 7, 2, 3]),
     ("index-out-two", "void set(out int x, out int y) { x = 5; y = 6; }\nvoid main() { int a[3] = int[3](0, 0, 0); int n = 0; set(a[n++], a[n++]); o = V(n, a[0], a[1], a[2]); }", [2, 5, 6, 0]),
     ("index-effect-nested", "int one() { h++; return h > 1 ? 1 : 0; }\nvoid main() { vec4[2] w; w[0] = vec4(1.0); w[1] = vec4(3.0); w[one()][0]++; w[one()][u_zero + 1]++; w[one()][0]++; o = V(h, w[0][0], w[1][0], w[1][1]); }", [3, 2, 4, 4]),
     ("index-inc-index", "void main() { int a[4] = int[4](1, 2, 3, 4); int i = 0; a[i++] += 4; a[++i]++; o = V(i, a[0], a[1], a[2]); }", [2, 5, 2, 4]),
@@ -275,6 +279,8 @@ const CHROME: &[(&str, [u8; 4])] = &[
     ("matrix-index", [1, 0, 3, 1]),
     ("struct-argument", [5, 10, 0, 10]),
     ("array-argument", [5, 10, 0, 10]),
+    ("index-inout-changed-by-argument", [1, 1, 7, 3]),
+    ("index-inout-changed-by-call", [1, 1, 7, 3]),
 ];
 
 /// One program of the test.

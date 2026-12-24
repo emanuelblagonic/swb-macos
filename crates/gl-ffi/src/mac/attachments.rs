@@ -13,11 +13,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::mac_blits::MAX_BUFFERS;
 use super::mac_levels::integer;
-use crate::consts::{GL_COLOR_ATTACHMENT0, GL_READ_FRAMEBUFFER};
+use crate::consts::{GL_COLOR_ATTACHMENT0, GL_READ_FRAMEBUFFER, GL_RENDERBUFFER};
 use crate::context::GlContext;
 use crate::loader::GlFunctions;
 use crate::mac::consts::{
-    GL_DRAW_FRAMEBUFFER_BINDING, GL_READ_FRAMEBUFFER_BINDING, GL_TEXTURE_CUBE_MAP,
+    GL_DRAW_FRAMEBUFFER_BINDING, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,
+    GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, GL_READ_FRAMEBUFFER_BINDING, GL_TEXTURE,
+    GL_TEXTURE_CUBE_MAP,
 };
 
 /// An image as an attachment call names it.
@@ -51,7 +53,8 @@ pub(crate) struct Attachments {
 
 impl GlContext {
     /// After an attachment call: `object` (none: the point is empty now) is
-    /// at `attachment` of the framebuffer bound to `target`.
+    /// at `attachment` of the framebuffer bound to `target`, unless the
+    /// driver refused the call.
     pub(super) fn note_attachment(
         &self,
         gl: &GlFunctions,
@@ -64,6 +67,9 @@ impl GlContext {
             return;
         }
         let framebuffer = integer(gl, binding_of(target));
+        if framebuffer == 0 || self.attached_object(target, attachment) != object {
+            return;
+        }
         let mut framebuffers = self.mac.attachments.framebuffers.borrow_mut();
         let points = framebuffers.entry(framebuffer).or_default();
         if let Some(object) = object {
@@ -76,6 +82,17 @@ impl GlContext {
             points.insert(attachment, attached);
         } else {
             points.remove(&attachment);
+        }
+    }
+
+    /// The image that the driver has at a point.
+    fn attached_object(&self, target: u32, attachment: u32) -> Option<Object> {
+        let parameter = |pname: u32| self.attachment_parameter(target, attachment, pname);
+        let name = || parameter(GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+        match parameter(GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) {
+            GL_RENDERBUFFER => Some(Object::Renderbuffer(name())),
+            GL_TEXTURE => Some(Object::Texture(name())),
+            _ => None,
         }
     }
 

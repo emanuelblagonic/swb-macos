@@ -3448,7 +3448,8 @@ cargo test -p swb-automation --features webgl --target aarch64-apple-darwin --te
 - **The renderer.** `GpuHost::for_tests` gives its GPU process `SWB_WEBGL_RENDERER=software` and panics unless the
   renderer string names "Apple Software Renderer". The driver tests of `swb-gl-ffi` (`tests/driver.rs`, with the
   macOS cases of `tests/macos/bounds.rs`) do the same; `SWB_WEBGL_RENDERER=accelerated SWB_DRIVER_TESTS_ON_GPU=1`
-  runs them on the machine's GPU (by hand only).
+  runs them on the machine's GPU. `tools/macos/check.sh gl-ffi` does both runs: the accelerated renderer has faults
+  that the software one does not have (ADR 0181 section 6).
 - **Values of macOS.** The answers of the tests are Chromium's on llvmpipe. Where Apple's software renderer gives
   another value, the test keeps the Linux value and has a macOS value with the reason: `MAC_DEPARTURES` in
   `crates/engine/tests/webgl.rs` (11 values: the bits of the 16-bit renderbuffer formats and `RGB10_A2`, `RGBA8UI`
@@ -3708,6 +3709,25 @@ cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --
   the read framebuffer, the component type of an attachment; both versions) came from failed checks of Khronos
   pages (`conformance/offscreencanvas/context-lost`, `conformance/extensions/oes-texture-float`).
 
+### Real pages with WebGL on macOS
+
+By hand, with the release application (accelerated renderer, Apple M1 Max), one page at a time; a page counts when
+its picture shows the scene and the log has no panic. The pages are not in the repository, and their contents change.
+
+- They show their scene (2026-12-24 and 25): the three.js examples `geometry_cube`, `loader_gltf`,
+  `worker_offscreencanvas`, `shaders_ocean`, `postprocessing_unreal_bloom`, `materials_physical_transmission`,
+  `gpgpu_water`, `gpgpu_birds`, `animation_keyframes`, `instancing_dynamic`, `geometry_text`,
+  `multiple_rendertargets`, `shadowmap_csm`, `marchingcubes`, `materials_car`, `materials_video`, `volume_cloud`,
+  `points_waves` and `shaders_sky`; webgl-water, the aquarium and the dynamic cube map of webglsamples.org; Google
+  Maps, OpenStreetMap (its vector layer), MapLibre, deck.gl, Cesium Sandcastle, the Babylon.js playground, PixiJS,
+  PlayCanvas.
+- In part: `loader_texture_dds` and `loader_texture_ktx2` lack the textures in BPTC, ETC and ASTC, which Apple's
+  OpenGL does not have.
+- In the window at scale 2 (2560 x 1636 pixels), one page alone: cube, keyframes, ocean and bloom 60 or 61 frames a
+  second, the aquarium (1024 x 1024) 61. While the tests ran: Google Maps 61, `materials_video` 43, `volume_cloud`
+  20. Two windows at once during a backup gave 8 and 10.
+- `volume_cloud` needs the window: its script passes the time limit of a script in a headless run.
+
 ### Effects in shader expressions (ADR 0185)
 
 Apple's GLSL compiler evaluates some expressions with an effect wrongly; the emitter writes them as statements for the
@@ -3717,7 +3737,7 @@ GLSL 4.10 dialect. The tests:
 |---|---|
 | `crates/glsl/src/emit/lower/tests.rs` (unit tests) | The text of each form: `&&`, `||` and `?:` as a value, as a statement and in chains; `.length()`; operands before one with statements (temporaries, stable operands, places with their indices); assignments and compound assignments; `out` and `inout` arguments; declarations by declarator; `return`, `if`, `else if`, `switch`; `while`, `do` and `for` with a condition, a third expression, an initializer, a declaration in the condition and a `continue`; a `?:` without a result (WebGL 1). The GLSL ES 3.00 text of the same shaders has none of it; a shader without such an expression has the old text; the temporaries cannot meet a name of the page; the text grows linearly. Of the recorded shaders few have such an expression |
 | `crates/glsl/tests/hostile.rs` (`expressions_with_effects_in_the_emitter`) | Chains of 2,000 and 20,000 terms of nine forms: the text of the long chain is less than 12 times that of the short one. Nests as deep as the parser allows, of operands, branches, indices, arguments and each kind of loop: no panic, and the text is bounded by the source |
-| `crates/swb/tests/gpu_process_shader_effects.rs` | The real GPU process: 123 programs of our own, each a shader that writes four small integers as a color. The checker emits the text, the driver compiles it and draws, and the pixel has the values that the specification gives (GLSL ES 3.00 §5.8, §5.9, §6.1.1; left to right where it gives no order). Chrome 159 on macOS gives the same values but for the 9 shaders of `CHROME` (the test names Chrome's values) and 4 with a `?:` without a result, which Chrome cannot link there. With the statements turned off the test fails for 49 shaders (41 on the GPU). On macOS the test runs on Apple's software renderer; the ignored test `expressions_with_effects_on_the_accelerated_renderer` runs the same on the GPU by hand. On Linux nobody ran it: there it prints the shaders whose values differ and checks only that the programs link |
+| `crates/swb/tests/gpu_process_shader_effects.rs` | The real GPU process: 138 programs of our own, each a shader that writes four small integers as a color. The checker emits the text, the driver compiles it and draws, and the pixel has the values that the specification gives (GLSL ES 3.00 §5.8, §5.9, §6.1.1; left to right where it gives no order). Chrome 159 on macOS gives the same values but for the 11 shaders of `CHROME` (the test names Chrome's values) and 4 with a `?:` without a result, which Chrome cannot link there. With the statements turned off the test failed for 49 of the first 123 shaders (41 on the GPU). On macOS the test runs on Apple's software renderer; the ignored test `expressions_with_effects_on_the_accelerated_renderer` runs the same on the GPU by hand. On Linux nobody ran it: there it prints the shaders whose values differ and checks only that the programs link |
 
 The same shaders are a page for a run by hand in Chrome and in the headless browser (`SWB_WEBGL_RENDERER=software` or
 `accelerated`); the page is not in the repository. The Khronos pages that test these expressions

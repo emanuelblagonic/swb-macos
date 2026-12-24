@@ -311,8 +311,8 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   transform feedback objects that are not bound (`transform_feedback.rs`), and the emitter writes every built-in
   constant of a GLSL ES 3.00 shader as its value, in the GLSL ES dialect too (`glsl/src/emit/apple.rs`). macOS
   only: `gl-ffi/src/mac/deletes.rs` (a clear of the layer's own framebuffer after each delete of a texture or a
-  renderbuffer, and between a clear of an sRGB image and one of a linear image, for two faults of Apple's accelerated
-  renderer) and `mac/attachments.rs` (the sizes of attached images that the page deletes).
+  renderbuffer, and when the page leaves a framebuffer whose sRGB image it cleared, for two faults of Apple's
+  accelerated renderer) and `mac/attachments.rs` (the sizes of attached images that the page deletes).
 
 - The messages of the GPU process have bounds for a process that misbehaves: 1 s for a whole message, 16 MiB for the
   events that the page did not ask for (`gpu-ipc/src/host/wire.rs`, `channel.rs`; ADR 0060 section 11).

@@ -17,6 +17,7 @@ use super::{context, program};
 const GL_RGBA4: u32 = 0x8056;
 const GL_RASTERIZER_DISCARD: u32 = 0x8C89;
 const GL_SRGB8_ALPHA8: u32 = 0x8C43;
+const GL_TEXTURE_BASE_LEVEL: u32 = 0x813C;
 const SIDE: u32 = 4;
 const RED: [u8; 4] = [255, 0, 0, 255];
 const GREEN: [u8; 4] = [0, 255, 0, 255];
@@ -295,6 +296,9 @@ enum Between {
     LinearDraw,
     LinearBlit,
     LinearImageAtTheSameFramebuffer,
+    LinearImageThroughTheReadBinding,
+    CopyIntoLinearTexture,
+    MipmapsFromLevel1,
 }
 
 /// The values of the clears: an sRGB image stores 124, 188 and 231, a
@@ -318,6 +322,13 @@ struct Scene {
 fn bind(gl: &mut GlContext, framebuffer: &Framebuffer) {
     gl.bind_framebuffer(GL_FRAMEBUFFER, Some(framebuffer))
         .expect("bind");
+}
+
+fn texture_of(image: &Image) -> &Texture {
+    let Image::Texture(texture) = image else {
+        unreachable!("a texture");
+    };
+    texture
 }
 
 /// Attaches `image` to `COLOR_ATTACHMENT0 + index` of the bound framebuffer.
@@ -403,6 +414,36 @@ fn happen(gl: &mut GlContext, scene: Scene, between: Between) -> Framebuffer {
             clear(gl, GREEN);
             attach(gl, 0, &srgb.1);
         }
+        Between::LinearImageThroughTheReadBinding => {
+            let point = GL_COLOR_ATTACHMENT0;
+            let image = Some(texture_of(&linear.1));
+            gl.framebuffer_texture_2d(GL_READ_FRAMEBUFFER, point, GL_TEXTURE_2D, image, 0)
+                .expect("attach");
+            clear(gl, GREEN);
+            attach(gl, 0, &srgb.1);
+        }
+        Between::CopyIntoLinearTexture => {
+            // The draw framebuffer stays the cleared one: the clear comes
+            // again after the change of the read framebuffer.
+            gl.bind_texture(GL_TEXTURE_2D, Some(texture_of(&linear.1)))
+                .expect("bind");
+            gl.bind_framebuffer(GL_READ_FRAMEBUFFER, Some(&scene.unused.0))
+                .expect("bind");
+            gl.clear_color(VALUES).expect("color");
+            gl.clear(GL_COLOR_BUFFER_BIT).expect("clear");
+            gl.copy_tex_sub_image_2d(GL_TEXTURE_2D, 0, [0; 2], [0; 2], [SIDE; 2])
+                .expect("copy");
+        }
+        Between::MipmapsFromLevel1 => {
+            let texture = gl.create_texture().expect("texture");
+            gl.bind_texture(GL_TEXTURE_2D, Some(&texture))
+                .expect("bind");
+            gl.tex_storage_2d(GL_TEXTURE_2D, 3, GL_RGBA8, SIDE as i32, SIDE as i32)
+                .expect("storage");
+            gl.tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 1)
+                .expect("base level");
+            gl.generate_mipmap(GL_TEXTURE_2D).expect("mipmaps");
+        }
         Between::MixedClear => {
             bind(gl, &other.0);
             attach(gl, 1, &linear.1);
@@ -437,6 +478,9 @@ fn clears_of_srgb_images_are_encoded() {
         Between::LinearDraw,
         Between::LinearBlit,
         Between::LinearImageAtTheSameFramebuffer,
+        Between::LinearImageThroughTheReadBinding,
+        Between::CopyIntoLinearTexture,
+        Between::MipmapsFromLevel1,
     ];
     let mut wrong = Vec::new();
     for by_buffer in [false, true] {

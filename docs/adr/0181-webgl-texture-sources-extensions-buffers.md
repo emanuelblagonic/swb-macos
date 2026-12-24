@@ -1089,16 +1089,20 @@ upload; it happens only for blits between different encodings and for
   attaches to the color attachment points and asks for the size just before
   the delete (`gl-ffi/src/mac/attachments.rs`).
 - **Clears of an sRGB image.** Apple's accelerated renderer keeps a clear
-  until something needs the pixels. When the next clear goes into a linear
-  image, the kept clear of an sRGB image stores the color without the
-  encoding: 0.2 gives 51 and not 124 (measured with `glClear` and
-  `glClearBufferfv`, textures and renderbuffers; a scissor box does not
-  help). A next clear into an sRGB image is right, and so is a read. So the
-  layer remembers that the last clear went into an sRGB image, and
-  before a clear of a framebuffer with a linear image it clears its own
-  framebuffer first. That framebuffer is sRGB for this reason: with a linear
-  one, the clear after a delete (above) caused the fault itself. The cost
-  is 1 driver query for a clear, and 2 more for each color attachment.
+  until something needs the pixels. When a clear, a draw or a blit into
+  another framebuffer with a linear image, or a copy into a linear
+  texture, comes next, the kept clear of an sRGB image stores the color
+  without the encoding: 0.2 gives 51 and not 124 (measured with `glClear`
+  and `glClearBufferfv`, textures and renderbuffers; a scissor box does
+  not help). A next clear into an sRGB image is right, and so is a read.
+  So the layer remembers a clear that went into an sRGB image, and before
+  a framebuffer binding or an attachment changes, or a copy into a
+  texture, it clears its own framebuffer. That framebuffer is sRGB for
+  this reason: with a linear one, the clear after a delete (above) caused
+  the fault itself. The cost is 1 driver query for a clear, 2 more for
+  each color attachment, and some 12 driver calls after a clear of an sRGB
+  image. The software renderer is right without the layer, so the driver
+  tests run on the accelerated one too (`tools/macos/check.sh gl-ffi`).
 
 ### The built-in constants of the shaders
 

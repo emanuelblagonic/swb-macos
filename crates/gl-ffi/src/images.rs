@@ -623,6 +623,8 @@ impl GlContext {
     ) -> Result<(), Error> {
         let [width, height] = [sizei(size[0])?, sizei(size[1])?];
         #[cfg(target_os = "macos")]
+        self.leave_cleared(self.gl()?);
+        #[cfg(target_os = "macos")]
         if self.copy_with_alpha(target, level, [offset[0], offset[1], 0], source, size)? {
             return Ok(());
         }
@@ -646,6 +648,8 @@ impl GlContext {
         size: [u32; 2],
     ) -> Result<(), Error> {
         let [width, height] = [sizei(size[0])?, sizei(size[1])?];
+        #[cfg(target_os = "macos")]
+        self.leave_cleared(self.gl()?);
         #[cfg(target_os = "macos")]
         if self.copy_with_alpha(target, level, offset, source, size)? {
             return Ok(());
@@ -754,7 +758,7 @@ impl GlContext {
         let name = framebuffer.map_or(Ok(0), |f| f.name_in(self.id))?;
         let gl = self.gl()?;
         #[cfg(target_os = "macos")]
-        self.leave_cleared(gl, target);
+        self.leave_cleared(gl);
         // SAFETY: a target and a name.
         unsafe { (gl.bind_framebuffer)(target, name) };
         Ok(())
@@ -772,7 +776,7 @@ impl GlContext {
         let name = texture.map_or(Ok(0), |t| t.name_in(self.id))?;
         let gl = self.gl()?;
         #[cfg(target_os = "macos")]
-        self.leave_cleared(gl, target);
+        self.leave_cleared(gl);
         // SAFETY: values only.
         unsafe { (gl.framebuffer_texture_2d)(target, attachment, texture_target, name, level) };
         #[cfg(target_os = "macos")]
@@ -794,7 +798,7 @@ impl GlContext {
         let name = renderbuffer.map_or(Ok(0), |r| r.name_in(self.id))?;
         let gl = self.gl()?;
         #[cfg(target_os = "macos")]
-        self.leave_cleared(gl, target);
+        self.leave_cleared(gl);
         // SAFETY: values only.
         unsafe { (gl.framebuffer_renderbuffer)(target, attachment, GL_RENDERBUFFER, name) };
         #[cfg(target_os = "macos")]
@@ -818,7 +822,7 @@ impl GlContext {
         let name = texture.map_or(Ok(0), |t| t.name_in(self.id))?;
         let gl = self.gl()?;
         #[cfg(target_os = "macos")]
-        self.leave_cleared(gl, target);
+        self.leave_cleared(gl);
         // SAFETY: values only.
         unsafe { (gl.framebuffer_texture_layer)(target, attachment, name, level, layer) };
         #[cfg(target_os = "macos")]

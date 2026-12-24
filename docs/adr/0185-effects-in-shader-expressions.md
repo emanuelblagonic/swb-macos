@@ -47,7 +47,10 @@ software renderer and on the M1 renderer, with 123 shaders of our own
    other arguments and after the body: `set(a[n++], n + 1)` passes 1, not
    2, and `set(a[g])` writes `a[2]` when the body sets `g` to 2 (§6.1.1
    gives the order; found by a review after the first version, both
-   renderers).
+   renderers). The place also changes with an effect of another argument
+   (`add(a[n], n++ + 5)`) and with the copy back to an earlier one
+   (`f(n, a[n])` with two `out` parameters); there the two renderers
+   differ from each other.
 6. **Order**: in a few forms a read of a variable sees the write of an
    operand to its right (`f(i, c ? (i = 4) : 0)` passes 4 twice).
 
@@ -81,7 +84,8 @@ of a node come before it in the arena, so the pass needs no stack):
   with an effect in the right operand; `?:` with an effect in a branch;
   `?:` without a result; `.length()` of an object with an effect; a call
   with an `out` or `inout` argument that has an effect, or an index that
-  is not stable when the function has an effect; an assignment with an
+  is not stable when the function or another argument has an effect, or
+  another argument is `out` or `inout` too; an assignment with an
   effect in its left side, unless the right side is stable; and every
   expression with such an operand.
 - **stable**: its value cannot change while the shader runs: literals,
@@ -220,12 +224,14 @@ too) and, on the software renderer, `texture-bias`.
 
 ## Differences from Chrome
 
-In 9 of the 123 shaders Chrome 159 on macOS gives other values. In each,
+In 11 of the 138 shaders (123 at first) Chrome 159 on macOS gives other
+values. In each,
 an operand writes a variable that an operand to its left reads, and
 Chrome reads the variable after the write:
 
 - arguments: `f(i, c ? (i = 4) : 0)`, also with an `inout` or `out` first
-  argument, a struct and an array (§6.1.1 gives the order);
+  argument, a struct and an array, and `add(a[n], n++ + 5)` (§6.1.1 gives
+  the order);
 - the left side of an assignment: `a[i] = c ? (i = 2) : 0` (§5.8 gives the
   order);
 - the operands of `+`, the two indices of `m[i][j]`, and the read of
