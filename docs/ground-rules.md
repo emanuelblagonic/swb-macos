@@ -428,3 +428,15 @@ Measurements of the target pages are in `docs/milestone-records.md` (M17,
 - Step 5 has two parts: 5a, the voxel page's calls with the full
   validation; 5b, the other WebGL 2 calls that ADR 0060 lists. 5b can
   move to the backlog after 5a.
+
+## Decisions from 2026-12-24: page zoom (M24)
+
+- M24 is page zoom in the GUI, as in Chromium and Firefox: Ctrl+Plus,
+  Ctrl+Minus and Ctrl+0 zoom the whole page (text, boxes, images,
+  everything), not only the text. M24 has no target page.
+- The zoom belongs to the site (the host) and is kept while swb runs,
+  not on disk: a restart starts at 100 %. swb keeps no settings file.
+- Ctrl + mouse wheel zooms too, as in Chromium.
+- When the zoom is not 100 %, the toolbar shows it as a button with the
+  percentage at the right end of the address field, as Firefox; a click
+  resets the zoom to 100 %.

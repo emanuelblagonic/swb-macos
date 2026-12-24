@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-24: the M24 plan (page zoom)
+
+- The owner chose M24: page zoom in the GUI as in Chromium and Firefox
+  (Ctrl+Plus, Ctrl+Minus, Ctrl+0), the whole page and not only the
+  text. M24 has no target page.
+- Owner decisions: the zoom is kept per host while swb runs, not on
+  disk; Ctrl + wheel zooms too; a percent button in the address field
+  shows a zoom other than 100 % and resets it on click.
+- The owner confirmed the works list (roadmap, "M24 plan"). The engine
+  already lays pages out and draws them at any device scale (HiDPI), so
+  the page scale becomes the desktop's scale times the zoom, and the
+  toolbar keeps the desktop's scale.
+- Risk: the zoom levels give fractional scales (0.67, 0.9, 1.1, ...);
+  swb was compared with Chromium mostly at scales 1, 1.5 and 2. Step 1
+  sizes the rendering gaps.
+- The backlog item on thin toolbar lines at scales below 1 moved into
+  step 5.
+- Next: step 1, the survey.
+
 ## 2026-12-24: M23 done, target 16 accepted
 
 - The owner accepted target 16 after the try in the GUI. The exit test

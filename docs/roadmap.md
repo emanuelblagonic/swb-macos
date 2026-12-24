@@ -651,6 +651,114 @@ game "Sunvale" runs (target 16). Accepted 2026-12-24.
 Details: devlog, 2026-12-20 to 2026-12-24. Works list: [milestone
 records](milestone-records.md#m23).
 
+## M24: Page zoom
+
+Page zoom in the GUI as in Chromium and Firefox: Ctrl+Plus, Ctrl+Minus,
+Ctrl+0 and Ctrl + wheel make the whole page larger or smaller (text,
+boxes, images, everything), and the page lays out again for its new
+width. Not only the text. No new target page (owner, 2026-12-24).
+
+### M24 plan
+
+Works list (confirmed by the owner, 2026-12-24):
+
+1. Keys and wheel: Ctrl+Plus (Ctrl+= and Ctrl+Shift+=, numpad +) zooms
+   in one step, Ctrl+Minus (numpad -) zooms out one step, Ctrl+0
+   (numpad 0) resets to 100 %. Ctrl + wheel zooms too (owner,
+   2026-12-24). The steps are Chromium's: 25, 33, 50, 67, 75, 80, 90,
+   100, 110, 125, 150, 175, 200, 250, 300, 400 and 500 % (step 1 checks
+   them). Steps per wheel notch, held keys, and who gets the key or wheel
+   event first, the page or the browser, follow Chromium (step 1
+   measures them; for example a map that zooms itself on Ctrl + wheel
+   and cancels the event).
+2. The whole page zooms as in Chromium: text, boxes, borders, images,
+   SVG, canvases, WebGL, video, frames. The page's width in CSS px
+   changes with the zoom, so the page lays out again (media queries,
+   viewport units, line breaks). The page sees the zoom as in Chromium:
+   `devicePixelRatio`, `innerWidth` and `innerHeight`, the `resize`
+   event, `matchMedia` changes; images from `srcset` load again for the
+   new pixel density.
+3. The toolbar and the status bubble do not zoom. When the zoom is not
+   100 %, a button at the right end of the address field shows it
+   ("110%"); a click resets the zoom to 100 % (as Firefox; owner,
+   2026-12-24).
+4. The zoom belongs to the site, as in Chromium (the host; step 1
+   measures the rule). A navigation to another host shows that host's
+   zoom (100 % at first). Back on the first host, its zoom returns, also
+   through Back, Forward and Reload. swb keeps the zooms while it runs,
+   not on disk: a restart starts at 100 % (owner, 2026-12-24).
+5. After a zoom step, the part of the page at the top of the window
+   stays there as in Chromium (step 1 measures Chromium's rule).
+   Clicks, hover, scrolling, text selection, the caret, fullscreen and
+   pointer lock work at every zoom level.
+6. The pages render as in Chromium at the zoom levels: the fixtures at
+   50, 67, 80, 90, 110, 125, 150 and 200 %, compared with Chromium at the
+   same zoom; step 1 sets the scores. At 100 % nothing changes (`just
+   snapshot` equal).
+7. A zoom step on the large targets (Wikipedia, YouTube, GitHub) shows
+   its first frame within a time that step 1 sets, with Chromium's time
+   as the reference.
+8. Robustness: zoom steps on the hostile pages at 25 % and 500 %, fast
+   key repeats, a zoom while the page loads, in fullscreen, with pointer
+   lock, with a WebGL canvas and with a video: no crash, no hang. The
+   hostile set and the checks pass (`just check`, `just check-media`,
+   `just check-webgl`).
+9. The owner's try in the GUI.
+
+Not in M24: zoom of the text only (a Firefox option); pinch zoom
+(touchpad gestures, the visual viewport); a default zoom setting and a
+zoom menu; zooms saved on disk; zoom in headless runs (`--scale` and
+`page.setViewport` stay as they are, and the tests use them).
+
+Steps:
+
+1. Survey (`measurer`; no change to swb). Chromium with a window on
+   Xvfb, keys and wheel through XTEST:
+   - the steps, the keys (numpad too), key repeats, Ctrl + wheel (steps
+     per notch; pixel deltas of a touchpad), a page that cancels
+     `keydown` or `wheel`;
+   - what the page sees at each step: `devicePixelRatio`, `innerWidth`,
+     `outerWidth`, `screen.width`, `visualViewport`, the `resize` and
+     `matchMedia` events and their order;
+   - the scroll position after a step (at the top, in the middle and at
+     the end of a long page; a page shorter than the window);
+   - the per-site rule: a navigation inside the host and to another
+     host, Back and Forward, Reload, `about:blank`, `file:` URLs, frames
+     of another host;
+   - whether a zoom gives the same boxes and pixels as Chromium's device
+     scale emulation (headless, DevTools) on a few fixtures; if so, the
+     comparisons of step 3 use the emulation;
+   - swb at the scales of the zoom levels against Chromium at the same
+     zoom on all fixtures, JavaScript on and off: the scores and the worst
+     cases (text, borders and thin lines at fractional scales and below
+     1); the time of a zoom step in swb and in Chromium (a timing run:
+     only with the owner's agreement).
+   The results give the numbers of works items 1, 2, 4, 5, 6 and 7 and
+   the list of rendering gaps at the zoom levels, which sets the size of
+   step 4.
+2. ADR: page zoom. The zoom and the desktop's scale factor (the page
+   scale is their product), where the zoom is kept (the GUI, per host),
+   the toolbar at the desktop's scale, the events, the scroll rule, the
+   limits (500 % at a desktop scale of 2 is 10, above `MAX_SCALE`).
+3. The engine and the tools (`implementer`): the zoom in the engine
+   (the events of a scale change, the values of step 1 that differ
+   between zoom and device scale, the scroll rule), an automation method
+   for the tests, `swbtools compare` at a zoom level (Chromium and swb at
+   the same zoom).
+4. The rendering gaps of step 1 at fractional scales and scales below
+   1. The type of agent (`implementer` or `implementer-hard`, for
+   example for text layout) and any split into parts follow from the
+   size of the list.
+5. The GUI (`implementer`): the keys and the wheel (the page first),
+   the steps, the zoom per host, the page at the zoomed scale under the
+   toolbar and the status bubble at the desktop's scale (the composer
+   with two scales; this takes in the backlog item on thin toolbar lines
+   at scales below 1, "GUI and input"), the percent button, the input
+   coordinates; `swbtools gui-zoom` on Xvfb (keys, wheel, button, the
+   per-host rule, the scroll rule) with `gui_checks.py`.
+6. Exit: the hostile cases of item 8, the comparisons of item 6, the
+   exit test `crates/automation/tests/m24_exit.rs`, the owner's try.
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -4585,10 +4693,6 @@ findings to the area where they belong.
 - GUI frames on Wayland: frame pacing (`pre_present_notify`) and the frames
   of a hidden or minimized window were not tested on a real Wayland
   compositor (no GUI runs on the owner's desktop). (M11 feature 2)
-- GUI composition at scales below 1: at a scale below 1 (for example 0.5)
-  the toolbar's thin lines spill into the page's first row, so the kept
-  layers differ from a full composition in that row. A scale below 1 does
-  not occur on the owner's desktop. (M11 review of feature 3)
 - A painted video is two turns of the loop per frame (64 wake-ups a second
   at 30 fps): the due time, then winit's `RedrawRequested` alone 8 to 15
   microseconds later. Drawing in `about_to_wait` instead of
