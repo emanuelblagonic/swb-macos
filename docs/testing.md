@@ -3510,8 +3510,9 @@ Results, 2026-12-24, macOS 26.4, Apple M1 Max, debug build, software renderer:
 processes, sampled every 50 ms). Debug build, software renderer: 10 of 10 ok (the slowest: `webgl-resizes-in-a-loop`
 16.2 s of 40 and 1,281 MiB of 3,072; `webgl-lost-and-restored-in-a-loop` 12.2 s of 40). Release build, accelerated
 renderer: 8 of 10; `webgl-endless-shader` and `webgl-lost-and-restored-in-a-loop` expect the loss of the context at the
-deadline, and on the accelerated renderer the system ends the GPU's work after about a second ("Caused GPU Hang
-Error"), so the draw returns and the context lives on (ADR 0179, "Known differences").
+deadline, and on the accelerated renderer the system ended the GPU's work after about a second ("Caused GPU Hang
+Error"), so the draw returned and the context lived on. Since 2026-12-25 the page loses its context there too (ADR 0179
+section 11; the two cases did not run again on that renderer).
 
 **Comparison with Chrome on the same Mac.** The pages of the cases of `tools/probes/webgl-design.json` (and one
 page with the 86 constant shaders) ran in Chrome 159 (headless, `--dump-dom`) and in swb on both renderers; the

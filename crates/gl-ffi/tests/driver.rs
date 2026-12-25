@@ -227,11 +227,11 @@ fn the_context_has_robust_access_and_the_limits() {
         assert!(info.version.starts_with("OpenGL ES 3."), "{}", info.version);
         assert_eq!(gl.reset_status().expect("status"), Some(GL_NO_ERROR));
     }
-    // OpenGL 4.1 has no reset status (ADR 0179).
+    // The reset status is the restart status of CGL (ADR 0179 section 11).
     #[cfg(target_os = "macos")]
     {
         assert!(info.version.starts_with("4.1"), "{}", info.version);
-        assert_eq!(gl.reset_status().expect("status"), None);
+        assert_eq!(gl.reset_status().expect("status"), Some(GL_NO_ERROR));
     }
     for &(pname, count) in INTEGER_LIMITS {
         assert_eq!(gl.integer_limit(pname).expect("limit").len(), count);

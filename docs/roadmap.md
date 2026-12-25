@@ -4172,10 +4172,10 @@ findings to the area where they belong.
     to compile; the page loses its context and is blamed.
   - A draw of points by a program that does not write `gl_PointSize`
     makes the accelerated renderer fall back to software for that draw.
-  - An endless shader on the accelerated renderer is ended by the
-    system after about a second ("Caused GPU Hang Error"); the page is
-    not blamed and can repeat it. What many such hangs do to the
-    machine is not measured.
+  - A page that hangs the GPU is blamed (ADR 0179 section 11), but the
+    count starts at 0 when it navigates, also to itself; only the limit
+    of five ends of the GPU process in a session holds then. Blocking the
+    site for some time would be stricter.
   - The probe tool and the hostile runner do not run on macOS as they
     are: they need Python 3.13, `uv` and Playwright's Chromium (not
     installed on the port's machine), the runner reads `/proc` for the
@@ -4388,11 +4388,7 @@ findings to the area where they belong.
   name, so the driver's value counts at run time, not the value that
   the checker used. A `switch` whose last statement is a declaration
   that the emitter drops (a struct definition) ends with a label in the
-  emitted GLSL ES text, which is an error. `rustix` 1.1.5
-  (`RecvAncillaryBuffer`) trusts the `cmsg_len` of a control message
-  that the kernel cut (macOS leaves the full length there): a panic in
-  a debug build; the port never reads a cut message. It is not
-  reported to the project yet.
+  emitted GLSL ES text, which is an error.
 
 ### Media
 

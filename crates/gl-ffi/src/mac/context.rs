@@ -11,8 +11,9 @@
 //!   `FRAMEBUFFER_SRGB` are enabled: OpenGL ES 3.0 always behaves so.
 //! - The limits that OpenGL 4.1 does not have are derived
 //!   ([`GlContext::mac_integer_limit`]).
-//! - There is no reset status and no robust buffer access. The layer keeps
-//!   every read of a draw inside the buffers (`mac/bounds.rs`), which
+//! - The reset status comes from CGL ([`GlContext::reset_status`]).
+//! - There is no robust buffer access. The layer keeps every read of a
+//!   draw inside the buffers (`mac/bounds.rs`), which
 //!   [`ContextInfo::robust_access`] reports.
 
 use std::cell::{Cell, RefCell};
@@ -23,10 +24,10 @@ use std::sync::atomic::Ordering;
 use super::{CURRENT, ContextInfo, GlContext, NEXT_ID};
 use crate::Error;
 use crate::consts::{
-    GL_ALIASED_POINT_SIZE_RANGE, GL_MAX_ELEMENT_INDEX, GL_MAX_FRAGMENT_INPUT_COMPONENTS,
-    GL_MAX_SERVER_WAIT_TIMEOUT, GL_MAX_VARYING_COMPONENTS, GL_MAX_VARYING_VECTORS,
-    GL_MAX_VERTEX_OUTPUT_COMPONENTS, GL_RENDERER, GL_SHADING_LANGUAGE_VERSION, GL_VENDOR,
-    GL_VERSION,
+    GL_ALIASED_POINT_SIZE_RANGE, GL_GUILTY_CONTEXT_RESET, GL_MAX_ELEMENT_INDEX,
+    GL_MAX_FRAGMENT_INPUT_COMPONENTS, GL_MAX_SERVER_WAIT_TIMEOUT, GL_MAX_VARYING_COMPONENTS,
+    GL_MAX_VARYING_VECTORS, GL_MAX_VERTEX_OUTPUT_COMPONENTS, GL_NO_ERROR, GL_RENDERER,
+    GL_SHADING_LANGUAGE_VERSION, GL_UNKNOWN_CONTEXT_RESET, GL_VENDOR, GL_VERSION,
 };
 use crate::display::{Display, cgl_error, create_context};
 use crate::loader::GlFunctions;
@@ -37,6 +38,12 @@ use crate::mac::consts::{
 };
 use crate::pixels::PixelLayout;
 use crate::vertex::VertexShadow;
+
+/// `kCGLCPGPURestartStatus` (`OpenGL/CGLTypes.h`): reads the mark of the
+/// context and clears it.
+const CGL_CP_GPU_RESTART_STATUS: u32 = 317;
+/// `kCGLCPGPURestartStatusDenied`.
+const CGL_GPU_RESTART_DENIED: i32 = 2;
 
 /// The state that only the macOS layer keeps for a context.
 #[derive(Debug, Default)]
@@ -109,8 +116,9 @@ impl GlContext {
     }
 
     /// What the driver reports. `robust_access` is true: the layer bounds
-    /// the reads itself (module docs). There are no extensions for a page
-    /// and no reset notification.
+    /// the reads itself (module docs). There are no extensions for a page;
+    /// a reset does not lose the context, but CGL reports it
+    /// ([`GlContext::reset_status`]).
     pub fn info(&self) -> Result<ContextInfo, Error> {
         Ok(ContextInfo {
             vendor: self.string(GL_VENDOR)?,
@@ -120,14 +128,37 @@ impl GlContext {
             extensions: self.extensions()?,
             robust_access: true,
             lose_context_on_reset: false,
-            reset_status: false,
+            reset_status: true,
         })
     }
 
-    /// OpenGL 4.1 has no `glGetGraphicsResetStatus`: always `None`.
+    /// Whether the system ended work of this context on the GPU since the
+    /// last call (the call clears the mark). OpenGL 4.1 has no
+    /// `glGetGraphicsResetStatus`; CGL has the same in its restart status.
+    /// `GL_UNKNOWN_CONTEXT_RESET`: the context has the mark "caused a
+    /// restart", which the system gives also to a context whose work was
+    /// only in the way of a restart that another context or another program
+    /// caused (measured, ADR 0179 section 11). `GL_GUILTY_CONTEXT_RESET`:
+    /// the system ignores the context after too many restarts.
     pub fn reset_status(&self) -> Result<Option<u32>, Error> {
-        self.gl()?;
-        Ok(None)
+        let mut status = 0;
+        // SAFETY: the context is valid (made in `new`, released in `drop`);
+        // the parameter has one value. It need not be current.
+        let code = unsafe {
+            (self.display.api.cgl.get_parameter)(
+                self.raw,
+                CGL_CP_GPU_RESTART_STATUS,
+                &raw mut status,
+            )
+        };
+        if code != 0 {
+            return Err(cgl_error("CGLGetParameter", code));
+        }
+        Ok(Some(match status {
+            0 => GL_NO_ERROR,
+            CGL_GPU_RESTART_DENIED => GL_GUILTY_CONTEXT_RESET,
+            _ => GL_UNKNOWN_CONTEXT_RESET,
+        }))
     }
 
     /// One integer of `glGetInteger64v`.

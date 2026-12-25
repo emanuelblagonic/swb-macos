@@ -35,7 +35,7 @@ mod extensions;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
-pub(crate) use mac::limit_memory;
+pub(crate) use mac::{Restarts, limit_memory};
 mod ids;
 mod io;
 mod server;

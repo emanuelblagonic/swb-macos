@@ -325,6 +325,9 @@ pub(crate) fn spawn(config: &HostConfig, control: UnixStream) -> Result<Child, S
     }
 }
 
+/// Why a binary ends before its `Hello`.
+const NOT_THE_GPU_PROCESS: &str = "the binary is not swb, or swb without the Cargo feature `webgl`";
+
 /// The handshake on the control socket: `Hello` both ways (the protocol
 /// version and the build id must be this browser's), then `Ready`. The
 /// error says what went wrong (the caller adds the path).
@@ -339,7 +342,9 @@ pub(crate) fn handshake(
         build_id: config.build_id,
     };
     if let Err(error) = send_within(control, &hello, &[], config.deadline) {
-        return Err(ended_early(child, "before its Hello", &error.to_string()));
+        // A binary that ends at once can do so before the send.
+        let why = format!("{NOT_THE_GPU_PROCESS} ({error})");
+        return Err(ended_early(child, "before its Hello", &why));
     }
     match receive_until(control, due) {
         Receive::Message(ToBrowser::Hello { version, build_id }) => {
@@ -359,11 +364,7 @@ pub(crate) fn handshake(
             return Err(format!("answered Hello with {other:?}"));
         }
         Receive::Closed => {
-            return Err(ended_early(
-                child,
-                "before its Hello",
-                "the binary is not swb, or swb without the Cargo feature `webgl`",
-            ));
+            return Err(ended_early(child, "before its Hello", NOT_THE_GPU_PROCESS));
         }
         Receive::Timeout => {
             return Err(format!(

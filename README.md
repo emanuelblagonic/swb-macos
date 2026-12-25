@@ -1,22 +1,29 @@
-# swb
+# swb for macOS
 
-[![CI](https://github.com/senko/swb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/senko/swb/actions/workflows/ci.yml?query=branch%3Amain)
+An experimental web browser, written from scratch in Rust. This is a port of
+[senko/swb](https://github.com/senko/swb), which runs on Linux, to macOS on
+Apple silicon, with additions.
 
-An experimental web browser, written from scratch in Rust.
+What this repository has and the original does not:
 
-**This repository is a port of [senko/swb](https://github.com/senko/swb) to
-macOS on Apple silicon**, with features that the original does not have.
-[docs/port-differences.md](docs/port-differences.md) compares the two, and
-[docs/macos-port.md](docs/macos-port.md) has the state of the port. The badge
-above is the original's.
+- **An application for macOS:** `swb.app`, with the fonts, keys, menus, sound
+  and color emoji of the system, sharp on Retina displays.
+- **Tabs, history, bookmarks, downloads, find in page, zoom** (on macOS).
+- **WebGL 1 and the rest of WebGL 2**, on the OpenGL of macOS and on Linux.
+- **More of the web platform, on both systems:** `WebSocket`, IndexedDB,
+  WebAssembly, editable content, multi-column layout, 3D transforms and more.
+
+[docs/port-differences.md](docs/port-differences.md) has the whole list and
+says what changes on Linux. [docs/macos-port.md](docs/macos-port.md) has the
+state of the port and its open problems.
+
+![swb on macOS with the GitHub page of the original](docs/images/macos.png)
+
+*swb on macOS shows the GitHub page of the original, with JavaScript on.*
 
 An AI agent (Claude) designs, writes and maintains all of the code. The
 project owner sets the goals and checks the results. See
 [docs/ground-rules.md](docs/ground-rules.md).
-
-![swb with the GitHub page of this repository](docs/images/screenshot.png)
-
-*swb shows the GitHub page of this repository, with JavaScript on.*
 
 swb uses general-purpose libraries (HTTP, TLS, HTML tokenizing, image
 decoding, WOFF and WOFF2 decoding, font shaping, 2D rasterization,
@@ -24,28 +31,66 @@ windowing). The browser parts (CSS, style, layout, painting, page loading,
 the JavaScript engine, the DOM and the other web APIs, user interface) are
 written in this repository.
 
-## Quick start
+## Build it yourself
 
-The original is developed and tested on Linux (Wayland or X11). This port is
-tested on macOS 26 on Apple silicon; on Linux its automatic checks ran in a
-container (2026-12-25).
+There is no download of a finished application: it has no signature of a
+developer, so macOS would refuse it on another Mac. The build takes a few
+minutes.
 
 ### macOS
 
-Requirements: the Rust toolchain via [rustup](https://rustup.rs/), the command
-line tools of Xcode, and optionally [`just`](https://github.com/casey/just).
+You need a Mac with Apple silicon (M1 or later) and about 5 GB of free disk
+space. The port is tested on macOS 26 only.
+
+1. Install the command line tools of Xcode, if you do not have them:
+
+   ```sh
+   xcode-select --install
+   ```
+
+2. Install Rust with [rustup](https://rustup.rs/). The build installs the
+   version that it needs (`rust-toolchain.toml`) by itself.
+
+3. Get the code and build the application:
+
+   ```sh
+   git clone https://github.com/emanuelblagonic/swb-macos.git
+   cd swb-macos
+   tools/ffmpeg/build.sh      # for sound and video; downloads FFmpeg from ffmpeg.org
+   tools/macos/bundle.sh      # builds out/macos/swb.app
+   ```
+
+4. Open it:
+
+   ```sh
+   open out/macos/swb.app
+   ```
+
+   To keep it, drag `out/macos/swb.app` to the Applications folder in the
+   Finder.
+
+The scripts write into the folder of the repository; Rust keeps its toolchain
+and the source of the libraries in `~/.rustup` and `~/.cargo`. Nothing needs
+Homebrew or `sudo`. Without `tools/ffmpeg/build.sh` the browser works, but
+plays no sound and no video. On an M1 Max the two scripts take about four
+minutes. For a new version: `git pull`, then both scripts again (the first one
+does nothing if FFmpeg is up to date).
+
+To start it from the terminal with an address:
 
 ```sh
-git clone https://github.com/emanuelblagonic/swb-macos.git
-cd swb-macos
-tools/ffmpeg/build.sh      # once, for sound and video: downloads and builds FFmpeg in out/
-tools/macos/bundle.sh      # makes out/macos/swb.app; open it in the Finder
+out/macos/swb.app/Contents/MacOS/swb --js https://senko.net/
 ```
 
-The application has no signature of a developer, so it runs only on the Mac
-that built it.
+If the build says that `cargo` is not found, open a new terminal window after
+the installation of Rust.
 
 ### Linux
+
+The original is developed and tested on Linux (Wayland or X11). The automatic
+checks of this repository ran on Linux in a container (2026-12-25), not on a
+real desktop. To use swb on Linux without the additions, take
+[the original](https://github.com/senko/swb).
 
 Requirements (Debian/Ubuntu package names):
 
@@ -57,8 +102,8 @@ Requirements (Debian/Ubuntu package names):
 - [`just`](https://github.com/casey/just) (optional).
 
 ```sh
-git clone https://github.com/senko/swb.git
-cd swb
+git clone https://github.com/emanuelblagonic/swb-macos.git
+cd swb-macos
 just run https://senko.net/                    # build (release) and open a window
 just run --js https://github.com/senko/swb     # the same, with JavaScript on
 ```
@@ -127,8 +172,10 @@ there:
 | Command+F, Command+G, Command+Shift+G | Find in the page, the next match, the one before |
 | Command++, Command+-, Command+0      | Larger, smaller, 100 % |
 
-JavaScript is off by default (on in the application `swb.app`). On macOS the menu View has the switch instead of the button. The JS button and Ctrl+Shift+J apply to the
-next page that loads; reload to apply the change to the current page.
+JavaScript is off by default (on in the application `swb.app`). On macOS the
+menu View has the switch instead of the button. The JS button and
+Ctrl+Shift+J apply to the next page that loads; reload to apply the change to
+the current page.
 `--js` starts with JavaScript on. JavaScript needs a stack limit of at
 least 8 MiB (`ulimit -s`). Below it, the button is gray and JavaScript
 stays off. On macOS the limit does not matter: `swb` sets its own stack
@@ -187,9 +234,14 @@ latest changes.
 ## Development
 
 ```sh
-just check    # format check, clippy, license check, Python tools, all tests
-just --list   # all commands
+just check                  # Linux: format check, clippy, license check, Python tools, all tests
+just check-macos layout net # macOS: format check, clippy, license check, the tests of these crates
+just --list                 # all commands
 ```
+
+The checks need [`just`](https://github.com/casey/just) and
+[`cargo-deny`](https://github.com/EmbarkStudios/cargo-deny)
+(`cargo install just cargo-deny`).
 
 [docs/testing.md](docs/testing.md) describes the tests and the tools that
 compare swb with Chromium. [CLAUDE.md](CLAUDE.md) has the instructions and

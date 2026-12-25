@@ -172,6 +172,7 @@ pub(crate) const GL_RESET_NOTIFICATION_STRATEGY: u32 = 0x8256;
 pub(crate) const GL_LOSE_CONTEXT_ON_RESET: u32 = 0x8252;
 pub const GL_GUILTY_CONTEXT_RESET: u32 = 0x8253;
 pub const GL_INNOCENT_CONTEXT_RESET: u32 = 0x8254;
+pub const GL_UNKNOWN_CONTEXT_RESET: u32 = 0x8255;
 
 // Limits (`get_limit`, `limits.rs`).
 pub(crate) const GL_SUBPIXEL_BITS: u32 = 0x0D50;

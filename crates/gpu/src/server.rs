@@ -26,7 +26,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use swb_gl_ffi::{
     Access, BytesMut, Display, Fence, GL_ALREADY_SIGNALED, GL_CONDITION_SATISFIED,
@@ -40,6 +40,8 @@ use swb_gpu_ipc::{
     ToBrowser, ToGpu, UniformName, decode_uniform_names, frame_image_size, receive, send,
 };
 
+#[cfg(target_os = "macos")]
+use crate::Restarts;
 use crate::drawing::DrawingBuffer;
 use crate::execute::{DriverLimits, Env, Live, Lost, QueryAnswer, ZERO_PART, copy, layout};
 use crate::ids::{ChannelIds, ContextIds};
@@ -77,6 +79,8 @@ struct Channel {
     transfer: Option<SharedMemory>,
     read: Option<SharedMemory>,
     contexts: HashMap<u32, Context>,
+    /// When the last completed flush completed.
+    completed: Option<Instant>,
 }
 
 impl Channel {
@@ -118,6 +122,8 @@ fn is_peer_gone(error: &swb_gpu_ipc::Error) -> bool {
 struct PendingFlush {
     channel: u32,
     sequence: u64,
+    /// When its records had run and its fences were made.
+    submitted: Instant,
     /// The contexts of the flush, for the reset check.
     contexts: Vec<u32>,
     /// The fences that have not signaled, by context.
@@ -159,6 +165,8 @@ struct Server {
     channels: HashMap<u32, Channel>,
     pending: VecDeque<PendingFlush>,
     zeros: Vec<u8>,
+    /// The resets of the device so far, to judge the next one.
+    restarts: Restarts,
 }
 
 /// A message that ends its channel.
@@ -216,6 +224,7 @@ pub(crate) fn serve(control: UnixStream, test_commands: bool) -> i32 {
         channels: HashMap::new(),
         pending: VecDeque::new(),
         zeros: vec![0; ZERO_PART],
+        restarts: Restarts::default(),
     };
     server.run(&inputs)
 }
@@ -431,6 +440,7 @@ impl Server {
                         transfer: None,
                         read: None,
                         contexts: HashMap::new(),
+                        completed: None,
                     },
                 );
             }
@@ -735,6 +745,7 @@ impl Server {
         self.pending.push_back(PendingFlush {
             channel,
             sequence,
+            submitted: Instant::now(),
             contexts: run.contexts,
             fences,
             queries: last_query_ends(run.queries),
@@ -828,7 +839,8 @@ impl Server {
                 break;
             };
             self.check_resets(&flush);
-            if let Some(state) = self.channels.get(&flush.channel) {
+            if let Some(state) = self.channels.get_mut(&flush.channel) {
+                state.completed = Some(Instant::now());
                 for (context, results) in results {
                     for part in results.chunks(MAX_QUERY_RESULTS) {
                         state.send(&ToBrowser::QueryResults {
@@ -935,18 +947,28 @@ impl Server {
         flush.fences.is_empty()
     }
 
-    /// The reset check after a completed flush (ADR 0060 section 5).
-    fn check_resets(&self, flush: &PendingFlush) {
+    /// The reset check after a completed flush (ADR 0060 section 5). The
+    /// work of the flush ran at most since it was submitted, or since the
+    /// flush before it in the channel completed ([`Restarts`] uses the
+    /// time).
+    fn check_resets(&mut self, flush: &PendingFlush) {
         let Some(state) = self.channels.get(&flush.channel) else {
             return;
         };
+        let began = state
+            .completed
+            .map_or(flush.submitted, |end| end.max(flush.submitted));
         for &context in &flush.contexts {
             let Some(live) = state.contexts.get(&context).and_then(|c| c.live.as_ref()) else {
                 continue;
             };
-            if let Ok(Some(status)) = live.gl.reset_status()
-                && status != GL_NO_ERROR
-            {
+            let Ok(Some(status)) = live.gl.reset_status() else {
+                continue;
+            };
+            let now = Instant::now();
+            let ran = now.saturating_duration_since(began);
+            let status = self.restarts.judge(status, ran, now);
+            if status != GL_NO_ERROR {
                 self.reset(flush.channel, context, status);
             }
         }
@@ -975,6 +997,20 @@ impl Server {
             });
         }
         std::process::exit(3);
+    }
+}
+
+/// The reset status counts as the driver gives it. (On macOS the time of
+/// the work and the restarts before it decide, `mac.rs`.)
+#[cfg(not(target_os = "macos"))]
+#[derive(Default)]
+struct Restarts {}
+
+#[cfg(not(target_os = "macos"))]
+impl Restarts {
+    #[expect(clippy::unused_self, reason = "the signature of macOS")]
+    fn judge(&mut self, status: u32, _ran: Duration, _now: Instant) -> u32 {
+        status
     }
 }
 

@@ -3,6 +3,9 @@
 swb is a web browser written from scratch in Rust. The owner does not read or
 write code. Claude designs, implements and maintains everything.
 
+This repository is the port of [senko/swb](https://github.com/senko/swb) to
+macOS on Apple silicon. Linux keeps working: see "macOS" below.
+
 Before you start work, read:
 
 1. [docs/ground-rules.md](docs/ground-rules.md): the owner's requirements.
@@ -12,6 +15,10 @@ Before you start work, read:
 4. [docs/targets.md](docs/targets.md): the pages that must work.
 5. [docs/testing.md](docs/testing.md): the tests and the shared tools.
 6. The ADRs in [docs/adr/](docs/adr/) that relate to your task.
+7. [docs/macos-port.md](docs/macos-port.md): the state of the port, its
+   decisions and open problems, and
+   [docs/port-differences.md](docs/port-differences.md): what differs from
+   the original.
 
 ## Commands
 
@@ -55,6 +62,35 @@ Before you start work, read:
 - Test binaries and `cargo run` run with a memory limit of 24 GB
   (`.cargo/run-capped`, a systemd scope; `SWB_MEMORY_MAX` changes it), so
   that a test that allocates without bound is killed alone.
+
+### macOS
+
+`just check` and its parts (`check-media`, `check-webgl`) need Linux. On macOS:
+
+- `just check-macos CRATE...` (`tools/macos/check.sh`): format check, clippy,
+  licenses and the tests of the crates that you name, without the prefix
+  `swb-` (`all`: every crate that builds there; `webgl`: the crates of
+  `just check-webgl`). It takes the place of `just check` before a commit and
+  needs `cargo-deny`.
+  Name each crate that you changed and the crates that show the change.
+- `just app` (`tools/macos/bundle.sh`): build `out/macos/swb.app`. After `just
+  ffmpeg` it has media; it always has WebGL.
+- `SWB_WEBGL_RENDERER=software` selects Apple's software renderer for a WebGL
+  test that you start by hand; `check.sh` sets it (ADR 0179).
+- The Python tools need `uv`. The memory limit of the test binaries needs
+  systemd, so it does not act: watch the memory of a test that can allocate
+  without bound.
+
+Rules for the code:
+
+- Code for macOS is behind `cfg(target_os = "macos")`, where possible in files
+  of its own (`mac/`, `mac.rs`, `crates/macos`).
+- A change in shared code is a change on Linux too. If results of existing
+  calls would change there, keep them behind a constant or a `cfg`, or run the
+  checks of Linux (docs/testing.md), and add a line to
+  docs/port-differences.md ("What changes on Linux").
+- A feature that the original does not have gets a line in
+  docs/port-differences.md.
 
 ## Workflow
 
@@ -183,11 +219,13 @@ with `just snapshot` that behaviour is unchanged. The maintenance runs
 ## Code conventions
 
 - Every crate has `[lints] workspace = true`. The workspace lints are in the
-  root `Cargo.toml`. Exception: `crates/media-ffi` has its own lint table
-  (ADR 0047 section 4).
+  root `Cargo.toml`. Exceptions with their own lint tables:
+  `crates/media-ffi`, `crates/gl-ffi` and `crates/macos`.
 - No `unsafe` code (the lint forbids it). If it is ever necessary, write an
-  ADR first. Exception: `crates/media-ffi`, the FFmpeg and PipeWire
-  bindings (ADR 0047 section 4).
+  ADR first. Exceptions: `crates/media-ffi`, the FFmpeg, PipeWire and Core
+  Audio bindings (ADR 0047 section 4); `crates/gl-ffi`, the driver bindings of
+  WebGL (ADR 0060 section 8, ADR 0179); `crates/macos`, the window glue of
+  macOS (ADR 0162).
 - Content from the network (HTML, CSS, images, fonts, headers, URLs) must
   never cause a panic. No `unwrap()` outside tests (the lint warns).
   `expect()` only for internal invariants, with a message that states the

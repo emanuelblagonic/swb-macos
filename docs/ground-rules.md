@@ -200,8 +200,9 @@ Details and reasons are in [ADR 0025](adr/0025-javascript-approach.md).
 - FFmpeg runs in the browser process, without a sandbox.
 - Dedicated workers are real: their scripts run in their own runtime on
   another thread.
-- Not in scope: DRM (Encrypted Media Extensions), WebAssembly, Spotify
-  (its music needs DRM). Native HLS (`<video src="x.m3u8">`, which
+- Not in scope: DRM (Encrypted Media Extensions), Spotify (its music needs
+  DRM). WebAssembly was not in scope in the original; this port has it and
+  keeps it (ADR 0170). Native HLS (`<video src="x.m3u8">`, which
   Chromium supports) comes later; until then `canPlayType` answers ""
   for HLS, so that sites use hls.js.
 - What "works" means for the player (M15): play and pause; seek by click

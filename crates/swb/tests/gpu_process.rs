@@ -546,6 +546,87 @@ fn an_endless_shader_is_ended_by_the_deadline() {
     );
 }
 
+/// ADR 0179 section 11: macOS ends work that hangs the GPU, most often after
+/// about half a second, and goes on. A page that does it is blamed: after
+/// one long hang or two short ones. The third blame takes WebGL from it.
+/// Run by hand, alone:
+///
+/// ```text
+/// cargo test -p swb --features webgl --test gpu_process -- --ignored --exact \
+///     a_page_that_hangs_the_gpu_again_and_again_loses_webgl
+/// ```
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "hangs the GPU of the machine at least three times, for about half a second each"]
+fn a_page_that_hangs_the_gpu_again_and_again_loses_webgl() {
+    let mut config = HostConfig::for_tests(Some(binary()));
+    config
+        .env
+        .push(("SWB_WEBGL_RENDERER".into(), "accelerated".into()));
+    let host = GpuHost::new(config);
+    let mut channel = Channel::new(&host);
+    // Another page that draws at the same time keeps its blame of 0.
+    let mut other = Channel::new(&host);
+    for blame in 1..=3 {
+        let bystander = other
+            .create_context(attributes(true, false), SIZE, SIZE)
+            .expect("a context of the other page");
+        setup(&mut other, bystander, FRAGMENT, "u_color", -1.0);
+        let context = channel
+            .create_context(attributes(false, false), SIZE, SIZE)
+            .expect("a context");
+        setup(&mut channel, context, ENDLESS, "u_stop", -1.0);
+        let red = [1.0, 0.0, 0.0, 1.0];
+        let mut hangs = 0;
+        while channel.blame_count() < blame {
+            hangs += 1;
+            assert!(hangs <= 2, "blamed after two hangs at the latest");
+            for command in [
+                Command::Viewport {
+                    x: 0,
+                    y: 0,
+                    width: SIZE,
+                    height: SIZE,
+                },
+                Command::DrawArrays {
+                    mode: DrawMode::Triangles,
+                    first: 0,
+                    count: 6,
+                },
+            ] {
+                channel.record(context, &command).expect("a record");
+            }
+            // The work of the other page is there first in the second round.
+            if blame == 2 {
+                draw(&mut other, bystander, red, SIZE, SIZE);
+                other.flush().expect("a flush of the other page");
+            }
+            let start = Instant::now();
+            let sequence = channel.flush().expect("a flush").expect("records");
+            draw(&mut other, bystander, red, SIZE, SIZE);
+            other.flush().expect("a flush of the other page");
+            let result = channel.wait_completed(sequence);
+            println!(
+                "blame {blame}, hang {hangs}: {result:?} after {:?}",
+                start.elapsed()
+            );
+        }
+        assert_eq!(channel.blame_count(), blame);
+        assert_eq!(host.process_ends(), blame);
+        poll_until_lost(&mut other);
+        assert_eq!(other.blame_count(), 0, "the other page");
+    }
+    assert!(
+        channel
+            .create_context(attributes(false, false), SIZE, SIZE)
+            .is_err(),
+        "the page has no WebGL"
+    );
+    other
+        .create_context(attributes(true, false), SIZE, SIZE)
+        .expect("the other page has WebGL");
+}
+
 /// The helper process of [`the_gpu_process_ends_with_its_browser`]: holds
 /// a GPU process, prints its PID and waits to be killed.
 #[test]

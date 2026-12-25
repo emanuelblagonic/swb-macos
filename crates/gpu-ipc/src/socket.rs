@@ -58,7 +58,7 @@ const RECEIVE_ROOM: usize = MAX_DESCRIPTORS;
 /// so that the kernel never cuts a control message. When macOS cuts one,
 /// it opens every descriptor in the receiver but gives only the numbers of
 /// those that fit (the others stay open for ever), and it leaves the full
-/// length in the message's header, which `rustix` trusts. With room for
+/// length in the message's header (`rustix` 1.1.5 trusted it). With room for
 /// all, the receiver gets every descriptor and closes those that are too
 /// many.
 #[cfg(target_os = "macos")]

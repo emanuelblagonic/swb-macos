@@ -185,10 +185,9 @@ either side: bytes are copied in and out, as before.
   object as the default one.
 - **Calls that the core profile refuses:** a line width over 1 is 1;
   the hint `GENERATE_MIPMAP_HINT` is not passed on.
-- **Robustness queries.** The contexts have no reset notification:
-  `reset_status` is always "no reset", and the context information
-  reports robust access, because the layer's check gives what the
-  browser needs from it.
+- **Robustness queries.** `reset_status` reads the restart status of CGL
+  (section 11). The context information reports robust access, because the
+  layer's check gives what the browser needs from it.
 
 ### 6. Shaders: the dialect GLSL 4.10 of `swb-glsl`
 
@@ -253,8 +252,9 @@ dialect compiles. The tests' hand-written shaders rely on this.
   end of the stream also while it holds the copy.
 - **A control message that the kernel cuts** opens every descriptor in
   the receiver but gives only the numbers of those that fit, and it
-  leaves the full length in the header, which `rustix` trusts (a panic
-  in a debug build). One `sendmsg` passes at most 254 descriptors, so the
+  leaves the full length in the header. `rustix` 1.1.5 trusted that length
+  (a panic in a debug build); 1.1.7, in use now, does not, but the
+  descriptors without a number stay open. One `sendmsg` passes at most 254 descriptors, so the
   receive buffer has room for 254: nothing is cut, and the receiver
   closes the descriptors that are too many. A cut message is never read.
 - macOS cannot make a socket pair with close-on-exec in one step. A lock
@@ -326,6 +326,67 @@ than a second. `GpuHost::start_for_tests` runs the binary once
 (`--version`) before the first GPU process of a test program, so that a
 test with a deadline of 1.5 s does not see this start.
 
+### 11. Work that hangs the GPU
+
+Added on 2026-12-25. Before, a page could hang the GPU again and again.
+
+**What macOS does** (measured on an M1 Max, macOS 26, with a program in C and
+with the GPU process):
+
+- The system ends an endless shader on the accelerated renderer by itself,
+  after 0.34 to 0.6 s (once 2.9 s), and drops the work that waits behind it,
+  of other contexts and of other programs too. The fences of the dropped work
+  signal, `glGetError` gives no error, and every context works on.
+- For some time after such a hang the system is stricter: it ends the next one
+  after 0.09 to 0.2 s, and also finite draws that are too long for it.
+- At the third hang of a process within a few seconds, the system ignores the
+  work of the process and OpenGL ends the process. The browser then blames
+  the page with the oldest flush, which can be another page than the one that
+  hung the GPU.
+- `CGLGetParameter(kCGLCPGPURestartStatus)` gives 1 once for each context
+  whose work was dropped, for the guilty ones and the others alike. Apple's
+  header says "current context caused recent GPU restart"; that is not so for
+  the others. A call takes 0.06 µs, at most 5 µs while the GPU works.
+- Eight ordinary 3D pages (three.js, Cesium, Babylon.js, OpenStreetMap) got no
+  such mark in 9 s each.
+
+**The rule.** `GlContext::reset_status` gives `GL_UNKNOWN_CONTEXT_RESET` for
+the mark, and `Restarts` (`crates/gpu/src/mac.rs`) judges it after each
+completed flush. The work is guilty if it ran for 250 ms or longer, or if it
+is the second restart within 10 s in this GPU process; else its frame is lost
+and nothing more happens, as before. The server looks at the flushes in the
+order of their arrival, so the first mark of a restart belongs to the oldest
+work; marks within 50 ms after it belong to the same restart and do not count.
+
+A guilty context takes the way of Linux (ADR 0060 section 5): the process
+reports it and ends, all contexts are lost and can be restored, and the page is
+blamed. After three blames the page has no WebGL until it navigates; after five
+ends of the GPU process WebGL is off for the session. A page that hangs the
+GPU in every frame lost WebGL after about 1.3 s.
+
+**Limits.** The system does not say who caused a restart, so the rule can be
+wrong in both directions:
+
+- A page of swb is blamed once if another program hangs the GPU for 250 ms or
+  longer while the page draws, or twice within 10 s for a shorter time.
+- The time counts from the end of the flush's records (or from the end of the
+  flush before it) until the GL thread sees the fence, so it includes waiting
+  behind other work. A GL thread that is busy for more than 50 ms between two
+  looks can count one restart twice.
+- Work that a present or a read submits has no flush of its own; its mark is
+  judged with the next flush of the context.
+- A page that drops its context right after the endless draw is not judged,
+  because the mark goes with the context. The system's own limit (the third
+  hang) and the five ends of the GPU process in a session hold there.
+
+The times are from one machine.
+
+**Tests.** Unit tests of `Restarts`; a driver test of the query; and
+`a_page_that_hangs_the_gpu_again_and_again_loses_webgl`
+(`crates/swb/tests/gpu_process.rs`), which hangs the GPU of the machine and so
+runs by hand only. In it a second page draws at the same time and is never
+blamed.
+
 ## Known differences
 
 - A draw without a program in use gives `INVALID_OPERATION` in the core
@@ -349,13 +410,9 @@ test with a deadline of 1.5 s does not see this start.
   1.1 s). The host ends the GPU process and blames the page, as for any
   command that does not end; three blames end WebGL for the page.
 - An endless shader on the accelerated renderer: the system ends the
-  GPU's work after about a second ("Caused GPU Hang Error" in the log of
-  the GPU process). The draw returns, nothing is drawn, the context
-  lives on and the page is not blamed. On the software renderer, as on
-  llvmpipe, the deadline ends the GPU process and the page loses its
-  context. So two hostile cases (`webgl-endless-shader`,
-  `webgl-lost-and-restored-in-a-loop`) expect a loss that the
-  accelerated renderer does not have.
+  GPU's work ("Caused GPU Hang Error" in the log of the GPU process) before
+  the deadline, and the page loses its context by the rule of section 11. On
+  the software renderer, as on llvmpipe, the deadline ends the GPU process.
 - A send into a channel whose other end did a shutdown does not fail
   while the browser holds its copy of that end (section 7). The next
   wait reads the end of the stream.

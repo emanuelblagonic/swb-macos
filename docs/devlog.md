@@ -4,6 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-25: pages that hang the GPU, how to build
+
+- macOS: a page that hangs the GPU loses its context, and after three times WebGL (ADR 0179 section 11). The system
+  ends such work by itself and marks the contexts, but also the ones that were only in the way. So the time that the
+  work ran, and a second restart within 10 s, decide who is guilty. A first version with the time alone failed its
+  test: the same shader ran for 0.6 s, 2.9 s and 0.13 s in a row.
+- The README starts with what this repository adds, and has the steps to build the application.
+- The rules say now that this port has WebAssembly (ground rules), how to check on macOS, and which crates may have
+  `unsafe` code (`CLAUDE.md`).
+- A binary that ended before the browser sent its `Hello` gave "Broken pipe" as the reason; a test failed now and then on
+  Linux because of that. It gives the true reason now (100 of 100 runs of the test pass).
+- Checks on macOS: clippy and the tests of `swb-gl-ffi`, `swb-gpu`, `swb-gpu-ipc` and the GPU process. In the container:
+  `just lint-webgl` and the parts of `just test-webgl`; two tests of `webgl.rs` fail there, as in the original (blits
+  and texture uploads). The other checks did not run again.
+
 ## 2026-12-25: the port on Linux
 
 - The checks of the original ran on this port's code for the first time, in a container on the port's Mac:
