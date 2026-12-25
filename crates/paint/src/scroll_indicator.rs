@@ -51,6 +51,20 @@ pub fn scroll_indicators(
 ) -> Vec<DisplayItem> {
     // The scroll range in whole pixels, as the engine scrolls.
     let max = scroll_range(content, Size::new(port.width, port.height));
+    scroll_indicators_in(port, content, offset, max, user_x, user_y)
+}
+
+/// [`scroll_indicators`] with the scroll range `max` that the caller scrolls
+/// by: the viewport of a page at a device scale other than 1 scrolls in whole
+/// device px, so its range is not whole CSS px (ADR 0063 section 6).
+pub fn scroll_indicators_in(
+    port: Rect,
+    content: Size,
+    offset: Point,
+    max: Point,
+    user_x: bool,
+    user_y: bool,
+) -> Vec<DisplayItem> {
     let vertical = user_y && max.y > 0.0;
     let horizontal = user_x && max.x > 0.0;
     // Both thumbs leave the corner free.
@@ -168,6 +182,35 @@ mod tests {
             true,
         ));
         assert_eq!(bottom, vec![Rect::new(93.0, 76.0, 5.0, 26.0)]);
+    }
+
+    #[test]
+    fn a_range_that_is_not_whole_css_px_places_the_thumb_by_it() {
+        // A page under a zoom scrolls in whole device px: its range is
+        // 296.4 CSS px here, not the 296 of whole CSS px (ADR 0063 section 6).
+        let port = Rect::new(0.0, 0.0, 100.0, 104.0);
+        let content = Size::new(100.0, 400.4);
+        let range = Point::new(0.0, 296.4);
+        let middle = rects(&scroll_indicators_in(
+            port,
+            content,
+            Point::new(0.0, 148.2),
+            range,
+            true,
+            true,
+        ));
+        // Half of the range: half of the track's free 74 px.
+        assert_eq!(middle.len(), 1);
+        assert!((middle[0].y - (2.0 + 37.0)).abs() < 0.05, "{middle:?}");
+        let end = rects(&scroll_indicators_in(
+            port,
+            content,
+            Point::new(0.0, 296.4),
+            range,
+            true,
+            true,
+        ));
+        assert!((end[0].y - 76.0).abs() < 0.05, "{end:?}");
     }
 
     #[test]

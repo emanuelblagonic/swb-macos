@@ -4,6 +4,18 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-25: M24 step 5, page zoom in the GUI
+
+- The GUI zooms: Ctrl+Plus, Ctrl+Minus, Ctrl+0 (also on the numpad) and
+  Ctrl + wheel, with the page first, as in Chromium. The toolbar keeps
+  its size; a "110%" button in the address field resets the zoom. The
+  zoom is kept per site while swb runs.
+- Clicks, selection, drag, the cursor, pointer lock and fullscreen map
+  to the zoomed page. A new tool drives all of it on Xvfb (54 checks).
+- All numpad keys now reach pages as numpad keys, as in Chromium.
+- Not tried yet: a HiDPI desktop and Wayland. The owner's try comes
+  next, with the decision on margins and paddings (rule B).
+
 ## 2026-12-25: M24 step 4f, the rest of Wikipedia at 110 %
 
 - The remaining drift at 110 % is margins and paddings (rule B) alone:

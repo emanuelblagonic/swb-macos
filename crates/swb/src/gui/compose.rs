@@ -34,7 +34,7 @@ use swb_engine::{FrameDamage, Page, Pixmap, Size, TextEdit};
 use swb_layout::{Point, Rect};
 use swb_paint::{DecodedImage, ImageRef, ImageSource, RasterParams, VectorCache};
 
-use super::toolbar::{Notice, TOOLBAR_HEIGHT, Toolbar, ToolbarState};
+use super::toolbar::{Notice, TOOLBAR_HEIGHT, Toolbar, ToolbarState, zoom_percent};
 
 /// Bytes per pixel in `Pixmap` data (RGBA, 8 bits per channel).
 const BYTES_PER_PIXEL: usize = 4;
@@ -133,7 +133,7 @@ pub(super) struct Composer {
 }
 
 /// The toolbar's height in device pixels.
-fn toolbar_rows(scale: f32) -> usize {
+pub(super) fn toolbar_rows(scale: f32) -> usize {
     (TOOLBAR_HEIGHT * scale).round() as usize
 }
 
@@ -351,7 +351,7 @@ impl Composer {
             }
         }
         let (css_w, _) = self.css_size();
-        let list = toolbar.display_list(page.fonts(), css_w, &key.state);
+        let list = toolbar.display_list(page.fonts(), css_w, self.scale, &key.state);
         self.rasterize(&list, page);
         self.toolbar_key = Some(key);
         self.rasters.toolbar += 1;
@@ -370,7 +370,7 @@ impl Composer {
             return;
         }
         let (css_w, css_h) = self.css_size();
-        let (list, rect) = Toolbar::status_list(page.fonts(), &status, css_w, css_h);
+        let (list, rect) = Toolbar::status_list(page.fonts(), &status, css_w, css_h, self.scale);
         let pixels = self.pixel_rect(rect, true);
         self.copy_page_under(pixels);
         self.rasterize(&list, page);
@@ -547,6 +547,7 @@ fn toolbar_state(page: &Page) -> ToolbarState {
         loading: page.is_loading(),
         javascript: page.javascript(),
         javascript_allowed: page.javascript_available(),
+        zoom_percent: zoom_percent(page.zoom()),
     }
 }
 
@@ -575,10 +576,10 @@ pub(super) fn compose_window(
     let css_width = width as f32 / scale;
     let css_height = height as f32 / scale;
     let state = toolbar_state(page);
-    let mut lists = vec![toolbar.display_list(page.fonts(), css_width, &state)];
+    let mut lists = vec![toolbar.display_list(page.fonts(), css_width, scale, &state)];
     if let Some(url) = page.hovered_link() {
         let status = url.as_str().to_owned();
-        lists.push(Toolbar::status_list(page.fonts(), &status, css_width, css_height).0);
+        lists.push(Toolbar::status_list(page.fonts(), &status, css_width, css_height, scale).0);
     }
     for list in &lists {
         swb_paint::rasterize(
@@ -692,6 +693,48 @@ mod tests {
                 }
             }
             assert!(*kept == converted, "the kept buffer differs");
+        });
+    }
+
+    /// A zoom draws the page at the page scale below a toolbar of the same
+    /// rows, and the toolbar shows the percent button (ADR 0063 section 6).
+    #[test]
+    fn a_zoom_changes_the_page_and_adds_the_button_under_the_same_toolbar() {
+        let window = Size::new(400.0, 300.0);
+        with_window(window, 1.0, |page, toolbar| {
+            page.set_viewport(Size::new(400.0, 260.0), 1.0);
+            let mut composer = Composer::new((400, 300), 1.0).expect("a small window");
+            composer.compose(page, toolbar);
+            let plain = composer.to_pixmap();
+            let first = composer.rasters;
+            page.set_zoom(2.0);
+            composer.compose(page, toolbar);
+            let zoomed = composer.to_pixmap();
+            assert_eq!(composer.rasters.page, first.page + 1);
+            assert_eq!(composer.rasters.toolbar, first.toolbar + 1);
+            // The link's box: 80 CSS px high at zoom 1, 160 device px at 200 %.
+            let blue = |pixmap: &Pixmap, y: u32| {
+                let p = pixmap.pixel(10, y).expect("inside the window");
+                [p.red(), p.green(), p.blue()]
+            };
+            assert_eq!(blue(&plain, 40 + 79), [0x99, 0xCC, 0xFF]);
+            assert_ne!(blue(&plain, 40 + 81), [0x99, 0xCC, 0xFF]);
+            assert_eq!(blue(&zoomed, 40 + 159), [0x99, 0xCC, 0xFF]);
+            assert_ne!(blue(&zoomed, 40 + 161), [0x99, 0xCC, 0xFF]);
+            // The toolbar's rows keep their height: its line is at row 39.
+            let line = |pixmap: &Pixmap| {
+                let p = pixmap.pixel(200, 39).expect("inside the window");
+                [p.red(), p.green(), p.blue()]
+            };
+            assert_eq!(line(&plain), line(&zoomed));
+            assert_eq!(line(&zoomed), [0xC8, 0xC8, 0xC8]);
+            // The button's gray at the right end of the field, only when zoomed.
+            let button = |pixmap: &Pixmap| {
+                let p = pixmap.pixel(400 - 58 + 6, 20).expect("inside the window");
+                p.red()
+            };
+            assert_eq!(button(&plain), 0xFF);
+            assert_eq!(button(&zoomed), 0xE6);
         });
     }
 

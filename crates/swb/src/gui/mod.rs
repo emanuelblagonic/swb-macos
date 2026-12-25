@@ -33,7 +33,7 @@ use compose::{Composer, ToolbarKey, compose_window, device_size};
 use framelog::FrameLog;
 use input_batch::{Input, InputBatch};
 use lock::{EscapeTarget, escape_target};
-use toolbar::{Notice, TOOLBAR_HEIGHT, Toolbar};
+use toolbar::{Notice, Toolbar};
 
 /// Pixels scrolled per wheel "line".
 const LINE_SCROLL: f32 = 48.0;
@@ -378,6 +378,39 @@ impl App {
         self.minimized = self.gfx.as_ref().and_then(|g| g.window.is_minimized());
     }
 
+    /// A wheel event without Ctrl: the delta in CSS px of the page, noted
+    /// for the end of the batch (`apply_wheel`). A line is `LINE_SCROLL` px
+    /// at the desktop scale (divided by the zoom Z); a pixel delta is in
+    /// device px (divided by the page scale S; ADR 0063 section 6).
+    fn scroll_wheel(&mut self, delta: MouseScrollDelta) {
+        let zoom = self.page.zoom() as f32;
+        let (dx, dy) = match delta {
+            MouseScrollDelta::LineDelta(x, y) => (-x * LINE_SCROLL / zoom, -y * LINE_SCROLL / zoom),
+            MouseScrollDelta::PixelDelta(p) => {
+                let scale = f64::from(self.page_scale());
+                (-(p.x / scale) as f32, -(p.y / scale) as f32)
+            }
+        };
+        self.batch.add_wheel(dx, dy);
+    }
+
+    /// Ctrl + wheel: the page gets the `wheel` event, then the zoom steps
+    /// (`Page::zoom_wheel`, ADR 0063 section 2): one step per notch (line
+    /// delta; up zooms in), pixel deltas add up per 120 desktop px. Over the
+    /// toolbar nothing happens (a locked pointer's wheel goes to the page).
+    fn zoom_wheel(&mut self, delta: MouseScrollDelta) {
+        // The page's pointer state first: the event is at the pointer.
+        self.flush_move();
+        let wheel_units = match delta {
+            MouseScrollDelta::LineDelta(_, y) => -y * swb_engine::WHEEL_NOTCH,
+            MouseScrollDelta::PixelDelta(p) => -(p.y / f64::from(self.scale())) as f32,
+        };
+        let (x, y) = self.page_point(self.cursor);
+        if y >= 0.0 || self.pointer_grabbed() {
+            self.page.zoom_wheel(x, y.max(0.0), wheel_units);
+        }
+    }
+
     /// Scrolls by the whole pixels of the wheel delta collected since the
     /// last batch of events: over the page, the innermost scroll container
     /// under the pointer that can scroll in that direction, else the page;
@@ -387,9 +420,7 @@ impl App {
         if whole_x == 0.0 && whole_y == 0.0 {
             return;
         }
-        let scale = self.scale();
-        let x = self.cursor.x as f32 / scale;
-        let y = self.cursor.y as f32 / scale - self.toolbar_height();
+        let (x, y) = self.page_point(self.cursor);
         if y >= 0.0 || self.pointer_grabbed() {
             // A locked pointer's wheel goes to the locked element, wherever
             // a confined cursor is.
@@ -577,23 +608,59 @@ impl App {
         Size::new(s.width as f32 / scale, s.height as f32 / scale)
     }
 
+    /// The CSS viewport of the page at zoom 1 (ADR 0063 section 1, step 4b):
+    /// the window below the toolbar in device px times `1 / D` in `f32`
+    /// (not divided by D: Chromium's rule, and the product of the zoom's
+    /// own `1 / Z` goes on from it). The page applies the zoom itself.
     fn update_viewport(&mut self) {
-        let size = self.window_size();
+        let Some(gfx) = &self.gfx else {
+            return;
+        };
         let scale = self.scale();
+        let pixels = gfx.window.inner_size();
+        let (width, height) = (pixels.width, pixels.height);
+        let inverse = 1.0 / scale;
+        let area = (height as f32 - self.toolbar_rows()).max(1.0);
         self.page.set_viewport(
-            Size::new(size.width, (size.height - self.toolbar_height()).max(1.0)),
+            Size::new((width as f32 * inverse).max(1.0), (area * inverse).max(1.0)),
             scale,
         );
     }
 
-    /// The height of the toolbar in CSS px: none while the window shows a
-    /// fullscreen document.
-    fn toolbar_height(&self) -> f32 {
+    /// The page scale S: the desktop scale D times the zoom Z, in `f32` as
+    /// the page has it (ADR 0063 section 1). The toolbar and the status
+    /// bubble stay at D.
+    fn page_scale(&self) -> f32 {
+        self.scale() * self.page.zoom() as f32
+    }
+
+    /// The rows of the toolbar in device px (the composer's): none while
+    /// the window shows a fullscreen document.
+    fn toolbar_rows(&self) -> f32 {
         if self.fullscreen_shown {
             0.0
         } else {
-            TOOLBAR_HEIGHT
+            compose::toolbar_rows(self.scale()) as f32
         }
+    }
+
+    /// A window position (device px) in CSS px of the page area at the
+    /// page scale S, below the toolbar (ADR 0063 section 6): `(p - rows) /
+    /// S`. `y` is negative over the toolbar.
+    fn page_point(&self, position: PhysicalPosition<f64>) -> (f32, f32) {
+        window_to_page(position, self.toolbar_rows(), self.page_scale())
+    }
+
+    /// A window position (device px) in CSS px of the toolbar, at the
+    /// desktop scale D.
+    fn toolbar_point(&self, position: PhysicalPosition<f64>) -> (f32, f32) {
+        let scale = self.scale();
+        (position.x as f32 / scale, position.y as f32 / scale)
+    }
+
+    /// True if the window row `y` (device px) is in the toolbar.
+    fn in_toolbar(&self, y: f64) -> bool {
+        (y as f32) < self.toolbar_rows()
     }
 
     /// Makes the window follow the page's fullscreen state (ADR 0048
@@ -838,6 +905,7 @@ impl App {
                 self.toggle_javascript();
             }
             Key::Named(NamedKey::F5) => self.reload_key(event),
+            _ if self.zoom_key_of(event).is_some() => self.zoom_key(event),
             Key::Named(NamedKey::ArrowLeft) if alt => {
                 self.page.go_back();
                 self.sync_address();
@@ -849,6 +917,36 @@ impl App {
             _ if self.toolbar.focused => self.handle_address_key(event),
             _ => self.handle_page_key(event),
         }
+    }
+
+    /// The zoom step that the key press asks for (ADR 0063 section 2), if it
+    /// is a zoom key: Ctrl with `=`, `+`, `-` or `0`, or the keypad's `+`,
+    /// `-` and (Num Lock on) 0.
+    fn zoom_key_of(&self, event: &KeyEvent) -> Option<swb_engine::ZoomStep> {
+        let key = engine_key_of(event)?;
+        swb_engine::zoom_key(&key, self.engine_modifiers())
+    }
+
+    /// A zoom key. The page gets `keydown` first and zooms only if the page
+    /// did not cancel it; a repeat of a held key does not zoom
+    /// (`Page::browser_key_down`). While the address field has the focus the
+    /// page gets nothing and the key zooms the page (Chromium's zoom keys
+    /// work in its address bar; the page's view of it was not measured).
+    fn zoom_key(&mut self, event: &KeyEvent) {
+        let Some(key) = engine_key_of(event) else {
+            return;
+        };
+        let modifiers = self.key_modifiers(&key, true);
+        if self.toolbar.focused {
+            if !event.repeat
+                && let Some(step) = swb_engine::zoom_key(&key, modifiers)
+            {
+                self.page.zoom_step(step);
+            }
+        } else {
+            self.page.browser_key_down(&key, modifiers, event.repeat);
+        }
+        self.sync_address();
     }
 
     /// F5 or Ctrl+R: the page gets `keydown` first and the browser reloads
@@ -966,7 +1064,7 @@ impl App {
                         // One character is a key press for the page's
                         // key events; a composed string is only text.
                         self.page.key_down_repeating(
-                            &swb_engine::Key::Character(text.to_string()),
+                            &typed_key(event.location, &event.logical_key, text),
                             modifiers,
                             event.repeat,
                         );
@@ -1019,11 +1117,26 @@ impl App {
     }
 }
 
+/// A window position in device px as a point of the page area in CSS px at
+/// the page scale `scale`: below the `rows` of the toolbar (ADR 0063 section
+/// 6). `y` is negative over the toolbar.
+fn window_to_page(position: PhysicalPosition<f64>, rows: f32, scale: f32) -> (f32, f32) {
+    (
+        position.x as f32 / scale,
+        (position.y as f32 - rows) / scale,
+    )
+}
+
 /// The engine's form of the key of a window event: [`engine_key`], and
 /// Shift, Control, Alt and Meta alone with their side (`location`). The
 /// Windows or "Super" key is Meta, as in the DOM.
 fn engine_key_of(event: &KeyEvent) -> Option<swb_engine::Key> {
     use swb_engine::{Key as K, Side};
+    if event.location == KeyLocation::Numpad
+        && let Some(key) = keypad_key(&event.logical_key)
+    {
+        return Some(key);
+    }
     let side = if event.location == KeyLocation::Right {
         Side::Right
     } else {
@@ -1036,6 +1149,54 @@ fn engine_key_of(event: &KeyEvent) -> Option<swb_engine::Key> {
         Key::Named(NamedKey::Meta | NamedKey::Super) => Some(K::Meta(side)),
         key => engine_key(key),
     }
+}
+
+/// The key of one typed character for the page's key events: the keypad
+/// key for a key of the numeric keypad (`location` 3, `Numpad5`, as for its
+/// `keyup`), else the character.
+fn typed_key(location: KeyLocation, logical: &Key, text: &str) -> swb_engine::Key {
+    if location == KeyLocation::Numpad
+        && let Some(key) = keypad_key(logical)
+    {
+        return key;
+    }
+    swb_engine::Key::Character(text.to_owned())
+}
+
+/// The engine's form of a key of the numeric keypad (`location` Numpad):
+/// `Key::Keypad` with the state of Num Lock, which the logical key shows (a
+/// digit with Num Lock on, the navigation key that it stands for with it
+/// off). `None` for a key that the engine has no keypad form for.
+fn keypad_key(key: &Key) -> Option<swb_engine::Key> {
+    use swb_engine::{Key as K, KeypadButton as B};
+    let (button, num_lock) = match key {
+        Key::Character(c) => match c.as_str() {
+            "+" => (B::Add, true),
+            "-" => (B::Subtract, true),
+            "*" => (B::Multiply, true),
+            "/" => (B::Divide, true),
+            "." | "," => (B::Decimal, true),
+            digit if digit.len() == 1 => (B::Digit(digit.parse::<u8>().ok()?), true),
+            _ => return None,
+        },
+        Key::Named(named) => match named {
+            NamedKey::Enter => (B::Enter, true),
+            NamedKey::Delete => (B::Decimal, false),
+            NamedKey::Insert => (B::Digit(0), false),
+            NamedKey::End => (B::Digit(1), false),
+            NamedKey::ArrowDown => (B::Digit(2), false),
+            NamedKey::PageDown => (B::Digit(3), false),
+            NamedKey::ArrowLeft => (B::Digit(4), false),
+            NamedKey::Clear => (B::Digit(5), false),
+            NamedKey::ArrowRight => (B::Digit(6), false),
+            NamedKey::Home => (B::Digit(7), false),
+            NamedKey::ArrowUp => (B::Digit(8), false),
+            NamedKey::PageUp => (B::Digit(9), false),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(K::Keypad { button, num_lock })
 }
 
 /// The engine's form of a key, for keys that the page handles.
@@ -1146,11 +1307,17 @@ pub(crate) fn render_window(page: &mut Page, window: Size, scale: f32) -> Result
     let mut toolbar = Toolbar::default();
     toolbar.address.set_text(page.url().map_or("", Url::as_str));
     page.set_scroll_indicators(true);
+    let (w, h) = device_size(window, scale);
+    // The page area is what the window has below the toolbar's whole rows,
+    // as in the GUI.
+    let rows = compose::toolbar_rows(scale);
     page.set_viewport(
-        Size::new(window.width, (window.height - TOOLBAR_HEIGHT).max(1.0)),
+        Size::new(
+            window.width,
+            (h as f32 - rows as f32).max(1.0) / scale.max(f32::EPSILON),
+        ),
         scale,
     );
-    let (w, h) = device_size(window, scale);
     compose_window(page, &toolbar, (w.max(1), h.max(1)), scale)
 }
 
@@ -1346,16 +1513,11 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::MouseWheel { delta, .. } => {
                 self.frame_log.counts_mut().wheels += 1;
                 self.before_input(Input::Wheel);
-                let (dx, dy) = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => (-x * LINE_SCROLL, -y * LINE_SCROLL),
-                    MouseScrollDelta::PixelDelta(p) => {
-                        let scale = f64::from(self.scale());
-                        (-(p.x / scale) as f32, -(p.y / scale) as f32)
-                    }
-                };
-                // Applied after this batch of events (`apply_wheel` in
-                // `about_to_wait`).
-                self.batch.add_wheel(dx, dy);
+                if self.modifiers.control_key() {
+                    self.zoom_wheel(delta);
+                } else {
+                    self.scroll_wheel(delta);
+                }
             }
             _ => {}
         }
@@ -1459,6 +1621,95 @@ mod tests {
         assert!(window_hidden((1280, 0), false, None), "no height");
         assert!(window_hidden((1280, 900), true, None), "occluded");
         assert!(window_hidden((1280, 900), false, Some(true)), "minimized");
+    }
+
+    #[test]
+    fn a_window_position_maps_to_the_page_at_the_page_scale() {
+        let at = |x: f64, y: f64, rows: f32, scale: f32| {
+            window_to_page(PhysicalPosition::new(x, y), rows, scale)
+        };
+        // Scale 1: the toolbar's 40 rows come off.
+        assert_eq!(at(100.0, 140.0, 40.0, 1.0), (100.0, 100.0));
+        // 150 % at desktop scale 1: 150 device px are 100 CSS px.
+        assert_eq!(at(150.0, 40.0 + 150.0, 40.0, 1.5), (100.0, 100.0));
+        // 67 %: the toolbar keeps its 40 device px, the page is larger.
+        let (x, y) = at(200.0, 40.0 + 200.0, 40.0, 2.0 / 3.0);
+        assert!(
+            (x - 300.0).abs() < 1e-3 && (y - 300.0).abs() < 1e-3,
+            "{x} {y}"
+        );
+        // Desktop scale 2 and zoom 1.1: the toolbar is 80 rows, the scale 2.2.
+        let (x, y) = at(220.0, 80.0 + 220.0, 80.0, 2.0 * 1.1);
+        assert!(
+            (x - 100.0).abs() < 1e-3 && (y - 100.0).abs() < 1e-3,
+            "{x} {y}"
+        );
+        assert!(at(10.0, 10.0, 40.0, 1.5).1 < 0.0);
+    }
+
+    #[test]
+    fn keypad_keys_are_keypad_keys_with_the_state_of_num_lock() {
+        use swb_engine::{Key as K, KeypadButton as B};
+        let key = |k: Key| keypad_key(&k);
+        let character = |c: &str| Key::Character(c.into());
+        assert_eq!(
+            key(character("+")),
+            Some(K::Keypad {
+                button: B::Add,
+                num_lock: true
+            })
+        );
+        assert_eq!(
+            key(character("0")),
+            Some(K::Keypad {
+                button: B::Digit(0),
+                num_lock: true
+            })
+        );
+        // Num Lock off: the navigation key that the digit stands for.
+        assert_eq!(
+            key(Key::Named(NamedKey::Insert)),
+            Some(K::Keypad {
+                button: B::Digit(0),
+                num_lock: false
+            })
+        );
+        assert_eq!(
+            key(Key::Named(NamedKey::PageUp)),
+            Some(K::Keypad {
+                button: B::Digit(9),
+                num_lock: false
+            })
+        );
+        assert_eq!(key(character("a")), None);
+        assert_eq!(key(character("10")), None);
+        assert_eq!(key(Key::Named(NamedKey::F1)), None);
+    }
+
+    #[test]
+    fn a_typed_numpad_key_is_a_keypad_key_for_the_page() {
+        use swb_engine::{Key as K, KeypadButton as B};
+        let five = Key::Character("5".into());
+        // As for its `keyup`: location 3, `Numpad5`.
+        assert_eq!(
+            typed_key(KeyLocation::Numpad, &five, "5"),
+            K::Keypad {
+                button: B::Digit(5),
+                num_lock: true
+            }
+        );
+        assert_eq!(
+            typed_key(KeyLocation::Numpad, &Key::Character(".".into()), "."),
+            K::Keypad {
+                button: B::Decimal,
+                num_lock: true
+            }
+        );
+        // The main keyboard's digit is a character.
+        assert_eq!(
+            typed_key(KeyLocation::Standard, &five, "5"),
+            K::Character("5".into())
+        );
     }
 
     #[test]

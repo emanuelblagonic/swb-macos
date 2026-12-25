@@ -1025,7 +1025,8 @@ impl Page {
         match *outcome {
             KeyOutcome::Handled(handled) => handled,
             KeyOutcome::Tab => self.tab_from(frame, modifiers.shift),
-            KeyOutcome::Scroll => self.scroll_keys(frame, key, modifiers.shift),
+            // A keypad key scrolls as the key that it stands for.
+            KeyOutcome::Scroll => self.scroll_keys(frame, &key.acting_as(), modifiers.shift),
         }
     }
 

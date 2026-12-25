@@ -3,7 +3,8 @@
 - Status: accepted (M24 step 2); sections 1 to 4 amended in step 3;
   section 5 built in step 4a ("As built"; the scroll rule of section 4
   now uses S); sections 1 and 4 amended in step 4b (the viewport as a
-  product, the `srcset` boundary); section 5: line heights in step 4e.
+  product, the `srcset` boundary); section 5: line heights in step 4e;
+  section 6 built in step 5.
 - Date: 2026-12-24
 - Changes the statement of `docs/architecture.md`, "Units", that only the
   raster uses the device pixel ratio (section 5; changed in step 4a).
@@ -243,6 +244,31 @@ deltas for scrolling are divided by S, line deltas by Z. When Z is not 1,
 the address field shows a button with the zoom in whole percent at its
 right end ("110%", "33%"); a click resets the zoom of the host to 100 %.
 In fullscreen the page keeps its zoom (not measured in Chromium).
+
+As built (step 5). With `rows` = `round(40 * D)` (0 in fullscreen), the
+toolbar is at `p / D` and the page at `(x / S, (y - rows) / S)`; this
+covers clicks, hover, drag, selection, the cursor, pointer lock and
+fullscreen. The page's CSS viewport at zoom 1 is the window below the
+toolbar times `1 / D` in `f32`, and the page applies the zoom. The
+composer needs no second scale: `Page::render` draws the page pixmap at
+the page's own scale, and only the toolbar, the bubble and the notice use
+D. Wheel: a line is 48 / Z CSS px, a pixel delta device px / S. Ctrl +
+wheel goes to `Page::zoom_wheel` at once, at the pointer in the page
+area; over the toolbar it does nothing. Zoom keys go through
+`Page::browser_key_down` (the page first); with the address field focused
+a zoom key zooms and the page gets nothing; a repeat does not zoom.
+winit's numpad keys (`KeyLocation::Numpad`) reach the engine as
+`Key::Keypad`, all of them (Num Lock from the logical key), and act as
+the key they stand for (`Key::acting_as`). The percent button (46 x 24
+CSS px at the right end of the address field) shows while the zoom
+rounds to a percent other than 100; a click resets the zoom of the host
+and changes no focus. It hides when the address field is narrower than
+184 CSS px, and the field's text scrolls so that the caret stays left of
+it. Pointer lock keeps `movementX` in desktop CSS px
+(raw / D) under a zoom, so mouse look does not change with the zoom (not
+measured in Chromium). The toolbar's lines are at least 1 device px. The
+viewport's scroll indicator uses the engine's range in whole device px
+(`swb_paint::scroll_indicators_in`).
 
 ### 7. Limits
 

@@ -619,6 +619,13 @@ rasterization.
   `pre_present_notify` before `present`, so that on
   Wayland the compositor's frame callback paces the next one (ADR 0040).
   The window title and the mouse cursor are set only when they change.
+  Under a page zoom (ADR 0063 section 6) the toolbar, the status bubble
+  and the notice stay at the desktop scale D, and the page area is drawn
+  by `Page::render` at the page scale S = D x Z; window positions map to
+  the toolbar at `p / D` and to the page at `(x, y - rows) / S`
+  (`gui/pointer.rs`). The zoom keys and Ctrl + wheel go to the page first
+  (`Page::browser_key_down`, `Page::zoom_wheel`); the address field shows
+  the zoom as a button that resets it (`gui/toolbar.rs`).
 - The automation server accepts connections on its own thread and runs one
   thread per connection. Each request goes to the page thread through a
   channel and wakes it (the GUI through its event loop proxy, the headless

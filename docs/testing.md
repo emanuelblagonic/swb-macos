@@ -172,6 +172,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just layout-refs [NAME...]` | `layout-refs [NAME...]`                | Writes `tests/layout/NAME.boxes.json` with Chromium. |
 | `just perf [NAME...]`        | `perf [NAME...] [--runs N] [--js]`     | Times swb's pipeline stages and the interaction (hover, scroll) per fixture; with `--js` the fixtures of `fixtures/js/` with JavaScript on ([performance.md](performance.md)). |
 | `uv run --project tools swbtools gui-pointer-lock` | `gui-pointer-lock [--swb PATH] [--json]` | Drives pointer lock in the GUI on a private Xvfb (see "GUI pointer lock"). |
+| `uv run --project tools swbtools gui-zoom` | `gui-zoom [--swb PATH] [--json]` | Drives page zoom in the GUI on a private Xvfb (see "GUI page zoom"). |
 | `uv run --project tools swbtools gui-voxel` | `gui-voxel [--swb PATH] [--renderer llvmpipe\|default] [--json]` | Plays the voxel game in the GUI of a `webgl` build on a private Xvfb (see "GUI voxel game"). |
 | `just tools gui-latency NAME` | `gui-latency NAME [--js] [--trace T] [--window WxH] [--json] [--log FILE] [--urls]` | Plays an input trace into the GUI on a private Xvfb and reports the input latency (see "GUI input latency"). Also `--url URL` for a live page. |
 | `just tools measure [NAME...]` | `measure [NAME...]`                  | Measures the Chromium behaviour that some of swb's data comes from (see "Measure Chromium behaviour"). `font-size-sweep` runs only when named. |
@@ -1337,7 +1338,23 @@ of the mouse look are not tested; no cursor image; the `Confined` grab). It reco
 `tools/tests/test_gui_voxel.py` (unit tests; the real run only when `SWB_WEBGL_BINARY` names a `webgl` binary, so
 `just check` does not run it).
 
-`gui-voxel` and `gui-pointer-lock` share `tools/swbtools/gui_checks.py`: the result type, the reader of the GUI
+### GUI page zoom (M24 step 5)
+
+`swbtools gui-zoom [--swb PATH] [--json]` (`tools/swbtools/gui_zoom.py`) starts a private Xvfb, two local HTTP
+servers (127.0.0.1 and 127.0.0.2, so two hosts) and the GUI on a page with a button, three words and listeners for
+keys and the wheel, and drives it with XTEST. Its 54 checks: the zoom keys (main row, keypad with Num Lock on and
+off, a held key gives one step), Ctrl + wheel, the plain wheel and the scroll offset after a step, a page that
+cancels the key and one that cancels the wheel, the percent button (its pixels, a click resets), the zoom per host
+with Back, Forward and reload, a click, a double click and a drag at 67 % and 150 % (`clientX`/`clientY` and the
+selection), the zoom keys with the address field focused and `-` and `0` typed into it without Ctrl, and a click
+in fullscreen at 150 %. Limits: Xvfb has desktop scale 1 only (other scales: unit tests of `window_to_page`, the
+thin lines and the composer); a wheel notch is two window events through XTEST, so the tool alternates press and
+release; the button's text is checked by its pixels and a unit test. Test: `tools/tests/test_gui_zoom.py` (skipped
+without `Xvfb` or the release binary). The keypad keys' default actions and events (scrolling with Num Lock off,
+typing, Enter in forms, the caret keys; Chromium's `key`, `code`, `keyCode` and `location`) are engine tests:
+`crates/engine/tests/keypad.rs` and `crates/engine/tests/scrolling.rs`.
+
+`gui-voxel`, `gui-pointer-lock` and `gui-zoom` share `tools/swbtools/gui_checks.py`: the result type, the reader of the GUI
 log, the clicks and moves, and the start and stop of Xvfb and the GUI. Its tests are `tools/tests/test_gui_checks.py`.
 
 ### Check that a refactoring does not change rendering

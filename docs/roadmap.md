@@ -753,7 +753,7 @@ Steps:
    and the scroll offsets of scroll containers of elements, which keep
    whole CSS px, follow Chromium under a zoom (measure first; the
    document's are whole device px since step 3).
-5. The GUI (`implementer`): the keys and the wheel (the page first),
+5. The GUI (`implementer`; done, results below): the keys and the wheel (the page first),
    the steps, the zoom per host, the page at the zoomed scale under the
    toolbar and the status bubble at the desktop's scale (the composer
    with two scales; this takes in the backlog item on thin toolbar lines
@@ -1070,6 +1070,36 @@ geometry 0.78 to 0.998, ars-technica pixels equal, senko-rts pixels
 - The scaled Chromium references of step 1c in `out/` (local) gave false
   losses (Hacker News at 0.8: -0.91 against them, 0.00 against a fresh
   capture); all were captured again. Data: `out/m24/notes-4e.md`.
+
+### M24 step 5: results (2026-12-25)
+
+Page zoom in the GUI (ADR 0063 section 6, "As built"): the zoom keys
+(main row and numpad, Num Lock on and off) through
+`Page::browser_key_down`, Ctrl + wheel through `Page::zoom_wheel`, the
+toolbar and the status bubble at the desktop scale and the page at the
+page scale, input positions at every zoom, the percent button in the
+address field, the zoom per host after navigations, Back, Forward and
+reload, the viewport's scroll indicator, toolbar lines of at least 1
+device px. All numpad keys now reach pages as keypad keys
+(`location` 3, `code` `Numpad*`) and act as the key they stand for. The
+page's viewport at a desktop scale D is the window times `1 / D` in
+`f32` (step 4b's rule).
+
+- `swbtools gui-zoom` on Xvfb: 54 of 54 checks, three runs.
+- At 100 %: `just snapshot` equal (418 files); `just check` green.
+- Not tested in a GUI run: desktop scales other than 1 (Xvfb has 1; unit
+  tests only) and the owner's Wayland desktop.
+- Review: a regression fixed (keypad arrows, Home, End and Page Up/Down
+  with Num Lock off did not scroll: the scroll path got the keypad key,
+  not the key it acts as) and mixed events for numpad keys typed into a
+  field (`keydown` as a digit key, `keyup` as a keypad key). New engine
+  tests of the keypad keys (`keypad.rs`, `scrolling.rs`). Small fixes:
+  the button's click area follows its drawing, it hides in a narrow
+  field, the caret stays visible beside it.
+- Wheel: by winit's code, a real mouse gives one zoom step per notch on
+  X11 and on Wayland; XTEST gives two events per notch (the tool's
+  workaround). Not checked: a Wayland compositor that sends only smooth
+  scroll values, which would need several notches per step.
 
 ## Backlog
 
@@ -5083,6 +5113,16 @@ findings to the area where they belong.
 
 ### GUI and input
 
+- Page zoom in the GUI (M24 step 5): the scroll indicators of element
+  scroll containers use whole CSS px ranges under a zoom (the display list
+  builder does not know the scale). XTEST gives two window events per
+  wheel notch on X11, so `gui-zoom` alternates press and release; whether
+  a real X11 mouse gives two zoom steps per notch is not known. Chromium's
+  rule for Ctrl + wheel with pixel deltas (touchpads) is not measured;
+  a Wayland compositor that sends only smooth scroll values (no discrete
+  steps) would need several notches per zoom step.
+  Pointer lock keeps `movementX` in desktop CSS px under a zoom (not
+  measured in Chromium). (M24 step 5)
 - Page zoom (M24 step 3): `innerWidth` under a zoom: Chromium's value is
   not the rounded CSS width in every case (1164 for 1163.64 and 889 for
   888.89, but 426 for 426.67 and 1706 for 1706.67); swb rounds. Probe

@@ -11,25 +11,25 @@ use super::{App, ShownCursor, cursor_icon};
 
 impl App {
     pub(super) fn handle_mouse_button(&mut self, button: MouseButton, state: ElementState) {
-        let scale = self.scale();
-        let x = self.cursor.x as f32 / scale;
-        let y = self.cursor.y as f32 / scale;
         // While the pointer is locked every button goes to the page, also
         // when a confined cursor is over the toolbar (which takes no input).
         let locked = self.pointer_grabbed();
-        let y = if locked {
-            y.max(self.toolbar_height())
-        } else {
-            y
-        };
+        let mut position = self.cursor;
+        if locked {
+            position.y = position.y.max(f64::from(self.toolbar_rows()));
+        }
+        // The toolbar is at the desktop scale D, the page at S (ADR 0063
+        // section 6).
+        let (tx, ty) = self.toolbar_point(position);
+        let (x, y) = self.page_point(position);
+        let in_toolbar = self.in_toolbar(position.y);
         match (button, state) {
             (MouseButton::Left, ElementState::Pressed) => {
-                if y < self.toolbar_height() {
-                    self.press_toolbar(x, y);
+                if in_toolbar {
+                    self.press_toolbar(tx, ty);
                 } else {
                     self.toolbar.focused = false;
-                    let y = y - self.toolbar_height();
-                    let count = self.click_count(x, y);
+                    let count = self.click_count(tx, ty);
                     let modifiers = self.engine_modifiers();
                     self.page_pressed = true;
                     self.page
@@ -42,11 +42,7 @@ impl App {
                     self.selecting = false;
                 } else if self.page_pressed {
                     self.page_pressed = false;
-                    self.page.mouse_up(
-                        x,
-                        y - self.toolbar_height(),
-                        swb_engine::MouseButton::Primary,
-                    );
+                    self.page.mouse_up(x, y, swb_engine::MouseButton::Primary);
                     let selected = self.page.selected_text();
                     self.copy(selected, true);
                     self.sync_address();
@@ -59,13 +55,12 @@ impl App {
             // scrolls nor pastes.
             (MouseButton::Middle | MouseButton::Right, ElementState::Pressed) => {
                 if let Some((slot, engine_button)) = aux_button(button)
-                    && y >= self.toolbar_height()
+                    && !in_toolbar
                 {
                     self.toolbar.focused = false;
                     let modifiers = self.engine_modifiers();
                     self.page_aux_pressed[slot] = true;
-                    self.page
-                        .mouse_down(x, y - self.toolbar_height(), engine_button, modifiers, 1);
+                    self.page.mouse_down(x, y, engine_button, modifiers, 1);
                     self.sync_address();
                 }
             }
@@ -73,8 +68,7 @@ impl App {
                 if let Some((slot, engine_button)) = aux_button(button)
                     && std::mem::take(&mut self.page_aux_pressed[slot])
                 {
-                    self.page
-                        .mouse_up(x, y - self.toolbar_height(), engine_button);
+                    self.page.mouse_up(x, y, engine_button);
                     self.sync_address();
                 }
             }
@@ -90,10 +84,15 @@ impl App {
         }
     }
 
+    /// True while the toolbar shows the zoom button.
+    fn zoom_button_shown(&self) -> bool {
+        super::toolbar::zoom_button_shown(self.window_size().width, self.page.zoom())
+    }
+
     /// A press of the left button at (x, y) in the toolbar (CSS px of the
     /// window).
     fn press_toolbar(&mut self, x: f32, y: f32) {
-        match Toolbar::hit(x, y, self.window_size().width) {
+        match Toolbar::hit(x, y, self.window_size().width, self.zoom_button_shown()) {
             Some(ToolbarHit::Back) => {
                 self.page.go_back();
             }
@@ -109,12 +108,20 @@ impl App {
                 }
             }
             Some(ToolbarHit::JavaScript) => self.toggle_javascript(),
+            // The percent button resets the zoom of the host; the focus
+            // stays where it is (the page's, or the address field's).
+            Some(ToolbarHit::Zoom) => {
+                self.page.zoom_step(swb_engine::ZoomStep::Reset);
+            }
             Some(ToolbarHit::Address(text_x)) => {
                 if self.toolbar.focused {
+                    let (width, button) = (self.window_size().width, self.zoom_button_shown());
                     self.toolbar.place_cursor(
                         self.page.fonts(),
                         text_x,
                         self.modifiers.shift_key(),
+                        width,
+                        button,
                     );
                     self.selecting = true;
                 } else {
@@ -139,35 +146,36 @@ impl App {
         }
     }
 
-    /// Whether the pointer at window height `y` (CSS px) counts as in the
+    /// Whether the pointer at window height `y` (device px) counts as in the
     /// page area. While a button is held after a press in the page, the
     /// page gets the movement also above the page area (drag selection).
-    fn pointer_in_page(&self, y: f32) -> bool {
-        y >= self.toolbar_height() || self.page_pressed || self.page_aux_pressed.iter().any(|&p| p)
+    fn pointer_in_page(&self, y: f64) -> bool {
+        !self.in_toolbar(y) || self.page_pressed || self.page_aux_pressed.iter().any(|&p| p)
     }
 
     /// Applies a pointer move: the toolbar's drag selection, or the page's
     /// hover, and the mouse cursor.
     pub(super) fn apply_move(&mut self, position: PhysicalPosition<f64>) {
-        let scale = self.scale();
-        let x = position.x as f32 / scale;
-        let y = position.y as f32 / scale;
+        let (x, y) = self.toolbar_point(position);
         if self.selecting {
             // Dragging outside the field selects to the start or the end.
             let text_x = Toolbar::text_x(x, self.window_size().width);
-            self.toolbar.place_cursor(self.page.fonts(), text_x, true);
+            let (width, button) = (self.window_size().width, self.zoom_button_shown());
+            self.toolbar
+                .place_cursor(self.page.fonts(), text_x, true, width, button);
             return;
         }
-        let in_page = self.pointer_in_page(y);
+        let in_page = self.pointer_in_page(position.y);
         if in_page {
-            self.page.mouse_move(x, y - self.toolbar_height());
+            let (px, py) = self.page_point(position);
+            self.page.mouse_move(px, py);
         } else {
             self.page.mouse_leave();
         }
         let icon = if in_page {
             cursor_icon(self.page.cursor())
         } else {
-            match Toolbar::hit(x, y, self.window_size().width) {
+            match Toolbar::hit(x, y, self.window_size().width, self.zoom_button_shown()) {
                 Some(ToolbarHit::Address(_)) => Some(CursorIcon::Text),
                 Some(_) => Some(CursorIcon::Pointer),
                 None => Some(CursorIcon::Default),
@@ -195,8 +203,7 @@ impl App {
         if self.selecting {
             return;
         }
-        let y = self.cursor.y as f32 / self.scale();
-        if self.pointer_in_page(y) && self.pointer_inside {
+        if self.pointer_in_page(self.cursor.y) && self.pointer_inside {
             self.show_cursor(cursor_icon(self.page.cursor()));
         }
     }

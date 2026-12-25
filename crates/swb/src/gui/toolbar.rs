@@ -32,6 +32,9 @@ pub(crate) enum ToolbarHit {
     Reload,
     /// The JavaScript toggle.
     JavaScript,
+    /// The zoom button at the right end of the address field (shown when
+    /// the zoom is not 100 %): it resets the zoom.
+    Zoom,
     /// The address field; the value is the x position inside the text.
     Address(f32),
 }
@@ -47,6 +50,33 @@ pub(crate) struct ToolbarState {
     /// False if the stack limit of the process rules JavaScript out
     /// (the toggle is dimmed and does nothing).
     pub(crate) javascript_allowed: bool,
+    /// The zoom of the page in whole percent when it is not 100 %: the
+    /// field shows a button with it ("110%").
+    pub(crate) zoom_percent: Option<u32>,
+}
+
+/// The zoom in whole percent for the button, `None` at 100 % (ADR 0063
+/// section 6): 1/3 gives 33, 2/3 gives 67.
+pub(crate) fn zoom_percent(zoom: f64) -> Option<u32> {
+    let percent = (zoom * 100.0).round();
+    (percent != 100.0 && percent.is_finite() && percent > 0.0).then_some(percent as u32)
+}
+
+/// The width of the zoom button in CSS px (room for "500%").
+const ZOOM_BUTTON_WIDTH: f32 = 46.0;
+
+/// The gap between the zoom button and the field's edge.
+const ZOOM_BUTTON_GAP: f32 = 4.0;
+
+/// One device px in CSS px at the desktop scale `scale`, at least 1 CSS px:
+/// the thickness of the toolbar's lines, so that below scale 1 they are
+/// whole device pixels and not blurred (ADR 0063 section 6).
+fn thin_line(scale: f32) -> f32 {
+    if scale > 0.0 && scale < 1.0 {
+        1.0 / scale
+    } else {
+        1.0
+    }
 }
 
 /// The toolbar: address field state and geometry.
@@ -65,14 +95,58 @@ fn button_rect(index: usize) -> Rect {
     )
 }
 
+/// The least width of the field's text beside the zoom button, in CSS px;
+/// a narrower field hides the button.
+const MIN_TEXT_WIDTH: f32 = 120.0;
+
+/// True if the zoom button shows: the zoom is not 100 % and the field is
+/// wide enough for the button and some text.
+pub(crate) fn zoom_button_shown(width: f32, zoom: f64) -> bool {
+    zoom_percent(zoom).is_some() && zoom_button_fits(width)
+}
+
+/// True if the field of a window `width` CSS px wide has room for the
+/// button and some text.
+fn zoom_button_fits(width: f32) -> bool {
+    field_rect(width).width >= ZOOM_BUTTON_WIDTH + ZOOM_BUTTON_GAP + FIELD_PADDING + MIN_TEXT_WIDTH
+}
+
+/// The clip of the field's text: the field without the zoom button.
+fn text_clip(width: f32, button: bool) -> Rect {
+    let field = field_rect(width);
+    let room = if button {
+        ZOOM_BUTTON_WIDTH + ZOOM_BUTTON_GAP
+    } else {
+        0.0
+    };
+    Rect::new(
+        field.x + FIELD_PADDING / 2.0,
+        field.y,
+        (field.width - FIELD_PADDING - room).max(0.0),
+        field.height,
+    )
+}
+
+/// The zoom button inside the field's right end.
+fn zoom_rect(width: f32) -> Rect {
+    let field = field_rect(width);
+    Rect::new(
+        field.right() - ZOOM_BUTTON_GAP - ZOOM_BUTTON_WIDTH,
+        field.y + 3.0,
+        ZOOM_BUTTON_WIDTH,
+        field.height - 6.0,
+    )
+}
+
 fn field_rect(width: f32) -> Rect {
     let x = button_rect(4).x + 4.0;
     Rect::new(x, 5.0, (width - x - 8.0).max(40.0), TOOLBAR_HEIGHT - 10.0)
 }
 
 impl Toolbar {
-    /// What is at (x, y), in CSS px of the window.
-    pub(crate) fn hit(x: f32, y: f32, width: f32) -> Option<ToolbarHit> {
+    /// What is at (x, y), in CSS px of the window; `zoom_button` is true
+    /// while the zoom button shows.
+    pub(crate) fn hit(x: f32, y: f32, width: f32, zoom_button: bool) -> Option<ToolbarHit> {
         let p = Point::new(x, y);
         if button_rect(0).contains(p) {
             return Some(ToolbarHit::Back);
@@ -86,6 +160,9 @@ impl Toolbar {
         if button_rect(3).contains(p) {
             return Some(ToolbarHit::JavaScript);
         }
+        if zoom_button && zoom_rect(width).contains(p) {
+            return Some(ToolbarHit::Zoom);
+        }
         field_rect(width)
             .contains(p)
             .then_some(ToolbarHit::Address(Self::text_x(x, width)))
@@ -97,10 +174,28 @@ impl Toolbar {
         x - field_rect(width).x - FIELD_PADDING
     }
 
+    /// How far the focused field's text is scrolled left so that the caret
+    /// stays inside the visible part (left of the zoom button).
+    fn text_scroll(&self, line: &UiLine, width: f32, button: bool) -> f32 {
+        if !self.focused {
+            return 0.0;
+        }
+        let visible = text_clip(width, button).width - FIELD_PADDING / 2.0 - FIELD_PADDING;
+        (line.x_at(self.address.cursor()) + 2.0 - visible).max(0.0)
+    }
+
     /// Moves the cursor of the address field to the character nearest to
     /// `x` (relative to the start of the text).
-    pub(crate) fn place_cursor(&mut self, fonts: &mut FontContext, x: f32, select: bool) {
+    pub(crate) fn place_cursor(
+        &mut self,
+        fonts: &mut FontContext,
+        x: f32,
+        select: bool,
+        width: f32,
+        button: bool,
+    ) {
         let line = shape_line(fonts, self.address.text(), UI_FONT_SIZE);
+        let x = x + self.text_scroll(&line, width, button);
         let pos = line
             .boundaries
             .iter()
@@ -109,17 +204,20 @@ impl Toolbar {
         self.address.move_to(pos, select);
     }
 
-    /// Builds the display list of the toolbar and the status bubble.
+    /// Builds the display list of the toolbar at the desktop scale `scale`
+    /// (it sets the thickness of the lines).
     pub(crate) fn display_list(
         &self,
         fonts: &mut FontContext,
         width: f32,
+        scale: f32,
         state: &ToolbarState,
     ) -> DisplayList {
+        let line_width = thin_line(scale);
         let mut items = Vec::new();
         items.push(rect(Rect::new(0.0, 0.0, width, TOOLBAR_HEIGHT), BACKGROUND));
         items.push(rect(
-            Rect::new(0.0, TOOLBAR_HEIGHT - 1.0, width, 1.0),
+            Rect::new(0.0, TOOLBAR_HEIGHT - line_width, width, line_width),
             BORDER,
         ));
 
@@ -160,7 +258,7 @@ impl Toolbar {
         });
         items.push(DisplayItem::Border {
             rect: field,
-            widths: [1.0; 4],
+            widths: [line_width; 4],
             colors: [if self.focused {
                 Rgba::rgb(0x1A, 0x73, 0xE8)
             } else {
@@ -169,14 +267,11 @@ impl Toolbar {
             styles: [BorderStyle::Solid; 4],
             radii: [(field.height / 2.0, field.height / 2.0); 4],
         });
-        items.push(DisplayItem::PushClip(Rect::new(
-            field.x + FIELD_PADDING / 2.0,
-            field.y,
-            field.width - FIELD_PADDING,
-            field.height,
-        )));
+        // The zoom button takes the right end of the field.
+        let button = state.zoom_percent.filter(|_| zoom_button_fits(width));
+        items.push(DisplayItem::PushClip(text_clip(width, button.is_some())));
         let line = shape_line(fonts, self.address.text(), UI_FONT_SIZE);
-        let text_x = field.x + FIELD_PADDING;
+        let text_x = field.x + FIELD_PADDING - self.text_scroll(&line, width, button.is_some());
         let baseline = field.y + field.height / 2.0 + 5.0;
         if self.focused {
             let sel = self.address.selection();
@@ -197,11 +292,14 @@ impl Toolbar {
         if self.focused && self.address.selection().is_empty() {
             let x = text_x + line.x_at(self.address.cursor());
             items.push(rect(
-                Rect::new(x.round(), field.y + 7.0, 1.0, field.height - 14.0),
+                Rect::new(x.round(), field.y + 7.0, line_width, field.height - 14.0),
                 ICON,
             ));
         }
         items.push(DisplayItem::PopClip);
+        if let Some(percent) = button {
+            zoom_button(&mut items, fonts, width, percent);
+        }
 
         DisplayList { items }
     }
@@ -214,9 +312,10 @@ impl Toolbar {
         status: &str,
         width: f32,
         height: f32,
+        scale: f32,
     ) -> (DisplayList, Rect) {
         let mut items = Vec::new();
-        let bubble = status_bubble(&mut items, fonts, status, width, height);
+        let bubble = status_bubble(&mut items, fonts, status, width, height, thin_line(scale));
         (DisplayList { items }, bubble)
     }
 
@@ -295,13 +394,33 @@ fn javascript_toggle(items: &mut Vec<DisplayItem>, fonts: &mut FontContext, stat
     line.push_items(items, origin, color);
 }
 
-/// The status bubble at the bottom left (the URL of the hovered link).
+/// The zoom button: the zoom in whole percent on a light pill at the right
+/// end of the address field.
+fn zoom_button(items: &mut Vec<DisplayItem>, fonts: &mut FontContext, width: f32, percent: u32) {
+    let r = zoom_rect(width);
+    let radius = r.height / 2.0;
+    items.push(DisplayItem::Rect {
+        rect: r,
+        radii: [(radius, radius); 4],
+        color: Rgba::rgb(0xE6, 0xE6, 0xE6),
+    });
+    let line = shape_line(fonts, &format!("{percent}%"), 12.0);
+    let origin = Point::new(
+        r.x + (r.width - line.width) / 2.0,
+        r.y + r.height / 2.0 + 4.0,
+    );
+    line.push_items(items, origin, Rgba::rgb(0x20, 0x20, 0x20));
+}
+
+/// The status bubble at the bottom left (the URL of the hovered link); its
+/// top edge is `line_width` thick.
 fn status_bubble(
     items: &mut Vec<DisplayItem>,
     fonts: &mut FontContext,
     status: &str,
     width: f32,
     height: f32,
+    line_width: f32,
 ) -> Rect {
     // Long URLs (for example `data:` links) are cut; the bubble shows at
     // most 60% of the window width anyway.
@@ -321,7 +440,7 @@ fn status_bubble(
     items.push(rect(r, Rgba::rgb(0xF4, 0xF4, 0xF4)));
     items.push(DisplayItem::Border {
         rect: r,
-        widths: [1.0, 1.0, 0.0, 0.0],
+        widths: [line_width, line_width, 0.0, 0.0],
         colors: [BORDER; 4],
         styles: [BorderStyle::Solid; 4],
         radii: [(0.0, 0.0); 4],
@@ -426,5 +545,127 @@ fn shape_line(fonts: &mut FontContext, text: &str, size: f32) -> UiLine {
         size,
         width: pen,
         boundaries,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_button_shows_the_zoom_in_whole_percent() {
+        assert_eq!(zoom_percent(1.0), None);
+        assert_eq!(zoom_percent(1.1), Some(110));
+        assert_eq!(zoom_percent(1.0 / 3.0), Some(33));
+        assert_eq!(zoom_percent(2.0 / 3.0), Some(67));
+        assert_eq!(zoom_percent(0.25), Some(25));
+        assert_eq!(zoom_percent(5.0), Some(500));
+        // A zoom that rounds to 100 % shows no button.
+        assert_eq!(zoom_percent(1.004), None);
+        assert_eq!(zoom_percent(f64::NAN), None);
+    }
+
+    #[test]
+    fn the_zoom_button_is_hit_only_while_it_shows() {
+        let width = 800.0;
+        let button = zoom_rect(width);
+        let at = Point::new(
+            button.x + button.width / 2.0,
+            button.y + button.height / 2.0,
+        );
+        assert_eq!(
+            Toolbar::hit(at.x, at.y, width, true),
+            Some(ToolbarHit::Zoom)
+        );
+        assert!(matches!(
+            Toolbar::hit(at.x, at.y, width, false),
+            Some(ToolbarHit::Address(_))
+        ));
+        // The button is inside the field.
+        assert!(field_rect(width).contains(at));
+    }
+
+    #[test]
+    fn the_lines_are_whole_device_pixels_below_scale_one() {
+        assert_eq!(thin_line(1.0), 1.0);
+        assert_eq!(thin_line(2.0), 1.0);
+        assert!((thin_line(0.5) - 2.0).abs() < 1e-6);
+        assert!((thin_line(2.0 / 3.0) - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_display_list_has_the_button_only_for_a_zoom() {
+        let mut fonts = FontContext::for_tests();
+        let toolbar = Toolbar::default();
+        let mut state = ToolbarState {
+            can_go_back: false,
+            can_go_forward: false,
+            loading: false,
+            javascript: false,
+            javascript_allowed: true,
+            zoom_percent: None,
+        };
+        let plain = toolbar
+            .display_list(&mut fonts, 800.0, 1.0, &state)
+            .items
+            .len();
+        state.zoom_percent = Some(125);
+        let zoomed = toolbar
+            .display_list(&mut fonts, 800.0, 1.0, &state)
+            .items
+            .len();
+        // The pill and the text.
+        assert!(zoomed >= plain + 2, "{plain} {zoomed}");
+    }
+
+    #[test]
+    fn a_narrow_field_hides_the_zoom_button() {
+        assert!(zoom_button_shown(800.0, 1.25));
+        assert!(!zoom_button_shown(800.0, 1.0));
+        assert!(!zoom_button_shown(800.0, 1.004));
+        // The field has its minimum width in a narrow window.
+        assert!(!zoom_button_shown(300.0, 1.25));
+        assert!(!zoom_button_shown(100.0, 1.25));
+        // The button never overlaps the toolbar's buttons when it shows.
+        let width = 420.0;
+        if zoom_button_shown(width, 1.25) {
+            assert!(zoom_rect(width).x >= field_rect(width).x);
+        }
+    }
+
+    #[test]
+    fn the_caret_stays_left_of_the_zoom_button() {
+        let mut fonts = FontContext::for_tests();
+        let mut toolbar = Toolbar::default();
+        toolbar
+            .address
+            .set_text(&"https://example.test/a/b/c".repeat(8));
+        toolbar.address.end(false);
+        toolbar.focused = true;
+        let state = ToolbarState {
+            can_go_back: false,
+            can_go_forward: false,
+            loading: false,
+            javascript: false,
+            javascript_allowed: true,
+            zoom_percent: Some(125),
+        };
+        let width = 500.0;
+        let button = zoom_rect(width);
+        let list = toolbar.display_list(&mut fonts, width, 1.0, &state);
+        // The caret is the last 1 px wide rect of the field's text.
+        let caret = list
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DisplayItem::Rect { rect, color, .. } if *color == ICON && rect.width <= 1.0 => {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .next_back()
+            .expect("a caret");
+        assert!(caret.x < button.x, "{caret:?} {button:?}");
+        assert!(caret.x > field_rect(width).x);
     }
 }
