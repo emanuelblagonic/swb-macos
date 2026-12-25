@@ -1143,7 +1143,8 @@ mod tests {
         assert_eq!(text(&nf, 1_000_000.0), "1E6 bits");
         assert_eq!(text(&nf, 0.012), "12E-3 bits");
         nf.locale = locale::resolve(&["hr".to_owned()]);
-        assert_eq!(text(&nf, 2000.0), "2E3 bitova");
+        let words = if EXTENDED { "bitova" } else { "bits" };
+        assert_eq!(text(&nf, 2000.0), format!("2E3 {words}"));
     }
 
     #[test]

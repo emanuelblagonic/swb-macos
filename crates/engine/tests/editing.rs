@@ -157,6 +157,11 @@ fn measured_cases() {
         let mut page = open(&site, "<div id=h contenteditable></div>");
         let mut failures = Vec::new();
         for (html, steps, chromium) in &cases {
+            // Only macOS has a key that deletes to the start of the line.
+            let line_key = steps.iter().any(|s| s == "Meta+Backspace");
+            if line_key && !cfg!(target_os = "macos") {
+                continue;
+            }
             let departure = departures.iter().find(|d| d.0 == *html && d.1 == *steps);
             let want = departure.map_or(chromium, |d| &d.2);
             run(&mut page, &format!("put({});0", Value::from(html.as_str())));

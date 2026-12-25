@@ -27,7 +27,8 @@ written in this repository.
 ## Quick start
 
 The original is developed and tested on Linux (Wayland or X11). This port is
-tested on macOS 26 on Apple silicon only; its Linux build is not tested.
+tested on macOS 26 on Apple silicon; on Linux its automatic checks ran in a
+container (2026-12-25).
 
 ### macOS
 

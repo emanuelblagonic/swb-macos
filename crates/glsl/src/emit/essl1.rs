@@ -758,7 +758,7 @@ mod tests {
         let text = &p.vertex.as_ref().expect("vertex").text;
         has(
             text,
-            "layout(location = 0) in highp vec4 _a0;\nin highp vec4 _a1;\nlayout(location = 1) in highp vec4 _a2;",
+            "layout(location = 0) in highp vec4 _a0;\nhighp vec4 _a1;\nlayout(location = 1) in highp vec4 _a2;",
         );
         assert_eq!(p.attrib_location("unused"), -1);
         assert_eq!(p.attrib_location("b"), 1);

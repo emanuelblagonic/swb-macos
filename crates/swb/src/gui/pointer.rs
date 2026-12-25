@@ -108,8 +108,9 @@ impl App {
                     self.page
                         .mouse_down(page_x, page_y, engine_button, modifiers, 1);
                     self.sync_address();
-                    // Without a cursor there is no menu.
-                    if button == MouseButton::Right && !locked && self.context_menu(x, y) {
+                    // Without a cursor there is no menu. Only macOS has one.
+                    #[cfg(target_os = "macos")]
+                    if button == MouseButton::Right && !locked && self.show_context_menu(x, y) {
                         self.page_aux_pressed[slot] = false;
                         self.page.mouse_up(page_x, page_y, engine_button);
                     }

@@ -402,33 +402,44 @@ fn a_transfer_may_end_with_the_buffer_without_padding() {
         0,
     )
     .expect("attach");
-    let mut back = vec![0u8; 47];
+    // OpenGL ES reads RGBA only: rows of 20 bytes, with alignment 8 at a stride
+    // of 24, 68 bytes.
+    let padded = PixelLayout {
+        alignment: 8,
+        ..TIGHT
+    };
+    let row_of = |row: usize| -> Vec<u8> {
+        let from = &pattern[row * 16..row * 16 + 15];
+        let pixels = from.chunks(3).map(|p| [p[0], p[1], p[2], 255]);
+        pixels.flatten().collect()
+    };
+    let mut back = vec![0u8; 68];
     gl.read_pixels(
         0,
         0,
         5,
         3,
-        GL_RGB,
+        GL_RGBA,
         GL_UNSIGNED_BYTE,
         &padded,
         BytesMut::Slice(&mut back),
     )
     .expect("read");
     for row in 0..3 {
-        let at = row * 16;
-        assert_eq!(back[at..at + 15], pattern[at..at + 15], "row {row}");
+        let at = row * 24;
+        assert_eq!(back[at..at + 20], row_of(row), "row {row}");
     }
-    // The same rows into a pack buffer of 47 bytes.
-    let pack = buffer(&mut gl, GL_PIXEL_PACK_BUFFER, &[0xEE; 47]);
-    gl.read_pixels_into_buffer(0, 0, 5, 3, GL_RGB, GL_UNSIGNED_BYTE, &padded, 0)
-        .expect("47 bytes");
+    // The same rows into a pack buffer of 68 bytes.
+    let pack = buffer(&mut gl, GL_PIXEL_PACK_BUFFER, &[0xEE; 68]);
+    gl.read_pixels_into_buffer(0, 0, 5, 3, GL_RGBA, GL_UNSIGNED_BYTE, &padded, 0)
+        .expect("68 bytes");
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR, "the pack");
-    let packed = contents(&mut gl, &pack, 47);
+    let packed = contents(&mut gl, &pack, 68);
     for row in 0..3 {
-        let at = row * 16;
-        assert_eq!(packed[at..at + 15], pattern[at..at + 15], "row {row}");
+        let at = row * 24;
+        assert_eq!(packed[at..at + 20], row_of(row), "row {row}");
     }
-    assert_eq!(packed[15], 0xEE, "the padding is not written");
+    assert_eq!(packed[20..24], [0xEE; 4], "the padding is not written");
 }
 
 /// As the test before, for the images of a 3D upload: the rows of the
@@ -485,13 +496,13 @@ fn a_3d_transfer_may_end_with_the_buffer_without_padding() {
             i32::try_from(layer).expect("small"),
         )
         .expect("attach");
-        let mut back = vec![0u8; 45];
+        let mut back = vec![0u8; 60];
         gl.read_pixels(
             0,
             0,
             5,
             3,
-            GL_RGB,
+            GL_RGBA,
             GL_UNSIGNED_BYTE,
             &TIGHT,
             BytesMut::Slice(&mut back),
@@ -505,7 +516,7 @@ fn a_3d_transfer_may_end_with_the_buffer_without_padding() {
                 } else {
                     layer * 48 + row * 16 + column * 3
                 };
-                let at = (row * 5 + column) * 3;
+                let at = (row * 5 + column) * 4;
                 assert_eq!(
                     back[at..at + 3],
                     pattern[from..from + 3],

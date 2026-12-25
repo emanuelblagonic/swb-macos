@@ -683,6 +683,7 @@ impl App {
         }
         if ended {
             self.find_typed();
+            #[cfg(target_os = "macos")]
             self.restart_input_method();
         }
     }
@@ -704,6 +705,7 @@ impl App {
         }
         if ended {
             self.find_typed();
+            #[cfg(target_os = "macos")]
             self.restart_input_method();
         }
         let password = in_page && self.page.is_password_focused();
@@ -719,8 +721,8 @@ impl App {
 
     /// Makes the input method forget what it composes. winit keeps its own copy
     /// of the text, which it drops when the input methods go off.
+    #[cfg(target_os = "macos")]
     fn restart_input_method(&self) {
-        #[cfg(target_os = "macos")]
         if let Some(gfx) = &self.gfx {
             swb_macos::discard_composition(&*gfx.window);
             gfx.window.set_ime_allowed(false);
@@ -1145,7 +1147,11 @@ impl App {
             Command::ToggleJavaScript => self.toggle_javascript(),
             Command::Bookmark => self.toggle_bookmark(),
             Command::ReopenSession => self.reopen_session(),
+            #[cfg(target_os = "macos")]
             Command::ClearData => self.ask_to_clear_data(),
+            // Only the menu of macOS has this command: it must ask first.
+            #[cfg(not(target_os = "macos"))]
+            Command::ClearData => {}
             Command::ShowDownloads => self.downloads.open = !self.downloads.open,
             Command::NextTab => self.step_tab(1),
             Command::PreviousTab => self.step_tab(-1),

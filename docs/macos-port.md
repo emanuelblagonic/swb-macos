@@ -1,7 +1,7 @@
 # The macOS port
 
-The port of swb to macOS on Apple silicon (`aarch64-apple-darwin`), on the
-branch `macos`. Measured on macOS 26.4 with Rust 1.99.
+The port of swb to macOS on Apple silicon (`aarch64-apple-darwin`). Measured
+on macOS 26.4 with Rust 1.99.
 
 ## State
 
@@ -237,8 +237,9 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 ## Not checked
 
-- Linux: the build, clippy and the tests. The changes were only read for
-  their effect there. Run `just check` on Linux before a merge.
+- Linux on x86-64, on a real GPU and in a real desktop session. The checks of
+  the original ran in a container on 2026-12-25 (aarch64, llvmpipe;
+  docs/port-differences.md, "What changes on Linux").
 - The signature of the FFmpeg download: the machine had no `gpg`
   in its `PATH`. The pinned SHA-256 was checked.
 - A listener: swb played with sound to the built-in device at 3 % volume, but
@@ -249,8 +250,9 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
   failed in a loaded run. Three of the 5 passed alone; the other two also
   depend on the load (roadmap, "Load-sensitive tests"). Without media, all
   1,467 passed.
-- The hostile-page set, the Python tools and the security advisories of
-  cargo-deny (its checks of licenses, bans and sources pass).
+- The hostile-page set on macOS (the Python tools need Linux), its pages for a
+  build with media, and the security advisories of cargo-deny (its checks of
+  licenses, bans and sources pass).
 - WebGL in the window by eye, and on any other Mac than the one of the port
   (Apple silicon, macOS 26).
 
@@ -324,25 +326,22 @@ Found on the way and not fixed:
 WebGL was completed on 2026-12-24 (docs/devlog.md), with nothing half done.
 Candidates for the next round:
 
-1. Publishing.
-2. Linux: `just check`, then the merge into `main`. Nothing of this branch ran
-   on Linux.
-3. A person uses the browser for some days: sign-in with a real account, files,
+1. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
-4. What pages miss most: `@import` in style sheets, `<mask>` and text in
+2. What pages miss most: `@import` in style sheets, `<mask>` and text in
    `<clipPath>` of SVG, `visualViewport` and
    `document.open()` after the load, `@scope`, number, date and
    color fields.
-5. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
+3. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
    video calls (`RTCPeerConnection`, `navigator.mediaDevices`), passkeys
    (`navigator.credentials`), `AudioContext`, service workers with `caches` and
    push, `Notification`, `geolocation`, `navigator.locks`, `SharedWorker`,
    `SharedArrayBuffer`, view transitions, `CSS.highlights`, `navigation`,
    `scheduler`, `trustedTypes`, `cookieStore`, speech, `TouchEvent`,
    picture-in-picture, WebGPU.
-6. Safety and distribution: every tab runs in one process on one thread, cookies
+4. Safety and distribution: every tab runs in one process on one thread, cookies
    are not encrypted, there is no sandbox and no signature of a developer, so
    other Macs refuse the application.
-7. Large projects: a compiler for JavaScript and WebAssembly, WebGL over Metal if Apple
+5. Large projects: a compiler for JavaScript and WebAssembly, WebGL over Metal if Apple
    removes OpenGL,
    vertical and right-to-left text.

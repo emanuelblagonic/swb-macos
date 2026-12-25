@@ -44,17 +44,17 @@ def canvas_huge() -> Page:
 
 
 @case(
-    "Canvas 2D: 2,000 canvases of 1,024 x 1,024 px (8 GiB of bitmaps), past the document's "
-    "budget of 512 MiB (ADR 0051): the canvases past it have no bitmap",
+    "Canvas 2D: 2,000 canvases of 1,024 x 1,024 px (8 GiB of bitmaps) that the script keeps, past "
+    "the document's budget of 512 MiB (ADR 0051): the canvases past it have no bitmap",
     time_limit_s=20,
     swb_args=JS,
     expect_log=("hold too much memory", "canvas done"),
 )
 def canvas_many() -> Page:
     body = (
-        "let n = 0;"
+        "let n = 0; const kept = [];"
         "for (let i = 0; i < 2000; i++) {"
-        " const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;"
+        " const c = document.createElement('canvas'); c.width = c.height = 1024; kept.push(c);"
         " const x = c.getContext('2d'); x.fillStyle = '#0f0'; x.fillRect(0, 0, 4, 4);"
         " if (x.getImageData(0, 0, 1, 1).data[3]) n++; }"
     )

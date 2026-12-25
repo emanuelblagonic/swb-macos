@@ -61,6 +61,16 @@ impl Fetcher for Sites {
     }
 }
 
+/// `document.referrer` of a page that a page of `site` opened: only macOS
+/// sends the header.
+fn referrer(site: &str) -> String {
+    if swb_net::SENDS_REFERRER {
+        format!("{site}/")
+    } else {
+        String::new()
+    }
+}
+
 fn url(site: &str, path: &str, js: &str) -> String {
     let mut url = Url::parse(&format!("{site}{path}")).unwrap();
     if !js.is_empty() {
@@ -299,7 +309,7 @@ fn the_two_windows_are_cross_origin_objects() {
                   Object.keys(opener), document.referrer, Object.getOwnPropertyNames(window).includes('opener')]"
             ),
             json!([true, false, true, null, "pop", 0, "SecurityError", "SecurityError", [],
-                   format!("{A}/"), true])
+                   referrer(A), true])
         );
         assert_eq!(
             b.get(
@@ -401,7 +411,7 @@ fn a_blank_window_gets_its_address_later() {
         b.until(1, "location.pathname === '/there'");
         assert_eq!(
             b.get(1, "[history.length, opener, log, document.referrer]"),
-            json!([1, null, [], format!("{A}/")])
+            json!([1, null, [], referrer(A)])
         );
         // Without an opener the two do not know each other.
         assert_eq!(
@@ -482,7 +492,7 @@ fn an_opener_that_navigates() {
         b.until(0, "location.pathname === '/landed'");
         assert_eq!(
             b.get(0, "document.referrer"),
-            json!(format!("{B}/")),
+            json!(referrer(B)),
             "the document of the window started it"
         );
     });

@@ -201,6 +201,8 @@ PAGE_GL = (
     "other workers get no context and the oldest contexts of each worker are lost. The GPU "
     "process does not end, and the context that the page made first stays and draws",
     time_limit_s=40,
+    # llvmpipe takes about 40 MiB for each of the 32 contexts, 1.4 GiB in all, and stays there.
+    rss_limit_mib=2048,
     swb_args=real_run(6000),
     expect_log=("no further channel to the GPU process", "offscreen done alive draws"),
     forbid_log="the GPU process ended",
@@ -229,7 +231,7 @@ GL_SHORT_LIFE = GL_LIB + (
     "placeholder element, that draw without end in one task and are terminated after "
     "20 ms (ADR 0183 section 3): the end of a worker ends its channel and its contexts, the "
     "GPU process does not end, and the page still gets a context and draws",
-    time_limit_s=60,
+    time_limit_s=40,
     swb_args=real_run(9000),
     expect_log="offscreen done alive draws 150",
     forbid_log="the GPU process ended",
@@ -266,7 +268,9 @@ GL_LARGE_FRAMES = GL_LIB + (
     "frames stay in the budgets, the page takes the newest frame when it can, and its timers "
     "go on",
     time_limit_s=40,
-    rss_limit_mib=2048,
+    # The host's budget of 2 GiB for images, which llvmpipe keeps in the memory of the process, and
+    # the images of the frames in work: between 2 and 3.3 GiB, without growth.
+    rss_limit_mib=4096,
     swb_args=real_run(5000),
     expect_log="offscreen done alive",
     forbid_log="the GPU process ended",

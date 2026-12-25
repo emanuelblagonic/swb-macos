@@ -35,8 +35,10 @@ const FILES: [&str; 5] = [
     "session.json",
     "zoom.json",
 ];
-/// The most pages and bookmarks in the menus.
+/// The most pages and bookmarks in the menus, which only macOS has.
+#[cfg(target_os = "macos")]
 const MENU_PAGES: usize = 15;
+#[cfg(target_os = "macos")]
 const MENU_BOOKMARKS: usize = 100;
 
 /// A page in the history.
@@ -264,6 +266,7 @@ impl Profile {
     }
 
     /// The last `count` pages, the newest first.
+    #[cfg(any(target_os = "macos", test))]
     pub(super) fn recent(&self, count: usize) -> Vec<&Visited> {
         let mut pages: Vec<&Visited> = self.history.iter().collect();
         pages.sort_by_key(|page| std::cmp::Reverse(page.time));
@@ -318,6 +321,7 @@ impl Profile {
     }
 
     /// The last pages and the bookmarks, for the menus.
+    #[cfg(target_os = "macos")]
     pub(super) fn menu_lists(&self) -> Rc<MenuLists> {
         let mut kept = self.menu.borrow_mut();
         let lists = kept.get_or_insert_with(|| {
@@ -372,6 +376,7 @@ impl Profile {
         (!session.urls.is_empty()).then_some(session)
     }
 
+    #[cfg(any(target_os = "macos", test))]
     pub(super) fn has_last_session(&self) -> bool {
         !self.last_session.urls.is_empty()
     }
@@ -393,6 +398,7 @@ impl Profile {
 
     /// Removes the history, the last tabs, the zoom, the cookies and the storage of
     /// all sites.
+    #[cfg(any(target_os = "macos", test))]
     pub(super) fn clear(&mut self, jar: Option<&CookieJar>, storage: &mut StorageStore) {
         self.history.clear();
         self.pages.clear();

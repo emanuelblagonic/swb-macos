@@ -3780,9 +3780,9 @@ findings to the area where they belong.
     left: `copyTexSubImage2D` into a floating-point image of `RGB`,
     `ALPHA`, `LUMINANCE` or `LUMINANCE_ALPHA` is `INVALID_OPERATION`
     (Chrome copies): the driver has it as `RGBA`, so the texture would
-    need a swizzle after the copy. The copies between floating-point and
-    normalized images of WebGL 1 never ran on Linux, where OpenGL ES 3.0
-    itself allows none. A draw into several color attachments of which one
+    need a swizzle after the copy. OpenGL ES 3.0 itself allows no copies
+    between floating-point and normalized images, which WebGL 1 has: a
+    Linux driver may refuse them. A draw into several color attachments of which one
     is an `RGB` float texture writes no alpha to the others (the alpha
     mask is one for the draw). Every such image costs four channels of
     memory, also `LUMINANCE` and `ALPHA`. An image of `RGB` or
@@ -3808,7 +3808,7 @@ findings to the area where they belong.
     only, for both versions, as Chrome 159 on macOS answers. Measure
     Chromium on Linux with the cases `webgl1-draws`, `buffers-and-ranges`
     and `instanced-calls`, and turn it on there if it answers the same.
-  - Linux, not compiled and not run: the record `PrimitiveRestart` in
+  - Linux: the record `PrimitiveRestart` in
     `gl-ffi/src/vertex.rs` (`GL_PRIMITIVE_RESTART_FIXED_INDEX` off for a
     WebGL 1 context) and `gpu_process_webgl1.rs`. A WebGL 2 context
     sends no such record, so the defect "the GPU process on Linux never
@@ -3842,10 +3842,6 @@ findings to the area where they belong.
       makes no context (the canvas has one, or an unknown name).
     - A view of a resizable `ArrayBuffer` is a `TypeError` for the uploads in
       Chrome (Web IDL without `[AllowResizable]`); swb takes it.
-  - The hostile case `webgl1-hostile-draws` and the change of
-    `webgl-draw-of-2-31-vertices` were never run on Linux, and
-    `just tools-check` did not run on them (the port's machine has no
-    `uv`).
 - From the reviews of the sources of textures and of transform feedback
   (2026-12-24; Chrome 159 is the reference):
   - Animated WebP and APNG images lose the colors under a low alpha in a
@@ -3919,10 +3915,6 @@ findings to the area where they belong.
     a context and after a transfer (ADR 0167): 100 canvases of 2048 by
     2048 that go to a worker fill its canvas budget before one draw.
     Chrome makes the bitmap with the context.
-  - The hostile cases `offscreen-*` (7, three of them for a WebGL
-    build) were never run by `swbtools hostile` and never on Linux (the
-    port's machine has no `uv`); they ran by hand in a debug build on
-    macOS. `crates/engine/tests/webgl_workers.rs` never ran on llvmpipe.
   - The WebGL limits of ADR 0060 section 6 are per script runtime: a
     page with frames of other agents or with workers (8 channels, 4
     contexts each) can hold all 32 contexts and the 2 GiB of the host,
@@ -3992,11 +3984,9 @@ findings to the area where they belong.
     Chrome's 16 a stage on macOS.
   - `crates/gl-ffi/tests/data/khronos-commands.txt` has five commands
     added by hand; run `swbtools khronos-registry` on Linux and compare.
-  - Not compiled and not run on Linux: the direct `glBindBufferRange`
-    path of `gl-ffi/src/uniform_blocks.rs` and the new GPU process test
-    `gpu_process_uniform_blocks.rs` (its expectations for a draw without
+  - `gpu_process_uniform_blocks.rs`: its expectations for a draw without
     the bytes of a block are for macOS; on Linux it checks only that the
-    context lives).
+    context lives.
   - `conformance2/glsl3` of the Khronos pages: 60 of 60 pages pass on the
     accelerated renderer and 59 on Apple's software renderer (Chrome 159:
     60; before ADR 0185: 54 on both). On the software renderer
@@ -4026,7 +4016,7 @@ findings to the area where they belong.
   - An operand without an effect that the emitter writes as a statement
     stays (`a > 0;`); the driver removes it.
 - GLSL ES 1.00 (ADR 0180, step 2):
-  - Linux (GLSL ES 3.00 dialect), not compiled and not run there: an
+  - Linux (GLSL ES 3.00 dialect): an
     element of a sampler array at a loop index is a helper with one `if`
     for each element when it is the sampler of a texture function; as an
     argument of a user function, or when the array is a member of a
@@ -4195,11 +4185,6 @@ findings to the area where they belong.
   - `tools/swbtools/khronos_registry.py` does not write
     `crates/gl-ffi/tests/data/macos-commands.txt`; its lines were
     written by hand from the SDK headers.
-  - The shared files that the port changed (`cfg` hooks in
-    `crates/gl-ffi`, `crates/gpu`, `crates/gpu-ipc`; the dialect in
-    `crates/glsl`; `copy_tex_sub_image_2d` and `_3d` take `&mut self`)
-    were never compiled for Linux: the port's machine has only the
-    macOS target.
   - The 86 constant-expression shaders of
     `crates/swb/tests/gpu_process_shaders.rs` run on macOS only; they
     could run on llvmpipe too.
@@ -4222,9 +4207,6 @@ findings to the area where they belong.
     `INVALID_VALUE` until the next frame is converted.
   - `texSubImage3D` with a region outside the texture and larger than
     the source: `INVALID_VALUE` (Chrome: `INVALID_OPERATION`).
-  - The clamp of the levels of an immutable texture in the GPU process
-    (`gpu/src/execute/levels.rs`, ADR 0183 section 1) and its test
-    `gpu_process_levels` were never compiled or run on Linux.
 - WebGL extensions (ADR 0181 section 2), what is left (2026-12-24):
   - Chrome 159 offers 37 extensions on the Mac, swb 14. Cheap to add:
     `WEBGL_provoking_vertex`, `WEBGL_polygon_mode` (both are OpenGL 4.1
@@ -4258,7 +4240,7 @@ findings to the area where they belong.
     Linux driver takes for them can differ (then `readPixels` gives the
     driver's error).
   - On Linux the extensions come from the driver's extension string and
-    the same tests of formats. Nobody ran this code on Linux.
+    the same tests of formats. It ran on llvmpipe only.
   - `a_small_read_into_a_large_view_writes_only_its_pixel`
     (`crates/engine/tests/webgl.rs`) ran into the time limit of scripts
     once when the 11 tests of the file ran together on the Mac (a loop
@@ -4279,7 +4261,12 @@ findings to the area where they belong.
     for an integer or small normalized format is the format's own
     (Chrome's). OpenGL 4.1 reads every such pair; an OpenGL ES driver on
     Linux must take only the pair that it names, which can differ: then
-    `readPixels` gives the driver's error. Nobody ran this on Linux.
+    `readPixels` gives the driver's error (seen on llvmpipe: Mesa reads an
+    `RGB8` image as `RGBA` only).
+  - Mesa takes no `transformFeedbackVaryings` for any program while the bound
+    object captures, also when the capture is paused; Apple's driver and Chrome
+    on macOS do. A page that makes such a program then gets a capture without
+    outputs on Linux.
   - Apple's driver refuses a transfer through a pixel buffer whose last
     row has no padding inside the buffer; the layer splits such a
     transfer (ADR 0181 section 3). The split runs on Linux too, where
@@ -6390,6 +6377,19 @@ findings to the area where they belong.
     limit; 2 of 3 alone). (The test of a video with ranges of two origins failed there as
     well: its video could fail before its first frame was decoded. The server holds the
     second range now until the test lets it go.)
+  - Linux, 2026-12-25, a container with 10 processors (aarch64), four test programs at once
+    beside the media tests, load averages of 10 to 25: 6 of 7,426 tests failed. Five pass 3 of
+    3 alone: `swb-js` `language_hostile` `locale_compare_of_long_strings`, `frames`
+    `ports_sent_to_the_top_level_count_for_the_frame_that_made_them`,
+    `the_deserialization_of_a_message_is_no_long_task_of_its_target` and
+    `a_port_message_near_the_limit_leaves_the_top_level_running`, `swb-web` `node_iterator`
+    `a_million_iterators_made_and_dropped_all_work`. The sixth is the next item. In the runs before it: `date_hostile`
+    `long_strings_to_parse`, and `probe_net` `module_graph_probe_cases_match_chromium`
+    (`import-call-base-inserted`; 2 of 3 fail alone, in the original's code too).
+  - `gpu_process_flag.rs` `a_default_build_has_no_gpu_process` (Linux, 1 of 3 alone, in the original's code too): the
+    process without WebGL can end before the browser sends its `Hello`. Then the error is
+    "Broken pipe" and does not name the feature `webgl`. `handshake` in
+    `gpu-ipc/src/host/process.rs` can give the same cause in both cases.
   - macOS, 2026-12-24, the tests of ADR 0183 section 3 beside two other builds:
     `engine/tests/webgl.rs` `a_small_read_into_a_large_view_writes_only_its_pixel` again
     (the time limit of a script; 1 of 2 alone, in 4.9 s of the 5 s).

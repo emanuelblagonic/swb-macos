@@ -124,7 +124,7 @@ fn fnv1a(text: &str) -> u64 {
 }
 
 /// The location of a vertex input that has none: an attribute of a GLSL ES
-/// 1.00 shader that is not active. It is declared without `layout`.
+/// 1.00 shader that is not active. The text has a variable for it, no input.
 pub(crate) const NO_LOCATION: u32 = u32::MAX;
 
 /// The deepest indentation, in levels of two spaces: deeper statements
@@ -607,17 +607,15 @@ impl<'a> Emitter<'a> {
             (Storage::Const, _) => q.push_str("const "),
             (Storage::Uniform, _) => q.push_str("uniform "),
             (Storage::In, Stage::Vertex) => {
-                if let Some(location) = self
-                    .input_slots
-                    .get(v)
-                    .copied()
-                    .flatten()
-                    .and_then(|k| input_locations.get(k).copied())
-                    .filter(|&l| l != NO_LOCATION)
-                {
-                    let _ = write!(q, "layout(location = {location}) in ");
-                } else {
-                    q.push_str("in ");
+                let slot = self.input_slots.get(v).copied().flatten();
+                match slot.and_then(|k| input_locations.get(k)) {
+                    // Nothing reads it. As an input it would need a free location
+                    // in the driver (Mesa), so it is a variable of the shader.
+                    Some(&NO_LOCATION) => {}
+                    Some(location) => {
+                        let _ = write!(q, "layout(location = {location}) in ");
+                    }
+                    None => q.push_str("in "),
                 }
             }
             (Storage::Out, Stage::Fragment) => {

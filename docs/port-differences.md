@@ -19,7 +19,7 @@ those of this repository.
 | Pointer lock | yes | yes, from the original |
 | Tabs, history, bookmarks, downloads, menus, find, zoom | no | yes, on macOS only |
 | `WebSocket`, IndexedDB, WebAssembly, `contenteditable`, columns and more | no | yes, on all systems |
-| Tested on | Linux | macOS; **nothing of the port ran on Linux** |
+| Tested on | Linux | macOS; the checks of the original also on Linux, in a container (2026-12-25, see "What changes on Linux") |
 
 So this is more than a port: the code that only macOS uses is about 3,000 lines without
 WebGL and about 4,100 lines for WebGL (with its tests), and most of the branch is new browser features in shared code. A merge into the
@@ -109,7 +109,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 
 ### WebGL (needs the feature `webgl`)
 
-The code is for all systems; **nobody compiled or ran it on Linux**. The original has WebGL 2 without the rows below.
+The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The original has WebGL 2 without the rows below.
 
 | Feature | Platform | ADR | Limits |
 |---|---|---|---|
@@ -164,6 +164,13 @@ The code is for all systems; **nobody compiled or ran it on Linux**. The origina
 
 This list matters most for a merge into the original.
 
+The checks of the original ran on this code on 2026-12-25, in a container (Ubuntu 24.04, aarch64, Mesa 25.2.8 with
+llvmpipe): format, clippy for the four sets of features, cargo-deny, the tests of the workspace (`just test`),
+`just test-webgl`, `just test-media`, `just media-asan`, `just tools-check`, `just hostile` and `just hostile-webgl`.
+What failed at first and was corrected, and what still fails there, is in the development log. Not checked on Linux:
+x86-64, a real GPU, a real desktop session, sound that a person hears, and the tests that need the original's local
+fixtures (`fixtures/js/`), which skip without them.
+
 ### New behaviour of pages
 
 Every row above with "All". Pages take other code paths now, because feature tests succeed: 46 names more in the list of
@@ -192,7 +199,7 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 
 ### WebGL (shared files that the port of WebGL changed)
 
-The port's machine cannot build for Linux, so **nobody compiled these changes for Linux**.
+On Linux these changes ran in the tests on llvmpipe, not on a GPU.
 
 - `swb-gl-ffi`: `cfg(target_os = "macos")` hooks in `context.rs`, `vertex.rs`, `images.rs`, `program.rs`, `loader.rs`,
   `shm.rs`, `declarations.rs`, `lib.rs`. One signature changed on all systems: `copy_tex_sub_image_2d` and
@@ -204,7 +211,7 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   `Dialect`; `Info` carries the values of constant calls only for the macOS dialect.
 - `swb-automation`: an `eval` step waits for its promise as long as the caller's patience when that is more than 30 s
   (only the game tests give more).
-- Uniform blocks and uniform buffers (ADR 0180; new on all systems, **the Linux path was not compiled or run**):
+- Uniform blocks and uniform buffers (ADR 0180; new on all systems):
   `swb-glsl` (`sema/blocks.rs`, `link/blocks.rs`, `link/std140.rs`, `emit/blocks.rs` and hooks in the parser, `sema/`,
   `link/`, `emit/`, `types.rs`, `tree.rs`, `limits.rs`: four new limits; `Unsupported::UniformBlocks` is gone, and
   `ActiveUniform` has the new field `block`), `swb-gl-ffi` (`uniform_blocks.rs`, five more functions in `loader.rs`,
@@ -215,7 +222,7 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   `programs.rs`, `draws.rs`, `members.rs`). On Linux `bindBufferRange` goes to the driver at the bind, and the driver's
   robust buffer access guards a block's read; there is no padding. `justfile`: `test-webgl` names the new test program
   `gpu_process_uniform_blocks`.
-- GLSL ES 1.00 (ADR 0180 section 5; new on all systems, **the Linux path was not compiled or run**): `swb-glsl`
+- GLSL ES 1.00 (ADR 0180 section 5; new on all systems): `swb-glsl`
   (`sema/essl1.rs`, `sema/builtins_essl1.rs`, `emit/essl1.rs`, and hooks in `pp/`, `token.rs`, `parser/`, `sema/`,
   `link/`, `emit/`, `types.rs`, `tree.rs`, `limits.rs`: `Limits::webgl1`, `Limits::extensions`,
   `Limits::token_length`; `Shader::unsupported` is gone, `Shader::version` is new), `swb-web` (`webgl/programs.rs`: no
@@ -226,7 +233,7 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   from measurements in Chrome 159: a function with a return type needs a `return` statement, a fragment input that
   only an uncalled function names needs its vertex output, `float, a;` compiles, the name of a struct is checked after
   its members, a global that a global initializer names counts as used.
-- WebGL 1 (ADR 0180 section 6; new on all systems, **the Linux path was not compiled or run**): `swb-web`
+- WebGL 1 (ADR 0180 section 6; new on all systems): `swb-web`
   (`webgl/webgl1.rs`, `webgl1_members.rs`, `webgl1_textures.rs`, `webgl1_framebuffers.rs`, `webgl1_extensions.rs`,
   `array_bounds.rs`, and hunks in `html/canvas.rs`, `webgl/mod.rs`, `context.rs`, `bindings.rs`, `object_bindings.rs`,
   `programs.rs`, `framebuffers.rs`, `uploads.rs`, `textures.rs`, `uniforms.rs`, `draws.rs`, `vertex.rs`, `members.rs`;
@@ -245,27 +252,27 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
 - Tests: a table of macOS values in `engine/tests/webgl.rs` (the Linux values stay), `cfg` parts in the GPU process
   tests of `swb`; `web/tests/webgl.rs` has the macOS answers of the array check as departures on macOS only
   (`refused_on_macos`), and no longer expects `null` from `getContext('webgl')`; `web/tests/lazy_interfaces.rs` counts
-  18 WebGL names. The hostile set: the new case `webgl1-hostile-draws` (`tools/swbtools/hostile_cases/webgl1.py`, **never
-  run on Linux, the Python not linted**), and `webgl-draw-of-2-31-vertices` expects `INVALID_OPERATION` from its
+  18 WebGL names. The hostile set: the new case `webgl1-hostile-draws` (`tools/swbtools/hostile_cases/webgl1.py`),
+  and `webgl-draw-of-2-31-vertices` expects `INVALID_OPERATION` from its
   `drawArrays` call when `navigator.platform` names a Mac.
 - Expressions with effects in shaders (ADR 0185; for the GLSL 4.10 dialect only): `swb-glsl` (`emit/effects.rs` and
   `emit/lower.rs` are new, and `emit/mod.rs` makes their analysis for that dialect only; `emit/expr.rs` shows a few
   items to them and builds the text of an index from a new value, `Bound`, with the same result). The GLSL ES 3.00
   text does not change (the unit test `the_text_of_glsl_es_stays`, and the tests of the recorded shaders).
-  `swb/Cargo.toml` and `justfile` (`test-webgl`) name the new test program `gpu_process_shader_effects`, **which was
-  not compiled or run on Linux**: with the text of Linux it prints the shaders whose values differ from the
+  `swb/Cargo.toml` and `justfile` (`test-webgl`) name the new test program `gpu_process_shader_effects`:
+  with the text of Linux it prints the shaders whose values differ from the
   specification's and checks only that the programs link and that the context lives.
 
 ### WebGL extensions and texture sources (ADR 0181)
 
-New features in shared code, written on the Mac; **nobody compiled or ran them for Linux**.
+New features in shared code, written on the Mac.
 
 - `Ready` of the GPU protocol has two new fields (the extensions of the driver, the largest anisotropy), so a
   browser and a GPU process of different builds do not fit (the build id already refuses that pair).
 - The GPU process tests the driver for the extensions when it starts (`gpu/src/extensions.rs`). On macOS three of
   them are core in OpenGL 4.1; on Linux the code reads the names of the driver's extension string
   (`GL_OES_texture_float_linear`, `GL_EXT_float_blend`, `GL_EXT_depth_clamp`, `GL_EXT_texture_filter_anisotropic`)
-  and makes the same test textures. What llvmpipe answers is not known.
+  and makes the same test textures.
 - A context on Linux now offers extensions too (before: none), and sample counts for float renderbuffer formats.
   Recorded answers of Chromium on llvmpipe that name extensions were not changed; the tests that read them run with
   a recorder in place of a driver (`web/tests/webgl.rs`: two departures changed).
@@ -284,7 +291,7 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   them from memory (`unpack_copy`, `buffer_bytes` in `pixel_buffers.rs`, behind `cfg(target_os = "macos")`;
   Apple's accelerated renderer reads wrong bytes after `glBufferSubData`). Linux keeps the upload from the
   buffer.
-- Transform feedback (ADR 0181 section 4): shared code, not compiled for Linux. `swb-gl-ffi` loads 11 more
+- Transform feedback (ADR 0181 section 4): shared code. `swb-gl-ffi` loads 11 more
   functions (`glGenTransformFeedbacks`, `glDeleteTransformFeedbacks`, `glBindTransformFeedback`, the begin, end,
   pause and resume calls, `glTransformFeedbackVaryings`, `glGetTransformFeedbackVarying`, `glBindBufferBase`,
   `glBindBufferRange`; all in OpenGL ES 3.0, hand-added to `khronos-commands.txt`). The layer gives the driver the
@@ -298,13 +305,13 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
 - Copies, mipmap levels and blits (ADR 0181 section 6). Shared code: the rules of `copyTexImage2D` and
   `copyTexSubImage*` for the float formats (`web/src/webgl/formats.rs`, `uploads.rs`), measured in Chrome on the
   Mac; `GlContext::blit` is new, and the GPU process uses it for the blits of a page. On Linux it is
-  `glBlitFramebuffer` as before (not compiled there). macOS only: `gl-ffi/src/mac/levels.rs` (the layer generates
+  `glBlitFramebuffer` as before. macOS only: `gl-ffi/src/mac/levels.rs` (the layer generates
   mipmaps itself when the level range is not the whole chain, and sets the base level again after an image below
   it), `mac/blits.rs` and `mac/blit_math.rs` (the layer does the sRGB conversions of a blit in memory and limits a
   `LINEAR` blit to the pixels inside the read buffer), three more functions in `MacGlFunctions`, and a record of
   the target of each texture. Whether Mesa follows OpenGL ES in these points was not measured.
 - Framebuffers, shader constants and deleted buffers (ADR 0181 section 6). Shared code, measured in Chrome on the
-  Mac and not run on Linux: the queries of `DEPTH_STENCIL_ATTACHMENT` (`web/src/webgl/framebuffers.rs`),
+  Mac: the queries of `DEPTH_STENCIL_ATTACHMENT` (`web/src/webgl/framebuffers.rs`),
   `renderbufferStorageMultisample` with `DEPTH_STENCIL` (`renderbuffers.rs`), a `drawingBufferStorage` that the
   page cannot pay gives a smaller buffer (`drawing_storage.rs`), a deleted buffer stays at the points of the
   transform feedback objects that are not bound (`transform_feedback.rs`), and the emitter writes every built-in
@@ -329,7 +336,7 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
 
 ### WebGL: one extension list (ADR 0183 section 1)
 
-New features in shared code, written on the Mac; **nobody compiled or ran them for Linux**.
+New features in shared code, written on the Mac.
 
 - `swb_gpu_ipc::Extension` has 11 new names (the extensions of ADR 0180; they need nothing of the driver). The
   set is a `u64` in `Ready`, so the message did not change.
@@ -352,7 +359,7 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
 
 ### WebGL on `OffscreenCanvas` (ADR 0183 section 2)
 
-New in shared code, written on the Mac; **nobody compiled or ran it for Linux**. Nothing of it is in the GPU
+New in shared code, written on the Mac. Nothing of it is in the GPU
 process or in the driver code: the browser side reads the drawing buffer and resizes it with the messages that it
 had.
 
@@ -371,7 +378,7 @@ had.
 
 ### Canvases in messages and workers, WebGL in workers (ADR 0183 section 3)
 
-New in shared code, written on the Mac; **nobody compiled or ran it for Linux**. Nothing of it is in the driver
+New in shared code, written on the Mac. Nothing of it is in the driver
 code or in the GPU process.
 
 - An `ImageBitmap` and an `OffscreenCanvas` in a message (`web/src/structured.rs`, `structured/stored.rs`),
@@ -390,14 +397,12 @@ code or in the GPU process.
   `INVALID_OPERATION` without a readable image; the members of the three extension objects of WebGL 1 make no
   error on a lost context; `getTranslatedShaderSource` keeps the source of the last compile (ADR 0183, "Rules
   of both versions that changed with this work").
-- Tests on both systems: `engine/tests/webgl_workers.rs` (a real GPU process; `just test-webgl` names it;
-  **never run on llvmpipe**), `web/tests/structured_clone.rs`, `gpu-ipc/src/host/tests.rs`, the canvas tests of
+- Tests on both systems: `engine/tests/webgl_workers.rs` (a real GPU process; `just test-webgl` names it), `web/tests/structured_clone.rs`, `gpu-ipc/src/host/tests.rs`, the canvas tests of
   the engine. macOS only: the cases of `engine/tests/webgl_complete.rs`. The hostile cases `offscreen-*`
-  (`tools/swbtools/hostile_cases/offscreen.py`, 7) **never ran with `swbtools hostile`** (the port's Mac has no
-  `uv`); they ran by hand there.
+  (`tools/swbtools/hostile_cases/offscreen.py`, 7) are new.
 - Rules that changed after a run of all Khronos pages, on both systems, measured in Chrome 159 on macOS
   (probe cases `webgl1-sources`, `webgl1-copies`): in WebGL 1, copies between floating-point and normalized
-  images are allowed (**OpenGL ES 3.0 itself allows none, so a Linux driver may refuse them; not run there**),
+  images are allowed (OpenGL ES 3.0 itself allows none, so a Linux driver may refuse them),
   color attachments go together when their pixels have the same number of bits, and compressed levels above 0
   need sides that are powers of two; in both versions, `texSubImage2D` takes other formats only from a canvas
   that was drawn on, and `COMPLETION_STATUS_KHR` is true on a lost context.
@@ -410,8 +415,9 @@ code or in the GPU process.
 - The original's fast paths for images at whole pixels (`paint/src/raster/image_fast.rs`) use up to 6 threads for
   draws from 192 Ki pixels, and draw the opaque frames of videos too. The pixels are the same (its tests, and ours
   for videos).
-- After a scroll, kept pixels can differ from a full raster by up to 2 levels in at most 1 % of the pixels. The damage
-  oracle was **relaxed** for this (`engine/tests/common/damage.rs`, `ROUNDING`, `ROUNDED_SHARE`); before, it was exact.
+- After a scroll, kept pixels can differ from a full raster by up to 2 levels in at most 1 % of the pixels (on Linux
+  also up to 8 pixels on the edges of curves by one sample of the antialiasing). The damage oracle was **relaxed** for
+  this (`engine/tests/common/damage.rs`); before, it was exact.
 - The composite of layers from 192 Ki pixels uses up to 6 threads. ADR 0162 says the pixels are the same.
 
 ### Command line, logs, tools
@@ -422,13 +428,15 @@ code or in the GPU process.
   `scroll` cannot be compared (`swb/src/bench.rs`, read by `tools/swbtools/perf.py:89`).
 - The text of `--help` for `--js` and the audio option changed. No option was added or removed.
 - `.cargo/`, `deny.toml`, `.github/`, `CLAUDE.md`: no change. `justfile`: only the new recipe `app`.
-- Hostile set: new group `editing`. `tools/ffmpeg/build.sh`: other commands for size and checksum, meant to give the same result.
+- Hostile set: new groups `editing`, `offscreen` and `webgl1`; `canvas-many` keeps its canvases, because dropped ones
+  are freed now. `tools/ffmpeg/build.sh`: other commands for size and checksum, meant to give the same result.
 
 ### Linux window
 
 The code of the window was rebuilt around tabs (`gui/mod.rs`, `tabs.rs`, `pointer.rs`, `compose.rs`, `screen.rs`). With
-`BROWSER_UI` false it should look and act as before: toolbar of 40 px, one page, softbuffer. **Not confirmed.** The window
-code has many functions that only macOS reaches; whether clippy on Linux reports unused code is not known.
+`BROWSER_UI` false it looks and acts as before: toolbar of 40 px, one page, softbuffer. On an X server without
+a screen (Xvfb) the first view of a local page, with the toolbar, equals the original's in every pixel, and
+`swbtools gui-pointer-lock` and `gui-latency` pass.
 
 ### Changed tests
 
@@ -440,7 +448,7 @@ code has many functions that only macOS reaches; whether clippy on Linux reports
   wait in `slow_replay.rs`.
 - `m22_exit.rs`: the counts of departures are 51 and 21 (before 53 and 27).
 - `js/tests/builtins_binary.rs`: the NaN bits depend on the processor (`aarch64`).
-- `js/tests/builtins_intl.rs`: `other_locales_are_english` runs only outside macOS, so **it has never run**.
+- `js/tests/builtins_intl.rs`: `other_locales_are_english` runs only outside macOS.
 - `engineio_polling.rs` and `onefm.rs` have new expected values, but their fixtures are only on the Linux machine: **never run**.
 - Expected values now come from two browsers: Chromium 148 (the original) and Chrome 159 on macOS (the port).
 

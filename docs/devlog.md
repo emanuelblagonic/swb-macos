@@ -4,6 +4,35 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-25: the port on Linux
+
+- The checks of the original ran on this port's code for the first time, in a container on the port's Mac:
+  Ubuntu 24.04, aarch64, Mesa 25.2.8 (llvmpipe), Chromium 148. That is `just fmt`, clippy for the four sets of features,
+  cargo-deny, `just test`, `just test-webgl`, `just test-media`, `just media-asan` and `just tools-check`.
+- One defect in the browser: a WebGL 1 program with 16 attributes and one more that nothing reads did not link on Mesa,
+  because the text declared the unused one as an input. It is a variable of the shader now.
+- Clippy found code that only macOS reaches; it has `cfg(target_os = "macos")` now. On ARM Linux `c_char` is
+  unsigned, so a line of the FFmpeg bindings needed another form.
+- Ten tests expected what only macOS does (a key, `Referer`, the languages of `Intl`, the time zone of the machine, reads
+  of RGB pixels, new outputs of a program during a paused capture) or asked the disk too late. They hold on both
+  systems now.
+- The change of the ADR numbers from 0062 to 0162 had changed the same digits in two saved pages and in the data of two
+  Python tests. They have the bytes of the original again.
+- After a scroll, up to 8 pixels on the edges of curves differ by one sample of the antialiasing on Linux at scale 1.25;
+  the damage oracle allows it there.
+- Different also in the original's code in this container: two cases of `webgl.rs` by one level of 255
+  (`blit-pixels`, `texture-pixels`), and `probe_net` `module_graph_probe_cases_match_chromium` (2 of 3 runs).
+- The first view of the window on an X server without a screen equals the original's in every pixel.
+- Results on the final code: 7,420 tests of the workspace passed and 6 failed under load; 5 of these pass alone, and
+  `gpu_process_flag.rs` has a race of the original (roadmap, "Flaky tests"). With media: 2,570 passed, 2 failed under
+  load and pass alone. With WebGL: every test but the two of the driver above. Python: 959 passed, 6 skipped.
+- The hostile set ran on Linux: of 872 pages, 47 need another build, one is a known failure, and three
+  (`append-focus-loop-js-on`, `shadow-host-context-nested-10000`, `xhr-retained-responses-js-on`) end outside
+  their limits in the original's build too, on this machine. Three more depend on its speed. `canvas-many` keeps
+  its canvases now: this port frees dropped ones, so the page never reached the limit. The 14 pages for WebGL
+  pass; two have higher limits, because llvmpipe keeps images in the memory of the process.
+- Not checked: x86-64, a real GPU, a real desktop session.
+
 ## 2026-12-25: the original's M23 is merged
 
 - The original's last 5 commits (up to ad8163e5) are in: its fast raster paths for canvas images
@@ -25,7 +54,7 @@ in commit messages, ADRs and other docs.
   drew; Google Maps stopped at its consent page, the address of the deck.gl example is gone, and
   Sketchfab's home page was still loading. Four scenes in the window: 60 to 61 frames a second.
   A review with a clean context found no lost behaviour.
-- Next: Linux, then a publication.
+- Next: Linux.
 
 ## 2026-12-24: WebGL 1 and 2 on macOS: the rest of the interface
 
@@ -784,8 +813,8 @@ not drawn.
 
 ## 2026-12-22: macOS port, system fonts
 
-- On the branch `macos`: the release build of `swb` for Apple silicon works
-  without code changes, and the window opens. State, decisions and open
+- The release build of `swb` for Apple silicon works without code changes,
+  and the window opens. State, decisions and open
   problems: [macos-port.md](macos-port.md).
 - System fonts come from Core Text (`text/src/source/coretext.rs`, ADR 0006
   "Update (2026-12-22)"). Chrome on the same machine gives the same text

@@ -252,6 +252,7 @@ fn create_part(folder: &Path, name: &str) -> io::Result<(PathBuf, File)> {
         OpenOptions::new().write(true).create_new(true).open(part)
     })?;
     let part = part_of(folder, &name);
+    #[cfg(target_os = "macos")]
     if let Err(e) = quarantine(&file) {
         let _ = fs::remove_file(&part);
         return Err(e);
@@ -271,11 +272,6 @@ fn quarantine(file: &File) -> io::Result<()> {
     let mark = format!("0081;{time:08x};swb;");
     let flags = rustix::fs::XattrFlags::empty();
     rustix::fs::fsetxattr(file, QUARANTINE, mark.as_bytes(), flags)?;
-    Ok(())
-}
-
-#[cfg(not(target_os = "macos"))]
-fn quarantine(_file: &File) -> io::Result<()> {
     Ok(())
 }
 

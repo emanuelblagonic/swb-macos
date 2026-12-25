@@ -465,13 +465,15 @@ fn deleted_programs_beside_a_paused_capture() {
     let (mut gl, program, _keep) = scene();
     let out = store(&mut gl, 96);
     gl.bind_feedback_buffer(0, Some(&out), None).expect("base");
+    // Made before the capture: Mesa takes no outputs of a program while the
+    // bound object captures, also when it is paused.
+    let other = capture_program(&gl, &["v_twice"], false);
     // Deleted before the capture that uses it begins.
     gl.delete_program(program).expect("delete");
     gl.begin_transform_feedback(GL_POINTS).expect("begin");
     gl.draw_arrays(GL_POINTS, 0, 1).expect("draw");
     gl.pause_transform_feedback().expect("pause");
     // Another program, deleted while it is in use at the end.
-    let other = capture_program(&gl, &["v_twice"], false);
     gl.use_program(Some(&other)).expect("use");
     gl.delete_program(other).expect("delete");
     gl.end_transform_feedback().expect("end");

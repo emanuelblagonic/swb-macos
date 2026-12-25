@@ -654,7 +654,10 @@ impl GlContext {
                 return Err(Error::Refused("a draw that captures past its buffer"));
             }
             let serial = capture.serials[index];
-            if self.vertex.reads(serial) || self.block_reads(serial) {
+            let read = self.vertex.reads(serial);
+            #[cfg(target_os = "macos")]
+            let read = read || self.block_reads(serial);
+            if read {
                 return Err(Error::Refused(
                     "a draw that reads the buffer of its capture",
                 ));
@@ -669,21 +672,15 @@ impl GlContext {
     /// keeps these bindings on macOS only (`uniform_blocks.rs`); with
     /// another driver the browser side alone refuses such a draw, and the
     /// driver's robust buffer access keeps the read inside the buffer.
+    #[cfg(target_os = "macos")]
     fn block_reads(&self, serial: u64) -> bool {
-        #[cfg(target_os = "macos")]
-        let reads = serial != 0
+        serial != 0
             && self
                 .vertex
                 .uniform
                 .page
                 .iter()
-                .any(|binding| binding.serial == serial);
-        #[cfg(not(target_os = "macos"))]
-        let reads = {
-            let _ = serial;
-            false
-        };
-        reads
+                .any(|binding| binding.serial == serial)
     }
 
     /// After a draw that captured `vertices` vertices.

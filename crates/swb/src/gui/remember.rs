@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use swb_engine::{LoadState, StorageKind, Url};
+use swb_engine::{LoadState, Url};
 
 use super::App;
 use super::profile::{Profile, Session};
@@ -117,7 +117,8 @@ impl App {
     }
 
     /// Removes the history, the cookies, the storage and the cached responses of
-    /// all sites.
+    /// all sites. Only the menu of macOS has the command.
+    #[cfg(target_os = "macos")]
     pub(super) fn clear_data(&mut self) {
         if let Some(cache) = self.maker.fetcher.http_cache() {
             cache.clear();
@@ -135,7 +136,9 @@ impl App {
             if let Some(jar) = jar {
                 jar.clear();
             }
-            storage.borrow_mut().clear_kind(StorageKind::Local);
+            storage
+                .borrow_mut()
+                .clear_kind(swb_engine::StorageKind::Local);
         }
     }
 }

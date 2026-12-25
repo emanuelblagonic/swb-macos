@@ -321,6 +321,7 @@ impl Tabs {
         slot.is_some_and(|slot| slot.opener.is_some())
     }
 
+    #[cfg(target_os = "macos")]
     pub(super) fn forget_closed(&mut self) {
         self.closed.clear();
     }
@@ -477,19 +478,6 @@ impl App {
             return;
         }
         self.add_tab(false, true, |page| page.navigate(url));
-    }
-
-    /// The context menu for a press in the page at (x, y), in CSS px of the window.
-    /// Only macOS has one. Returns true if it was open: it took the release of the
-    /// button.
-    pub(super) fn context_menu(&mut self, x: f32, y: f32) -> bool {
-        #[cfg(target_os = "macos")]
-        return self.show_context_menu(x, y);
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (x, y);
-            false
-        }
     }
 
     /// The windows that the page asked for become tabs.

@@ -1263,7 +1263,8 @@ fn a_version_change_that_the_disk_refuses_leaves_everything() {
         user.client.change(transaction, create("t", None, false));
         faults::set(&folder.0, skip, 1);
         user.client.commit(transaction);
-        assert!(user.client.waits_for_disk());
+        // A fast disk can be done before the question.
+        assert!(user.client.waits_for_disk() || user.client.has_events());
         let ended = user.event();
         assert!(!user.client.waits_for_disk());
         if faults::end(&folder.0) == 1 {

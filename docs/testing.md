@@ -3488,7 +3488,9 @@ cargo test -p swb-automation --features webgl --target aarch64-apple-darwin --te
   `swbtools gui-voxel`: they need EGL and Mesa, Python 3.13 with `uv` and Playwright's Chromium, `/proc` (the memory of
   the child processes) or Xvfb. `just tools khronos-registry` does not write
   `crates/gl-ffi/tests/data/macos-commands.txt` (hand-written from the SDK headers). No test was removed or
-  weakened for macOS; the Linux values are unchanged, but nobody ran the tests on Linux after the port's changes.
+  weakened for macOS; the Linux values are unchanged. `just test-webgl` ran on Linux with the port's changes on
+  2026-12-25 (aarch64, llvmpipe of Mesa 25.2.8). There two cases of `engine/tests/webgl.rs` (`blit-pixels` and
+  `texture-pixels`) differ by one level from the recorded answers, in the original's code too.
 
 Results, 2026-12-24, macOS 26.4, Apple M1 Max, debug build, software renderer:
 
@@ -3617,7 +3619,7 @@ script. Two things to know for a new run:
 ### WebGL against Chrome on macOS (ADR 0181)
 
 The WebGL cases of ADR 0181 (texture sources, extensions, pixel buffers, transform feedback) have no answers of
-Chromium on llvmpipe: the probe tool does not run on macOS, and nobody can run it on Linux now. Their answers are
+Chromium on llvmpipe: the probe tool does not run on macOS, and nobody has run it on Linux for them. Their answers are
 those of Chrome 159 on the port's Mac, in `crates/engine/tests/data/webgl-chrome-mac.json` (the same shape as
 `webgl-llvmpipe.json`; `source` says how they were recorded). `crates/engine/tests/webgl_chrome_mac.rs` runs the cases
 in swb with a GPU process and compares, with a list of departures (`DEPARTURES`, the rule of `webgl.rs`: a departure
