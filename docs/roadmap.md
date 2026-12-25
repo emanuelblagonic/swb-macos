@@ -736,7 +736,7 @@ Steps:
    non-passive `wheel` keeps the zoom), an automation method for the tests,
    and the probe's window cases in swb through it.
 4. Layout at the device scale (`implementer-hard`; step 1 found the
-   causes; 4a, 4b and 4c done, results below): at a scale other than 1, Chromium lays a page out in device
+   causes; 4a to 4e done, results below): at a scale other than 1, Chromium lays a page out in device
    pixels and swb in CSS px. 4a: the heights of text lines in whole device
    px, border widths rounded down to whole device px, text shaped at the
    device size (font size times the scale), with the same results as
@@ -1016,6 +1016,53 @@ Diagnosis only, no code change; new probe file
   are not in layout units; a 1/64 px line fit as in cause 2 would act the
   same way. It is a miss of works item 6 until shown otherwise.
 
+### M24 steps 4d and 4e: results (2026-12-25)
+
+4d, diagnosis of Wikipedia's scale effect (data: `out/m24/notes-4d.md`,
+local): two causes, both lengths that swb does not round as Chromium
+does (Chromium 148, new probe cases `lh-x*` and `mp-x*` in
+`tools/probes/wikipedia-widths.json`); the line fit of step 4c is not
+one of them.
+
+- A, line heights: Chromium makes them whole 1/64 device px (a length
+  R(L * S), a number F(n * R(font-size * S)); 66 of 66 cases at six
+  scales). On Wikipedia each line drifts by 0.02 CSS px at 110 %.
+- B, margins and paddings: F(L * S). On Wikipedia it moves the sidebar
+  lists: the whole scale effect at 90 %.
+
+4e, rule A at S other than 1 (ADR 0063 section 5): one function
+(`ComputedStyle::used_line_height`) and its caller. At S = 1 nothing
+changes (snapshot equal); 3 of the 12 `@2` shots change: Wikipedia
+geometry 0.78 to 0.998, ars-technica pixels equal, senko-rts pixels
+0.9833 to 0.9746 (cause not confirmed; backlog).
+
+- Works item 6, mean scale effect of the 14 page fixtures (geometry /
+  pixels), before and after: 0.8 -0.008/-0.0014 to +0.000/-0.0003, 1.1
+  -0.054/-0.0013 to -0.015/-0.0008, 1.5 -0.021/-0.0004 to
+  +0.000/-0.0004, 2 -0.016/-0.0015 to -0.001/-0.0004; the other scales
+  unchanged. Wikipedia: 0.8 -0.16 to -0.04, 1.1 -0.75 to -0.22, 1.5
+  -0.29 to 0.00, 2 -0.22 to 0.00. JavaScript fixtures: means within
+  -0.01 to +0.01 apart from noise (senko-rts at 0.9).
+- Pairs still below the target: Wikipedia at 0.5 (-0.057), 0.9 (-0.072)
+  and 1.1 (-0.216); `bbc` at 2 (pixels -0.040, missing `srcset`
+  candidates); JavaScript `git-kernel-org` at 0.667, 0.9 and 1.25
+  (geometry -0.19, -0.16, -0.09) and `osm-zagreb` at 0.667 and 0.9
+  (pixels -0.035); JavaScript Wikipedia at 1.25 (pixels -0.054). None
+  changed in 4e; only Wikipedia's are diagnosed.
+- Open: Wikipedia at 1.1. The 4d emulation (Chromium's line heights
+  injected as CSS) predicted about -0.03 after rule A, cause B the rest;
+  the real change gives -0.22 (790 of 4,052 boxes). The emulation set px
+  line heights on whole elements, which their inline children inherit,
+  so it was not the same as the rule. After 4e the main column drifts by
+  about 0.24 px per section to 2.6 px at the end (the drift was 6.5 px
+  before); each of the 21 tables is 0.23 px higher in swb; paragraph and
+  heading heights are equal. Cause not shown.
+- B: the owner decides after trying the zoom in the GUI (step 5;
+  2026-12-25).
+- The scaled Chromium references of step 1c in `out/` (local) gave false
+  losses (Hacker News at 0.8: -0.91 against them, 0.00 against a fresh
+  capture); all were captured again. Data: `out/m24/notes-4e.md`.
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -1029,7 +1076,7 @@ findings to the area where they belong.
 #### Block layout, sizing and quirks
 
 - Layout units for the other lengths under a page scale: margins,
-  paddings, insets, `min-*` and `max-*`, gaps and line heights are not
+  paddings, insets, `min-*` and `max-*` and gaps are not
   truncated (or rounded) to 1/64 device px as in Chromium; `width` and
   `height` px lengths are (ADR 0063 section 5). Their computed values are
   what `getComputedStyle` shows, so the truncation belongs in layout,
@@ -1038,7 +1085,13 @@ findings to the area where they belong.
   90 %, `wikipedia-web-browser` 1.5 px at 13,000 px at scale 2 (its
   geometry at `--scale 2` 0.801 to 0.782 in step 4a). At scale 1 swb does
   not truncate lengths either (10.3 px stays 10.3; Chromium 10.296875).
-  (M24 step 4a)
+  (M24 step 4a) Line heights are done at S other than 1 (step 4e). Chromium's
+  rule for margins and paddings (probes `mp-x*`): F(L * S) for px and em
+  lengths, margin and padding alike; on Wikipedia it is the whole scale
+  effect at 90 %. The owner decides after trying the zoom (2026-12-25).
+  At scale 1 Chromium rounds line heights too (swb equals it in 41 of
+  the 66 `lh-x1` cases; 22.4 px is 22.40625): a change of the scale-1
+  snapshot. (M24 step 4d)
 - Narrow windows: at 640 CSS px (a 1280 px window at 200 %), both
   browsers at scale 1, the GitHub fixture loses 0.51 of its geometry
   score (0.56 with JavaScript) and the Craigslist posting with JavaScript
@@ -1149,6 +1202,16 @@ findings to the area where they belong.
 
 #### Inline layout, floats and positioning
 
+- An inline `li` that contains an inline `ul` with vertical padding:
+  Chromium's rects of the outer inline include the inner one's padding
+  box, swb's do not (8 boxes of Wikipedia at every scale, scale 1
+  included). (M24 step 4d)
+- The `@2` snapshot of `senko-rts` lost pixels in step 4e (0.9833 to
+  0.9746; geometry 1.0 both). The implementer's explanation (its first
+  `p` has a `normal` line of 31 device px in swb and 32 in Chromium, and
+  the step moves a text row across a rounding) is not confirmed: a 13 px
+  `normal` test page gives 15 CSS px at scales 1 and 2. Next: a probe
+  case of a small `normal` line at scale 2. (M24 step 4e)
 - Line fit when a line starts inside a text item: swb sums the piece
   widths as `snap_up(end) - snap_up(start)` from the start of the item
   (`shaping.rs`, `snapped_span`); Chromium rounds up the advance of the

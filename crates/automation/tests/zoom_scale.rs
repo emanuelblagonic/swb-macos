@@ -52,15 +52,15 @@ const DEPARTURES: &[Departure] = &[
         device_px: 1.02,
         text: "",
         reason: "`vertical-align: super` at 0.9 is 1 device px off (`vs`; the other \
-                 scales are equal), and the line heights drift as in the other \
-                 `z4-lines-*`",
+                 scales are equal)",
     },
     Departure {
-        cases: "z4-lines-",
+        cases: "z4-lines-1",
         device_px: 0.15,
         text: "",
-        reason: "swb does not cut `line-height` lengths to layout units: the y of the \
-                 divs drifts by up to 0.14 device px after 70 lines",
+        reason: "scale 1 only: swb does not cut `line-height` lengths and numbers to \
+                 layout units at scale 1 (backlog): the y of the divs drifts by up to \
+                 0.14 px after 70 lines",
     },
     Departure {
         cases: "z4-flex-",
@@ -70,18 +70,11 @@ const DEPARTURES: &[Departure] = &[
                  Chromium also the sums)",
     },
     Departure {
-        cases: "z4-leading-067",
-        device_px: 1.1,
-        text: "",
-        reason: "half-leading of `line-height: 1.5` at 14 px at 0.667: the line of \
-                 `14_1_5` is 1 device px lower in swb (leading that is not whole \
-                 layout units)",
-    },
-    Departure {
-        cases: "z4-leading-",
+        cases: "z4-leading-1",
         device_px: 0.15,
         text: "",
-        reason: "line heights are not cut to layout units: up to 0.14 device px of drift",
+        reason: "scale 1 only: line heights are not cut to layout units at scale 1 \
+                 (backlog): up to 0.14 px of drift",
     },
     Departure {
         cases: "z4-controls-11",

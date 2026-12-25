@@ -397,8 +397,9 @@ the page zoom; `LayoutInput::scale`, `FragmentTree::scale`, and in style
 rounds in device px (ADR 0063 section 5): border and outline widths
 (whole device px), text (shaped at the font size times S, widths in 1/64
 device px), line metrics, the half-leading and the shift of `sub` and
-`super` (whole device px), `width` and `height` px lengths, flex line
-breaking and the layout units that scripts read (1/64 device px), form
+`super` (whole device px), `width` and `height` px lengths, line
+heights, flex line breaking and the layout units that scripts read (1/64
+device px), form
 control widths, and the scroll offsets and ranges of the document and of
 elements (whole device px). At S = 1 these are the roundings of scale 1.
 The display list stays in CSS px; paint multiplies by S only at

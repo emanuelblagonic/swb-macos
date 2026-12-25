@@ -4,6 +4,23 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-25: M24 steps 4d and 4e, line heights at a page scale
+
+- Wikipedia's remaining zoom gap has two causes: Chromium rounds line
+  heights (A) and margins and paddings (B) to 1/64 device px; swb did
+  not. The line fit of step 4c is not involved.
+- Step 4e does A at zoom levels other than 100 %: Wikipedia at 150 % and
+  200 % now equals Chromium, 80 % went from -0.16 to -0.04, 110 % from
+  -0.75 to -0.22. 100 % is unchanged.
+- B is the larger change in central layout code. The owner wants to try
+  the zoom in the GUI before deciding on it.
+- Learned: the scaled Chromium references from step 1c gave false losses
+  (Hacker News at 80 %); all were captured again. A large loss needs a
+  fresh capture before it counts.
+- Open: Wikipedia at 110 % keeps -0.22, more than the diagnosis
+  predicted.
+- Next: step 5 (the GUI).
+
 ## 2026-12-25: M24 step 4c, Wikipedia at the widths of the zoom levels
 
 - Wikipedia at the CSS widths of 50 to 90 % and 125 % scored 0.41 on box

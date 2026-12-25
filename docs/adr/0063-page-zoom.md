@@ -3,7 +3,7 @@
 - Status: accepted (M24 step 2); sections 1 to 4 amended in step 3;
   section 5 built in step 4a ("As built"; the scroll rule of section 4
   now uses S); sections 1 and 4 amended in step 4b (the viewport as a
-  product, the `srcset` boundary).
+  product, the `srcset` boundary); section 5: line heights in step 4e.
 - Date: 2026-12-24
 - Changes the statement of `docs/architecture.md`, "Units", that only the
   raster uses the device pixel ratio (section 5; changed in step 4a).
@@ -205,21 +205,32 @@ window cases with the zoom keys (`scroller-*` of `zoom-chromium.json`):
   (`Scrollers::update(tree, scale)`, `clamp_scroll`; the `z4-scroll-*`
   cases, S = 0.667 to 2). Step 3 used Z, which is the same at desktop
   scale 1; at desktop scale 2 and zoom 1 the offsets are now multiples of
-  0.5 CSS px. At S = 1 they are whole CSS px.
+  0.5 CSS px. At S = 1 they are whole CSS px;
+- line heights (step 4e): whole 1/64 device px at S other than 1, with
+  R(x) = round(64 x) / 64 and F(x) = floor(64 x) / 64 in device px: a
+  length L gives R(L * S) / S, a number n gives F(n * R(font-size * S)) / S
+  (`ComputedStyle::used_line_height(normal, scale)`; probes `lh-x*` of
+  `tools/probes/wikipedia-widths.json`, 66 of 66 at 0.8 to 2).
+  `getComputedStyle` keeps the specified value, as Chromium does.
 
 The test `crates/automation/tests/zoom_scale.rs` runs every `z4-*` case
 in swb at its scale and compares the values that scripts read with
 Chromium's, so that a later change cannot lose a rule unseen.
 
 Not done (backlog, "Page zoom"): margins, paddings, insets, `min-*` and
-`max-*`, gaps and line heights are not truncated to layout units (their
-computed values are what scripts read, and layout reads them in over 100
-places without the scale; up to 1/64 device px per box, 1.5 CSS px over
-13,000 px of Wikipedia at scale 2); interpolated border widths; the
-heights of `select` and text fields; `lh` with `line-height: normal`; the
-computed `outline-width: medium` (3 device px in Chromium); the width of
-`input size=20` at S = 1.1. The
-shaped text is cached per layout pass, so per scale; at S = 1 the
+`max-*` and gaps are not truncated to layout units (their computed values
+are what scripts read, and layout reads them in over 100 places without
+the scale). Chromium's rule for margins and paddings (step 4d, probes
+`mp-x*`) is F(L * S) / S for px and em lengths; on Wikipedia it moves the
+sidebar lists (the whole scale effect at 90 %). The owner decides on it
+after trying the zoom in the GUI (step 5). At S = 1 neither line heights
+nor these lengths are rounded, while Chromium rounds them there too.
+Also not done: interpolated border widths; the heights of `select` and
+text fields; `lh` with `line-height: normal`; the computed `outline-width:
+medium` (3 device px in Chromium); the width of `input size=20` at
+S = 1.1.
+
+The shaped text is cached per layout pass, so per scale; at S = 1 the
 divisions are by 1.0, with no extra pass or allocation.
 
 ### 6. The GUI

@@ -886,7 +886,7 @@ pub(crate) fn text_extent(style: &ComputedStyle, metrics: LineMetrics, scale: f3
 /// contribution of text.
 fn strut_for(style: &ComputedStyle, metrics: LineMetrics, scale: f32) -> Strut {
     let content = metrics.ascent + metrics.descent;
-    let line_height = clamp_length(style.used_line_height(metrics.normal_line_height()));
+    let line_height = clamp_length(style.used_line_height(metrics.normal_line_height(), scale));
     let leading = line_height - content;
     // Blink gives the ascent side the floor of half the leading and the
     // descent side the rest (`CalculateLeadingSpace` in LayoutNG), in
