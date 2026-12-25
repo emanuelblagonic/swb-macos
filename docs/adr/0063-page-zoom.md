@@ -220,10 +220,11 @@ Chromium's, so that a later change cannot lose a rule unseen.
 Not done (backlog, "Page zoom"): margins, paddings, insets, `min-*` and
 `max-*` and gaps are not truncated to layout units (their computed values
 are what scripts read, and layout reads them in over 100 places without
-the scale). Chromium's rule for margins and paddings (step 4d, probes
-`mp-x*`) is F(L * S) / S for px and em lengths; on Wikipedia it moves the
-sidebar lists (the whole scale effect at 90 %). The owner decides on it
-after trying the zoom in the GUI (step 5). At S = 1 neither line heights
+the scale). Chromium's rule for margins and paddings (steps 4d and 4f,
+probes `mp-x*` and `mp-neg-x*`) is T(L * S) / S for px and em lengths,
+with T truncating toward zero to 1/64 device px (negative margins too);
+on Wikipedia it is the whole remaining scale effect at 0.5 to 1.1. The
+owner decides on it after trying the zoom in the GUI (step 5). At S = 1 neither line heights
 nor these lengths are rounded, while Chromium rounds them there too.
 Also not done: interpolated border widths; the heights of `select` and
 text fields; `lh` with `line-height: normal`; the computed `outline-width:

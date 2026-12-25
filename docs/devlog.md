@@ -4,6 +4,18 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-25: M24 step 4f, the rest of Wikipedia at 110 %
+
+- The remaining drift at 110 % is margins and paddings (rule B) alone:
+  each one loses 1/64 of a device pixel in Chromium, and table cells and
+  lists have many. Step 4d's share for B (5 %) was wrong: its emulation
+  covered only line heights.
+- With Chromium's truncated values injected, swb's Wikipedia equals the
+  width-only score at every scale from 50 % to 110 %.
+- A fix may be about 20 lines in the style crate, at the cost of
+  `getComputedStyle` showing the truncated value (1.392px for 1.4px).
+  The owner decides after trying the zoom.
+
 ## 2026-12-25: M24 steps 4d and 4e, line heights at a page scale
 
 - Wikipedia's remaining zoom gap has two causes: Chromium rounds line

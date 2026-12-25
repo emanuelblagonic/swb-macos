@@ -736,7 +736,7 @@ Steps:
    non-passive `wheel` keeps the zoom), an automation method for the tests,
    and the probe's window cases in swb through it.
 4. Layout at the device scale (`implementer-hard`; step 1 found the
-   causes; 4a to 4e done, results below): at a scale other than 1, Chromium lays a page out in device
+   causes; 4a to 4f done, results below): at a scale other than 1, Chromium lays a page out in device
    pixels and swb in CSS px. 4a: the heights of text lines in whole device
    px, border widths rounded down to whole device px, text shaped at the
    device size (font size times the scale), with the same results as
@@ -1016,7 +1016,7 @@ Diagnosis only, no code change; new probe file
   are not in layout units; a 1/64 px line fit as in cause 2 would act the
   same way. It is a miss of works item 6 until shown otherwise.
 
-### M24 steps 4d and 4e: results (2026-12-25)
+### M24 steps 4d to 4f: results (2026-12-25)
 
 4d, diagnosis of Wikipedia's scale effect (data: `out/m24/notes-4d.md`,
 local): two causes, both lengths that swb does not round as Chromium
@@ -1049,14 +1049,22 @@ geometry 0.78 to 0.998, ars-technica pixels equal, senko-rts pixels
   (geometry -0.19, -0.16, -0.09) and `osm-zagreb` at 0.667 and 0.9
   (pixels -0.035); JavaScript Wikipedia at 1.25 (pixels -0.054). None
   changed in 4e; only Wikipedia's are diagnosed.
-- Open: Wikipedia at 1.1. The 4d emulation (Chromium's line heights
-  injected as CSS) predicted about -0.03 after rule A, cause B the rest;
-  the real change gives -0.22 (790 of 4,052 boxes). The emulation set px
-  line heights on whole elements, which their inline children inherit,
-  so it was not the same as the rule. After 4e the main column drifts by
-  about 0.24 px per section to 2.6 px at the end (the drift was 6.5 px
-  before); each of the 21 tables is 0.23 px higher in swb; paragraph and
-  heading heights are equal. Cause not shown.
+- Wikipedia at 1.1 after 4e: geometry 0.78 against 0.998 width-only
+  (790 boxes). Step 4f (diagnosis, data: `out/m24/notes-4f.md`, local):
+  the whole rest is rule B. The 4d emulation injected line heights only
+  and never covered the main column's margins and paddings, so its share
+  of B (5 %) was wrong. The drift is the sum of many steps of 1/64 device
+  px (0.014 CSS px at 1.1), one per truncated margin or padding: table
+  cell paddings 38 %, list margins 36 %, list items 12 %, headings and
+  other `div`s 11 %, paragraphs 5 %. Chromium truncates toward zero,
+  negative margins too (probes `mp-neg-x*`). With Chromium's truncated
+  values injected as CSS, swb gives the width-only geometry at 0.5,
+  0.667, 0.8, 0.9 and 1.1 (8 boxes left, the inline `li` of the backlog)
+  and pixels 0.9916 to 0.9943 at 1.1. A fix at compute time, as
+  `snap_size` does for `width` and `height`, is about 20 lines in
+  `crates/style/src/properties/compute.rs`; `getComputedStyle` then reads
+  1.392px at 1.1 for a 1.4px margin, where Chromium reads 1.4px (as for
+  `height` today). Percentages, `calc()` and `auto` margins not measured.
 - B: the owner decides after trying the zoom in the GUI (step 5;
   2026-12-25).
 - The scaled Chromium references of step 1c in `out/` (local) gave false
@@ -1087,8 +1095,9 @@ findings to the area where they belong.
   not truncate lengths either (10.3 px stays 10.3; Chromium 10.296875).
   (M24 step 4a) Line heights are done at S other than 1 (step 4e). Chromium's
   rule for margins and paddings (probes `mp-x*`): F(L * S) for px and em
-  lengths, margin and padding alike; on Wikipedia it is the whole scale
-  effect at 90 %. The owner decides after trying the zoom (2026-12-25).
+  lengths, margin and padding alike, toward zero for negative values
+  (step 4f); on Wikipedia it is the whole scale effect at 0.5 to 1.1
+  after step 4e. The owner decides after trying the zoom (2026-12-25).
   At scale 1 Chromium rounds line heights too (swb equals it in 41 of
   the 66 `lh-x1` cases; 22.4 px is 22.40625): a change of the scale-1
   snapshot. (M24 step 4d)
