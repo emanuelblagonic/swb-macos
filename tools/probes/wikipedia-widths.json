@@ -1,0 +1,116 @@
+{
+ "viewport": [
+  1280,
+  800
+ ],
+ "cases": [
+  {
+   "name": "multicol-refs-w700",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}#c{width:700px;font-size:90%;column-width:30em;margin-top:5px}ol{margin:0 0 0 3.2em;padding:0}li{break-inside:avoid-column}</style><div id=c><ol><li id=l1><span>Reference text number 1, a title, a site name and a date (2024).</span></li><li id=l2><span>Reference text number 2, a title, a site name and a date (2024).</span></li><li id=l3><span>Reference text number 3, a title, a site name and a date (2024).</span></li><li id=l4><span>Reference text number 4, a title, a site name and a date (2024).</span></li><li id=l5><span>Reference text number 5, a title, a site name and a date (2024).</span></li><li id=l6><span>Reference text number 6, a title, a site name and a date (2024).</span></li><li id=l7><span>Reference text number 7, a title, a site name and a date (2024).</span></li><li id=l8><span>Reference text number 8, a title, a site name and a date (2024).</span></li></ol></div><p id=after>after</p>",
+   "measure": [
+    {
+     "boxes": "#c, ol, li, #after"
+    }
+   ]
+  },
+  {
+   "name": "multicol-refs-w860",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}#c{width:860px;font-size:90%;column-width:30em;margin-top:5px}ol{margin:0 0 0 3.2em;padding:0}li{break-inside:avoid-column}</style><div id=c><ol><li id=l1><span>Reference text number 1, a title, a site name and a date (2024).</span></li><li id=l2><span>Reference text number 2, a title, a site name and a date (2024).</span></li><li id=l3><span>Reference text number 3, a title, a site name and a date (2024).</span></li><li id=l4><span>Reference text number 4, a title, a site name and a date (2024).</span></li><li id=l5><span>Reference text number 5, a title, a site name and a date (2024).</span></li><li id=l6><span>Reference text number 6, a title, a site name and a date (2024).</span></li><li id=l7><span>Reference text number 7, a title, a site name and a date (2024).</span></li><li id=l8><span>Reference text number 8, a title, a site name and a date (2024).</span></li></ol></div><p id=after>after</p>",
+   "measure": [
+    {
+     "boxes": "#c, ol, li, #after"
+    }
+   ]
+  },
+  {
+   "name": "multicol-refs-w870",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}#c{width:870px;font-size:90%;column-width:30em;margin-top:5px}ol{margin:0 0 0 3.2em;padding:0}li{break-inside:avoid-column}</style><div id=c><ol><li id=l1><span>Reference text number 1, a title, a site name and a date (2024).</span></li><li id=l2><span>Reference text number 2, a title, a site name and a date (2024).</span></li><li id=l3><span>Reference text number 3, a title, a site name and a date (2024).</span></li><li id=l4><span>Reference text number 4, a title, a site name and a date (2024).</span></li><li id=l5><span>Reference text number 5, a title, a site name and a date (2024).</span></li><li id=l6><span>Reference text number 6, a title, a site name and a date (2024).</span></li><li id=l7><span>Reference text number 7, a title, a site name and a date (2024).</span></li><li id=l8><span>Reference text number 8, a title, a site name and a date (2024).</span></li></ol></div><p id=after>after</p>",
+   "measure": [
+    {
+     "boxes": "#c, ol, li, #after"
+    }
+   ]
+  },
+  {
+   "name": "multicol-refs-w880",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}#c{width:880px;font-size:90%;column-width:30em;margin-top:5px}ol{margin:0 0 0 3.2em;padding:0}li{break-inside:avoid-column}</style><div id=c><ol><li id=l1><span>Reference text number 1, a title, a site name and a date (2024).</span></li><li id=l2><span>Reference text number 2, a title, a site name and a date (2024).</span></li><li id=l3><span>Reference text number 3, a title, a site name and a date (2024).</span></li><li id=l4><span>Reference text number 4, a title, a site name and a date (2024).</span></li><li id=l5><span>Reference text number 5, a title, a site name and a date (2024).</span></li><li id=l6><span>Reference text number 6, a title, a site name and a date (2024).</span></li><li id=l7><span>Reference text number 7, a title, a site name and a date (2024).</span></li><li id=l8><span>Reference text number 8, a title, a site name and a date (2024).</span></li></ol></div><p id=after>after</p>",
+   "measure": [
+    {
+     "boxes": "#c, ol, li, #after"
+    }
+   ]
+  },
+  {
+   "name": "multicol-refs-w900",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}#c{width:900px;font-size:90%;column-width:30em;margin-top:5px}ol{margin:0 0 0 3.2em;padding:0}li{break-inside:avoid-column}</style><div id=c><ol><li id=l1><span>Reference text number 1, a title, a site name and a date (2024).</span></li><li id=l2><span>Reference text number 2, a title, a site name and a date (2024).</span></li><li id=l3><span>Reference text number 3, a title, a site name and a date (2024).</span></li><li id=l4><span>Reference text number 4, a title, a site name and a date (2024).</span></li><li id=l5><span>Reference text number 5, a title, a site name and a date (2024).</span></li><li id=l6><span>Reference text number 6, a title, a site name and a date (2024).</span></li><li id=l7><span>Reference text number 7, a title, a site name and a date (2024).</span></li><li id=l8><span>Reference text number 8, a title, a site name and a date (2024).</span></li></ol></div><p id=after>after</p>",
+   "measure": [
+    {
+     "boxes": "#c, ol, li, #after"
+    }
+   ]
+  },
+  {
+   "name": "multicol-refs-w948",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}#c{width:948px;font-size:90%;column-width:30em;margin-top:5px}ol{margin:0 0 0 3.2em;padding:0}li{break-inside:avoid-column}</style><div id=c><ol><li id=l1><span>Reference text number 1, a title, a site name and a date (2024).</span></li><li id=l2><span>Reference text number 2, a title, a site name and a date (2024).</span></li><li id=l3><span>Reference text number 3, a title, a site name and a date (2024).</span></li><li id=l4><span>Reference text number 4, a title, a site name and a date (2024).</span></li><li id=l5><span>Reference text number 5, a title, a site name and a date (2024).</span></li><li id=l6><span>Reference text number 6, a title, a site name and a date (2024).</span></li><li id=l7><span>Reference text number 7, a title, a site name and a date (2024).</span></li><li id=l8><span>Reference text number 8, a title, a site name and a date (2024).</span></li></ol></div><p id=after>after</p>",
+   "measure": [
+    {
+     "boxes": "#c, ol, li, #after"
+    }
+   ]
+  },
+  {
+   "name": "multicol-refs-w1300",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}#c{width:1300px;font-size:90%;column-width:30em;margin-top:5px}ol{margin:0 0 0 3.2em;padding:0}li{break-inside:avoid-column}</style><div id=c><ol><li id=l1><span>Reference text number 1, a title, a site name and a date (2024).</span></li><li id=l2><span>Reference text number 2, a title, a site name and a date (2024).</span></li><li id=l3><span>Reference text number 3, a title, a site name and a date (2024).</span></li><li id=l4><span>Reference text number 4, a title, a site name and a date (2024).</span></li><li id=l5><span>Reference text number 5, a title, a site name and a date (2024).</span></li><li id=l6><span>Reference text number 6, a title, a site name and a date (2024).</span></li><li id=l7><span>Reference text number 7, a title, a site name and a date (2024).</span></li><li id=l8><span>Reference text number 8, a title, a site name and a date (2024).</span></li></ol></div><p id=after>after</p>",
+   "measure": [
+    {
+     "boxes": "#c, ol, li, #after"
+    }
+   ]
+  },
+  {
+   "name": "multicol-refs-w1500",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}#c{width:1500px;font-size:90%;column-width:30em;margin-top:5px}ol{margin:0 0 0 3.2em;padding:0}li{break-inside:avoid-column}</style><div id=c><ol><li id=l1><span>Reference text number 1, a title, a site name and a date (2024).</span></li><li id=l2><span>Reference text number 2, a title, a site name and a date (2024).</span></li><li id=l3><span>Reference text number 3, a title, a site name and a date (2024).</span></li><li id=l4><span>Reference text number 4, a title, a site name and a date (2024).</span></li><li id=l5><span>Reference text number 5, a title, a site name and a date (2024).</span></li><li id=l6><span>Reference text number 6, a title, a site name and a date (2024).</span></li><li id=l7><span>Reference text number 7, a title, a site name and a date (2024).</span></li><li id=l8><span>Reference text number 8, a title, a site name and a date (2024).</span></li></ol></div><p id=after>after</p>",
+   "measure": [
+    {
+     "boxes": "#c, ol, li, #after"
+    }
+   ]
+  },
+  {
+   "name": "fit-mid-item-w947.9375",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}p{margin:0;width:947.9375px;font-size:16px;line-height:1.6}sup{font-size:80%;line-height:1;vertical-align:super}</style><p id=p>During the course of browsing, <a href=\"https://en.wikipedia.org/wiki/HTTP_cookie\" title=\"HTTP cookie\">cookies</a> received from various <a href=\"https://en.wikipedia.org/wiki/Website\" title=\"Website\">websites</a> are stored by the browser. Some of them contain login credentials or site preferences.<sup class=\"mw-ref reference\"><a href=\"#cite_note-tom's_guide-44\"><span class=\"mw-reflink-text\"><span class=\"cite-bracket\">[</span>44<span class=\"cite-bracket\">]</span></span></a></sup> However, others are used for tracking user behavior over long periods of time, so browsers typically provide a section in the menu for deleting cookies.<sup class=\"mw-ref reference\"><a href=\"#cite_note-tom's_guide-44\"><span class=\"mw-reflink-text\"><span class=\"cite-bracket\">[</span>44<span class=\"cite-bracket\">]</span></span></a></sup></p>",
+   "measure": [
+    {
+     "boxes": "sup"
+    }
+   ]
+  },
+  {
+   "name": "fit-mid-item-w948",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}p{margin:0;width:948px;font-size:16px;line-height:1.6}sup{font-size:80%;line-height:1;vertical-align:super}</style><p id=p>During the course of browsing, <a href=\"https://en.wikipedia.org/wiki/HTTP_cookie\" title=\"HTTP cookie\">cookies</a> received from various <a href=\"https://en.wikipedia.org/wiki/Website\" title=\"Website\">websites</a> are stored by the browser. Some of them contain login credentials or site preferences.<sup class=\"mw-ref reference\"><a href=\"#cite_note-tom's_guide-44\"><span class=\"mw-reflink-text\"><span class=\"cite-bracket\">[</span>44<span class=\"cite-bracket\">]</span></span></a></sup> However, others are used for tracking user behavior over long periods of time, so browsers typically provide a section in the menu for deleting cookies.<sup class=\"mw-ref reference\"><a href=\"#cite_note-tom's_guide-44\"><span class=\"mw-reflink-text\"><span class=\"cite-bracket\">[</span>44<span class=\"cite-bracket\">]</span></span></a></sup></p>",
+   "measure": [
+    {
+     "boxes": "sup"
+    }
+   ]
+  },
+  {
+   "name": "fit-mid-item-w948.015625",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}p{margin:0;width:948.015625px;font-size:16px;line-height:1.6}sup{font-size:80%;line-height:1;vertical-align:super}</style><p id=p>During the course of browsing, <a href=\"https://en.wikipedia.org/wiki/HTTP_cookie\" title=\"HTTP cookie\">cookies</a> received from various <a href=\"https://en.wikipedia.org/wiki/Website\" title=\"Website\">websites</a> are stored by the browser. Some of them contain login credentials or site preferences.<sup class=\"mw-ref reference\"><a href=\"#cite_note-tom's_guide-44\"><span class=\"mw-reflink-text\"><span class=\"cite-bracket\">[</span>44<span class=\"cite-bracket\">]</span></span></a></sup> However, others are used for tracking user behavior over long periods of time, so browsers typically provide a section in the menu for deleting cookies.<sup class=\"mw-ref reference\"><a href=\"#cite_note-tom's_guide-44\"><span class=\"mw-reflink-text\"><span class=\"cite-bracket\">[</span>44<span class=\"cite-bracket\">]</span></span></a></sup></p>",
+   "measure": [
+    {
+     "boxes": "sup"
+    }
+   ]
+  },
+  {
+   "name": "fit-mid-item-w948.03125",
+   "html": "<!DOCTYPE html><style>body{margin:0;font-family:sans-serif}p{margin:0;width:948.03125px;font-size:16px;line-height:1.6}sup{font-size:80%;line-height:1;vertical-align:super}</style><p id=p>During the course of browsing, <a href=\"https://en.wikipedia.org/wiki/HTTP_cookie\" title=\"HTTP cookie\">cookies</a> received from various <a href=\"https://en.wikipedia.org/wiki/Website\" title=\"Website\">websites</a> are stored by the browser. Some of them contain login credentials or site preferences.<sup class=\"mw-ref reference\"><a href=\"#cite_note-tom's_guide-44\"><span class=\"mw-reflink-text\"><span class=\"cite-bracket\">[</span>44<span class=\"cite-bracket\">]</span></span></a></sup> However, others are used for tracking user behavior over long periods of time, so browsers typically provide a section in the menu for deleting cookies.<sup class=\"mw-ref reference\"><a href=\"#cite_note-tom's_guide-44\"><span class=\"mw-reflink-text\"><span class=\"cite-bracket\">[</span>44<span class=\"cite-bracket\">]</span></span></a></sup></p>",
+   "measure": [
+    {
+     "boxes": "sup"
+    }
+   ]
+  }
+ ]
+}

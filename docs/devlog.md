@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-25: M24 step 4c, Wikipedia at the widths of the zoom levels
+
+- Wikipedia at the CSS widths of 50 to 90 % and 125 % scored 0.41 on box
+  positions. The cause is multi-column layout, which swb lacks: Chromium
+  sets the references in 2 columns once their container is 878 px wide,
+  so every box below them moves. A wide window at 100 % shows the same.
+- A second, small cause: a line fit 1/64 px apart when a line starts
+  inside a text item (5 boxes).
+- No code change: the owner put both in the backlog. The probe file
+  `wikipedia-widths.json` holds Chromium's values.
+- Open: Wikipedia's gap at 110, 150 and 200 % itself (not the width) is
+  not diagnosed; works item 6 needs it.
+- Next: step 5 (the GUI).
+
 ## 2026-12-25: M24 step 4b, the `srcset` choice at an exact boundary
 
 - At 150 %, Chromium picks the next larger `srcset` image where the

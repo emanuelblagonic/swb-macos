@@ -736,7 +736,7 @@ Steps:
    non-passive `wheel` keeps the zoom), an automation method for the tests,
    and the probe's window cases in swb through it.
 4. Layout at the device scale (`implementer-hard`; step 1 found the
-   causes; 4a and 4b done, results below): at a scale other than 1, Chromium lays a page out in device
+   causes; 4a, 4b and 4c done, results below): at a scale other than 1, Chromium lays a page out in device
    pixels and swb in CSS px. 4a: the heights of text lines in whole device
    px, border widths rounded down to whole device px, text shaped at the
    device size (font size times the scale), with the same results as
@@ -993,6 +993,29 @@ needs (ADR 0063 section 4). 104 new Chromium cases (`srcsetb-*` of
   candidates that the fixture lacks (backlog). Snapshot at 100 % equal
   (418 files); `just check` green. Data: `out/m24/notes-4b.md` (local).
 
+### M24 step 4c: results (2026-12-25)
+
+Wikipedia at the CSS widths of 50, 67, 80, 90 and 125 % (2560, 1920,
+1600, 1422 and 1024 px), both browsers at scale 1 (`compare --scale Z
+--width-only`): geometry 0.41 against 0.998 at 1280, 1164, 853 and 640.
+Diagnosis only, no code change; new probe file
+`tools/probes/wikipedia-widths.json`.
+
+- Cause 1, 99.4 % of the differing boxes: multi-column layout. The
+  references have `column-width: 30em` (432 px); Chromium sets them in 2
+  columns from a container of 878.4 px, swb in 1. At 1024 px and at
+  1422 px and more the container is 976 or 948 px, so the list is 264 px
+  higher in swb and every box below it moves (2,136 of 4,052 boxes at
+  1600 px). Below 1280 px the table of contents takes a column and the
+  container is narrower than 878.4 px. Backlog (owner, 2026-12-25).
+- Cause 2, 5 boxes: a line fit 1/64 px apart when a line starts inside a
+  text item. Backlog (owner, 2026-12-25).
+- Not explained here: Wikipedia's scale effect at 80, 90, 110, 150 and
+  200 % after step 4a (geometry -0.16, -0.07, -0.75, -0.29, -0.22), which
+  compares the real scale with the same width. Step 4a names lengths that
+  are not in layout units; a 1/64 px line fit as in cause 2 would act the
+  same way. It is a miss of works item 6 until shown otherwise.
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -1126,6 +1149,16 @@ findings to the area where they belong.
 
 #### Inline layout, floats and positioning
 
+- Line fit when a line starts inside a text item: swb sums the piece
+  widths as `snap_up(end) - snap_up(start)` from the start of the item
+  (`shaping.rs`, `snapped_span`); Chromium rounds up the advance of the
+  part on the line. The two differ by 0 or 1/64 px, which decides an exact
+  fit: in Wikipedia's paragraph "During the course of browsing" at 948 px,
+  "typically" moves to the next line in Chromium and stays in swb (5
+  boxes). Cases `fit-mid-item-*` of `tools/probes/wikipedia-widths.json`.
+  A fix changes the fit tests of `inline/` (about 100 lines) and can move
+  multi-line paragraphs in the snapshot. Owner: backlog (2026-12-25).
+  (M24 step 4c)
 - `vertical-align: super` at a page scale of 0.9 is 1 device px off
   Chromium (`vs` of `z4-lines`; the other scales are equal). The
   JavaScript fixture `wikipedia-web-browser` at 125 %: the body text is 1
@@ -1236,7 +1269,13 @@ findings to the area where they belong.
   balancing). On Wikipedia, after "unpin" of the table of contents, Chromium
   sets the references (`.mw-references-wrap`, `column-width: 30em`) in 2
   columns and swb in 1, so the page is 271 px longer. The default layout at
-  1280 px is 1 column in both. `implementer-hard`. (M8 feature 12)
+  1280 px is 1 column in both. `implementer-hard`. (M8 feature 12) The default layout
+  at CSS widths of 1024 px and of 1422 px and more also has 2 columns in
+  Chromium (the container is 976 or 948 px): Wikipedia at those widths
+  (zoom 50 to 90 % and 125 %, or a wide window at 100 %) scores geometry
+  0.41 against 0.998. Chromium's values: `tools/probes/wikipedia-widths.json`
+  (`multicol-refs-w*`). The owner kept it in the backlog (2026-12-25).
+  (M24 step 4c)
 - `content-visibility: auto`: does not skip off-screen boxes (no relevance,
   no remembered `contain-intrinsic-size: auto`, no
   `contentvisibilityautostatechange`). Chromium computes relevance after the
