@@ -10,41 +10,47 @@
 //! <https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.6>,
 //! <https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf>
 
-use swb_gpu_ipc::{CompressedFormat, InternalFormat, PixelStore, SizedFormat, UnsizedFormat};
+use swb_gpu_ipc::{
+    CompressedFormat, InternalFormat, PixelFormat, PixelType, SizedFormat, UnsizedFormat,
+};
+
+pub(crate) use swb_gpu_ipc::transfer_size;
+pub(super) use swb_gpu_ipc::{group_size, strides};
 
 use super::uniforms::ValueClass;
 
 // The formats and types of pixel transfers (OpenGL ES 3.0.6 Tables 3.2 to
-// 3.5).
-pub(super) const RED: u32 = 0x1903;
-pub(super) const RG: u32 = 0x8227;
-pub(super) const RGB: u32 = 0x1907;
-pub(super) const RGBA: u32 = 0x1908;
-pub(super) const ALPHA: u32 = 0x1906;
-pub(super) const LUMINANCE: u32 = 0x1909;
-pub(super) const LUMINANCE_ALPHA: u32 = 0x190A;
-pub(super) const RED_INTEGER: u32 = 0x8D94;
-pub(super) const RG_INTEGER: u32 = 0x8228;
-pub(super) const RGB_INTEGER: u32 = 0x8D98;
-pub(super) const RGBA_INTEGER: u32 = 0x8D99;
-pub(super) const DEPTH_COMPONENT: u32 = 0x1902;
-pub(super) const DEPTH_STENCIL: u32 = 0x84F9;
-pub(super) const BYTE: u32 = 0x1400;
-pub(super) const UNSIGNED_BYTE: u32 = 0x1401;
-pub(super) const SHORT: u32 = 0x1402;
-pub(super) const UNSIGNED_SHORT: u32 = 0x1403;
-pub(super) const INT: u32 = 0x1404;
-pub(super) const UNSIGNED_INT: u32 = 0x1405;
-pub(super) const FLOAT: u32 = 0x1406;
-pub(super) const HALF_FLOAT: u32 = 0x140B;
-pub(super) const UNSIGNED_SHORT_4_4_4_4: u32 = 0x8033;
-pub(super) const UNSIGNED_SHORT_5_5_5_1: u32 = 0x8034;
-pub(super) const UNSIGNED_SHORT_5_6_5: u32 = 0x8363;
-pub(super) const UNSIGNED_INT_2_10_10_10_REV: u32 = 0x8368;
-pub(super) const UNSIGNED_INT_24_8: u32 = 0x84FA;
-pub(super) const UNSIGNED_INT_10F_11F_11F_REV: u32 = 0x8C3B;
-pub(super) const UNSIGNED_INT_5_9_9_9_REV: u32 = 0x8C3E;
-pub(super) const FLOAT_32_UNSIGNED_INT_24_8_REV: u32 = 0x8DAD;
+// 3.5): the values of the protocol's sets, so that the browser and the GPU
+// process name each value once.
+pub(super) const RED: u32 = PixelFormat::Red.gl();
+pub(super) const RG: u32 = PixelFormat::Rg.gl();
+pub(super) const RGB: u32 = PixelFormat::Rgb.gl();
+pub(super) const RGBA: u32 = PixelFormat::Rgba.gl();
+pub(super) const ALPHA: u32 = PixelFormat::Alpha.gl();
+pub(super) const LUMINANCE: u32 = PixelFormat::Luminance.gl();
+pub(super) const LUMINANCE_ALPHA: u32 = PixelFormat::LuminanceAlpha.gl();
+pub(super) const RED_INTEGER: u32 = PixelFormat::RedInteger.gl();
+pub(super) const RG_INTEGER: u32 = PixelFormat::RgInteger.gl();
+pub(super) const RGB_INTEGER: u32 = PixelFormat::RgbInteger.gl();
+pub(super) const RGBA_INTEGER: u32 = PixelFormat::RgbaInteger.gl();
+pub(super) const DEPTH_COMPONENT: u32 = PixelFormat::DepthComponent.gl();
+pub(super) const DEPTH_STENCIL: u32 = PixelFormat::DepthStencil.gl();
+pub(super) const BYTE: u32 = PixelType::Byte.gl();
+pub(super) const UNSIGNED_BYTE: u32 = PixelType::UnsignedByte.gl();
+pub(super) const SHORT: u32 = PixelType::Short.gl();
+pub(super) const UNSIGNED_SHORT: u32 = PixelType::UnsignedShort.gl();
+pub(super) const INT: u32 = PixelType::Int.gl();
+pub(super) const UNSIGNED_INT: u32 = PixelType::UnsignedInt.gl();
+pub(super) const FLOAT: u32 = PixelType::Float.gl();
+pub(super) const HALF_FLOAT: u32 = PixelType::HalfFloat.gl();
+pub(super) const UNSIGNED_SHORT_4_4_4_4: u32 = PixelType::UnsignedShort4444.gl();
+pub(super) const UNSIGNED_SHORT_5_5_5_1: u32 = PixelType::UnsignedShort5551.gl();
+pub(super) const UNSIGNED_SHORT_5_6_5: u32 = PixelType::UnsignedShort565.gl();
+pub(super) const UNSIGNED_INT_2_10_10_10_REV: u32 = PixelType::UnsignedInt2101010Rev.gl();
+pub(super) const UNSIGNED_INT_24_8: u32 = PixelType::UnsignedInt248.gl();
+pub(super) const UNSIGNED_INT_10F_11F_11F_REV: u32 = PixelType::UnsignedInt10f11f11fRev.gl();
+pub(super) const UNSIGNED_INT_5_9_9_9_REV: u32 = PixelType::UnsignedInt5999Rev.gl();
+pub(super) const FLOAT_32_UNSIGNED_INT_24_8_REV: u32 = PixelType::Float32UnsignedInt248Rev.gl();
 
 /// The kind of the values of a format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -896,79 +902,6 @@ pub(super) fn image_source_pairs(format: TexFormat) -> &'static [(u32, u32)] {
     }
 }
 
-/// The bytes of one pixel group of `format` and `type` (OpenGL ES 3.0.6
-/// §3.7.2).
-pub(super) fn group_size(format: u32, kind: u32) -> Option<u64> {
-    let packed = match kind {
-        UNSIGNED_SHORT_5_6_5 | UNSIGNED_SHORT_4_4_4_4 | UNSIGNED_SHORT_5_5_5_1 => Some(2),
-        UNSIGNED_INT_2_10_10_10_REV
-        | UNSIGNED_INT_10F_11F_11F_REV
-        | UNSIGNED_INT_5_9_9_9_REV
-        | UNSIGNED_INT_24_8 => Some(4),
-        FLOAT_32_UNSIGNED_INT_24_8_REV => Some(8),
-        _ => None,
-    };
-    let components = match format {
-        RED | RED_INTEGER | DEPTH_COMPONENT | LUMINANCE | ALPHA => 1,
-        RG | RG_INTEGER | DEPTH_STENCIL | LUMINANCE_ALPHA => 2,
-        RGB | RGB_INTEGER => 3,
-        RGBA | RGBA_INTEGER => 4,
-        _ => return None,
-    };
-    if packed.is_some() {
-        return packed;
-    }
-    let element = match kind {
-        UNSIGNED_BYTE | BYTE => 1,
-        UNSIGNED_SHORT | SHORT | HALF_FLOAT => 2,
-        UNSIGNED_INT | INT | FLOAT => 4,
-        _ => return None,
-    };
-    Some(components * element)
-}
-
-/// The row stride and image stride of an upload of `size` with the unpack
-/// parameters `store` (OpenGL ES 3.0.6 §3.7.2: rows padded to the
-/// alignment, `UNPACK_ROW_LENGTH` and `UNPACK_IMAGE_HEIGHT` for 0 the
-/// width and height).
-pub(super) fn strides(group: u64, size: [u32; 3], store: &PixelStore) -> Option<(u64, u64)> {
-    let row = if store.row_length > 0 {
-        u64::from(store.row_length)
-    } else {
-        u64::from(size[0])
-    };
-    let stride = row
-        .checked_mul(group)?
-        .checked_next_multiple_of(u64::from(store.alignment))?;
-    let rows = if store.image_height > 0 {
-        u64::from(store.image_height)
-    } else {
-        u64::from(size[1])
-    };
-    Some((stride, stride.checked_mul(rows)?))
-}
-
-/// The bytes that an upload of `size` reads with the unpack parameters
-/// `store` (OpenGL ES 3.0.6 §3.7.2; the same rule as `swb-gl-ffi`'s).
-pub(crate) fn transfer_size(group: u64, size: [u32; 3], store: &PixelStore) -> Option<u64> {
-    let [width, height, depth] = size.map(u64::from);
-    if width == 0 || height == 0 || depth == 0 {
-        return Some(0);
-    }
-    let (stride, image) = strides(group, size, store)?;
-    let terms = [
-        u64::from(store.skip_pixels).checked_mul(group)?,
-        u64::from(store.skip_rows).checked_mul(stride)?,
-        u64::from(store.skip_images).checked_mul(image)?,
-        (depth - 1).checked_mul(image)?,
-        (height - 1).checked_mul(stride)?,
-        width.checked_mul(group)?,
-    ];
-    terms
-        .iter()
-        .try_fold(0u64, |total, &t| total.checked_add(t))
-}
-
 /// The typed array that an upload of `type` takes from an
 /// `ArrayBufferView` (WebGL 2 §5.14.8, the table of `texImage2D`); the
 /// names are those of the view's element type.
@@ -1236,6 +1169,7 @@ pub(super) fn copy_compatible_webgl1(dest: TexFormat, source: &FormatInfo) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use swb_gpu_ipc::{Extension, PixelStore, RenderbufferFormat};
 
     #[test]
     fn copies_of_webgl_1_ask_only_for_the_components() {
@@ -1462,5 +1396,49 @@ mod tests {
             assert!(!copy_compatible(base(format), &format_info(S::Rgb10A2)));
         }
         assert!(to(S::Rgb10A2, S::Rgb10A2));
+    }
+
+    /// The facts of `swb-gpu-ipc`'s enums (what the GPU process clears and
+    /// uploads with) equal the browser's table, for every format.
+    #[test]
+    fn the_table_agrees_with_the_protocol_enums() {
+        for &format in SizedFormat::ALL {
+            let info = format_info(format);
+            let (f, t) = format.upload_pair();
+            assert!(
+                info.uploads.is_empty() || info.uploads.contains(&(f.gl(), t.gl())),
+                "{format:?}: the upload pair {f:?}, {t:?}"
+            );
+            let group = group_size(f.gl(), t.gl());
+            assert!(group.is_some(), "{format:?}: the group of its upload pair");
+        }
+        for &renderbuffer in RenderbufferFormat::ALL {
+            let Some(format) = SizedFormat::from_gl(renderbuffer.gl()) else {
+                // `STENCIL_INDEX8` is not a texture format.
+                assert_eq!(renderbuffer, RenderbufferFormat::StencilIndex8);
+                continue;
+            };
+            let info = format_info(format);
+            let integer = match info.kind {
+                Kind::Int => Some(false),
+                Kind::Uint => Some(true),
+                _ => None,
+            };
+            assert_eq!(renderbuffer.integer(), integer, "{renderbuffer:?}");
+            assert_eq!(renderbuffer.has_depth(), info.depth, "{renderbuffer:?}");
+            assert_eq!(renderbuffer.has_stencil(), info.stencil, "{renderbuffer:?}");
+            // The floating-point formats are renderable with an extension
+            // only (`Context::extended_info`), those of `EXT_texture_norm16`
+            // exist with it only.
+            let with_extension = renderbuffer
+                .extensions()
+                .iter()
+                .any(|e| *e != Extension::TextureNorm16);
+            assert_eq!(
+                info.color_renderable || info.depth || info.stencil,
+                !with_extension,
+                "{renderbuffer:?}"
+            );
+        }
     }
 }

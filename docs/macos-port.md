@@ -324,9 +324,7 @@ Found on the way and not fixed:
 WebGL was completed on 2026-12-24 (docs/devlog.md), with nothing half done.
 Candidates for the next round:
 
-1. The original's 5 commits after aeb34522 (up to ad8163e5, 2026-12-24): a
-   trial merge has conflicts in 21 files, most of them WebGL files that the
-   original's maintenance split. Then the full checks again.
+1. Publishing.
 2. Linux: `just check`, then the merge into `main`. Nothing of this branch ran
    on Linux.
 3. A person uses the browser for some days: sign-in with a real account, files,

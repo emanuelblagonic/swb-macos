@@ -1,5 +1,5 @@
-//! The members of `WebGL2RenderingContext` for query and sync objects (M23
-//! step 5b3): the conversions between the script's values and
+//! The members of `WebGL2RenderingContext` for query and sync objects: the
+//! conversions between the script's values and
 //! [`Context`](super::context::Context); `members.rs` calls them from the
 //! trait of the generated glue. A `WebGLQuery` is kept in the context's
 //! data by id (`getQuery` returns it); a `WebGLSync` holds its own state

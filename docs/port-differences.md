@@ -3,10 +3,7 @@
 This repository is a port of [senko/swb](https://github.com/senko/swb) to macOS on Apple
 silicon. The original is developed and tested on Linux; this port on macOS 26. The port
 started from the original's commit 9de7560f (2026-12-22) and contains its commits up to
-aeb34522 (2026-12-23, M23 step 8a). The original has 5 newer commits that are not here, up to
-ad8163e5 (2026-12-24, "M23 done"): faster raster paths for canvas images, the end of its
-WebGL 2 milestone, and a maintenance that moves much of its WebGL code. A trial merge has
-conflicts in 21 files.
+ad8163e5 (2026-12-24, "M23 done", its last one on 2026-12-25).
 
 This page compares the two. "All" in a table means that the code has no condition for a
 platform, so a Linux build of this repository has the feature too. Commit hashes are
@@ -51,7 +48,6 @@ original would have to look at each of them, above all at "What changes on Linux
 | User agent | `net/src/network/mod.rs:44` | `Macintosh; Intel Mac OS X 10_15_7`; the Linux string is the same as before | 1b6290d9 | 0030 |
 | Showing frames | `crates/macos/src/surface.rs`, `swb/src/gui/screen.rs` | `IOSurface` buffers instead of softbuffer. The crate has `unsafe` code | ec4716dc | 0162 |
 | Large images on several threads | `paint/src/raster/parallel.rs:15` (`IMAGE_BANDS`) | Off on Linux, because single pixels differ by one level | ec4716dc | 0162 |
-| Large images with a scale (a WebGL canvas with fewer pixels than its place, a video) | `paint/src/raster/scale.rs` | Bilinear with one mix of two rows per device row; within one level of the general path. Off on Linux with the row above | (see git log) | 0162 |
 | WebGL commands that are sent before the script ends | `gpu-ipc/src/host/channel.rs` (`EARLY_FLUSH`) | 64 KiB of records go to a GPU process that has nothing to do. Off on Linux: not measured there | (see git log) | 0179 |
 | WebGL 2 | `gl-ffi/src/mac/` (CGL, the bounds check of draws, formats, shared memory, the memory reading), `gpu/src/mac.rs` (memory watch), `gpu-ipc/src/mac/`, `glsl/src/emit/apple.rs` (GLSL 4.10), `tools/macos/bundle.sh` | The system's OpenGL 4.1 core profile in place of EGL and OpenGL ES 3.0; Linux code unchanged in behaviour, but see "What changes on Linux" | 41ac0dd4, 9ab25cb5, f9a68f32, ed8a7e46 | 0179 |
 | Shader expressions with effects | `glsl/src/emit/effects.rs`, `glsl/src/emit/lower.rs` | Apple's GLSL compiler runs the right operand of `&&` and `||` always, does not evaluate the object of `.length()`, evaluates the index of an `inout` argument twice and refuses a `?:` without a result. For the GLSL 4.10 text such an expression is written as statements with temporaries. The GLSL ES 3.00 text of Linux is the same byte for byte | (see git log) | 0185 |
@@ -201,7 +197,7 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
 - `swb-gl-ffi`: `cfg(target_os = "macos")` hooks in `context.rs`, `vertex.rs`, `images.rs`, `program.rs`, `loader.rs`,
   `shm.rs`, `declarations.rs`, `lib.rs`. One signature changed on all systems: `copy_tex_sub_image_2d` and
   `copy_tex_sub_image_3d` take `&mut self`. A new error value, `Error::OutOfRange`, that only macOS makes.
-- `swb-gpu`: a refused draw gives the context `INVALID_OPERATION` (`execute.rs`; never happens on Linux); `cfg` lines for
+- `swb-gpu`: a refused draw gives the context `INVALID_OPERATION` (`execute/state.rs`; never happens on Linux); `cfg` lines for
   the memory watch and the test crash.
 - `swb-gpu-ipc`: `cfg` hooks in `socket.rs`, `shared.rs`, `host/`; on macOS it depends on `swb-gl-ffi`.
 - `swb-glsl`: a new field `Limits::dialect` (default: GLSL ES 3.00, the text of Linux, which the tests show unchanged) and
@@ -214,7 +210,7 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   `ActiveUniform` has the new field `block`), `swb-gl-ffi` (`uniform_blocks.rs`, five more functions in `loader.rs`,
   constants, `vertex.rs`: the target `UNIFORM_BUFFER` and, on macOS only, the padded `glBufferData` and the block check
   before a draw; `tests/data/khronos-commands.txt` got its five lines by hand), `swb-gpu-ipc` (`BufferTarget::Uniform`,
-  the records `BindUniformBuffer` and `UniformBlockBinding` with the numbers 120 and 121), `swb-gpu` (`execute.rs`: the
+  the records `BindUniformBuffer` and `UniformBlockBinding` with the numbers 120 and 121), `swb-gpu` (`execute/`: the
   two records), `swb-web` (`webgl/uniform_buffers.rs`, `uniform_buffer_bindings.rs`, and hunks in `context.rs`,
   `programs.rs`, `draws.rs`, `members.rs`). On Linux `bindBufferRange` goes to the driver at the bind, and the driver's
   robust buffer access guards a block's read; there is no padding. `justfile`: `test-webgl` names the new test program
@@ -236,7 +232,7 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   `programs.rs`, `framebuffers.rs`, `uploads.rs`, `textures.rs`, `uniforms.rs`, `draws.rs`, `vertex.rs`, `members.rs`;
   `idl/webgl.idl` with `WebGLRenderingContext` and eleven extension interfaces; the generated files of
   `web/src/generated/`), `swb-webidl` (`[LegacyNoInterfaceObject]`, interface names with an underscore, overloads
-  with one argument count), `swb-gpu-ipc` (the record `PrimitiveRestart` with the number 122), `swb-gpu` (`execute.rs`:
+  with one argument count), `swb-gpu-ipc` (the record `PrimitiveRestart` with the number 122), `swb-gpu` (`execute/`:
   the record; a new renderbuffer is bound once at its creation), `swb-gl-ffi` (`vertex.rs`: on Linux the record turns
   `GL_PRIMITIVE_RESTART_FIXED_INDEX` on or off; on macOS `mac/` keeps the index maxima of both modes), `swb-glsl`
   (`pp/mod.rs`: a late `#extension` directive that disables is an error in a WebGL 1 shader), `swb/Cargo.toml` (the
@@ -343,7 +339,7 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
 - The IDL interfaces of the extensions have Chrome's class names (`OESVertexArrayObject`); four generated files
   have new names (`web/src/generated/`).
 - The GPU process clamps `TEXTURE_BASE_LEVEL` and `TEXTURE_MAX_LEVEL` of an immutable texture
-  (`gpu/src/execute/levels.rs`, hunks in `gpu/src/execute.rs`), on both back ends. On Linux the driver clamps
+  (`gpu/src/execute/levels.rs`, hunks in `gpu/src/execute/`), on both back ends. On Linux the driver clamps
   itself (OpenGL ES 3.0.6 section 3.8.13); the values that it gets are now the clamped ones.
 - Rules that changed for both versions, on both systems (ADR 0183 section 1, "Rules of both versions"): an
   incomplete cube map or a level outside the mipmap range as an attachment, `generateMipmap` of a base level
@@ -411,8 +407,9 @@ code or in the GPU process.
 
 ### Drawing
 
-- An image at its own size in device pixels (a canvas, a video, a picture) is copied in place of sampled
-  (`paint/src/raster/copy.rs`); the pixels are the same (tests over all alphas).
+- The original's fast paths for images at whole pixels (`paint/src/raster/image_fast.rs`) use up to 6 threads for
+  draws from 192 Ki pixels, and draw the opaque frames of videos too. The pixels are the same (its tests, and ours
+  for videos).
 - After a scroll, kept pixels can differ from a full raster by up to 2 levels in at most 1 % of the pixels. The damage
   oracle was **relaxed** for this (`engine/tests/common/damage.rs`, `ROUNDING`, `ROUNDED_SHARE`); before, it was exact.
 - The composite of layers from 192 Ki pixels uses up to 6 threads. ADR 0162 says the pixels are the same.

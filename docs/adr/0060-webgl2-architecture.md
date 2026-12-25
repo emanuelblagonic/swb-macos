@@ -23,11 +23,11 @@
 ## Context
 
 Target 16 (the voxel game "Sunvale") draws its world with WebGL 2. The M23
-plan (roadmap, "M23 plan") lists nine works items; this ADR decides the
+plan (`docs/milestone-records.md`, "M23 plan") lists nine works items; this ADR decides the
 design that steps 4 (checker) and 5 (context) implement.
 
-What steps 1 and 2 measured (roadmap "M23 step 1: results" and "M23 step 2:
-results"; `docs/testing.md` "Probe the voxel game (M23 step 1)" and
+What steps 1 and 2 measured (`docs/milestone-records.md`, "M23 step 1:
+results" and "M23 step 2: results"; `docs/testing.md` "Probe the voxel game (M23 step 1)" and
 "Renderers and times of the voxel game (M23 step 1b)"; the experiment's
 notes `docs/m23-webgl-experiment.md` on the branch
 `m23-webgl-experiment`, 3020ad22):

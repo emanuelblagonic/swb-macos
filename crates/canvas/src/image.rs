@@ -384,7 +384,7 @@ impl Canvas {
         let weight = filter.weight();
         if op == Composite::SourceOver
             && matches!(filter, Filter::Nearest | Filter::Low)
-            && !general_only()
+            && !force_general_path()
             && (self.sample_rows(image, plan, filter, mask)
                 || self.sample_map(image, plan, filter, mask))
         {
@@ -653,16 +653,17 @@ fn snap_mapping(mapping: &mut Mapping, m: &Matrix) {
 
 #[cfg(test)]
 thread_local! {
-    /// Set by a test to make every draw take the general path (the fast path's reference).
-    pub(crate) static GENERAL_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Set by a test to make every draw take the general path (the fast
+    /// path's reference).
+    pub(crate) static FORCE_GENERAL_PATH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// True when a test asks for the general path (of `drawImage` and of a
 /// gradient fill).
-pub(crate) fn general_only() -> bool {
+pub(crate) fn force_general_path() -> bool {
     #[cfg(test)]
     {
-        GENERAL_ONLY.with(std::cell::Cell::get)
+        FORCE_GENERAL_PATH.with(std::cell::Cell::get)
     }
     #[cfg(not(test))]
     {

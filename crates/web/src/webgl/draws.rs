@@ -1,4 +1,4 @@
-//! The draws (`drawArrays`, `drawElements`, and of M23 step 5b1
+//! The draws (`drawArrays`, `drawElements`,
 //! `drawArraysInstanced`, `drawElementsInstanced`, `drawRangeElements`)
 //! with the checks of WebGL 1 §6.6 to §6.8 and §6.11, WebGL 2 §5.14.11 and
 //! §6, and OpenGL ES 3.0.6 §2.9.3: the program in use (linked, and not
@@ -429,7 +429,7 @@ impl Context {
         // An enabled attribute without a buffer (WebGL 1 §6.6, WebGL 2
         // §5.14.10); the attribute types (WebGL 2 §5 "VertexAttrib function
         // must match shader attribute type"); the fragment outputs against
-        // the color buffers (M23 step 5b3).
+        // the color buffers.
         let attributes_ok = self
             .shadow
             .vertex

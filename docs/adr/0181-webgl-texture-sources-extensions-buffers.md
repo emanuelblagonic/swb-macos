@@ -796,7 +796,7 @@ names; "Known differences" has the result.
   that each lose their context and nothing else, among them a second
   storage, a region that only a refused second storage would hold, and
   the region of a level that mipmaps replaced), the hostile messages of
-  `crates/gpu-ipc/tests/codec.rs`, and five probe cases in
+  `crates/gpu-ipc/tests/codec_hostile.rs`, and five probe cases in
   `webgl_chrome_mac.rs` (macOS only: the list follows the driver).
 - Pixel buffers: `crates/web/src/webgl/tests_pixel_buffers.rs` (the
   bindings, the order of the errors, the ranges with the pixel store

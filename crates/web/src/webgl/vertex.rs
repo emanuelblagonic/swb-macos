@@ -1,6 +1,6 @@
 //! Vertex attributes and vertex array objects (OpenGL ES 3.0.6 §2.8, §2.9
 //! and §2.11; WebGL 1 §6.3, §6.6 and §6.9; WebGL 2 §5.14.10 and §5.14.11),
-//! M23 steps 5a3a and 5b1: the pointers (`vertexAttribPointer`,
+//! the pointers (`vertexAttribPointer`,
 //! `vertexAttribIPointer`), the divisors, the enables, the current values
 //! (`vertexAttrib*`, `vertexAttribI4*`), the queries, and the vertex array
 //! objects with a shadow each (their element array buffer and attributes).

@@ -1,4 +1,4 @@
-"""WebGL 2 through the binary, M23 step 5a4b (ADR 0060 sections 5, 6 and 11): buffers and textures
+"""WebGL 2 through the binary (ADR 0060 sections 5, 6 and 11): buffers and textures
 past the memory limits, 1,000 contexts, a draw of 2^31-1 vertices, an endless shader, many
 programs, a context lost and restored in a loop, resizes in a loop. The cases need a build with
 the Cargo feature `webgl` (`Case.webgl`: a binary without it skips them; `just hostile-webgl`); the
@@ -7,7 +7,8 @@ llvmpipe threads), so the GPU process never runs on a GPU, and counts the GPU pr
 swb's. The cases with a shader or a draw that does not end use a deadline of 1.5 s
 (`SWB_GPU_DEADLINE_MS`) and a canvas of 16 x 16. They run in real time (`--settle-ms`): the
 deadline is real time. Each page calls `console.warn` with `mse-ok NAME ...` from its last step
-and with `mse-fail ...` when a count is not what the ADR says (the runner forbids that text)."""
+and with `mse-fail ...` when a count is not what the ADR says (the runner forbids that text). The
+marker text is shared with the media cases (`PAGE_CHECK_JS` in `core.py`)."""
 
 from swbtools.hostile_cases.core import FORBID, PAGE_CHECK_JS, Page, case, doc, real_run
 
@@ -162,7 +163,7 @@ W('mse-ok webgl-textures ' + JSON.stringify({made, oom, e1, e2, px}));
 
 
 @case(
-    "Texture uploads with hostile arguments (M23 step 5b2, ADR 0060 sections 2 and 8): sizes of "
+    "Texture uploads with hostile arguments (ADR 0060 sections 2 and 8): sizes of "
     "2^31-1 and past the limits, a 16384 x 16384 RGBA32F image (4 GiB: OUT_OF_MEMORY), unpack "
     "parameters near 2^31 with small views and with `null`, offsets near 2^31 in sub uploads and "
     "copies, image sources in every state (no `src`, loading, broken, loaded, a canvas of 0 x 0, "
@@ -247,7 +248,7 @@ setTimeout(() => {
 
 
 @case(
-    "Renderbuffers, blits, queries and syncs with hostile arguments (M23 step 5b3, ADR 0060 "
+    "Renderbuffers, blits, queries and syncs with hostile arguments (ADR 0060 "
     "sections 2, 3 and 6): renderbuffers of 4 GiB and 1 GiB (OUT_OF_MEMORY without a driver "
     "allocation), 2^31-1 samples, a 256 MiB multisampled renderbuffer that the GPU process "
     "clears; blits with rectangles of 2^31-1 and -2^31 (INVALID_VALUE where a span does not fit "

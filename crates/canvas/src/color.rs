@@ -6,9 +6,10 @@
 
 use crate::composite::INV255;
 
-/// `round(c * a / 255)`, halves up: the premultiplied channel.
+/// `round(c * a / 255)`, halves up: the premultiplied channel (the same
+/// value as `(c * a + 127) / 255` in integers).
 #[inline]
-pub(crate) fn premultiply(c: u8, a: u8) -> u8 {
+pub fn premultiply(c: u8, a: u8) -> u8 {
     let v = (2 * u32::from(c) * u32::from(a) + 255) / 510;
     u8::try_from(v).unwrap_or(u8::MAX)
 }
@@ -63,6 +64,20 @@ pub(crate) fn premultiplied(s: [u8; 4]) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The integer form `(c * a + 127) / 255` that the WebGL uploads used
+    /// before they called `premultiply`.
+    #[test]
+    fn premultiply_is_the_integer_rounding() {
+        for c in 0..=255u32 {
+            for a in 0..=255u32 {
+                assert_eq!(
+                    u32::from(premultiply(c as u8, a as u8)),
+                    (c * a + 127) / 255
+                );
+            }
+        }
+    }
 
     #[test]
     fn the_round_trip_follows_chromium() {

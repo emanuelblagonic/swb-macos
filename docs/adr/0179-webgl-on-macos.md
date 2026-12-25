@@ -464,8 +464,8 @@ renderer: 60 frames a second headless (also with 200,000 triangles) with
 browser. The frame clock limits the rate, not the GPU. 28 % of the GPU
 process's main thread is the read-back of the frame into shared memory
 (16 MB a frame); the browser's cost in the window is the CPU compositor.
-**Update (2026-12-24):** the raster copies an image at its own size (`crates/paint/src/raster/copy.rs`,
-the same pixels as the sampler) in place of sampling it: the browser needs
+**Update (2026-12-24):** the raster copies an image at its own size (since 2026-12-25 with the
+original's `crates/paint/src/raster/image_fast.rs`, the same pixels as the sampler) in place of sampling it: the browser needs
 0.6 cores in the window in place of 2.1, at 60 frames a second.
 Software renderer, headless: 12 frames a second, one core. The voxel game
 on the software renderer: about one frame a second (1280 x 720).

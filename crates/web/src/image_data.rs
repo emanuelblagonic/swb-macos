@@ -258,16 +258,12 @@ pub(crate) fn pixels_of(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Optio
     let Some((width, height, display_p3, data)) = object_state(rt, object) else {
         return Ok(None);
     };
-    let bytes = match rt.slots_of(data)? {
-        Slots::View {
-            buffer,
-            byte_offset,
-            ..
-        } => {
+    let bytes = match view_of(rt, data)? {
+        Some((buffer, byte_offset)) => {
             let length = (width as usize) * (height as usize) * 4;
             rt.buffer_range(buffer, byte_offset, length)?
         }
-        _ => Vec::new(),
+        None => Vec::new(),
     };
     Ok(Some(Pixels {
         width,
@@ -277,8 +273,27 @@ pub(crate) fn pixels_of(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Optio
     }))
 }
 
+/// The buffer and the byte offset of the data view `data` of an `ImageData`
+/// (`None` if it is not a view).
+pub(crate) fn view_of(
+    rt: &mut Runtime,
+    data: Gc<Object>,
+) -> b::Result<Option<(Gc<Object>, usize)>> {
+    Ok(match rt.slots_of(data)? {
+        Slots::View {
+            buffer,
+            byte_offset,
+            ..
+        } => Some((buffer, byte_offset)),
+        _ => None,
+    })
+}
+
 /// The size, color space and data view of `object` if it is an `ImageData`.
-fn object_state(rt: &Runtime, object: Gc<Object>) -> Option<(u32, u32, bool, Gc<Object>)> {
+pub(crate) fn object_state(
+    rt: &Runtime,
+    object: Gc<Object>,
+) -> Option<(u32, u32, bool, Gc<Object>)> {
     if !rt.implements(Value::Object(object), g::IMAGE_DATA) {
         return None;
     }
@@ -292,66 +307,6 @@ fn object_state(rt: &Runtime, object: Gc<Object>) -> Option<(u32, u32, bool, Gc<
         state.color_space == PredefinedColorSpace::DisplayP3,
         state.data,
     ))
-}
-
-/// An `ImageData` as a texture source: its size and where its bytes are, so
-/// that an upload copies only its region.
-#[cfg(feature = "webgl")]
-pub(crate) struct DataSource {
-    /// The width in pixels.
-    pub(crate) width: u32,
-    /// The height in pixels.
-    pub(crate) height: u32,
-    /// `colorSpace` is `display-p3`.
-    pub(crate) display_p3: bool,
-    /// The buffer and the byte offset of the first pixel.
-    data: Option<(Gc<Object>, usize)>,
-}
-
-/// The texture source of `object` if it is an `ImageData`.
-#[cfg(feature = "webgl")]
-pub(crate) fn data_source(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Option<DataSource>> {
-    let Some((width, height, display_p3, data)) = object_state(rt, object) else {
-        return Ok(None);
-    };
-    let data = match rt.slots_of(data)? {
-        Slots::View {
-            buffer,
-            byte_offset,
-            ..
-        } => Some((buffer, byte_offset)),
-        _ => None,
-    };
-    Ok(Some(DataSource {
-        width,
-        height,
-        display_p3,
-        data,
-    }))
-}
-
-#[cfg(feature = "webgl")]
-impl DataSource {
-    /// The RGBA pixels of the window `[x0, y0, x1, y1)` (inside the image).
-    /// Empty if the buffer is detached or too short.
-    pub(crate) fn read(&self, rt: &mut Runtime, window: [u32; 4]) -> b::Result<Vec<u8>> {
-        let [x0, y0, x1, y1] = window;
-        let Some((buffer, offset)) = self.data else {
-            return Ok(Vec::new());
-        };
-        let row = self.width as usize * 4;
-        let rows = y1.saturating_sub(y0) as usize;
-        let start = offset.saturating_add(y0 as usize * row);
-        let span = rt.buffer_range(buffer, start, rows * row)?;
-        if span.len() != rows * row {
-            return Ok(Vec::new());
-        }
-        Ok(crate::canvas_2d::crop_rgba(
-            &span,
-            self.width,
-            [x0, 0, x1, rows as u32],
-        ))
-    }
 }
 
 /// A new `ImageData` of `realm` that owns `bytes` (the result of a

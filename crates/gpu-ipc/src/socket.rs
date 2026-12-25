@@ -76,11 +76,11 @@ fn close_on_exec(file: &OwnedFd) {
 }
 
 /// The bytes of a header: the kind and the payload length.
-pub const HEADER_LEN: usize = 8;
+pub(crate) const HEADER_LEN: usize = 8;
 /// The most descriptors that one message may bring (one is the most that
 /// any message has); more give [`Error::Descriptors`], and more than the
 /// receive buffer holds give [`Error::TooManyDescriptors`].
-pub const MAX_DESCRIPTORS: usize = 4;
+pub(crate) const MAX_DESCRIPTORS: usize = 4;
 
 /// A received message and the descriptors that came with it (as many as
 /// the message has).

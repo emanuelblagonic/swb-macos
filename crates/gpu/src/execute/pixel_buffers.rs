@@ -19,7 +19,8 @@
 use swb_gl_ffi::{Pixels, group_size};
 use swb_gpu_ipc::{ExtCommand, PixelType};
 
-use super::{Env, Live, Lost, check_image_size, layout, page_bindings, refuse};
+use super::textures::check_image_size;
+use super::{Env, Live, Lost, layout, page_bindings, refuse};
 
 /// Refuses an offset into a pixel buffer that is not a multiple of the
 /// size of one element of `kind` (a packed type is one element;

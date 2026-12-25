@@ -65,15 +65,15 @@ pub const DEADLINE: Duration = Duration::from_secs(5);
 /// machine; only the hang tests shorten it.
 pub const TEST_DEADLINE: Duration = Duration::from_secs(30);
 /// A page that is blamed this many times loses WebGL.
-pub const PAGE_BLAME_LIMIT: u32 = 3;
+pub(crate) const PAGE_BLAME_LIMIT: u32 = 3;
 /// After this many ends of the GPU process, WebGL is off for the session.
-pub const PROCESS_END_LIMIT: u32 = 5;
+pub(crate) const PROCESS_END_LIMIT: u32 = 5;
 /// The most connected channels of the workers of one page.
-pub const WORKER_CHANNEL_LIMIT: u32 = 8;
+pub(crate) const WORKER_CHANNEL_LIMIT: u32 = 8;
 /// The most connected channels of a host. The GPU process takes 64; the
 /// difference is room for channels whose end the GPU process has not seen
 /// yet.
-pub const HOST_CHANNEL_LIMIT: u32 = 48;
+pub(crate) const HOST_CHANNEL_LIMIT: u32 = 48;
 
 /// How a [`GpuHost`] starts its process.
 pub struct HostConfig {

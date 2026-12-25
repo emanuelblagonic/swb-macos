@@ -27,6 +27,7 @@ use swb_gpu_ipc::{
 use super::context::{Context, ObjectKind, ObjectRef, Param};
 use super::extensions::COMPLETION_STATUS;
 use super::limits::MAX_VERTEX_ATTRIBS;
+use super::transform_feedback::Captured;
 
 /// The most shader objects of a context (ADR 0060 section 6).
 pub(crate) const MAX_SHADERS: usize = 4096;
@@ -123,6 +124,17 @@ impl ProgramState {
     pub(super) fn linked_program(&self) -> Option<&Rc<Program>> {
         self.link.as_ref().filter(|l| l.linked && !self.rejected)
     }
+}
+
+/// The checker's link of a program: the result with its log, the outputs
+/// that transform feedback captures, and the ids of the program's two
+/// shaders.
+struct LinkOutcome {
+    result: Program,
+    log: String,
+    captured: Captured,
+    vertex_id: Option<u32>,
+    fragment_id: Option<u32>,
 }
 
 /// The shaders and programs of a context and the program in use.
@@ -264,25 +276,21 @@ impl Context {
     /// not deleted yet (OpenGL ES 3.0.6 §2.12.1; Chromium, measured: probe
     /// case `program-calls`).
     fn shader_arg(&mut self, object: ObjectRef) -> Option<u32> {
-        let id = self.own(object)?;
-        if self.shadow.programs.shaders.contains_key(&id) {
-            Some(id)
-        } else {
-            self.error(ErrorCode::InvalidValue);
-            None
-        }
+        self.object_arg(
+            object,
+            |shadow, id| shadow.programs.shaders.contains_key(&id),
+            ErrorCode::InvalidValue,
+        )
     }
 
     /// A program argument, as [`Context::shader_arg`]: a program in use
     /// that `deleteProgram` marked is not deleted yet.
     pub(super) fn program_arg(&mut self, object: ObjectRef) -> Option<u32> {
-        let id = self.own(object)?;
-        if self.shadow.programs.programs.contains_key(&id) {
-            Some(id)
-        } else {
-            self.error(ErrorCode::InvalidValue);
-            None
-        }
+        self.object_arg(
+            object,
+            |shadow, id| shadow.programs.programs.contains_key(&id),
+            ErrorCode::InvalidValue,
+        )
     }
 
     // ----- Shaders -----
@@ -670,10 +678,6 @@ impl Context {
 
     /// `linkProgram`: the checker's link (ADR 0061 section 4). A link that
     /// passes records the emitted shaders, the link and the uniform list.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "the link, its accounting and its records"
-    )]
     pub(crate) fn link_program(&mut self, program: ObjectRef) {
         if !self.live() {
             return;
@@ -687,10 +691,58 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         }
-        let limits = self.checker_limits();
-        let Some(state) = self.shadow.programs.programs.get(&id) else {
+        let Some(outcome) = self.link_outcome(id) else {
             return;
         };
+        let LinkOutcome {
+            result,
+            log,
+            captured,
+            vertex_id,
+            fragment_id,
+        } = outcome;
+        let retained = result
+            .vertex
+            .iter()
+            .chain(result.fragment.iter())
+            .map(|e| e.text.len() as u64)
+            .sum::<u64>()
+            + log.len() as u64;
+        let value_words: u64 = located(&result)
+            .map(|u| u64::from(u.size) * u64::from(components(u.ty)))
+            .sum();
+        if !self.charge_link(id, retained, value_words * 4) {
+            return;
+        }
+        let records = result.linked.then(|| {
+            let texts = [
+                (vertex_id, result.vertex.as_ref().map(|e| e.text.clone())),
+                (
+                    fragment_id,
+                    result.fragment.as_ref().map(|e| e.text.clone()),
+                ),
+            ];
+            let names: Vec<UniformName> = located(&result)
+                .map(|u| UniformName {
+                    name: u.emitted.clone(),
+                    size: if u.array { u.size } else { 1 },
+                })
+                .collect();
+            (texts, encode_uniform_names(&names))
+        });
+        self.store_link(id, (result, log, captured), (retained, value_words * 4));
+        let Some((texts, uniforms)) = records else {
+            return;
+        };
+        self.record_link(id, texts, &uniforms);
+    }
+
+    /// The checker's link of the program `id` with its shaders (a missing or
+    /// uncompiled one fails the link), and the log of the link. `None` if
+    /// the program is gone.
+    fn link_outcome(&self, id: u32) -> Option<LinkOutcome> {
+        let limits = self.checker_limits();
+        let state = self.shadow.programs.programs.get(&id)?;
         let shader = |slot: Option<u32>, stage: Stage| -> Rc<Shader> {
             slot.and_then(|s| self.shadow.programs.shaders.get(&s))
                 .and_then(|s| s.compiled.clone())
@@ -715,45 +767,48 @@ impl Context {
         };
         let (result, log, captured) =
             super::transform_feedback::link(&state.feedback, &vertex, result, log);
-        let retained = result
-            .vertex
-            .iter()
-            .chain(result.fragment.iter())
-            .map(|e| e.text.len() as u64)
-            .sum::<u64>()
-            + log.len() as u64;
-        let value_words: u64 = located(&result)
-            .map(|u| u64::from(u.size) * u64::from(components(u.ty)))
-            .sum();
+        Some(LinkOutcome {
+            result,
+            log,
+            captured,
+            vertex_id,
+            fragment_id,
+        })
+    }
+
+    /// Charges the page's budgets for the new link of the program `id`
+    /// (`retained` bytes of text, `value_bytes` of uniform values) and
+    /// refunds the old link's. `false` (and `OUT_OF_MEMORY`) if a budget
+    /// refuses; then nothing changes.
+    fn charge_link(&mut self, id: u32, retained: u64, value_bytes: u64) -> bool {
+        let Some(state) = self.shadow.programs.programs.get(&id) else {
+            return false;
+        };
         let (old_retained, old_values) = (state.retained, state.value_bytes);
         if !self.page.retain(&self.shared, retained) {
             self.error(ErrorCode::OutOfMemory);
-            return;
+            return false;
         }
-        if !self.page.charge(&self.shared, value_words * 4, 0) {
+        if !self.page.charge(&self.shared, value_bytes, 0) {
             self.page.release_retained(&self.shared, retained);
             self.error(ErrorCode::OutOfMemory);
-            return;
+            return false;
         }
         self.page.release_retained(&self.shared, old_retained);
         self.page.refund(&self.shared, old_values, 0);
+        true
+    }
+
+    /// Keeps the link `result` in the shadow of the program `id`: the log,
+    /// the captured outputs, the zeroed uniform values, the first element of
+    /// each uniform and the charged sizes `(retained, value_bytes)`.
+    fn store_link(
+        &mut self,
+        id: u32,
+        (result, log, captured): (Program, String, Captured),
+        charged: (u64, u64),
+    ) {
         let linked = result.linked;
-        let records = linked.then(|| {
-            let texts = [
-                (vertex_id, result.vertex.as_ref().map(|e| e.text.clone())),
-                (
-                    fragment_id,
-                    result.fragment.as_ref().map(|e| e.text.clone()),
-                ),
-            ];
-            let names: Vec<UniformName> = located(&result)
-                .map(|u| UniformName {
-                    name: u.emitted.clone(),
-                    size: if u.array { u.size } else { 1 },
-                })
-                .collect();
-            (texts, encode_uniform_names(&names))
-        });
         let mut first = 0u32;
         let first_element: Vec<u32> = result
             .uniforms
@@ -787,13 +842,14 @@ impl Context {
             state.values = values;
             state.block_bindings = block_bindings;
             state.first_element = first_element;
-            state.retained = retained;
-            state.value_bytes = value_words * 4;
+            (state.retained, state.value_bytes) = charged;
             state.feedback.linked(linked, captured);
         }
-        let Some((texts, uniforms)) = records else {
-            return;
-        };
+    }
+
+    /// Records the linked program `id`: the emitted text of each shader
+    /// (`texts`: its id and text), then the link with the uniform list.
+    fn record_link(&mut self, id: u32, texts: [(Option<u32>, Option<String>); 2], uniforms: &[u8]) {
         for (shader, text) in texts {
             let (Some(shader), Some(text)) = (shader, text) else {
                 continue;
@@ -803,7 +859,7 @@ impl Context {
             };
             self.record(&Command::CompileShader { shader, source });
         }
-        let Some(uniforms) = self.inline_or_transfer(&uniforms) else {
+        let Some(uniforms) = self.inline_or_transfer(uniforms) else {
             return;
         };
         self.record_feedback_varyings(id);

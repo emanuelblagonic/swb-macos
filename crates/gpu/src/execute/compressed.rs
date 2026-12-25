@@ -30,7 +30,8 @@ use std::collections::HashMap;
 use swb_gl_ffi::{Bytes, GlContext, Pixels};
 use swb_gpu_ipc::{CompressedFormat, ExtCommand, ImageTarget, TextureParameter, TextureTarget};
 
-use super::{CUBE_FACES, DriverLimits, Env, Lost, bytes, check_image_size, refuse};
+use super::textures::check_image_size;
+use super::{CUBE_FACES, DriverLimits, Env, Lost, bytes, refuse};
 
 /// An image of a texture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

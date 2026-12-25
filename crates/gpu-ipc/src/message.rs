@@ -20,7 +20,7 @@ use crate::shared::{AREA_MAX, AREA_MIN, COMMAND_BUFFER_SIZE};
 use crate::wire::{Reader, Writer};
 
 /// The largest payload of a message.
-pub const MAX_PAYLOAD: usize = 64 << 10;
+pub(crate) const MAX_PAYLOAD: usize = 64 << 10;
 /// The longest driver log of `ProgramFailed` (ADR 0060 section 6); the GPU
 /// process cuts logs with [`cut_log`].
 pub const MAX_LOG: usize = 30 << 10;
@@ -274,8 +274,8 @@ pub struct Ready {
     /// The shader precision formats, each pair at most once.
     pub precisions: Vec<Precision>,
     /// The sample counts of each renderbuffer format
-    /// (`glGetInternalformativ(RENDERBUFFER, format, SAMPLES)`, M23 step
-    /// 5b3), each format at most once.
+    /// (`glGetInternalformativ(RENDERBUFFER, format, SAMPLES)`), each
+    /// format at most once.
     pub samples: Vec<FormatSamples>,
     /// The extensions that the driver can serve (ADR 0181 section 2; only
     /// those of [`crate::Extension::needs_driver`]).

@@ -1,5 +1,5 @@
-//! Renderbuffers of a context (WebGL 2 §5.14.7, OpenGL ES 3.0.6 §4.4.2.2,
-//! M23 step 5b3): the objects with their storage (format, size, samples),
+//! Renderbuffers of a context (WebGL 2 §5.14.7, OpenGL ES 3.0.6 §4.4.2.2):
+//! the objects with their storage (format, size, samples),
 //! the binding, `renderbufferStorage(Multisample)`,
 //! `getRenderbufferParameter` and `getInternalformatParameter`. The
 //! binding is the browser's: the storage record names the renderbuffer, and
@@ -167,18 +167,22 @@ impl Context {
         let id = match renderbuffer {
             None => None,
             Some(object) => {
-                let Some(id) = self.own(object) else { return };
-                let Some(state) = self
-                    .shadow
-                    .renderbuffers
-                    .objects
-                    .get_mut(&id)
-                    .filter(|r| !r.deleted)
-                else {
-                    self.error(ErrorCode::InvalidOperation);
+                let Some(id) = self.object_arg(
+                    object,
+                    |shadow, id| {
+                        shadow
+                            .renderbuffers
+                            .objects
+                            .get(&id)
+                            .is_some_and(|r| !r.deleted)
+                    },
+                    ErrorCode::InvalidOperation,
+                ) else {
                     return;
                 };
-                state.bound_once = true;
+                if let Some(state) = self.shadow.renderbuffers.objects.get_mut(&id) {
+                    state.bound_once = true;
+                }
                 Some(id)
             }
         };

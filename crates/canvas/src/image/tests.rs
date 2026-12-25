@@ -404,7 +404,7 @@ fn the_fast_path_equals_the_general_path() {
         ),
     ];
     let render = |general: bool| {
-        super::GENERAL_ONLY.with(|g| g.set(general));
+        super::FORCE_GENERAL_PATH.with(|g| g.set(general));
         let mut out = Vec::new();
         for (v, &(clip, quality, opaque, op)) in variants.iter().enumerate() {
             for (t, m) in transforms.iter().enumerate() {
@@ -431,7 +431,7 @@ fn the_fast_path_equals_the_general_path() {
                 }
             }
         }
-        super::GENERAL_ONLY.with(|g| g.set(false));
+        super::FORCE_GENERAL_PATH.with(|g| g.set(false));
         out
     };
     assert_eq!(render(false), render(true));
@@ -655,12 +655,12 @@ fn check_nearest_runs(src: &Canvas, memory: &DocumentCanvasState, scales: (f64, 
         .then_before(&Matrix::new(sx, 0.0, shear * sx, sy, 0.0, 0.0));
         let args = [next() * 4.0 - 2.0, next() * 4.0 - 2.0];
         let render = |general: bool| {
-            super::GENERAL_ONLY.with(|g| g.set(general));
+            super::FORCE_GENERAL_PATH.with(|g| g.set(general));
             let mut c = canvas(48, memory);
             c.state_mut().smoothing = false;
             c.state_mut().transform = m;
             draw(&mut c, src, &args);
-            super::GENERAL_ONLY.with(|g| g.set(false));
+            super::FORCE_GENERAL_PATH.with(|g| g.set(false));
             d(&c, 0, 0, 48, 48)
         };
         assert_eq!(
@@ -707,7 +707,7 @@ fn nearest_runs_equal_the_general_path_for_many_matrices() {
 #[test]
 fn the_hand_of_the_voxel_game_equals_the_general_path() {
     let render = |general: bool| {
-        super::GENERAL_ONLY.with(|g| g.set(general));
+        super::FORCE_GENERAL_PATH.with(|g| g.set(general));
         let memory = DocumentCanvasState::default();
         let (mut side, img) = (pick(&memory, true), pick(&memory, false));
         let mut c = Canvas::new(1280, 720, false, &memory);
@@ -727,7 +727,7 @@ fn the_hand_of_the_voxel_game_equals_the_general_path() {
         draw_hand(&mut c, &side, &img, 0.5, true);
         out.push(c.snapshot().map(|b| b.data().to_vec()));
         drop(held);
-        super::GENERAL_ONLY.with(|g| g.set(false));
+        super::FORCE_GENERAL_PATH.with(|g| g.set(false));
         out
     };
     let (fast, general) = (render(false), render(true));
@@ -1046,7 +1046,7 @@ fn random_image_draw(
 /// One random case, drawn on the fast path or, with `general`, on the general one; returns the
 /// bytes of the destination canvas.
 fn render_random_case(values: &[f64], general: bool) -> Vec<u8> {
-    super::GENERAL_ONLY.with(|g| g.set(general));
+    super::FORCE_GENERAL_PATH.with(|g| g.set(general));
     let mut dice = Dice {
         values: values.to_vec(),
         at: 0,
@@ -1071,7 +1071,7 @@ fn render_random_case(values: &[f64], general: bool) -> Vec<u8> {
     } else {
         random_image_draw(&mut c, &src, held, &mut dice);
     }
-    super::GENERAL_ONLY.with(|g| g.set(false));
+    super::FORCE_GENERAL_PATH.with(|g| g.set(false));
     c.snapshot().map(|b| b.data().to_vec()).unwrap_or_default()
 }
 

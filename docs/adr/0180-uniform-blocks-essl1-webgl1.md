@@ -165,7 +165,7 @@ block.
 
 ### 3. The protocol and the GPU process
 
-Two new records (`swb-gpu-ipc`, `command.rs`; the numbers 120 and 121):
+Two new records (`swb-gpu-ipc`, `command/`; the numbers 120 and 121):
 
 - `BindUniformBuffer { index, buffer, range }`: `bindBufferBase` (no
   range) or `bindBufferRange`. The decoder refuses an index of 256 or

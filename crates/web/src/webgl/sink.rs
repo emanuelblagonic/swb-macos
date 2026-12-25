@@ -1,6 +1,6 @@
 //! Where the contexts of a page send their commands (ADR 0060 sections 2
 //! and 3): the trait [`GpuSink`], which a page's `swb_gpu_ipc::Channel`
-//! implements (M23 step 5a4a: one per page, from the engine's GPU host),
+//! implements (one per page, from the engine's GPU host),
 //! and [`Recorder`], which keeps the commands in memory for the tests. The
 //! context validates every call before it records it; the sink only
 //! carries what passed.
@@ -260,7 +260,8 @@ pub struct Recorder {
 
 impl Recorder {
     /// A new GPU process: the flush sequence starts again at 1.
-    pub fn restart_process(&mut self) {
+    #[cfg(test)]
+    pub(crate) fn restart_process(&mut self) {
         self.generation += 1;
         self.flushes = 0;
         self.completed = 0;

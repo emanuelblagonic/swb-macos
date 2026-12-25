@@ -1,5 +1,5 @@
 //! The frames of a context and the reads of its canvas (ADR 0060 section
-//! 4, M23 step 5a4a).
+//! 4).
 //!
 //! The canvas element of a context gets a bitmap from the engine
 //! (`EngineHost::new_canvas`, as a 2D canvas does) of the drawing buffer's

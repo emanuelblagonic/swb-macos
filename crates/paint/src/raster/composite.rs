@@ -1,6 +1,7 @@
 //! The composite of a layer onto its surface with source-over and opacity 1
 //! (CSS Compositing and Blending 1 §5.1, "source over"), the common way that
-//! a group's layer ends, and the way that a filter group's result is drawn.
+//! a group's layer ends, and the way that a filter group's result is drawn;
+//! also an image drawn 1:1 (`raster/image_fast.rs`).
 //!
 //! The blend is done in integers, row by row, instead of by the blend
 //! pipeline of tiny-skia, which costs about 4 ns for each pixel. It gives
@@ -13,7 +14,10 @@
 //! that is mostly opaque or empty (the isolating layer of a stacking
 //! context with a blended box, the tiles of a map, a clip's layer of text
 //! over a box) costs one pass over its bytes; one of blurred pixels
-//! (a shadow) about 1 ns for each pixel.
+//! (a shadow) about 1 ns for each pixel. Each row goes four pixels at a
+//! time (M23 step 8c): a run of opaque groups is copied, a run of
+//! transparent ones skipped with one test of 16 bytes each, and other
+//! groups blend in 16 lanes of `u16`.
 
 use tiny_skia::{Pixmap, PixmapMut};
 
@@ -30,6 +34,30 @@ pub(super) fn blend_over(
     at: (i32, i32),
     src: &Pixmap,
     limit: Option<(i32, i32, i32, i32)>,
+) {
+    for_rows(dst, at, src, limit, blend_row);
+}
+
+/// Copies the pixels of `src` into `dst` where [`blend_over`] would blend
+/// them.
+pub(super) fn copy(
+    dst: &mut PixmapMut<'_>,
+    at: (i32, i32),
+    src: &Pixmap,
+    limit: Option<(i32, i32, i32, i32)>,
+) {
+    for_rows(dst, at, src, limit, |line, out| out.copy_from_slice(line));
+}
+
+/// Calls `row` with each row of `src` that lies inside `dst` and `limit`,
+/// cut to them, and the pixels of `dst` under it (as many), on several
+/// threads for a large `src`.
+fn for_rows(
+    dst: &mut PixmapMut<'_>,
+    at: (i32, i32),
+    src: &Pixmap,
+    limit: Option<(i32, i32, i32, i32)>,
+    row: impl Fn(&[[u8; 4]], &mut [[u8; 4]]) + Sync,
 ) {
     let (sw, sh) = (i64::from(src.width()), i64::from(src.height()));
     let (dw, dh) = (i64::from(dst.width()), i64::from(dst.height()));
@@ -68,31 +96,97 @@ pub(super) fn blend_over(
     let Some(lines) = dst_pixels.get_mut(dy * dst_width..(dy + rows) * dst_width) else {
         return;
     };
-    parallel::for_rows(lines, dst_width, width * rows, |row, line| {
-        let from = (sy + row) * src_width + sx;
+    parallel::for_rows(lines, dst_width, width * rows, |k, line| {
+        let from = (sy + k) * src_width + sx;
         if let (Some(from), Some(out)) = (
             src_pixels.get(from..from + width),
             line.get_mut(dx..dx + width),
         ) {
-            blend_row(from, out);
+            row(from, out);
         }
     });
 }
 
-/// Source-over of a row of premultiplied pixels (see [`blend_over`]).
+/// Source-over of a row of premultiplied pixels (see [`blend_over`]), four
+/// pixels at a time: a run of opaque pixels is copied, transparent ones
+/// are skipped, and others blend in 16 lanes (an image that fills the
+/// window, M23 step 8c).
 fn blend_row(line: &[[u8; 4]], out: &mut [[u8; 4]]) {
-    for (s, d) in line.iter().zip(out.iter_mut()) {
-        match *s {
-            // Transparent: `round(d * 255 / 255) = d`.
-            [0, 0, 0, 0] => {}
-            // Opaque: `round(d * 0 / 255) = 0`.
-            [_, _, _, 255] => *d = *s,
-            _ => {
-                let rest = u16::from(255 - s[3]);
-                for (d, s) in d.iter_mut().zip(s) {
-                    let kept = (u16::from(*d) * rest + 127) / 255;
-                    *d = u8::try_from((u16::from(*s) + kept).min(255)).unwrap_or(255);
+    /// The alpha bytes of four pixels.
+    const ALPHAS: u128 = 0xff00_0000_ff00_0000_ff00_0000_ff00_0000;
+    /// A run of opaque quads at least this long is copied at once.
+    const LONG_RUN: usize = 4;
+    let opaque = |q: &[u8; 16]| u128::from_le_bytes(*q) & ALPHAS == ALPHAS;
+    let (quads, rest) = line.as_flattened().as_chunks::<16>();
+    let (out_quads, out_rest) = out.as_flattened_mut().as_chunks_mut::<16>();
+    let len = quads.len().min(out_quads.len());
+    let (quads, out_quads) = (&quads[..len], &mut out_quads[..len]);
+    let mut at = 0;
+    while at < len {
+        let quad = &quads[at];
+        let bits = u128::from_le_bytes(*quad);
+        if bits == 0 {
+            at = quads[at..]
+                .iter()
+                .position(|q| u128::from_le_bytes(*q) != 0)
+                .map_or(len, |n| at + n);
+            continue;
+        }
+        if bits & ALPHAS == ALPHAS {
+            let end = quads[at..]
+                .iter()
+                .position(|q| !opaque(q))
+                .map_or(len, |n| at + n);
+            if end - at >= LONG_RUN {
+                out_quads[at..end].copy_from_slice(&quads[at..end]);
+            } else {
+                for (to, from) in out_quads[at..end].iter_mut().zip(&quads[at..end]) {
+                    *to = *from;
                 }
+            }
+            at = end;
+            continue;
+        }
+        blend_quad(quad, &mut out_quads[at]);
+        at += 1;
+    }
+    let (rest, _) = rest.as_chunks::<4>();
+    let (out_rest, _) = out_rest.as_chunks_mut::<4>();
+    for (s, d) in rest.iter().zip(out_rest.iter_mut()) {
+        blend_pixel(*s, d);
+    }
+}
+
+/// Source-over of four premultiplied pixels (see [`blend_over`]), in 16
+/// lanes. The formula also gives an opaque or a transparent pixel's
+/// result. Not inlined: inlined into the loop that tests the bits of the
+/// group, it unpacked the bytes from integer registers, with twice the
+/// instructions.
+#[inline(never)]
+fn blend_quad(s: &[u8; 16], d: &mut [u8; 16]) {
+    let (source, surface) = (s.map(u16::from), d.map(u16::from));
+    // The rest of each lane's pixel: `255 - alpha`.
+    let rest: [u16; 16] = std::array::from_fn(|i| 255 - source[i | 3]);
+    let mut out = [0u16; 16];
+    for i in 0..16 {
+        let kept = (surface[i] * rest[i] + 127) / 255;
+        out[i] = (source[i] + kept).min(255);
+    }
+    *d = out.map(|v| v as u8);
+}
+
+/// Source-over of one premultiplied pixel (see [`blend_over`]).
+fn blend_pixel(s: [u8; 4], d: &mut [u8; 4]) {
+    match s {
+        // Transparent: `round(d * 255 / 255) = d`.
+        [0, 0, 0, 0] => {}
+        // Opaque: `round(d * 0 / 255) = 0`.
+        [_, _, _, 255] => *d = s,
+        _ => {
+            let rest = u16::from(255 - s[3]);
+            for (d, s) in d.iter_mut().zip(s) {
+                let kept = (u16::from(*d) * rest + 127) / 255;
+                *d = (u16::from(s) + kept).min(255) as u8;
             }
         }
     }

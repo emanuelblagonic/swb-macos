@@ -1,6 +1,6 @@
 //! The browser's side of one WebGL 2 context (ADR 0060 section 3): the
 //! ids of its objects, the shadow of the state that the rules need, the
-//! error flags, and the calls of M23 step 5a3a with the argument checks of
+//! error flags, and the calls with the argument checks of
 //! WebGL 2 (§4 to §6, and WebGL 1 §5 and §6 that it keeps) and of OpenGL ES
 //! 3.0.6. A call that passes is recorded for the GPU process; one that
 //! fails sets its error and records nothing.
@@ -94,7 +94,7 @@ pub(super) struct BufferState {
     /// section 7; a write clears them.
     pub(super) index_blocks: super::draws::IndexBlocks,
     // The copy of an element array buffer's data (ADR 0060 section 7, for
-    // the index checks of the draws in step 5a3b) is in
+    // the index checks of the draws) is in
     // `ContextShared::copies`.
     /// The uses by vertex arrays (as element array buffer and by
     /// attributes), and by the binding points of transform feedback
@@ -429,6 +429,27 @@ impl Context {
             return None;
         }
         Some(object.id)
+    }
+
+    /// The id of an object argument of this context that exists in the
+    /// shadow (`exists` says so: each caller states whether an object that
+    /// `delete*` marked but that is still in use counts as existing):
+    /// `INVALID_OPERATION` for an object of another context or an
+    /// invalidated one (as [`Context::own`]), then `code` for one that does
+    /// not exist (WebGL 1 §5.14, "object validation").
+    pub(super) fn object_arg(
+        &mut self,
+        object: ObjectRef,
+        exists: impl FnOnce(&Shadow, u32) -> bool,
+        code: ErrorCode,
+    ) -> Option<u32> {
+        let id = self.own(object)?;
+        if exists(&self.shadow, id) {
+            Some(id)
+        } else {
+            self.error(code);
+            None
+        }
     }
 
     /// A new id of `kind`, counted up and never reused; `None` past the
@@ -976,8 +997,7 @@ impl Context {
         }
     }
 
-    /// The copy of the data of an element array buffer (for the draws of
-    /// step 5a3b).
+    /// The copy of the data of an element array buffer (for the draws).
     #[cfg(test)]
     pub(crate) fn element_data(&self, id: u32) -> Option<Vec<u8>> {
         self.shared.copies.borrow().get(&id).cloned()

@@ -3,6 +3,11 @@
 //! area. No member is left under the rule for members that are not done
 //! (ADR 0060 section 10; [`super::context::Context::not_done`] is the rule):
 //! ADR 0180 and ADR 0181 brought the last ones.
+//!
+//! The file is not split: it is the one implementation of the generated
+//! trait, each member is 3 to 10 lines that delegate to the other modules,
+//! and a split by section would need a `mod` and an `impl` block for each
+//! section without any gain in reading.
 
 #![allow(
     clippy::too_many_arguments,
@@ -17,6 +22,7 @@ use super::compressed::{CompressedImage, CompressedRegion};
 use super::context::ObjectKind;
 use super::draws::Elements;
 use super::extension_bindings as x;
+use super::framebuffer_bindings as fb;
 use super::object_bindings as o;
 use super::query_bindings as q;
 use super::state::ClearInput;
@@ -164,7 +170,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         target: u32,
         framebuffer: Option<Platform>,
     ) -> b::Result<()> {
-        o::bind_framebuffer(cx, this, target, framebuffer)
+        fb::bind_framebuffer(cx, this, target, framebuffer)
     }
 
     /// `undefined bindRenderbuffer(GLenum target, WebGLRenderbuffer? renderbuffer)`: not done.
@@ -174,7 +180,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         target: u32,
         renderbuffer: Option<Platform>,
     ) -> b::Result<()> {
-        o::bind_renderbuffer(cx, this, target, renderbuffer)
+        fb::bind_renderbuffer(cx, this, target, renderbuffer)
     }
 
     /// `undefined bindTexture(GLenum target, WebGLTexture? texture)`
@@ -184,7 +190,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         target: u32,
         texture: Option<Platform>,
     ) -> b::Result<()> {
-        o::bind_texture(cx, this, target, texture)
+        tb::bind_texture(cx, this, target, texture)
     }
 
     /// `undefined blendColor(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha)`.
@@ -340,7 +346,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
 
     /// `WebGLFramebuffer createFramebuffer()`
     fn create_framebuffer(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        o::create_framebuffer(cx, this)
+        fb::create_framebuffer(cx, this)
     }
 
     /// `WebGLProgram createProgram()`
@@ -350,7 +356,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
 
     /// `WebGLRenderbuffer createRenderbuffer()`: not done.
     fn create_renderbuffer(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        o::create_renderbuffer(cx, this)
+        fb::create_renderbuffer(cx, this)
     }
 
     /// `WebGLShader? createShader(GLenum type)`
@@ -360,7 +366,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
 
     /// `WebGLTexture createTexture()`
     fn create_texture(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        o::create_texture(cx, this)
+        tb::create_texture(cx, this)
     }
 
     /// `undefined cullFace(GLenum mode)`.
@@ -496,7 +502,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         renderbuffertarget: u32,
         renderbuffer: Option<Platform>,
     ) -> b::Result<()> {
-        o::framebuffer_renderbuffer(
+        fb::framebuffer_renderbuffer(
             cx,
             this,
             (target, attachment, renderbuffertarget),
@@ -514,7 +520,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         texture: Option<Platform>,
         level: i32,
     ) -> b::Result<()> {
-        o::framebuffer_texture_2d(cx, this, target, attachment, textarget, texture, level)
+        fb::framebuffer_texture_2d(cx, this, target, attachment, textarget, texture, level)
     }
 
     /// `undefined frontFace(GLenum mode)`.
@@ -595,7 +601,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         attachment: u32,
         pname: u32,
     ) -> b::Result<Value> {
-        o::get_framebuffer_attachment_parameter(cx, this, target, attachment, pname)
+        fb::get_framebuffer_attachment_parameter(cx, this, target, attachment, pname)
     }
 
     /// `any getProgramParameter(WebGLProgram program, GLenum pname)`
@@ -624,7 +630,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         target: u32,
         pname: u32,
     ) -> b::Result<Value> {
-        o::get_renderbuffer_parameter(cx, this, target, pname)
+        fb::get_renderbuffer_parameter(cx, this, target, pname)
     }
 
     /// `any getShaderParameter(WebGLShader shader, GLenum pname)`
@@ -1255,7 +1261,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         level: i32,
         layer: i32,
     ) -> b::Result<()> {
-        o::framebuffer_texture_layer(cx, this, (target, attachment), texture, level, layer)
+        fb::framebuffer_texture_layer(cx, this, (target, attachment), texture, level, layer)
     }
 
     /// `undefined invalidateFramebuffer(GLenum target, sequence<GLenum> attachments)`: not done.
@@ -1297,7 +1303,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         internalformat: u32,
         pname: u32,
     ) -> b::Result<Value> {
-        o::get_internalformat_parameter(cx, this, (target, internalformat), pname)
+        fb::get_internalformat_parameter(cx, this, (target, internalformat), pname)
     }
 
     /// `undefined renderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height)`: not done.
@@ -3169,7 +3175,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         type_: u32,
         dst_data: Option<Gc<Object>>,
     ) -> b::Result<()> {
-        o::read_pixels(
+        fb::read_pixels(
             cx,
             this,
             [x, y, width, height],
@@ -3209,7 +3215,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         dst_data: Gc<Object>,
         dst_offset: u64,
     ) -> b::Result<()> {
-        o::read_pixels(
+        fb::read_pixels(
             cx,
             this,
             [x, y, width, height],

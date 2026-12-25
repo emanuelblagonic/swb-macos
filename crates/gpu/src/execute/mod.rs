@@ -14,27 +14,37 @@
 //! 3.0.6 §2.5), `CONTEXT_LOST` starts the reset check, and any other code
 //! is a gap in the browser's validation: logged with the command and
 //! reported in `Errors`.
+//!
+//! `objects.rs`, `state.rs`, `textures.rs` and `framebuffers.rs` hold the groups
+//! of records that [`Live::execute`] passes on: the shaders, programs and
+//! buffer data, the fixed-function state and draws, the images and samplers,
+//! the renderbuffers, blits and queries. `transform_feedback.rs`,
+//! `pixel_buffers.rs` and `compressed.rs` hold the groups of
+//! [`ExtCommand`] (ADR 0181 and 0182), and `levels.rs` the level ranges of
+//! textures (ADR 0182).
 
 use std::collections::HashMap;
 
 use swb_gl_ffi::{
-    AttribValue, Buffer, BufferData, Bytes, BytesMut, Framebuffer, GL_COLOR, GL_COLOR_ATTACHMENT0,
-    GL_CONTEXT_LOST, GL_DEPTH, GL_LINEAR, GL_NEAREST, GL_NO_ERROR, GL_NONE, GL_OUT_OF_MEMORY,
-    GL_STENCIL, GlContext, PixelLayout, Program, Query, Renderbuffer, Sampler, Shader,
-    SharedMemory, Texture, UniformLocation, VertexArray, group_size,
+    Buffer, Bytes, BytesMut, Framebuffer, GL_COLOR_ATTACHMENT0, GL_CONTEXT_LOST, GL_NO_ERROR,
+    GL_NONE, GL_OUT_OF_MEMORY, GlContext, PixelLayout, Program, Query, Renderbuffer, Sampler,
+    Shader, SharedMemory, Texture, UniformLocation, VertexArray, group_size,
 };
 use swb_gpu_ipc::{
-    Attachment, BufferSource, Capability, ClearValue, ColorBuffer, Command, Data, ErrorCode,
-    ExtCommand, Face, FramebufferTarget, ImageTarget, LossReason, PixelFormat, PixelStore,
-    PixelType, QueryTarget, ShaderKind, TextureTarget, ToBrowser, UniformName, UniformValues,
-    Vec4Value, cut_log,
+    Attachment, Capability, ColorBuffer, Command, Data, ErrorCode, ExtCommand, FramebufferTarget,
+    ImageTarget, LossReason, PixelFormat, PixelStore, PixelType, QueryTarget, ShaderKind,
+    TextureTarget, ToBrowser, UniformName, cut_log,
 };
 
 use crate::drawing::{DrawingBuffer, PageBindings, PageState};
 
 mod compressed;
+mod framebuffers;
 mod levels;
+mod objects;
 mod pixel_buffers;
+mod state;
+mod textures;
 mod transform_feedback;
 
 /// The size of the parts in which `BufferData::Zeroed` fills its zeros.
@@ -463,161 +473,23 @@ impl Live {
                     }
                 }
             }
-            Command::CreateShader { shader, kind } => {
-                objects
-                    .shaders
-                    .insert(*shader, (gl.create_shader(kind.gl())?, *kind));
+            Command::CreateShader { .. }
+            | Command::DeleteShader { .. }
+            | Command::CreateProgram { .. }
+            | Command::DeleteProgram { .. }
+            | Command::CompileShader { .. }
+            | Command::AttachShader { .. }
+            | Command::DetachShader { .. }
+            | Command::LinkProgram { .. }
+            | Command::UseProgram { .. }
+            | Command::Uniform { .. }
+            | Command::BindBuffer { .. }
+            | Command::BindUniformBuffer { .. }
+            | Command::PrimitiveRestart { .. }
+            | Command::UniformBlockBinding { .. }
+            | Command::BufferData { .. } => {
+                return self.execute_objects(command, uniform_names, env);
             }
-            Command::DeleteShader { shader } => {
-                if let Some((handle, _)) = objects.shaders.remove(shader) {
-                    gl.delete_shader(handle)?;
-                }
-            }
-            Command::CreateProgram { program } => {
-                let object = ProgramObject {
-                    program: gl.create_program()?,
-                    attached: Vec::new(),
-                    linked: false,
-                    uniforms: Vec::new(),
-                };
-                objects.programs.insert(*program, object);
-            }
-            Command::DeleteProgram { program } => {
-                if let Some(object) = objects.programs.remove(program) {
-                    gl.delete_program(object.program)?;
-                }
-            }
-            Command::CompileShader { shader, source } => {
-                let (handle, _) = objects
-                    .shaders
-                    .get(shader)
-                    .ok_or_else(|| refuse("shader"))?;
-                let source = copy(source, env.transfer)?;
-                gl.shader_source(handle, &source)?;
-                gl.compile_shader(handle)?;
-            }
-            Command::AttachShader { program, shader } => {
-                let object = objects
-                    .programs
-                    .get_mut(program)
-                    .ok_or_else(|| refuse("program"))?;
-                let (handle, _) = objects
-                    .shaders
-                    .get(shader)
-                    .ok_or_else(|| refuse("shader"))?;
-                gl.attach_shader(&object.program, handle)?;
-                object.attached.push(*shader);
-            }
-            Command::DetachShader { program, shader } => {
-                let object = objects
-                    .programs
-                    .get_mut(program)
-                    .ok_or_else(|| refuse("program"))?;
-                let (handle, _) = objects
-                    .shaders
-                    .get(shader)
-                    .ok_or_else(|| refuse("shader"))?;
-                let Some(at) = object.attached.iter().position(|s| s == shader) else {
-                    return Err(refuse("a shader that is not attached"));
-                };
-                gl.detach_shader(&object.program, handle)?;
-                object.attached.remove(at);
-            }
-            Command::LinkProgram { program, .. } => {
-                link(
-                    gl,
-                    objects,
-                    *program,
-                    uniform_names.unwrap_or_default(),
-                    env,
-                )?;
-            }
-            Command::UseProgram { program } => use_program(gl, objects, *program)?,
-            Command::Uniform { location, values } => {
-                let in_use = objects.in_use.as_ref().filter(|p| p.usable);
-                let Some(Some(location)) = in_use.and_then(|p| p.uniforms.get(*location as usize))
-                else {
-                    // The driver did not keep the uniform, or rejected the
-                    // program: nothing to set.
-                    return Ok(());
-                };
-                match values {
-                    UniformValues::Float { components, values } => {
-                        gl.uniform_float(location, usize::from(*components), values)?;
-                    }
-                    UniformValues::Int { components, values } => {
-                        gl.uniform_int(location, usize::from(*components), values)?;
-                    }
-                    UniformValues::Uint { components, values } => {
-                        gl.uniform_uint(location, usize::from(*components), values)?;
-                    }
-                    UniformValues::Matrix {
-                        columns,
-                        rows,
-                        values,
-                    } => {
-                        gl.uniform_matrix(
-                            location,
-                            usize::from(*columns),
-                            usize::from(*rows),
-                            values,
-                        )?;
-                    }
-                }
-            }
-            Command::BindBuffer { target, buffer } => {
-                let handle = optional(&objects.buffers, *buffer)?;
-                gl.bind_buffer(target.gl(), handle)?;
-            }
-            Command::BindUniformBuffer {
-                index,
-                buffer,
-                range,
-            } => {
-                let handle = optional(&objects.buffers, *buffer)?;
-                gl.bind_uniform_buffer(*index, handle, *range)?;
-            }
-            Command::PrimitiveRestart { on } => gl.primitive_restart(*on)?,
-            Command::UniformBlockBinding {
-                program,
-                block,
-                binding,
-            } => {
-                let object = objects
-                    .programs
-                    .get(program)
-                    .ok_or_else(|| refuse("program"))?;
-                // A program that the driver rejected has no blocks, and
-                // its draws are dropped.
-                if object.linked
-                    && let Some(index) = gl.uniform_block_index(&object.program, block)?
-                {
-                    gl.uniform_block_binding(&object.program, index, *binding)?;
-                }
-            }
-            Command::BufferData {
-                target,
-                source,
-                usage,
-            } => match source {
-                BufferSource::Data(data) => {
-                    let bytes = bytes(data, env.transfer)?;
-                    gl.buffer_data(target.gl(), BufferData::Bytes(bytes), usage.gl())?;
-                }
-                BufferSource::Zeroed(size) => {
-                    gl.buffer_data(target.gl(), BufferData::Size(*size), usage.gl())?;
-                    // Not past an `OUT_OF_MEMORY` of the allocation.
-                    self.driver_errors(command, env)?;
-                    let gl = &self.gl;
-                    let mut offset = 0;
-                    while offset < *size {
-                        let part = (*size - offset).min(env.zeros.len() as u64) as usize;
-                        let zeros = env.zeros.get(..part).unwrap_or_default();
-                        gl.buffer_sub_data(target.gl(), offset, Bytes::Slice(zeros))?;
-                        offset += part as u64;
-                    }
-                }
-            },
             Command::EnableVertexAttribArray { index } => gl.enable_vertex_attrib_array(*index)?,
             Command::DisableVertexAttribArray { index } => {
                 gl.disable_vertex_attrib_array(*index)?;
@@ -903,7 +775,7 @@ impl Live {
                 };
                 gl.read_buffer(mapped)?;
             }
-            _ => self.execute_5b(command, env)?,
+            _ => self.execute_state_and_draws(command, env)?,
         }
         Ok(())
     }
@@ -929,540 +801,6 @@ impl Live {
             }
         }
     }
-
-    /// The records of step 5b1: the fixed-function state (the values that
-    /// the drawing buffer's own work restores go to [`PageState`]),
-    /// `clearBuffer*`, buffer ranges, vertex attributes and arrays, the
-    /// instanced draws.
-    #[allow(clippy::too_many_lines, reason = "one arm per command")]
-    fn execute_5b(&mut self, command: &Command<'_>, env: &mut Env<'_>) -> Result<(), Lost> {
-        let gl = &mut self.gl;
-        let objects = &mut self.objects;
-        let state = &mut self.state;
-        let usable = objects.in_use.as_ref().is_some_and(|p| p.usable);
-        match command {
-            Command::ClearColor { color } => {
-                gl.clear_color(*color)?;
-                state.clear_color = *color;
-            }
-            Command::ClearDepth { depth } => {
-                gl.clear_depth(*depth)?;
-                state.clear_depth = *depth;
-            }
-            Command::ClearStencil { value } => {
-                gl.clear_stencil(*value)?;
-                state.clear_stencil = *value;
-            }
-            Command::ColorMask { mask } => {
-                gl.color_mask(*mask)?;
-                state.color_mask = *mask;
-            }
-            Command::StencilMask { face, mask } => {
-                gl.stencil_mask_separate(face.gl(), *mask)?;
-                if *face != Face::Back {
-                    state.stencil_mask = *mask;
-                }
-                if *face != Face::Front {
-                    state.stencil_back_mask = *mask;
-                }
-            }
-            Command::DepthFunc { func } => gl.depth_func(func.gl())?,
-            Command::DepthRange { near, far } => gl.depth_range(*near, *far)?,
-            Command::CullFace { face } => gl.cull_face(face.gl())?,
-            Command::FrontFace { mode } => gl.front_face(mode.gl())?,
-            Command::BlendEquation { rgb, alpha } => gl.blend_equation(rgb.gl(), alpha.gl())?,
-            Command::BlendFuncSeparate {
-                source_rgb,
-                destination_rgb,
-                source_alpha,
-                destination_alpha,
-            } => gl.blend_func_separate(
-                [source_rgb, destination_rgb, source_alpha, destination_alpha].map(|f| f.gl()),
-            )?,
-            Command::BlendColor { color } => gl.blend_color(*color)?,
-            Command::StencilFunc {
-                face,
-                func,
-                reference,
-                mask,
-            } => gl.stencil_func(face.gl(), func.gl(), *reference, *mask)?,
-            Command::StencilOp {
-                face,
-                fail,
-                depth_fail,
-                pass,
-            } => gl.stencil_op(face.gl(), [fail.gl(), depth_fail.gl(), pass.gl()])?,
-            Command::Scissor {
-                x,
-                y,
-                width,
-                height,
-            } => gl.scissor(*x, *y, *width as i32, *height as i32)?,
-            Command::LineWidth { width } => gl.line_width(*width)?,
-            Command::PolygonOffset { factor, units } => gl.polygon_offset(*factor, *units)?,
-            Command::SampleCoverage { value, invert } => gl.sample_coverage(*value, *invert)?,
-            Command::Hint { target, mode } => gl.hint(target.gl(), mode.gl())?,
-            Command::ClearBuffer { drawbuffer, value } => {
-                if *drawbuffer >= env.limits.draw_buffers {
-                    return Err(refuse("a draw buffer past the driver's limit"));
-                }
-                let index = *drawbuffer as i32;
-                match value {
-                    ClearValue::Color(Vec4Value::Float(v)) => {
-                        gl.clear_buffer_float(GL_COLOR, index, v)?;
-                    }
-                    ClearValue::Color(Vec4Value::Int(v)) => {
-                        gl.clear_buffer_int(GL_COLOR, index, v)?;
-                    }
-                    ClearValue::Color(Vec4Value::Uint(v)) => gl.clear_buffer_uint(index, v)?,
-                    ClearValue::Depth(depth) => {
-                        gl.clear_buffer_float(GL_DEPTH, 0, &[*depth, 0.0, 0.0, 0.0])?;
-                    }
-                    ClearValue::Stencil(stencil) => {
-                        gl.clear_buffer_int(GL_STENCIL, 0, &[*stencil, 0, 0, 0])?;
-                    }
-                    ClearValue::DepthStencil { depth, stencil } => {
-                        gl.clear_buffer_depth_stencil(*depth, *stencil)?;
-                    }
-                }
-            }
-            Command::BufferSubData {
-                target,
-                offset,
-                data,
-            } => {
-                let bytes = bytes(data, env.transfer)?;
-                gl.buffer_sub_data(target.gl(), *offset, bytes)?;
-            }
-            Command::CopyBufferSubData {
-                read,
-                write,
-                read_offset,
-                write_offset,
-                size,
-            } => gl.copy_buffer_sub_data(
-                [read.gl(), write.gl()],
-                *read_offset,
-                *write_offset,
-                *size,
-            )?,
-            Command::VertexAttrib { index, value } => {
-                let value = match *value {
-                    Vec4Value::Float(v) => AttribValue::Float(v),
-                    Vec4Value::Int(v) => AttribValue::Int(v),
-                    Vec4Value::Uint(v) => AttribValue::Uint(v),
-                };
-                gl.vertex_attrib(*index, &value)?;
-            }
-            Command::VertexAttribIPointer {
-                index,
-                size,
-                kind,
-                stride,
-                offset,
-            } => gl.vertex_attrib_i_pointer(
-                *index,
-                i32::from(*size),
-                kind.gl(),
-                *stride as i32,
-                u64::from(*offset),
-            )?,
-            Command::VertexAttribDivisor { index, divisor } => {
-                gl.vertex_attrib_divisor(*index, *divisor)?;
-            }
-            Command::DrawArraysInstanced {
-                mode,
-                first,
-                count,
-                instances,
-            } => {
-                if usable {
-                    let instances = Some(*instances as i32);
-                    drawn(
-                        gl.draw_arrays_instanced(
-                            mode.gl(),
-                            *first as i32,
-                            *count as i32,
-                            instances,
-                        ),
-                        env,
-                    )?;
-                }
-            }
-            Command::DrawElementsInstanced {
-                mode,
-                count,
-                kind,
-                offset,
-                instances,
-            } => {
-                if usable {
-                    let (offset, instances) = (u64::from(*offset), Some(*instances as i32));
-                    drawn(
-                        gl.draw_elements_instanced(
-                            mode.gl(),
-                            *count as i32,
-                            kind.gl(),
-                            offset,
-                            instances,
-                        ),
-                        env,
-                    )?;
-                }
-            }
-            Command::CreateVertexArray { vertex_array } => {
-                objects
-                    .vertex_arrays
-                    .insert(*vertex_array, gl.create_vertex_array()?);
-            }
-            Command::DeleteVertexArray { vertex_array } => {
-                if let Some(handle) = objects.vertex_arrays.remove(vertex_array) {
-                    gl.delete_vertex_array(handle)?;
-                }
-            }
-            Command::BindVertexArray { vertex_array } => {
-                let handle = optional(&objects.vertex_arrays, *vertex_array)?;
-                gl.bind_vertex_array(handle)?;
-            }
-            other => return self.execute_textures(other, env),
-        }
-        Ok(())
-    }
-
-    /// The records of step 5b2: images, copies and samplers.
-    #[allow(clippy::too_many_lines, reason = "one arm per command")]
-    fn execute_textures(&mut self, command: &Command<'_>, env: &mut Env<'_>) -> Result<(), Lost> {
-        let limits = env.limits;
-        let gl = &mut self.gl;
-        let objects = &mut self.objects;
-        match command {
-            Command::TexImage {
-                target,
-                level,
-                internal,
-                size,
-                format,
-                kind,
-                store,
-                pixels,
-            } => {
-                check_image_size(*target, *size, limits)?;
-                objects.compressed.replaced(*target, *level, *size);
-                let data = match pixels {
-                    Some(data) => Some(bytes(data, env.transfer)?),
-                    None => None,
-                };
-                let layout = layout(store);
-                let (t, l) = (target.gl(), *level as i32);
-                if target.is_3d() {
-                    gl.tex_image_3d(
-                        t,
-                        l,
-                        internal.gl(),
-                        *size,
-                        format.gl(),
-                        kind.gl(),
-                        &layout,
-                        data,
-                    )?;
-                } else {
-                    let flat = [size[0], size[1]];
-                    gl.tex_image_2d(
-                        t,
-                        l,
-                        internal.gl(),
-                        flat,
-                        format.gl(),
-                        kind.gl(),
-                        &layout,
-                        data,
-                    )?;
-                }
-                if pixels.is_none() {
-                    let image = Image {
-                        target: *target,
-                        level: *level,
-                        size: *size,
-                    };
-                    fill_zeros(gl, image, (*format, *kind), env.zeros)?;
-                }
-            }
-            Command::TexSubImage2d {
-                target,
-                level,
-                offset,
-                size,
-                format,
-                kind,
-                store,
-                pixels,
-            } => {
-                let pixels = bytes(pixels, env.transfer)?;
-                gl.tex_sub_image_2d(
-                    target.gl(),
-                    *level as i32,
-                    offset.map(|v| v as i32),
-                    *size,
-                    format.gl(),
-                    kind.gl(),
-                    &layout(store),
-                    pixels,
-                )?;
-            }
-            Command::CopyTexSubImage {
-                target,
-                level,
-                offset,
-                x,
-                y,
-                width,
-                height,
-            } => {
-                let from_drawing_buffer = self.state.read_framebuffer.is_none();
-                if from_drawing_buffer {
-                    self.drawing.prepare_read(gl, &self.state)?;
-                }
-                let source = [*x as i32, *y as i32];
-                let copied = if target.is_3d() {
-                    gl.copy_tex_sub_image_3d(
-                        target.gl(),
-                        *level as i32,
-                        offset.map(|v| v as i32),
-                        source,
-                        [*width, *height],
-                    )
-                } else {
-                    gl.copy_tex_sub_image_2d(
-                        target.gl(),
-                        *level as i32,
-                        [offset[0] as i32, offset[1] as i32],
-                        source,
-                        [*width, *height],
-                    )
-                };
-                if from_drawing_buffer {
-                    let page = page_bindings(objects, &self.state);
-                    self.drawing.rebind(gl, &self.state, Some(page))?;
-                }
-                copied?;
-            }
-            Command::CreateSampler { sampler } => {
-                objects.samplers.insert(*sampler, gl.create_sampler()?);
-            }
-            Command::DeleteSampler { sampler } => {
-                if let Some(handle) = objects.samplers.remove(sampler) {
-                    gl.delete_sampler(handle)?;
-                }
-            }
-            Command::BindSampler { unit, sampler } => {
-                if *unit >= limits.texture_units {
-                    return Err(refuse("a texture unit past the driver's limit"));
-                }
-                let handle = optional(&objects.samplers, *sampler)?;
-                gl.bind_sampler(*unit, handle)?;
-            }
-            Command::SamplerParameter {
-                sampler,
-                parameter,
-                value,
-            } => {
-                let handle = optional(&objects.samplers, Some(*sampler))?
-                    .ok_or_else(|| refuse("sampler"))?;
-                gl.sampler_parameteri(handle, parameter.gl(), *value)?;
-            }
-            Command::SamplerParameterFloat {
-                sampler,
-                parameter,
-                value,
-            } => {
-                let handle = optional(&objects.samplers, Some(*sampler))?
-                    .ok_or_else(|| refuse("sampler"))?;
-                let value = float_parameter(*parameter, *value, limits);
-                gl.sampler_parameterf(handle, parameter.gl(), value)?;
-            }
-            other => return self.execute_framebuffers(other, env),
-        }
-        Ok(())
-    }
-
-    /// The framebuffer bound to `target` by the page (`None`: the drawing
-    /// buffer, which takes no attachments).
-    fn bound_page_framebuffer(&self, target: FramebufferTarget) -> Result<u32, Lost> {
-        let bound = if target == FramebufferTarget::ReadFramebuffer {
-            self.state.read_framebuffer
-        } else {
-            self.state.draw_framebuffer
-        };
-        bound.ok_or_else(|| refuse("an attachment to framebuffer 0"))
-    }
-
-    /// The records of step 5b3: renderbuffers, layers, blits, queries.
-    #[allow(clippy::too_many_lines, reason = "one arm per command")]
-    fn execute_framebuffers(
-        &mut self,
-        command: &Command<'_>,
-        env: &mut Env<'_>,
-    ) -> Result<(), Lost> {
-        let limits = env.limits;
-        match command {
-            Command::CreateRenderbuffer { renderbuffer } => {
-                let handle = self.gl.create_renderbuffer()?;
-                // A name is a renderbuffer object from its first bind
-                // (OpenGL ES 3.0.6 §4.4.2.1): a page may attach the
-                // renderbuffer before it gives it storage.
-                self.gl.bind_renderbuffer(Some(&handle))?;
-                self.gl.bind_renderbuffer(None)?;
-                self.objects.renderbuffers.insert(*renderbuffer, handle);
-            }
-            Command::DeleteRenderbuffer { renderbuffer } => {
-                if let Some(handle) = self.objects.renderbuffers.remove(renderbuffer) {
-                    self.gl.delete_renderbuffer(handle)?;
-                }
-            }
-            Command::RenderbufferStorage {
-                renderbuffer,
-                samples,
-                format,
-                width,
-                height,
-            } => {
-                if *width > limits.renderbuffer_size || *height > limits.renderbuffer_size {
-                    return Err(refuse("a renderbuffer larger than the driver's limit"));
-                }
-                if i64::from(*samples) > limits.samples {
-                    return Err(refuse("more samples than the driver's limit"));
-                }
-                if self.objects.scratch.is_none() {
-                    self.objects.scratch = Some(self.gl.create_framebuffer()?);
-                }
-                let objects = &self.objects;
-                let (Some(handle), Some(scratch)) = (
-                    objects.renderbuffers.get(renderbuffer),
-                    objects.scratch.as_ref(),
-                ) else {
-                    return Err(refuse("renderbuffer"));
-                };
-                self.gl.bind_renderbuffer(Some(handle))?;
-                self.gl.renderbuffer_storage(
-                    *samples as i32,
-                    format.gl(),
-                    *width as i32,
-                    *height as i32,
-                )?;
-                self.gl.bind_renderbuffer(None)?;
-                if *width > 0 && *height > 0 {
-                    let page = page_bindings(objects, &self.state);
-                    crate::drawing::clear_renderbuffer(
-                        &self.gl,
-                        scratch,
-                        handle,
-                        *format,
-                        &self.state,
-                        (page, self.drawing.framebuffer()),
-                    )?;
-                }
-            }
-            Command::FramebufferRenderbuffer {
-                target,
-                attachment,
-                renderbuffer,
-            } => {
-                self.bound_page_framebuffer(*target)?;
-                if color_index(*attachment).is_some_and(|i| i >= limits.color_attachments) {
-                    return Err(refuse("a color attachment past the driver's limit"));
-                }
-                let handle = optional(&self.objects.renderbuffers, *renderbuffer)?;
-                self.gl
-                    .framebuffer_renderbuffer(target.gl(), attachment.gl(), handle)?;
-            }
-            Command::FramebufferTextureLayer {
-                target,
-                attachment,
-                texture,
-                level,
-                layer,
-            } => {
-                self.bound_page_framebuffer(*target)?;
-                if color_index(*attachment).is_some_and(|i| i >= limits.color_attachments) {
-                    return Err(refuse("a color attachment past the driver's limit"));
-                }
-                if *layer >= limits.array_layers.max(limits.texture_3d_size) {
-                    return Err(refuse("a layer past the driver's limit"));
-                }
-                let handle = optional(&self.objects.textures, *texture)?;
-                self.gl.framebuffer_texture_layer(
-                    target.gl(),
-                    attachment.gl(),
-                    handle,
-                    *level as i32,
-                    *layer as i32,
-                )?;
-            }
-            Command::BlitFramebuffer {
-                source,
-                destination,
-                mask,
-                linear,
-            } => {
-                // The page's framebuffer 0 is the drawing buffer's, which is
-                // bound in its place (the driver checks the multisample
-                // rules of OpenGL ES 3.0.6 §4.3.3 again).
-                let filter = if *linear { GL_LINEAR } else { GL_NEAREST };
-                self.gl.blit(*source, *destination, *mask, filter)?;
-            }
-            Command::CreateQuery { query } => {
-                let handle = self.gl.create_query()?;
-                self.objects.queries.insert(
-                    *query,
-                    QueryObject {
-                        query: handle,
-                        last_end: None,
-                        active: false,
-                    },
-                );
-            }
-            Command::DeleteQuery { query } => {
-                if let Some(object) = self.objects.queries.remove(query) {
-                    if object.active {
-                        return Err(refuse("a delete of an active query"));
-                    }
-                    self.gl.delete_query(object.query)?;
-                }
-            }
-            Command::BeginQuery { target, query } => {
-                let objects = &mut self.objects;
-                let slot = target.slot();
-                let Some(object) = objects.queries.get_mut(query) else {
-                    return Err(refuse("query"));
-                };
-                if objects.active_queries[slot].is_some() || object.active {
-                    return Err(refuse("a begin of an active query or target"));
-                }
-                self.gl.begin_query(target.gl(), &object.query)?;
-                object.active = true;
-                objects.active_queries[slot] = Some((*query, *target));
-            }
-            Command::EndQuery { target, serial } => {
-                let objects = &mut self.objects;
-                let slot = target.slot();
-                let Some((query, begun)) = objects.active_queries[slot] else {
-                    return Err(refuse("an end without an active query"));
-                };
-                if begun != *target {
-                    return Err(refuse("an end of another target"));
-                }
-                self.gl.end_query(target.gl())?;
-                objects.active_queries[slot] = None;
-                if let Some(object) = objects.queries.get_mut(&query) {
-                    object.active = false;
-                    object.last_end = Some(*serial);
-                }
-                env.ended_queries.push((query, *serial));
-            }
-            other => return Err(refuse(&format!("an unknown record {}", describe(other)))),
-        }
-        Ok(())
-    }
 }
 
 /// The six faces of a cube map, in the order of their values.
@@ -1482,31 +820,6 @@ struct Image {
     target: ImageTarget,
     level: u32,
     size: [u32; 3],
-}
-
-/// Refuses an image larger than the driver's limits (the decoder checked
-/// the protocol's).
-fn check_image_size(
-    target: ImageTarget,
-    size: [u32; 3],
-    limits: &DriverLimits,
-) -> Result<(), Lost> {
-    let [width, height, depth] = size;
-    let fits = match target {
-        ImageTarget::Texture2d => width <= limits.texture_size && height <= limits.texture_size,
-        ImageTarget::Texture3d => size.iter().all(|&side| side <= limits.texture_3d_size),
-        ImageTarget::Texture2dArray => {
-            width <= limits.texture_size
-                && height <= limits.texture_size
-                && depth <= limits.array_layers
-        }
-        _ => width <= limits.cube_map_size && height <= limits.cube_map_size,
-    };
-    if fits {
-        Ok(())
-    } else {
-        Err(refuse("a texture larger than the driver's limit"))
-    }
 }
 
 /// Fills `image` with zeros of `format` and `kind` (WebGL 1 §5.14.8: new

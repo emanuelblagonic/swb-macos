@@ -137,3 +137,64 @@ pub(crate) fn hostile_functions(path: &str, prefix: &str) -> (Vec<String>, usize
     names.sort_unstable();
     (names, source.matches("\n@case(").count())
 }
+
+/// The defined test `name` of `file`, as a problem text if it is not.
+pub(crate) fn test_problem(
+    item: &str,
+    file: &str,
+    name: &str,
+    ignored: bool,
+    out: &mut Vec<String>,
+) {
+    match std::fs::read_to_string(repo_root().join(file)) {
+        Ok(source) if defines(file, &source, name, ignored) => {}
+        Ok(_) => out.push(format!("{item}: {file} has no test or case {name}")),
+        Err(e) => out.push(format!("{item}: {file}: {e}")),
+    }
+}
+
+/// The number of entries of the table `name` (a `const NAME: ... = &[` up to its first
+/// `];`) in the source `file`, as rustfmt writes it: a table of one tuple opens with
+/// `= &[(`; in a longer table, each entry opens a line with four spaces and `(`.
+pub(crate) fn table_entries(file: &str, name: &str) -> usize {
+    let source = read(file);
+    let start = source
+        .find(&format!("const {name}:"))
+        .unwrap_or_else(|| panic!("{file} has no table {name}"));
+    let table = source[start..]
+        .split("];")
+        .next()
+        .expect("a table ends with `];`");
+    let mut lines = table.lines();
+    if lines.next().is_some_and(|l| l.ends_with("= &[(")) {
+        return 1;
+    }
+    lines.filter(|l| l.starts_with("    (")).count()
+}
+
+/// The check of the hostile cases of the Python files `files` (file, name prefix, count):
+/// every case has a decorator, the count is right and the cases are exactly the named ones
+/// (`named`: file and function). Returns the number of cases of all the files.
+pub(crate) fn check_hostile_files(files: &[(&str, &str, usize)], named: &[&(&str, &str)]) -> usize {
+    let mut total = 0;
+    for (file, prefix, count) in files {
+        let (cases, decorators) = hostile_functions(file, prefix);
+        // A helper whose name starts with the prefix would have no decorator.
+        assert_eq!(
+            decorators,
+            cases.len(),
+            "{file}: a case has no decorator or a helper has one"
+        );
+        assert_eq!(cases.len(), *count, "{file}");
+        let mut mine: Vec<String> = named
+            .iter()
+            .filter(|(f, _)| f == file)
+            .map(|(_, n)| (*n).to_owned())
+            .collect();
+        mine.sort_unstable();
+        mine.dedup();
+        assert_eq!(cases, mine, "the cases of {file} and the maps differ");
+        total += cases.len();
+    }
+    total
+}

@@ -2,18 +2,23 @@
 //! (ADR 0180 section 5).
 //!
 //! Every shader of a page goes through [`compile`] before the driver sees
-//! it. The front end (M23 step 4b): characters and lines, the `#version`
-//! rule, the preprocessor, tokens, the parser into an arena tree, the
-//! limits against hostile shaders, and the info log in Chromium's form. The
-//! semantic checks (step 4c, `sema/`): types, scopes, qualifiers,
-//! precision, constant folding, statements, the built-in variables and
-//! functions; their results are in [`types::Info`]. The link (step 4d,
-//! [`link`]): interface matching, attribute locations, the counting of
-//! GLSL ES 3.00 chapter 11 that Chromium does at link, and the reflection;
-//! it writes the emitted text of both shaders (`emit`): new GLSL ES 3.00
-//! from the checked tree, with renamed names and the defensive transforms
-//! (ADR 0061 sections 4 and 5), or GLSL 4.10 for the OpenGL of macOS
-//! ([`Dialect`], ADR 0179).
+//! it. The modules:
+//!
+//! - `chars`, `pp`, `token`, `parser`, `tree`: the front end. Characters and
+//!   lines, the `#version` rule, the preprocessor, tokens, the parser into an
+//!   arena tree.
+//! - `limits`, `diag`: the limits against hostile shaders, and the info log
+//!   in Chromium's form.
+//! - `sema`, `types`: the semantic checks: types, scopes, qualifiers,
+//!   precision, constant folding, statements, the built-in variables and
+//!   functions; their results are in [`types::Info`].
+//! - [`link`]: interface matching, attribute locations, the counting of
+//!   GLSL ES 3.00 chapter 11 that Chromium does at link, and the
+//!   reflection.
+//! - `emit`, `names`: the emitted text of both shaders: new GLSL ES 3.00
+//!   from the checked tree, with renamed names and the defensive transforms
+//!   (ADR 0061 sections 4 and 5), or GLSL 4.10 for the OpenGL of macOS
+//!   ([`Dialect`], ADR 0179).
 //!
 //! A shader without `#version 300 es` is GLSL ES 1.00 ([`Version`]): the
 //! same front end with the keywords, built-ins and rules of that language

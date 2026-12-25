@@ -3533,9 +3533,12 @@ What changed:
 
 - **A canvas with a scale.** The aquarium has a canvas of 1024 x 1024 pixels
   that CSS stretches over the window. The general path of the raster took
-  56 ms on one thread for 2560 x 1636 device pixels; `raster/scale.rs` takes
-  1.5 to 2.1 ms on six (`cargo test --release -p swb-paint --lib
-  scale::tests::time -- --ignored --nocapture`). Videos take the same path.
+  56 ms on one thread for 2560 x 1636 device pixels; a path of its own took
+  1.5 to 2.1 ms on six. Videos take the same path. Since 2026-12-25 it is
+  the original's `raster/image_fast.rs` with threads: 2.2 ms with
+  source-over and 1.6 ms for a video, with the general path's bytes
+  (`cargo test --release -p swb-paint --lib time_of_a_scaled_canvas --
+  --ignored --nocapture`).
 - **Records that are sent early.** The page sent its records at the end of
   the script, so the GPU process first waited for the script and then the
   page for the GPU process (17 of 59 ms). Now 64 KiB of records go to a GPU

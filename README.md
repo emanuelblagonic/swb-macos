@@ -67,6 +67,11 @@ pinned FFmpeg first (once; it needs `nasm`) and links PipeWire
 (`libpipewire-0.3-dev`). On macOS it needs neither: it uses the tools of
 Xcode and Core Audio. See ADR 0047.
 
+A full build has every optional feature (today media and WebGL):
+`just run-full --js <url>`, or `just build-full` for the binary alone.
+WebGL needs EGL at run time (`libEGL.so.1`); without it, pages get no
+WebGL context. See ADR 0060.
+
 Without `just`: `cargo run --release -p swb -- https://senko.net/`. The
 binary is `target/release/swb`.
 
@@ -149,12 +154,13 @@ See `swb --help` for all options.
 
 Early development.
 
-- Fifteen [target pages](docs/targets.md) work and match Chromium:
+- Sixteen [target pages](docs/targets.md) work and match Chromium:
   senko.net, Hacker News, a Wikipedia article, a Craigslist posting, the
   Ars Technica and BBC front pages, the GitHub page of this repository,
   an OpenStreetMap map, the videojs.org player, a live radio stream on
   1.fm, a clock, two canvas games, the YouTube watch page with playback,
-  and git.kernel.org behind its proof-of-work challenge. Most of them
+  git.kernel.org behind its proof-of-work challenge, and a WebGL 2 voxel
+  game. Most of them
   also work with JavaScript on, with the interactions that the targets
   list names.
 - swb has its own JavaScript engine (`crates/js*`); 41,877 tests of its

@@ -31,16 +31,13 @@ error.
 import json
 import logging
 import os
-import subprocess
-import threading
 import time
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from swbtools import automation, paths, swb
-from swbtools.gui_latency import TOOLBAR_HEIGHT, gui_environment, start_xvfb, stop
-from swbtools.gui_pointer_lock import Result, collect, move_by, report
+from swbtools.gui_checks import Result, click_at, count_log, gui_session, move_by, report
+from swbtools.gui_latency import TOOLBAR_HEIGHT
 from swbtools.pages import read_meta
 from swbtools.xinput import XDisplay, XError
 
@@ -49,6 +46,12 @@ log = logging.getLogger(__name__)
 PAGE_AREA = (1280, 720)
 """The page area in pixels: the window is this wide and `TOOLBAR_HEIGHT`
 higher."""
+
+GRABBED = "the cursor is grabbed"
+"""The text of the GUI's log line (`swb::gui::lock`) for a grab of the cursor."""
+
+RELEASED = "the cursor is released"
+"""The text of the log line for the release of the grab."""
 
 RENDERERS = ("llvmpipe", "default")
 """The values of `--renderer`."""
@@ -190,19 +193,16 @@ class Game:
 
 
 def _grabs(result: Result) -> int:
-    return sum("the cursor is grabbed" in line for line in result.log_lines)
+    return count_log(result, GRABBED)
 
 
 def _releases(result: Result) -> int:
-    return sum("the cursor is released" in line for line in result.log_lines)
+    return count_log(result, RELEASED)
 
 
 def _click_page(display: XDisplay, x: float, y: float) -> None:
     """A click at a point of the page area."""
-    display.motion(round(x), round(y) + TOOLBAR_HEIGHT)
-    time.sleep(0.2)
-    display.button(1, True)
-    display.button(1, False)
+    click_at(display, round(x), round(y) + TOOLBAR_HEIGHT)
 
 
 def _wait_log(result: Result, test: Any, timeout_s: float = 3.0) -> bool:
@@ -371,25 +371,17 @@ def run(swb_path: Path | None, renderer: str, as_json: bool) -> int:
     fixture = paths.fixture_directory("sunvale", True)
     meta = read_meta(fixture)
     result = Result()
-    xvfb, name = start_xvfb()
-    gui: subprocess.Popen[str] | None = None
-    display: XDisplay | None = None
-    reader: threading.Thread | None = None
     try:
-        display = XDisplay(name)
-        env: Mapping[str, str] = {**gui_environment(name, "swb::gui::lock=debug"), **environment}
-        gui = subprocess.Popen(
-            [str(binary), "--remote-port", "0", "--replay", str(fixture), "--js", meta.url],
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        reader = collect(gui.stderr, result.log_lines)
-        address = automation.read_address(gui)
-        window = display.wait_for_window(30.0)
-        display.move_resize(window, 0, 0, PAGE_AREA[0], PAGE_AREA[1] + TOOLBAR_HEIGHT)
-        with automation.Browser(address) as browser:
+        arguments = ["--replay", str(fixture), "--js", meta.url]
+        window_size = (PAGE_AREA[0], PAGE_AREA[1] + TOOLBAR_HEIGHT)
+        with (
+            gui_session(binary, arguments, result, window_size, environment) as (
+                display,
+                window,
+                address,
+            ),
+            automation.Browser(address) as browser,
+        ):
             if not browser.wait_for_load(int(TITLE_TIMEOUT_S * 1000)):
                 raise RuntimeError("the page did not load in time")
             drive(display, window, Game(browser), result)
@@ -398,14 +390,6 @@ def run(swb_path: Path | None, renderer: str, as_json: bool) -> int:
     except KeyError as error:
         # `Game.state` gives `{"error": ...}` when the page cannot answer.
         result.expect("the run completes", False, f"the page's state has no {error}")
-    finally:
-        if display is not None:
-            display.close()
-        if gui is not None:
-            stop(gui)
-        if reader is not None:
-            reader.join(timeout=2)
-        stop(xvfb)
     result.notes["renderer"] = renderer
     report(result, as_json)
     return 0 if result.passed else 1

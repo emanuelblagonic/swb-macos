@@ -119,7 +119,7 @@ pub(crate) struct ContextShared {
     /// The sink's drawing buffer does not have [`ContextShared::size`] yet:
     /// a resize waits for the next record, present or read
     /// ([`PageGl::apply_resize`]), so that many resizes in one task make
-    /// one in the GPU process (M23 step 5a4b; each resize there allocates
+    /// one in the GPU process (each resize there allocates
     /// and clears the buffers).
     pub(crate) resize_pending: Cell<bool>,
 }
@@ -182,7 +182,7 @@ pub(crate) enum Report {
         shader_log: String,
         link_log: String,
     },
-    /// Results of queries (M23 step 5b3).
+    /// Results of queries.
     QueryResults(Vec<QueryResult>),
 }
 

@@ -10,7 +10,8 @@
 //! everything that depends on state: whether an object is active, what a
 //! draw would write and whether the buffers have the room.
 
-use super::{IdKind, Ids, read_enum, read_id, read_new_id, read_optional_id};
+use super::decode::{read_enum, read_id, read_new_id, read_optional_id};
+use super::{IdKind, Ids};
 use crate::Error;
 use crate::enums::FeedbackMode;
 use crate::wire::{Reader, Writer};
@@ -33,7 +34,7 @@ const VARYINGS: u32 = 144;
 pub const MAX_FEEDBACK_BUFFERS: u32 = 4;
 /// The most outputs that a program captures: one for each component of
 /// `MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS`.
-pub const MAX_FEEDBACK_VARYINGS: u32 = 64;
+pub(crate) const MAX_FEEDBACK_VARYINGS: u32 = 64;
 /// The longest name of a captured output, as the driver knows it.
 pub const MAX_FEEDBACK_NAME: usize = 256;
 /// The largest offset or size of a range (`GLintptr` of a page).

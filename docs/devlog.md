@@ -4,6 +4,29 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-25: the original's M23 is merged
+
+- The original's last 5 commits (up to ad8163e5) are in: its fast raster paths for canvas images
+  (step 8c), the runs of the voxel game on an NVIDIA GPU (8b), the exit test of M23 (9), the
+  maintenance and the full builds (`just run-full`, `just lint-full`).
+- The maintenance had split the files that this port had changed most (`gpu/src/execute.rs`,
+  `gpu-ipc/src/command.rs`, the WebGL bindings), so 21 files had conflicts. The original's layout
+  is kept; this port's parts are beside it in files of their own (`compressed.rs`, `levels.rs`,
+  `pixel_buffers.rs`, `transform_feedback.rs`, `command/ext.rs`, `command/feedback.rs`).
+- Both sides had a fast path for scaled images. There is one now, the original's
+  (`paint/src/raster/image_fast.rs`), because it has the bytes of the general path; it got the
+  threads and the opaque video frames of ours. It takes 2.2 ms for 2560 x 1636 pixels where ours
+  took 1.6 ms, and the general path 54 ms.
+- The exit test of M23 counts this port's cases: 17 more probe cases, 3 departures of the shader
+  checker in place of 8, the higher score on the Khronos shaders.
+- Checks: every crate's tests on macOS: 8,154 passed, 1 failed under load
+  (`a_failed_resource_still_serves_its_cache`, 3 of 3 alone). All 2071 Khronos pages: 2050 pass, the
+  same 21 others as before the merge. 36 real pages loaded without a crash. 17 of the 20 with 3D
+  drew; Google Maps stopped at its consent page, the address of the deck.gl example is gone, and
+  Sketchfab's home page was still loading. Four scenes in the window: 60 to 61 frames a second.
+  A review with a clean context found no lost behaviour.
+- Next: Linux, then a publication.
+
 ## 2026-12-24: WebGL 1 and 2 on macOS: the rest of the interface
 
 - The backend stays Apple's OpenGL 4.1 (ADR 0179, "Update (2026-12-24)"): what pages missed
@@ -61,6 +84,61 @@ in commit messages, ADRs and other docs.
   memory and back.
 - Next: a path that keeps the canvas frame on the GPU; the probe tool and the hostile runner on
   macOS; a Linux build of the shared changes, which nobody compiled.
+
+## 2026-12-24: M23 done, target 16 accepted
+
+- The owner accepted target 16 after the try in the GUI. The exit test
+  records items 6 (WebGL off by default) and 9 (the try) as met; items
+  1 to 9 are met, 2 and 4 with listed departures.
+- The roadmap keeps a short summary of M23. The plan with the works list
+  and the results of steps 1 and 2, which ADR 0060 and the exit test
+  cite, are in `docs/milestone-records.md`; the other step results are in
+  the roadmap at 16768761 and in the commit messages.
+- The slow first 30 s of the owner's try: the GUI thread was busy all
+  the time, about 80 % of it in the page's own work (about 50 ms per
+  frame, 23 ms later). Backlog, "Performance".
+- Next: the owner picks the next milestone.
+
+## 2026-12-24: M23 maintenance, full builds
+
+- The owner tried the voxel game in the GUI (works item 9): it works.
+  The frame log: median 31 frames per second after the first 35 s in a
+  1280 x 860 window, 10 to 18 in the first 30 s (cause not known;
+  backlog). The owner keeps WebGL off in the default build (works item
+  6), as `media`.
+- Maintenance: two read-only reviews (27 items, no bug), one implementer
+  for 21 of them. Step labels in names and comments replaced by what the
+  code does; dead constants removed; narrower visibility; the large files
+  of `swb-gpu-ipc`, `swb-gpu` and `web/src/webgl/` split along their
+  parts. The browser takes the size of a pixel transfer from
+  `swb-gpu-ipc`; `swb-gl-ffi` keeps its copy (ADR 0060 section 8) and a
+  test compares the two. The exit tests of M22 and M23 share their guard
+  helpers, the two GUI tools share `gui_checks.py`. `just snapshot`:
+  no difference. Six items went to the backlog.
+- `just build-full` and `just run-full` build with every feature of the
+  crate `swb` (today `media` and `webgl`), so a new feature needs no new
+  recipe; `just lint-full` in `just check-media` keeps the features
+  building together.
+- Next: the M23 closing commit (target 16 accepted, the exit test's
+  items 6 and 9).
+
+## 2026-12-24: M23 step 9, the exit test
+
+- `crates/automation/tests/m23_exit.rs` maps the 9 works items of M23 to
+  their tests, probe cases, answer files, tool runs, hostile cases and
+  departures. Items 1, 3, 5, 6, 7 and 8 are met, 2 and 4 with listed
+  departures; item 9, the owner's try, is open, with the owner's decision
+  whether WebGL is on by default.
+- The other targets keep their scores in the default and the `webgl`
+  build; the hostile set passes (one stroke case is near its 5 s limit
+  and stops under load, as in M22).
+- The empty OpenStreetMap map seen twice in M23 is older than M23: under
+  a fixed CPU load the M23 plan commit's build fails too (1 of 50 runs;
+  the final build 5 of 50). Only the first tile is requested in a failing
+  run; the cause is in the backlog.
+- No test checks a reload with the saved world, the direction of mouse
+  look or the Wayland pointer lock: the owner's try covers them.
+- Next: the owner's try, then the maintenance of M23.
 
 ## 2026-12-23: small gaps of the macOS port: fonts and input methods
 
@@ -462,7 +540,6 @@ not drawn.
 - Learned: `closed` and `open` are members of the window, so a test script must not
   use them as counters.
 
-
 ## 2026-12-23: nested CSS rules, and the headers of Fetch Metadata
 
 - CSS Nesting 1 (all systems): style rules in style rules, `&`, conditional rules and
@@ -562,6 +639,35 @@ not drawn.
   later response with `unsafe-url` gets the full URL that the first policy hid.
 - Learned: the constructor of a document without scripts already starts its
   loads, so what its requests need must be in `DocumentInit`, not set later.
+
+## 2026-12-23: M23 step 8c, fast raster paths for canvas images
+
+- A reproduction of the voxel frame without WebGL showed where the
+  render goes: the two full-window canvas images took 84 % (scale 1) and
+  94 % (scale 2) of the instructions, in tiny-skia's pattern fill.
+- New fast paths draw a single image 1:1 or with bilinear scaling with
+  the general path's bytes: 5.0 times fewer instructions per frame at
+  scale 1 and 3.3 times fewer at scale 2. Differential tests compare them
+  with the general path; `just snapshot` does not change. The bilinear
+  arithmetic was measured as a black box.
+- In the GUI on the NVIDIA GPU: 49.7 frames per second at scale 1 (was
+  36.1), 20.9 at scale 2 (was 11.0). The page's own work is now the
+  larger part of a frame (about 27 ms at scale 2).
+- Next: step 9, the exit test, the hostile cases and the owner's try.
+
+## 2026-12-23: M23 step 8b, the voxel game on the NVIDIA GPU
+
+- The budgets of works item 2 are met on the GPU: the first world frame
+  at 2.55 s (budget 4 s), play in the GUI at 36 frames per second at 1280
+  x 720 (budget 30). Headless the game plays at 52 to 59 frames per
+  second.
+- swb's WebGL frames equal Chromium's on the same GPU in all ten views.
+- The GPU process needs at most 3.4 ms a frame; the per-draw `glGet` and
+  the zero fill of `texStorage*` are no problem (backlog items closed).
+- The GUI rasters the whole page in every frame of the game: 14 ms at
+  scale 1, 61 ms at scale 2 (11 frames per second). The owner chose a
+  step 8c for it before the try.
+- Next: step 8c, fast raster paths for canvas images.
 
 ## 2026-12-22: macOS, the profile and downloads
 

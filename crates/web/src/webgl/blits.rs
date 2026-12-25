@@ -1,5 +1,5 @@
 //! `blitFramebuffer` and `invalidate(Sub)Framebuffer` (WebGL 2 §5.14.6,
-//! OpenGL ES 3.0.6 §4.3.3 and §4.5; M23 step 5b3).
+//! OpenGL ES 3.0.6 §4.3.3 and §4.5).
 //!
 //! The rules of a blit and their order are Chromium's (probe case
 //! `blit-calls`), which adds to OpenGL ES 3.0.6: a buffer of the mask that

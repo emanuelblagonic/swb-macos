@@ -1,8 +1,9 @@
 # Milestone records
 
-Text from the roadmap at commit 1f701016 that tests, ADRs and docs cite:
-the works lists that the owner confirmed, the "Not in" lists, and the
-step results and surveys that are cited by name. Copied without change;
+Text from the roadmap at commit 1f701016 (M8 to M22) and 16768761 (M23)
+that tests, ADRs and docs cite: the works lists that the owner
+confirmed, the "Not in" lists, and the step results and surveys that are
+cited by name. Copied without change;
 the roadmap keeps a short summary of each milestone. Dates and numbers
 are as of the milestone; later changes are in the devlog.
 
@@ -1569,3 +1570,275 @@ What follows for the plan:
 in a page and in a worker) in 2 s. Baseline in swb (`tools/wpt/scores.json`):
 437 tests pass; in Chromium 4,607. One file crashes Chromium 148
 (`streams/piping/error-propagation-backward.any.js`).
+
+## M23
+
+M23: WebGL2 (the voxel game).
+
+### M23 plan
+
+Works list (confirmed by the owner, 2026-12-20):
+
+1. The voxel page in the GUI with JavaScript on, on the NVIDIA GPU: the
+   world renders as in Chromium (textured terrain, water, trees, sky with
+   sun and stars, shadows, fog, day and night) under the page's HUD.
+   Frames at fixed camera positions match Chromium's within a tolerance
+   that step 1 sets (GPUs round differently).
+2. The game plays as in Chromium: a click starts it; pointer lock
+   captures and hides the mouse, mouse look has no edge, and Esc frees
+   the mouse and shows the pause menu; move (W, A, S, D, Space), mine,
+   place, the hotbar (wheel, digits), inventory, controls, pause; a
+   reload keeps the saved world. Step 1 sets the budgets for the start
+   time and the frame rate at 1280 x 720 on the NVIDIA GPU (goal: at
+   least 30 frames per second after the start).
+3. Without a GPU (Mesa's llvmpipe) the page renders the same world,
+   slower. The automated tests run there, headless, and compare frames
+   with Chromium's.
+4. Every shader goes through swb's own GLSL ES 3.00 checker before the
+   driver sees it. The checker accepts the page's shaders, rejects
+   invalid shaders with a compile status and log as Chromium's, and has
+   a score on the shader tests of the Khronos WebGL conformance suite
+   (a subset that step 1 chooses; the score must not drop, as test262).
+5. Robustness: hostile pages (huge buffers and textures, many contexts,
+   very large draws, endless shaders) do not crash or hang swb. Memory
+   and draw time have limits. A lost or hung context gives the page
+   `webglcontextlost`; the browser keeps running.
+6. WebGL is a Cargo feature, as `media` is. Default builds have no
+   WebGL and behave as today. The owner decides at the end of M23
+   whether the feature is on by default.
+7. The other targets keep their scores with JavaScript on and off, in
+   builds with and without WebGL. OpenStreetMap (target 8) draws its
+   MapLibre thumbnails and vector maps with WebGL; they are measured,
+   not required (the Transport Map shows no tiles in Chromium either).
+8. The hostile set and the checks pass (`just check`, `just
+   check-media`, and the checks of the WebGL build).
+9. The owner's try in the GUI.
+
+Not in M23: Web Audio (owner, 2026-12-20); WebGL 1 contexts
+(`getContext('webgl')`, GLSL ES 1.00); extensions; `OffscreenCanvas` and
+WebGL in workers; WebGPU and WebXR.
+
+Steps:
+
+1. Survey (no change to swb): Chromium's frame time and script time per
+   frame, and the time of the world generation, with its JIT and without
+   (`--jitless`); frames at fixed camera positions with GPU and with
+   SwiftShader; the WebGL calls per frame (a counting wrapper); swb's
+   script time with a stub `WebGL2RenderingContext` that does nothing;
+   the Khronos conformance suite (license, GLSL ES 3.00 shader tests, the
+   subset); the fixtures with JavaScript on and off (committed, as for
+   targets 11 and 13: the owner agreed, 2026-12-20).
+2. Experiment on a separate branch (no checker): a crate for the EGL
+   and OpenGL ES calls (`unsafe`, as `media-ffi`); an off-screen context
+   through the EGL device platform (no window), the same code on the
+   NVIDIA GPU and on llvmpipe; the
+   page's calls only; the frame read back into the canvas image. It
+   measures the page's frame time and the cost of the read back, and
+   what a hostile page's endless shader (a loop that never ends) does to
+   the driver and to swb: on llvmpipe first, on the NVIDIA GPU only with
+   the owner's agreement, because a hung GPU can freeze the desktop.
+   The owner then decides on the design: the driver in a thread of the
+   browser, or in a separate process that can crash alone.
+3. ADRs: the WebGL architecture (process or thread, the `unsafe` crate,
+   limits, context loss) and the shader checker (GLSL ES 3.00 front end,
+   validation, the output to the driver).
+4. The shader checker (`implementer-hard`): preprocessor, parser, types,
+   the WebGL rules, the output; the conformance subset. Four parts (ADR
+   0061):
+   - 4a (`implementer`, tools only): `swbtools webgl-cts record`, which
+     records every compile and link that Chromium makes on the 60 Khronos
+     GLSL ES 3.00 pages (SwiftShader and llvmpipe), with the reflection
+     of each linked program; the data file in `crates/glsl/tests/data/`.
+     4a and 4b change separate parts and run in parallel; one commit.
+   - 4b: the crate `swb-glsl` with the front end (characters, the
+     preprocessor, tokens, the parser, the log, the limits, the hostile
+     shaders); verdicts of syntax only.
+   - 4c: types and the semantic rules, the built-in functions, constant
+     folding, the counting, the WebGL rules; the conformance score of
+     compile verdicts (status and first error line).
+   - 4d: reflection, link and the emitted shaders; the score of link
+     verdicts. The test that the driver compiles every emitted shader
+     needs the GPU process and comes with step 5a.
+5. The WebGL2 context (`implementer-hard`): the calls of the page with
+   the validation of the WebGL 2 specification; the other members of
+   `WebGL2RenderingContext` exist (step 1 decides which of them work and
+   which report an error and log a warning); resources, limits and
+   context loss. Two parts (owner, 2026-12-21): 5a, the GPU process and
+   the voxel page's calls; 5b, the other calls that ADR 0060 section 10
+   lists. 5b can move to the backlog after 5a. 5a has four parts, one
+   after the other, each with its own commit (ADR 0060). Everything runs
+   on llvmpipe; timing runs and runs on the GPU only with the owner's
+   agreement (2026-12-21):
+   - 5a1: the crate `swb-gl-ffi` (from the experiment, with the rules of
+     ADR 0060 section 8 and the declaration test against the Khronos
+     registry) and the protocol of `swb-gpu-ipc` (messages, commands,
+     shared files; the codec's hostile tests). No process yet.
+   - 5a2: the GPU process (`swb-gpu`, `swb --gpu-process`), `GpuHost`
+     (start, handshake, deadline, kill, restart, blame), `just
+     check-webgl`, the GPU process tests, and the test that llvmpipe
+     compiles and links every shader that the checker emits.
+   - 5a3: the IDL gating (`[SwbFeature=webgl]`), `WebGL2RenderingContext`
+     in `swb-web` with the validation and shadow state for the voxel
+     page's calls, the checker in `compileShader` and `linkProgram`, the
+     rule for members that are not done. Two parts (2026-12-22, too large
+     for one session): 5a3a, the IDL and its gating, the context object,
+     ids, the shadow state, the recorder, the not-done rule, the page's
+     state calls and buffers; 5a3b, shaders and programs with the checker,
+     uniforms, textures, framebuffers and draws.
+   - 5a4: the engine: the present into the canvas bitmap, context loss
+     and its events, a `GpuHost` per page; the probe cases of
+     `webgl-design.json` and the voxel page's views against Chromium on
+     llvmpipe; the WebGL hostile cases.
+   - 5b (owner, 2026-12-22: do it now, after a test of 5a on the NVIDIA
+     GPU): the other calls of ADR 0060 section 10, in three parts, one
+     after the other, each with its own commit:
+     - 5b1: the state calls (clear values, masks, depth, stencil, cull,
+       blend, scissor, `lineWidth`, `polygonOffset`, `sampleCoverage`,
+       `hint`) with their restore at the present, `clearBuffer*`,
+       `bufferSubData`, `copyBufferSubData`, `getBufferSubData`, uploads
+       over 64 MiB in parts, the current vertex attribute values,
+       `vertexAttribIPointer`, `vertexAttribDivisor`, the instanced and
+       range draws, vertex array objects.
+     - 5b2: textures: the WebGL 2 format and type table, `texImage2D/3D`,
+       `texSubImage2D`, `copyTex(Sub)Image*`, the sources
+       `HTMLImageElement` and WebGL canvases, the `compressedTex*` rule,
+       samplers, `getShaderPrecisionFormat`, the shadow sampler check.
+     - 5b3: renderbuffers (with multisample), `framebufferTextureLayer`,
+       `blitFramebuffer`, `invalidate(Sub)Framebuffer`,
+       `getInternalformatParameter`, queries, sync objects, the fragment
+       output types against the color buffers, `getUniformIndices`,
+       `getActiveUniforms`.
+6. Canvas 2D speed for the page's HUD (added after step 1;
+   `implementer-hard`): the hand
+   that the page draws in every frame (`drawHand`: a `clearRect` of the
+   whole 1280 x 720 canvas and up to 24 rotated `drawImage` calls) costs
+   34 to 39 ms in swb. The goal of 30 frames per second (works item 2)
+   needs at most 10 ms. Work in the Canvas 2D raster path (`swb-canvas`),
+   separate from the WebGL crates.
+7. Pointer lock in the GUI and in the engine; key events for a modifier
+   key alone (Shift is the page's sprint key; the backlog item of M8
+   feature 6d2 says that Shift, Control, Alt and Meta alone fire no key
+   events). Two parts:
+   - 7a: the engine, the bindings, the automation API, the Chromium
+     probes and the hostile cases; the GUI's key mapping of the modifier
+     keys (ADR 0062).
+   - 7b: the GUI's pointer lock: the cursor grab, the hidden cursor, the
+     relative motion of the window, Escape and the loss of focus.
+8. The page: comparison with Chromium, budgets, GUI; the other targets.
+   Two parts:
+   - 8a (agents, llvmpipe only, no times): probe cases of the voxel page
+     with the browsers' own pointer lock against Chromium; the voxel page
+     in the GUI of a `webgl` build on a private Xvfb (`swbtools
+     gui-voxel`); the other targets with JavaScript on and off in the
+     default and the `webgl` build (works item 7).
+   - 8b (timing runs and the NVIDIA GPU, owner's agreement of
+     2026-12-23: right after the 8a commit): the budgets of works item 2
+     (headless and in the GUI on a private Xvfb), the ten views on the GPU
+     against Chromium `gpu-egl` (works item 1), and the open GPU costs of
+     step 5 (the per-draw `glGet`, the zero fill of `texStorage*`).
+   - 8c (owner, 2026-12-23, after 8b; `implementer-hard`): the GUI rasters
+     the whole page in every frame of the game, about 16 ns a pixel: 14 ms
+     at scale 1 (36 frames per second), 61 ms at scale 2 (11 frames per
+     second). Fast raster paths for canvas images drawn without scaling
+     (an opaque copy, a premultiplied blend), measured at scale 1 and 2
+     before the owner's try.
+9. Exit test, hostile cases, the owner's try; then the maintenance.
+   - 9a (`measurer`): the other targets in the default and the `webgl`
+     build of the final code, and the whole hostile set (items 7, 8).
+   - 9b (`implementer`): the exit test `m23_exit.rs`.
+   - 9c (owner, 2026-12-24: after 9b; `measurer`, about 30 minutes of
+     CPU): is the empty OpenStreetMap map of 8a and 9a new in M23?
+
+### M23 step 1: results (2026-12-21)
+
+Details: `docs/testing.md`, "Probe the voxel game (M23 step 1)" and
+"Renderers and times of the voxel game (M23 step 1b)"; `docs/js-survey.md`,
+"sunvale".
+
+- Fixtures: `fixtures/pages/sunvale` (JavaScript off) and
+  `fixtures/js/sunvale` (JavaScript on), committed; one response of
+  67 KB, no other resource.
+- The probe `tools/probes/voxel-game.json` (11 cases, Chromium's answers
+  in `crates/engine/tests/data/voxel-game.json`): 10 fixed views (noon,
+  water, trees, far, the sun, sunset, night with stars, under water,
+  shadows, a block close by), mine and place, the menus, save and load,
+  the resolution drop. Three runs are byte-identical on each renderer.
+- WebGL work of the page: a frame in play makes about 450 calls with 48
+  indexed draws and uploads 150 to 245 KB (the moving meshes). The first
+  frame builds all 49 chunks (12.1 MB of vertex data, 146 draws). Each
+  edit of a block rebuilds a chunk and redraws the shadow map of all 49
+  chunks (98 draws). At the load: 2 programs, 154 buffers, a texture
+  array of 23 layers from 16 x 16 canvases, a 2048 x 2048 depth texture.
+- The page also uses (not named in the plan): Canvas 2D `drawImage` with a canvas source and
+  transforms (the hand, the item icons), `texSubImage3D` with a canvas
+  source, `drawBuffers([NONE])`, depth compare with `LINEAR` filter,
+  `KeyboardEvent.code`, `movementX`, `visibilitychange`, the Promise form
+  of `requestPointerLock()`.
+- Chromium's WebGL renderers, headless, without a window: SwiftShader
+  (the default), the GPU through Vulkan, the GPU through EGL and OpenGL
+  ES, llvmpipe through EGL. The tools take `--webgl NAME` (`swiftshader`,
+  `gpu-vulkan`, `gpu-egl`, `llvmpipe`). The EGL renderers use the drivers
+  of swb's planned path, so swb is compared with Chromium on the same
+  driver.
+- Tolerance for works items 1 and 3: the differences between the four
+  renderers (testing.md has the numbers). Eight views: grid mean at most
+  0.5, at most 1 % of the values more than 16 away. Water views (the
+  sparkle's `sin` of a large argument): grid mean at most 3, at most 7 %
+  more than 16 away. No view needs the exact hash. Tighten after swb's
+  first runs.
+- Chromium's times (1280 x 720, quiet machine, median of 3): with the JIT
+  the first frame of the world ends at 0.18 s (Vulkan) to 0.38 s (EGL:
+  the link status waits for the driver); without the JIT at 1.1 to 1.3 s.
+  On the GPU the page runs at 60 frames per second (callback 0.3 to
+  0.5 ms with the JIT, 1.3 to 2.6 ms without).
+- swb with a WebGL2 stub that does nothing (release build): the start
+  takes 2.45 s (script 0.72 s, world frame 1.74 s: 2.2 times Chromium
+  without the JIT, as expected). In play: the page's JavaScript 3 to
+  9 ms a frame, `drawHand` (Canvas 2D) 34 to 39 ms, the rest of the
+  pipeline 7 ms: 19 to 22 frames per second. The game state equals
+  Chromium's in all 70 compared values.
+- Budgets (works item 2): the start, from the navigation to the first
+  frame of the world, at most 4 s; play at 30 frames per second or more at
+  1280 x 720 on the GPU. The interpreter is not the limit; Canvas 2D is
+  (step 6).
+- The Khronos WebGL conformance suite (commit 39443210): MIT license;
+  swb may copy test shaders with the notice. `conformance2/glsl3` has 60
+  pages and about 210 cases; only 56 are static compile and link cases.
+  Step 4 records Chromium's verdicts instead: it runs the GLSL ES 3.00
+  pages in Chromium with a wrapper of the shader calls and keeps every
+  (source, compile status, log, link status) that Chromium sees, the
+  generated cases included. swb's checker runs on these without a
+  browser.
+
+### M23 step 2: results (2026-12-21)
+
+The experiment is on the branch `m23-webgl-experiment` (not merged);
+its notes are `docs/m23-webgl-experiment.md` on that branch. All times are medians of 3 runs on
+a quiet machine, release build, 1280 x 720.
+
+- Binding: own declarations of 10 EGL, 2 EGL device and 82 OpenGL ES
+  functions, loaded at run time with `libloading` (ISC) in a new crate
+  `swb-gl-ffi`, the only `unsafe` besides `media-ffi`. The display: the
+  surfaceless platform first, then the devices; the first display that
+  gives an OpenGL ES 3.0 context wins. No vendor names in code. Both
+  drivers give EGL 1.5, OpenGL ES 3.2 and robust buffer access.
+- The voxel page runs with real WebGL (no validation, no checker yet):
+  in all 10 views the WebGL canvas is bit for bit Chromium's on the same
+  driver (the GPU through EGL, and llvmpipe), with the same game state
+  and call counts.
+- Times on the GPU: the start reaches the first world frame at 2.57 s
+  (the stub: 2.45 s; the first EGL display costs 65 to 92 ms); per frame
+  the GL calls take 0.15 ms, the read back 0.3 to 2 ms, the copy into the
+  canvas 0.2 ms. The Canvas 2D hand still takes 35 to 43 ms (step 6).
+- A driver crashed the process: Mesa's `eglInitialize` of the hardware
+  device with `LIBGL_ALWAYS_SOFTWARE=1` (segfault).
+- An endless shader on llvmpipe: `drawArrays` and `glFlush` return, but
+  `glFinish`, `readPixels` and `eglDestroyContext` never return, and a
+  second context waits behind it. Only the end of the process stops it.
+  Not tested on the GPU.
+- Thread or process (the extra cost per frame against a GL thread, on
+  the GPU): the frame image through a pipe 0.95 ms (2.35 ms at 1920 x
+  1080); through shared memory (`memfd`, `glReadPixels` straight into
+  the mapping) 0.06 ms; with the commands in shared memory too 0.01 ms.
+- Decision (owner, 2026-12-21; ground rules): a separate GPU process
+  with shared memory, no thread version. Step 3 writes the ADRs.

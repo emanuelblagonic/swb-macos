@@ -632,3 +632,111 @@ fn canvas_2d_probe_cases_match_chromium_but_the_departures() {
         failures.join("\n")
     );
 }
+
+/// The frame of the voxel game without WebGL (M23 step 8c): an opaque
+/// canvas over the whole viewport (the WebGL canvas `#world`, drawn 1:1 at
+/// scale 1 and scaled 1.6 times with bilinear filtering at scale 2), a
+/// transparent one over it drawn 1:1 with `image-rendering: pixelated`
+/// (`#fx`), and a small HUD with `drop-shadow` filters, as
+/// `fixtures/js/sunvale` has them.
+const VOXEL_FRAME_PAGE: &str = "<!doctype html><style>
+body{margin:0;overflow:hidden;background:#85ceff;font:20px/1.2 monospace;color:white}
+canvas{image-rendering:pixelated}
+#world,#fx,#hud{position:fixed;inset:0;width:100%;height:100%}
+#world{image-rendering:auto}
+#hud{text-shadow:0 3px #142033,1px 1px #142033}
+#hearts{position:absolute;left:20px;top:20px;display:flex;gap:3px;filter:drop-shadow(0 2px 0 #11192f70)}
+#hearts i{width:24px;height:22px;background:#e0334a;border-radius:6px}
+#reticle{position:absolute;left:50%;top:50%;width:21px;height:21px;transform:translate(-50%,-50%);
+ filter:drop-shadow(0 1px 1px #0e162a) drop-shadow(0 0 1px #142135)}
+#reticle:before,#reticle:after{content:'';position:absolute;background:white}
+#reticle:before{width:100%;height:3px;top:9px}
+#reticle:after{width:3px;height:100%;left:9px}
+#bar{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:5px;
+ background:#111b2cbb;border-radius:12px;box-shadow:0 4px #0d142888}
+.slot{width:56px;height:56px;border:2px solid #b5cbe35e;border-radius:6px;display:grid;place-items:center;
+ background:linear-gradient(#263346a6,#41536d88)}
+.slot b{width:70%;height:70%;background:#7a5;filter:drop-shadow(1px 3px 0 #0d162580)}
+</style>
+<canvas id=world></canvas><canvas id=fx></canvas>
+<div id=hud><div id=hearts><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div id=reticle></div><div id=bar><div class=slot><b></b></div><div class=slot><b></b></div>
+<div class=slot><b></b></div><div class=slot><b></b></div><div class=slot><b></b></div>
+<div class=slot><b></b></div><div class=slot><b></b></div><div class=slot><b></b></div>
+<div class=slot>9</div></div></div>
+<script>
+const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio, 2);
+const q = Math.min(dpr, 1600 / W, 1200 / H);
+world.width = Math.round(W * q); world.height = Math.round(H * q);
+fx.width = Math.round(W * dpr); fx.height = Math.round(H * dpr);
+const w = world.getContext('2d', {alpha: false}), f = fx.getContext('2d');
+const tile = w.createImageData(64, 64);
+let seed = 7;
+for (let i = 0; i < tile.data.length; i += 4) {
+  seed = (seed * 1103515245 + 12345) % 2147483648;
+  tile.data[i] = seed & 255; tile.data[i + 1] = (seed >> 8) & 255;
+  tile.data[i + 2] = (seed >> 16) & 255; tile.data[i + 3] = 255;
+}
+for (let y = 0; y < world.height; y += 64) {
+  for (let x = 0; x < world.width; x += 64) w.putImageData(tile, x, y);
+}
+function frame(n) {
+  w.putImageData(tile, (n * 64) % world.width, 64);
+  f.setTransform(1, 0, 0, 1, 0, 0);
+  f.clearRect(0, 0, fx.width, fx.height);
+  f.setTransform(dpr, 0, 0, dpr, 0, 0);
+  f.fillStyle = 'rgba(230, 190, 140, 0.9)';
+  f.fillRect(W * 0.7 + n, H * 0.62, W * 0.16, H * 0.4);
+  f.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  f.fillRect(0, 0, W, H * 0.05);
+}
+frame(0);
+</script>";
+
+/// Renders `SWB_VOXEL_FRAMES` frames (3 by default) of [`VOXEL_FRAME_PAGE`]
+/// at 1280 x 720 CSS px and the scale `SWB_VOXEL_SCALE` (1 by default), as
+/// the window does in the game: each frame redraws both canvases, and the
+/// window rasters the whole page; `SWB_VOXEL_PNG` names a file for the last
+/// frame. A reproduction for callgrind (M23 step 8c), not a check: `valgrind
+/// --tool=callgrind --collect-atstart=no --toggle-collect='*Page*render_update*'
+/// <the release test binary> --ignored voxel_frame` (`cargo test --release -p
+/// swb-engine --test canvas_2d --no-run` prints the binary's path). The page
+/// sets itself up with little script, so that the script limits do not cut it
+/// short under valgrind.
+#[test]
+#[ignore = "a reproduction for profiles"]
+fn voxel_frame_reproduction() {
+    use common::{Site, finish_loading, new_page_at_scale};
+    let scale: f32 = std::env::var("SWB_VOXEL_SCALE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1.0);
+    let frames: u32 = std::env::var("SWB_VOXEL_FRAMES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(3);
+    let site = Site::new("voxel-frame");
+    let view = swb_engine::Size::new(1280.0, 720.0);
+    let mut page = new_page_at_scale(Arc::new(swb_net::NetworkFetcher::new()), 2, view, scale);
+    page.set_javascript(true);
+    page.set_paints_frames(true);
+    page.navigate(site.page("page.html", VOXEL_FRAME_PAGE));
+    finish_loading(&mut page, Duration::from_secs(20));
+    let (width, height) = swb_engine::device_size(page.viewport(), page.scale()).unwrap();
+    let mut target = Pixmap::new(width, height).unwrap();
+    page.render(&mut target);
+    for n in 1..=frames {
+        answer(&mut page, &format!("frame({n}), 1"));
+        let damage = page.render_update(&mut target);
+        assert!(damage.full, "frame {n} rasters the whole page");
+    }
+    // The opaque canvas covers the page's background (#85ceff).
+    let corner = target.pixel(1, height - 2).unwrap();
+    assert_ne!(
+        (corner.red(), corner.green(), corner.blue()),
+        (0x85, 0xce, 0xff)
+    );
+    if let Ok(path) = std::env::var("SWB_VOXEL_PNG") {
+        target.save_png(path).unwrap();
+    }
+}

@@ -1,4 +1,4 @@
-//! The buffer ranges of M23 step 5b1 (OpenGL ES 3.0.6 §2.10.2 and
+//! The buffer ranges (OpenGL ES 3.0.6 §2.10.2 and
 //! §2.10.5, WebGL 2 §5.14.5 and §6.1): `bufferSubData`,
 //! `copyBufferSubData`, `getBufferSubData` (a sync point: the bytes come
 //! through the read area, ADR 0060 section 3), and the upload of data over

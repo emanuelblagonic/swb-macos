@@ -580,7 +580,10 @@ fn kept_straight(input: &mut Input) -> Option<Vec<u8>> {
     }))
 }
 
-/// Makes premultiplied RGBA pixels straight (rounded).
+/// Makes premultiplied RGBA pixels straight (rounded half up in integers).
+/// This is not `swb_canvas`'s `getImageData` conversion, which follows the
+/// measured `f32` steps of Chromium's 2D canvas and can differ by 1 (see the
+/// roadmap item on the conversions of the texture uploads).
 pub(crate) fn unpremultiply(rgba: &mut [u8]) {
     for p in rgba.as_chunks_mut::<4>().0 {
         let a = u32::from(p[3]);

@@ -12,7 +12,6 @@ use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd};
 #[cfg(not(target_os = "macos"))]
 use std::os::unix::fs::FileExt;
-use std::time::Duration;
 
 #[cfg(not(target_os = "macos"))]
 use rustix::fs::{MemfdFlags, SealFlags};
@@ -29,11 +28,9 @@ pub use mac::check_received_file;
 /// The size of each of the two command buffers of a channel.
 pub const COMMAND_BUFFER_SIZE: u64 = 1 << 20;
 /// The smallest transfer or read area.
-pub const AREA_MIN: u64 = 1 << 20;
+pub(crate) const AREA_MIN: u64 = 1 << 20;
 /// The largest transfer or read area; an upload over it goes in parts.
 pub const AREA_MAX: u64 = 64 << 20;
-/// An area that was not used for this long is released.
-pub const AREA_IDLE: Duration = Duration::from_secs(10);
 
 /// The seals of a shared file: its size can never change, so the GPU
 /// process's mapping can never fault with `SIGBUS`; `SEAL` stops further

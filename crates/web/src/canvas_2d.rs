@@ -547,98 +547,6 @@ fn fill_text(
     })
 }
 
-/// A 2D canvas element as a texture source (WebGL 2 §5.14.8): its size and
-/// a handle to read the region of an upload from (no pixels are copied
-/// before the region is known). A canvas without a 2D context is
-/// transparent black.
-#[cfg(feature = "webgl")]
-pub(crate) struct CanvasSource {
-    /// The width in pixels.
-    pub(crate) width: u32,
-    /// The height in pixels.
-    pub(crate) height: u32,
-    canvas: Option<Rc<RefCell<Canvas>>>,
-}
-
-#[cfg(feature = "webgl")]
-impl CanvasSource {
-    /// The RGBA pixels of the window `[x0, y0, x1, y1)` (clipped to the
-    /// canvas), rows top first, premultiplied or straight.
-    pub(crate) fn read(&self, window: [u32; 4], premultiplied: bool) -> b::Result<Vec<u8>> {
-        let [x0, y0, x1, y1] = window;
-        let (w, h) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
-        let bytes = w as usize * h as usize * 4;
-        let Some(canvas) = &self.canvas else {
-            return Ok(vec![0; bytes]);
-        };
-        let canvas = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
-        if !premultiplied {
-            let mut out = vec![0; bytes];
-            canvas.read_pixels(i64::from(x0), i64::from(y0), w, h, &mut out);
-            return Ok(out);
-        }
-        let Some(pixmap) = canvas.snapshot() else {
-            return Ok(vec![0; bytes]);
-        };
-        Ok(crop_rgba(pixmap.data(), pixmap.width(), [x0, y0, x1, y1]))
-    }
-}
-
-/// The window `[x0, y0, x1, y1)` of RGBA pixels `width` wide; a part outside
-/// `data` stays transparent black.
-#[cfg(feature = "webgl")]
-pub(crate) fn crop_rgba(data: &[u8], width: u32, window: [u32; 4]) -> Vec<u8> {
-    let [x0, y0, x1, y1] = window;
-    let (w, h) = (
-        x1.saturating_sub(x0) as usize,
-        y1.saturating_sub(y0) as usize,
-    );
-    let mut out = Vec::with_capacity(w * h * 4);
-    for y in y0 as usize..y0 as usize + h {
-        let start = (y * width as usize + x0 as usize) * 4;
-        match data.get(start..start + w * 4) {
-            Some(row) => out.extend_from_slice(row),
-            None => out.resize(out.len() + w * 4, 0),
-        }
-    }
-    out
-}
-
-/// The canvas element `node` as a texture source. A canvas that is not
-/// origin-clean is a `SecurityError` (WebGL 1 §5.14.8).
-#[cfg(feature = "webgl")]
-pub(crate) fn canvas_source(rt: &mut Runtime, node: NodeId) -> b::Result<CanvasSource> {
-    let (w, h) = dom(rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
-    let canvas = crate::canvas_offscreen::element_canvas(rt, node)?;
-    let Some(canvas) = canvas else {
-        return Ok(CanvasSource {
-            width: w,
-            height: h,
-            canvas: None,
-        });
-    };
-    let (width, height) = {
-        let c = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
-        if !c.origin_clean() {
-            return Err(Exception::security(
-                "The canvas has been tainted by cross-origin data.",
-            ));
-        }
-        (c.width(), c.height())
-    };
-    Ok(CanvasSource {
-        width,
-        height,
-        canvas: Some(canvas),
-    })
-}
-
 /// True if the canvas element `node` was drawn on and its 2D context has no
 /// `willReadFrequently`. Chromium holds such a bitmap in the GPU, and
 /// `texSubImage2D` has other rules for it
@@ -655,28 +563,6 @@ pub(crate) fn is_drawn(rt: &mut Runtime, node: NodeId) -> b::Result<bool> {
     }
     let canvas = crate::canvas_offscreen::element_canvas(rt, node)?;
     Ok(canvas.is_some_and(|canvas| canvas.try_borrow().is_ok_and(|c| c.drawn())))
-}
-
-/// The canvas of an `OffscreenCanvas` with a 2D context as a texture source;
-/// a canvas that is not origin-clean is a `SecurityError`.
-#[cfg(feature = "webgl")]
-pub(crate) fn offscreen_source(canvas: Rc<RefCell<Canvas>>) -> b::Result<CanvasSource> {
-    let (width, height) = {
-        let c = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
-        if !c.origin_clean() {
-            return Err(Exception::security(
-                "The canvas has been tainted by cross-origin data.",
-            ));
-        }
-        (c.width(), c.height())
-    };
-    Ok(CanvasSource {
-        width,
-        height,
-        canvas: Some(canvas),
-    })
 }
 
 // ----- ImageData -----

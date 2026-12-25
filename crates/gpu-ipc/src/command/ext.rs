@@ -13,11 +13,12 @@
 //! transfer fits its buffer: the GPU process checks that against the size
 //! of the buffer before the driver runs the transfer.
 
-use super::feedback::{self, FeedbackCommand};
-use super::{
-    Command, Data, MAX_3D_TEXTURE_SIZE, MAX_LEVELS, MAX_TEXTURE_SIZE, PixelStore, image_limits,
-    read_data, read_enum, read_side, read_store, read_texture_target, write_data,
+use super::decode::{
+    image_limits, read_data, read_enum, read_side, read_store, read_texture_target,
 };
+use super::encode::write_data;
+use super::feedback::{self, FeedbackCommand};
+use super::{Command, Data, MAX_3D_TEXTURE_SIZE, MAX_LEVELS, MAX_TEXTURE_SIZE, PixelStore};
 use crate::Error;
 use crate::compressed::CompressedFormat;
 use crate::enums::{

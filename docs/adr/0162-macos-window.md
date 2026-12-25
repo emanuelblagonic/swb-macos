@@ -46,6 +46,13 @@ rounding: single pixels differ from one pass by one level. For that reason
 bands are on macOS only. The composite of a large layer uses the same threads
 on all systems, because its pixels are the same bit for bit.
 
+**Update (2026-12-25):** the merge of the original's M23 step 8c brought fast
+paths for images at whole pixels that have the general path's bytes
+(`raster/image_fast.rs`). They replace this port's own two (a copy at 1:1, a
+scale within one level), use the threads on all systems, and draw the opaque
+frames of videos too. The bands of this section are left for what these paths do
+not draw: tiles, an opacity below 1, surfaces above 8192 px.
+
 ## Alternatives
 
 - **Metal or wgpu.** Drawing on the GPU would be faster still, but it replaces

@@ -87,11 +87,11 @@ media-asan: ffmpeg
     SWB_MEDIA_ASAN=1 ASAN_OPTIONS=verify_asan_link_order=0:detect_leaks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
         cargo test --locked --target-dir target/media-asan -p swb-media-ffi -p swb-media --features swb-media/ffmpeg,swb-media/pipewire
 
-# Every check of a media commit (with `just check`): FFmpeg, clippy and tests with media, cargo-deny, the sanitizers.
-check-media: ffmpeg lint-media deny media-asan test-media
+# Every check of a media commit (with `just check`): FFmpeg, clippy with media and with every optional feature, cargo-deny, the sanitizers, the tests with media.
+check-media: ffmpeg lint-media lint-full deny media-asan test-media
 
 # `check-media` without the sanitizers: enough for a commit that changes neither crates/media nor crates/media-ffi (CLAUDE.md). CI runs `check-media`.
-check-media-no-asan: ffmpeg lint-media deny test-media
+check-media-no-asan: ffmpeg lint-media lint-full deny test-media
 
 # --- WebGL builds (the Cargo feature `webgl`, ADR 0060). ---
 # The recipes above build without WebGL and need no EGL. These need glvnd's
@@ -144,6 +144,32 @@ test-webgl: (_check-egl "test-webgl")
 hostile-webgl *NAMES: (_check-egl "hostile-webgl")
     cargo test --locked -p swb --features webgl --no-run
     uv run --project tools swbtools hostile --webgl-build --swb target/debug/swb {{NAMES}}
+
+# --- Full builds: every optional feature of the browser. ---
+# `--all-features` of the crate `swb`: today `media` and `webgl`. A new
+# feature of `swb` is in these builds without a change here; a feature that
+# needs a setup step (as `media` needs `ffmpeg`) adds that step to the
+# dependencies of these recipes. Test-only features never go in `swb`'s
+# feature list (crates/swb/Cargo.toml). The needs are those of each
+# feature: FFmpeg and libpipewire-0.3-dev to build; EGL at run time for
+# WebGL (without it, pages get no WebGL context).
+
+# Build the release binary with every optional feature. The binary is target/release/swb; the next `just build` or `just run` replaces it with the default build.
+build-full: ffmpeg
+    cargo build --release -p swb --all-features
+
+# Build and run the browser with every optional feature (release mode). Example: just run-full --js https://senko.net/
+run-full *ARGS: ffmpeg
+    cargo run --release -p swb --all-features -- {{ARGS}}
+
+# Run clippy with every optional feature on all crates and targets; warnings are errors. Part of `check-media`, so that the features are also built together.
+lint-full: ffmpeg
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Every feature of the crate `swb` (today swb/media,swb/webgl).
+    features=$(cargo metadata --no-deps --format-version 1 --locked | python3 -c 'import json, sys; m = json.load(sys.stdin); print(",".join("swb/" + f for p in m["packages"] if p["name"] == "swb" for f in sorted(p["features"]) if f != "default"))')
+    echo "lint-full: --features $features"
+    cargo clippy --workspace --all-targets --locked --features "$features" -- -D warnings
 
 # --- JavaScript engine tools (crates/js, tools/). See docs/testing.md. ---
 

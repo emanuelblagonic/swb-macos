@@ -65,6 +65,10 @@ fn for_each<T: Send>(parts: Vec<T>, pixels: usize, work: impl Fn(T) + Sync) {
 /// True if an image whose whole drawn rectangle has this size is drawn with
 /// [`fill_in_bands`], however small the part of it that is drawn now.
 pub(super) fn in_bands(width: f32, height: f32) -> bool {
+    #[cfg(test)]
+    if super::image_fast::GENERAL_ONLY.with(std::cell::Cell::get) {
+        return false;
+    }
     IMAGE_BANDS && f64::from(width) * f64::from(height) >= MIN_PIXELS as f64
 }
 
@@ -103,6 +107,23 @@ pub(super) fn fill_in_bands(
     });
 }
 
+/// Calls `band(k, rows)` for the bands of [`BAND_ROWS`] rows of `data`
+/// (`stride` values each; the last band can have fewer rows), on several
+/// threads for `pixels` pixels of work. `k`: the first row of the band.
+pub(super) fn for_bands<T: Send>(
+    data: &mut [T],
+    stride: usize,
+    pixels: usize,
+    band: impl Fn(usize, &mut [T]) + Sync,
+) {
+    let rows = BAND_ROWS as usize;
+    let bands: Vec<(usize, &mut [T])> = data
+        .chunks_mut((stride * rows).max(1))
+        .enumerate()
+        .collect();
+    for_each(bands, pixels, |(k, data)| band(k * rows, data));
+}
+
 /// Calls `row(k, line)` for the rows `line` of `data` (`stride` values each,
 /// `k` from 0), on several threads for `pixels` pixels of work.
 pub(super) fn for_rows<T: Send>(
@@ -111,14 +132,9 @@ pub(super) fn for_rows<T: Send>(
     pixels: usize,
     row: impl Fn(usize, &mut [T]) + Sync,
 ) {
-    let band = BAND_ROWS as usize;
-    let bands: Vec<(usize, &mut [T])> = data
-        .chunks_mut((stride * band).max(1))
-        .enumerate()
-        .collect();
-    for_each(bands, pixels, |(k, data)| {
-        for (i, line) in data.chunks_mut(stride.max(1)).enumerate() {
-            row(k * band + i, line);
+    for_bands(data, stride, pixels, |first, band| {
+        for (i, line) in band.chunks_mut(stride.max(1)).enumerate() {
+            row(first + i, line);
         }
     });
 }

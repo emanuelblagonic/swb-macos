@@ -33,7 +33,11 @@
 //!   [`blit_mask`].
 //! - Vector (SVG) images are rendered at the device pixel size of one tile
 //!   and then drawn like raster images. Large raster images are drawn from
-//!   reduced levels (`crate::reduce`) within a work budget per frame.
+//!   reduced levels (`crate::reduce`) within a work budget per frame. A
+//!   single image drawn 1:1 or with bilinear scaling, with opacity 1 (over
+//!   the surface, or in place of its pixels for an opaque video frame), into
+//!   whole pixels takes a fast path with the general path's bytes
+//!   (`raster/image_fast.rs`, M23 step 8c).
 //! - Inline SVG (ADR 0023) draws path items (fills and strokes, in
 //!   `raster/path.rs`) with tiny-skia, directly in every frame. Each path
 //!   is charged an estimate of its work (`crate::path_cost`) against the
@@ -91,7 +95,6 @@ mod cache;
 mod composite;
 mod composited;
 mod conic;
-mod copy;
 mod coverage;
 mod cull;
 mod filter_cache;
@@ -100,6 +103,7 @@ mod frame;
 mod geometry;
 mod gradient;
 mod gradient_layer;
+mod image_fast;
 mod layers;
 mod masks;
 mod parallel;
@@ -107,7 +111,6 @@ mod path;
 mod radial;
 mod ramp;
 mod region;
-mod scale;
 mod shaded;
 mod strips;
 mod svg_clip;
@@ -129,6 +132,7 @@ pub(crate) use gradient::has_hard_stop;
 pub(crate) use gradient_layer::MAX_GRADIENT_TILES;
 #[cfg(test)]
 use gradient_layer::TilePlan;
+use image_fast::FastImage;
 use layers::{Budget, Layer, LayerKind, NewLayer, Skipped, SvgClipLayer};
 use region::Region;
 pub use strips::{rasterize, rasterize_in_strips, rasterize_region};
@@ -1495,66 +1499,42 @@ impl Rasterizer<'_> {
             anti_alias: false,
             ..Paint::default()
         };
-        // An image at its own size is copied, with the pixels that the
-        // sampler gives; a large one with a scale has a shorter path.
+        // A single image with opacity 1 that is drawn over the surface, or
+        // instead of its pixels (`rounds_size`), can take a fast path with
+        // the same bytes.
         let over = match blend_mode {
             tiny_skia::BlendMode::SourceOver => Some(true),
             tiny_skia::BlendMode::Source => Some(false),
             _ => None,
         };
-        let copied = over
-            .filter(|_| !tiled && opacity == 1.0)
-            .filter(|_| {
-                (sx == 1.0 && sy == 1.0) || (in_bands && quality == FilterQuality::Bilinear)
-            })
-            .map(|over| {
-                let place = scale::Placement {
-                    origin: (tile.x, tile.y),
-                    scale: (sx, sy),
-                };
-                (pixmap.as_ref(), place, over)
-            });
-        self.image_pieces(pieces, &paint, in_bands, copied);
+        let over = over.filter(|_| !tiled && opacity == 1.0);
+        let fast = over.and_then(|over| FastImage::choose(over, tile, quality, (sx, sy)));
+        for piece in pieces {
+            if let Some(fast) = fast
+                && self.draw_fast(piece, pixmap, tile, fast)
+            {
+                continue;
+            }
+            self.image_piece(piece, &paint, in_bands);
+        }
     }
 
-    /// Draws `pieces` of an image with `paint`. `copied`: the image, its
-    /// place and whether it is composited, if it can be copied pixel for
-    /// pixel ([`copy::copy_image`]) or takes the short path of a scale
-    /// ([`scale::scale_image`]).
-    fn image_pieces(
-        &mut self,
-        pieces: Vec<Rect>,
-        paint: &Paint<'_>,
-        in_bands: bool,
-        copied: Option<(tiny_skia::PixmapRef<'_>, scale::Placement, bool)>,
-    ) {
-        for piece in pieces {
-            let Some(r) = skia_rect(piece) else {
-                continue;
-            };
-            self.draw(piece, |p, t, m| {
-                if m.is_none()
-                    && copied.is_some_and(|(image, place, over)| {
-                        if place.scale == (1.0, 1.0) {
-                            copy::copy_image(p, r, image, place.origin, t, over)
-                        } else {
-                            scale::scale_image(p, r, image, place, t, over)
-                        }
-                    })
-                {
-                    return;
-                }
-                if in_bands && m.is_none() {
-                    parallel::fill_in_bands(p, r, paint, t);
-                } else if m.is_some() && paint.blend_mode == tiny_skia::BlendMode::Source {
-                    let mut over = paint.clone();
-                    over.blend_mode = tiny_skia::BlendMode::SourceOver;
-                    p.fill_rect(r, &over, t, m);
-                } else {
-                    p.fill_rect(r, paint, t, m);
-                }
-            });
-        }
+    /// Draws `piece` of an image with `paint`: the general path.
+    fn image_piece(&mut self, piece: Rect, paint: &Paint<'_>, in_bands: bool) {
+        let Some(r) = skia_rect(piece) else {
+            return;
+        };
+        self.draw(piece, |p, t, m| {
+            if in_bands && m.is_none() {
+                parallel::fill_in_bands(p, r, paint, t);
+            } else if m.is_some() && paint.blend_mode == tiny_skia::BlendMode::Source {
+                let mut over = paint.clone();
+                over.blend_mode = tiny_skia::BlendMode::SourceOver;
+                p.fill_rect(r, &over, t, m);
+            } else {
+                p.fill_rect(r, paint, t, m);
+            }
+        });
     }
 }
 

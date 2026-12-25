@@ -389,7 +389,7 @@ Measurements of the target pages are in `docs/milestone-records.md` (M17,
   https://senko.net/vibecode-bench/2026/voxel-gpt-6.3-astra.html
   (target 16). Web Audio is not in M23: the page runs silent. The
   page's fixtures are committed (the owner's page). The owner confirmed
-  the works list of M23 (roadmap, "M23 plan").
+  the works list of M23 (`docs/milestone-records.md`, "M23 plan").
 - swb has no code for a specific GPU or GPU vendor: no drivers and no
   shaders of its own for NVIDIA, AMD, Intel or others. swb calls the
   system's driver only through the standard interfaces (EGL and OpenGL

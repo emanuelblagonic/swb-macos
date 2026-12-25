@@ -1454,6 +1454,7 @@ mod cache;
 mod emoji;
 mod frame;
 mod gradient;
+mod image_fast;
 mod radial;
 mod region_cull;
 mod svg;

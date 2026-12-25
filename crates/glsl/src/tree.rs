@@ -4,7 +4,7 @@
 //! index, so a tree of any depth drops without recursion. Each node keeps
 //! its location (for the log) and the byte offset of its first token (for
 //! source order). The tree holds what the macro-expanded tokens say (names,
-//! literal values, operators), not the page's text, so that step 4d can
+//! literal values, operators), not the page's text, so that the emitter can
 //! write the shader again from it.
 //!
 //! The node kinds follow the grammar of GLSL ES 3.00 §9
@@ -198,7 +198,7 @@ pub enum Precision {
 pub enum ArraySize {
     /// `[]`: sized by the initializer.
     Unsized,
-    /// `[expression]`: a constant expression (step 4c folds it).
+    /// `[expression]`: a constant expression (the semantic checks fold it).
     Sized(ExprId),
 }
 
@@ -309,7 +309,7 @@ pub struct StructDef {
 /// A struct member declarator.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Member {
-    /// The qualifiers written before the member's type (step 4c rejects all
+    /// The qualifiers written before the member's type (the semantic checks reject all
     /// but precision, which is part of `spec`).
     pub qualifiers: Qualifiers,
     /// The type specifier.
