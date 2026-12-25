@@ -736,7 +736,7 @@ Steps:
    non-passive `wheel` keeps the zoom), an automation method for the tests,
    and the probe's window cases in swb through it.
 4. Layout at the device scale (`implementer-hard`; step 1 found the
-   causes; 4a done, results below): at a scale other than 1, Chromium lays a page out in device
+   causes; 4a and 4b done, results below): at a scale other than 1, Chromium lays a page out in device
    pixels and swb in CSS px. 4a: the heights of text lines in whole device
    px, border widths rounded down to whole device px, text shaped at the
    device size (font size times the scale), with the same results as
@@ -762,7 +762,11 @@ Steps:
    `KeyLocation::Numpad` and the Num Lock state) through
    `Page::browser_key_down`, Ctrl + wheel through `Page::zoom_wheel`, the
    scroll indicator under a zoom (`swb_paint::scroll_indicator` uses the
-   range without the zoom's device-px rounding: less than 1 CSS px); `swbtools gui-zoom` on Xvfb (keys, wheel, button, the
+   range without the zoom's device-px rounding: less than 1 CSS px); the
+   CSS viewport at a desktop scale D as the window times `1 / D` in `f32`
+   (`crates/swb/src/gui/mod.rs` divides by D today: at D = 1.5 that gives
+   853.33331 for 1280 px, where Chromium's rule of step 4b needs
+   853.33337); `swbtools gui-zoom` on Xvfb (keys, wheel, button, the
    per-host rule, the scroll rule) with `gui_checks.py`.
 6. Exit: the hostile cases of item 8, the comparisons of item 6, the
    exit test `crates/automation/tests/m24_exit.rs`, the owner's try.
@@ -960,6 +964,34 @@ desktop too. Data: `out/m24/notes-4a.md`, `out/m24/s4a/tables.md`
   of `deep_nesting` exists before the step too (backlog, M5). Snapshot
   equal before and after the fix round (418 files). Data:
   `out/m24/notes-4a-fix.md` (local).
+
+### M24 step 4b: results (2026-12-25)
+
+The `srcset` choice where a candidate is exactly as wide as the image
+needs (ADR 0063 section 4). 104 new Chromium cases (`srcsetb-*` of
+`tools/probes/zoom-images.json`, three equal runs):
+
+- A `px` source size takes the exact candidate (`213.333px` at 1.5 takes
+  `320w`, `213.334px` takes `480w`). `x` descriptors: the exact one.
+- `vw` at an exact boundary: Chromium takes the next larger candidate at
+  1.5 and 0.75, the exact one at 14 other scales; `10vw` at 1.5 the exact
+  one.
+- The step 1 guess (the viewport in layout units of 1/64 px) does not
+  fit. The rule that fits all 138 cases with `w` descriptors is `f32`
+  arithmetic in a given order: viewport = window x (1 / Z), `vw` =
+  viewport x (percent / 100), density = `w / size`, taken if at least the
+  scale. Of about 100 variants tried, two fit (`V * (p / 100)` and
+  `V / 100 * p` agree on every case). swb's old viewport `window / Z`
+  fails 14 to 26 cases, its old `vw` order one.
+- Changes: `zoomed_view` (the viewport as a product), `vw` in media
+  queries and `sizes` (`swb_css`), a 138-row Rust test of Chromium's
+  answers, and the probe tool, which now gives swb the same `f32`
+  viewport at `--scale` (its old 853.3333 was one `f32` step below the
+  zoom's 853.333374 and hid the difference).
+- The BBC page at 150 %: `compare --js bbc --scale 1.5` pixels 0.9547 to
+  0.9886; `compare bbc --scale 1.5` (fixture) 0.9347 to 0.8764, from
+  candidates that the fixture lacks (backlog). Snapshot at 100 % equal
+  (418 files); `just check` green. Data: `out/m24/notes-4b.md` (local).
 
 ## Backlog
 
@@ -1353,6 +1385,12 @@ findings to the area where they belong.
   (`LengthContext::normal_line_height`) round in CSS px under a page
   scale; `ex` and `ch` are ratios at a fixed measuring size, Chromium's
   would be of the device size (not measured). (M24 step 4a)
+- The `f32` order of the viewport units: `vw` in media queries and
+  `sizes` is `width * (value / 100)` (measured through the `srcset`
+  choice, one case: `srcsetb-10vw-x1.5`); `vh`, `vmin`, `vmax` there and
+  the viewport units of container queries (`container.rs`, `length_px`)
+  keep `value * width / 100`. No Chromium data separates them; cases at an
+  exact boundary under a page scale would. (M24 step 4b)
 - `@property` and units: no `CSS.registerProperty` or `unregisterProperty`
   (GitHub's scripts do not call it); `<color>` values in `oklch()`, `lab()`
   or `color()` are kept as 8-bit sRGB; swb has no `lh`, `rlh`, `cap` and
@@ -5579,7 +5617,9 @@ findings to the area where they belong.
   scale 1. `compare --scale` and `--width-only` ask for others, which are
   missing, so their plain scores mix the zoom with missing images (the
   scale effect cancels most of it). A capture of the missing candidates per
-  scale would make the scores comparable. (M24 step 1c)
+  scale would make the scores comparable. (M24 step 1c) Since step 4b swb
+  asks for Chromium's candidates at the boundary: `compare bbc --scale
+  1.5` pixels 0.9347 to 0.8764 from the missing files. (M24 step 4b)
 - The probe tool has no `url` key for a case: a case on a live page
   navigates from a local page with an `eval` step. (M20 step 1)
 - Tests: `common/probe_rows.rs` `pixels_row` rounds the corner of an area

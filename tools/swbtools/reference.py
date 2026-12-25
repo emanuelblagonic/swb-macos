@@ -11,6 +11,7 @@ JavaScript on").
 
 import asyncio
 import logging
+import struct
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -162,14 +163,22 @@ def parse_captured(captured: str) -> datetime:
     return time if time.tzinfo is not None else time.replace(tzinfo=UTC)
 
 
+def f32(value: float) -> float:
+    """`value` rounded to a single-precision float (as Rust's `f32`)."""
+    return struct.unpack("f", struct.pack("f", value))[0]
+
+
 def scaled_viewport(viewport: tuple[int, int], scale: float) -> tuple[float, float]:
     """The CSS viewport of a window of `viewport` device px at `scale` (a page zoom of
-    that factor): `width / scale x height / scale`, to 4 decimals (1163.6364 for 1280 at 1.1;
-    swb takes fractional sizes, and Chromium's layout viewport under a browser zoom is
-    fractional too). At scale 1 it is `viewport`."""
+    that factor): `width x (1 / scale)` and `height x (1 / scale)` in single precision, as
+    swb's page zoom has it (`zoomed_view`; 1163.6364 for 1280 at 1.1; swb takes fractional
+    sizes, and Chromium's layout viewport under a browser zoom is fractional too). The
+    last bit matters: a `srcset` candidate that is exactly as wide as `25vw` needs is
+    taken or not by it (M24 step 4b). At scale 1 it is `viewport`."""
     if scale == 1:
         return viewport
-    return max(1.0, round(viewport[0] / scale, 4)), max(1.0, round(viewport[1] / scale, 4))
+    inverse = f32(1 / f32(scale))
+    return max(1.0, f32(f32(viewport[0]) * inverse)), max(1.0, f32(f32(viewport[1]) * inverse))
 
 
 def width_only_viewport(viewport: tuple[int, int], scale: float) -> tuple[int, int]:

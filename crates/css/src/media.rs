@@ -399,7 +399,13 @@ impl LengthUnit {
             LengthUnit::Px => (1.0, 1.0),
             LengthUnit::Em | LengthUnit::Rem => (env.root_font_size, 1.0),
             LengthUnit::Ex | LengthUnit::Ch => (env.root_font_size, 2.0),
-            LengthUnit::Vw => (w, 100.0),
+            LengthUnit::Vw => {
+                // The fraction first: `vw` as Chromium's `f32` arithmetic
+                // has it (the `srcset` choice at an exact boundary under a
+                // page scale, `swb_engine`'s `image_source`: 25vw of
+                // 853.3333 px).
+                return w * (value / 100.0);
+            }
             LengthUnit::Vh => (h, 100.0),
             LengthUnit::Vmin => (w.min(h), 100.0),
             LengthUnit::Vmax => (w.max(h), 100.0),

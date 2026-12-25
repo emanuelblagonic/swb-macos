@@ -1004,9 +1004,15 @@ scale factor Z, as a page zoom of Z gives it: a window of W x H device px
 which is fractional (1163.64 x 727.27 at 1.1). Chromium runs with a real
 device scale factor, as described in "Probe page zoom (M24 step 1a)" (the
 same layout and pixels as a real zoom; DevTools' scale emulation is not);
-swb gets `--scale Z` and the fractional `--size` (swb accepts fractions).
-The box dump is in CSS px; the pixel score compares the two device-pixel
-screenshots (both W x H).
+swb gets `--scale Z` and the fractional `--size` (swb accepts fractions):
+the `f32` value `W * (1 / Z)`, as swb's page zoom computes it, written
+with as many digits as the `f32` needs (`853.3334` at 1.5). The last bit
+decides the `srcset` choice where a candidate is exactly as wide as the
+image needs (M24 step 4b). The box dump is in CSS px; the pixel score
+compares the two device-pixel screenshots (both W x H). A page fixture
+holds the `srcset` candidates of a 1280 px window only: at a scale where
+swb asks for another candidate, the image is missing and the pixel score
+drops (`bbc` at 1.5: 0.9347 to 0.8764 after step 4b).
 
 `--width-only` (needs `--scale`): both browsers at scale 1 with the CSS
 viewport `round(W / Z) x round(H / Z)`. It is the baseline that separates
@@ -2863,7 +2869,13 @@ to Chromium's; and the 6 `z4-scroll-*` cases (fix round of step 4a) at
 in all) and `tools/probes/zoom-images.json` (`missing-*`:
 failed images with and without `alt`, `width` and `height`, `srcset`,
 `picture`, `loading=lazy`; `srcset-*`: `currentSrc` for five `sizes`
-values at eight scales).
+values at eight scales; `srcsetb-*` (104, M24 step 4b): candidates
+exactly as wide as the image needs: `px` source sizes near the boundary,
+`25vw`, `50vw` and `100vw` at 16 scales, `10vw`, `calc()`, a media query
+form, `<picture>` with `<source sizes>`, `x` descriptors; 152 cases in
+all). The 138 cases with `w` descriptors are the rows of the Rust test
+`srcset_choice_under_a_page_scale_follows_chromium`
+(`crates/engine/src/image_source/tests.rs`).
 
 | Cases | Question |
 |---|---|

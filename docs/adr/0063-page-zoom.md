@@ -2,7 +2,8 @@
 
 - Status: accepted (M24 step 2); sections 1 to 4 amended in step 3;
   section 5 built in step 4a ("As built"; the scroll rule of section 4
-  now uses S).
+  now uses S); sections 1 and 4 amended in step 4b (the viewport as a
+  product, the `srcset` boundary).
 - Date: 2026-12-24
 - Changes the statement of `docs/architecture.md`, "Units", that only the
   raster uses the device pixel ratio (section 5; changed in step 4a).
@@ -46,9 +47,11 @@ times the zoom Z, both in `f32` as Chromium has them
 (`devicePixelRatio` 1.100000023841858 at 110 %). `Page::set_viewport`
 keeps its meaning: the window at zoom 1 (the viewport in CSS px at D, and
 D). The page keeps the zoom itself (`crates/engine/src/page/zoom.rs`,
-step 3) and gives the document the viewport divided by `f32(Z)` and the
-scale times `f32(Z)`; at Z = 1 these are the values of today. The zoom
-also gives the values that Chromium does not zoom: `outerWidth` and
+step 3) and gives the document the viewport times `1 / f32(Z)` (step 4b:
+the product, not the quotient, which can differ in the last bit; see
+section 4, `srcset`) and the scale times `f32(Z)`; at Z = 1 these are the
+values of today. The zoom also gives the values that Chromium does not
+zoom: `outerWidth` and
 `outerHeight` (in swb the viewport times Z, desktop px), `screen.*` (the
 same), and the wheel deltas (below). Headless runs keep `--scale` and
 `page.setViewport` as the device scale. The automation methods
@@ -115,7 +118,17 @@ fractional viewport); for `innerWidth` no rule of the value fits (1164 for
 
 The events of one step, in Chromium's order: `resize`, `visualViewport`
 `resize`, `scroll`, the `matchMedia` changes, then `ResizeObserver`;
-images from `srcset` are chosen again for the new density. The document
+images from `srcset` are chosen again for the new density. Where a
+candidate is exactly as wide as the image needs (`sizes="25vw"`, `320w`,
+150 %), the choice depends on the last bit of `f32` values: Chromium takes
+the next larger candidate at 150 % and 75 % and the exact one at 14 other
+scales. The rule that fits all 138 measured cases (step 4b,
+`srcsetb-*` of `tools/probes/zoom-images.json`) is `f32` arithmetic in a
+given order: the viewport is the window times `1 / Z`, `vw` is the
+viewport times `percent / 100`, the density is `w / size`, and a
+candidate counts if its density is at least the scale. A `px` source size
+takes the exact candidate. The rule is the simplest fit found, not a known
+copy of Chromium's computation. The document
 gets `scroll` at each step when it is scrolled, also when `scrollY` does
 not change, and frames get `resize` also when their size in CSS px does
 not change. swb has no `visualViewport` (backlog).

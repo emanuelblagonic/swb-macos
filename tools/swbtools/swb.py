@@ -7,6 +7,7 @@ a change in this file only.
 import contextlib
 import logging
 import os
+import struct
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -70,8 +71,16 @@ def record_missing_command(swb: Path, fixture: Path, url: str) -> list[str]:
 
 def size_text(value: float) -> str:
     """A viewport side for `--size` (CSS px; swb takes fractions): a whole number as it is,
-    else up to 4 decimals (`1163.6364`)."""
-    return f"{value:.4f}".rstrip("0").rstrip(".") if value != int(value) else str(int(value))
+    else up to 4 decimals (`1163.6364`), or the shortest text that swb's single-precision
+    parse reads as the same number as `value` (`853.3334` for the `f32` 853.333374)."""
+    if value == int(value):
+        return str(int(value))
+    text = f"{value:.4f}".rstrip("0").rstrip(".")
+    digits = 5
+    while struct.pack("f", float(text)) != struct.pack("f", value) and digits < 12:
+        text = f"{value:.{digits}g}"
+        digits += 1
+    return text
 
 
 def replay_options(

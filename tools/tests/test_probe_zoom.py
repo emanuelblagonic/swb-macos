@@ -390,13 +390,15 @@ def test_a_skipped_window_case_is_a_line_not_a_failure():
 # --- compare and reference at a scale ---------------------------------------
 
 
-def test_the_viewport_of_a_scale_is_the_window_divided_by_it():
+def test_the_viewport_of_a_scale_is_the_window_times_its_inverse():
     assert scaled_viewport((1280, 800), 1) == (1280, 800)
     assert scaled_viewport((1280, 800), 1.25) == (1024, 640)
-    assert scaled_viewport((1280, 800), 1.1) == (1163.6364, 727.2727)
-    assert scaled_viewport((1280, 800), 1.5) == (853.3333, 533.3333)
+    # Single precision: the width times 1 / scale, not the nearest value (853.333374 for 1280
+    # at 1.5, which makes `25vw` = 213.3334 and the 320w candidate not enough; M24 step 4b).
+    assert [round(v, 4) for v in scaled_viewport((1280, 800), 1.1)] == [1163.6364, 727.2727]
+    assert scaled_viewport((1280, 800), 1.5) == (853.3333740234375, 533.3333740234375)
     assert scaled_viewport((1280, 800), 2) == (640, 400)
-    assert scaled_viewport((1280, 800), 0.9) == (1422.2222, 888.8889)
+    assert [round(v, 4) for v in scaled_viewport((1280, 800), 0.9)] == [1422.2223, 888.8889]
     assert scaled_viewport((1280, 800), 8) == (160, 100)
     assert scaled_viewport((3, 3), 8) == (1, 1)
 
@@ -416,6 +418,9 @@ def test_a_fractional_size_is_written_for_swb_to_4_decimals():
     assert swb.size_text(1163.6364) == "1163.6364"
     assert swb.size_text(727.2) == "727.2"
     assert swb.size_text(853.3333) == "853.3333"
+    # A single-precision value that 4 decimals do not give back is written with more.
+    assert swb.size_text(853.3333740234375) == "853.3334"
+    assert swb.size_text(1163.6407470703125) == "1163.6407"
 
 
 @pytest.mark.parametrize("name", ["zoom-scale.json", "zoom-images.json", "zoom-chromium.json"])

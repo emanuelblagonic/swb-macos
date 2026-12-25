@@ -21,6 +21,22 @@
 //! candidate divides the natural size of the image (density-corrected
 //! natural size).
 //!
+//! Chromium's `f32` arithmetic: under a page scale the CSS viewport is
+//! fractional, and a candidate can be exactly as wide as the image needs in
+//! exact arithmetic (`sizes="25vw"`, a `320w` candidate, scale 1.5: the
+//! density is 1.5). Chromium then takes the next larger candidate; at 1.75,
+//! 1.1 and others it takes the exact one. The rule that fits all measured
+//! cases (`srcset-*` and `srcsetb-*` of `tools/probes/zoom-images.json`,
+//! 138 with `w` descriptors, and the test in `tests.rs`) is `f32` arithmetic
+//! with two steps in a given order: the viewport is the window times
+//! `1 / scale` (`crate::page::zoom`), and `vw` is the viewport times
+//! `percent / 100` (`swb_css`, `LengthUnit::to_px`); the density is
+//! `w / size` and the candidate counts if it is at least the `f32` scale.
+//! A source size in `px` gives exact candidates (213.333px at 1.5 takes
+//! `320w`, 213.334px `480w`). The other orders of the same operations fail
+//! 1 to 26 cases; the rule is the simplest one that fits, not a proven
+//! copy of Chromium's.
+//!
 //! A `<source>` before the image takes part if its `srcset` has a valid
 //! candidate, its `media` matches, and its `type` (without parameters) is
 //! empty or a type that swb decodes. The first such source wins; if it has

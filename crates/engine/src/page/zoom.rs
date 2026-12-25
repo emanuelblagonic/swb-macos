@@ -178,8 +178,16 @@ impl ZoomState {
 fn zoomed_view(view: View, base_viewport: Size, base_scale: f32, zoom: f64) -> View {
     // `f32` as Chromium: `devicePixelRatio` 1.100_000_023_841_858 at 110 %.
     let z = zoom as f32;
+    // The viewport is the window times `1 / z`, not divided by `z`: the two
+    // differ in the last bit of the `f32`, and only the product gives
+    // Chromium's `srcset` choice where a candidate is exactly as wide as the
+    // image needs (`image_source.rs`, "Chromium's `f32` arithmetic").
+    let inverse = 1.0 / z;
     View {
-        viewport: Size::new(base_viewport.width / z, base_viewport.height / z),
+        viewport: Size::new(
+            base_viewport.width * inverse,
+            base_viewport.height * inverse,
+        ),
         scale: base_scale * z,
         zoom: z,
         ..view
@@ -359,6 +367,27 @@ mod tests {
             ctrl: true,
             ..Modifiers::NONE
         }
+    }
+
+    /// The CSS viewport is the window times `1 / z` in `f32`
+    /// (`srcsetb-25vw-x1.5` of `tools/probes/zoom-images.json`).
+    #[test]
+    fn the_viewport_is_the_window_times_the_inverse_zoom() {
+        let view = zoomed_view(
+            View::new(Size::new(1280.0, 800.0), 1.0),
+            Size::new(1280.0, 800.0),
+            1.0,
+            1.5,
+        );
+        assert_eq!(view.viewport.width, 1280.0 * (1.0 / 1.5_f32));
+        assert_eq!(view.scale, 1.5);
+        let view = zoomed_view(
+            View::new(Size::new(1280.0, 800.0), 1.0),
+            Size::new(1280.0, 800.0),
+            1.0,
+            1.0,
+        );
+        assert_eq!(view.viewport, Size::new(1280.0, 800.0));
     }
 
     fn character(c: &str) -> Key {

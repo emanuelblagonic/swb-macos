@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-25: M24 step 4b, the `srcset` choice at an exact boundary
+
+- At 150 %, Chromium picks the next larger `srcset` image where the
+  smaller one is exactly as wide as needed (22 images of the BBC page);
+  swb picked the smaller one. 104 new Chromium cases show that this
+  depends on the last bit of single-precision values: Chromium takes the
+  larger one at 150 % and 75 % only.
+- swb now computes the zoomed viewport and `vw` in the order that fits
+  all 138 measured cases, and a Rust test holds Chromium's answers. The
+  fit is a black-box rule: another order could fit the same data.
+- The probe tool gave swb a viewport one `f32` step too small at
+  `--scale`, which hid the difference; it now gives the zoom's value.
+- Found for step 5: the GUI divides the window by the desktop scale; at
+  a desktop scale of 1.5 it needs the same product.
+- Next: step 4c (Wikipedia at the zoomed widths), then step 5 (the GUI).
+
 ## 2026-12-24: M24 step 4a, layout at the device scale
 
 - Under a page scale other than 1 (a zoom, or a HiDPI desktop), swb now
