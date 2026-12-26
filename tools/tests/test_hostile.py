@@ -9,6 +9,7 @@ import pytest
 
 from swbtools import hostile
 from swbtools.hostile_cases import CASES, MAX_PAGE_BYTES, Case, Page
+from swbtools.reference import f32
 
 
 def fake_case(**changes: object) -> Case:
@@ -395,3 +396,163 @@ def test_run_limited_kills_the_process_on_ctrl_c(tmp_path, monkeypatch):
         hostile.run_limited(python(code), tmp_path / "log", 30, 4096, poll_s=0.02)
     with pytest.raises(ProcessLookupError):
         os.kill(int(pid_file.read_text()), 0)
+
+
+# --- The page zoom (M24 step 6a) --------------------------------------------
+
+
+def test_the_command_at_zoom_1_is_the_command_of_today(tmp_path):
+    command = hostile.swb.hostile_command(
+        tmp_path / "swb", "file:///x", (1280, 800), 5, tmp_path / "b.json", tmp_path / "s.png"
+    )
+    assert command[command.index("--size") + 1] == "1280x800"
+    assert "--scale" not in command
+    scaled = hostile.swb.hostile_command(
+        tmp_path / "swb",
+        "file:///x",
+        hostile.scaled_viewport(hostile.VIEWPORT, 1.0),
+        5,
+        tmp_path / "b.json",
+        tmp_path / "s.png",
+        scale=1.0,
+    )
+    assert scaled == command
+
+
+@pytest.mark.parametrize(
+    ("zoom", "size", "scale"),
+    [(0.25, "5120x3200", "0.25"), (5, "256x160", "5"), (1.1, "1163.6364x727.2727", "1.1")],
+)
+def test_a_zoom_runs_a_window_of_1280_by_800_device_px(tmp_path, zoom, size, scale):
+    command = hostile.swb.hostile_command(
+        tmp_path / "swb",
+        "file:///x",
+        hostile.scaled_viewport(hostile.VIEWPORT, zoom),
+        5,
+        tmp_path / "b.json",
+        tmp_path / "s.png",
+        ["--js"],
+        zoom,
+    )
+    assert command[command.index("--size") + 1] == size
+    assert command[command.index("--scale") + 1] == scale
+    assert "--js" in command
+
+
+def test_the_zoom_must_be_between_the_limits_of_the_engine():
+    assert all(hostile.valid_zoom(z) for z in (0.25, 1, 1.1, 5, 5.0))
+    assert not any(hostile.valid_zoom(z) for z in (0.24, 5.01, 0, -1, float("nan"), True, "2"))
+
+
+def test_the_results_of_a_zoom_have_their_own_directory():
+    assert hostile.zoom_root(1.0).name == "hostile"
+    assert hostile.zoom_root(0.25).name == "hostile-zoom-0.25"
+    assert hostile.zoom_root(5.0).name == "hostile-zoom-5"
+    assert hostile.zoom_root(0.25).parent == hostile.zoom_root(1).parent
+
+
+def test_a_case_with_its_own_size_or_scale_is_not_run_at_a_zoom(tmp_path, capsys):
+    assert hostile.sets_own_size(fake_case(swb_args=("--full-page", "--scale", "8")))
+    assert hostile.sets_own_size(fake_case(swb_args=("--size=10x10",)))
+    assert not hostile.sets_own_size(fake_case(swb_args=("--js", "--full-page")))
+    own_sized = {c.name for c in CASES if hostile.sets_own_size(c)}
+    assert own_sized and all(
+        "--scale" in " ".join(c.swb_args) or "--size" in " ".join(c.swb_args)
+        for c in CASES
+        if c.name in own_sized
+    )
+    plain = tmp_path / "plain"
+    plain.write_text("#!/bin/sh\necho 'swb 0.1.0'\n")
+    plain.chmod(0o755)
+    own = next(c for c in CASES if hostile.sets_own_size(c))
+    assert hostile.hostile([own.name], plain, False, False, zoom=0.25) == 0
+    assert "skipped (its own --size or --scale" in capsys.readouterr().out
+
+
+def test_a_zoom_out_of_range_is_an_error(capsys):
+    assert hostile.hostile([], None, False, False, zoom=9) == 2
+    assert hostile.hostile([], None, True, False, zoom=0) == 2
+
+
+def test_a_known_failure_that_passes_at_a_zoom_is_a_line_not_a_failure():
+    known = fake_case(known_failure="bug")
+    assert hostile.verdict(known, "ok", 0.25) == (hostile.PASSES_AT_ZOOM, True)
+    assert hostile.verdict(known, "ok", 1.0) == ("unexpected pass", False)
+    assert hostile.verdict(known, "memory", 0.25) == ("known failure", True)
+    plain = fake_case()
+    assert hostile.verdict(plain, "slow", 0.25) == ("slow", False)
+
+
+def fake_swb(tmp_path, version):
+    binary = tmp_path / "swb"
+    binary.write_text(f"#!/bin/sh\necho '{version}'\n")
+    binary.chmod(0o755)
+    return binary
+
+
+@pytest.fixture
+def commands(monkeypatch):
+    """The commands that `hostile()` runs (a fake `run_limited`), in order."""
+    seen = []
+
+    def run_limited(command, log_file, max_wall_s, max_rss_mib, poll_s, env=None):
+        seen.append(command)
+        return fake_run()
+
+    monkeypatch.setattr(hostile, "run_limited", run_limited)
+    return seen
+
+
+def run_hostile(tmp_path, monkeypatch, names, zoom, version="swb 0.1.0", **options):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(hostile, "zoom_root", lambda z: tmp_path / f"out-{z:g}")
+    return hostile.hostile(names, fake_swb(tmp_path, version), False, False, zoom=zoom, **options)
+
+
+def test_the_zoom_reaches_the_command_of_a_case(tmp_path, monkeypatch, commands):
+    name = next(
+        c.name
+        for c in CASES
+        if not c.media_only and not c.webgl and not c.server and not hostile.sets_own_size(c)
+    )
+    assert run_hostile(tmp_path, monkeypatch, [name], 0.25) == 0
+    (command,) = commands
+    assert command[command.index("--size") + 1] == "5120x3200"
+    assert command[command.index("--scale") + 1] == "0.25"
+    commands.clear()
+    assert run_hostile(tmp_path, monkeypatch, [name], 1.0) == 0
+    assert "--scale" not in commands[0]
+
+
+def test_the_zoom_works_with_media_and_with_a_webgl_build(tmp_path, monkeypatch, commands):
+    media = [c for c in CASES if c.media and not hostile.sets_own_size(c)]
+    assert media
+    version = "swb 0.1.0\nFFmpeg 1.0"
+    assert hostile.has_media(fake_swb(tmp_path, version))
+    run_hostile(tmp_path, monkeypatch, [], 1.1, version=version, media=True)
+    assert commands, "no media case ran"
+    assert all(command[command.index("--scale") + 1] == "1.1" for command in commands)
+    assert all(command[command.index("--size") + 1] == "1163.6364x727.2727" for command in commands)
+    commands.clear()
+    monkeypatch.setattr(hostile.webgl, "swb_llvmpipe_environment", lambda: {"X": "1"})
+    run_hostile(
+        tmp_path, monkeypatch, [], 0.5, version="swb 0.1.0\nwebgl: in this build", webgl=True
+    )
+    assert commands, "no WebGL case ran"
+    assert all(command[command.index("--scale") + 1] == "0.5" for command in commands)
+
+
+@pytest.mark.parametrize("zoom", [0.3, 0.666667, 1.1, 1.75])
+def test_a_fractional_zoom_gives_the_viewport_of_scaled_viewport(tmp_path, zoom):
+    width, height = hostile.scaled_viewport(hostile.VIEWPORT, zoom)
+    command = hostile.swb.hostile_command(
+        tmp_path / "swb", "file:///x", (width, height), 5,
+        tmp_path / "b.json", tmp_path / "s.png", [], zoom,
+    )  # fmt: skip
+    text = command[command.index("--size") + 1]
+    got_width, got_height = (float(part) for part in text.split("x"))
+    # swb reads the text as `f32`: it must give back the same single-precision value.
+    assert f32(got_width) == width and f32(got_height) == height
+    # The window in device px: the viewport times the zoom is 1280 x 800 within rounding.
+    assert abs(got_width * f32(zoom) - 1280) < 0.01
+    assert abs(got_height * f32(zoom) - 800) < 0.01

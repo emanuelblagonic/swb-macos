@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-26: M24 step 6, the exit of page zoom
+
+- The owner tried the zoom: all looks fine, also Wikipedia at every zoom
+  and width up to 1920 px, so margins and paddings in device units (rule
+  B) are not built. One zoom step per wheel notch on Wayland.
+- New tools: the hostile set at a zoom (`hostile --zoom`), a robustness
+  set for the GUI zoom (`gui-zoom --robust`), and a key trace with times
+  per key for `gui-latency`.
+- They found a bug: a zoom during a page load was lost. Chromium gives
+  the zoom to the new site once its response head has arrived; swb now
+  does the same, and maps clicks with the zoom of the page that is shown.
+- Timing: a zoom step shows its first frame in 46 ms on Wikipedia and
+  84 ms on GitHub; YouTube needs 0.4 to 2.1 s, nearly all in its own
+  scripts that react to the new width. The owner put it in the backlog.
+- Learned: `gui-latency`'s default settle of 1 s measured YouTube while
+  it was still starting; heavy pages need `--settle 20`.
+- Every miss of the comparison at the zoom levels has a known cause:
+  rule B, or images that the fixtures lack. The hostile set passes at
+  25 % and 500 % in all builds; one long page goes over its memory limit
+  through the full-page screenshot, headless only (backlog).
+
 ## 2026-12-25: M24 step 5, page zoom in the GUI
 
 - The GUI zooms: Ctrl+Plus, Ctrl+Minus, Ctrl+0 (also on the numpad) and

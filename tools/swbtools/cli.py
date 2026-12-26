@@ -20,6 +20,7 @@ from swbtools.gui_pointer_lock import run as gui_pointer_lock
 from swbtools.gui_voxel import RENDERERS as GUI_VOXEL_RENDERERS
 from swbtools.gui_voxel import run as gui_voxel
 from swbtools.gui_zoom import run as gui_zoom
+from swbtools.gui_zoom_robust import run as gui_zoom_robust
 from swbtools.hostile import hostile
 from swbtools.js_intl_data import write_data as write_js_intl_data
 from swbtools.js_survey import js_survey
@@ -239,6 +240,11 @@ def cmd_gui_pointer_lock(args: argparse.Namespace) -> int:
 
 def cmd_gui_zoom(args: argparse.Namespace) -> int:
     try:
+        if args.robust:
+            return gui_zoom_robust(args.swb, args.json, args.case)
+        if args.case:
+            log.error("--case is for --robust")
+            return 2
         return gui_zoom(args.swb, args.json)
     except (XError, FileNotFoundError) as error:
         log.error("%s", error)
@@ -275,7 +281,9 @@ def cmd_webgl_design_data(args: argparse.Namespace) -> int:
 
 
 def cmd_hostile(args: argparse.Namespace) -> int:
-    return hostile(args.names, args.swb, args.list, args.keep, args.media, args.webgl_build)
+    return hostile(
+        args.names, args.swb, args.list, args.keep, args.media, args.webgl_build, args.zoom
+    )
 
 
 def cmd_layout_refs(args: argparse.Namespace) -> int:
@@ -774,6 +782,15 @@ def _add_hostile(commands: Commands) -> None:
         "(`just hostile-webgl`; the GPU process runs on llvmpipe). Not --webgl, which "
         "names Chromium's renderer",
     )
+    p.add_argument(
+        "--zoom",
+        type=float,
+        default=1.0,
+        metavar="Z",
+        help="run each case in a 1280 x 800 px window at page zoom Z (0.25 to 5; "
+        "`--size` is the CSS viewport, `--scale Z`); results in out/hostile-zoom-Z. "
+        "A case with its own --size or --scale is skipped",
+    )
     p.set_defaults(func=cmd_hostile)
 
 
@@ -960,6 +977,19 @@ def _add_gui_zoom(commands: Commands) -> None:
     )
     p.add_argument("--swb", type=Path, help="path of the swb binary")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
+    p.add_argument(
+        "--robust",
+        action="store_true",
+        help="run the second set instead (M24 step 6a): fast presses, the extremes on a script "
+        "page, a zoom while the page loads, fullscreen, pointer lock, and with the features "
+        "of the build a WebGL canvas and a video",
+    )
+    p.add_argument(
+        "--case",
+        action="append",
+        metavar="NAME",
+        help="with --robust: run only this case (repeatable)",
+    )
     p.set_defaults(func=cmd_gui_zoom)
 
 

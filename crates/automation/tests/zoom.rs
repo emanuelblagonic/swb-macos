@@ -6,6 +6,7 @@
 //! `uv run --project tools swbtools probe --json tools/probes/zoom-chromium.json`
 //! without the `timing-*` and `z9-*` cases; three equal runs, one kept). The
 //! `z9-*` cases (boxes and pixels at the zoom scales) are step 4's, the
+//! `load-*` cases (a zoom during a load) are `zoom_loading.rs`'s, the
 //! `timing-*` cases are timing runs.
 //!
 //! swb does not give the same answer to everything; each departure is a rule
@@ -459,7 +460,9 @@ fn window_cases() {
             }
             let Some(want) = expected.get(name) else {
                 assert!(
-                    name.starts_with("timing-") || name.starts_with("z9-"),
+                    name.starts_with("timing-")
+                        || name.starts_with("z9-")
+                        || name.starts_with("load-"),
                     "{name} has no answers"
                 );
                 continue;

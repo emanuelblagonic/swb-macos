@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use swb_layout::{Point, Size};
 use swb_net::Url;
 
-use super::Page;
+use super::{LoadState, Page};
 use crate::document::View;
 use crate::input::{Key, KeypadButton, Modifiers};
 
@@ -152,24 +152,32 @@ impl ZoomState {
     fn start_document(&mut self, url: &Url) -> f64 {
         self.host = zoom_host(url);
         self.wheel = 0.0;
-        self.zoom = self
-            .host
-            .as_ref()
-            .and_then(|host| self.hosts.get(host))
-            .copied()
-            .unwrap_or(1.0);
+        self.zoom = self.of_host(self.host.clone().as_ref());
         self.zoom
     }
 
     /// Sets the zoom of the current document and of its host.
     fn set(&mut self, zoom: f64) {
         self.zoom = zoom;
-        if let Some(host) = &self.host {
-            if zoom == 1.0 {
-                self.hosts.remove(host);
-            } else {
-                self.hosts.insert(host.clone(), zoom);
-            }
+        self.store(self.host.clone().as_ref(), zoom);
+    }
+
+    /// The zoom of `host`: the stored one, else 100 %.
+    fn of_host(&self, host: Option<&String>) -> f64 {
+        host.and_then(|host| self.hosts.get(host))
+            .copied()
+            .unwrap_or(1.0)
+    }
+
+    /// Stores the zoom of `host` (nothing for a document without one).
+    fn store(&mut self, host: Option<&String>, zoom: f64) {
+        let Some(host) = host else {
+            return;
+        };
+        if zoom == 1.0 {
+            self.hosts.remove(host);
+        } else {
+            self.hosts.insert(host.clone(), zoom);
         }
     }
 }
@@ -196,8 +204,37 @@ fn zoomed_view(view: View, base_viewport: Size, base_scale: f32, zoom: f64) -> V
 
 impl Page {
     /// The zoom of the current document (1 is 100 %).
+    ///
+    /// While the top-level navigation of another host has its response
+    /// head, it is the zoom of that host (see [`Page::set_zoom`]).
     pub fn zoom(&self) -> f64 {
+        match self.head_url() {
+            Some(url) => self.zoom.of_host(zoom_host(&url).as_ref()),
+            None => self.zoom.zoom,
+        }
+    }
+
+    /// The zoom that the shown document is laid out and drawn at. Input
+    /// coordinates and scroll deltas map with it. It is [`Page::zoom`] except
+    /// while the head of a navigation to another host is in: then `zoom` is
+    /// the new host's and the shown page keeps its own.
+    pub fn shown_zoom(&self) -> f64 {
         self.zoom.zoom
+    }
+
+    /// The URL of the pending top-level navigation if its response head has
+    /// arrived (the network fetcher noted it, [`swb_net::HeadSeen`]) and its
+    /// host is not that of the current document. Chromium commits a
+    /// navigation when the head arrives, so from then on the zoom keys
+    /// belong to the new host; before that, to the document that is shown
+    /// (measured, `load-parts` and `load-late-headers` of
+    /// `zoom-chromium.json`).
+    fn head_url(&self) -> Option<Url> {
+        if self.state != LoadState::LoadingDocument {
+            return None;
+        }
+        let url = self.pending.as_ref()?.head_seen.as_ref()?.url()?;
+        (zoom_host(&url) != self.zoom.host).then_some(url)
     }
 
     /// Changes the zoom of the current document and of its host (ADR 0063
@@ -211,6 +248,15 @@ impl Page {
         } else {
             return false;
         };
+        if let Some(host) = self.head_url().map(|url| zoom_host(&url)) {
+            // The shown document keeps its zoom and its host's; the new
+            // document starts at the host's zoom when it arrives.
+            if zoom == self.zoom.of_host(host.as_ref()) {
+                return false;
+            }
+            self.zoom.store(host.as_ref(), zoom);
+            return true;
+        }
         if zoom == self.zoom.zoom {
             return false;
         }
@@ -221,7 +267,7 @@ impl Page {
 
     /// One zoom step ([`stepped`]). Returns true if the zoom changed.
     pub fn zoom_step(&mut self, step: ZoomStep) -> bool {
-        self.set_zoom(stepped(self.zoom.zoom, step))
+        self.set_zoom(stepped(self.zoom(), step))
     }
 
     /// Takes the viewport and scale at zoom 1 (from `set_viewport`) and

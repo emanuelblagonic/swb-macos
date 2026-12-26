@@ -189,23 +189,27 @@ def probe_command(
 def hostile_command(
     swb: Path,
     url: str,
-    viewport: tuple[int, int],
+    viewport: tuple[float, float],
     timeout_s: int,
     boxes: Path,
     screenshot: Path,
     extra: list[str] | None = None,
+    scale: float = 1.0,
 ) -> list[str]:
     """Command line that loads a hostile page (`url`, normally `file://`)
     with the test fonts, a page load timeout of `timeout_s` and the whole
     pipeline, including the box dump and the screenshot. `extra` are
-    additional swb options, for example `--full-page`."""
+    additional swb options, for example `--full-page`. `viewport` is in CSS
+    px and `scale` is `--scale` (none at 1, so that the command line of a
+    run at 100 % is unchanged)."""
     width, height = viewport
     return [
         str(swb),
         "--headless",
         "--test-fonts",
         "--size",
-        f"{width}x{height}",
+        f"{size_text(width)}x{size_text(height)}",
+        *scale_option(scale),
         "--timeout",
         str(timeout_s),
         "--dump-boxes",

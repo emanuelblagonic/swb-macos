@@ -67,7 +67,9 @@ use std::time::Duration;
 
 use swb_dom::{Document, NodeId};
 use swb_layout::{FragmentTree, Point, Size};
-use swb_net::{CookieJar, Destination, Fetcher, Loader, Method, Origin, Request, RequestId, Url};
+use swb_net::{
+    CookieJar, Destination, Fetcher, HeadSeen, Loader, Method, Origin, Request, RequestId, Url,
+};
 use swb_style::StyleMap;
 use swb_text::FontContext;
 
@@ -370,6 +372,10 @@ struct PendingNavigation {
     /// The HTTP status and the body size of the response, once it arrived
     /// (the navigation entry of the performance timeline).
     response: Option<(u16, u64)>,
+    /// The head of the response, noted by the network fetcher before the
+    /// body arrives (the zoom during the load, ADR 0063 section 3). `None`
+    /// for a navigation without a request.
+    head_seen: Option<Arc<HeadSeen>>,
 }
 
 /// A page.
@@ -957,6 +963,7 @@ impl Page {
             initiator: commit.initiator,
             redirected: false,
             response: None,
+            head_seen: None,
         });
         self.url = Some(commit.url);
         self.show_message(
@@ -1043,6 +1050,7 @@ impl Page {
         }
         // The requests of the frames were cancelled too.
         self.abandon_frame_loads();
+        let head_seen = Arc::new(HeadSeen::default());
         self.pending = Some(PendingNavigation {
             handling,
             restore_scroll,
@@ -1051,12 +1059,13 @@ impl Page {
             initiator: initiator.clone(),
             redirected: false,
             response: None,
+            head_seen: Some(Arc::clone(&head_seen)),
         });
         self.state = LoadState::LoadingDocument;
         self.error = None;
-        let id = self
-            .loader
-            .start(document_request(url.clone(), post).with_initiator(initiator));
+        let mut request = document_request(url.clone(), post).with_initiator(initiator);
+        request.head_seen = Some(head_seen);
+        let id = self.loader.start(request);
         self.document_request = Some(id);
         log::info!("navigating to {url}");
         // Keep showing the old page until the new document arrives, but

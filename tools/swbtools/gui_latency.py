@@ -302,6 +302,8 @@ class Injected:
     times: dict[str, list[float]] = field(
         default_factory=lambda: {k: [] for k in (*POINTER_KINDS, "key")}
     )
+    key_names: list[str] = field(default_factory=list)
+    """For each event of `times["key"]`, the key's name if it is a press, else ""."""
     skipped_moves: int = 0
     clamped_moves: int = 0
     start: float = 0.0
@@ -361,6 +363,7 @@ def play(
             display.motion(*target)
         elif event.kind in KEY_KINDS:
             injected.times["key"].append(monotonic())
+            injected.key_names.append(event.key if event.kind == "keydown" else "")
             display.key_event(event.key, event.kind == "keydown")
         elif event.kind == "wheel":
             injected.times["wheel"].append(monotonic())
@@ -607,6 +610,9 @@ def build_report(
             "injected": len(injected.times["key"]),
             "logged": key_events,
         },
+        "key_events": frame_log.key_latencies(
+            injected.times["key"], injected.key_names, batches, frames
+        ),
         "batches": {
             "n": len(batches),
             "duration_ms": _ms(frame_log.summary([(b.end - b.start) * 1000 for b in batches])),
@@ -700,6 +706,27 @@ def markdown(report: dict) -> str:
             f"\nTargeted and full restyles in the trace (DOM: after DOM changes): {paths} "
             f"({restyles['restyled_elements']} elements restyled)."
         )
+    if report.get("key_events"):
+        lines += [
+            "",
+            "| Key (press) | Presses | to batch end median / p90 / max (ms) | "
+            "to frame median / p90 / max (ms) | no frame | no frame needed |",
+            "|---|---|---|---|---|---|",
+        ]
+        for name, e in report["key_events"].items():
+            batch, frame = e["to_batch_end_ms"], e["to_frame_ms"]
+            lines.append(
+                f"| key {name} | {e['injected']} | "
+                f"{_cell(batch['median'])} / {_cell(batch['p90'])} / {_cell(batch['max'])} | "
+                f"{_cell(frame['median'])} / {_cell(frame['p90'])} / {_cell(frame['max'])} | "
+                f"{e['no_frame']} | {e['no_frame_needed']} |"
+            )
+        if report["keys"]["injected"] != report["keys"]["logged"]:
+            lines.append(
+                "\nThe key rows map the presses to batches by order; the GUI counted "
+                f"{report['keys']['logged']} key events for {report['keys']['injected']} "
+                "injected (a repeat of a held key), so the rows may be off."
+            )
     if report["keys"]["injected"]:
         lines.append(
             f"\nKeys: {report['keys']['injected']} injected, {report['keys']['logged']} key "

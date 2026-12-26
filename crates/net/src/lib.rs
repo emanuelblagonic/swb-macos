@@ -37,6 +37,7 @@ mod escape;
 mod fetch;
 mod file_types;
 pub mod fixture;
+mod head_seen;
 mod headers;
 mod incoming;
 mod loader;
@@ -64,6 +65,7 @@ pub use error::{CorsError, NetError};
 pub use escape::escape_html;
 pub use fetch::{Fetcher, StreamResponse, fetch_following_redirects};
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
+pub use head_seen::HeadSeen;
 pub use headers::{Headers, is_token};
 pub use incoming::{BodyEnd, BodyWake, Incoming, Taken};
 pub use loader::{

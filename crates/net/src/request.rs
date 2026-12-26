@@ -7,6 +7,7 @@ use std::sync::Arc;
 use url::{Origin, Url};
 
 use crate::budget::Reservation;
+use crate::head_seen::HeadSeen;
 use crate::headers::Headers;
 use crate::incoming::Incoming;
 
@@ -349,6 +350,10 @@ pub struct Request {
     /// [`Incoming`]): the loader delivers the response at its head and
     /// writes the body there. `None` reads the whole body first.
     pub incoming: Option<Arc<Incoming>>,
+    /// Where the network fetcher notes the head of the final response of a
+    /// top-level navigation, before it reads the body ([`HeadSeen`]). `None`
+    /// for every other request.
+    pub head_seen: Option<Arc<HeadSeen>>,
 }
 
 fn default_mode(destination: Destination) -> RequestMode {
@@ -380,6 +385,7 @@ impl Request {
             reservation: None,
             use_cors_preflight: false,
             incoming: None,
+            head_seen: None,
         }
     }
 

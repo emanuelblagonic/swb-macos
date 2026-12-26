@@ -768,8 +768,18 @@ Steps:
    853.33331 for 1280 px, where Chromium's rule of step 4b needs
    853.33337); `swbtools gui-zoom` on Xvfb (keys, wheel, button, the
    per-host rule, the scroll rule) with `gui_checks.py`.
-6. Exit: the hostile cases of item 8, the comparisons of item 6, the
-   exit test `crates/automation/tests/m24_exit.rs`, the owner's try.
+6. Exit (done, results below): the hostile cases of item 8, the
+   comparisons of item 6, the exit test
+   `crates/automation/tests/m24_exit.rs`, the owner's try
+   (done 2026-12-26: "all looks fine"; rule B not built). 6a
+   (`implementer`): the tools: `swbtools hostile --zoom Z` (the set at
+   a 1280 x 800 window zoomed to Z), `swbtools gui-zoom --robust` (fast
+   presses, the extremes, a zoom while loading, fullscreen, pointer lock,
+   a WebGL canvas, a video), the `gui-latency` trace `zoom-steps` for
+   item 7. 6b (`measurer`): the hostile set at 25 % and 500 % in the
+   three builds, the comparison tables of item 6 at the final code,
+   `just snapshot` at 100 % against the end of M23. 6c: the timing run of
+   item 7 (with the owner's agreement). 6d (`implementer`): the exit test.
 
 ### M24 step 1: results (2026-12-24)
 
@@ -1065,8 +1075,9 @@ geometry 0.78 to 0.998, ars-technica pixels equal, senko-rts pixels
   `crates/style/src/properties/compute.rs`; `getComputedStyle` then reads
   1.392px at 1.1 for a 1.4px margin, where Chromium reads 1.4px (as for
   `height` today). Percentages, `calc()` and `auto` margins not measured.
-- B: the owner decides after trying the zoom in the GUI (step 5;
-  2026-12-25).
+- B: not built. The owner tried the zoom in the GUI (2026-12-26) and saw
+  no difference from Chromium on Wikipedia at any zoom level and window
+  width up to 1920 px. The backlog keeps it ("Layout").
 - The scaled Chromium references of step 1c in `out/` (local) gave false
   losses (Hacker News at 0.8: -0.91 against them, 0.00 against a fresh
   capture); all were captured again. Data: `out/m24/notes-4e.md`.
@@ -1087,8 +1098,8 @@ page's viewport at a desktop scale D is the window times `1 / D` in
 
 - `swbtools gui-zoom` on Xvfb: 54 of 54 checks, three runs.
 - At 100 %: `just snapshot` equal (418 files); `just check` green.
-- Not tested in a GUI run: desktop scales other than 1 (Xvfb has 1; unit
-  tests only) and the owner's Wayland desktop.
+- Not tested in a GUI run: desktop scales other than 1 (Xvfb has 1, the
+  owner's desktop has 1 too; unit tests only).
 - Review: a regression fixed (keypad arrows, Home, End and Page Up/Down
   with Num Lock off did not scroll: the scroll path got the keypad key,
   not the key it acts as) and mixed events for numpad keys typed into a
@@ -1098,8 +1109,63 @@ page's viewport at a desktop scale D is the window times `1 / D` in
   field, the caret stays visible beside it.
 - Wheel: by winit's code, a real mouse gives one zoom step per notch on
   X11 and on Wayland; XTEST gives two events per notch (the tool's
-  workaround). Not checked: a Wayland compositor that sends only smooth
-  scroll values, which would need several notches per step.
+  workaround). On the owner's Wayland desktop one notch gives one step
+  (owner, 2026-12-26). Not checked: a Wayland compositor that sends only
+  smooth scroll values, which would need several notches per step.
+
+### M24 step 6: results (2026-12-26)
+
+The owner's try (2026-12-26): "all looks fine"; Wikipedia looks right at
+every zoom level and window width up to 1920 px, so rule B is not built;
+one zoom step per wheel notch on the owner's Wayland desktop; desktop
+scale 1. The exit test `crates/automation/tests/m24_exit.rs` gives the
+verdict of each works item.
+
+- 6a, tools: `swbtools hostile --zoom Z` (the set in a 1280 x 800 window
+  at zoom Z), `swbtools gui-zoom --robust` (7 cases: fast presses, the
+  extremes on the GitHub fixture, a zoom while the page loads,
+  fullscreen, pointer lock, a WebGL canvas on llvmpipe, a muted video),
+  the `gui-latency` trace `zoom-steps` and rows per key in its report.
+- 6a found a bug (F1): a zoom key pressed while the document loaded was
+  lost when it committed. Chromium (probe cases `load-parts` and
+  `load-late-headers`, three runs) gives the zoom to the new host once its
+  response head has arrived, else to the page that is shown. swb now
+  notes the head of a top-level navigation (`swb_net::HeadSeen`) and
+  follows that rule (`crates/automation/tests/zoom_loading.rs`).
+- 6b, works item 6 (the run at the final code; `compare --scale` and
+  `--width-only`, 14 page fixtures at 8 scales, 15 JavaScript fixtures
+  at 4): every scale effect mean is within -0.01 except the page mean at
+  1.1 (geometry -0.0154, Wikipedia alone). Pairs below the target:
+  Wikipedia at 0.5, 0.9 and 1.1 and JavaScript `git-kernel-org` at
+  0.667, 0.9 and 1.25 (geometry -0.06 to -0.22) are rule B: the table
+  cells of `git-kernel-org` have paddings of 0.1em (1.333 px); truncated
+  to 1/64 device px at 0.667 each row is 17.625 px high, Chromium's
+  17.62, against swb's 17.667. `bbc` at 2 and JavaScript Wikipedia at
+  1.25 (pixels -0.040 and -0.054) are the fixtures' missing `srcset`
+  candidates: Chromium shows the failed image's icon and alt text. The
+  JavaScript fixtures vary between runs under load (`osm-zagreb` at 1.25:
+  geometry 0.61 and 1.00). At scale 1 the page fixtures equal
+  `fixtures/scores.json` within 0.001.
+- 6b, works item 8: the hostile set at 100, 25 and 500 % in the default
+  (859 cases), media (41) and WebGL (10) builds: no panic, no slow case,
+  no error; the known failure `nest-div-100000`. At 500 %
+  `backdrop-filter-many-in-long-page` takes 1.12 GiB (limit 1 GiB): the
+  page is 30,140 CSS px high in a 256 px wide viewport, so its full-page
+  screenshot reaches the cap of 128 Mpx (512 MiB) and its encoding
+  doubles that; the same page without filters takes 1.11 GiB, with a
+  viewport screenshot 0.1 GiB (headless only; backlog). Five
+  `inline-svg-*` cases are inactive at 25 and 500 % (their limit does
+  not act at that zoom).
+- 6c, works item 7 (timing run, the owner's agreement; GUI on Xvfb,
+  `gui-latency --trace zoom-steps --settle 20`, 3 runs each; data
+  `out/m24/timing-gui/settle20/report.md`, local): from a zoom key to the
+  first frame, Wikipedia 46 ms median (max 51), GitHub 84 ms (max 114;
+  Ctrl+0 106 to 108 ms), YouTube 570 ms (max 2.1 s). YouTube's own
+  `resize`, `ResizeObserver` and `matchMedia` listeners take 0.4 to 1.6 s
+  per step, with 20 to 45 forced layouts of about 10 ms each; the steps
+  across 125 and 150 % (853 CSS px) are the slowest. The owner put
+  YouTube in the backlog (2026-12-26). With the default settle of 1 s
+  YouTube was still starting; the first run's numbers are not used.
 
 ## Backlog
 
@@ -1127,7 +1193,8 @@ findings to the area where they belong.
   rule for margins and paddings (probes `mp-x*`): F(L * S) for px and em
   lengths, margin and padding alike, toward zero for negative values
   (step 4f); on Wikipedia it is the whole scale effect at 0.5 to 1.1
-  after step 4e. The owner decides after trying the zoom (2026-12-25).
+  after step 4e. Not built: the owner saw no difference from Chromium in
+  the GUI (2026-12-26).
   At scale 1 Chromium rounds line heights too (swb equals it in 41 of
   the 66 `lh-x1` cases; 22.4 px is 22.40625): a change of the scale-1
   snapshot. (M24 step 4d)
@@ -5120,7 +5187,8 @@ findings to the area where they belong.
   a real X11 mouse gives two zoom steps per notch is not known. Chromium's
   rule for Ctrl + wheel with pixel deltas (touchpads) is not measured;
   a Wayland compositor that sends only smooth scroll values (no discrete
-  steps) would need several notches per zoom step.
+  steps) would need several notches per zoom step (the owner's Wayland
+  desktop gives one step per notch, 2026-12-26).
   Pointer lock keeps `movementX` in desktop CSS px under a zoom (not
   measured in Chromium). (M24 step 5)
 - Page zoom (M24 step 3): `innerWidth` under a zoom: Chromium's value is
@@ -5235,6 +5303,16 @@ findings to the area where they belong.
 
 #### Style and restyle
 
+- A change of the page width on YouTube (a zoom step, and probably a
+  window resize, not measured) takes 0.4 to 2.1 s in the GUI: the page's
+  `resize`, `ResizeObserver` and `matchMedia` listeners run 0.4 to 1.6 s
+  of script with 20 to 45 forced layouts of about 10 ms each (each is a
+  full layout); the steps across 125 and 150 % of a 1280 px window (853
+  CSS px) rebuild the page. Chromium needs 68 ms for 100 to 110 %. Find
+  where the script time goes (the engine's hot paths, the forced layouts)
+  and whether a layout forced by a read can skip unchanged parts (M24
+  works item 7; `out/m24/timing-gui/settle20/`; owner, 2026-12-26).
+  (M24 step 6c)
 - A zoom step on the GitHub fixture runs the full style twice (24 ms
   each, plus layout 5 ms each): once for the zoom, once more after the
   page's own handlers of `resize` or `matchMedia` change something that
@@ -5636,6 +5714,19 @@ findings to the area where they belong.
 
 #### Memory, node and budget limits
 
+- A full-page screenshot at its cap of 128 Mpx (512 MiB of RGBA) peaks at
+  about 1.1 GiB: the image and about as much again while the PNG is
+  encoded (a 30,140 px page in a 256 CSS px wide viewport at scale 5,
+  with or without filters; `backdrop-filter-many-in-long-page` at
+  `hostile --zoom 5` exceeds its 1 GiB limit). Encode from the strips
+  without a second full copy. Headless only: the GUI draws the window.
+  (M24 step 6b)
+- `hostile --zoom 0.25` and `--zoom 5`: five `inline-svg-*` cases (paint
+  budget, opaque fills, separate spans, dashed thin and dashed lines) and
+  once `dialog-modal-over-100000-nodes` are inactive (the limit's warning
+  does not appear; the cases pass). Check that the paint budgets of
+  inline SVG count device pixels at a scale, so that the limit acts at
+  every zoom. (M24 step 6b)
 - The Canvas 2D budget and its exemption are per runtime: a page with N
   frame documents multiplies the bounds by N (up to `MAX_FRAMES`, 1,000). A
   bound for the whole page would close it. (M19 step 4b)
@@ -6243,7 +6334,8 @@ findings to the area where they belong.
     or index out of bounds; failed in M16 step 4, M19 step 2, M20 steps 4a
     and 7a, M22 steps 5.1 and 5.3, M23 step 4d; M23 step 9b in `just
     check-media`, and then once in 3 runs alone on a quiet machine; the M23
-    closing commit in `just check` (`slow_replay.rs:450`), 3 of 3 alone; a
+    closing commit in `just check` (`slow_replay.rs:450`), 3 of 3 alone; the
+    M24 step 6 commit in `just check` (`slow_replay.rs:450`), 3 of 3 alone; a
     test that waits for the abort's rejection instead of 30 ms of quiet
     would close it) and
     `after_and_count_choose_the_late_requests` (two late completions of

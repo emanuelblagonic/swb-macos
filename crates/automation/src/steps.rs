@@ -758,7 +758,7 @@ fn x_wheel_step(
     let mut result = Ok(());
     for _ in 0..notches.unsigned_abs() {
         // The screen position is fixed: the zoom of now gives the CSS point.
-        let zoom = page.zoom();
+        let zoom = page.shown_zoom();
         let (px, py) = (x / zoom, y / zoom);
         let step = if ctrl {
             let params = json!({ "x": px, "y": py, "notches": notches.signum() });

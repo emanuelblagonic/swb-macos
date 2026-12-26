@@ -383,7 +383,7 @@ impl App {
     /// at the desktop scale (divided by the zoom Z); a pixel delta is in
     /// device px (divided by the page scale S; ADR 0063 section 6).
     fn scroll_wheel(&mut self, delta: MouseScrollDelta) {
-        let zoom = self.page.zoom() as f32;
+        let zoom = self.page.shown_zoom() as f32;
         let (dx, dy) = match delta {
             MouseScrollDelta::LineDelta(x, y) => (-x * LINE_SCROLL / zoom, -y * LINE_SCROLL / zoom),
             MouseScrollDelta::PixelDelta(p) => {
@@ -631,7 +631,7 @@ impl App {
     /// the page has it (ADR 0063 section 1). The toolbar and the status
     /// bubble stay at D.
     fn page_scale(&self) -> f32 {
-        self.scale() * self.page.zoom() as f32
+        self.scale() * self.page.shown_zoom() as f32
     }
 
     /// The rows of the toolbar in device px (the composer's): none while

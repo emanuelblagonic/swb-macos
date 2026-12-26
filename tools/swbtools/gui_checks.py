@@ -91,12 +91,13 @@ def gui_session(
     arguments: Sequence[str],
     result: Result,
     window_size: tuple[int, int],
-    extra_environment: Mapping[str, str] | None = None,
+    extra_environment: Mapping[str, str | None] | None = None,
 ) -> Iterator[tuple[XDisplay, int, str]]:
     """Starts a private `Xvfb` and the GUI `binary` with `arguments` (after
     `--remote-port 0`) on it, and gives the display, the window (set to
     `window_size`) and the automation server's address. The GUI's stderr goes to
-    `result.log_lines`. Leaving the block stops the GUI and the X server by their
+    `result.log_lines`. A value of `None` in `extra_environment` removes the
+    variable. Leaving the block stops the GUI and the X server by their
     PIDs, also after an error."""
     xvfb, name = start_xvfb()
     gui: subprocess.Popen[str] | None = None
@@ -104,7 +105,12 @@ def gui_session(
     reader: threading.Thread | None = None
     try:
         display = XDisplay(name)
-        environment = {**gui_environment(name, "swb::gui::lock=debug"), **(extra_environment or {})}
+        environment = gui_environment(name, "swb::gui::lock=debug")
+        for key, value in (extra_environment or {}).items():
+            if value is None:
+                environment.pop(key, None)
+            else:
+                environment[key] = value
         gui = subprocess.Popen(
             [str(binary), "--remote-port", "0", *arguments],
             env=environment,

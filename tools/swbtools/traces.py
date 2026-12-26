@@ -637,6 +637,31 @@ def rts_play_trace() -> tuple[list[Event], float]:
     return events, 21.0
 
 
+ZOOM_STEPS_WINDOW = (1280, 840)
+"""The window of the `zoom-steps` trace: a page area of 1280 x 800 below the
+toolbar, as in Chromium's timing cases (M24 step 1)."""
+
+ZOOM_STEPS_KEYS = ("equal", "equal", "equal", "minus", "minus", "0")
+"""The keys that the `zoom-steps` trace presses with Control held (M24 step 6a)."""
+
+
+def zoom_steps_trace() -> tuple[list[Event], float]:
+    """The events and the duration of the `zoom-steps` trace (M24 works item 7):
+    Control_L held from 0.5 s to the end of the keys, and `ZOOM_STEPS_KEYS`
+    (Ctrl+= three times to 150 %, Ctrl+- twice to 110 %, Ctrl+0 to 100 %: every key
+    changes the zoom) each pressed and released 80 ms
+    later, 1.5 s apart, so that each zoom step finishes its frame (and its idle time)
+    before the next. The release of a key and Control_L request no frame."""
+    events = [Event(0.5, "keydown", key="Control_L")]
+    when = 1.5
+    for key in ZOOM_STEPS_KEYS:
+        events.append(Event(round(when, 3), "keydown", key=key))
+        events.append(Event(round(when + 0.08, 3), "keyup", key=key))
+        when += 1.5
+    events.append(Event(round(when - 0.5, 3), "keyup", key="Control_L"))
+    return events, round(when + 0.5, 3)
+
+
 def synthetic_traces() -> dict[str, tuple[str, tuple[int, int] | None, float, list[Event]]]:
     """The synthetic traces by name: (description, window, duration,
     events). The ones without a window of their own are for a window of
@@ -659,7 +684,16 @@ def synthetic_traces() -> dict[str, tuple[str, tuple[int, int] | None, float, li
     voxel_events, voxel_duration = voxel_play_trace()
     rts_events, rts_duration = rts_play_trace()
     yt_events, yt_duration = youtube_session_trace()
+    zoom_events, zoom_duration = zoom_steps_trace()
     return {
+        "zoom-steps": (
+            "synthetic: page zoom (M24 works item 7): Control held, Ctrl+= three times, Ctrl+- "
+            "twice and Ctrl+0 (every key changes the zoom), each key pressed and released 80 ms "
+            "later, 1.5 s apart",
+            ZOOM_STEPS_WINDOW,
+            zoom_duration,
+            zoom_events,
+        ),
         "youtube-session": (
             "synthetic: the YouTube watch page (target 14): the consent dialog's Reject all, "
             "wheel scrolls to the comments and back, the description opened, scrolled and "

@@ -1,0 +1,14 @@
+{
+  "source": "tools/probes/zoom-chromium.json, cases load-parts and load-late-headers; Chromium 148, window cases, three equal runs each (devicePixelRatio of the page, 3 x Ctrl+= during the wait for the body, or for the headers)",
+  "load-parts": {
+    "during_wait": 1.5,
+    "after_load": 1.5,
+    "after_reload": 1.5,
+    "after_back_to_a": 1.0
+  },
+  "load-late-headers": {
+    "after_load": 1.0,
+    "after_reload": 1.0,
+    "after_back_to_a": 1.5
+  }
+}

@@ -161,6 +161,9 @@ impl HttpClient {
     /// opens a new connection and is never retried.
     pub(crate) fn fetch(&self, request: &Request) -> Result<Response, NetError> {
         let (status, headers, mut body) = self.send(request, Timing::Agent)?;
+        if let Some(seen) = &request.head_seen {
+            seen.note(&request.url, status, &headers);
+        }
         let account = |bytes: usize| account(request, bytes);
         let raw = read_body(&request.url, &mut body, &account)?;
         let body = decode::decode_body(raw, &headers, MAX_BODY_SIZE, &account)?;
