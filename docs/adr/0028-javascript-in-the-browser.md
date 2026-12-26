@@ -3659,11 +3659,13 @@ tests that run the cases, `crates/web/tests/fetch.rs`):
   the property order of `Request.prototype` and `Response.prototype` (the
   generator sorts operations, Chromium puts `bytes` last and has
   `targetAddressSpace`); `statusText` is the canonical phrase of the code,
-  not the server's; `json()` uses the page's `JSON.parse`; swb sends no
-  `Referer` and no `Sec-Fetch-*` headers; methods other than the nine
+  not the server's; `json()` uses the page's `JSON.parse`; swb sent no
+  `Referer` and no `Sec-Fetch-*` headers (it sends them since M25 step 1,
+  ADR 0064); methods other than the nine
   standard ones (and `patch` in lowercase) are network errors (the HTTP
   library refuses them); header values are strings, not byte strings;
-  `Request.destination` is always `""` and `referrer` is not sent.
+  `Request.destination` is always `""`; the `referrer` and `referrerPolicy` of
+  the options are used since M25 step 1 (ADR 0064).
 
 Feature 10b notes (`XMLHttpRequest`, the `load` and `error` events of
 images and style sheets, `FormData`, `Blob`, `File`, `FileReader`, Blob

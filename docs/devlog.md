@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-26: M25 step 1, the referrer, Fetch Metadata and the refresh
+
+- swb sends `Referer`, `Sec-Fetch-*` and `Upgrade-Insecure-Requests` on
+  all platforms, from the fork's code (88484747, d790de38) measured again
+  in Chromium 148: 239 probe cases (`tools/probes/referrer.json`), all
+  run in `referrer_probe.rs`. Six behaviours differ from the fork's code
+  because Chromium 148 differs (roadmap, "M25 step 1: results").
+- A top-level document follows `<meta http-equiv=refresh>` and the
+  `Refresh` header, at most 64 times in 10 s of page time, also on the
+  virtual clock. The certificate store loads at the first HTTPS request.
+- Behaviour change: web fonts over http(s) are CORS requests, as in
+  Chromium. A cross-origin font without `Access-Control-Allow-Origin` no
+  longer loads.
+- Decisions for the milestone review: the probe test lives in
+  `swb-automation` (it needs `run_steps`); `Sec-Fetch-User` without an
+  activation follows the spec, because the probe tool's `evaluate`
+  activates every page and Chromium cannot be measured there.
+- The review found no must-fix item. Two fixes (refresh and
+  `Sec-Fetch-User`, one source for the referrer rules) and three small
+  cleanups.
+- Next: step 2, synchronous XHR in a window and `blob:` URLs.
+
 ## 2026-12-26: the M25 plan (small features from the swb-macos fork)
 
 - A static review of the fork swb-macos (104 commits, about 150k lines of

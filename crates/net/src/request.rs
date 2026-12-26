@@ -7,9 +7,11 @@ use std::sync::Arc;
 use url::{Origin, Url};
 
 use crate::budget::Reservation;
+use crate::fetch_metadata::SiteDistance;
 use crate::head_seen::HeadSeen;
 use crate::headers::Headers;
 use crate::incoming::Incoming;
+use crate::referrer::{ReferrerPolicy, ReferrerSource, SentReferrer, referrer_for};
 
 /// The HTTP request method.
 ///
@@ -354,6 +356,20 @@ pub struct Request {
     /// top-level navigation, before it reads the body ([`HeadSeen`]). `None`
     /// for every other request.
     pub head_seen: Option<Arc<HeadSeen>>,
+    /// Where the `Referer` header comes from.
+    pub referrer: ReferrerSource,
+    /// How much of it the server gets; `None`: the policy of the client.
+    pub referrer_policy: Option<ReferrerPolicy>,
+    /// Where the fetch notes the `Referer` of the last hop of the request
+    /// ([`SentReferrer`]); `None` for a request that nobody asks about.
+    pub sent_referrer: Option<Arc<SentReferrer>>,
+    /// True if the user started the navigation: with the address bar, or with a click
+    /// or a key in the document that navigates (`Sec-Fetch-User`). The constructors set
+    /// false.
+    pub user_activated: bool,
+    /// The farthest of the URLs before the current one, after redirects
+    /// (`Sec-Fetch-Site`).
+    pub redirect_distance: SiteDistance,
 }
 
 fn default_mode(destination: Destination) -> RequestMode {
@@ -386,6 +402,11 @@ impl Request {
             use_cors_preflight: false,
             incoming: None,
             head_seen: None,
+            referrer: ReferrerSource::Client,
+            referrer_policy: None,
+            sent_referrer: None,
+            user_activated: false,
+            redirect_distance: SiteDistance::default(),
         }
     }
 
@@ -408,6 +429,68 @@ impl Request {
     pub fn with_initiator(mut self, initiator: Option<Origin>) -> Self {
         self.initiator = initiator;
         self
+    }
+
+    /// Fills in the client, the document or worker at `source` with the policy `policy`,
+    /// where the request names no other referrer. `None`: the client has no URL to tell.
+    pub fn set_client(&mut self, source: Option<Url>, policy: ReferrerPolicy) {
+        if self.referrer == ReferrerSource::Client {
+            self.referrer = source.map_or(ReferrerSource::Nothing, ReferrerSource::Url);
+        }
+        self.referrer_policy.get_or_insert(policy);
+    }
+
+    /// Before a redirect: the value that the request had at this URL is all that later
+    /// hops can send, also if a response loosens the policy (Fetch "main fetch", where
+    /// the referrer of the request becomes the determined one).
+    pub(crate) fn fix_referrer(&mut self) {
+        if matches!(self.referrer, ReferrerSource::Url(_)) {
+            self.referrer = self
+                .referrer_header()
+                .and_then(|value| Url::parse(&value).ok())
+                .map_or(ReferrerSource::Nothing, ReferrerSource::Url);
+        }
+    }
+
+    /// Before a redirect: keeps how far the current URL is from the initiator.
+    pub(crate) fn note_redirect(&mut self) {
+        let here = SiteDistance::between(self.initiator.as_ref(), &self.url);
+        self.redirect_distance = self.redirect_distance.max(here);
+    }
+
+    /// The headers that the network fetcher adds for the current URL besides the ones of the
+    /// request: `Referer`, the `Sec-Fetch-*` headers and `Upgrade-Insecure-Requests`, as
+    /// (lowercase name, value). A fetcher that is not the network's (a test server) uses
+    /// this to see what a browser would send.
+    pub fn computed_headers(&self) -> Vec<(&'static str, String)> {
+        let referer = ("referer", self.referrer_header());
+        std::iter::once(referer)
+            .chain(crate::fetch_metadata::headers(self))
+            .filter_map(|(name, value)| Some((name, value?)))
+            .collect()
+    }
+
+    /// The `Referer` of the current hop, for the tests of the redirect logic.
+    #[cfg(test)]
+    pub(crate) fn referrer_header_for_tests(&self) -> Option<String> {
+        self.referrer_header()
+    }
+
+    /// Tells [`Request::sent_referrer`] what the hop to the current URL sends.
+    pub(crate) fn note_sent_referrer(&self) {
+        if let Some(slot) = &self.sent_referrer {
+            slot.note(self.referrer_header());
+        }
+    }
+
+    /// The value of the `Referer` header for the current URL.
+    pub(crate) fn referrer_header(&self) -> Option<String> {
+        match &self.referrer {
+            ReferrerSource::Url(source) => {
+                referrer_for(source, self.referrer_policy.unwrap_or_default(), &self.url)
+            }
+            ReferrerSource::Client | ReferrerSource::Nothing => None,
+        }
     }
 
     /// Sets [`Request::site_for_cookies`].

@@ -89,6 +89,7 @@ pub(crate) struct FrameDocument {
     pub(crate) storage_partition: swb_web::StoragePartition,
     /// `document.referrer` ([`crate::referrer`]).
     pub(crate) referrer: String,
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
 }
 
 impl DocumentMaker {
@@ -105,6 +106,7 @@ impl DocumentMaker {
             Arc::clone(&self.raster),
         );
         let mut doc = Box::new(DocumentState::new(DocumentInit {
+            referrer_policy: init.referrer_policy,
             dom: init.dom,
             parser: init.parser,
             url: init.url,
@@ -156,6 +158,8 @@ pub(crate) struct ChildInit {
     pub(crate) creator_url: Url,
     /// `document.referrer` of the initial document if it has the origin of its creator.
     pub(crate) initial_referrer: String,
+    /// The policy of the parent, which the initial document has too.
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
     /// What the attributes ask for at the insertion.
     pub(crate) target: Option<FrameTarget>,
     pub(crate) history: crate::document::HistoryInfo,
@@ -173,6 +177,7 @@ impl ChildInit {
             sandbox_attr: element.attr("sandbox").map(str::to_owned),
             base_url: doc.base_url().clone(),
             creator_url: doc.cookie_url().clone(),
+            referrer_policy: doc.initiator().policy,
             initial_referrer: crate::referrer::initial_referrer(doc.url()),
             target: attribute_target(doc, container),
             history: doc.history.clone(),
@@ -292,6 +297,7 @@ impl Frames {
             sandboxed_origin: sandbox.opaque_origin(),
             storage_partition,
             referrer,
+            referrer_policy: init.referrer_policy,
         });
         let id = self.insert(parent, init.container, doc, at)?;
         let frame = self.get_mut(id)?;

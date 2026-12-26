@@ -20,8 +20,8 @@ pub(crate) struct Cx<'a> {
     /// The media queries' environment.
     pub(crate) env: MediaEnvironment,
     pub(crate) loader: &'a swb_net::Loader,
-    /// The origin of the requests.
-    pub(crate) initiator: Option<Origin>,
+    /// The source of the requests.
+    pub(crate) initiator: crate::referrer::Initiator,
     pub(crate) site_for_cookies: Option<Origin>,
     /// The document is a `file:` document: it may load `file:` URLs.
     pub(crate) file_document: bool,

@@ -46,11 +46,11 @@ use swb_web::{
 };
 
 use super::Page;
-use super::frames::Initiator;
 use super::late::LateWait;
 use crate::document::{DocumentState, MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests};
 use crate::frames::registry::RetiredElsewhere;
 use crate::frames::{AgentId, FrameId, FrameScript, FrameTarget};
+use crate::referrer::Initiator;
 use crate::resources::ScriptTarget;
 
 /// The most real time that one [`Page::pump`] spends on tasks (a frame at
@@ -391,6 +391,7 @@ impl Page {
             .is_some_and(ScriptRuntime::document_loaded)
         {
             self.frames.top_mut().load_fired = true;
+            self.note_page_refresh();
         }
         if let Some(runtime) = &self.script {
             log::debug!(
@@ -863,12 +864,12 @@ impl Page {
             Some(ScriptNavigation::Location { url, replace, .. }) => {
                 self.location_navigate(url, replace);
             }
-            Some(ScriptNavigation::Reload) => self.reload(),
+            Some(ScriptNavigation::Reload) => self.reload_by_script(),
             None => {}
         }
         for delta in requests.traversals {
             match delta {
-                0 => self.reload(),
+                0 => self.reload_by_script(),
                 delta if self.traversals.len() < MAX_PENDING_TRAVERSALS => {
                     self.traversals.push_back(delta as isize);
                 }
@@ -952,7 +953,7 @@ impl Page {
         if !self.lent {
             changed |= self.release_media_held();
         }
-        changed |= self.run_frame_refreshes();
+        changed |= self.run_refreshes();
         changed |= self.check_frame_loads();
         // The removal of a frame may leave nothing that delays the load.
         let removed = std::mem::take(&mut self.frame_destroyed);
@@ -1117,9 +1118,8 @@ impl Page {
         // A completion that a slow replay made late comes due like a timer
         // (`late.rs`).
         let late = self.late_next_due();
-        // The declarative refreshes of frame documents (also with
-        // JavaScript off).
-        let refresh = self.next_frame_refresh();
+        // The declarative refreshes (also with JavaScript off).
+        let refresh = self.next_refresh();
         // The suspend of an idle media pipeline (ADR 0047 section 6; also
         // with JavaScript off).
         let media = self.media_next_due();
@@ -1210,7 +1210,7 @@ impl Page {
             .next_task_of_all()
             .into_iter()
             .chain(self.frame_work_due())
-            .chain(self.next_frame_refresh())
+            .chain(self.next_refresh())
             .chain(self.media_next_due())
             .any(|time| time <= horizon)
             || self.idle_work_before(horizon)

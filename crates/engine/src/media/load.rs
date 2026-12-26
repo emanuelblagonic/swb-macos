@@ -425,13 +425,14 @@ impl Media {
         let crossorigin = cx.dom.element(node).and_then(|e| e.attr("crossorigin"));
         let mut fetch_url = url.clone();
         fetch_url.set_fragment(None);
-        let request = backend::request_for(
+        let mut request = backend::request_for(
             fetch_url,
             element.video,
             crossorigin,
-            cx.initiator.clone(),
+            Some(cx.initiator.origin.clone()),
             cx.site_for_cookies.clone(),
         );
+        cx.initiator.sign(&mut request);
         log::debug!("media request: {url}");
         let mut fetch = Fetch::start(
             &self.ctx,

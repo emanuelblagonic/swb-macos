@@ -60,6 +60,7 @@ mod script;
 mod scroll;
 mod zoom;
 
+use crate::referrer::Initiator;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -68,7 +69,8 @@ use std::time::Duration;
 use swb_dom::{Document, NodeId};
 use swb_layout::{FragmentTree, Point, Size};
 use swb_net::{
-    CookieJar, Destination, Fetcher, HeadSeen, Loader, Method, Origin, Request, RequestId, Url,
+    CookieJar, Destination, Fetcher, HeadSeen, Loader, Method, Request, RequestId, SentReferrer,
+    Url,
 };
 use swb_style::StyleMap;
 use swb_text::FontContext;
@@ -362,9 +364,9 @@ struct PendingNavigation {
     url: Url,
     /// The body of a `POST` request; the history entry keeps it.
     post: Option<PostData>,
-    /// The origin of the document that started the navigation; the
-    /// history entry keeps it.
-    initiator: Option<Origin>,
+    /// The document that started the navigation; the history entry
+    /// keeps it.
+    initiator: Option<Initiator>,
     /// True if the document arrived after a redirect.
     redirected: bool,
     /// The HTTP status and the body size of the response, once it arrived
@@ -374,6 +376,9 @@ struct PendingNavigation {
     /// body arrives (the zoom during the load, ADR 0063 section 3). `None`
     /// for a navigation without a request.
     head_seen: Option<Arc<HeadSeen>>,
+    /// The `Referer` that the last hop of the request sent, for `document.referrer`.
+    /// `None` for a navigation without a request.
+    sent_referrer: Option<Arc<SentReferrer>>,
 }
 
 /// A page.
@@ -495,6 +500,9 @@ pub struct Page {
     /// The navigations that the input in a frame document asked for; the
     /// page acts on them when the frame's document is back in its place.
     deferred_navigations: Vec<frame_navigate::FrameNavigation>,
+    /// The next navigation of a frame is a user's (`Sec-Fetch-User`); `navigate_frame_with`
+    /// takes it.
+    frame_user_activated: bool,
     /// While [`Page::in_frame`] runs: what the frame's document replaced.
     exchange: Option<frame_input::Exchange>,
     /// The bodies of frame documents that the workers have read and the page
@@ -607,6 +615,7 @@ impl Page {
             active_frame: FrameId::TOP,
             frame_inputs: std::collections::HashMap::new(),
             deferred_navigations: Vec::new(),
+            frame_user_activated: false,
             exchange: None,
             frame_bodies,
             frame_fonts,
@@ -789,7 +798,11 @@ impl Page {
     /// history; a reload sends the URL and the body again.
     pub fn navigate_with(&mut self, request: Request) {
         let post = post_data(&request);
-        let initiator = request.initiator.clone();
+        let initiator = request.initiator.clone().map(|origin| Initiator {
+            origin,
+            url: about_blank(),
+            policy: swb_net::ReferrerPolicy::default(),
+        });
         self.start_navigation(request.url, post, HistoryHandling::Push, None, initiator);
     }
 
@@ -798,6 +811,12 @@ impl Page {
     /// (`javascript:`, `mailto:` and others) are ignored. Returns true if a
     /// navigation started or the page scrolled.
     pub fn follow_link(&mut self, link: Url) -> bool {
+        let initiator = self.document_initiator();
+        self.follow_link_as(link, initiator)
+    }
+
+    /// [`Page::follow_link`] for a link of the document `initiator`.
+    pub(super) fn follow_link_as(&mut self, link: Url, initiator: Option<Initiator>) -> bool {
         if !is_loadable(&link) {
             log::info!("ignoring a link with the scheme {}:", link.scheme());
             return false;
@@ -809,7 +828,6 @@ impl Page {
         if self.navigate_to_fragment(&link) {
             return true;
         }
-        let initiator = self.document_origin();
         self.start_navigation(link, None, HistoryHandling::Push, None, initiator);
         true
     }
@@ -861,6 +879,17 @@ impl Page {
     /// the pending `POST` goes on. A reload requests the entry again with
     /// its `POST` body and its initiator (ADR 0012, ADR 0013).
     pub fn reload(&mut self) {
+        self.reload_by(false);
+    }
+
+    /// [`Page::reload`] for `location.reload()` and `history.go(0)`: a script's reload has the
+    /// document itself as its source, so the request names it as the referrer (measured, case
+    /// `referrer-nav-reload`); the reload of the user keeps the source of the entry.
+    pub(super) fn reload_by_script(&mut self) {
+        self.reload_by(true);
+    }
+
+    fn reload_by(&mut self, script: bool) {
         if let Some(pending) = self.pending.clone()
             && pending.post.is_none()
         {
@@ -875,12 +904,17 @@ impl Page {
         }
         if let Some(entry) = self.history.current().cloned() {
             let scroll = self.scroll_position();
+            let initiator = if script {
+                self.document_initiator()
+            } else {
+                entry.commit.initiator
+            };
             self.start_navigation(
                 entry.commit.url,
                 entry.commit.post,
                 HistoryHandling::Reload,
                 Some(scroll),
-                entry.commit.initiator,
+                initiator,
             );
         }
     }
@@ -962,6 +996,7 @@ impl Page {
             redirected: false,
             response: None,
             head_seen: None,
+            sent_referrer: None,
         });
         self.url = Some(commit.url);
         self.show_message(
@@ -1040,7 +1075,34 @@ impl Page {
         post: Option<PostData>,
         handling: HistoryHandling,
         restore_scroll: Option<Point>,
-        initiator: Option<Origin>,
+        initiator: Option<Initiator>,
+    ) {
+        // `Sec-Fetch-User`: the user typed the URL, or clicked in the document.
+        let user_activated = initiator.is_none()
+            || self
+                .frames
+                .has_transient_activation(FrameId::TOP, self.clock.now());
+        self.start_navigation_as(
+            url,
+            post,
+            handling,
+            restore_scroll,
+            initiator,
+            user_activated,
+        );
+    }
+
+    /// [`Self::start_navigation`] with the value of `Sec-Fetch-User` given: false for a
+    /// navigation that no user action started, such as a refresh, also within the
+    /// transient activation of a click.
+    fn start_navigation_as(
+        &mut self,
+        url: Url,
+        post: Option<PostData>,
+        handling: HistoryHandling,
+        restore_scroll: Option<Point>,
+        initiator: Option<Initiator>,
+        user_activated: bool,
     ) {
         self.loader.cancel_all();
         if let Some(doc) = self.doc.as_deref_mut() {
@@ -1048,21 +1110,29 @@ impl Page {
         }
         // The requests of the frames were cancelled too.
         self.abandon_frame_loads();
+        self.frames.top_mut().refresh = None;
         let head_seen = Arc::new(HeadSeen::default());
+        let sent_referrer = Arc::new(SentReferrer::default());
+        let mut request = document_request(url.clone(), post.clone());
+        if let Some(initiator) = &initiator {
+            initiator.sign(&mut request);
+        }
+        request.user_activated = user_activated;
         self.pending = Some(PendingNavigation {
             handling,
             restore_scroll,
             url: url.clone(),
-            post: post.clone(),
-            initiator: initiator.clone(),
+            post,
+            initiator,
             redirected: false,
             response: None,
             head_seen: Some(Arc::clone(&head_seen)),
+            sent_referrer: Some(Arc::clone(&sent_referrer)),
         });
         self.state = LoadState::LoadingDocument;
         self.error = None;
-        let mut request = document_request(url.clone(), post).with_initiator(initiator);
         request.head_seen = Some(head_seen);
+        request.sent_referrer = Some(sent_referrer);
         let id = self.loader.start(request);
         self.document_request = Some(id);
         log::info!("navigating to {url}");
@@ -1176,8 +1246,8 @@ impl Page {
 
     /// The origin of the current document: the initiator of its
     /// subresource requests and of the navigations it starts.
-    fn document_origin(&self) -> Option<Origin> {
-        self.doc.as_ref().map(|d| d.origin())
+    fn document_initiator(&self) -> Option<Initiator> {
+        self.doc.as_ref().map(|d| d.initiator())
     }
 
     /// True if the current document may load `url` (see

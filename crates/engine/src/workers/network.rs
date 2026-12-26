@@ -517,7 +517,11 @@ mod tests {
         let mut runtime = ScriptRuntime::for_worker(clock.clone(), "").unwrap();
         let url = Url::parse("http://a.test/w.js").unwrap();
         let origin = WorkerOrigin {
-            origin: url.origin(),
+            source: crate::referrer::Initiator {
+                origin: url.origin(),
+                url: url.clone(),
+                policy: swb_net::ReferrerPolicy::default(),
+            },
             site_for_cookies: None,
         };
         let host = HostNetwork {

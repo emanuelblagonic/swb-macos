@@ -29,8 +29,20 @@ class Route:
 
 
 # The request headers that the log of the case server keeps (the others
-# differ between browsers and say nothing about CORS).
-_LOGGED_HEADERS = ("accept", "authorization", "content-type", "range")
+# differ between browsers and say nothing about CORS): the CORS and body
+# headers, the Referer, and the headers of Fetch Metadata.
+_LOGGED_HEADERS = (
+    "accept",
+    "authorization",
+    "content-type",
+    "range",
+    "referer",
+    "sec-fetch-dest",
+    "sec-fetch-mode",
+    "sec-fetch-site",
+    "sec-fetch-user",
+    "upgrade-insecure-requests",
+)
 
 
 class CaseServer:

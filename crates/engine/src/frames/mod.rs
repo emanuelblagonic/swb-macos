@@ -25,6 +25,7 @@ use swb_net::{ClientId, Origin, RequestId, Url, same_site};
 use swb_web::DocumentKey;
 
 use crate::document::DocumentState;
+use crate::document::frames::DueRefresh;
 
 pub(crate) use budget::Charge;
 pub use budget::{MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_NODES, MAX_SOURCE_BYTES, MAX_STYLE_BYTES};
@@ -207,7 +208,9 @@ pub(crate) struct Frame {
     pub(crate) storage_site: Option<Rc<str>>,
     /// The URL of the document that started the navigation that waits for its document,
     /// for `document.referrer`; `None`: the parent's (ADR 0031 "Done (feature 14b)").
-    pub(crate) pending_source: Option<Url>,
+    pub(crate) pending_source: Option<crate::referrer::Initiator>,
+    /// The `Referer` that the request of that navigation sent, once it went out.
+    pub(crate) pending_sent: Option<std::sync::Arc<swb_net::SentReferrer>>,
     /// The runtime of the current document and its key there, once it has a
     /// realm (ADR 0031 section 5).
     pub(crate) script: Option<FrameScript>,
@@ -270,8 +273,8 @@ pub(crate) struct Frame {
     pub(crate) navigations: VecDeque<f64>,
     /// True after the warning about dropped navigations of the frame.
     pub(crate) navigation_warned: bool,
-    /// The page time and URL of the declarative refresh of the document.
-    pub(crate) refresh: Option<(f64, Url)>,
+    /// The declarative refresh of the document.
+    pub(crate) refresh: Option<DueRefresh>,
     /// What the current document costs the page's budget for frame
     /// documents.
     pub(crate) charge: Charge,
@@ -309,6 +312,7 @@ impl Frame {
             trustworthy: true,
             storage_site: None,
             pending_source: None,
+            pending_sent: None,
             script: None,
             reuse_window: false,
             resized: false,
@@ -530,6 +534,7 @@ impl Frames {
         let top = self.top_mut();
         top.children.clear();
         top.load_fired = false;
+        top.refresh = None;
         top.script = None;
         self.count_warned = false;
         self.depth_warned = false;

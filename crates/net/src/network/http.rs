@@ -25,6 +25,7 @@ use super::{MAX_BODY_SIZE, USER_AGENT, decode};
 use crate::cookies::CookieJar;
 use crate::error::NetError;
 use crate::fetch::StreamResponse;
+use crate::fetch_metadata;
 use crate::headers::Headers;
 use crate::request::{Destination, Request};
 use crate::response::Response;
@@ -63,13 +64,13 @@ const ACCEPT_LANGUAGE: &str = "en-US,en;q=0.9";
 #[derive(Debug)]
 pub(crate) struct HttpClient {
     /// The agents of [`HttpClient::fetch`]: `ureq` as it is.
-    pages: Agents,
+    pages: LazyAgents,
     /// The agents of [`HttpClient::fetch_stream`]: their transport marks a
     /// connection that was lost after the response began (`lost.rs`), so
     /// that a stream does not take it for the end of its body. A page never
     /// sees that mark: it keeps what `ureq` does (M16 step 3b1 fix), also
     /// when a body without a length, or a chunked one, ends with a reset.
-    streams: Agents,
+    streams: LazyAgents,
     cookies: CookieJar,
     /// The time limit of a request (a stream: of its head); tests make it
     /// short.
@@ -111,6 +112,35 @@ impl Agents {
     }
 }
 
+/// [`Agents`] that the first request makes: they need the certificates of the
+/// system, which take a few tenths of a second to read, and a fetcher that loads
+/// only `data:` or `file:` URLs needs none.
+#[derive(Debug)]
+struct LazyAgents {
+    proxy: Option<ureq::Proxy>,
+    request_timeout: Duration,
+    marked: bool,
+    agents: OnceLock<Agents>,
+}
+
+impl LazyAgents {
+    fn new(proxy: Option<ureq::Proxy>, request_timeout: Duration, marked: bool) -> LazyAgents {
+        LazyAgents {
+            proxy,
+            request_timeout,
+            marked,
+            agents: OnceLock::new(),
+        }
+    }
+
+    /// See [`Agents::for_request`].
+    fn for_request(&self, request: &Request, pooled: bool) -> &ureq::Agent {
+        self.agents
+            .get_or_init(|| Agents::new(self.proxy.clone(), self.request_timeout, self.marked))
+            .for_request(request, pooled)
+    }
+}
+
 impl HttpClient {
     /// Creates a client that uses the proxy settings from the environment.
     pub(crate) fn new() -> Self {
@@ -138,8 +168,8 @@ impl HttpClient {
 
     fn with_proxy_and_timeout(proxy: Option<ureq::Proxy>, request_timeout: Duration) -> Self {
         HttpClient {
-            pages: Agents::new(proxy.clone(), request_timeout, false),
-            streams: Agents::new(proxy, request_timeout, true),
+            pages: LazyAgents::new(proxy.clone(), request_timeout, false),
+            streams: LazyAgents::new(proxy, request_timeout, true),
             cookies: CookieJar::new(),
             request_timeout,
         }
@@ -444,13 +474,13 @@ fn build_request(request: &Request, cookie: Option<String>) -> Result<http::Requ
 /// again on every redirect hop, also to other sites.
 ///
 /// <https://fetch.spec.whatwg.org/#forbidden-request-header>
-const COMPUTED_HEADERS: [&str; 2] = ["cookie", "origin"];
+const COMPUTED_HEADERS: [&str; 3] = ["cookie", "origin", "referer"];
 
 /// Returns the headers to send: the default headers, then the headers of
 /// the request. A request header replaces the default header with the same
-/// name, except the [`COMPUTED_HEADERS`]: the defaults include `Origin`
-/// (see [`origin_header`]) and `Cookie` (from the jar), and `Cookie` and
-/// `Origin` in the request are dropped. `ureq` adds `Host` and, for a
+/// name, except the [`COMPUTED_HEADERS`] and those of `fetch_metadata`: the defaults include `Origin`
+/// (see [`origin_header`]), `Referer` and `Cookie` (from the jar), and those
+/// in the request are dropped. `ureq` adds `Host` and, for a
 /// request with a body, `Content-Length`.
 fn request_headers(request: &Request, cookie: Option<String>) -> Headers {
     let defaults = [
@@ -462,11 +492,14 @@ fn request_headers(request: &Request, cookie: Option<String>) -> Headers {
         ),
         ("accept-language", Some(ACCEPT_LANGUAGE.to_owned())),
         ("origin", request.origin_header()),
+        ("referer", request.referrer_header()),
         ("cookie", cookie),
     ];
-    let is_computed = |name: &str| COMPUTED_HEADERS.contains(&name);
+    let is_computed =
+        |name: &str| COMPUTED_HEADERS.contains(&name) || fetch_metadata::is_forbidden(name);
     let mut headers: Headers = defaults
         .into_iter()
+        .chain(fetch_metadata::headers(request))
         .filter_map(|(name, value)| Some((name, value?)))
         .filter(|(name, _)| is_computed(name) || !request.headers.contains(name))
         .collect();

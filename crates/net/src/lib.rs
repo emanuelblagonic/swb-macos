@@ -35,6 +35,7 @@ mod data_url;
 mod error;
 mod escape;
 mod fetch;
+mod fetch_metadata;
 mod file_types;
 pub mod fixture;
 mod head_seen;
@@ -45,6 +46,7 @@ pub mod media;
 mod mime;
 mod network;
 mod range;
+mod referrer;
 mod request;
 mod response;
 mod route;
@@ -64,6 +66,7 @@ pub use data_url::{decode as decode_data_url, percent_decode};
 pub use error::{CorsError, NetError};
 pub use escape::escape_html;
 pub use fetch::{Fetcher, StreamResponse, fetch_following_redirects};
+pub use fetch_metadata::SiteDistance;
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
 pub use head_seen::HeadSeen;
 pub use headers::{Headers, is_token};
@@ -77,6 +80,7 @@ pub use media::{
     STREAM_WINDOW_SECONDS,
 };
 pub use network::{NetworkFetcher, USER_AGENT};
+pub use referrer::{ReferrerPolicy, ReferrerSource, Sent, SentReferrer, referrer_for};
 pub use request::{
     CredentialsMode, Destination, Method, RedirectMode, Request, RequestMode, Tainting,
 };

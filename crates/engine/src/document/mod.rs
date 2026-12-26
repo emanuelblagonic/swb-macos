@@ -153,6 +153,8 @@ pub(crate) enum ScrollTarget {
 
 /// What a new document starts with.
 pub(crate) struct DocumentInit {
+    /// The policy of the requests; the constructor already starts some.
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
     /// The DOM: complete (parsed without pauses), or new and empty with
     /// `parser` set.
     pub(crate) dom: Document,
@@ -328,6 +330,18 @@ pub struct DocumentState {
     pub(crate) base_fallback: Url,
     /// See [`DocumentInit::style_budget`].
     pub(crate) style_budget: Option<Arc<ByteBudget>>,
+    /// The policy of the response, or of the creator of a document without one.
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
+    /// The URLs of the external style sheets, for the referrer of their requests.
+    pub(crate) css_sources: crate::referrer::CssSources,
+    /// The declarative refresh that the document had when its refresh was armed, or at the
+    /// last change of a `meta` element.
+    pub(crate) refresh_seen: Option<frames::Refresh>,
+    /// A refresh that a script made by inserting or changing a `meta` element; the page takes
+    /// it and arms its timer.
+    pub(crate) refresh_update: Option<frames::Refresh>,
+    /// The value of the `Refresh` header of the response, if it has one.
+    pub(crate) refresh_header: Option<String>,
     /// See [`DocumentInit::body_budget`].
     pub(crate) body_budget: Option<Arc<ByteBudget>>,
     pub(crate) encoding: &'static Encoding,
@@ -606,6 +620,11 @@ impl DocumentState {
             base_url: Derived::new(base_fallback.clone()),
             base_fallback,
             style_budget: init.style_budget,
+            referrer_policy: init.referrer_policy,
+            css_sources: crate::referrer::CssSources::default(),
+            refresh_seen: None,
+            refresh_update: None,
+            refresh_header: None,
             body_budget: init.body_budget,
             url,
             encoding: init.encoding,
@@ -833,7 +852,7 @@ impl swb_web::EngineHost for DocumentState {
             return Arc::new(swb_web::NoWorker);
         };
         let origin = crate::workers::WorkerOrigin {
-            origin: self.origin(),
+            source: self.request_initiator(),
             site_for_cookies: self.site_for_cookies.clone(),
         };
         pool.start(start, origin, crate::workers::Source::Page(&self.loader), 1)

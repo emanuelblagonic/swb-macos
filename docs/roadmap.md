@@ -794,7 +794,7 @@ ratios of controls (dc4c69c2, in M28).
 Steps (each: `implementer`, then one `reviewer`, then the full checks in
 main):
 
-1. Works item 1. ADR 0064 (the referrer and the headers of Fetch
+1. Works item 1 (done, results below). ADR 0064 (the referrer and the headers of Fetch
    Metadata), which replaces "swb sends no `Referer`" in ADR 0012, 0028
    and 0031. The probe server logs the `Referer`, `Sec-Fetch-*` and
    `Upgrade-Insecure-Requests` request headers. Fork: 88484747
@@ -828,7 +828,38 @@ main):
    `media/src/pipeline/mod.rs`).
 6. Exit: the scores against the base, the hostile set (also
    `hostile-media`), `crates/automation/tests/m25_exit.rs`, the
-   maintenance (CLAUDE.md), then the owner's review and the commits.
+   maintenance (CLAUDE.md), then the owner's review.
+
+### M25 step 1: results (2026-12-26)
+
+swb sends `Referer`, `Sec-Fetch-Dest`, `Sec-Fetch-Mode`,
+`Sec-Fetch-Site`, `Sec-Fetch-User` and `Upgrade-Insecure-Requests` on
+all platforms (ADR 0064). The policy comes from the `Referrer-Policy`
+header of documents and style sheets, `<meta name=referrer>`,
+`referrerpolicy`, `rel=noreferrer` on `a` and `area`, and the `fetch()`
+options. A redirect can reduce the referrer, never extend it, and
+`document.referrer` is the `Referer` of the last hop. Web fonts over
+http(s) are CORS requests, as in Chromium. A top-level document follows
+`<meta http-equiv=refresh>` and the `Refresh` header, at most 64 times
+in 10 s of page time. The certificate store loads at the first HTTPS
+request.
+
+- `tools/probes/referrer.json`: 239 cases, Chromium 148 values in three
+  equal runs; all run in `crates/automation/tests/referrer_probe.rs`.
+  The departures are rows there and in the backlog item "`net`/`engine`
+  (M25 step 1, ADR 0064)".
+- Changed from the fork after the measurements: `<form>` ignores `rel`
+  and `referrerpolicy`; the requests of a style sheet use the sheet's
+  URL and policy; a worker uses the policy of its script's response;
+  `about:blank` documents send no referrer; `location.reload()` uses the
+  document as the source; `new Request` with an `init` resets the
+  referrer.
+- Review: no must-fix finding. Fixed: a refresh within the activation of
+  a click sent `Sec-Fetch-User: ?1` (test `page_refresh.rs`);
+  `document.referrer` of a document without a request had its own copy
+  of the referrer rules without the 4096-byte limit (now
+  `Initiator::referrer`).
+- Hostile cases `refresh-*` (7) and `referrer-*` (2) pass.
 
 ## M26: DOM members, XML, the 2D canvas (planned)
 
@@ -3296,8 +3327,7 @@ findings to the area where they belong.
   view, not the element's rectangle; `_blank` and unknown target names
   navigate the source frame (one tab; Chromium opens a new tab). (M9 feature
   11)
-- Frames, found in 10a: `meta refresh` of top-level documents (swb has it
-  for frame documents only); memory per frame document is about 0.3 MiB for
+- Frames, found in 10a: memory per frame document is about 0.3 MiB for
   an `about:blank` frame (1,000 frames about 300 MiB, cause not measured; a
   shared UA rule index may help). On Ars Technica with JavaScript on, the
   script `7808f320344b6831.js` creates the safeframe `#admrl-sf__test`,
@@ -4730,9 +4760,9 @@ findings to the area where they belong.
   `data:` URL (`is_loadable`); Chromium blocks such navigations. (M8 8a1
   review)
 - `net`/`web`/`engine`: `statusText` comes from the server (swb gives the
-  canonical phrase of the code); `Referer` and `Sec-Fetch-*` request
-  headers, and the semantics of `Request.destination`, `referrer`, `cache`
-  and `keepalive`; the HTTP library refuses methods outside the nine
+  canonical phrase of the code); the semantics of `Request.destination`,
+  `cache` and `keepalive` (`referrer` and `referrerPolicy` work since M25
+  step 1); the HTTP library refuses methods outside the nine
   standard ones and lowercase `patch` (network errors; Chromium sends them);
   Chromium's console line "Failed to load resource: net::ERR_FAILED" after a
   CORS error; virtual time does not advance while a `fetch()` is pending, so
@@ -4759,11 +4789,11 @@ findings to the area where they belong.
   replacement thread also when the request is about to end; the same-origin
   credentials redirect (A to B to A with credentials in the URL) has a unit
   test but no Chromium probe. (M8 feature 10a and reviews; `Response.body`
-  as a stream: done in M22 step 5.3) Origin and Referer: swb sends no
+  as a stream: done in M22 step 5.3) Origin: swb sends no
   `Origin` header on a same-origin request of mode `cors` (the descendants
   of a module, on pages too); Chromium does (M22 step 3.6). Media requests
-  carry no `Referer` and no `Origin` (`Request` has no referrer field);
-  `crossorigin` sets the mode and the credentials (M14 feature 4).
+  carry no `Origin`; `crossorigin` sets the mode and the credentials
+  (M14 feature 4).
 - `net`/`web`/`engine`: measure the three jar rules of 8b (creation time on
   replace, `Partitioned` needs `Secure`, `__Host-` with `Domain=<IP>`) and
   the tab rule of scripts for `Set-Cookie` headers (a probe server that
@@ -4776,15 +4806,27 @@ findings to the area where they belong.
   its review) Other cookie gaps (M2): persistence; `Priority` and `__Http-`
   prefixes; Lax+POST; the redirect-tainted `Origin`; raw bytes in cookie
   values (now re-encoded as UTF-8); Chromium's 30-day protection in global
-  eviction. The `Sec-Fetch-*` and `Referer` headers are in the
-  request-header item.
+  eviction.
+- `net`/`engine` (M25 step 1, ADR 0064): swb differs from Chromium 148 in
+  the referrer and Fetch Metadata where `crates/automation/tests/referrer_probe.rs`
+  has rows: a static `import` of a module script or of a module worker names the
+  page's (the worker's) URL as its referrer, Chromium the importing module's;
+  `<meta name=referrer>` in the middle of a parsed document counts for the
+  whole parse step (Chromium: for the elements after it); `crossorigin` on
+  `img`, `link` and classic `script` makes no CORS request (`Sec-Fetch-Mode`
+  `no-cors`, no CORS check); `object` and `embed` load nothing; image maps do
+  not work (a click on an `area`); the track of a `video` with
+  `preload=none` is not requested; the requests of a style sheet's `@import`
+  do not exist; `EventSource` does not exist; a frame has no session-history
+  entries of its own, so a refresh in a frame never adds one. A `data:` URL in
+  a top-level refresh is refused (as Chromium), but a script's navigation to one
+  is still allowed (the item about `is_loadable`).
 - Referrer, storage and cookies of frames (rows in
   `crates/engine/tests/frames/storage.rs`, ADR 0031 "Done (feature 14b)"):
-  the `referrerpolicy` attribute of `iframe` and the `Referrer-Policy`
-  header are not read (Chromium's values: cases `referrer-policy*`);
-  `document.referrer` of a top-level document that a frame opens
-  (`target=_top`, a form, `window.open`) is empty (Chromium: the frame's
-  URL); a window that `window.open` in a frame makes did not report to its
+  `document.referrer` of a top-level document that a frame opens by
+  `window.open` is empty (`window.open` does not exist in swb; a link
+  with `target=_top` gives the frame's URL since M25 step 1, case
+  `referrer-frame-top-link`); a window that `window.open` in a frame makes did not report to its
   opener (not looked at further); the initial `about:blank` of a frame under
   a `blob:` document has `""` as its referrer (not measured); an
   `about:blank` that a frame of another origin navigates to has the parent's
@@ -4796,9 +4838,7 @@ findings to the area where they belong.
   child of a `data:` frame has `""` as its referrer (Chromium: the `data:`
   URL, cut); the URL of a navigation's source is read after the task (a
   `replaceState` in the same task shows in the referrer; Chromium reads it
-  at the call); a redirect from the source's origin through another origin
-  and back gives the full URL (Chromium: the origin; `Response` has no
-  redirect chain); credentials in the URL of a navigation: Chromium drops
+  at the call); credentials in the URL of a navigation: Chromium drops
   them from the document's URL, swb keeps them, and `replaceState` on such a
   page throws; the order of the receivers of `storage` events is the
   document table's (Chromium: it changes between runs), and the event comes
@@ -4825,8 +4865,9 @@ findings to the area where they belong.
   (Chromium keeps it), because the store holds UTF-8. Older than 14b:
   `target=_blank` gives the new window an `opener` (Chromium: none);
   `history.back()` to an earlier document of a frame does not run that
-  document again; a `<meta http-equiv=refresh>` in a frame with a later
-  script is not followed. (M9 feature 14b)
+  document again. (M9 feature 14b; a `meta` refresh that the parser or a
+  script adds to a frame document after its commit arms its timer since M25
+  step 1, ADR 0064)
 - `web`/`engine`: `blob:` URLs for `img`, `link`, scripts and modules and
   the page's loader (`img.src = URL.createObjectURL(blob)` fires `error`;
   upload previews use it; an `import()` of a Blob URL fails with "not
@@ -6039,6 +6080,7 @@ findings to the area where they belong.
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
     while an agent built in parallel, 3 of 3 alone; M23 step 8c, 3 of 3
+    alone; M25 step 1 in a run of `swb-engine` and `swb-net`, 3 of 3
     alone).
   - `osm_zagreb_matches_chromium_without_webgl` and
     `osm_zagreb_without_the_transport_map_matches_chromium` (the markers

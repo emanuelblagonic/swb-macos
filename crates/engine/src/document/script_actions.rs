@@ -13,6 +13,7 @@
 //! layout; after a DOM change, the styles of the element and its
 //! ancestors only (feature 7a, [`DocumentState::query_element_style`]).
 
+use crate::hit_test::LinkTarget;
 use swb_dom::NodeId;
 use swb_net::Url;
 use swb_style::{Display, Visibility};
@@ -28,8 +29,8 @@ use swb_web::{FormDataEntry, FormDataValue};
 #[derive(Clone, Debug)]
 pub(crate) enum ScriptNavigation {
     /// Follow a hyperlink (a fragment of this document scrolls), into the
-    /// browsing context that `target` names (`None`: this one).
-    Link(Url, Option<String>),
+    /// browsing context that `target` names (without a name: this one).
+    Link(Url, LinkTarget),
     /// Submit a form.
     Form(FormRequest),
     /// `location.href = url`, `assign()` (`replace` false) and `replace()`

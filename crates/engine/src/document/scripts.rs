@@ -164,6 +164,9 @@ impl DocumentState {
                 CredentialsMode::SameOrigin
             };
         }
+        if let ScriptTarget::Element(node) = target {
+            request.referrer_policy = crate::referrer::element_policy(&self.dom, node);
+        }
         let id = self.start_subresource(request);
         self.requests
             .pending

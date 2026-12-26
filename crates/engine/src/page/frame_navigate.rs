@@ -18,12 +18,13 @@
 //! entry in the session history (ADR 0031 section 2); one to a fragment of the
 //! frame's own document scrolls it.
 
-use swb_net::{Origin, Url};
+use swb_net::Url;
 
-use super::frames::Initiator;
 use super::{HistoryHandling, Page, is_loadable, strip_fragment};
 use crate::frames::{FrameId, FrameTarget, Sandbox};
 use crate::history::PostData;
+use crate::hit_test::LinkTarget;
+use crate::referrer::Initiator;
 
 /// A navigation that a link or form asked for.
 #[derive(Clone, Debug)]
@@ -34,7 +35,7 @@ pub(super) struct FrameNavigation {
     /// The body of a `POST` submission.
     pub(super) post: Option<PostData>,
     /// The `target` that the link or form asks for.
-    pub(super) target: Option<String>,
+    pub(super) target: LinkTarget,
     /// True for the request of a script (`a.click()`, `form.submit()`): the
     /// `by-user-activation` token of a sandbox does not count.
     pub(super) by_script: bool,
@@ -60,7 +61,7 @@ impl Page {
         &mut self,
         url: Url,
         post: Option<PostData>,
-        target: Option<String>,
+        target: LinkTarget,
     ) -> bool {
         // A modified click on a `javascript:` link is for a new browsing context,
         // and runs nothing here (measured, ADR 0028).
@@ -101,6 +102,10 @@ impl Page {
             target,
             by_script,
         } = navigation;
+        let LinkTarget {
+            name: target,
+            policy,
+        } = target;
         let allows = if by_script {
             Sandbox::script_top_navigation_allowed
         } else {
@@ -112,11 +117,19 @@ impl Page {
         let Chosen::Frame(chosen) = self.choose_navigable(source, target.as_deref(), allows) else {
             return false;
         };
-        let initiator = self.initiator_of(source);
+        let initiator = self
+            .initiator_of(source)
+            .map(|initiator| initiator.with_policy(policy));
         if chosen == FrameId::TOP {
-            return self.navigate_top_as(&url, post, initiator.map(|i| i.origin));
+            return self.navigate_top_as(&url, post, initiator);
         }
-        self.navigate_frame_as(chosen, url, post, initiator)
+        // `Sec-Fetch-User`: the link or form was used by the user, or the document that
+        // navigates has a transient activation (a script's `click()` after the user's click).
+        let activated = !by_script
+            || self
+                .frames
+                .has_transient_activation(source, self.clock.now());
+        self.navigate_frame_as(chosen, url, post, initiator, activated)
     }
 
     /// A `javascript:` link or form in a frame without a realm: one with a realm
@@ -180,10 +193,10 @@ impl Page {
         &mut self,
         url: &Url,
         post: Option<PostData>,
-        initiator: Option<Origin>,
+        initiator: Option<Initiator>,
     ) -> bool {
         let Some(post) = post else {
-            return self.follow_link(url.clone());
+            return self.follow_link_as(url.clone(), initiator);
         };
         if !is_loadable(url) || !self.may_load_subresource(url) {
             log::warn!("not allowed to submit a form to {url}");
@@ -201,13 +214,14 @@ impl Page {
 
     /// A navigation of frame `id` by a link or form: to a fragment of its
     /// document it scrolls, else the frame loads the URL (a `POST` with its
-    /// body).
-    fn navigate_frame_as(
+    /// body). `activated`: the user started it (`Sec-Fetch-User`).
+    pub(super) fn navigate_frame_as(
         &mut self,
         id: FrameId,
         url: Url,
         post: Option<PostData>,
         initiator: Option<Initiator>,
+        activated: bool,
     ) -> bool {
         if !is_loadable(&url) {
             log::info!("{id}: ignoring a link with the scheme {}:", url.scheme());
@@ -221,6 +235,7 @@ impl Page {
         if same_document {
             return self.navigate_frame_to_fragment(id, url);
         }
+        self.frame_user_activated = activated;
         self.navigate_frame_with(id, FrameTarget::Url(url), post, initiator);
         true
     }

@@ -1005,3 +1005,34 @@ fn a_reservation_stops_a_response_that_does_not_fit() {
     assert_eq!(response.body.len(), 200_000);
     assert_eq!(budget.used(), 200_010);
 }
+
+/// `Referer` on the wire, also after a redirect that changes the policy. A looser policy
+/// does not bring back what an earlier one took away.
+#[test]
+fn the_referrer_is_sent_for_each_hop() {
+    let redirect = |headers: &[(&str, &str)]| raw_response("302 Found", headers, b"");
+    let sent = |request_policy, second: &'static str| {
+        let server = TestServer::start(vec![
+            ("/a", redirect(&[("Location", "/b")])),
+            (
+                "/b",
+                redirect(&[("Location", "/c"), ("Referrer-Policy", second)]),
+            ),
+            ("/c", raw_response("200 OK", &[], b"end")),
+        ]);
+        let mut request = Request::get(server.url("/a"), Destination::Image);
+        request.headers.append("referer", "http://faked.test/");
+        request.set_client(Some(server.url("/page#part")), request_policy);
+        fetch_following_redirects(&NetworkFetcher::without_proxy(), request).unwrap();
+        let base = server.url("/").to_string();
+        [(); 3].map(|()| {
+            let value = server.next_request().headers.get("referer").cloned();
+            value.map(|value| value.replace(&base, "/"))
+        })
+    };
+    let expected = |values: [&str; 3]| values.map(|value| Some(value.to_owned()));
+    let default = crate::ReferrerPolicy::default();
+    assert_eq!(sent(default, "origin"), expected(["/page", "/page", "/"]));
+    let origin = crate::ReferrerPolicy::Origin;
+    assert_eq!(sent(origin, "unsafe-url"), expected(["/", "/", "/"]));
+}

@@ -37,6 +37,10 @@ pub(super) struct Parsed {
     pub(super) content_type: String,
     /// The time of a parse to the end (a parse in steps measures itself).
     pub(super) parse: Duration,
+    /// The policy of the response's `Referrer-Policy` header.
+    pub(super) referrer_policy: Option<swb_net::ReferrerPolicy>,
+    /// The value of the response's `Refresh` header.
+    pub(super) refresh: Option<String>,
 }
 
 impl Parsed {
@@ -49,6 +53,8 @@ impl Parsed {
             encoding: encoding_rs::UTF_8,
             content_type: content_type.to_owned(),
             parse: Duration::ZERO,
+            referrer_policy: None,
+            refresh: None,
         }
     }
 }
@@ -292,7 +298,7 @@ impl Page {
             .as_ref()
             .map_or("text/html", |c| c.essence.as_str());
         let mut images = Images::default();
-        let parsed = if essence == "text/html" || essence == "application/xhtml+xml" {
+        let mut parsed = if essence == "text/html" || essence == "application/xhtml+xml" {
             let charset = content_type.as_ref().and_then(|c| c.charset.as_deref());
             let mut parsed = self.parse_document(&response.body, charset, steps, max_nodes);
             essence.clone_into(&mut parsed.content_type);
@@ -327,6 +333,9 @@ impl Page {
         } else {
             return Err(essence.to_owned());
         };
+        parsed.referrer_policy = swb_net::ReferrerPolicy::of_response(&response.headers);
+        let values: Vec<&str> = response.headers.get_all("refresh").collect();
+        parsed.refresh = (!values.is_empty()).then(|| values.join(", "));
         Ok((parsed, images))
     }
 
@@ -351,6 +360,8 @@ impl Page {
                 encoding: encoding_for(name),
                 content_type: "text/html".to_owned(),
                 parse: Duration::ZERO,
+                referrer_policy: None,
+                refresh: None,
             };
         }
         let started = Instant::now();
@@ -362,6 +373,8 @@ impl Page {
             encoding: encoding_for(name),
             content_type: "text/html".to_owned(),
             parse: started.elapsed(),
+            referrer_policy: None,
+            refresh: None,
         }
     }
 
@@ -392,6 +405,11 @@ impl Page {
     /// contains images that are already loaded.
     fn set_document(&mut self, parsed: Parsed, url: Url, images: Images) {
         let navigation = self.navigation_info();
+        let pending = self.pending.as_ref();
+        let initiator = pending.and_then(|p| p.initiator.clone());
+        let sent = pending
+            .and_then(|p| p.sent_referrer.as_ref())
+            .map_or(swb_net::Sent::NoHop, |slot| slot.get());
         let scroll_target = self.commit_navigation(&url);
         // The old document and its frames see `pagehide` and `unload` first.
         self.unload_frames();
@@ -424,6 +442,7 @@ impl Page {
         self.start_document_zoom(&url);
         self.state = LoadState::Complete;
         let mut doc = DocumentState::new(DocumentInit {
+            referrer_policy: parsed.referrer_policy.unwrap_or_default(),
             dom: parsed.dom,
             parser: parsed.parser,
             url,
@@ -474,9 +493,17 @@ impl Page {
             top.activation = None;
             top.activation_seq = 0;
         }
+        doc.refresh_header = parsed.refresh;
         doc.user_activation = top.activation;
         doc.activation_seq = top.activation_seq;
         doc.activations = Rc::clone(&self.maker.activations);
+        // `document.referrer` is the header of the last hop (Referrer Policy, "set the
+        // referrer of the document"); a document that no request made computes it.
+        doc.referrer = match sent {
+            swb_net::Sent::Header(header) => header,
+            swb_net::Sent::NoHeader => String::new(),
+            swb_net::Sent::NoHop => initiator.map_or_else(String::new, |i| i.referrer(doc.url())),
+        };
         doc.workers = Some(Arc::clone(self.workers.pool()));
         doc.pointer_lock.set_host(self.input.lock_host);
         top.origin = Some(doc.origin());
@@ -484,6 +511,10 @@ impl Page {
         top.storage_site = site;
         self.doc = Some(Box::new(doc));
         self.start_scripts();
+        if self.script.is_none() {
+            // No `load` event will come.
+            self.note_page_refresh();
+        }
         self.update_frames(super::FrameId::TOP);
     }
 }

@@ -236,7 +236,7 @@ these decisions and departures:
   `about:blank` inside `appendChild`).
 - The frame's own declarative refresh (`<meta http-equiv=refresh>`, HTML
   "shared declarative refresh steps") navigates the frame at its time of
-  page time; the top-level document still has none (backlog). A frame
+  page time; the top-level document has one since M25 step 1 (ADR 0064). A frame
   document without a script parses to the end at once (no parser in steps)
   with the page's scripting flag.
 - A frame document's `@font-face` rules are not used in 10a: the page's
@@ -299,8 +299,10 @@ these decisions and departures:
   document that starts a navigation is its source. The value is the source's
   URL without fragment and credentials for a target of the source's origin,
   the source's origin with `/` for another one. "Done (feature 14b)" has the
-  rules. swb sends no `Referer` header (unchanged); only the document property
-  is set. The Craigslist storage frame needs it.
+  rules. swb sent no `Referer` header then; since M25 step 1 it sends it, and
+  the value of `document.referrer` of a document that a request made is the
+  header of the last hop of that request (ADR 0064). The Craigslist storage frame
+  needs it.
 - **Storage** (cases `storage-key-*`, `storage-event-*`): a same-origin frame
   shares `localStorage` and `sessionStorage` with its parent; a cross-origin
   one has its own. The key of an area is the origin and, for a frame under
@@ -441,8 +443,8 @@ is compared in `crates/engine/tests/frames/storage.rs`, and a departure has a ro
   `/`, also when they have the source's origin; a reload of `about:blank` gets `""`, and a reload of `srcdoc`
   the origin and `/`. A source with an opaque origin gets `""` (a `file:` page's `srcdoc` and `data:` frames,
   case `referrer-file`). The origin of the response does not count: a sandboxed frame
-  whose URL is of the parent's origin gets the full URL (case `referrer-sandbox`). Not read, and in the
-  backlog with Chromium's values (cases `referrer-policy`, `referrer-policy-header`): the `referrerpolicy`
+  whose URL is of the parent's origin gets the full URL (case `referrer-sandbox`). Read since M25 step 1
+  (ADR 0064; this is what Chromium's cases `referrer-policy`, `referrer-policy-header` measured): the `referrerpolicy`
   attribute (`no-referrer` gives `""`; `origin` and `strict-origin` the origin; `same-origin` the URL for the
   same origin and `""` for another; `unsafe-url` and `no-referrer-when-downgrade` the URL also across
   origins; `origin-when-cross-origin` the URL for the same origin) and the `Referrer-Policy` header of the
@@ -2303,10 +2305,9 @@ replaced and destroyed documents return their bytes).
 - `credentialless`, fenced frames, `document.domain` effects (a no-op as
   in Chromium), process isolation (all runtimes run on the page thread),
   rendering throttling of hidden frames.
-- The `referrerpolicy` attribute of `iframe` and the `Referrer-Policy` header: the default
-  policy only (no target needs more; Chromium's values are in the cases `referrer-policy`
-  and `referrer-policy-header`, "Done (feature 14b)"). The `document.referrer` of a
-  top-level document that a link opened stays empty.
+- The `referrerpolicy` attribute of `iframe` and the `Referrer-Policy` header: read since
+  M25 step 1 (ADR 0064). The `document.referrer` of a top-level document that a link opened
+  stays empty in a window that swb does not open (`window.open()` does not exist).
 
 ### 14. Features
 

@@ -46,6 +46,8 @@ pub(super) struct Script {
     pub(super) url: Url,
     /// What its text counts. Dropped with it.
     pub(super) held: Held,
+    /// The policy of its `Referrer-Policy` header, if it has one: the policy of the worker.
+    pub(super) policy: Option<swb_net::ReferrerPolicy>,
 }
 
 /// Why there is no script.
@@ -97,15 +99,22 @@ pub(super) fn load(
 ) -> Result<Script, NoScript> {
     let module = matches!(kind, Kind::OwnModule(_));
     if let Some(source) = local_text(&url, script, module, &mut held)? {
-        return Ok(Script { source, url, held });
+        return Ok(Script {
+            source,
+            url,
+            held,
+            policy: None,
+        });
     }
     let response = fetch(kind, &url, from, network, clock)?;
     let content_type = response.content_type();
+    let policy = swb_net::ReferrerPolicy::of_response(&response.headers);
     let source = decode(&mut held, content_type.as_ref(), response.body)?;
     Ok(Script {
         source,
         url: response.url,
         held,
+        policy,
     })
 }
 

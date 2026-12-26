@@ -43,6 +43,7 @@ fn state_with(
     loader: Rc<Loader>,
 ) -> DocumentState {
     let mut doc = DocumentState::new(DocumentInit {
+        referrer_policy: swb_net::ReferrerPolicy::default(),
         content_type: "text/html".to_owned(),
         dom,
         parser,
@@ -79,7 +80,7 @@ fn state_with(
 }
 
 /// The state of `html` parsed without pauses (the walk).
-fn walked(html: &str, url: &Url) -> DocumentState {
+pub(super) fn walked(html: &str, url: &Url) -> DocumentState {
     state(swb_dom::parse_html(html), None, url)
 }
 

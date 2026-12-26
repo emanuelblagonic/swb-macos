@@ -108,7 +108,10 @@ impl DocumentState {
                     }
                 }
                 let charset = response.content_type().and_then(|c| c.charset);
-                sheet.set_css(Some(decode_css(&response.body, charset.as_deref())), false);
+                let css = decode_css(&response.body, charset.as_deref());
+                let policy = swb_net::ReferrerPolicy::of_response(&response.headers);
+                self.css_sources.note(&css, &response.url, policy);
+                sheet.set_css(Some(css), false);
                 sheet.base_url = response.url;
                 self.sheet_event(owner, true);
             }
@@ -136,7 +139,7 @@ impl DocumentState {
     pub(super) fn start_plan(&mut self, plan: LoadPlan, full: bool) {
         self.start_stylesheets(plan.sheets);
         for url in plan.posters {
-            self.start_image(url);
+            self.start_image(url, None);
         }
         if full {
             self.select_image_sources();
@@ -159,7 +162,9 @@ impl DocumentState {
             }
             #[cfg(test)]
             self.load_log.push(format!("style {url}"));
-            let id = self.start_subresource(Request::get(url, Destination::Style));
+            let mut request = Request::get(url, Destination::Style);
+            request.referrer_policy = crate::referrer::element_policy(&self.dom, owner);
+            let id = self.start_subresource(request);
             self.requests
                 .pending
                 .insert(id, Pending::Stylesheet { owner, serial });
@@ -295,7 +300,27 @@ impl DocumentState {
 
     /// Starts loading the image at `url`, unless it is known already or
     /// the document may not load it (then it fails).
-    pub(crate) fn start_image(&mut self, url: Url) {
+    /// `node` is the element that shows it, if one does.
+    pub(crate) fn start_image(&mut self, url: Url, node: Option<NodeId>) {
+        self.start_image_request(url, |state, request| {
+            if let Some(node) = node {
+                request.referrer_policy = crate::referrer::element_policy(&state.dom, node);
+            }
+        });
+    }
+
+    /// Starts loading the image at `url` that a style names (`background-image` and the
+    /// like). Its referrer is the style sheet that names it, under the policy of the sheet's
+    /// response, or the document and the default policy for a style of the document itself.
+    pub(crate) fn start_css_image(&mut self, url: Url) {
+        self.start_image_request(url, |state, request| state.css_sources.apply(request));
+    }
+
+    fn start_image_request(
+        &mut self,
+        url: Url,
+        setup: impl FnOnce(&mut DocumentState, &mut Request),
+    ) {
         if self.images.by_url.contains_key(&url) {
             return;
         }
@@ -308,7 +333,9 @@ impl DocumentState {
         #[cfg(test)]
         self.load_log.push(format!("image {url}"));
         self.images.by_url.insert(url.clone(), ImageState::Loading);
-        let id = self.start_subresource(Request::get(url.clone(), Destination::Image));
+        let mut request = Request::get(url.clone(), Destination::Image);
+        setup(self, &mut request);
+        let id = self.start_subresource(request);
         self.requests.pending.insert(id, Pending::Image { url });
     }
 
@@ -526,7 +553,15 @@ impl DocumentState {
         self.web_fonts
             .files
             .insert(url.clone(), FontFile::Loading(vec![(id, index)]));
-        let request_id = self.start_subresource(Request::get(url.clone(), Destination::Font));
+        let mut request = Request::get(url.clone(), Destination::Font);
+        if matches!(url.scheme(), "http" | "https") {
+            // A font is a CORS request without credentials for other sites (CSS Fonts 4,
+            // "font fetching requirements"; `Sec-Fetch-Mode: cors`).
+            request.mode = swb_net::RequestMode::Cors;
+            request.credentials = swb_net::CredentialsMode::SameOrigin;
+        }
+        self.css_sources.apply(&mut request);
+        let request_id = self.start_subresource(request);
         self.requests
             .pending
             .insert(request_id, Pending::Font { url });

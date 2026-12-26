@@ -8,6 +8,7 @@
 //! the method `dialog` makes no request: its callers close the dialog
 //! (`page/forms.rs`, and `crates/web/src/html/dialog.rs` with scripts).
 
+use crate::hit_test::LinkTarget;
 use encoding_rs::Encoding;
 use swb_dom::{Document, NodeId, is_html_whitespace};
 use swb_net::Url;
@@ -49,7 +50,7 @@ pub(crate) struct FormRequest {
     /// The browsing context name that the form asks for: the submitter's
     /// `formtarget`, else the form's `target`, else the `base` element's
     /// (HTML "get an element's target").
-    pub(crate) target: Option<String>,
+    pub(crate) target: LinkTarget,
 }
 
 /// The document that a form submission needs.
@@ -109,6 +110,10 @@ pub(crate) fn form_submission_with(
         .map(str::to_owned)
         .or_else(|| crate::hit_test::base_target(doc))
         .filter(|t| !t.is_empty());
+    let target = LinkTarget {
+        name: target,
+        policy: crate::referrer::element_policy(doc, form),
+    };
     let mut url = action_url(cx, attr("formaction", "action").unwrap_or(""))?;
     // `method` and `enctype` are enumerated attributes: matched ASCII
     // case-insensitively and not trimmed (`" post"` is the default, GET).

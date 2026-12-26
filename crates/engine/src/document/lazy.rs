@@ -113,7 +113,7 @@ impl DocumentState {
             if self.lazy.deferred.remove(&node).is_some() {
                 self.lazy.released.insert(node);
             }
-            self.start_image(url);
+            self.start_image(url, Some(node));
         }
     }
 
@@ -134,7 +134,7 @@ impl DocumentState {
     /// element's `load` event comes now.
     fn lazy_start(&mut self, node: NodeId, url: Url) {
         self.lazy.released.insert(node);
-        self.start_image(url);
+        self.start_image(url, Some(node));
         self.finish_known_watch(node);
     }
 

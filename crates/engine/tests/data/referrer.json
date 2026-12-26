@@ -1,0 +1,5649 @@
+{
+ "cases": [
+  {
+   "name": "referrer-meta-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | -",
+      "GET cx.css@X | -",
+      "GET fetch-s.txt | -",
+      "GET fetch-x.txt@X | -",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET fr.htm | -",
+      "GET fr.htm@X | -",
+      "GET img.png | -",
+      "GET img.png@X | -",
+      "GET imps.css | -",
+      "GET impx.css@X | -",
+      "GET js.js | -",
+      "GET js.js@X | -",
+      "GET mod.js | -",
+      "GET mod.js@X | -",
+      "GET w.js | -",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js",
+      "GET xhr-s.txt | -",
+      "GET xhr-x.txt@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-meta-no-referrer-when-downgrade",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/case/case.html?q=1",
+      "GET fetch-s.txt | O/case/case.html?q=1",
+      "GET fetch-x.txt@X | O/case/case.html?q=1",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET fr.htm | O/case/case.html?q=1",
+      "GET fr.htm@X | O/case/case.html?q=1",
+      "GET img.png | O/case/case.html?q=1",
+      "GET img.png@X | O/case/case.html?q=1",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET js.js | O/case/case.html?q=1",
+      "GET js.js@X | O/case/case.html?q=1",
+      "GET mod.js | O/case/case.html?q=1",
+      "GET mod.js@X | O/case/case.html?q=1",
+      "GET w.js | O/case/case.html?q=1",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js",
+      "GET xhr-s.txt | O/case/case.html?q=1",
+      "GET xhr-x.txt@X | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-meta-same-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | -",
+      "GET fetch-s.txt | O/case/case.html?q=1",
+      "GET fetch-x.txt@X | -",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET fr.htm | O/case/case.html?q=1",
+      "GET fr.htm@X | -",
+      "GET img.png | O/case/case.html?q=1",
+      "GET img.png@X | -",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET js.js | O/case/case.html?q=1",
+      "GET js.js@X | -",
+      "GET mod.js | O/case/case.html?q=1",
+      "GET mod.js@X | -",
+      "GET w.js | O/case/case.html?q=1",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js",
+      "GET xhr-s.txt | O/case/case.html?q=1",
+      "GET xhr-x.txt@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-meta-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/",
+      "GET cx.css@X | O/",
+      "GET fetch-s.txt | O/",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET fr.htm | O/",
+      "GET fr.htm@X | O/",
+      "GET img.png | O/",
+      "GET img.png@X | O/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/",
+      "GET js.js | O/",
+      "GET js.js@X | O/",
+      "GET mod.js | O/",
+      "GET mod.js@X | O/",
+      "GET w.js | O/",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js",
+      "GET xhr-s.txt | O/",
+      "GET xhr-x.txt@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-meta-strict-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/",
+      "GET cx.css@X | O/",
+      "GET fetch-s.txt | O/",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET fr.htm | O/",
+      "GET fr.htm@X | O/",
+      "GET img.png | O/",
+      "GET img.png@X | O/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/",
+      "GET js.js | O/",
+      "GET js.js@X | O/",
+      "GET mod.js | O/",
+      "GET mod.js@X | O/",
+      "GET w.js | O/",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js",
+      "GET xhr-s.txt | O/",
+      "GET xhr-x.txt@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-meta-origin-when-cross-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/",
+      "GET fetch-s.txt | O/case/case.html?q=1",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET fr.htm | O/case/case.html?q=1",
+      "GET fr.htm@X | O/",
+      "GET img.png | O/case/case.html?q=1",
+      "GET img.png@X | O/",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET js.js | O/case/case.html?q=1",
+      "GET js.js@X | O/",
+      "GET mod.js | O/case/case.html?q=1",
+      "GET mod.js@X | O/",
+      "GET w.js | O/case/case.html?q=1",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js",
+      "GET xhr-s.txt | O/case/case.html?q=1",
+      "GET xhr-x.txt@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-meta-strict-origin-when-cross-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/",
+      "GET fetch-s.txt | O/case/case.html?q=1",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET fr.htm | O/case/case.html?q=1",
+      "GET fr.htm@X | O/",
+      "GET img.png | O/case/case.html?q=1",
+      "GET img.png@X | O/",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET js.js | O/case/case.html?q=1",
+      "GET js.js@X | O/",
+      "GET mod.js | O/case/case.html?q=1",
+      "GET mod.js@X | O/",
+      "GET w.js | O/case/case.html?q=1",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js",
+      "GET xhr-s.txt | O/case/case.html?q=1",
+      "GET xhr-x.txt@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-meta-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/case/case.html?q=1",
+      "GET fetch-s.txt | O/case/case.html?q=1",
+      "GET fetch-x.txt@X | O/case/case.html?q=1",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET fr.htm | O/case/case.html?q=1",
+      "GET fr.htm@X | O/case/case.html?q=1",
+      "GET img.png | O/case/case.html?q=1",
+      "GET img.png@X | O/case/case.html?q=1",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET js.js | O/case/case.html?q=1",
+      "GET js.js@X | O/case/case.html?q=1",
+      "GET mod.js | O/case/case.html?q=1",
+      "GET mod.js@X | O/case/case.html?q=1",
+      "GET w.js | O/case/case.html?q=1",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js",
+      "GET xhr-s.txt | O/case/case.html?q=1",
+      "GET xhr-x.txt@X | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/",
+      "GET fetch-s.txt | O/case/case.html?q=1",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET fr.htm | O/case/case.html?q=1",
+      "GET fr.htm@X | O/",
+      "GET img.png | O/case/case.html?q=1",
+      "GET img.png@X | O/",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET js.js | O/case/case.html?q=1",
+      "GET js.js@X | O/",
+      "GET mod.js | O/case/case.html?q=1",
+      "GET mod.js@X | O/",
+      "GET w.js | O/case/case.html?q=1",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js",
+      "GET xhr-s.txt | O/case/case.html?q=1",
+      "GET xhr-x.txt@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/",
+      "GET cx.css@X | O/",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/",
+      "GET img.png@X | O/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/",
+      "GET w.js | O/",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-same-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/d.htm",
+      "GET cx.css@X | -",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/case/d.htm",
+      "GET fetch-x.txt@X | -",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/case/d.htm",
+      "GET img.png@X | -",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET w.js | O/case/d.htm",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | -",
+      "GET cx.css@X | -",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | -",
+      "GET fetch-x.txt@X | -",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | -",
+      "GET img.png@X | -",
+      "GET imps.css | -",
+      "GET impx.css@X | -",
+      "GET w.js | -",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/d.htm",
+      "GET cx.css@X | O/case/d.htm",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/case/d.htm",
+      "GET fetch-x.txt@X | O/case/d.htm",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/case/d.htm",
+      "GET img.png@X | O/case/d.htm",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET w.js | O/case/d.htm",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-invalid",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/d.htm",
+      "GET cx.css@X | O/",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/case/d.htm",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/case/d.htm",
+      "GET img.png@X | O/",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET w.js | O/case/d.htm",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-list-last-valid",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/",
+      "GET cx.css@X | O/",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/",
+      "GET img.png@X | O/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/",
+      "GET w.js | O/",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-list-invalid-last",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/",
+      "GET cx.css@X | O/",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/",
+      "GET img.png@X | O/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/",
+      "GET w.js | O/",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-list-two-valid",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/d.htm",
+      "GET cx.css@X | O/case/d.htm",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/case/d.htm",
+      "GET fetch-x.txt@X | O/case/d.htm",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/case/d.htm",
+      "GET img.png@X | O/case/d.htm",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET w.js | O/case/d.htm",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-upper",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/",
+      "GET cx.css@X | O/",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/",
+      "GET img.png@X | O/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/",
+      "GET w.js | O/",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-empty",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/d.htm",
+      "GET cx.css@X | O/",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/case/d.htm",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/case/d.htm",
+      "GET img.png@X | O/",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET w.js | O/case/d.htm",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-two-lines",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/",
+      "GET cx.css@X | O/",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/",
+      "GET img.png@X | O/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/",
+      "GET w.js | O/",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-two-lines-invalid-second",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/",
+      "GET cx.css@X | O/",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/",
+      "GET img.png@X | O/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/",
+      "GET w.js | O/",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-strict-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/",
+      "GET cx.css@X | O/",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/",
+      "GET img.png@X | O/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/",
+      "GET w.js | O/",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-header-origin-when-cross-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/d.htm",
+      "GET cx.css@X | O/",
+      "GET d.htm | O/case/case.html",
+      "GET fetch-s.txt | O/case/d.htm",
+      "GET fetch-x.txt@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET img.png | O/case/d.htm",
+      "GET img.png@X | O/",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css",
+      "GET w.js | O/case/d.htm",
+      "GET wf-s.txt | O/case/w.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/w.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-meta-values",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200, /^i/)",
+     "value": [
+      "GET i0s.png | -",
+      "GET i0x.png@X | -",
+      "GET i1s.png | O/case/m1.htm",
+      "GET i1x.png@X | O/case/m1.htm",
+      "GET i2s.png | O/case/m2.htm",
+      "GET i2x.png@X | O/",
+      "GET i3s.png | O/case/m3.htm",
+      "GET i3x.png@X | O/",
+      "GET i4s.png | O/",
+      "GET i4x.png@X | O/",
+      "GET i5s.png | -",
+      "GET i5x.png@X | -",
+      "GET i6s.png | O/case/m6.htm",
+      "GET i6x.png@X | O/",
+      "GET i7s.png | O/case/m7.htm",
+      "GET i7x.png@X | O/",
+      "GET i8s.png | O/case/m8.htm",
+      "GET i8x.png@X | O/case/m8.htm",
+      "GET i9s.png | O/case/m9.htm",
+      "GET i9x.png@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-meta-order",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET after1.png@X | -",
+      "GET after2.png@X | O/",
+      "GET bad.png@X | -",
+      "GET body.png@X | -",
+      "GET dyn1.png@X | -",
+      "GET dyn2.png@X | -",
+      "GET dyn3.png@X | -",
+      "GET other.png@X | -",
+      "GET pre.png@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-attr-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET css0.css@X | -",
+      "GET css1.css@X | O/case/case.html?q=1",
+      "GET css10.css@X | O/",
+      "GET css2.css@X | -",
+      "GET css3.css@X | O/",
+      "GET css4.css@X | O/",
+      "GET css5.css@X | O/",
+      "GET css6.css@X | O/",
+      "GET css7.css@X | O/case/case.html?q=1",
+      "GET css8.css@X | O/",
+      "GET css9.css@X | O/",
+      "GET fr0.htm@X | -",
+      "GET fr1.htm@X | O/case/case.html?q=1",
+      "GET fr10.htm@X | O/",
+      "GET fr2.htm@X | -",
+      "GET fr3.htm@X | O/",
+      "GET fr4.htm@X | O/",
+      "GET fr5.htm@X | O/",
+      "GET fr6.htm@X | O/",
+      "GET fr7.htm@X | O/case/case.html?q=1",
+      "GET fr8.htm@X | O/",
+      "GET fr9.htm@X | O/",
+      "GET img0.png@X | -",
+      "GET img1.png@X | O/case/case.html?q=1",
+      "GET img10.png@X | O/",
+      "GET img2.png@X | -",
+      "GET img3.png@X | O/",
+      "GET img4.png@X | O/",
+      "GET img5.png@X | O/",
+      "GET img6.png@X | O/",
+      "GET img7.png@X | O/case/case.html?q=1",
+      "GET img8.png@X | O/",
+      "GET img9.png@X | O/",
+      "GET js0.js@X | -",
+      "GET js1.js@X | O/case/case.html?q=1",
+      "GET js10.js@X | O/",
+      "GET js2.js@X | -",
+      "GET js3.js@X | O/",
+      "GET js4.js@X | O/",
+      "GET js5.js@X | O/",
+      "GET js6.js@X | O/",
+      "GET js7.js@X | O/case/case.html?q=1",
+      "GET js8.js@X | O/",
+      "GET js9.js@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-attr-doc-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET css0.css@X | -",
+      "GET css1.css@X | O/case/case.html?q=1",
+      "GET css10.css@X | O/",
+      "GET css2.css@X | -",
+      "GET css3.css@X | O/",
+      "GET css4.css@X | O/",
+      "GET css5.css@X | O/",
+      "GET css6.css@X | O/",
+      "GET css7.css@X | O/case/case.html?q=1",
+      "GET css8.css@X | -",
+      "GET css9.css@X | -",
+      "GET fr0.htm@X | -",
+      "GET fr1.htm@X | O/case/case.html?q=1",
+      "GET fr10.htm@X | O/",
+      "GET fr2.htm@X | -",
+      "GET fr3.htm@X | O/",
+      "GET fr4.htm@X | O/",
+      "GET fr5.htm@X | O/",
+      "GET fr6.htm@X | O/",
+      "GET fr7.htm@X | O/case/case.html?q=1",
+      "GET fr8.htm@X | -",
+      "GET fr9.htm@X | -",
+      "GET img0.png@X | -",
+      "GET img1.png@X | O/case/case.html?q=1",
+      "GET img10.png@X | O/",
+      "GET img2.png@X | -",
+      "GET img3.png@X | O/",
+      "GET img4.png@X | O/",
+      "GET img5.png@X | O/",
+      "GET img6.png@X | O/",
+      "GET img7.png@X | O/case/case.html?q=1",
+      "GET img8.png@X | -",
+      "GET img9.png@X | -",
+      "GET js0.js@X | -",
+      "GET js1.js@X | O/case/case.html?q=1",
+      "GET js10.js@X | O/",
+      "GET js2.js@X | -",
+      "GET js3.js@X | O/",
+      "GET js4.js@X | O/",
+      "GET js5.js@X | O/",
+      "GET js6.js@X | O/",
+      "GET js7.js@X | O/case/case.html?q=1",
+      "GET js8.js@X | -",
+      "GET js9.js@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-attr-doc-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET css0.css@X | -",
+      "GET css1.css@X | O/case/case.html?q=1",
+      "GET css10.css@X | O/",
+      "GET css2.css@X | -",
+      "GET css3.css@X | O/",
+      "GET css4.css@X | O/",
+      "GET css5.css@X | O/",
+      "GET css6.css@X | O/",
+      "GET css7.css@X | O/case/case.html?q=1",
+      "GET css8.css@X | O/case/case.html?q=1",
+      "GET css9.css@X | O/case/case.html?q=1",
+      "GET fr0.htm@X | -",
+      "GET fr1.htm@X | O/case/case.html?q=1",
+      "GET fr10.htm@X | O/",
+      "GET fr2.htm@X | -",
+      "GET fr3.htm@X | O/",
+      "GET fr4.htm@X | O/",
+      "GET fr5.htm@X | O/",
+      "GET fr6.htm@X | O/",
+      "GET fr7.htm@X | O/case/case.html?q=1",
+      "GET fr8.htm@X | O/case/case.html?q=1",
+      "GET fr9.htm@X | O/case/case.html?q=1",
+      "GET img0.png@X | -",
+      "GET img1.png@X | O/case/case.html?q=1",
+      "GET img10.png@X | O/",
+      "GET img2.png@X | -",
+      "GET img3.png@X | O/",
+      "GET img4.png@X | O/",
+      "GET img5.png@X | O/",
+      "GET img6.png@X | O/",
+      "GET img7.png@X | O/case/case.html?q=1",
+      "GET img8.png@X | O/case/case.html?q=1",
+      "GET img9.png@X | O/case/case.html?q=1",
+      "GET js0.js@X | -",
+      "GET js1.js@X | O/case/case.html?q=1",
+      "GET js10.js@X | O/",
+      "GET js2.js@X | -",
+      "GET js3.js@X | O/",
+      "GET js4.js@X | O/",
+      "GET js5.js@X | O/",
+      "GET js6.js@X | O/",
+      "GET js7.js@X | O/case/case.html?q=1",
+      "GET js8.js@X | O/case/case.html?q=1",
+      "GET js9.js@X | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-attr-idl",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "vals",
+     "value": [
+      "origin",
+      "",
+      "",
+      ""
+     ]
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 700)",
+     "value": [
+      "GET idl.png@X | O/",
+      "GET idl2.png@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-sheet-header-none-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-sheet-header-none-meta-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/case/case.html?q=1",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-sheet-header-no-referrer-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | -",
+      "GET bgr.png | -",
+      "GET bgs.png | -",
+      "GET bgx.png@X | -",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/",
+      "GET fonts.woff | -",
+      "GET fontx.woff@X | -",
+      "GET imps.css | -",
+      "GET impx.css@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-sheet-header-no-referrer-meta-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | -",
+      "GET bgr.png | -",
+      "GET bgs.png | -",
+      "GET bgx.png@X | -",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/case/case.html?q=1",
+      "GET fonts.woff | -",
+      "GET fontx.woff@X | -",
+      "GET imps.css | -",
+      "GET impx.css@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-sheet-header-origin-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/",
+      "GET bgx.png@X | X/",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/",
+      "GET fonts.woff | O/",
+      "GET fontx.woff@X | X/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-sheet-header-origin-meta-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/",
+      "GET bgx.png@X | X/",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/case/case.html?q=1",
+      "GET fonts.woff | O/",
+      "GET fontx.woff@X | X/",
+      "GET imps.css | O/",
+      "GET impx.css@X | X/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-sheet-header-unsafe-url-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/case/cs.css",
+      "GET bgr.png | X/case/cx.css",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-sheet-header-unsafe-url-meta-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/case/cs.css",
+      "GET bgr.png | X/case/cx.css",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/case/case.html?q=1",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-sheet-header-invalid-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-sheet-header-invalid-meta-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgr.png | X/",
+      "GET bgs.png | O/case/cs.css",
+      "GET bgx.png@X | X/case/cx.css",
+      "GET cs.css | O/case/case.html?q=1",
+      "GET cx.css@X | O/case/case.html?q=1",
+      "GET fonts.woff | O/case/cs.css",
+      "GET fontx.woff@X | X/case/cx.css",
+      "GET imps.css | O/case/cs.css",
+      "GET impx.css@X | X/case/cx.css"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-style-inline-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgs.png | O/case/case.html?q=1",
+      "GET fonts.woff | O/case/case.html?q=1",
+      "GET impi.css | O/case/case.html?q=1",
+      "GET impq.css@X | O/",
+      "GET sbg.png | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-style-inline-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgs.png | O/case/case.html?q=1",
+      "GET fonts.woff | O/case/case.html?q=1",
+      "GET impi.css | O/",
+      "GET impq.css@X | O/",
+      "GET sbg.png | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-style-inline-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgs.png | O/case/case.html?q=1",
+      "GET fonts.woff | O/case/case.html?q=1",
+      "GET impi.css | -",
+      "GET impq.css@X | -",
+      "GET sbg.png | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-style-inline-header-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgs.png | O/case/d.htm",
+      "GET d.htm | O/case/case.html?q=1",
+      "GET fonts.woff | O/case/d.htm",
+      "GET sbg.png | O/case/d.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-style-inline-header-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bgq.png@X | O/",
+      "GET bgs.png | O/case/d.htm",
+      "GET d.htm | O/case/case.html?q=1",
+      "GET fonts.woff | O/case/d.htm",
+      "GET sbg.png | O/case/d.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-noreferrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-noreferrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-noopener",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-noopener",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-rel-upper",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-rel-upper",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-policy-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-policy-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-policy-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-policy-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-policy-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-policy-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-policy-same-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-policy-same-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-policy-invalid",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-policy-invalid",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-noreferrer-and-policy",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-noreferrer-and-policy",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-meta-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-meta-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-meta-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-meta-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-meta-same-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-meta-same-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-meta-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-meta-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-meta-and-attr",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-cross-meta-and-attr",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-credentials",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-hash",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-link-target-header",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-area",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-area-noreferrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-click-script",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-click-script-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-click-assign",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-click-replace",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-click-meta-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-click-anchor-click",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-click-anchor-rel",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-timer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-form-get",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-form-post",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "POST p.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-form-get-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-form-post-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "POST p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-form-noreferrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-form-noreferrer-post",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "POST p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-form-meta-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "POST p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-form-referrerpolicy-attr",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-form-script-submit",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-form-requestsubmit",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-nav-reload",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/p.htm"
+    },
+    {
+     "kind": "js",
+     "label": "window.done",
+     "value": 1
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/case.html?q=1",
+      "GET p.htm | O/case/p.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fetch-1 | O/case/case.html?q=1",
+      "GET fetch-2@X | O/",
+      "GET iframe-1 | O/case/case.html?q=1",
+      "GET iframe-2@X | O/",
+      "GET iframe-3 | O/",
+      "GET img-1 | O/case/case.html?q=1",
+      "GET img-2@X | O/",
+      "GET img-3 | O/",
+      "GET script-1 | O/case/case.html?q=1",
+      "GET script-2@X | O/",
+      "GET script-3 | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-loosen",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fetch-1 | O/case/case.html?q=1",
+      "GET fetch-2@X | O/",
+      "GET iframe-1 | O/case/case.html?q=1",
+      "GET iframe-2@X | O/",
+      "GET iframe-3 | O/",
+      "GET img-1 | O/case/case.html?q=1",
+      "GET img-2@X | O/",
+      "GET img-3 | O/",
+      "GET script-1 | O/case/case.html?q=1",
+      "GET script-2@X | O/",
+      "GET script-3 | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-tighten",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fetch-1 | O/case/case.html?q=1",
+      "GET fetch-2 | -",
+      "GET fetch-3 | -",
+      "GET iframe-1 | O/case/case.html?q=1",
+      "GET iframe-2 | -",
+      "GET iframe-3 | -",
+      "GET img-1 | O/case/case.html?q=1",
+      "GET img-2 | -",
+      "GET img-3 | -",
+      "GET script-1 | O/case/case.html?q=1",
+      "GET script-2 | -",
+      "GET script-3 | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-doc-none",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fetch-1 | -",
+      "GET fetch-2@X | -",
+      "GET iframe-1 | -",
+      "GET iframe-2@X | -",
+      "GET iframe-3 | -",
+      "GET img-1 | -",
+      "GET img-2@X | -",
+      "GET img-3 | -",
+      "GET script-1 | -",
+      "GET script-2@X | -",
+      "GET script-3 | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-same-origin-hop",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fetch-1 | O/case/case.html?q=1",
+      "GET fetch-2 | O/",
+      "GET fetch-3 | O/",
+      "GET iframe-1 | O/case/case.html?q=1",
+      "GET iframe-2 | O/",
+      "GET iframe-3 | O/",
+      "GET img-1 | O/case/case.html?q=1",
+      "GET img-2 | O/",
+      "GET img-3 | O/",
+      "GET script-1 | O/case/case.html?q=1",
+      "GET script-2 | O/",
+      "GET script-3 | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-origin-doc",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fetch-1 | O/",
+      "GET fetch-2@X | O/",
+      "GET iframe-1 | O/",
+      "GET iframe-2@X | O/",
+      "GET iframe-3 | O/",
+      "GET img-1 | O/",
+      "GET img-2@X | O/",
+      "GET img-3 | O/",
+      "GET script-1 | O/",
+      "GET script-2@X | O/",
+      "GET script-3 | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-same-origin-policy",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fetch-1 | O/case/case.html?q=1",
+      "GET fetch-2@X | -",
+      "GET iframe-1 | O/case/case.html?q=1",
+      "GET iframe-2@X | -",
+      "GET iframe-3 | -",
+      "GET img-1 | O/case/case.html?q=1",
+      "GET img-2@X | -",
+      "GET img-3 | -",
+      "GET script-1 | O/case/case.html?q=1",
+      "GET script-2@X | -",
+      "GET script-3 | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-nav-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^nav-/)",
+     "value": [
+      "GET nav-1 | O/case/case.html?q=1",
+      "GET nav-2@X | O/",
+      "GET nav-3 | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-nav-loosen",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^nav-/)",
+     "value": [
+      "GET nav-1 | O/case/case.html?q=1",
+      "GET nav-2@X | O/",
+      "GET nav-3 | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-nav-tighten",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^nav-/)",
+     "value": [
+      "GET nav-1 | O/case/case.html?q=1",
+      "GET nav-2 | -",
+      "GET nav-3 | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-nav-doc-none",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": ""
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^nav-/)",
+     "value": [
+      "GET nav-1 | -",
+      "GET nav-2@X | -",
+      "GET nav-3 | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-nav-same-origin-hop",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^nav-/)",
+     "value": [
+      "GET nav-1 | O/case/case.html?q=1",
+      "GET nav-2 | O/",
+      "GET nav-3 | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-fetch-options",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1500)",
+     "value": [
+      "GET fs0.txt | O/case/case.html?q=1",
+      "GET fs1.txt | -",
+      "GET fs10.txt | O/",
+      "GET fs11.txt | -",
+      "GET fs12.txt | O/",
+      "GET fs14.txt | O/case/case.html?q=1",
+      "GET fs15.txt | O/case/case.html?q=1",
+      "GET fs16.txt | -",
+      "GET fs17.txt | O/case/case.html?q=1",
+      "GET fs18.txt | O/case/case.html?q=1",
+      "GET fs19.txt | O/",
+      "GET fs2.txt | O/case/case.html?q=1",
+      "GET fs20.txt | O/",
+      "GET fs21.txt | O/case/case.html?q=1",
+      "GET fs22.txt | O/case/case.html?q=1",
+      "GET fs23.txt | O/case/case.html?q=1",
+      "GET fs3.txt | O/x/y?q=2",
+      "GET fs4.txt | O/case/rel/path",
+      "GET fs5.txt | O/case/case.html?q=1",
+      "GET fs7.txt | O/case/case.html?q=1",
+      "GET fs8.txt | O/case/case.html?q=1",
+      "GET fs9.txt | O/c",
+      "GET fx0.txt@X | O/",
+      "GET fx1.txt@X | -",
+      "GET fx10.txt@X | O/",
+      "GET fx11.txt@X | -",
+      "GET fx12.txt@X | O/",
+      "GET fx14.txt@X | O/",
+      "GET fx15.txt@X | O/",
+      "GET fx16.txt@X | -",
+      "GET fx17.txt@X | O/case/case.html?q=1",
+      "GET fx18.txt@X | -",
+      "GET fx19.txt@X | O/",
+      "GET fx2.txt@X | O/",
+      "GET fx20.txt@X | O/",
+      "GET fx21.txt@X | O/",
+      "GET fx22.txt@X | O/",
+      "GET fx23.txt@X | O/case/case.html?q=1",
+      "GET fx3.txt@X | O/",
+      "GET fx4.txt@X | O/",
+      "GET fx5.txt@X | O/",
+      "GET fx7.txt@X | O/",
+      "GET fx8.txt@X | O/",
+      "GET fx9.txt@X | O/"
+     ]
+    },
+    {
+     "kind": "js",
+     "label": "errors.slice().sort()",
+     "value": [
+      "bad-policys TypeError",
+      "bad-policyx TypeError",
+      "bad-urls TypeError",
+      "bad-urlx TypeError",
+      "clientx TypeError",
+      "credentialsx TypeError",
+      "cross-urlx TypeError",
+      "data-urlx TypeError",
+      "defaultx TypeError",
+      "empty-policyx TypeError",
+      "empty-string-policyx TypeError",
+      "emptyx TypeError",
+      "headerx TypeError",
+      "longx TypeError",
+      "policy-no-referrer-when-downgradex TypeError",
+      "policy-no-referrerx TypeError",
+      "policy-origin-when-cross-originx TypeError",
+      "policy-originx TypeError",
+      "policy-same-originx TypeError",
+      "policy-strict-origin-when-cross-originx TypeError",
+      "policy-strict-originx TypeError",
+      "policy-unsafe-urlx TypeError",
+      "relativex TypeError",
+      "same-selfx TypeError",
+      "same-urlx TypeError",
+      "url-originx TypeError"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-fetch-request-object",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "window.vals",
+     "value": [
+      "[\"about:client\",\"\"]",
+      "[\"\",\"\"]",
+      "[\"about:client\",\"\"]",
+      "[\"O/x?y#z\",\"\"]",
+      "[\"about:client\",\"\"]",
+      "[\"O/case/rel\",\"\"]",
+      "[\"about:client\",\"origin\"]",
+      "\"TypeError\"",
+      "\"TypeError\"",
+      "[\"about:client\",\"\"]",
+      "[\"O/case/case.html?q=1\",\"\"]",
+      "[\"O/base\",\"origin\",\"\"]"
+     ]
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET rq.txt | O/",
+      "GET rq.txt | O/over",
+      "GET rq2.txt | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-xhr-beacon",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET xh.txt | O/case/case.html?q=1",
+      "GET xs.txt | O/case/case.html?q=1",
+      "GET xx.txt@X | O/",
+      "POST bc.txt@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-worker-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET w2.js | O/case/wk.js",
+      "GET w2f-s.txt | O/case/w2.js",
+      "GET w2f-x.txt@X | O/",
+      "GET wf-o.txt | -",
+      "GET wf-s.txt | O/case/wk.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/wk.js",
+      "GET wk.js | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-worker-meta-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET w2.js | O/case/wk.js",
+      "GET w2f-s.txt | O/case/w2.js",
+      "GET w2f-x.txt@X | O/",
+      "GET wf-o.txt | -",
+      "GET wf-s.txt | O/case/wk.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/wk.js",
+      "GET wk.js | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-worker-meta-unsafe-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET w2.js | O/case/wk.js",
+      "GET w2f-s.txt | O/case/w2.js",
+      "GET w2f-x.txt@X | O/",
+      "GET wf-o.txt | -",
+      "GET wf-s.txt | O/case/wk.js",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/case/wk.js",
+      "GET wk.js | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-worker-header-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET w2.js | O/",
+      "GET w2f-s.txt | O/case/w2.js",
+      "GET w2f-x.txt@X | O/",
+      "GET wf-o.txt | -",
+      "GET wf-s.txt | O/",
+      "GET wf-x.txt@X | O/",
+      "GET wi.js | O/",
+      "GET wk.js | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-worker-header-no-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET w2.js | -",
+      "GET w2f-s.txt | O/case/w2.js",
+      "GET w2f-x.txt@X | O/",
+      "GET wf-o.txt | -",
+      "GET wf-s.txt | -",
+      "GET wf-x.txt@X | -",
+      "GET wi.js | -",
+      "GET wk.js | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-worker-module",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET wm.js | O/case/case.html?q=1",
+      "GET wmf-s.txt | O/case/wm.js",
+      "GET wmf-x.txt@X | O/",
+      "GET wmi.js | O/case/wm.js",
+      "GET wmj.js | O/case/wmi.js"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-worker-blob",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bf-x.txt@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-worker-data",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET bf-s.txt | -",
+      "GET bf-x.txt@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-module-script-imports",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 900)",
+     "value": [
+      "GET ms.js | O/case/case.html?q=1",
+      "GET ms2.js | O/case/case.html?q=1",
+      "GET ms3.js | O/case/ms2.js",
+      "GET ms3.js@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-frame-default",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fd.htm | O/case/case.html?q=1",
+      "GET fd.htm@X | O/",
+      "GET ffetch.txt | O/case/fd.htm",
+      "GET ffetch.txt@X | X/case/fd.htm",
+      "GET fimg-s.png | O/case/fd.htm",
+      "GET fimg-s.png@X | X/case/fd.htm",
+      "GET fimg-x.png@X | O/",
+      "GET fimg-x.png@X | X/case/fd.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-frame-meta-origin",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fd.htm | O/",
+      "GET fd.htm@X | X/case/fn.htm",
+      "GET ffetch.txt | O/case/fd.htm",
+      "GET ffetch.txt@X | X/case/fd.htm",
+      "GET fimg-s.png | O/case/fd.htm",
+      "GET fimg-s.png@X | X/case/fd.htm",
+      "GET fimg-x.png@X | O/",
+      "GET fimg-x.png@X | X/case/fd.htm",
+      "GET fn.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-frame-attr",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fd.htm | -",
+      "GET fd.htm@X | X/case/fn.htm",
+      "GET ffetch.txt | O/case/fd.htm",
+      "GET ffetch.txt@X | X/case/fd.htm",
+      "GET fimg-s.png | O/case/fd.htm",
+      "GET fimg-s.png@X | X/case/fd.htm",
+      "GET fimg-x.png@X | O/",
+      "GET fimg-x.png@X | X/case/fd.htm",
+      "GET fn.htm@X | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-frame-set-src",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1500)",
+     "value": [
+      "GET fd.htm | O/",
+      "GET fd.htm@X | X/case/fn.htm",
+      "GET ffetch.txt | O/case/fd.htm",
+      "GET ffetch.txt@X | X/case/fd.htm",
+      "GET fimg-s.png | O/case/fd.htm",
+      "GET fimg-s.png@X | X/case/fd.htm",
+      "GET fimg-x.png@X | O/",
+      "GET fimg-x.png@X | X/case/fd.htm",
+      "GET fn.htm@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-frame-srcdoc",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET ffetch.txt | O/case/case.html?q=1",
+      "GET fimg-s.png | O/case/case.html?q=1",
+      "GET fimg-x.png@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-frame-blank",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1000)",
+     "value": [
+      "GET fimg-s.png | -",
+      "GET fimg-x.png@X | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-frame-parent-header",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 1200)",
+     "value": [
+      "GET fd.htm | O/",
+      "GET ffetch.txt | O/case/fd.htm",
+      "GET fh.htm | O/case/case.html?q=1",
+      "GET fimg-s.png | O/case/fd.htm",
+      "GET fimg-x.png@X | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-frame-link-click",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | O/"
+     ]
+    },
+    {
+     "kind": "js",
+     "label": "n(f.contentDocument ? 'same' : 'cross')",
+     "value": "cross"
+    }
+   ]
+  },
+  {
+   "name": "referrer-frame-top-link",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/case/fl.htm"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | O/case/fl.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "referrer-redirect-document-referrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "n(document.referrer)",
+     "value": "O/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 300, /^rn-/)",
+     "value": [
+      "GET rn-1 | O/case/case.html?q=1",
+      "GET rn-2@X | O/",
+      "GET rn-3 | O/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-subresources",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 2500)",
+     "value": [
+      "GET css-c@X | style | no-cors | cross-site | - | -",
+      "GET css-s | style | no-cors | same-origin | - | -",
+      "GET css-x@X | style | no-cors | same-site | - | -",
+      "GET cssc-c@X | style | cors | cross-site | - | -",
+      "GET cssc-s | style | cors | same-origin | - | -",
+      "GET cssc-x@X | style | cors | same-site | - | -",
+      "GET emb-c@X | embed | navigate | cross-site | - | 1",
+      "GET emb-s | embed | navigate | same-origin | - | 1",
+      "GET emb-x@X | embed | navigate | same-site | - | 1",
+      "GET fco-c@X | empty | cors | cross-site | - | -",
+      "GET fco-s | empty | cors | same-origin | - | -",
+      "GET fco-x@X | empty | cors | same-site | - | -",
+      "GET fetch-c@X | empty | cors | cross-site | - | -",
+      "GET fetch-s | empty | cors | same-origin | - | -",
+      "GET fetch-s | empty | cors | same-origin | - | -",
+      "GET fetch-s | empty | cors | same-origin | - | -",
+      "GET fetch-x@X | empty | cors | same-site | - | -",
+      "GET fka-c@X | empty | cors | cross-site | - | -",
+      "GET fka-s | empty | cors | same-origin | - | -",
+      "GET fka-x@X | empty | cors | same-site | - | -",
+      "GET fnc-c@X | empty | no-cors | cross-site | - | -",
+      "GET fnc-s | empty | no-cors | same-origin | - | -",
+      "GET fnc-x@X | empty | no-cors | same-site | - | -",
+      "GET font-c@X | font | cors | cross-site | - | -",
+      "GET font-s | font | cors | same-origin | - | -",
+      "GET font-x@X | font | cors | same-site | - | -",
+      "GET fr-c.htm@X | iframe | navigate | cross-site | - | 1",
+      "GET fr-s.htm | iframe | navigate | same-origin | - | 1",
+      "GET fr-x.htm@X | iframe | navigate | same-site | - | 1",
+      "GET fso-s | empty | same-origin | same-origin | - | -",
+      "GET img-c@X | image | no-cors | cross-site | - | -",
+      "GET img-s | image | no-cors | same-origin | - | -",
+      "GET img-x@X | image | no-cors | same-site | - | -",
+      "GET img2-c@X | image | no-cors | cross-site | - | -",
+      "GET img2-s | image | no-cors | same-origin | - | -",
+      "GET img2-x@X | image | no-cors | same-site | - | -",
+      "GET imgc-c@X | image | cors | cross-site | - | -",
+      "GET imgc-s | image | cors | same-origin | - | -",
+      "GET imgc-x@X | image | cors | same-site | - | -",
+      "GET imp-c@X | script | cors | cross-site | - | -",
+      "GET imp-s | script | cors | same-origin | - | -",
+      "GET imp-x@X | script | cors | same-site | - | -",
+      "GET js-c@X | script | no-cors | cross-site | - | -",
+      "GET js-s | script | no-cors | same-origin | - | -",
+      "GET js-x@X | script | no-cors | same-site | - | -",
+      "GET jsc-c@X | script | cors | cross-site | - | -",
+      "GET jsc-s | script | cors | same-origin | - | -",
+      "GET jsc-x@X | script | cors | same-site | - | -",
+      "GET mod-c@X | script | cors | cross-site | - | -",
+      "GET mod-s | script | cors | same-origin | - | -",
+      "GET mod-x@X | script | cors | same-site | - | -",
+      "GET obj-c@X | object | navigate | cross-site | - | 1",
+      "GET obj-s | object | navigate | same-origin | - | 1",
+      "GET obj-x@X | object | navigate | same-site | - | 1",
+      "GET pf-c@X | empty | cors | cross-site | - | -",
+      "GET pf-s | empty | cors | same-origin | - | -",
+      "GET pf-x@X | empty | cors | same-site | - | -",
+      "GET poster-c@X | image | no-cors | cross-site | - | -",
+      "GET poster-s | image | no-cors | same-origin | - | -",
+      "GET poster-x@X | image | no-cors | same-site | - | -",
+      "GET trk-s | track | same-origin | same-origin | - | -",
+      "GET wk.js | worker | same-origin | same-origin | - | -",
+      "GET wki-s | script | no-cors | same-origin | - | -",
+      "GET wkm.js | worker | same-origin | same-origin | - | -",
+      "GET xhr-c@X | empty | cors | cross-site | - | -",
+      "GET xhr-s | empty | cors | same-origin | - | -",
+      "GET xhr-x@X | empty | cors | same-site | - | -",
+      "GET xpf-c@X | empty | cors | cross-site | - | -",
+      "GET xpf-s | empty | cors | same-origin | - | -",
+      "GET xpf-x@X | empty | cors | same-site | - | -",
+      "OPTIONS pf-c@X | empty | cors | cross-site | - | -",
+      "OPTIONS pf-x@X | empty | cors | same-site | - | -",
+      "OPTIONS xpf-c@X | empty | cors | cross-site | - | -",
+      "OPTIONS xpf-x@X | empty | cors | same-site | - | -",
+      "POST beacon-c@X | empty | no-cors | cross-site | - | -",
+      "POST beacon-s | empty | no-cors | same-origin | - | -",
+      "POST beacon-x@X | empty | no-cors | same-site | - | -",
+      "POST fpost-c@X | empty | cors | cross-site | - | -",
+      "POST fpost-s | empty | cors | same-origin | - | -",
+      "POST fpost-x@X | empty | cors | same-site | - | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-redirects",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 1800)",
+     "value": [
+      "GET rm-fetch-cross-1 | empty | no-cors | same-origin | - | -",
+      "GET rm-fetch-cross-2@X | empty | no-cors | cross-site | - | -",
+      "GET rm-fetch-cross-3 | empty | no-cors | cross-site | - | -",
+      "GET rm-fetch-cx-1 | empty | no-cors | same-origin | - | -",
+      "GET rm-fetch-cx-2@X | empty | no-cors | cross-site | - | -",
+      "GET rm-fetch-cx-3@X | empty | no-cors | cross-site | - | -",
+      "GET rm-fetch-cx-4 | empty | no-cors | cross-site | - | -",
+      "GET rm-fetch-same-1 | empty | no-cors | same-origin | - | -",
+      "GET rm-fetch-same-2 | empty | no-cors | same-origin | - | -",
+      "GET rm-fetch-same-3 | empty | no-cors | same-origin | - | -",
+      "GET rm-fetch-sitex-1 | empty | no-cors | same-origin | - | -",
+      "GET rm-fetch-sitex-2@X | empty | no-cors | same-site | - | -",
+      "GET rm-fetch-sitex-3 | empty | no-cors | same-site | - | -",
+      "GET rm-fetch-sxc-1 | empty | no-cors | same-origin | - | -",
+      "GET rm-fetch-sxc-2@X | empty | no-cors | same-site | - | -",
+      "GET rm-fetch-sxc-3@X | empty | no-cors | cross-site | - | -",
+      "GET rm-fetch-sxc-4 | empty | no-cors | cross-site | - | -",
+      "GET rm-ifr-cross-1 | iframe | navigate | same-origin | - | 1",
+      "GET rm-ifr-cross-2@X | iframe | navigate | cross-site | - | 1",
+      "GET rm-ifr-cross-3 | iframe | navigate | cross-site | - | 1",
+      "GET rm-ifr-cx-1 | iframe | navigate | same-origin | - | 1",
+      "GET rm-ifr-cx-2@X | iframe | navigate | cross-site | - | 1",
+      "GET rm-ifr-cx-3@X | iframe | navigate | cross-site | - | 1",
+      "GET rm-ifr-cx-4 | iframe | navigate | cross-site | - | 1",
+      "GET rm-ifr-same-1 | iframe | navigate | same-origin | - | 1",
+      "GET rm-ifr-same-2 | iframe | navigate | same-origin | - | 1",
+      "GET rm-ifr-same-3 | iframe | navigate | same-origin | - | 1",
+      "GET rm-ifr-sitex-1 | iframe | navigate | same-origin | - | 1",
+      "GET rm-ifr-sitex-2@X | iframe | navigate | same-site | - | 1",
+      "GET rm-ifr-sitex-3 | iframe | navigate | same-site | - | 1",
+      "GET rm-ifr-sxc-1 | iframe | navigate | same-origin | - | 1",
+      "GET rm-ifr-sxc-2@X | iframe | navigate | same-site | - | 1",
+      "GET rm-ifr-sxc-3@X | iframe | navigate | cross-site | - | 1",
+      "GET rm-ifr-sxc-4 | iframe | navigate | cross-site | - | 1",
+      "GET rm-img-cross-1 | image | no-cors | same-origin | - | -",
+      "GET rm-img-cross-2@X | image | no-cors | cross-site | - | -",
+      "GET rm-img-cross-3 | image | no-cors | cross-site | - | -",
+      "GET rm-img-cx-1 | image | no-cors | same-origin | - | -",
+      "GET rm-img-cx-2@X | image | no-cors | cross-site | - | -",
+      "GET rm-img-cx-3@X | image | no-cors | cross-site | - | -",
+      "GET rm-img-cx-4 | image | no-cors | cross-site | - | -",
+      "GET rm-img-same-1 | image | no-cors | same-origin | - | -",
+      "GET rm-img-same-2 | image | no-cors | same-origin | - | -",
+      "GET rm-img-same-3 | image | no-cors | same-origin | - | -",
+      "GET rm-img-sitex-1 | image | no-cors | same-origin | - | -",
+      "GET rm-img-sitex-2@X | image | no-cors | same-site | - | -",
+      "GET rm-img-sitex-3 | image | no-cors | same-site | - | -",
+      "GET rm-img-sxc-1 | image | no-cors | same-origin | - | -",
+      "GET rm-img-sxc-2@X | image | no-cors | same-site | - | -",
+      "GET rm-img-sxc-3@X | image | no-cors | cross-site | - | -",
+      "GET rm-img-sxc-4 | image | no-cors | cross-site | - | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-link-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-script-click-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-script-timer-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-script-late-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | same-origin | - | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-form-get-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-form-post-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "POST p.htm | document | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-link-sitex",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | document | navigate | same-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-script-click-sitex",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | document | navigate | same-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-script-timer-sitex",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | document | navigate | same-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-form-get-sitex",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | document | navigate | same-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-form-post-sitex",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "POST p.htm@X | document | navigate | same-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-link-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | document | navigate | cross-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-script-click-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | document | navigate | cross-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-script-timer-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | document | navigate | cross-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-form-get-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm@X | document | navigate | cross-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-form-post-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "POST p.htm@X | document | navigate | cross-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-link-cross-main",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | cross-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-script-click-cross-main",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | cross-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-script-timer-cross-main",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | cross-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-form-get-cross-main",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | cross-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-form-post-cross-main",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "POST p.htm | document | navigate | cross-site | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-script-submit",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-anchor-click",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-noreferrer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-replace",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-nav-reload",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300, /^p\\.htm/)",
+     "value": [
+      "GET p.htm | document | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-frame-static-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 1000)",
+     "value": [
+      "GET fl.htm | iframe | navigate | same-origin | - | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-frame-script-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 1000)",
+     "value": [
+      "GET fl.htm | iframe | navigate | same-origin | - | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-frame-click-same",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300)",
+     "value": [
+      "GET fl.htm | iframe | navigate | same-origin | - | 1",
+      "GET p.htm | iframe | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-frame-static-sitex",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 1000)",
+     "value": [
+      "GET fl.htm@X | iframe | navigate | same-site | - | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-frame-script-sitex",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 1000)",
+     "value": [
+      "GET fl.htm@X | iframe | navigate | same-site | - | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-frame-click-sitex",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300)",
+     "value": [
+      "GET fl.htm@X | iframe | navigate | same-site | - | 1",
+      "GET p.htm@X | iframe | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-frame-static-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 1000)",
+     "value": [
+      "GET fl.htm@X | iframe | navigate | cross-site | - | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-frame-script-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 1000)",
+     "value": [
+      "GET fl.htm@X | iframe | navigate | cross-site | - | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-frame-click-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 300)",
+     "value": [
+      "GET fl.htm@X | iframe | navigate | cross-site | - | 1",
+      "GET p.htm@X | iframe | navigate | same-origin | ?1 | 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fetchmeta-frame-srcdoc",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "LOG('m', 800)",
+     "value": [
+      "GET img.png | image | no-cors | same-origin | - | -"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-delay-0",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-delay-0_5",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-delay-_5",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-delay-1",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-delay-1_0",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-delay-1_5",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-delay-1_9",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-delay-2",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  3 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-delay-3",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  3 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-space-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-no-url-keyword",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-comma",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-space-only",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-quoted",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-bad-number",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rs.htm  2 H/case/case.html?q=1 -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-negative",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rs.htm  2 H/case/case.html?q=1 -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-leading-space",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-huge",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rs.htm  2 H/case/case.html?q=1 -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-plus",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rs.htm  2 H/case/case.html?q=1 -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-hex",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rs.htm  2 H/case/case.html?q=1 -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-exp",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rs.htm  2 H/case/case.html?q=1 -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-javascript",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rs.htm  2 H/case/case.html?q=1 -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-content-data",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rs.htm  2 H/case/case.html?q=1 -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-fragment",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rs.htm #frag 3 H/case/case.html?q=1 m"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-fragment-delay1",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rs.htm #frag 3 H/case/case.html?q=1 m"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-other-fragment",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm #x 2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-base",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/ -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm@X | O/",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-first-wins",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r3.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r3.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-first-invalid",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-in-body",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-inserted",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-removed",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-changed",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r3.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r3.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-two-short-then-long",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-two-long-then-short",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r3.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r3.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-changed-later",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-inserted-longer",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-cancelled-by-navigation",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r3.htm  3 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r3.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-cancelled-by-fragment",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  3 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-http-equiv-case",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-slow-load",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  2 H/case/rs.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rs.htm",
+      "GET rs.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-self-counted-0",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[sessionStorage.c, history.length, location.pathname.split('/').pop(), n(document.referrer)].join(' ')",
+     "value": "4 2 rs.htm O/case/rs.htm"
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-self-counted-1",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[sessionStorage.c, history.length, location.pathname.split('/').pop(), n(document.referrer)].join(' ')",
+     "value": "4 2 rs.htm O/case/rs.htm"
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-self-url-counted",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[sessionStorage.c, history.length, location.pathname.split('/').pop(), n(document.referrer)].join(' ')",
+     "value": "4 2 rs.htm O/case/rs.htm"
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-self-fragment-counted",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[sessionStorage.c, history.length, location.hash].join(' ')",
+     "value": "1 3 #h1"
+    }
+   ]
+  },
+  {
+   "name": "refresh-meta-two-pages-loop",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[sessionStorage.c, location.pathname.split('/').pop(), history.length].join(' ')",
+     "value": "6 ra.htm 2"
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-0",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  3 H/case/rh.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rh.htm",
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-1",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  3 H/case/rh.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rh.htm",
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-2",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  4 H/case/rh.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rh.htm",
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-space-url",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  3 H/case/rh.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rh.htm",
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-invalid",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rh.htm  3 H/case/case.html?q=1 h"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-negative",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rh.htm  3 H/case/case.html?q=1 h"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-fragment",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rh.htm #frag 4 H/case/case.html?q=1 h"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-other-fragment",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm #y 3 H/case/rh.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rh.htm",
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-meta-shorter",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r3.htm  3 H/case/rh.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r3.htm | O/case/rh.htm",
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-header-shorter",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  3 H/case/rh.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rh.htm",
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-equal",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r3.htm  3 H/case/rh.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r3.htm | O/case/rh.htm",
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-header-invalid-meta",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r3.htm  3 H/case/rh.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r3.htm | O/case/rh.htm",
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-base",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r2.htm  3 H/case/rh.htm -"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET r2.htm | O/case/rh.htm",
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-two-lines",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "r3.htm,%200;url=r2.htm  4 H/case/rh.htm -"
+    }
+   ]
+  },
+  {
+   "name": "refresh-header-javascript",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, history.length, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case'), window.marker || '-'].join(' ')",
+     "value": "rh.htm  3 H/case/case.html?q=1 h"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 200, /^r/)",
+     "value": [
+      "GET rh.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-frame-meta-0",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case')].join(' ')",
+     "value": "f2.htm  H/case/f1.htm"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 100, /^f/)",
+     "value": [
+      "GET f1.htm | O/case/case.html?q=1",
+      "GET f2.htm | O/case/f1.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-frame-meta-1",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case')].join(' ')",
+     "value": "f2.htm  H/case/f1.htm"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 100, /^f/)",
+     "value": [
+      "GET f1.htm | O/case/case.html?q=1",
+      "GET f2.htm | O/case/f1.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-frame-meta-2",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case')].join(' ')",
+     "value": "f2.htm  H/case/f1.htm"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 100, /^f/)",
+     "value": [
+      "GET f1.htm | O/case/case.html?q=1",
+      "GET f2.htm | O/case/f1.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-frame-meta-self-counted",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case')].join(' ')",
+     "value": "f1.htm  H/case/f1.htm"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 100, /^f/)",
+     "value": [
+      "GET f1.htm | O/case/case.html?q=1",
+      "GET f1.htm | O/case/f1.htm",
+      "GET f1.htm | O/case/f1.htm",
+      "GET f1.htm | O/case/f1.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-frame-header-0",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case')].join(' ')",
+     "value": "f2.htm  H/case/f1.htm"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 100, /^f/)",
+     "value": [
+      "GET f1.htm | O/case/case.html?q=1",
+      "GET f2.htm | O/case/f1.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-frame-header-2",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case')].join(' ')",
+     "value": "f2.htm  H/case/f1.htm"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 100, /^f/)",
+     "value": [
+      "GET f1.htm | O/case/case.html?q=1",
+      "GET f2.htm | O/case/f1.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-frame-meta-fragment",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case')].join(' ')",
+     "value": "f1.htm #frag H/case/case.html?q=1"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 100, /^f/)",
+     "value": [
+      "GET f1.htm | O/case/case.html?q=1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "refresh-frame-meta-cross",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "label": "[location.pathname.split('/').pop(), location.hash, document.referrer.replace(/http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+/g, 'H').replace(/case-\\d+/g, 'case')].join(' ')",
+     "value": "f2.htm  H/"
+    },
+    {
+     "kind": "js",
+     "label": "LOG('r', 100, /^f/)",
+     "value": [
+      "GET f1.htm | O/case/case.html?q=1",
+      "GET f2.htm@X | O/"
+     ]
+    }
+   ]
+  }
+ ]
+}

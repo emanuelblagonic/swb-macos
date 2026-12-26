@@ -38,6 +38,7 @@ MODULES = (
     "modules",
     "frames_limits",
     "frames",
+    "referrer",
     "storage_iterator",
     "tree_walker",
     "range",

@@ -75,6 +75,7 @@ pub(crate) fn fetch_request_with<T>(
     let mut redirect_count = 0;
     loop {
         set_tainting(&mut request)?;
+        request.note_sent_referrer();
         let redirected_from = (redirect_count > 0).then(|| start_url.clone());
         let cors_error = |failure, preflight| {
             NetError::Cors(Box::new(CorsError {
@@ -136,7 +137,7 @@ pub(crate) fn fetch_request_with<T>(
         redirect_count += 1;
         debug!("redirect {} {} -> {location}", response.status, request.url);
         taint_origin(&mut request, &location);
-        redirect_request(&mut request, response.status, location);
+        redirect_request(&mut request, &response, location);
     }
 }
 

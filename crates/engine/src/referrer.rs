@@ -21,37 +21,167 @@
 //! - a source with an opaque origin (`data:`, `file:`, `about:blank` in a reload, a sandbox)
 //!   gets nothing.
 //!
-//! swb sends no `Referer` header; only the property is set. The `referrerpolicy` attribute
-//! and the `Referrer-Policy` header are not read (ADR 0031 section 13).
+//! That is the default policy. The policies of the document (`Referrer-Policy`,
+//! `<meta name=referrer>`) and of the element (`referrerpolicy`, `rel=noreferrer`) rule the
+//! property too, and the `Referer` header of the requests (ADR 0064).
 
-use swb_net::Url;
+use std::collections::HashMap;
 
-/// What the document that a navigation commits, and that gets the referrer, is.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Target<'a> {
-    /// A document of a URL from the network (or `data:`).
-    Url(&'a Url),
-    /// An `about:blank` document.
-    Blank,
-    /// An `about:srcdoc` document.
-    Srcdoc,
+use swb_css::Token;
+use swb_dom::{Document, NodeId, local_name};
+use swb_net::{Origin, ReferrerPolicy, Url};
+
+/// The most URLs of external style sheets that a document remembers (a hostile sheet can
+/// name millions).
+const MAX_CSS_SOURCES: usize = 20_000;
+
+/// The sheet that a URL in CSS comes from: the referrer of the request for a font or an
+/// image of a style sheet is the URL of the sheet, under the policy of its
+/// `Referrer-Policy` header, and the default one without it (measured in Chromium 148,
+/// cases `referrer-sheet-header-*`: the policy of the document does not count there).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CssSource {
+    /// The URL of the sheet.
+    pub(crate) sheet: Url,
+    /// The policy of the sheet's response.
+    pub(crate) policy: ReferrerPolicy,
 }
 
-/// The `document.referrer` of a document of `target` navigated by the document at `source`
-/// (the URL that gives it its origin; ADR 0031 section 3).
-pub(crate) fn referrer(source: &Url, target: Target<'_>) -> String {
-    let origin = source.origin();
-    if !origin.is_tuple() {
-        return String::new();
-    }
-    match target {
-        Target::Url(url) if url.origin() == origin => {
-            let mut url = without_credentials(source);
-            url.set_fragment(None);
-            url.to_string()
+/// The URLs that the external style sheets of a document name, with the sheet of each
+/// (the first sheet that names a URL). The style engine resolves `url()` and hands over
+/// absolute URLs only, so the sheet's text is scanned when it arrives.
+#[derive(Debug, Default)]
+pub(crate) struct CssSources {
+    urls: HashMap<Url, CssSource>,
+}
+
+impl CssSources {
+    /// Notes the `url()` values of `css`, a style sheet at `sheet`.
+    pub(crate) fn note(&mut self, css: &str, sheet: &Url, policy: Option<ReferrerPolicy>) {
+        let source = CssSource {
+            sheet: sheet.clone(),
+            policy: policy.unwrap_or_default(),
+        };
+        let tokens = swb_css::tokenize(css);
+        let mut tokens = tokens.iter();
+        while let Some(token) = tokens.next() {
+            let text = match token {
+                Token::Url(text) => text,
+                Token::Function(name) if name.eq_ignore_ascii_case("url") => {
+                    match tokens.by_ref().find(|t| **t != Token::Whitespace) {
+                        Some(Token::String(text)) => text,
+                        _ => continue,
+                    }
+                }
+                _ => continue,
+            };
+            if self.urls.len() >= MAX_CSS_SOURCES {
+                return;
+            }
+            if let Ok(url) = sheet.join(text) {
+                self.urls.entry(url).or_insert_with(|| source.clone());
+            }
         }
-        Target::Url(url) if swb_net::is_downgrade(source, url) => String::new(),
-        _ => format!("{}/", origin.ascii_serialization()),
+    }
+
+    /// The sheet that names `url`, if an external sheet does.
+    pub(crate) fn get(&self, url: &Url) -> Option<&CssSource> {
+        self.urls.get(url)
+    }
+
+    /// Sets the referrer of `request`, a request for a URL of CSS: the sheet and its
+    /// policy, if a sheet names the URL; else the request is the document's with the
+    /// default policy (the `<meta name=referrer>` and the header of the document do not count
+    /// for the URLs of a style, measured: cases `referrer-style-inline-*`).
+    pub(crate) fn apply(&self, request: &mut swb_net::Request) {
+        if let Some(source) = self.get(&request.url) {
+            request.referrer = swb_net::ReferrerSource::Url(source.sheet.clone());
+            request.referrer_policy = Some(source.policy);
+        } else {
+            request.referrer_policy = Some(ReferrerPolicy::default());
+        }
+    }
+}
+
+/// The document that starts a navigation: its origin, which the request carries as its
+/// initiator, the URL that gives it that origin, which is the source of the referrer
+/// (`about:blank` for none), and its policy or that of the link.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Initiator {
+    pub(crate) origin: Origin,
+    pub(crate) url: Url,
+    pub(crate) policy: ReferrerPolicy,
+}
+
+impl Initiator {
+    /// The policy of a link counts more than that of its document.
+    #[must_use]
+    pub(crate) fn with_policy(mut self, policy: Option<ReferrerPolicy>) -> Initiator {
+        self.policy = policy.unwrap_or(self.policy);
+        self
+    }
+
+    /// Makes `request` one of this document.
+    pub(crate) fn sign(&self, request: &mut swb_net::Request) {
+        request.initiator = Some(self.origin.clone());
+        request.set_client(self.source(), self.policy);
+    }
+
+    /// The source of the `Referer` header: a document with an opaque origin has none.
+    fn source(&self) -> Option<Url> {
+        self.origin.is_tuple().then(|| self.url.clone())
+    }
+
+    /// `document.referrer` of the page at `target`.
+    pub(crate) fn referrer(&self, target: &Url) -> String {
+        self.source()
+            .and_then(|source| swb_net::referrer_for(&source, self.policy, target))
+            .unwrap_or_default()
+    }
+}
+
+/// The policy that the element `node` sets for its request: `rel=noreferrer` of a link, or
+/// `referrerpolicy`. A form has neither: its `rel` and `referrerpolicy` change nothing in
+/// Chromium 148 (measured, cases `referrer-nav-form-noreferrer*` and
+/// `referrer-nav-form-referrerpolicy-attr`), although HTML names `noreferrer` for forms.
+pub(crate) fn element_policy(dom: &Document, node: NodeId) -> Option<ReferrerPolicy> {
+    let element = dom.element(node)?;
+    if element.is_html_named(&local_name!("form")) {
+        return None;
+    }
+    if element.is_html_named(&local_name!("a")) || element.is_html_named(&local_name!("area")) {
+        let rel = element.attr("rel").unwrap_or_default();
+        let mut tokens = rel.split_ascii_whitespace();
+        if tokens.any(|token| token.eq_ignore_ascii_case("noreferrer")) {
+            return Some(ReferrerPolicy::NoReferrer);
+        }
+    }
+    ReferrerPolicy::parse(element.attr("referrerpolicy")?)
+}
+
+/// The policy of the last `<meta name="referrer">` of the document.
+pub(crate) fn meta_policy(dom: &Document) -> Option<ReferrerPolicy> {
+    dom.descendants(NodeId::DOCUMENT)
+        .filter_map(|node| dom.element(node))
+        .filter(|e| e.is_html_named(&local_name!("meta")))
+        .filter(|e| {
+            e.attr("name")
+                .is_some_and(|name| name.eq_ignore_ascii_case("referrer"))
+        })
+        .filter_map(|e| ReferrerPolicy::parse_meta(e.attr("content")?))
+        .last()
+}
+
+/// The `document.referrer` of an `about:blank` or `about:srcdoc` document that the document
+/// at `source` (the URL that gives it its origin) navigated: the origin of `source`, also
+/// from `https:`, and nothing from an opaque origin (ADR 0031 section 3). A document of any
+/// other URL gets the `Referer` of its request, or [`Initiator::referrer`] without one.
+pub(crate) fn about_referrer(source: &Url) -> String {
+    let origin = source.origin();
+    if origin.is_tuple() {
+        format!("{}/", origin.ascii_serialization())
+    } else {
+        String::new()
     }
 }
 
@@ -76,6 +206,8 @@ fn without_credentials(url: &Url) -> Url {
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
+
     use super::*;
 
     fn url(text: &str) -> Url {
@@ -83,13 +215,109 @@ mod tests {
     }
 
     #[test]
+    fn a_sheet_names_the_urls_of_its_requests() {
+        let sheet = url("http://a.test/css/s.css");
+        let mut sources = CssSources::default();
+        sources.note(
+            "@import 'x.css'; a { background: url(i.png) } \
+             @font-face { src: url(\"../f.woff\") format('woff'), URL( 'g.woff' ) }",
+            &sheet,
+            Some(ReferrerPolicy::Origin),
+        );
+        sources.note(
+            "b { background: url(i.png) }",
+            &url("http://a.test/other.css"),
+            None,
+        );
+        let first = CssSource {
+            sheet: sheet.clone(),
+            policy: ReferrerPolicy::Origin,
+        };
+        // The first sheet that names a URL keeps it.
+        assert_eq!(sources.get(&url("http://a.test/css/i.png")), Some(&first));
+        assert_eq!(sources.get(&url("http://a.test/f.woff")), Some(&first));
+        assert_eq!(sources.get(&url("http://a.test/css/g.woff")), Some(&first));
+        assert_eq!(sources.get(&url("http://a.test/css/x.css")), None);
+        let mut request =
+            swb_net::Request::get(url("http://a.test/f.woff"), swb_net::Destination::Font);
+        sources.apply(&mut request);
+        assert_eq!(request.referrer, swb_net::ReferrerSource::Url(sheet));
+        assert_eq!(request.referrer_policy, Some(ReferrerPolicy::Origin));
+    }
+
+    #[test]
+    fn a_sheet_without_a_header_has_the_default_policy() {
+        let mut sources = CssSources::default();
+        sources.note(
+            "a { background: url(i.png) }",
+            &url("http://a.test/s.css"),
+            None,
+        );
+        let source = sources.get(&url("http://a.test/i.png")).unwrap();
+        assert_eq!(source.policy, ReferrerPolicy::default());
+    }
+
+    #[test]
+    fn the_urls_of_a_hostile_sheet_are_limited() {
+        let sheet = url("http://a.test/s.css");
+        let mut css = String::new();
+        for n in 0..MAX_CSS_SOURCES + 10 {
+            let _ = write!(css, "a {{ background: url(i{n}.png) }}");
+        }
+        let mut sources = CssSources::default();
+        sources.note(&css, &sheet, None);
+        assert_eq!(sources.urls.len(), MAX_CSS_SOURCES);
+    }
+
+    #[test]
+    fn links_and_elements_set_the_policy_of_their_requests() {
+        let dom = swb_dom::parse_html(
+            "<a id=a rel='x NoReferrer'></a><a id=b referrerpolicy=Origin></a>\
+             <form id=f rel=noreferrer referrerpolicy=origin></form>\
+             <img id=i referrerpolicy=bogus><a id=c rel=noreferrer referrerpolicy=origin></a>\
+             <meta name=Referrer content=never><meta name=referrer content=bogus>",
+        );
+        let id = |name: &str| dom.element_by_id(name).unwrap();
+        assert_eq!(
+            element_policy(&dom, id("a")),
+            Some(ReferrerPolicy::NoReferrer)
+        );
+        assert_eq!(element_policy(&dom, id("b")), Some(ReferrerPolicy::Origin));
+        // A form has neither (measured in Chromium 148).
+        assert_eq!(element_policy(&dom, id("f")), None);
+        assert_eq!(element_policy(&dom, id("i")), None);
+        assert_eq!(
+            element_policy(&dom, id("c")),
+            Some(ReferrerPolicy::NoReferrer)
+        );
+        // The last valid meta element counts.
+        assert_eq!(meta_policy(&dom), Some(ReferrerPolicy::NoReferrer));
+    }
+
+    /// `document.referrer` of a document at `target` that a document at `source` with the
+    /// default policy navigated, without a request (`data:`).
+    fn by_default(source: &Url, target: &str) -> String {
+        let initiator = Initiator {
+            origin: source.origin(),
+            url: source.clone(),
+            policy: ReferrerPolicy::default(),
+        };
+        initiator.referrer(&url(target))
+    }
+
+    #[test]
     fn same_origin_gets_the_stripped_url() {
         let source = url("http://user:pw@a.test:8000/p/q.html?x=1#frag");
-        let target = url("http://a.test:8000/other");
         assert_eq!(
-            referrer(&source, Target::Url(&target)),
+            by_default(&source, "http://a.test:8000/other"),
             "http://a.test:8000/p/q.html?x=1"
         );
+    }
+
+    #[test]
+    fn a_long_url_gives_its_origin() {
+        let source = url(&format!("http://a.test/{}", "x".repeat(5000)));
+        assert_eq!(by_default(&source, "http://a.test/"), "http://a.test/");
     }
 
     #[test]
@@ -116,9 +344,9 @@ mod tests {
             "http://a.test:8000/p/q.html?secret=1#frag",
             "http://user:pw@a.test:8000/p/q.html",
         ] {
-            assert_eq!(referrer(&url(source), Target::Blank), "http://a.test:8000/");
+            assert_eq!(about_referrer(&url(source)), "http://a.test:8000/");
         }
-        assert_eq!(referrer(&url("about:blank"), Target::Blank), "");
+        assert_eq!(about_referrer(&url("about:blank")), "");
     }
 
     /// Referrer Policy, `strict-origin-when-cross-origin`: nothing for a downgrade.
@@ -135,16 +363,11 @@ mod tests {
             ("http://127.0.0.1:8000/", "https://a.test/"),
             ("data:text/html,x", "https://a.test/"),
         ] {
-            assert_eq!(
-                referrer(&source, Target::Url(&url(target))),
-                want,
-                "{target}"
-            );
+            assert_eq!(by_default(&source, target), want, "{target}");
         }
-        assert_eq!(referrer(&source, Target::Blank), "https://a.test/");
-        assert_eq!(referrer(&source, Target::Srcdoc), "https://a.test/");
+        assert_eq!(about_referrer(&source), "https://a.test/");
         assert_eq!(
-            referrer(&url("http://a.test/p"), Target::Url(&url("http://b.test/"))),
+            by_default(&url("http://a.test/p"), "http://b.test/"),
             "http://a.test/"
         );
     }
@@ -156,27 +379,22 @@ mod tests {
             "http://a.test:8001/",
             "https://a.test:8000/",
             "http://b.test:8000/",
+            "data:text/html,x",
         ] {
             assert_eq!(
-                referrer(&source, Target::Url(&url(target))),
-                "http://a.test:8000/"
+                by_default(&source, target),
+                "http://a.test:8000/",
+                "{target}"
             );
         }
-        assert_eq!(
-            referrer(&source, Target::Url(&url("data:text/html,x"))),
-            "http://a.test:8000/"
-        );
-        assert_eq!(referrer(&source, Target::Srcdoc), "http://a.test:8000/");
+        assert_eq!(about_referrer(&source), "http://a.test:8000/");
     }
 
     #[test]
     fn an_opaque_source_gets_nothing() {
         let file = url("file:///tmp/a.html");
-        assert_eq!(referrer(&file, Target::Srcdoc), "");
-        assert_eq!(referrer(&file, Target::Blank), "");
-        assert_eq!(referrer(&file, Target::Url(&url("data:text/html,x"))), "");
-        let data = url("data:text/html,x");
-        assert_eq!(referrer(&data, Target::Srcdoc), "");
-        assert_eq!(referrer(&data, Target::Blank), "");
+        assert_eq!(about_referrer(&file), "");
+        assert_eq!(by_default(&file, "data:text/html,x"), "");
+        assert_eq!(about_referrer(&url("data:text/html,x")), "");
     }
 }
