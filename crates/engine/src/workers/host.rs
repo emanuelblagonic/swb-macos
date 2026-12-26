@@ -145,7 +145,12 @@ impl EngineHost for WorkerHost {
         }
     }
 
-    fn fetch_and_wait(&mut self, request: Request, timeout: Option<f64>) -> WaitedFetch {
+    fn fetch_and_wait(
+        &mut self,
+        request: Request,
+        timeout: Option<f64>,
+        _limit: Option<std::time::Duration>,
+    ) -> WaitedFetch {
         let Some((host, request)) = self.ask(request) else {
             return WaitedFetch::Refused;
         };

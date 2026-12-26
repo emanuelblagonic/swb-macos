@@ -19,6 +19,7 @@ use swb_paint::{
 use swb_style::Length;
 use swb_style::cssom::sheet::{SheetRef, StyleMemory, StyleSheet};
 
+use crate::blob_images::BlobImages;
 use crate::image_animations::ImageAnimations;
 use crate::image_source::SelectedImage;
 use crate::media::controls::ControlsKey;
@@ -424,7 +425,8 @@ impl Sheets {
 
 /// True if a response from `response` (the final URL after redirects) to
 /// a request of the document with the origin `document` leaves a canvas
-/// origin-clean (HTML "origin-clean"): a `data:` URL, or the same origin.
+/// origin-clean (HTML "origin-clean"): a `data:` URL, a `blob:` URL that loaded (a document
+/// finds only the blobs of its own origin, also if that is opaque), or the same origin.
 /// `document` is the document's origin (`DocumentState::origin`: opaque for
 /// a sandboxed frame without `allow-same-origin`, the creator's for
 /// `about:blank` and `srcdoc`), not its URL. An opaque origin is never the
@@ -433,7 +435,7 @@ impl Sheets {
 /// origin and returned). Departure: the images are fetched without CORS, so
 /// `crossorigin` does not clear the flag.
 pub(crate) fn response_origin_clean(document: &Origin, response: &Url) -> bool {
-    if response.scheme() == "data" {
+    if matches!(response.scheme(), "data" | "blob") {
         return true;
     }
     let origin = response.origin();
@@ -445,18 +447,26 @@ pub(crate) fn response_origin_clean(document: &Origin, response: &Url) -> bool {
 pub(crate) enum ImageState {
     Loading,
     Loaded(Arc<DecodedImage>),
+    /// Loaded, but only the file is there now ([`crate::blob_images`]): the image has this
+    /// size, and [`Images::unpack`] brings its pixels back.
+    Packed(NaturalSize),
     Failed,
 }
 
 impl ImageState {
+    /// True for an image that came and could be decoded.
+    pub(crate) fn is_loaded(&self) -> bool {
+        matches!(self, ImageState::Loaded(_) | ImageState::Packed(_))
+    }
+
     /// The state after a fetch of the image at `url` completed.
     pub(crate) fn from_fetch(
         url: &Url,
-        result: Result<Response, NetError>,
+        result: &Result<Response, NetError>,
         counting: &CountBudget,
     ) -> Self {
         match result {
-            Ok(response) if response.is_success() => Self::decode(url, &response, counting),
+            Ok(response) if response.is_success() => Self::decode(url, response, counting),
             Ok(response) => {
                 log::warn!("image {url}: HTTP {}", response.status);
                 ImageState::Failed
@@ -557,10 +567,12 @@ const SVG_MEMORY_FACTOR: usize = 8;
 pub(crate) struct Images {
     /// The state of each image URL that the page uses.
     pub(crate) by_url: HashMap<Url, ImageState>,
+    /// The images of `blob:` URLs among them ([`crate::blob_images`]).
+    pub(crate) blobs: BlobImages,
     /// The request URLs in `by_url` whose responses (after the redirects)
     /// are cross-origin to the document; they taint a canvas that they are
     /// drawn into (see [`Images::note_origin`]).
-    cross_origin: HashSet<Url>,
+    pub(crate) cross_origin: HashSet<Url>,
     /// The image of each `<img>` element (its URL and pixel density) and
     /// the poster of each `<video>` element (density 1).
     pub(crate) by_node: HashMap<NodeId, SelectedImage>,
@@ -597,9 +609,8 @@ pub(crate) struct Images {
     /// The page-wide budget for the decoded pixels of frame documents'
     /// images (ADR 0031 section 11); `None` for the top-level document.
     budget: Option<Arc<ByteBudget>>,
-    /// What the loaded raster images hold of `budget`; the bytes return
-    /// when the images go with the document.
-    held: Vec<Arc<Reservation>>,
+    /// What the loaded images hold of `budget`; the bytes return when the images go.
+    pub(crate) held: HashMap<Url, Arc<Reservation>>,
     /// The content generation of each image whose pixels changed without a
     /// new decode ([`Images::bump_generation`]; the frames of a video in
     /// M14). The damage of a frame covers an image whose generation changed
@@ -640,6 +651,26 @@ struct VideoImage {
 }
 
 impl Images {
+    /// The natural size of an image whose pixels went ([`ImageState::Packed`]).
+    fn packed_size(&self, image: &ImageRef) -> Option<NaturalSize> {
+        let url = match image {
+            ImageRef::Node(node) => self.by_node.get(node)?.url.clone(),
+            ImageRef::Url(url) => Url::parse(url).ok()?,
+        };
+        match self.by_url.get(&url)? {
+            ImageState::Packed(size) => Some(*size),
+            _ => None,
+        }
+    }
+
+    /// The images that elements of the document show or wait for.
+    pub(crate) fn selected(&self) -> impl Iterator<Item = &Url> {
+        let selections = self.by_node.values().chain(self.pending.values());
+        selections
+            .map(|image| &image.url)
+            .chain(self.waiting.keys())
+    }
+
     /// Starts the animation of the image at `url` (already loaded) at the page time `now`
     /// (ms): the image becomes its first frame (ADR 0056).
     pub(crate) fn start_animation(&mut self, url: &Url, animation: swb_paint::Animation, now: f64) {
@@ -792,7 +823,7 @@ impl Images {
             None => source_bytes.saturating_mul(SVG_MEMORY_FACTOR),
         };
         if let Some(reservation) = Reservation::new(budget, bytes) {
-            self.held.push(reservation);
+            self.held.insert(url.clone(), reservation);
             return true;
         }
         log::warn!(
@@ -821,6 +852,7 @@ impl Images {
             return false;
         }
         self.pending.remove(&node);
+        self.unpack(&image.url);
         if self.by_node.get(&node) == Some(&image) {
             return !self.by_url.contains_key(&image.url);
         }
@@ -867,7 +899,7 @@ impl Images {
         let Some(nodes) = self.waiting.remove(url) else {
             return;
         };
-        let loaded = matches!(self.by_url.get(url), Some(ImageState::Loaded(_)));
+        let loaded = self.by_url.get(url).is_some_and(ImageState::is_loaded);
         for node in nodes {
             if self.pending.get(&node).is_some_and(|p| &p.url == url)
                 && let Some(image) = self.pending.remove(&node)
@@ -938,7 +970,7 @@ impl Images {
     pub(crate) fn is_loaded(&self, node: NodeId, url: &str) -> bool {
         self.get(&ImageRef::Node(node)).is_some()
             || Url::parse(url)
-                .is_ok_and(|url| matches!(self.by_url.get(&url), Some(ImageState::Loaded(_))))
+                .is_ok_and(|url| self.by_url.get(&url).is_some_and(ImageState::is_loaded))
     }
 
     fn get(&self, image: &ImageRef) -> Option<&Arc<DecodedImage>> {
@@ -1152,7 +1184,10 @@ impl ImageSizes for Images {
                 stream()
             };
         }
-        let size = self.get(image)?.natural_size();
+        let size = match self.get(image) {
+            Some(image) => image.natural_size(),
+            None => self.packed_size(image)?,
+        };
         match image {
             ImageRef::Node(node) => Some(density_corrected(size, self.by_node.get(node)?.density)),
             ImageRef::Url(_) => Some(size),
@@ -1232,7 +1267,11 @@ pub(crate) struct ScriptFetches {
     /// ([`ScriptTarget::is_quiet`]); they are in the requests too.
     pub(crate) quiet_in_flight: usize,
     /// The fetches that wait for a free place, in order.
-    pub(crate) queued: VecDeque<(ScriptTarget, Url, swb_web::ScriptFetchMode)>,
+    pub(crate) queued: VecDeque<(
+        ScriptTarget,
+        Box<swb_net::Request>,
+        swb_web::ScriptFetchMode,
+    )>,
     /// The queued fetches that do not delay the `load` event.
     pub(crate) quiet_queued: usize,
     /// The scripts that arrived (`None`: the fetch failed) and wait for the

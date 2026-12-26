@@ -661,10 +661,13 @@ impl ScriptRuntime {
     }
 
     /// Lends the state of the document `key` for a task.
-    pub fn lend_document(&mut self, key: DocumentKey, host: Box<dyn EngineHost>) {
-        if let Ok(state) = state_mut(&mut self.rt)
-            && let Some(doc) = crate::state::document_mut(state, key.0)
-        {
+    pub fn lend_document(&mut self, key: DocumentKey, mut host: Box<dyn EngineHost>) {
+        let Ok(state) = state_mut(&mut self.rt) else {
+            return;
+        };
+        state.blob_urls.end_of_task();
+        host.use_blob_urls(&state.blob_urls);
+        if let Some(doc) = crate::state::document_mut(state, key.0) {
             doc.host = Some(host);
             doc.note_storage_key();
         }

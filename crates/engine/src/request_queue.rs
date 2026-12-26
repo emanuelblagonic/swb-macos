@@ -171,6 +171,19 @@ impl<T> RequestQueue<T> {
         self.budget.used()
     }
 
+    /// Gives `request` its reservation in the budget, for a request that does not wait in the
+    /// queue.
+    pub(crate) fn reserve(&self, request: &mut Request) -> Result<(), Refused> {
+        let bytes = request_bytes(request);
+        let reservation = Reservation::new(&self.budget, bytes).ok_or_else(|| Refused::Memory {
+            used: self.budget.used(),
+            limit: self.budget.limit(),
+            bytes,
+        })?;
+        request.reservation = Some(reservation);
+        Ok(())
+    }
+
     /// Puts `request` of `client` into the queue, with its reservation. [`RequestQueue::next`]
     /// gives it back when it has a place, which can be at once.
     pub(crate) fn insert(
@@ -188,13 +201,7 @@ impl<T> RequestQueue<T> {
                 first: !std::mem::replace(&mut self.warned_full, true),
             });
         }
-        let bytes = request_bytes(&request);
-        let reservation = Reservation::new(&self.budget, bytes).ok_or_else(|| Refused::Memory {
-            used: self.budget.used(),
-            limit: self.budget.limit(),
-            bytes,
-        })?;
-        request.reservation = Some(reservation);
+        self.reserve(&mut request)?;
         let rank = if urgent { Rank::Urgent } else { Rank::Normal };
         let host = host_key(&request);
         let waiting = Waiting {

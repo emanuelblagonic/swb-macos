@@ -1,4 +1,5 @@
-//! Schemes that need no I/O: `about:` and `data:`.
+//! Schemes that need no I/O: `about:`, `data:`, and `blob:` for a request that
+//! has the content of its URL ([`Request::blob`]).
 //!
 //! Both [`NetworkFetcher`](crate::NetworkFetcher) and
 //! [`ReplayFetcher`](crate::ReplayFetcher) use this module, so that `data:`
@@ -12,18 +13,19 @@ use crate::headers::Headers;
 use crate::request::Request;
 use crate::response::Response;
 
-/// Fetches `about:` and `data:` URLs. Returns `None` for other schemes.
+/// Fetches `about:`, `data:` and `blob:` URLs. Returns `None` for other schemes.
 pub(crate) fn fetch(request: &Request) -> Option<Result<Response, NetError>> {
     match request.url.scheme() {
         "about" => Some(fetch_about(request)),
         "data" => Some(fetch_data(request)),
+        "blob" => Some(fetch_blob(request)),
         _ => None,
     }
 }
 
 /// Returns true if the URL is fetched by this module.
 pub(crate) fn handles(url: &url::Url) -> bool {
-    matches!(url.scheme(), "about" | "data")
+    matches!(url.scheme(), "about" | "data" | "blob")
 }
 
 /// `about:blank` is an empty HTML document. Other `about:` URLs are errors.
@@ -57,6 +59,28 @@ fn fetch_data(request: &Request) -> Result<Response, NetError> {
     })
 }
 
+/// A Blob URL whose entry the request has; one that names nothing is a network
+/// error. A blob without a type has an empty `Content-Type`.
+///
+/// <https://fetch.spec.whatwg.org/#scheme-fetch>
+fn fetch_blob(request: &Request) -> Result<Response, NetError> {
+    let Some(blob) = &request.blob else {
+        return Err(NetError::Blocked(format!(
+            "{} names no blob of the document",
+            request.url
+        )));
+    };
+    let mut headers = Headers::new();
+    headers.append("content-type", blob.content_type.as_str());
+    Ok(Response {
+        url: request.url.clone(),
+        status: 200,
+        headers,
+        body: blob.bytes.to_vec(),
+        redirected: false,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use url::Url;
@@ -80,6 +104,21 @@ mod tests {
             assert_eq!(response.content_type().unwrap().essence, "text/html");
             assert_eq!(response.url.as_str(), url);
         }
+    }
+
+    #[test]
+    fn a_blob_url_needs_its_content() {
+        let url = Url::parse("blob:https://a.test/0b9c").unwrap();
+        let mut request = Request::get(url, Destination::Image);
+        assert!(matches!(fetch(&request), Some(Err(NetError::Blocked(_)))));
+        request.blob = Some(std::sync::Arc::new(crate::BlobBody {
+            bytes: std::sync::Arc::new(b"bytes".to_vec()),
+            content_type: "image/png".to_owned(),
+        }));
+        let response = fetch(&request).unwrap().unwrap();
+        assert_eq!((response.status, &*response.body), (200, &b"bytes"[..]));
+        assert_eq!(response.content_type().unwrap().essence, "image/png");
+        assert!(handles(&request.url));
     }
 
     #[test]

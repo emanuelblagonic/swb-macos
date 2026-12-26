@@ -32,7 +32,7 @@ use swb_text::{FontContext, WebFaceId};
 use super::DocumentState;
 use super::changes::LoadPlan;
 use crate::image_source;
-use crate::resources::{AutoSizes, ImageState, Pending, Requests};
+use crate::resources::{AutoSizes, ImageState, Images, Pending, Requests};
 use crate::web_fonts::{FACE_COST, FontFile, LOCAL_FACE_COST, Source, web_font_face};
 
 impl DocumentState {
@@ -50,7 +50,11 @@ impl DocumentState {
             Pending::Script { target, mode } => self.script_arrived(target, mode, result),
             Pending::Image { url } => {
                 self.images.note_origin(&url, &self.origin(), &result, kind);
-                let too_big = matches!(&result, Ok(r) if self.images.exceeds_budget(&r.body));
+                let no_room =
+                    |images: &Images| matches!(&result, Ok(r) if images.exceeds_budget(&r.body));
+                let full = no_room(&self.images);
+                self.sweep_blob_images(full);
+                let too_big = full && no_room(&self.images);
                 let source_bytes = result.as_ref().map_or(0, |r| r.body.len());
                 // The file of an animated image (GIF, WebP, APNG) stays for its frames.
                 let animation = (!too_big)
@@ -62,14 +66,17 @@ impl DocumentState {
                     log::warn!("image {url}: the images of frame documents have no room left");
                     ImageState::Failed
                 } else {
-                    ImageState::from_fetch(&url, result, &self.images.counting)
+                    ImageState::from_fetch(&url, &result, &self.images.counting)
                 };
                 self.images.by_url.insert(url.clone(), state);
+                let animated = animation.is_some();
                 if let Some(animation) = animation {
                     let now = self.image_now();
                     self.images.start_animation(&url, animation, now);
                 }
                 let ok = self.images.admit(&url, source_bytes);
+                self.images
+                    .note_blob(&url, result.ok().filter(|_| !animated));
                 self.images.load_ended(&url);
                 self.image_done(&url, ok);
                 self.invalidate_layout();
@@ -153,7 +160,7 @@ impl DocumentState {
     /// fails.
     fn start_stylesheets(&mut self, loads: Vec<(NodeId, u64, Url)>) {
         for (owner, serial, url) in loads {
-            if !self.may_load(&url) {
+            if !self.may_load_resource(&url) {
                 if let Some(sheet) = self.sheets.of(owner) {
                     sheet.failed = true;
                 }
@@ -313,6 +320,7 @@ impl DocumentState {
     /// like). Its referrer is the style sheet that names it, under the policy of the sheet's
     /// response, or the document and the default policy for a style of the document itself.
     pub(crate) fn start_css_image(&mut self, url: Url) {
+        self.images.blobs.note_style(&url);
         self.start_image_request(url, |state, request| state.css_sources.apply(request));
     }
 
@@ -322,9 +330,10 @@ impl DocumentState {
         setup: impl FnOnce(&mut DocumentState, &mut Request),
     ) {
         if self.images.by_url.contains_key(&url) {
+            self.images.unpack(&url);
             return;
         }
-        if !self.may_load(&url) {
+        if !self.may_load_resource(&url) {
             self.images.by_url.insert(url.clone(), ImageState::Failed);
             self.images.load_ended(&url);
             return;
@@ -535,7 +544,7 @@ impl DocumentState {
                 }
                 Some(FontFile::Failed) => {}
                 None => {
-                    if self.may_load(&url) {
+                    if self.may_load_resource(&url) {
                         self.start_font_file(url, id, index);
                         return;
                     }

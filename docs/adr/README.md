@@ -71,3 +71,4 @@ whole file before you rely on a section.
 | 0062 | [Pointer lock and modifier keys](0062-pointer-lock-and-modifier-keys.md) | 2026-12-22 | accepted, amended |
 | 0063 | [Page zoom](0063-page-zoom.md) | 2026-12-24 | accepted |
 | 0064 | [The referrer, Fetch Metadata and the refresh of pages](0064-referrer-and-fetch-metadata.md) | 2026-12-26 | accepted |
+| 0065 | [Synchronous XHR in a window, Blob URLs of subresources, blob images](0065-sync-xhr-blob-urls-blob-images.md) | 2026-12-26 | accepted |

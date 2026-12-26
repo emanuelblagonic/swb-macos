@@ -802,12 +802,14 @@ main):
    (`net/src/fetch_metadata.rs`), de0f4e5d and 3c61292c
    (`engine/src/page/frame_load.rs`, refresh), 7097d25b (only the
    certificate store in `net/src/network/http.rs`).
-2. Works item 2. Fork: a273dbfe (`web/src/xhr.rs`,
+2. Works item 2 (done, results below). Fork: a273dbfe (`web/src/xhr.rs`,
    `engine/src/document/api_fetches.rs`, `engine/src/request_queue.rs`;
    not the canvas and WebGL parts), 05596c0e (`engine/src/document/blobs.rs`,
    `net/src/builtin.rs`, `net/src/request.rs` and the loaders), 241ce14c
    (only `engine/src/blob_images.rs` and its hooks).
-3. Works items 3 and 4. Fork: de0f4e5d (`js/src/builtins/console.rs`),
+3. Works items 3 and 4, in two steps: 3a (console, compression streams,
+   `getGamepads`, the fast path) and 3b (Resource Timing, the `DOMException`
+   stack, the observers). Fork: de0f4e5d (`js/src/builtins/console.rs`),
    4e721b24 (`web/src/streams/compression.rs`, `deflate.rs`,
    `web/idl/compression.idl`), 241ce14c (`getGamepads`), 6dba543a
    (`web/src/performance/`, `net/src/timing.rs`, the `DOMException`
@@ -860,6 +862,38 @@ request.
   of the referrer rules without the 4096-byte limit (now
   `Initiator::referrer`).
 - Hostile cases `refresh-*` (7) and `referrer-*` (2) pass.
+
+### M25 step 2: results (2026-12-26)
+
+Synchronous `XMLHttpRequest` in a window, `blob:` URLs of subresources,
+and blob images that nothing names (ADR 0065).
+
+- `send()` waits on the page thread, at most for the time that its task
+  has left, through a loader handle of its own (not behind the queue of
+  `fetch()` calls). The events, states and errors, and the rules for
+  `timeout` and `responseType`, follow Chromium 148. A silent server ends
+  the script, not the page.
+- `blob:` URLs load for `img`, classic scripts, modules, `import()`,
+  style sheets and fonts. The request carries the bytes; 256 MiB in
+  flight for the top level and 256 MiB for all frames. A document finds
+  only the URLs of its origin. A style sheet still loads if the same task
+  revoked its URL (the store keeps those entries until the next task, at
+  most 64 MiB and 4,096 entries).
+- Blob images that nothing names go. Detached ones are packed above
+  256 MiB of pixels and decoded again when needed; the image used last
+  keeps its pixels.
+- `fetch()` and XHR refuse `about:` URLs, as Chromium does.
+- Probes `sync-xhr.json` (9 cases, 43 queries) and `blob-urls.json`
+  (13 cases, 26 queries), Chromium 148 in three equal runs, run in
+  `blob_sync_probe.rs`. Two departures (style sheet types; the time at
+  which an image takes its blob).
+- Review: no must-fix finding. Fixed: the revoked entries of a task had a
+  byte bound but no count bound (a loop over tiny blobs reached 1.25 GiB;
+  hostile case `blob-urls-tiny-revoke-loop-js-on`). ADR 0065 now names the
+  double copy of multi-part blobs and the files of blob images outside the
+  budget.
+- Media from `blob:` URLs of a `Blob`, frames and `window.open()` of Blob
+  URLs stay in the backlog.
 
 ## M26: DOM members, XML, the 2D canvas (planned)
 
@@ -4868,12 +4902,19 @@ findings to the area where they belong.
   document again. (M9 feature 14b; a `meta` refresh that the parser or a
   script adds to a frame document after its commit arms its timer since M25
   step 1, ADR 0064)
-- `web`/`engine`: `blob:` URLs for `img`, `link`, scripts and modules and
-  the page's loader (`img.src = URL.createObjectURL(blob)` fires `error`;
-  upload previews use it; an `import()` of a Blob URL fails with "not
-  allowed to load the script"); the Blob URL store is per runtime, so a
-  same-origin frame cannot read its parent's Blob URLs (not measured);
-  synchronous XHR (a departure); more than one `progress` event for large
+- `web`/`engine`: a style sheet is applied whatever its type, also from
+  `http:` (Chromium in standards mode: only `text/css` or none, with a `load`
+  event); an image takes the content of its Blob URL after the microtasks of
+  the task and an element that sets a revoked Blob URL gets the image that
+  another element loaded (Chromium: after the first microtask, an error).
+  (M25 step 2, ADR 0065, rows of
+  `crates/automation/tests/blob_sync_probe.rs`) Found in the review, not
+  measured: a listener of `readystatechange` 4 of a synchronous request
+  that sends another synchronous request makes the outer `send()` throw
+  `NetworkError`; while the frame documents have no room for images, every
+  image that arrives makes a pass over all blob images (bounded by the image
+  budget, but quadratic in the number of images).
+- `web`/`engine`: more than one `progress` event for large
   bodies (XHR, `FileReader`) and the XHR `progress` at `readyState` 4; the
   events of `rel=preload` and `modulepreload`; `sizes=auto` images fire no
   event, and another source after a viewport change fires no `load`; style
@@ -6081,7 +6122,13 @@ findings to the area where they belong.
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
     while an agent built in parallel, 3 of 3 alone; M23 step 8c, 3 of 3
     alone; M25 step 1 in a run of `swb-engine` and `swb-net`, 3 of 3
-    alone).
+    alone). `aborted_stalled_requests_release_their_responses` (the log
+    stops at an early wave and the test ends after 20 s; M25 step 2 in
+    `just check` and 3 of 3 alone while an agent ran tests (load 7 on 20
+    cores), then 3 of 3 pass at load 4; pinned to one CPU with `taskset`
+    it fails 5 of 5 at step 1 (816c3a1e) as well as with step 2, so the
+    cause is older than step 2: a real-time wait of the stalled network
+    threads).
   - `osm_zagreb_matches_chromium_without_webgl` and
     `osm_zagreb_without_the_transport_map_matches_chromium` (the markers
     `#1` and `#2` of `.leaflet-marker-pane`, at equal y, come in the other

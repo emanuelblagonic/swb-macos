@@ -439,17 +439,24 @@ fn queue_local_as(rt: &mut Runtime, id: u64, local: Local) -> VmResult<()> {
     Ok(())
 }
 
-/// Runs `request` and waits for the answer: a synchronous `XMLHttpRequest` in a worker. `timeout`
-/// is in milliseconds. The Blob of a Blob URL comes with the answer, which has a copy of its
-/// bytes: it is held ([`crate::file_api::HeldBlobs`]), and the caller releases it when the copy is
-/// in the script heap.
+/// Runs `request` and waits for the answer: a synchronous `XMLHttpRequest`. `timeout` is in
+/// milliseconds (a worker). A document waits no longer than its task may run. The Blob of a
+/// Blob URL comes with the answer, which has a copy of its bytes: it is held
+/// ([`crate::file_api::HeldBlobs`]), and the caller releases it when the copy is in the script
+/// heap.
 pub(crate) fn fetch_and_wait(
     rt: &mut Runtime,
     request: swb_net::Request,
     timeout: Option<f64>,
 ) -> VmResult<(WaitedFetch, Option<crate::file_api::BlobBytes>)> {
     if request.url.scheme() != "blob" {
-        return Ok((engine_mut(rt)?.fetch_and_wait(request, timeout), None));
+        let limit = rt
+            .deadline()
+            .map(|end| end.saturating_duration_since(std::time::Instant::now()));
+        return Ok((
+            engine_mut(rt)?.fetch_and_wait(request, timeout, limit),
+            None,
+        ));
     }
     let entry = state(rt)?.blob_urls.get(request.url.as_str());
     let (result, held) = match entry {

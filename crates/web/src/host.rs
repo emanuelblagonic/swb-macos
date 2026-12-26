@@ -1048,6 +1048,13 @@ pub trait EngineHost: Any {
         false
     }
 
+    /// The Blob URLs of the agent of the document, for its images, scripts, style sheets
+    /// and fonts. The runtime calls it each time it gets the document. The default loads no
+    /// `blob:` URL.
+    fn use_blob_urls(&mut self, urls: &crate::BlobUrlStore) {
+        let _ = urls;
+    }
+
     /// Starts the fetch of a module of the module map (ADR 0034 section 8)
     /// at `url` (absolute, without a fragment), as a module script
     /// (`cors`, the JavaScript MIME type check, UTF-8): the engine hands
@@ -1096,15 +1103,17 @@ pub trait EngineHost: Any {
     }
 
     /// Runs a request as [`EngineHost::start_api_fetch`] does and waits for
-    /// its answer, for at most `timeout` milliseconds of page time: a
-    /// synchronous `XMLHttpRequest` in a worker. It blocks the thread, so only
-    /// a worker has it; another host refuses.
+    /// its answer: a synchronous `XMLHttpRequest`. It blocks the thread. A
+    /// worker waits for at most `timeout` milliseconds of page time; a
+    /// document, whose requests have no timeout, for at most `limit`, what is
+    /// left of the time of the task. Another host refuses.
     fn fetch_and_wait(
         &mut self,
         request: swb_net::Request,
         timeout: Option<f64>,
+        limit: Option<std::time::Duration>,
     ) -> crate::WaitedFetch {
-        let _ = (request, timeout);
+        let _ = (request, timeout, limit);
         crate::WaitedFetch::Refused
     }
 

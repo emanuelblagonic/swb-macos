@@ -1,0 +1,1065 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "events",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst X = '$OTHER/$FOLDER/'; const D = '$ORIGIN/$FOLDER/';\nconst E = e => e.name + ': ' + e.message;\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst EV = ['readystatechange','loadstart','progress','load','error','abort','timeout','loadend'];\nconst track = (x, log) => { for (const t of EV) { x.addEventListener(t, e => log.push(t + ':' + x.readyState + ':' + x.status + ':' + e.loaded + '/' + e.total + (e.lengthComputable ? 'c' : ''))); x.upload.addEventListener(t, e => log.push('up.' + t + ':' + x.readyState)); } };\nconst sync = (setup) => { const log = []; const x = new XMLHttpRequest(); track(x, log); let r = 'ok'; try { setup(x, log); } catch (e) { r = E(e); } log.push('after:' + x.readyState + ':' + x.status); return [r, log]; };\nconst get = (u, f) => sync((x, log) => { x.open('GET', u, false); if (f) f(x, log); x.send(); log.push('sent'); });\nconst LOG = async (re) => { await W(200); const l = await (await fetch('__log')).json(); return l.filter(e => re.test(e.path)).map(e => [e.method, e.path + (e.server === 'other' ? '@X' : ''), (e.headers.referer || '-').split('$ORIGIN').join('O'), e.headers['sec-fetch-dest'], e.headers['sec-fetch-mode'], e.headers['sec-fetch-site'], e.headers['sec-fetch-user'] || '-', e.headers['content-type'] || '-', e.body].join(' | ')); };\n</script>",
+   "resources": {
+    "hello.txt": {
+     "text": "hello",
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-A": "1",
+      "x-b": "two",
+      "Cache-Control": "no-cache"
+     }
+    },
+    "empty.txt": {
+     "text": "",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "j.json": {
+     "text": "{\"a\":[1,2]}",
+     "headers": {
+      "Content-Type": "application/json"
+     }
+    },
+    "latin.txt": {
+     "text": "caf\u00e9",
+     "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+     }
+    },
+    "slow.txt": {
+     "text": "slow",
+     "delay_ms": 400,
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "nf.txt": {
+     "text": "nope",
+     "status": 404,
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-Err": "e"
+     }
+    },
+    "redir.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "hello.txt"
+     }
+    },
+    "redirx.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/cors.txt"
+     }
+    },
+    "redirn.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/nocors.txt"
+     }
+    },
+    "cors.txt": {
+     "text": "cors",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain",
+      "X-Exposed": "y",
+      "X-Hidden": "n",
+      "Access-Control-Expose-Headers": "X-Exposed"
+     }
+    },
+    "nocors.txt": {
+     "text": "nocors",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "cred.txt": {
+     "text": "cred",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true",
+      "Content-Type": "text/plain"
+     }
+    },
+    "pre.txt": {
+     "text": "pre",
+     "options": "permissive",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "get(D + 'hello.txt')"
+    },
+    {
+     "js": "get(D + 'hello.txt', x => { x.onreadystatechange = () => {}; })"
+    },
+    {
+     "js": "(() => { const [r, log] = get(D + 'hello.txt'); return [r, log]; })()"
+    },
+    {
+     "js": "(() => { const log = []; const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); log.push('opened:' + x.readyState); x.send(); log.push('done:' + x.readyState); return [log, x.status, x.statusText, x.responseURL.split('$ORIGIN').join('O'), x.responseText, x.response, x.getResponseHeader('x-a'), x.getResponseHeader('X-B'), x.getAllResponseHeaders().split('\\r\\n').filter(l => /^x-/.test(l)).join('|'), x.responseType === '', x.responseXML]; })()"
+    },
+    {
+     "js": "get(D + 'empty.txt')"
+    },
+    {
+     "js": "get(D + 'nf.txt')"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'j.json', false); x.send(); return [x.responseText, x.getResponseHeader('content-type'), x.response]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'latin.txt', false); x.send(); return [x.responseText, x.responseText.length]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('HEAD', D + 'hello.txt', false); x.send(); return [x.status, x.responseText, x.getResponseHeader('x-a')]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.overrideMimeType('text/plain; charset=iso-8859-1'); x.send(); return x.getResponseHeader('content-type'); })()"
+    }
+   ]
+  },
+  {
+   "name": "states",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst X = '$OTHER/$FOLDER/'; const D = '$ORIGIN/$FOLDER/';\nconst E = e => e.name + ': ' + e.message;\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst EV = ['readystatechange','loadstart','progress','load','error','abort','timeout','loadend'];\nconst track = (x, log) => { for (const t of EV) { x.addEventListener(t, e => log.push(t + ':' + x.readyState + ':' + x.status + ':' + e.loaded + '/' + e.total + (e.lengthComputable ? 'c' : ''))); x.upload.addEventListener(t, e => log.push('up.' + t + ':' + x.readyState)); } };\nconst sync = (setup) => { const log = []; const x = new XMLHttpRequest(); track(x, log); let r = 'ok'; try { setup(x, log); } catch (e) { r = E(e); } log.push('after:' + x.readyState + ':' + x.status); return [r, log]; };\nconst get = (u, f) => sync((x, log) => { x.open('GET', u, false); if (f) f(x, log); x.send(); log.push('sent'); });\nconst LOG = async (re) => { await W(200); const l = await (await fetch('__log')).json(); return l.filter(e => re.test(e.path)).map(e => [e.method, e.path + (e.server === 'other' ? '@X' : ''), (e.headers.referer || '-').split('$ORIGIN').join('O'), e.headers['sec-fetch-dest'], e.headers['sec-fetch-mode'], e.headers['sec-fetch-site'], e.headers['sec-fetch-user'] || '-', e.headers['content-type'] || '-', e.body].join(' | ')); };\n</script>",
+   "resources": {
+    "hello.txt": {
+     "text": "hello",
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-A": "1",
+      "x-b": "two",
+      "Cache-Control": "no-cache"
+     }
+    },
+    "empty.txt": {
+     "text": "",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "j.json": {
+     "text": "{\"a\":[1,2]}",
+     "headers": {
+      "Content-Type": "application/json"
+     }
+    },
+    "latin.txt": {
+     "text": "caf\u00e9",
+     "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+     }
+    },
+    "slow.txt": {
+     "text": "slow",
+     "delay_ms": 400,
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "nf.txt": {
+     "text": "nope",
+     "status": 404,
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-Err": "e"
+     }
+    },
+    "redir.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "hello.txt"
+     }
+    },
+    "redirx.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/cors.txt"
+     }
+    },
+    "redirn.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/nocors.txt"
+     }
+    },
+    "cors.txt": {
+     "text": "cors",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain",
+      "X-Exposed": "y",
+      "X-Hidden": "n",
+      "Access-Control-Expose-Headers": "X-Exposed"
+     }
+    },
+    "nocors.txt": {
+     "text": "nocors",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "cred.txt": {
+     "text": "cred",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true",
+      "Content-Type": "text/plain"
+     }
+    },
+    "pre.txt": {
+     "text": "pre",
+     "options": "permissive",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(() => { const log = []; const x = new XMLHttpRequest(); x.onreadystatechange = () => log.push(x.readyState + ':' + x.status + ':' + x.responseText.length); log.push('start'); x.open('GET', D + 'hello.txt', false); log.push('open'); x.send(); log.push('send-returned'); return log; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.send(); const r = []; for (const f of [() => x.send(), () => x.open('GET', D + 'hello.txt', false), () => x.send(), () => x.abort(), () => x.readyState]) { try { r.push(String(f())); } catch (e) { r.push(E(e)); } } return r; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.send(); x.abort(); return [x.readyState, x.status, x.responseText]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.setRequestHeader('X-Test', 'a'); x.send(); try { x.setRequestHeader('X-Test', 'b'); return 'ok'; } catch (e) { return E(e); } })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); const log = []; x.onreadystatechange = () => { log.push(x.readyState); if (x.readyState == 4) x.open('GET', D + 'hello.txt', false); }; x.onload = () => log.push('load'); x.onloadend = () => log.push('loadend'); x.open('GET', D + 'hello.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, log, x.readyState]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); const log = []; x.onreadystatechange = () => { log.push(x.readyState); if (x.readyState == 4) x.abort(); }; x.onabort = () => log.push('abort'); x.onload = () => log.push('load'); x.onloadend = () => log.push('loadend'); x.open('GET', D + 'hello.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, log, x.readyState]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); const log = []; x.onreadystatechange = () => { log.push(x.readyState); if (x.readyState == 4) x.abort(); }; x.open('GET', D + 'hello.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, log, x.readyState]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); const log = []; x.onreadystatechange = () => { if (x.readyState == 4) throw new Error('boom'); }; x.addEventListener('load', () => log.push('load')); x.open('GET', D + 'hello.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, log]; })()"
+    }
+   ]
+  },
+  {
+   "name": "errors",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst X = '$OTHER/$FOLDER/'; const D = '$ORIGIN/$FOLDER/';\nconst E = e => e.name + ': ' + e.message;\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst EV = ['readystatechange','loadstart','progress','load','error','abort','timeout','loadend'];\nconst track = (x, log) => { for (const t of EV) { x.addEventListener(t, e => log.push(t + ':' + x.readyState + ':' + x.status + ':' + e.loaded + '/' + e.total + (e.lengthComputable ? 'c' : ''))); x.upload.addEventListener(t, e => log.push('up.' + t + ':' + x.readyState)); } };\nconst sync = (setup) => { const log = []; const x = new XMLHttpRequest(); track(x, log); let r = 'ok'; try { setup(x, log); } catch (e) { r = E(e); } log.push('after:' + x.readyState + ':' + x.status); return [r, log]; };\nconst get = (u, f) => sync((x, log) => { x.open('GET', u, false); if (f) f(x, log); x.send(); log.push('sent'); });\nconst LOG = async (re) => { await W(200); const l = await (await fetch('__log')).json(); return l.filter(e => re.test(e.path)).map(e => [e.method, e.path + (e.server === 'other' ? '@X' : ''), (e.headers.referer || '-').split('$ORIGIN').join('O'), e.headers['sec-fetch-dest'], e.headers['sec-fetch-mode'], e.headers['sec-fetch-site'], e.headers['sec-fetch-user'] || '-', e.headers['content-type'] || '-', e.body].join(' | ')); };\n</script>",
+   "resources": {
+    "hello.txt": {
+     "text": "hello",
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-A": "1",
+      "x-b": "two",
+      "Cache-Control": "no-cache"
+     }
+    },
+    "empty.txt": {
+     "text": "",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "j.json": {
+     "text": "{\"a\":[1,2]}",
+     "headers": {
+      "Content-Type": "application/json"
+     }
+    },
+    "latin.txt": {
+     "text": "caf\u00e9",
+     "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+     }
+    },
+    "slow.txt": {
+     "text": "slow",
+     "delay_ms": 400,
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "nf.txt": {
+     "text": "nope",
+     "status": 404,
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-Err": "e"
+     }
+    },
+    "redir.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "hello.txt"
+     }
+    },
+    "redirx.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/cors.txt"
+     }
+    },
+    "redirn.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/nocors.txt"
+     }
+    },
+    "cors.txt": {
+     "text": "cors",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain",
+      "X-Exposed": "y",
+      "X-Hidden": "n",
+      "Access-Control-Expose-Headers": "X-Exposed"
+     }
+    },
+    "nocors.txt": {
+     "text": "nocors",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "cred.txt": {
+     "text": "cred",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true",
+      "Content-Type": "text/plain"
+     }
+    },
+    "pre.txt": {
+     "text": "pre",
+     "options": "permissive",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "get('http://127.0.0.1:1/x.txt')"
+    },
+    {
+     "js": "get(X + 'nocors.txt')"
+    },
+    {
+     "js": "get(X + 'cors.txt')"
+    },
+    {
+     "js": "(() => { const [r, log] = get(X + 'cors.txt', x => { }); return r; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', X + 'cors.txt', false); x.send(); return [x.status, x.responseText, x.getResponseHeader('x-exposed'), x.getResponseHeader('x-hidden'), x.getAllResponseHeaders().split('\\r\\n').filter(l => /^x-/.test(l)).join('|')]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', X + 'nocors.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, x.readyState, x.status, x.responseText, x.statusText]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', 'http://127.0.0.1:1/x.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = [e.name, e.code, e instanceof DOMException]; } return r; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', 'foo:bar', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return r; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', X + 'pre.txt', false); x.setRequestHeader('X-Custom', '1'); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, x.responseText]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', X + 'cred.txt', false); x.withCredentials = true; x.send(); return x.responseText; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', X + 'cors.txt', false); x.withCredentials = true; let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return r; })()"
+    }
+   ]
+  },
+  {
+   "name": "restrictions",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst X = '$OTHER/$FOLDER/'; const D = '$ORIGIN/$FOLDER/';\nconst E = e => e.name + ': ' + e.message;\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst EV = ['readystatechange','loadstart','progress','load','error','abort','timeout','loadend'];\nconst track = (x, log) => { for (const t of EV) { x.addEventListener(t, e => log.push(t + ':' + x.readyState + ':' + x.status + ':' + e.loaded + '/' + e.total + (e.lengthComputable ? 'c' : ''))); x.upload.addEventListener(t, e => log.push('up.' + t + ':' + x.readyState)); } };\nconst sync = (setup) => { const log = []; const x = new XMLHttpRequest(); track(x, log); let r = 'ok'; try { setup(x, log); } catch (e) { r = E(e); } log.push('after:' + x.readyState + ':' + x.status); return [r, log]; };\nconst get = (u, f) => sync((x, log) => { x.open('GET', u, false); if (f) f(x, log); x.send(); log.push('sent'); });\nconst LOG = async (re) => { await W(200); const l = await (await fetch('__log')).json(); return l.filter(e => re.test(e.path)).map(e => [e.method, e.path + (e.server === 'other' ? '@X' : ''), (e.headers.referer || '-').split('$ORIGIN').join('O'), e.headers['sec-fetch-dest'], e.headers['sec-fetch-mode'], e.headers['sec-fetch-site'], e.headers['sec-fetch-user'] || '-', e.headers['content-type'] || '-', e.body].join(' | ')); };\n</script>",
+   "resources": {
+    "hello.txt": {
+     "text": "hello",
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-A": "1",
+      "x-b": "two",
+      "Cache-Control": "no-cache"
+     }
+    },
+    "empty.txt": {
+     "text": "",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "j.json": {
+     "text": "{\"a\":[1,2]}",
+     "headers": {
+      "Content-Type": "application/json"
+     }
+    },
+    "latin.txt": {
+     "text": "caf\u00e9",
+     "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+     }
+    },
+    "slow.txt": {
+     "text": "slow",
+     "delay_ms": 400,
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "nf.txt": {
+     "text": "nope",
+     "status": 404,
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-Err": "e"
+     }
+    },
+    "redir.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "hello.txt"
+     }
+    },
+    "redirx.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/cors.txt"
+     }
+    },
+    "redirn.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/nocors.txt"
+     }
+    },
+    "cors.txt": {
+     "text": "cors",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain",
+      "X-Exposed": "y",
+      "X-Hidden": "n",
+      "Access-Control-Expose-Headers": "X-Exposed"
+     }
+    },
+    "nocors.txt": {
+     "text": "nocors",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "cred.txt": {
+     "text": "cred",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true",
+      "Content-Type": "text/plain"
+     }
+    },
+    "pre.txt": {
+     "text": "pre",
+     "options": "permissive",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(() => { const out = []; const t = (name, f) => { const x = new XMLHttpRequest(); try { out.push(name + ':' + String(f(x)) + ':' + x.readyState); } catch (e) { out.push(name + ':' + E(e) + ':' + x.readyState); } }; t('open-sync-then-timeout', x => { x.open('GET', 'hello.txt', false); x.timeout = 5; return x.timeout; }); t('timeout-then-open-sync', x => { x.timeout = 5; x.open('GET', 'hello.txt', false); return x.timeout; }); t('open-sync-then-timeout0', x => { x.open('GET', 'hello.txt', false); x.timeout = 0; return x.timeout; }); t('open-sync-then-responseType-text', x => { x.open('GET', 'hello.txt', false); x.responseType = 'text'; return x.responseType; }); t('open-sync-then-responseType-empty', x => { x.open('GET', 'hello.txt', false); x.responseType = ''; return x.responseType; }); t('open-sync-then-responseType-json', x => { x.open('GET', 'hello.txt', false); x.responseType = 'json'; return x.responseType; }); t('open-sync-then-responseType-bad', x => { x.open('GET', 'hello.txt', false); x.responseType = 'foo'; return x.responseType; }); t('responseType-then-open-sync', x => { x.responseType = 'json'; x.open('GET', 'hello.txt', false); return x.responseType; }); t('responseType-text-then-open-sync', x => { x.responseType = 'text'; x.open('GET', 'hello.txt', false); return x.responseType; }); t('open-sync-then-withCredentials', x => { x.open('GET', 'hello.txt', false); x.withCredentials = true; return x.withCredentials; }); t('withCredentials-then-open-sync', x => { x.withCredentials = true; x.open('GET', 'hello.txt', false); return x.withCredentials; }); t('async-timeout-then-sync-open', x => { x.open('GET', 'hello.txt'); x.timeout = 5; x.open('GET', 'hello.txt', false); return x.timeout; }); t('sync-open-then-async-open-timeout', x => { x.open('GET', 'hello.txt', false); x.open('GET', 'hello.txt', true); x.timeout = 5; return x.timeout; }); t('open-sync-after-responseType-set-on-sync', x => { x.open('GET', 'hello.txt', false); try { x.responseType = 'json'; } catch (e) {} x.send(); return x.responseText; }); t('send-after-failed-open', x => { x.timeout = 5; try { x.open('GET', 'hello.txt', false); } catch (e) {} x.send(); return 1; }); t('responseType-after-done', x => { x.open('GET', 'hello.txt', false); x.send(); x.responseType = 'text'; return x.responseType; }); t('timeout-after-done', x => { x.open('GET', 'hello.txt', false); x.send(); x.timeout = 5; return x.timeout; }); t('upload', x => { x.open('POST', 'hello.txt', false); x.upload.onprogress = () => {}; x.send('abc'); return x.status; }); return out; })()"
+    }
+   ]
+  },
+  {
+   "name": "timing",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst X = '$OTHER/$FOLDER/'; const D = '$ORIGIN/$FOLDER/';\nconst E = e => e.name + ': ' + e.message;\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst EV = ['readystatechange','loadstart','progress','load','error','abort','timeout','loadend'];\nconst track = (x, log) => { for (const t of EV) { x.addEventListener(t, e => log.push(t + ':' + x.readyState + ':' + x.status + ':' + e.loaded + '/' + e.total + (e.lengthComputable ? 'c' : ''))); x.upload.addEventListener(t, e => log.push('up.' + t + ':' + x.readyState)); } };\nconst sync = (setup) => { const log = []; const x = new XMLHttpRequest(); track(x, log); let r = 'ok'; try { setup(x, log); } catch (e) { r = E(e); } log.push('after:' + x.readyState + ':' + x.status); return [r, log]; };\nconst get = (u, f) => sync((x, log) => { x.open('GET', u, false); if (f) f(x, log); x.send(); log.push('sent'); });\nconst LOG = async (re) => { await W(200); const l = await (await fetch('__log')).json(); return l.filter(e => re.test(e.path)).map(e => [e.method, e.path + (e.server === 'other' ? '@X' : ''), (e.headers.referer || '-').split('$ORIGIN').join('O'), e.headers['sec-fetch-dest'], e.headers['sec-fetch-mode'], e.headers['sec-fetch-site'], e.headers['sec-fetch-user'] || '-', e.headers['content-type'] || '-', e.body].join(' | ')); };\n</script>",
+   "resources": {
+    "hello.txt": {
+     "text": "hello",
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-A": "1",
+      "x-b": "two",
+      "Cache-Control": "no-cache"
+     }
+    },
+    "empty.txt": {
+     "text": "",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "j.json": {
+     "text": "{\"a\":[1,2]}",
+     "headers": {
+      "Content-Type": "application/json"
+     }
+    },
+    "latin.txt": {
+     "text": "caf\u00e9",
+     "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+     }
+    },
+    "slow.txt": {
+     "text": "slow",
+     "delay_ms": 400,
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "nf.txt": {
+     "text": "nope",
+     "status": 404,
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-Err": "e"
+     }
+    },
+    "redir.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "hello.txt"
+     }
+    },
+    "redirx.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/cors.txt"
+     }
+    },
+    "redirn.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/nocors.txt"
+     }
+    },
+    "cors.txt": {
+     "text": "cors",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain",
+      "X-Exposed": "y",
+      "X-Hidden": "n",
+      "Access-Control-Expose-Headers": "X-Exposed"
+     }
+    },
+    "nocors.txt": {
+     "text": "nocors",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "cred.txt": {
+     "text": "cred",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true",
+      "Content-Type": "text/plain"
+     }
+    },
+    "pre.txt": {
+     "text": "pre",
+     "options": "permissive",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(() => { const log = []; setTimeout(() => log.push('timer'), 0); Promise.resolve().then(() => log.push('micro')); const t0 = performance.now(); const x = new XMLHttpRequest(); x.open('GET', D + 'slow.txt', false); x.send(); log.push('sent:' + (performance.now() - t0 >= 380) + ':' + x.responseText); return new Promise(r => setTimeout(() => r(log), 50)); })()"
+    },
+    {
+     "js": "(async () => { const p = fetch(D + 'slow.txt').then(r => r.text()); const log = []; const t0 = performance.now(); const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.send(); log.push(x.responseText + ':' + (performance.now() - t0 < 300)); log.push(await p); return log; })()"
+    },
+    {
+     "js": "(async () => { const log = []; const mc = new MessageChannel(); mc.port1.onmessage = () => log.push('message'); mc.port2.postMessage(1); const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.send(); log.push('after'); await W(20); return log; })()"
+    },
+    {
+     "js": "(async () => { const x = new XMLHttpRequest(); x.open('GET', D + 'slow.txt', false); const t0 = performance.now(); x.send(); const a = performance.now() - t0 >= 380; const y = new XMLHttpRequest(); y.open('GET', D + 'slow.txt', false); y.send(); return [a, y.responseText]; })()"
+    }
+   ]
+  },
+  {
+   "name": "redirects",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst X = '$OTHER/$FOLDER/'; const D = '$ORIGIN/$FOLDER/';\nconst E = e => e.name + ': ' + e.message;\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst EV = ['readystatechange','loadstart','progress','load','error','abort','timeout','loadend'];\nconst track = (x, log) => { for (const t of EV) { x.addEventListener(t, e => log.push(t + ':' + x.readyState + ':' + x.status + ':' + e.loaded + '/' + e.total + (e.lengthComputable ? 'c' : ''))); x.upload.addEventListener(t, e => log.push('up.' + t + ':' + x.readyState)); } };\nconst sync = (setup) => { const log = []; const x = new XMLHttpRequest(); track(x, log); let r = 'ok'; try { setup(x, log); } catch (e) { r = E(e); } log.push('after:' + x.readyState + ':' + x.status); return [r, log]; };\nconst get = (u, f) => sync((x, log) => { x.open('GET', u, false); if (f) f(x, log); x.send(); log.push('sent'); });\nconst LOG = async (re) => { await W(200); const l = await (await fetch('__log')).json(); return l.filter(e => re.test(e.path)).map(e => [e.method, e.path + (e.server === 'other' ? '@X' : ''), (e.headers.referer || '-').split('$ORIGIN').join('O'), e.headers['sec-fetch-dest'], e.headers['sec-fetch-mode'], e.headers['sec-fetch-site'], e.headers['sec-fetch-user'] || '-', e.headers['content-type'] || '-', e.body].join(' | ')); };\n</script>",
+   "resources": {
+    "hello.txt": {
+     "text": "hello",
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-A": "1",
+      "x-b": "two",
+      "Cache-Control": "no-cache"
+     }
+    },
+    "empty.txt": {
+     "text": "",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "j.json": {
+     "text": "{\"a\":[1,2]}",
+     "headers": {
+      "Content-Type": "application/json"
+     }
+    },
+    "latin.txt": {
+     "text": "caf\u00e9",
+     "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+     }
+    },
+    "slow.txt": {
+     "text": "slow",
+     "delay_ms": 400,
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "nf.txt": {
+     "text": "nope",
+     "status": 404,
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-Err": "e"
+     }
+    },
+    "redir.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "hello.txt"
+     }
+    },
+    "redirx.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/cors.txt"
+     }
+    },
+    "redirn.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/nocors.txt"
+     }
+    },
+    "cors.txt": {
+     "text": "cors",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain",
+      "X-Exposed": "y",
+      "X-Hidden": "n",
+      "Access-Control-Expose-Headers": "X-Exposed"
+     }
+    },
+    "nocors.txt": {
+     "text": "nocors",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "cred.txt": {
+     "text": "cred",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true",
+      "Content-Type": "text/plain"
+     }
+    },
+    "pre.txt": {
+     "text": "pre",
+     "options": "permissive",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'redir.txt', false); x.send(); return [x.status, x.responseText, x.responseURL.split('$ORIGIN').join('O')]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'redirx.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, x.status, x.responseText]; })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'redirn.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, x.status, x.responseText]; })()"
+    }
+   ]
+  },
+  {
+   "name": "requests",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst X = '$OTHER/$FOLDER/'; const D = '$ORIGIN/$FOLDER/';\nconst E = e => e.name + ': ' + e.message;\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst EV = ['readystatechange','loadstart','progress','load','error','abort','timeout','loadend'];\nconst track = (x, log) => { for (const t of EV) { x.addEventListener(t, e => log.push(t + ':' + x.readyState + ':' + x.status + ':' + e.loaded + '/' + e.total + (e.lengthComputable ? 'c' : ''))); x.upload.addEventListener(t, e => log.push('up.' + t + ':' + x.readyState)); } };\nconst sync = (setup) => { const log = []; const x = new XMLHttpRequest(); track(x, log); let r = 'ok'; try { setup(x, log); } catch (e) { r = E(e); } log.push('after:' + x.readyState + ':' + x.status); return [r, log]; };\nconst get = (u, f) => sync((x, log) => { x.open('GET', u, false); if (f) f(x, log); x.send(); log.push('sent'); });\nconst LOG = async (re) => { await W(200); const l = await (await fetch('__log')).json(); return l.filter(e => re.test(e.path)).map(e => [e.method, e.path + (e.server === 'other' ? '@X' : ''), (e.headers.referer || '-').split('$ORIGIN').join('O'), e.headers['sec-fetch-dest'], e.headers['sec-fetch-mode'], e.headers['sec-fetch-site'], e.headers['sec-fetch-user'] || '-', e.headers['content-type'] || '-', e.body].join(' | ')); };\n</script>",
+   "resources": {
+    "hello.txt": {
+     "text": "hello",
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-A": "1",
+      "x-b": "two",
+      "Cache-Control": "no-cache"
+     }
+    },
+    "empty.txt": {
+     "text": "",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "j.json": {
+     "text": "{\"a\":[1,2]}",
+     "headers": {
+      "Content-Type": "application/json"
+     }
+    },
+    "latin.txt": {
+     "text": "caf\u00e9",
+     "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+     }
+    },
+    "slow.txt": {
+     "text": "slow",
+     "delay_ms": 400,
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "nf.txt": {
+     "text": "nope",
+     "status": 404,
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-Err": "e"
+     }
+    },
+    "redir.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "hello.txt"
+     }
+    },
+    "redirx.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/cors.txt"
+     }
+    },
+    "redirn.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/nocors.txt"
+     }
+    },
+    "cors.txt": {
+     "text": "cors",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain",
+      "X-Exposed": "y",
+      "X-Hidden": "n",
+      "Access-Control-Expose-Headers": "X-Exposed"
+     }
+    },
+    "nocors.txt": {
+     "text": "nocors",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "cred.txt": {
+     "text": "cred",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true",
+      "Content-Type": "text/plain"
+     }
+    },
+    "pre.txt": {
+     "text": "pre",
+     "options": "permissive",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt?s=1', false); x.send(); const y = new XMLHttpRequest(); y.open('POST', D + 'hello.txt?p=1', false); y.setRequestHeader('X-Test', 'a'); y.send('body=1'); const z = new XMLHttpRequest(); z.open('GET', X + 'cors.txt', false); z.send(); const w = new XMLHttpRequest(); w.open('GET', X + 'pre.txt', false); w.setRequestHeader('X-Custom', '1'); w.send(); return LOG(/\\.txt$/); })()"
+    },
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'empty.txt', false); x.setRequestHeader('Referer', 'http://evil.test/'); x.setRequestHeader('Sec-Fetch-Site', 'none'); x.send(); return LOG(/empty/); })()"
+    }
+   ]
+  },
+  {
+   "name": "other-schemes",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst X = '$OTHER/$FOLDER/'; const D = '$ORIGIN/$FOLDER/';\nconst E = e => e.name + ': ' + e.message;\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst EV = ['readystatechange','loadstart','progress','load','error','abort','timeout','loadend'];\nconst track = (x, log) => { for (const t of EV) { x.addEventListener(t, e => log.push(t + ':' + x.readyState + ':' + x.status + ':' + e.loaded + '/' + e.total + (e.lengthComputable ? 'c' : ''))); x.upload.addEventListener(t, e => log.push('up.' + t + ':' + x.readyState)); } };\nconst sync = (setup) => { const log = []; const x = new XMLHttpRequest(); track(x, log); let r = 'ok'; try { setup(x, log); } catch (e) { r = E(e); } log.push('after:' + x.readyState + ':' + x.status); return [r, log]; };\nconst get = (u, f) => sync((x, log) => { x.open('GET', u, false); if (f) f(x, log); x.send(); log.push('sent'); });\nconst LOG = async (re) => { await W(200); const l = await (await fetch('__log')).json(); return l.filter(e => re.test(e.path)).map(e => [e.method, e.path + (e.server === 'other' ? '@X' : ''), (e.headers.referer || '-').split('$ORIGIN').join('O'), e.headers['sec-fetch-dest'], e.headers['sec-fetch-mode'], e.headers['sec-fetch-site'], e.headers['sec-fetch-user'] || '-', e.headers['content-type'] || '-', e.body].join(' | ')); };\n</script>",
+   "resources": {
+    "hello.txt": {
+     "text": "hello",
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-A": "1",
+      "x-b": "two",
+      "Cache-Control": "no-cache"
+     }
+    },
+    "empty.txt": {
+     "text": "",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "j.json": {
+     "text": "{\"a\":[1,2]}",
+     "headers": {
+      "Content-Type": "application/json"
+     }
+    },
+    "latin.txt": {
+     "text": "caf\u00e9",
+     "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+     }
+    },
+    "slow.txt": {
+     "text": "slow",
+     "delay_ms": 400,
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "nf.txt": {
+     "text": "nope",
+     "status": 404,
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-Err": "e"
+     }
+    },
+    "redir.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "hello.txt"
+     }
+    },
+    "redirx.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/cors.txt"
+     }
+    },
+    "redirn.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/nocors.txt"
+     }
+    },
+    "cors.txt": {
+     "text": "cors",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain",
+      "X-Exposed": "y",
+      "X-Hidden": "n",
+      "Access-Control-Expose-Headers": "X-Exposed"
+     }
+    },
+    "nocors.txt": {
+     "text": "nocors",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "cred.txt": {
+     "text": "cred",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true",
+      "Content-Type": "text/plain"
+     }
+    },
+    "pre.txt": {
+     "text": "pre",
+     "options": "permissive",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(() => { const out = []; for (const u of ['data:text/plain,hi', URL.createObjectURL(new Blob(['bl'], {type: 'text/x'})), 'about:blank']) { const x = new XMLHttpRequest(); x.open('GET', u, false); try { x.send(); out.push([x.status, x.responseText, x.getResponseHeader('content-type')].join('|')); } catch (e) { out.push(E(e)); } } return out; })()"
+    },
+    {
+     "js": "(async () => { const out = []; try { await fetch('about:blank'); out.push('ok'); } catch (e) { out.push(e.name); } const x = new XMLHttpRequest(); x.open('GET', 'about:blank'); out.push(await new Promise(r => { x.onload = () => r('load'); x.onerror = () => r('error'); x.send(); })); return out; })()"
+    },
+    {
+     "js": "(() => { const u = URL.createObjectURL(new Blob(['bl'])); URL.revokeObjectURL(u); const x = new XMLHttpRequest(); x.open('GET', u, false); try { x.send(); return x.responseText; } catch (e) { return E(e); } })()"
+    }
+   ]
+  },
+  {
+   "name": "xml-document",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst X = '$OTHER/$FOLDER/'; const D = '$ORIGIN/$FOLDER/';\nconst E = e => e.name + ': ' + e.message;\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst EV = ['readystatechange','loadstart','progress','load','error','abort','timeout','loadend'];\nconst track = (x, log) => { for (const t of EV) { x.addEventListener(t, e => log.push(t + ':' + x.readyState + ':' + x.status + ':' + e.loaded + '/' + e.total + (e.lengthComputable ? 'c' : ''))); x.upload.addEventListener(t, e => log.push('up.' + t + ':' + x.readyState)); } };\nconst sync = (setup) => { const log = []; const x = new XMLHttpRequest(); track(x, log); let r = 'ok'; try { setup(x, log); } catch (e) { r = E(e); } log.push('after:' + x.readyState + ':' + x.status); return [r, log]; };\nconst get = (u, f) => sync((x, log) => { x.open('GET', u, false); if (f) f(x, log); x.send(); log.push('sent'); });\nconst LOG = async (re) => { await W(200); const l = await (await fetch('__log')).json(); return l.filter(e => re.test(e.path)).map(e => [e.method, e.path + (e.server === 'other' ? '@X' : ''), (e.headers.referer || '-').split('$ORIGIN').join('O'), e.headers['sec-fetch-dest'], e.headers['sec-fetch-mode'], e.headers['sec-fetch-site'], e.headers['sec-fetch-user'] || '-', e.headers['content-type'] || '-', e.body].join(' | ')); };\n</script>",
+   "resources": {
+    "hello.txt": {
+     "text": "hello",
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-A": "1",
+      "x-b": "two",
+      "Cache-Control": "no-cache"
+     }
+    },
+    "empty.txt": {
+     "text": "",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "j.json": {
+     "text": "{\"a\":[1,2]}",
+     "headers": {
+      "Content-Type": "application/json"
+     }
+    },
+    "latin.txt": {
+     "text": "caf\u00e9",
+     "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+     }
+    },
+    "slow.txt": {
+     "text": "slow",
+     "delay_ms": 400,
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "nf.txt": {
+     "text": "nope",
+     "status": 404,
+     "headers": {
+      "Content-Type": "text/plain",
+      "X-Err": "e"
+     }
+    },
+    "redir.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "hello.txt"
+     }
+    },
+    "redirx.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/cors.txt"
+     }
+    },
+    "redirn.txt": {
+     "text": "",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/nocors.txt"
+     }
+    },
+    "cors.txt": {
+     "text": "cors",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain",
+      "X-Exposed": "y",
+      "X-Hidden": "n",
+      "Access-Control-Expose-Headers": "X-Exposed"
+     }
+    },
+    "nocors.txt": {
+     "text": "nocors",
+     "headers": {
+      "Content-Type": "text/plain"
+     }
+    },
+    "cred.txt": {
+     "text": "cred",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true",
+      "Content-Type": "text/plain"
+     }
+    },
+    "pre.txt": {
+     "text": "pre",
+     "options": "permissive",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Content-Type": "text/plain"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.send(); return [typeof x.responseXML, x.responseXML === null]; })()"
+    }
+   ]
+  }
+ ]
+}

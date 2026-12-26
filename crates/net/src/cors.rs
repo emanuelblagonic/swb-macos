@@ -342,6 +342,7 @@ pub(crate) fn preflight_request(request: &Request) -> Request {
         use_cors_preflight: false,
         incoming: None,
         head_seen: None,
+        blob: None,
         referrer: request.referrer.clone(),
         referrer_policy: request.referrer_policy,
         sent_referrer: None,

@@ -436,6 +436,11 @@ rasterization.
   `engine/src/request_queue.rs` (`RequestQueue`) has that budget and decides
   which requests run and which wait: one for each document
   (`document/api_fetches.rs`), and one for all workers of a page together.
+  A synchronous `XMLHttpRequest` of a document (M25 step 2, ADR 0065) uses a
+  `LoaderHandle` too and waits on the page thread (`api_fetch_and_wait`), outside the
+  queue. `blob:` requests of a document (`document/blobs.rs`) carry the bytes of the
+  blob (`Request::blob`) and no network fetcher sees them; `blob_images.rs` frees the
+  decoded images of Blob URLs that nothing names.
   A `LoaderHandle` (`Loader::handle`, M22 step 3.2) is the way of another
   thread to that second pool, with the same fetcher and cookie jar: its
   completions go to its own sink, the page never sees its requests (ids

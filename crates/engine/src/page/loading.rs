@@ -462,6 +462,7 @@ impl Page {
             creator_url: None,
             style_budget: None,
             body_budget: None,
+            blobs: crate::document::Blobs::default(),
             font_budget: None,
             fonts: Rc::clone(&self.lent_fonts),
             node_room: None,

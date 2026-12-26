@@ -555,6 +555,7 @@ impl Page {
             raster: Arc::default(),
             styles: Arc::clone(&frame_styles),
             bodies: Arc::clone(&frame_bodies),
+            blobs: crate::document::Blobs::default(),
             font_files: Arc::clone(&frame_fonts),
             animations: std::cell::Cell::new(true),
             clock: RefCell::new(swb_web::PageClock::real()),

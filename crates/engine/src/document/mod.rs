@@ -33,6 +33,7 @@
 mod adopted_sheets;
 mod animations;
 mod api_fetches;
+mod blobs;
 mod canvases;
 mod changes;
 mod cssom;
@@ -93,6 +94,7 @@ use crate::selection::{Selection, TreeOrder};
 use crate::web_fonts::WebFonts;
 use swb_dom::LiveRange;
 
+pub(crate) use blobs::Blobs;
 pub(crate) use derived::Derived;
 pub(crate) use history_api::{HistoryInfo, StateChange};
 pub(crate) use media::MediaGeometry;
@@ -205,6 +207,8 @@ pub(crate) struct DocumentInit {
     /// frame documents and the page has not taken yet; `None` for the
     /// top-level document.
     pub(crate) body_budget: Option<Arc<ByteBudget>>,
+    /// The Blob URLs that the document can load.
+    pub(crate) blobs: Blobs,
     /// The page's budget for the fonts of frame documents; `None` for the
     /// top-level document.
     pub(crate) font_budget: Option<Arc<ByteBudget>>,
@@ -344,6 +348,8 @@ pub struct DocumentState {
     pub(crate) refresh_header: Option<String>,
     /// See [`DocumentInit::body_budget`].
     pub(crate) body_budget: Option<Arc<ByteBudget>>,
+    /// The Blob URLs that the document can load ([`blobs`]).
+    pub(crate) blobs: Blobs,
     pub(crate) encoding: &'static Encoding,
     /// The content type of the response (`document.contentType`).
     content_type: String,
@@ -626,6 +632,7 @@ impl DocumentState {
             refresh_update: None,
             refresh_header: None,
             body_budget: init.body_budget,
+            blobs: init.blobs,
             url,
             encoding: init.encoding,
             content_type: init.content_type,
@@ -825,6 +832,10 @@ impl swb_web::EngineHost for DocumentState {
         self.fetch_script(node, url, mode)
     }
 
+    fn use_blob_urls(&mut self, urls: &swb_web::BlobUrlStore) {
+        self.use_blob_urls(urls);
+    }
+
     fn fetch_module(&mut self, id: u64, url: &str, options: swb_web::ModuleFetch) -> bool {
         self.fetch_module(id, url, options)
     }
@@ -839,6 +850,17 @@ impl swb_web::EngineHost for DocumentState {
 
     fn body_wake(&mut self) -> Option<Arc<swb_net::BodyWake>> {
         Some(Arc::clone(self.loader.body_wake()))
+    }
+
+    fn fetch_and_wait(
+        &mut self,
+        request: swb_net::Request,
+        _timeout: Option<f64>,
+        limit: Option<std::time::Duration>,
+    ) -> swb_web::WaitedFetch {
+        // Without a deadline the script has no time limit: wait for a bounded time anyway.
+        let limit = limit.unwrap_or(std::time::Duration::from_secs(5));
+        self.api_fetch_and_wait(request, limit)
     }
 
     fn cancel_api_fetch(&mut self, id: u64) {

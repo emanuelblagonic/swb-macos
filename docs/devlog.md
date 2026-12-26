@@ -4,6 +4,26 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-26: M25 step 2, synchronous XHR and Blob URLs
+
+- Synchronous `XMLHttpRequest` in a window and `blob:` URLs for images,
+  scripts, modules, `import()`, style sheets and fonts, from the fork's
+  code (a273dbfe, 05596c0e, 241ce14c) measured again in Chromium 148:
+  69 probe queries, two departures. Blob images that nothing names give
+  their pixels back. ADR 0065.
+- Found by measuring, not in the fork: a style sheet takes its blob when
+  its element is inserted, so a URL revoked in the same task still loads;
+  an `open()` in the listener of a synchronous request ends `send()`
+  quietly; `fetch()` and XHR refuse `about:` URLs.
+- Decisions for the milestone review: step 3 is split into 3a (console,
+  compression streams, `getGamepads`, the JS fast path) and 3b (Resource
+  Timing, `DOMException.stack`, observers), because its five features
+  are in four crates; step 3a started on top of step 2 before step 2's
+  review, because the two touch other files.
+- The review found no must-fix item. One fix: a count bound (4,096) for
+  the Blob URLs that a task revoked, with a hostile case.
+- Next: step 3a.
+
 ## 2026-12-26: M25 step 1, the referrer, Fetch Metadata and the refresh
 
 - swb sends `Referer`, `Sec-Fetch-*` and `Upgrade-Insecure-Requests` on

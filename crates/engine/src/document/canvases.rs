@@ -136,7 +136,12 @@ impl DocumentState {
         if !info.complete {
             return ImageDraw::Nothing;
         }
-        let Some((pixels, origin_clean)) = self.images.draw_raster(node, &info.current_src) else {
+        if let Ok(url) = swb_net::Url::parse(&info.current_src) {
+            self.images.unpack(&url);
+        }
+        let drawn = self.images.draw_raster(node, &info.current_src);
+        self.sweep_blob_images(false);
+        let Some((pixels, origin_clean)) = drawn else {
             let loaded = self.images.is_loaded(node, &info.current_src);
             return if loaded || info.current_src.is_empty() {
                 ImageDraw::Nothing

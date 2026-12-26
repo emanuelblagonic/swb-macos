@@ -133,6 +133,14 @@ impl BlobBytes {
         }
     }
 
+    /// The bytes in one vector: a copy, unless the blob is all of a vector.
+    pub(crate) fn shared(&self) -> Arc<Vec<u8>> {
+        match self.pieces.as_slice() {
+            [one] if one.start == 0 && one.end == one.data.len() => Arc::clone(&one.data),
+            _ => Arc::new(self.to_vec()),
+        }
+    }
+
     /// The length in bytes.
     pub(crate) fn len(&self) -> u64 {
         self.len

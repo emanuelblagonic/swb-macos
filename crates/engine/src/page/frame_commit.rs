@@ -263,11 +263,7 @@ impl Page {
         }
         let (fallback_base, creator_url) = self.creator_of_commit(parent, &url, &origin);
         let referrer_policy = self.policy_of_commit(parent, &url, parsed.referrer_policy);
-        let history = self
-            .doc
-            .as_deref()
-            .map(|d| d.history.clone())
-            .unwrap_or_default();
+        let history = self.top_history();
         let Surroundings {
             sandboxed,
             storage_site,
@@ -293,6 +289,7 @@ impl Page {
             storage_partition,
             referrer,
             referrer_policy,
+            blob_urls: self.blob_urls_of(&origin),
         });
         doc.frame_id = id;
         doc.fullscreen_allowed = self.fullscreen_allowed_for(id, &origin);
@@ -407,6 +404,21 @@ impl Page {
                 Some(creator.initiator().policy)
             })
             .unwrap_or_default()
+    }
+
+    /// The history info of the top-level document, for a frame document that commits.
+    fn top_history(&self) -> crate::document::HistoryInfo {
+        self.doc
+            .as_deref()
+            .map(|d| d.history.clone())
+            .unwrap_or_default()
+    }
+
+    /// The Blob URLs that a document of `origin` finds: those of its agent, if it is there. An
+    /// agent that comes later gives the document its own with the first task.
+    fn blob_urls_of(&self, origin: &Origin) -> Option<swb_web::BlobUrlStore> {
+        let agent = self.agent_of_origin(origin)?;
+        self.runtime_of(agent).map(ScriptRuntime::blob_urls)
     }
 
     /// What the document that frame `id` commits at `url` has of its surroundings: whether

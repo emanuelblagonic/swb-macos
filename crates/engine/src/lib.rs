@@ -4,6 +4,7 @@
 //! The engine has no windowing code. The GUI shell and the headless runner
 //! both drive a [`Page`].
 
+mod blob_images;
 mod boxes;
 mod document;
 mod edit;

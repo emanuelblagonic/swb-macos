@@ -3496,11 +3496,9 @@ the worker threads, the cookie jar and the replay of fixtures.
   `AbortController`; all methods (`net::Method` grows); string, form,
   blob and buffer bodies. Streams are later work: `Response.body` is
   `null` with a warning.
-- **`XMLHttpRequest`**, asynchronous only: a synchronous `open` throws
-  `InvalidAccessError` with a warning (it would block the page thread).
-  This is a deviation: the specification allows synchronous requests
-  in a window unless `responseType`, `timeout` or `withCredentials` is
-  set.
+- **`XMLHttpRequest`**. A synchronous request in a window waits on the
+  page thread, for the time of its task at most (ADR 0065; before, `open`
+  threw `InvalidAccessError`).
 - **`navigator.sendBeacon`:** a `POST` whose response nobody reads.
 - **Elements inserted by scripts** (`img`, `link`, `script`, `Image()`)
   load as parser-inserted ones do and fire `load` and `error`.
@@ -3699,8 +3697,8 @@ Chromium 148 each; the Rust tests run the same cases):
   before the first event of the response. A listener at `upload` and a body
   force a preflight (Chromium sends none for a request without a body). A
   `timeout` is a task at the page time of `send()` plus the timeout.
-- **Departures of XHR** (rows in `crates/engine/tests/probe_net.rs`): a
-  synchronous `open` throws `InvalidAccessError`; one `progress` event (Chromium
+- **Departures of XHR** (rows in `crates/engine/tests/probe_net.rs`): one
+  `progress` event (Chromium
   fires one per chunk and a last one at `readyState` 4); `responseXML` and
   `responseType` `"document"` are `null` for XML (no XML parser) and the
   HTML document has the URL of the page; `statusText` is the standard phrase;

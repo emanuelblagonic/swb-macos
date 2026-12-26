@@ -86,6 +86,11 @@ impl LazyImages {
     pub(crate) fn any_deferred(&self) -> bool {
         !self.deferred.is_empty()
     }
+
+    /// The images whose loads wait.
+    pub(crate) fn deferred_images(&self) -> impl Iterator<Item = &Url> {
+        self.deferred.values()
+    }
 }
 
 impl DocumentState {

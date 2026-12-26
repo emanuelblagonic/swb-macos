@@ -137,25 +137,40 @@ impl DocumentState {
         let Ok(url) = Url::parse(url) else {
             return false;
         };
-        if !self.may_load(&url) {
+        if !self.may_load_resource(&url) {
             log::warn!("not allowed to load the script {url}");
+            return false;
+        }
+        // The content of a `blob:` URL goes with the request now: the page can revoke the URL
+        // while the fetch waits for a place.
+        let mut request = Box::new(Request::get(url, Destination::Script));
+        self.attach_blob(&mut request);
+        if request.url.scheme() == "blob" && request.blob.is_none() {
+            // The URL names nothing: the load fails at once.
+            log::warn!("{} names no blob of the document", request.url);
             return false;
         }
         if self.script_fetches.in_flight >= MAX_SCRIPT_FETCHES {
             if target.is_quiet() {
                 self.script_fetches.quiet_queued += 1;
             }
-            self.script_fetches.queued.push_back((target, url, mode));
+            self.script_fetches
+                .queued
+                .push_back((target, request, mode));
         } else {
-            self.start_script_fetch(target, url, mode);
+            self.start_script_fetch(target, request, mode);
         }
         true
     }
 
-    fn start_script_fetch(&mut self, target: ScriptTarget, url: Url, mode: ScriptFetchMode) {
+    fn start_script_fetch(
+        &mut self,
+        target: ScriptTarget,
+        mut request: Box<Request>,
+        mode: ScriptFetchMode,
+    ) {
         #[cfg(test)]
-        self.load_log.push(format!("script {url}"));
-        let mut request = Request::get(url, Destination::Script);
+        self.load_log.push(format!("script {}", request.url));
         if let ScriptFetchMode::Module { credentials } = mode {
             request.mode = RequestMode::Cors;
             request.credentials = if credentials {
@@ -167,7 +182,7 @@ impl DocumentState {
         if let ScriptTarget::Element(node) = target {
             request.referrer_policy = crate::referrer::element_policy(&self.dom, node);
         }
-        let id = self.start_subresource(request);
+        let id = self.start_subresource(*request);
         self.requests
             .pending
             .insert(id, Pending::Script { target, mode });
@@ -198,12 +213,12 @@ impl DocumentState {
             }
         };
         self.script_fetches.arrived.push((target, script));
-        if let Some((next, url, next_mode)) = self.script_fetches.queued.pop_front() {
+        if let Some((next, request, next_mode)) = self.script_fetches.queued.pop_front() {
             if next.is_quiet() {
                 let fetches = &mut self.script_fetches;
                 fetches.quiet_queued = fetches.quiet_queued.saturating_sub(1);
             }
-            self.start_script_fetch(next, url, next_mode);
+            self.start_script_fetch(next, request, next_mode);
         }
     }
 
@@ -219,7 +234,9 @@ impl DocumentState {
             return None;
         }
         let module = matches!(mode, ScriptFetchMode::Module { .. });
-        if script_type_is_refused(response, module) {
+        // Chrome 159 runs a classic script of a Blob of any type, also `image/png`.
+        let any_type = !module && response.url.scheme() == "blob";
+        if !any_type && script_type_is_refused(response, module) {
             return None;
         }
         let charset = response.content_type().and_then(|c| c.charset);
