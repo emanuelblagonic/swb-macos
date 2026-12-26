@@ -86,9 +86,7 @@ pub use pipeline::{
 };
 pub use pointer_lock::PointerLockHost;
 pub use script::Pump;
-pub use zoom::{
-    MAX_ZOOM, MIN_ZOOM, WHEEL_NOTCH, ZOOM_STEPS, ZoomStep, stepped, zoom_host, zoom_key,
-};
+pub use zoom::{MAX_ZOOM, MIN_ZOOM, WHEEL_NOTCH, ZOOM_STEPS, ZoomStep, zoom_key};
 
 /// The loading state of a page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

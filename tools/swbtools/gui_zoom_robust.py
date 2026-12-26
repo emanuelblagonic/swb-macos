@@ -27,18 +27,16 @@ import contextlib
 import json
 import re
 import shutil
-import struct
 import tempfile
 import threading
 import time
-import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from swbtools import automation, live_stream, paths, pw_private, swb, webgl
+from swbtools import animated_files, automation, live_stream, paths, pw_private, swb, webgl
 from swbtools.compare import parse_captured
 from swbtools.gui_checks import Result, click_at, gui_session, move_by
 from swbtools.gui_latency import RUST_LOG, TOOLBAR_HEIGHT
@@ -431,19 +429,7 @@ def case_script_page_extremes(context: Context, result: Result) -> None:
 
 def png(size: int = 20) -> bytes:
     """A small grey PNG picture."""
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        body = kind + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
-
-    rows = b"".join(b"\x00" + b"\x80" * size for _ in range(size))
-    header = struct.pack(">IIBBBBB", size, size, 8, 0, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(rows))
-        + chunk(b"IEND", b"")
-    )
+    return animated_files.png(size, size, [(128, 128, 128, 255)] * (size * size))
 
 
 class LoadServer:

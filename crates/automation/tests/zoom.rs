@@ -10,7 +10,7 @@
 //! `timing-*` cases are timing runs.
 //!
 //! swb does not give the same answer to everything; each departure is a rule
-//! in `Departures` below, with its reason:
+//! in `WindowRules` below, with its reason:
 //!
 //! - `visualViewport` does not exist in swb (backlog): the page of the cases
 //!   gets a stand-in object, and `vw`, `vh`, `vs` and the `vv-*` events are
@@ -83,7 +83,8 @@ impl Fetcher for Site {
     }
 }
 
-/// The case's text with the placeholders of the probe tool replaced.
+/// The case's text with the placeholders of the probe tool replaced (the same set as
+/// `CaseServer.substitute` in `tools/swbtools/probe_server.py`).
 fn fill(text: &str) -> String {
     let origin = format!("http://127.0.0.1:{}", PORTS[0]);
     let other = format!("http://127.0.0.1:{}", PORTS[1]);
@@ -317,11 +318,11 @@ fn difference(want: &Value, got: &Value) -> String {
 
 /// What differs between Chromium's window and swb's, applied to the entries
 /// of a case's log (`__log`): see the departures in the module comment.
-struct Departures<'a> {
+struct WindowRules<'a> {
     case: &'a str,
 }
 
-impl Departures<'_> {
+impl WindowRules<'_> {
     /// Chromium's log entries as swb has to give them, and swb's entries
     /// without what it cannot give; both without the keys that are compared
     /// by rule.
@@ -514,7 +515,7 @@ fn compare_case(
     if std::env::var_os("ZOOM_DUMP").is_some() {
         eprintln!("{name} records: {}", Value::Array(records.to_vec()));
     }
-    let departures = Departures { case: name };
+    let departures = WindowRules { case: name };
     for (index, (want, got)) in want_records.iter().zip(records).enumerate() {
         let (want, got) = (canonical_value(want), canonical_value(got));
         let (want, got) = record_departures(name, want, got);

@@ -1,5 +1,5 @@
-//! M24 step 6d, the exit test: each of the 9 works items of M24 (`docs/roadmap.md`, "M24 plan": page
-//! zoom in the GUI, ADR 0063) against its tests, one module per item, with the verdict of the
+//! M24 step 6d, the exit test: each of the 9 works items of M24 (`docs/milestone-records.md`, "M24
+//! plan": page zoom in the GUI, ADR 0063) against its tests, one module per item, with the verdict of the
 //! item. A module starts with the map: the tests, the probe files and cases with the answer files,
 //! the tool runs (with the step that ran them and the numbers), the hostile cases, the departures
 //! with their backlog lines, and what no test checks. The pattern is `m23_exit.rs`.
@@ -407,7 +407,7 @@ mod item4_host {
     //! the top page's zoom), and `load-parts` and `load-late-headers` (a zoom during a load,
     //! answers `crates/automation/tests/data/zoom-loading.json`, `zoom_loading.rs`): Chromium
     //! commits the zoom to the new host once the response head has arrived, else the page that is
-    //! shown keeps it. Step 6a found a bug (F1: a zoom key pressed while the document loaded was
+    //! shown keeps it. Step 6a found a bug (a zoom key pressed while the document loaded was
     //! lost when it committed) and fixed it (`swb_net::HeadSeen`; the engine reads the head of a
     //! top-level navigation). The map of hosts is in the page (ADR 0063 section 3, amended). The
     //! tool run: `gui-zoom` (step 5) per-host checks (two local hosts, Back); `gui-zoom --robust`,
@@ -441,7 +441,7 @@ mod item4_host {
             "a_redirect_and_an_empty_status_are_not_a_head",
         ),
         (GUI_ZOOM_PY, "test_the_scenario_passes_in_the_real_gui"),
-        (ROBUST_PY, "test_the_set_has_the_cases_of_the_brief"),
+        (ROBUST_PY, "test_the_set_has_its_seven_cases"),
         (
             ROBUST_PY,
             "test_the_load_server_sends_the_page_in_two_halves",
@@ -502,7 +502,7 @@ mod item5_scroll_input {
         ),
         (GUI, "a_window_position_maps_to_the_page_at_the_page_scale"),
         (GUI_ZOOM_PY, "test_the_scenario_passes_in_the_real_gui"),
-        (ROBUST_PY, "test_the_set_has_the_cases_of_the_brief"),
+        (ROBUST_PY, "test_the_set_has_its_seven_cases"),
         (ROBUST_PY, "test_expect_zoom_passes_when_the_zoom_stays"),
         (
             ROBUST_PY,
@@ -719,7 +719,7 @@ mod item8_robustness {
             HOSTILE_PY,
             "test_the_zoom_works_with_media_and_with_a_webgl_build",
         ),
-        (ROBUST_PY, "test_the_set_has_the_cases_of_the_brief"),
+        (ROBUST_PY, "test_the_set_has_its_seven_cases"),
         (
             ROBUST_PY,
             "test_a_case_that_the_build_cannot_run_is_skipped_not_passed",
@@ -993,7 +993,7 @@ mod guards {
         item3_toolbar as i3, item4_host as i4, item5_scroll_input as i5, item6_rendering as i6,
         item7_timing as i7, item8_robustness as i8, item9_owner as i9, probes,
     };
-    use crate::common::exit_guards::{probe_cases, read, table_entries, test_problem};
+    use crate::common::exit_guards::{probe_cases, read, table_entries, table_rows, test_problem};
     use crate::common::repo_root;
 
     /// The tests and files of every map.
@@ -1221,26 +1221,12 @@ mod guards {
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 
-    /// The number of `Departure {` rows in the table `name` of the source `file`.
-    fn rows(file: &str, name: &str) -> usize {
-        let source = read(file);
-        let start = source
-            .find(&format!("const {name}:"))
-            .unwrap_or_else(|| panic!("{file} has no table {name}"));
-        source[start..]
-            .split("\n];")
-            .next()
-            .expect("a table ends with `];`")
-            .matches("    Departure {")
-            .count()
-    }
-
     /// The tables of departures have the sizes that the maps give: a new departure needs an
     /// entry in the map (the reason and its backlog line).
     #[test]
     fn the_departure_tables_have_the_sizes_of_the_maps() {
         assert_eq!(
-            rows(super::SCALE, "DEPARTURES"),
+            table_rows(super::SCALE, "DEPARTURES", "    Departure {"),
             9,
             "item 2: DEPARTURES of zoom_scale.rs"
         );
@@ -1253,7 +1239,7 @@ mod guards {
             .filter(|l| l.starts_with("//! - "))
             .count();
         assert_eq!(rules, 5, "item 2: the rules of zoom.rs");
-        for constant in ["const FAR_DOWN:", "const MARGINS:", "struct Departures"] {
+        for constant in ["const FAR_DOWN:", "const MARGINS:", "struct WindowRules"] {
             assert!(zoom.contains(constant), "zoom.rs lost {constant}");
         }
         // `zoom_loading.rs` has no departure: its tests are measured in Chromium or swb's own

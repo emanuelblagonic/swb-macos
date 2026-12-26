@@ -19,7 +19,7 @@ from swbtools.browser import in_chromium
 from swbtools.live_stream import Plan
 from swbtools.probe import _probe_all
 from swbtools.probe_cases import Case, LiveRoute, ProbeError, Query, parse_cases, read_cases
-from swbtools.probe_server import CaseServer, _serve_case
+from swbtools.probe_server import CaseServer, serve_case
 
 PROBES = paths.repo_root() / "tools" / "probes"
 KB = 1024
@@ -117,7 +117,7 @@ def test_the_case_server_serves_a_form(tmp_path: Path) -> None:
     case = Case("c", "<p>x", (400, 300), (), http=True, live=(route,))
     server = CaseServer(tmp_path)
     try:
-        _page, url = _serve_case(case, 1, tmp_path, server)
+        _page, url = serve_case(case, 1, tmp_path, server)
         head, body = get_all(url.rsplit("/", 1)[0], "/case-1/live.mp3")
     finally:
         server.close()
@@ -184,7 +184,7 @@ def test_case_server_serves_a_file_as_a_live_stream(tmp_path: Path) -> None:
     case = Case("c", "<p>x", (400, 300), (), http=True, live=(route,))
     server = CaseServer(tmp_path)
     try:
-        _serve_case(case, 1, tmp_path, server)
+        serve_case(case, 1, tmp_path, server)
         head, body = get_all(server.origin, "/case-1/live.mp3")
         assert head.startswith(b"HTTP/1.0 200 OK")
         assert b"Content-Type: audio/mpeg" in head and b"Content-Length" not in head
@@ -208,7 +208,7 @@ def test_the_log_shows_a_running_stream_and_a_client_that_leaves(tmp_path: Path)
     case = Case("c", "<p>x", (400, 300), (), http=True, live=(route,))
     server = CaseServer(tmp_path)
     try:
-        _serve_case(case, 1, tmp_path, server)
+        serve_case(case, 1, tmp_path, server)
         parts = urlsplit(server.origin)
         sock = socket.create_connection((parts.hostname, parts.port), timeout=20)
         sock.sendall(b"GET /case-1/live.mp3 HTTP/1.1\r\nHost: x\r\n\r\n")
@@ -233,7 +233,7 @@ def test_a_bad_live_file_is_a_probe_error(tmp_path: Path) -> None:
     server = CaseServer(tmp_path)
     try:
         with pytest.raises(ProbeError):
-            _serve_case(case, 1, tmp_path, server)
+            serve_case(case, 1, tmp_path, server)
     finally:
         server.close()
 

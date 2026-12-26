@@ -42,7 +42,7 @@ const OUTLINE: Rgba = Rgba::new(255, 255, 255, 150);
 /// `offset`. `user_x` and `user_y` say on which axes the user can scroll
 /// (not with `overflow: hidden`). Nothing is drawn on an axis without a
 /// scroll range or where the port is too small.
-pub fn scroll_indicators(
+pub(crate) fn scroll_indicators(
     port: Rect,
     content: Size,
     offset: Point,

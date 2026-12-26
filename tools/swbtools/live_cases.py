@@ -31,7 +31,7 @@ from swbtools.probe import (
     run_swb,
 )
 from swbtools.probe_cases import Case, read_cases, select_cases
-from swbtools.probe_server import CaseServer, _serve_case
+from swbtools.probe_server import CaseServer, serve_case
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +71,7 @@ def run_case(
     binary: Path, case: Case, number: int, directory: Path, server: CaseServer
 ) -> dict[str, Any]:
     """Runs one case on swb in real time and returns its value."""
-    path, url = _serve_case(case, number, directory, server)
+    path, url = serve_case(case, number, directory, server)
     run = run_swb(binary, path, case.viewport, directory, False, swb_arguments(case), url)
     return swb_value(case, run.stdout)
 

@@ -98,6 +98,7 @@ pub use font_face::{FontDisplay, FontFace, FontFaceSource, FontFaceStyle};
 pub use font_settings::{FontFeatureSettings, FontTag, FontVariationSettings, MAX_SETTINGS};
 pub use font_units::{FontUnitKey, FontUnitRatios, FontUnits};
 pub use paint::{PaintDelta, copy_inherited_paint_properties, copy_paint_properties, paint_change};
+pub use properties::compute::sane_scale;
 pub use properties::inert::InertStyle;
 pub use query::{Matcher, parse_selectors};
 pub use style_map::{InstanceId, PseudoKind, StyleMap};

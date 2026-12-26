@@ -21,8 +21,8 @@ Ctrl + wheel, a percent button in the address field).
 
 Step 1 measured Chromium 148 with a window on Xvfb and real key and wheel
 input (`tools/probes/zoom-chromium.json`, three equal runs) and compared
-swb with Chromium at the zoom scales (roadmap, "M24 step 1: results").
-The facts that this ADR builds on:
+swb with Chromium at the zoom scales (milestone records, "M24 step 1:
+results"). The facts that this ADR builds on:
 
 - A zoom changes the ratio of CSS px to device px, as a device scale
   factor does: `devicePixelRatio` is the desktop's scale times the zoom,
@@ -302,7 +302,8 @@ does not change; a zoom of 25 % gives a CSS viewport four times as wide
 (5120 CSS px for 1280 device px), a layout of that width. A zoom step
 costs a restyle, a layout and a raster of the page; works item 7 sets its
 time budget: 100 ms from the key to the first frame in the GUI on the
-large targets (Chromium: 27 to 68 ms; roadmap, "M24 step 1: results").
+large targets (Chromium: 27 to 68 ms; milestone records, "M24 step 1:
+results").
 
 ## Consequences
 

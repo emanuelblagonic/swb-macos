@@ -9,7 +9,8 @@
 //! navigation to the second host as the network fetcher does (`HeadSeen`)
 //! and then holds the body, or holds the head, until the test releases it.
 //!
-//! Measured in Chromium: the two tests above (`load-parts`, `load-late-headers`).
+//! Measured in Chromium: `zoom_during_the_body_goes_to_the_new_host` (`load-parts`) and
+//! `zoom_during_the_wait_for_the_head_goes_to_the_shown_host` (`load-late-headers`).
 //! swb's own choice, not measured: the shown page keeps its zoom and layout
 //! while the head is in; the tests of the same host, of Stop and of a new
 //! navigation after the head.
@@ -147,7 +148,7 @@ fn load_reload_back(page: &mut Page) -> [f64; 3] {
 fn zoom_during_the_body_goes_to_the_new_host() {
     on_page_thread(|| {
         let case = data("load-parts");
-        let (mut page, holding, open) = open(true);
+        let (mut page, holding, hold) = open(true);
         page.navigate(Url::parse(B).unwrap());
         wait_for(&holding);
         assert_eq!(page.load_state(), LoadState::LoadingDocument);
@@ -160,7 +161,7 @@ fn zoom_during_the_body_goes_to_the_new_host() {
             answer(&mut page, "[innerWidth, devicePixelRatio]"),
             json!([1280, 1])
         );
-        Gate::release(&open);
+        Gate::release(&hold);
         let got = load_reload_back(&mut page);
         assert_eq!(
             got,
@@ -177,12 +178,12 @@ fn zoom_during_the_body_goes_to_the_new_host() {
 fn zoom_during_the_wait_for_the_head_goes_to_the_shown_host() {
     on_page_thread(|| {
         let case = data("load-late-headers");
-        let (mut page, holding, open) = open(false);
+        let (mut page, holding, hold) = open(false);
         page.navigate(Url::parse(B).unwrap());
         wait_for(&holding);
         zoom_in(&mut page, 3);
         assert_eq!(page.zoom(), 1.5);
-        Gate::release(&open);
+        Gate::release(&hold);
         let got = load_reload_back(&mut page);
         assert_eq!(
             got,
@@ -202,12 +203,12 @@ const C: &str = "http://example.org:8001/c.html";
 #[test]
 fn zoom_during_a_navigation_to_the_same_host_zooms_the_shown_page() {
     on_page_thread(|| {
-        let (mut page, holding, open) = open(true);
+        let (mut page, holding, hold) = open(true);
         page.navigate(Url::parse("http://127.0.0.1:8001/b.html").unwrap());
         wait_for(&holding);
         zoom_in(&mut page, 1);
         assert_eq!((page.zoom(), page.shown_zoom()), (1.1, 1.1));
-        Gate::release(&open);
+        Gate::release(&hold);
         assert!(page.wait_until_loaded(Duration::from_secs(30)));
         assert_eq!(page.zoom(), 1.1);
     });
@@ -220,7 +221,7 @@ fn zoom_during_a_navigation_to_the_same_host_zooms_the_shown_page() {
 fn the_zoom_of_the_head_window_stays_with_the_new_host() {
     on_page_thread(|| {
         for stop in [true, false] {
-            let (mut page, holding, open) = open(true);
+            let (mut page, holding, hold) = open(true);
             page.navigate(Url::parse(B).unwrap());
             wait_for(&holding);
             zoom_in(&mut page, 2);
@@ -233,7 +234,7 @@ fn the_zoom_of_the_head_window_stays_with_the_new_host() {
                 assert!(page.wait_until_loaded(Duration::from_secs(30)));
                 assert_eq!(page.zoom(), 1.0, "C starts at its own zoom");
             }
-            Gate::release(&open);
+            Gate::release(&hold);
             page.navigate(Url::parse(B).unwrap());
             assert!(page.wait_until_loaded(Duration::from_secs(30)));
             assert_eq!(page.zoom(), 1.25, "B keeps the zoom (stop: {stop})");

@@ -31,7 +31,7 @@ pub(crate) struct ScrollBox {
 }
 
 /// The scroll containers of a document and their scroll offsets.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Scrollers {
     /// Scroll offsets that are not zero, clamped to the ranges of the last
     /// layout.
@@ -43,9 +43,21 @@ pub(crate) struct Scrollers {
     /// (`swb_layout::is_fixed_containing_block`: not inline boxes).
     transformed: HashSet<NodeId>,
     /// The page scale S of the last layout (desktop scale times zoom): at S
-    /// other than 1 the offsets and ranges are whole device px, as the viewport's (see
-    /// [`snap_scroll_offset_scaled`]). 0 (the default) counts as 1.
+    /// other than 1 the offsets and ranges are whole device px, as the
+    /// viewport's (see [`snap_scroll_offset_scaled`]). 1 before the first
+    /// layout.
     scale: f32,
+}
+
+impl Default for Scrollers {
+    fn default() -> Self {
+        Self {
+            offsets: HashMap::new(),
+            boxes: HashMap::new(),
+            transformed: HashSet::new(),
+            scale: 1.0,
+        }
+    }
 }
 
 impl Scrollers {
@@ -90,15 +102,11 @@ impl Scrollers {
                 && let (Some(node), Some(overflow)) = (b.scroll_node(), b.scrollable_overflow)
             {
                 let port = b.scrollport();
-                let max = if scale == 1.0 {
-                    b.max_scroll_offset()
-                } else {
-                    scroll_range_scaled(
-                        Size::new(overflow.width, overflow.height),
-                        Size::new(port.width, port.height),
-                        scale,
-                    )
-                };
+                let max = scroll_range_scaled(
+                    Size::new(overflow.width, overflow.height),
+                    Size::new(port.width, port.height),
+                    scale,
+                );
                 self.boxes.insert(
                     node,
                     ScrollBox {
@@ -114,7 +122,7 @@ impl Scrollers {
         let boxes = &self.boxes;
         self.offsets.retain(|node, offset| match boxes.get(node) {
             Some(b) => {
-                *offset = snap_offset(*offset, b.max, scale);
+                *offset = snap_scroll_offset_scaled(*offset, b.max, scale);
                 *offset != Point::default()
             }
             None => false,
@@ -127,7 +135,7 @@ impl Scrollers {
         let Some(b) = self.boxes.get(&node) else {
             return false;
         };
-        let new = snap_offset(offset, b.max, self.scale);
+        let new = snap_scroll_offset_scaled(offset, b.max, self.scale);
         let old = self.offset(node);
         if new == old {
             return false;
@@ -273,30 +281,12 @@ impl Scrollers {
     }
 }
 
-/// A scroll offset in whole CSS px (halves round up, as in Chromium 148,
-/// which keeps integer scroll offsets also at higher device pixel ratios),
-/// clamped to `0..=max` (NaN becomes 0). `max` is a whole number
-/// (`swb_layout::scroll_range`), so the result is too.
-pub(crate) fn snap_scroll_offset(offset: Point, max: Point) -> Point {
-    clamp_scroll_offset(Point::new(offset.x.round(), offset.y.round()), max)
-}
-
-/// A scroll offset of a scroll container at the page scale `scale`:
-/// [`snap_scroll_offset`] at scale 1 (or 0, unknown), else
-/// [`snap_scroll_offset_scaled`].
-fn snap_offset(offset: Point, max: Point, scale: f32) -> Point {
-    if scale == 1.0 || scale == 0.0 {
-        snap_scroll_offset(offset, max)
-    } else {
-        snap_scroll_offset_scaled(offset, max, scale)
-    }
-}
-
-/// The viewport's offset in whole device px under a page scale S (the desktop scale times the zoom; ADR 0063;
-/// measured in Chromium 148: a scale other than 1 keeps the scroll offset in device px
-/// where it keeps whole CSS px at scale 1): the offset in CSS px is a
-/// multiple of `1 / scale`, rounded to the nearest and clamped to `0..=max`.
-/// At scale 1 it is [`snap_scroll_offset`].
+/// A scroll offset in whole device px under a page scale S (the desktop
+/// scale times the zoom; ADR 0063). Measured in Chromium 148: a scale other
+/// than 1 keeps the scroll offset in device px, where it keeps whole CSS px
+/// at scale 1. The offset in CSS px is a multiple of `1 / scale`, rounded to
+/// the nearest (halves up) and clamped to `0..=max` (NaN becomes 0). At
+/// scale 1 it is a whole number of CSS px.
 pub(crate) fn snap_scroll_offset_scaled(offset: Point, max: Point, scale: f32) -> Point {
     let snap = |v: f32| (v * scale).round() / scale;
     clamp_scroll_offset(Point::new(snap(offset.x), snap(offset.y)), max)
@@ -420,7 +410,7 @@ mod tests {
     #[test]
     fn offsets_are_whole_device_px_at_a_scale() {
         let at = |scale: f32, y: f32, max: f32| {
-            snap_offset(Point::new(0.0, y), Point::new(0.0, max), scale).y
+            snap_scroll_offset_scaled(Point::new(0.0, y), Point::new(0.0, max), scale).y
         };
         assert_eq!(at(2.0, 1235.3, 3133.0), 1235.5);
         assert!((at(1.5, 1235.3, 3133.333) - 1853.0 / 1.5).abs() < 1e-3);

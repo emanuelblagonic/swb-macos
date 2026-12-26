@@ -1405,12 +1405,18 @@ runtime (ADR 0028 section 15).
   500 %), the map from host to zoom for the life of the page (a new
   document starts at its host's zoom, before its first layout, without
   `resize`), the document's view (`Page::set_viewport` is the window at
-  zoom 1; the document gets the viewport divided by Z and the scale
-  times Z; frames take the top document's zoom), a zoom step (restyle,
-  `resize`, `scroll`, the document's scroll offset kept in whole device
-  px), the zoom keys after the page's `keydown`
-  (`Page::browser_key_down`) and Ctrl + wheel (`Page::zoom_wheel`: a
-  `wheel` event with `ctrlKey`, then one step per notch).
+  zoom 1; the document gets the viewport times `1 / f32(Z)`, the product
+  and not the quotient, and the scale times Z; frames take the top
+  document's zoom), a zoom step (restyle, `resize` and `scroll` events,
+  the document's scroll offset kept in whole device px), the zoom keys
+  after the page's `keydown` (`Page::browser_key_down`) and Ctrl + wheel
+  (`Page::zoom_wheel`: a `wheel` event with `ctrlKey`, then one step per
+  notch). A zoom during a load (ADR 0063 section 3): after the response
+  head of the new document has arrived (`swb_net::HeadSeen`,
+  `head_url`), a zoom step goes to the new document's host;
+  `Page::zoom()` is then the new host's zoom and `Page::shown_zoom()`
+  the zoom of the document on screen, which the GUI uses for its input
+  coordinates and the wheel.
 - `page/script.rs`: the script runtime of the document: its creation at
   the commit and the start of the parse, the delivery of fetched scripts,
   the `load` event and the unload, the lending of the state for a task,
@@ -1539,9 +1545,11 @@ runtime (ADR 0028 section 15).
 - `focus.rs`: focusable elements and the sequential focus order (with shadow trees, the order of the focus navigation scopes of hosts and slots, ADR 0036 section 8).
 - `image_source.rs`: image source selection for `<img>` (`srcset`,
   `sizes`, `<picture>` and `<source>`, the source of the dimension
-  attributes); `resources.rs` keeps each image's URL and pixel density
-  (and selects sources again after viewport or scale changes) and the
-  author stylesheets of a document (`Sheets`).
+  attributes; under a page scale the `w` candidates are chosen with
+  Chromium's `f32` arithmetic, ADR 0063 section 4); `resources.rs`
+  keeps each image's URL and pixel density (and selects sources again
+  after viewport or scale changes) and the author stylesheets of a
+  document (`Sheets`).
 - `selection.rs`: text positions, the position at a point, words and
   blocks, the highlight for paint, and the selected text (`innerText`
   rules). The selection itself is the DOM's (`swb_dom::SelectionState`,

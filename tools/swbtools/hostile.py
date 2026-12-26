@@ -416,11 +416,7 @@ def write_case(case: Case, directory: Path, port: int = 0) -> Path:
 
 def valid_zoom(zoom: object) -> bool:
     """True if `zoom` is a number from `MIN_ZOOM` to `MAX_ZOOM` (a bool and NaN are not)."""
-    return (
-        isinstance(zoom, (int, float))
-        and not isinstance(zoom, bool)
-        and MIN_ZOOM <= zoom <= MAX_ZOOM  # NaN fails both comparisons
-    )
+    return swb.valid_in_range(zoom, MIN_ZOOM, MAX_ZOOM)
 
 
 def zoom_root(zoom: float) -> Path:

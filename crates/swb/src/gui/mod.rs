@@ -576,7 +576,9 @@ impl App {
     }
 
     /// The click count of a press at (x, y): 2 or 3 if it follows earlier
-    /// presses closely, otherwise 1.
+    /// presses closely, otherwise 1. A page click passes toolbar-space
+    /// coordinates (device px / D), so that the distance of a multi-click
+    /// does not scale with the zoom.
     fn click_count(&mut self, x: f32, y: f32) -> u32 {
         let now = Instant::now();
         let count = match self.last_press {
@@ -608,7 +610,7 @@ impl App {
         Size::new(s.width as f32 / scale, s.height as f32 / scale)
     }
 
-    /// The CSS viewport of the page at zoom 1 (ADR 0063 section 1, step 4b):
+    /// The CSS viewport of the page at zoom 1 (ADR 0063 section 1):
     /// the window below the toolbar in device px times `1 / D` in `f32`
     /// (not divided by D: Chromium's rule, and the product of the zoom's
     /// own `1 / Z` goes on from it). The page applies the zoom itself.
@@ -861,6 +863,8 @@ impl App {
         let ctrl = self.modifiers.control_key();
         let alt = self.modifiers.alt_key();
 
+        let zoom = self.zoom_key_of(event);
+
         // Global shortcuts.
         match &event.logical_key {
             // Escape leaves fullscreen and is not given to the page (ADR
@@ -905,7 +909,11 @@ impl App {
                 self.toggle_javascript();
             }
             Key::Named(NamedKey::F5) => self.reload_key(event),
-            _ if self.zoom_key_of(event).is_some() => self.zoom_key(event),
+            _ if zoom.is_some() => {
+                if let Some((key, step)) = zoom {
+                    self.zoom_key(event, &key, step);
+                }
+            }
             Key::Named(NamedKey::ArrowLeft) if alt => {
                 self.page.go_back();
                 self.sync_address();
@@ -919,12 +927,13 @@ impl App {
         }
     }
 
-    /// The zoom step that the key press asks for (ADR 0063 section 2), if it
-    /// is a zoom key: Ctrl with `=`, `+`, `-` or `0`, or the keypad's `+`,
-    /// `-` and (Num Lock on) 0.
-    fn zoom_key_of(&self, event: &KeyEvent) -> Option<swb_engine::ZoomStep> {
+    /// The key and the zoom step that the key press asks for (ADR 0063
+    /// section 2), if it is a zoom key: Ctrl with `=`, `+`, `-` or `0`, or
+    /// the keypad's `+`, `-` and (Num Lock on) 0.
+    fn zoom_key_of(&self, event: &KeyEvent) -> Option<(swb_engine::Key, swb_engine::ZoomStep)> {
         let key = engine_key_of(event)?;
-        swb_engine::zoom_key(&key, self.engine_modifiers())
+        let step = swb_engine::zoom_key(&key, self.engine_modifiers())?;
+        Some((key, step))
     }
 
     /// A zoom key. The page gets `keydown` first and zooms only if the page
@@ -932,19 +941,14 @@ impl App {
     /// (`Page::browser_key_down`). While the address field has the focus the
     /// page gets nothing and the key zooms the page (Chromium's zoom keys
     /// work in its address bar; the page's view of it was not measured).
-    fn zoom_key(&mut self, event: &KeyEvent) {
-        let Some(key) = engine_key_of(event) else {
-            return;
-        };
-        let modifiers = self.key_modifiers(&key, true);
+    fn zoom_key(&mut self, event: &KeyEvent, key: &swb_engine::Key, step: swb_engine::ZoomStep) {
         if self.toolbar.focused {
-            if !event.repeat
-                && let Some(step) = swb_engine::zoom_key(&key, modifiers)
-            {
+            if !event.repeat {
                 self.page.zoom_step(step);
             }
         } else {
-            self.page.browser_key_down(&key, modifiers, event.repeat);
+            let modifiers = self.key_modifiers(key, true);
+            self.page.browser_key_down(key, modifiers, event.repeat);
         }
         self.sync_address();
     }

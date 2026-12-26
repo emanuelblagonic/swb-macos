@@ -22,7 +22,7 @@ def context(media: bool = False, webgl: bool = False) -> Context:
     return Context(Path("swb"), Path(), media, webgl)
 
 
-def test_the_set_has_the_cases_of_the_brief():
+def test_the_set_has_its_seven_cases():
     names = [case.name for case in gui_zoom_robust.cases()]
     assert names == [
         "fast-presses",

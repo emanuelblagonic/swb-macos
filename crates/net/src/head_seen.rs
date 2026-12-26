@@ -1,5 +1,5 @@
 //! [`HeadSeen`]: the URL of the response head of a document request, seen
-//! before the body (M24 step 6a fix, ADR 0063 section 3).
+//! before the body (ADR 0063 section 3).
 //!
 //! A navigation's request is fetched whole: the page gets its completion
 //! when the body has arrived. Chromium commits the navigation when the

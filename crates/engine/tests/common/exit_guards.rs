@@ -172,6 +172,21 @@ pub(crate) fn table_entries(file: &str, name: &str) -> usize {
     lines.filter(|l| l.starts_with("    (")).count()
 }
 
+/// The number of lines of the table `name` in the source `file` (a `const NAME: ...` up to its
+/// first `\n];`) that contain `head`, for a table of structs (`"    Departure {"`).
+pub(crate) fn table_rows(file: &str, name: &str, head: &str) -> usize {
+    let source = read(file);
+    let start = source
+        .find(&format!("const {name}:"))
+        .unwrap_or_else(|| panic!("{file} has no table {name}"));
+    source[start..]
+        .split("\n];")
+        .next()
+        .expect("a table ends with `];`")
+        .matches(head)
+        .count()
+}
+
 /// The check of the hostile cases of the Python files `files` (file, name prefix, count):
 /// every case has a decorator, the count is right and the cases are exactly the named ones
 /// (`named`: file and function). Returns the number of cases of all the files.

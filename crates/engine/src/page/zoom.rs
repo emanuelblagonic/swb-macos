@@ -64,7 +64,7 @@ pub enum ZoomStep {
 /// The zoom after `step` from `current`: the next step above or below it
 /// (a zoom between two steps goes to the nearer step in that direction),
 /// stopping at [`MIN_ZOOM`] and [`MAX_ZOOM`].
-pub fn stepped(current: f64, step: ZoomStep) -> f64 {
+pub(crate) fn stepped(current: f64, step: ZoomStep) -> f64 {
     // The steps are far apart relative to this: it only absorbs `f64`
     // noise of a value that was a step.
     const EPSILON: f64 = 1e-6;
@@ -112,7 +112,7 @@ pub fn zoom_key(key: &Key, modifiers: Modifiers) -> Option<ZoomStep> {
 /// The host name that keys the zoom of a document (ADR 0063 section 3):
 /// the host of the URL without scheme and port. `None` for a URL without a
 /// host (`file:`, `data:`, `about:blank`).
-pub fn zoom_host(url: &Url) -> Option<String> {
+pub(crate) fn zoom_host(url: &Url) -> Option<String> {
     url.host_str()
         .filter(|host| !host.is_empty())
         .map(str::to_owned)
@@ -144,6 +144,27 @@ impl ZoomState {
             hosts: HashMap::new(),
             host: None,
             wheel: 0.0,
+        }
+    }
+
+    /// `view` with the viewport and scale at the zoom of the document, from
+    /// those at zoom 1.
+    pub(super) fn view(&self, view: View) -> View {
+        // `f32` as Chromium: `devicePixelRatio` 1.100_000_023_841_858 at 110 %.
+        let z = self.zoom as f32;
+        // The viewport is the window times `1 / z`, not divided by `z`: the
+        // two differ in the last bit of the `f32`, and only the product gives
+        // Chromium's `srcset` choice where a candidate is exactly as wide as
+        // the image needs (`image_source.rs`, "Chromium's `f32` arithmetic").
+        let inverse = 1.0 / z;
+        View {
+            viewport: Size::new(
+                self.base_viewport.width * inverse,
+                self.base_viewport.height * inverse,
+            ),
+            scale: self.base_scale * z,
+            zoom: z,
+            ..view
         }
     }
 
@@ -179,26 +200,6 @@ impl ZoomState {
         } else {
             self.hosts.insert(host.clone(), zoom);
         }
-    }
-}
-
-/// The view at `zoom` of the viewport and scale at zoom 1.
-fn zoomed_view(view: View, base_viewport: Size, base_scale: f32, zoom: f64) -> View {
-    // `f32` as Chromium: `devicePixelRatio` 1.100_000_023_841_858 at 110 %.
-    let z = zoom as f32;
-    // The viewport is the window times `1 / z`, not divided by `z`: the two
-    // differ in the last bit of the `f32`, and only the product gives
-    // Chromium's `srcset` choice where a candidate is exactly as wide as the
-    // image needs (`image_source.rs`, "Chromium's `f32` arithmetic").
-    let inverse = 1.0 / z;
-    View {
-        viewport: Size::new(
-            base_viewport.width * inverse,
-            base_viewport.height * inverse,
-        ),
-        scale: base_scale * z,
-        zoom: z,
-        ..view
     }
 }
 
@@ -275,8 +276,7 @@ impl Page {
     pub(super) fn apply_view(&mut self) {
         let before = self.view;
         let scrolled = self.scroll_position();
-        let base = (self.zoom.base_viewport, self.zoom.base_scale);
-        self.view = zoomed_view(self.view, base.0, base.1, self.zoom.zoom);
+        self.view = self.zoom.view(self.view);
         if self.view == before {
             return;
         }
@@ -323,9 +323,8 @@ impl Page {
     /// without an event: the document is laid out at that zoom from the
     /// start (ADR 0063 section 3).
     pub(super) fn start_document_zoom(&mut self, url: &Url) {
-        let zoom = self.zoom.start_document(url);
-        let base = (self.zoom.base_viewport, self.zoom.base_scale);
-        self.view = zoomed_view(self.view, base.0, base.1, zoom);
+        self.zoom.start_document(url);
+        self.view = self.zoom.view(self.view);
         self.drawn = None;
     }
 
@@ -434,6 +433,13 @@ mod tests {
             1.0,
         );
         assert_eq!(view.viewport, Size::new(1280.0, 800.0));
+    }
+
+    /// `view` at `zoom`, from the viewport and scale at zoom 1.
+    fn zoomed_view(view: View, viewport: Size, scale: f32, zoom: f64) -> View {
+        let mut state = ZoomState::new(viewport, scale);
+        state.zoom = zoom;
+        state.view(view)
     }
 
     fn character(c: &str) -> Key {

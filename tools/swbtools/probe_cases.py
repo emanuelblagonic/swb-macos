@@ -15,7 +15,6 @@ from swbtools.xinput import parse_keys
 
 DEFAULT_VIEWPORT = browser.LAYOUT_VIEWPORT
 QUERY_KINDS = ("boxes", "rects", "style", "js", "ink", "pixels", "watch")
-MAX_WAIT_MS = 600_000
 
 
 class ProbeError(Exception):
@@ -519,7 +518,7 @@ STEP_OPTIONS = ("modifiers", "frame", "at", "settle", "interval_ms")
 """The keys of a step that are not its kind."""
 X_MODIFIERS = ("ctrl", "shift", "alt", "meta")
 """The modifiers of an `xwheel` step (names of `xinput.KEY_ALIASES`)."""
-MAX_WHEEL_NOTCHES = 200
+MAX_WHEEL_NOTCHES = 100
 
 
 def _is_point(argument: Any) -> bool:

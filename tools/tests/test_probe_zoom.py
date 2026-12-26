@@ -131,6 +131,11 @@ def test_the_x_steps_parse_in_a_window_case():
     assert window_case(steps=X_STEPS).steps == tuple(X_STEPS)
 
 
+def test_xwheel_takes_at_most_the_100_notches_that_swb_takes():
+    steps = [{"xwheel": 100, "at": [1, 1]}, {"xwheel": -100, "at": [1, 1]}]
+    assert window_case(steps=steps).steps == tuple(steps)
+
+
 @pytest.mark.parametrize(
     "step",
     [
@@ -162,7 +167,7 @@ def test_the_x_steps_are_an_error_outside_a_window_case(step):
         ({"xkey": "a", "at": [1, 1]}, "at does not belong to xkey"),
         ({"xkeydown": "a", "settle": 5}, "settle does not belong to xkeydown"),
         ({"xwheel": 0, "at": [1, 1]}, "xwheel is a number of notches"),
-        ({"xwheel": 201, "at": [1, 1]}, "xwheel is a number of notches"),
+        ({"xwheel": 101, "at": [1, 1]}, "xwheel is a number of notches"),
         ({"xwheel": 1.5, "at": [1, 1]}, "xwheel is a number of notches"),
         ({"xwheel": 1}, "xwheel needs at"),
         ({"xwheel": 1, "at": [-1, 1]}, "xwheel needs at"),

@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-26: M24 maintenance; M24 done
+
+- M24 (page zoom) is done: the owner's try passed, and the exit test
+  gives every works item its verdict. The roadmap keeps a summary; the
+  plan and the step results are in the milestone records.
+- Maintenance: two read-only reviews (browser crates; tests and tools)
+  found no browser bug. One implementer made 25 small changes: one test
+  for a usable page scale (`swb_style::sane_scale`) instead of four
+  copies, one scroll offset rule at every scale, the zoom view as a
+  method of `ZoomState`, no second layout in `element_scroll`, fewer
+  public items, step labels in comments replaced by reasons, shared
+  helpers in the tools and the exit test. The probe tool now refuses
+  more than 100 wheel notches, as swb does. `just snapshot` is equal
+  (418 files) and `gui-zoom` passes 54 of 54 checks.
+- Not applied (backlog, "Code quality"): one rounding helper for device
+  px (the epsilons differ), the GUI's and headless viewport rule at a
+  desktop scale, the map guards shared by the M23 and M24 exit tests,
+  and smaller test helpers.
+- Learned: an agent's own `git commit` waits for the owner's approval,
+  also at night (the 10-hour fix round of step 6 waited 9.5 hours on
+  one). The briefs no longer ask for a base commit.
+
 ## 2026-12-26: M24 step 6, the exit of page zoom
 
 - The owner tried the zoom: all looks fine, also Wikipedia at every zoom

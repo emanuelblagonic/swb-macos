@@ -465,7 +465,7 @@ def _resource_type(resource: Resource) -> str:
     return mimetypes.guess_type(resource.name)[0] or "text/plain"
 
 
-def _write_case_files(case: Case, directory: Path) -> None:
+def write_case_files(case: Case, directory: Path) -> None:
     """Copies the `files` of a case into `directory`."""
     for name, source in case.files:
         target = directory / name
@@ -480,13 +480,13 @@ def _write_case_files(case: Case, directory: Path) -> None:
             raise ProbeError(f"case {case.name!r}: cannot copy {source}: {error}") from error
 
 
-def _serve_case(case: Case, number: int, directory: Path, server: CaseServer) -> tuple[Path, str]:
+def serve_case(case: Case, number: int, directory: Path, server: CaseServer) -> tuple[Path, str]:
     """Writes the page and the resources of a case into its own directory
     below the server's and returns the page's path and URL."""
     folder = f"case-{number}"
     case_dir = directory / folder
     case_dir.mkdir(exist_ok=True)
-    _write_case_files(case, case_dir)
+    write_case_files(case, case_dir)
     if case.http:
         server.media_folders.add(folder)
     server.ranges[folder] = case.ranges
