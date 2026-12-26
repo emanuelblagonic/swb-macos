@@ -31,6 +31,11 @@
 // and no `downlinkMax`), and `Navigator` has no `webkitConnection` or
 // `mozConnection`. No text of the specifications is copied. The two members
 // of `WorkerNavigator` are in workers.idl.
+// `getGamepads` (Gamepad, https://w3c.github.io/gamepad/) is written for swb
+// from measurements of Chromium 148 (`tools/probes/script-interfaces.json`):
+// swb knows no gamepads, so it gives an array of four `null`s (Chromium on
+// Linux without a gamepad), also in a window of a page that is not a secure
+// context where Chromium has no `getGamepads` (`[SecureContext]`).
 enum EffectiveConnectionType { "slow-2g", "2g", "3g", "4g" };
 
 [Exposed=(Window,Worker)]
@@ -46,6 +51,7 @@ partial interface Navigator {
   [SameObject] readonly attribute NetworkInformation connection;
   readonly attribute double deviceMemory;
   boolean sendBeacon(USVString url, optional any data = null);
+  [SecureContext] sequence<any> getGamepads();
   readonly attribute long maxTouchPoints;
   readonly attribute boolean webdriver;
   readonly attribute DOMString? doNotTrack;

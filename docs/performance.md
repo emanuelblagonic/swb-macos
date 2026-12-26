@@ -3044,6 +3044,39 @@ the shell show no slowdown (the read-modify-write of 1,000 elements
 1,000 times 42 → 31 ms, case conversions 412 → 300 ms, the mapped
 arguments and the array pattern rows equal).
 
+### Element writes and typed array reads (M25 step 3a)
+
+The interpreter's `a[i] = v` and `a[0] = v` replace the value of a stored
+element without the general `put_value`, and `a[i]` of a typed array reads
+the element without the general `get_property` (ADR 0026 section 16; the idea
+is from the swb-macos fork). Five new `vm_bench` rows, and the rows around
+them, before and after on the same machine (`target/release/examples/vm_bench
+--only ROW`, alternating before and after, three rounds each, best of the
+best-of-5 of each run; the machine was busy with another agent's tests and
+the orchestrator's `just check`, load average 3 to 8, and the numbers of
+both sides moved by less than 1.5 % between rounds):
+
+| Row | Before (ms) | After (ms) | After / before |
+|---|---:|---:|---:|
+| `array: a[i] = a[i] + 1` over 1M elements, 5 passes | 276.9 | 240.9 | 0.87 |
+| `Uint8Array: a[i] = a[i] + 1` over 1M elements, 5 passes | 458.3 | 362.9 | 0.79 |
+| `Float64Array: a[i] = a[i] * 1.5` over 1M elements, 5 passes | 460.6 | 380.6 | 0.83 |
+| 4 x 4 matrix products in `Float32Array`s, 100k times | 552.0 | 462.7 | 0.84 |
+| 4 x 4 matrix products in an array, `a[0] = v`, 100k times | 27.6 | 20.8 | 0.75 |
+| `typed: sum a Float64Array of 1M elements` | 68.1 | 63.1 | 0.93 |
+| `typed: fill a Uint8Array of 1M elements` | 28.6 | 24.2 | 0.85 |
+| `for loop over 1M elements` (array reads, unchanged path) | 35.8 | 36.8 | 1.03 |
+| `fib(27)`, `o.x = o.x + o.y` (controls) | 30.0, 116.3 | 30.1, 112.2 | 1.00, 0.96 |
+
+The read of a typed array comes after the read of a dense array in the same
+instruction (two separate `if`s), and its function is out of line
+(`#[inline(never)]`): with `Option::or_else` in one expression, or the
+function inlined, the plain array read loop took 10 % and 5 % more time
+(36 to 40 ms), because the interpreter's big `match` is compiled
+differently. What stays is a 2 to 4 % loss on that one row, which the typed
+array and write rows pay back many times. Not run: the whole `just jsbench`
+(the machine was not idle).
+
 ### Global allocator (M8 11a2)
 
 jemalloc is the global allocator of `swb` and `swb-js` (ADR 0029; the

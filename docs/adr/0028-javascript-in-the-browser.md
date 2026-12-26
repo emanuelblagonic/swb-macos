@@ -623,7 +623,21 @@ Feature 4c2 notes:
 - (Feature 4c2: `console`.) The `js` crate's `console` has `log`,
   `info`, `warn`, `error` and `debug` in Chromium's shape (enumerable
   methods, `@@toStringTag` "console", an empty object as its prototype);
-  the sink gets the level. `ScriptRuntime` writes each line to the log
+  the sink gets the level. (M25 step 3a: it has all the methods of the
+  Console Standard, in Chromium's order and with `length` 0: `dir`,
+  `dirxml`, `table`, `trace`, `group`, `groupCollapsed`, `groupEnd`,
+  `clear`, `count`, `countReset`, `assert`, `time`, `timeLog`, `timeEnd`,
+  and Chromium's `profile`, `profileEnd` and `timeStamp`, which only
+  convert their label. All return `undefined`; a label that cannot be
+  converted (a symbol, a `toString` that throws) throws as in Chromium
+  (measured, `tools/probes/script-interfaces.json`). The state is bounded
+  (`builtins/console.rs`): 1,000 labels of at most 1,000 characters for the
+  counters and for the timers, an indent of at most 20 groups, and the
+  bounds of the formatter. `table` and `dir` write their first argument
+  like `log` (the Standard leaves the form of a table open). The text of
+  `count`, `timeEnd` and `assert` follows the Standard, since the probe
+  tool cannot read Chromium's console text. Chromium's `context()`,
+  `createTask()` and `memory` are not in swb.) `ScriptRuntime` writes each line to the log
   (target `console`) and to a buffer of the last 1,000 messages (16 KiB
   each), which `page.consoleMessages` returns.
 - (Feature 4c2: inline scripts; since feature 5c the scripts run in the

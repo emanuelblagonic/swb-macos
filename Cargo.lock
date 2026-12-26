@@ -3214,6 +3214,7 @@ dependencies = [
  "aes",
  "cbc",
  "encoding_rs",
+ "flate2",
  "getrandom 0.3.4",
  "ghash",
  "hmac",

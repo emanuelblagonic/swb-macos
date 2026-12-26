@@ -176,6 +176,8 @@ https://streams.spec.whatwg.org/: `ReadableStream`, `WritableStream`,
 `TransformStream`, their default readers, writers and controllers, the
 pipe options, the queuing strategies and `GenericTransformStream`,
 copied on 18 December 2026),
+`crates/web/idl/compression.idl` (the Compression Standard,
+https://compression.spec.whatwg.org/, 23 December 2026),
 `crates/web/idl/fullscreen.idl` (the Fullscreen API Standard,
 https://fullscreen.spec.whatwg.org/, copied on 2 December 2026),
 `crates/web/idl/canvas.idl` (the HTML Living Standard: `ImageData`,

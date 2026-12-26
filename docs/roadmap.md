@@ -807,7 +807,7 @@ main):
    not the canvas and WebGL parts), 05596c0e (`engine/src/document/blobs.rs`,
    `net/src/builtin.rs`, `net/src/request.rs` and the loaders), 241ce14c
    (only `engine/src/blob_images.rs` and its hooks).
-3. Works items 3 and 4, in two steps: 3a (console, compression streams,
+3. Works items 3 and 4, in two steps: 3a (done, results below; console, compression streams,
    `getGamepads`, the fast path) and 3b (Resource Timing, the `DOMException`
    stack, the observers). Fork: de0f4e5d (`js/src/builtins/console.rs`),
    4e721b24 (`web/src/streams/compression.rs`, `deflate.rs`,
@@ -894,6 +894,32 @@ and blob images that nothing names (ADR 0065).
   budget.
 - Media from `blob:` URLs of a `Blob`, frames and `window.open()` of Blob
   URLs stay in the backlog.
+
+### M25 step 3a: results (2026-12-26)
+
+- `console` has all methods of the Console Standard, in Chromium 148's
+  order and shape (`length` 0), also `profile`, `profileEnd` and
+  `timeStamp`. Its state is bounded: 1,000 labels of at most 1,000
+  characters, at most 20 group indents. `table` prints like `log`.
+- `CompressionStream` and `DecompressionStream` (`deflate`,
+  `deflate-raw`, `gzip`) over `flate2`, with the frames of RFC 1950 and
+  1952 made in swb. Chunk sizes and messages follow Chromium 148. The
+  decompressor makes one chunk of 64 KiB at a time and waits for the back
+  pressure, so a decompression bomb (8 MiB to 1.3 GiB) stays at about
+  150 MiB.
+- `navigator.getGamepads()` gives four `null`s, in secure contexts, not in
+  workers. The `Gamepad` interfaces and events are missing (backlog).
+- Interpreter: element writes of arrays and element reads of typed arrays
+  skip the general path (ADR 0026 section 16). `vm_bench`: typed array
+  read-modify-write 458 to 363 ms and 461 to 381 ms, array writes 277 to
+  241 ms, plain array reads 35.8 to 36.8 ms (+3 %).
+- Probes `script-interfaces.json` and `streams-compression.json`
+  (Chromium 148, three equal runs). Departures: `console.context`,
+  `createTask` and `memory`; the gamepad interfaces; zlib's reason texts
+  and compressed bytes (the probe compares properties).
+- Review: no must-fix finding; the fast path is correct for holes,
+  attributes, exotic objects and typed arrays out of bounds. Documented:
+  the 128 KiB limit of gzip headers, the label bounds of `console`.
 
 ## M26: DOM members, XML, the 2D canvas (planned)
 
@@ -3785,13 +3811,34 @@ findings to the area where they belong.
   (the probe rows read it and `visualViewport`; the test defines a stand-in
   for `visualViewport`). (M15 step 5)
 - Interfaces that YouTube's scripts test for and swb lacks: `AudioContext`,
-  `ClipboardItem` (also no `onclipboardchange`), `CompressionStream`,
-  `DecompressionStream`, `DOMError`, `GeolocationPositionError`,
+  `ClipboardItem` (also no `onclipboardchange`), `DOMError`,
+  `GeolocationPositionError`,
   `IDBKeyRange`, `MediaMetadata`, `Notification`, `OfflineAudioContext`,
   `OffscreenCanvas`, `Path2D`, `PressureObserver`, `Profiler`,
   `ReadableStreamBYOBReader`, `SharedWorker`, `SuppressedError`,
   `WebAssembly`, `WebGL2RenderingContext` (M23 adds the last one).
-  (M20 step 1; M22 step 4 for `ClipboardItem`)
+  (M20 step 1; M22 step 4 for `ClipboardItem`; M25 step 3a for
+  `CompressionStream` and `DecompressionStream`)
+- The interfaces of gamepads: `navigator.getGamepads()` exists (an array
+  of four `null`s, only in a secure context, as in Chromium 148), but
+  `Gamepad`, `GamepadButton`, `GamepadHapticActuator`, `GamepadEvent` and
+  the window handlers `ongamepadconnected` and `ongamepaddisconnected` do
+  not (Chromium 148 has them; `tools/probes/script-interfaces.json`, case
+  `gamepads`). A page that tests `typeof Gamepad` or sets the handler's
+  property sees the difference. (M25 step 3a)
+- `console`: Chromium's `context()`, `createTask()` and the accessor
+  `memory` are not in swb; `table()` writes its first argument like
+  `log()` and draws no table; the time of `timeEnd()` and `timeLog()` is in
+  whole milliseconds (`label: 3 ms`). The probe tool cannot read the text
+  that Chromium's console shows, so these texts follow the Console Standard
+  and Node.js. (M25 step 3a)
+- `DecompressionStream`: the reason of an error in the DEFLATE data is always
+  "invalid deflate data" (zlib has many: "invalid block type", "invalid
+  stored block lengths", ...); `flate2` gives no reason. Parsing the
+  DEFLATE blocks in swb would give them. A gzip header longer than 128 KiB
+  fails (zlib accepts it; not measured), and the header parse looks at the
+  whole stored header again for each input chunk (bounded by the 128 KiB; a
+  state machine would make it linear). (M25 step 3a and its review)
 - `navigator.deviceMemory` is the constant 32, the value of the machine that
   captured the YouTube fixture (the replayed `next` bodies hold it). A
   fixture captured on another machine needs the same value, or the rule

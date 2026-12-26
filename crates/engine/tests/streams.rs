@@ -7,9 +7,17 @@
 //! and a pipe in a worker) and `tools/probes/streams-bodies.json` (`body` of requests and
 //! responses, `new Response(stream)`, `Blob.stream()`, the states of a body after each kind of
 //! read, `clone()`, the order of the settlements of `text()` against microtasks, messages and
-//! timers, and a body in a worker) compared with Chromium 148's values in `data/` (three equal runs of
+//! timers, and a body in a worker) and `tools/probes/streams-compression.json` (M25 step 3a:
+//! `CompressionStream` and `DecompressionStream`: the shape, the format names, the bytes and the
+//! chunks of the output, the types of chunks, the errors of bad, truncated and trailing data,
+//! the back pressure of a decompression, `pipeThrough`, a worker) compared with Chromium 148's
+//! values in `data/` (three equal runs of
 //! `swbtools probe --json --compact` each). Each case runs twice in virtual time; the runs must
-//! be equal. `DEPARTURES` lists the values where swb differs on purpose.
+//! be equal. `DEPARTURES` lists the values where swb differs on purpose. The compression probe
+//! hides two differences of the codecs: it cuts the reason of zlib's "invalid ..." messages
+//! (swb says "invalid deflate data": `flate2` gives no reason) and it reports properties of the
+//! compressed output in place of its sizes (zlib and `miniz_oxide` make other bytes for data
+//! that is not trivial).
 
 #![allow(clippy::unwrap_used, reason = "a test program")]
 
@@ -39,6 +47,11 @@ const PROBES: &[(&str, &str, &str)] = &[
         "bodies",
         include_str!("../../../tools/probes/streams-bodies.json"),
         include_str!("data/streams-bodies.json"),
+    ),
+    (
+        "compression",
+        include_str!("../../../tools/probes/streams-compression.json"),
+        include_str!("data/streams-compression.json"),
     ),
 ];
 
@@ -86,48 +99,6 @@ const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
         "[0][2]",
         r#""s.highWaterMark,s.size,abort,close,start,type,write""#,
         MEMBER_ORDER,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].CompressionStream[0]",
-        r#""undefined""#,
-        NO_COMPRESSION,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].CompressionStream[1]",
-        "null",
-        NO_COMPRESSION,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].CompressionStream[2]",
-        "null",
-        NO_COMPRESSION,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].DecompressionStream[0]",
-        r#""undefined""#,
-        NO_BYTE_STREAMS,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].DecompressionStream[1]",
-        "null",
-        NO_BYTE_STREAMS,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].DecompressionStream[2]",
-        "null",
-        NO_BYTE_STREAMS,
     ),
     (
         "bodies",
@@ -238,10 +209,6 @@ const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
 
 /// Why swb has no byte streams.
 const NO_BYTE_STREAMS: &str = "no byte streams (ADR 0058 section 1): the BYOB reader, the byte stream controller and the BYOB request do not exist";
-
-/// Why swb has no compression streams.
-const NO_COMPRESSION: &str =
-    "`CompressionStream` and `DecompressionStream` are not in swb (ADR 0058 section 1)";
 
 /// Why a request with a stream as its body is refused.
 const NO_REQUEST_STREAMS: &str = "a `ReadableStream` as the body of a `Request` or of `fetch()` is a `TypeError` in swb (ADR 0058 section 1: no request streams; axios tests for them inside `try`). Chromium sends it with `duplex: 'half'` (and `fetch()` fails over HTTP/1.1); its messages for `keepalive` and `no-cors` differ too";

@@ -8769,6 +8769,44 @@ IDL.
   (`selection-huge-value-js-on`, `set-range-text-growing-value-js-on`,
   `set-range-text-over-budget-js-on`).
 
+### Console, compression streams, gamepads and the element fast path (M25 step 3a)
+
+- `tools/probes/script-interfaces.json` (the cases `console-shape`, `console-calls`
+  and `gamepads`; three equal runs of `swbtools probe --json --compact`) holds
+  Chromium 148's values in `crates/web/tests/data/script-interfaces.json`;
+  `crates/web/tests/script_interfaces.rs` runs every query in swb, with and
+  without the GC stress mode, and lists the departures (`console.context`,
+  `createTask` and `memory`; the interfaces `Gamepad`, `GamepadEvent` and the
+  window's handlers). The probe tool cannot read Chromium's console text, so
+  the text of the methods (labels, `count`, `timeEnd`, `assert`, groups) is
+  tested against the Console Standard: `crates/js/tests/vm.rs` (`CONSOLE`) and
+  `crates/js/tests/console_limits.rs` (the bounds: 1,000 labels, 1,000
+  characters, 20 groups, large and cyclic values).
+- `tools/probes/streams-compression.json` (the cases `compression-shape`,
+  `compression-bytes`, `compression-chunk-types`, `decompression-errors`,
+  `decompression-chunks`, `compression-pipes` and `compression-worker`)
+  holds Chromium 148's values in
+  `crates/engine/tests/data/streams-compression.json`;
+  `crates/engine/tests/streams.rs` compares them (see ADR 0058, "Implementation
+  notes (M25 step 3a)"). Record it with
+  `uv run --project tools swbtools probe --json --compact tools/probes/streams-compression.json`
+  three times; the file is deterministic apart from the departures that the
+  probe already hides (the sizes of compressed data, the reasons of zlib).
+  `crates/web/tests/streams.rs` runs the file in the GC stress mode and tests
+  that a decompression waits for its reader and survives collections;
+  `crates/web/src/streams/deflate.rs` has the unit tests of the codecs (also a
+  64 MiB bomb that comes one chunk at a time).
+- The element fast path (ADR 0026 section 16): `crates/js/tests/fast_paths.rs`
+  (`element_writes`, `typed_array_elements`; the expected output is from
+  Node.js) and `fast_paths_hostile.rs` (`element_write_loops_end_at_the_deadline`).
+  `just jsbench` has the programs `array: a[i] = a[i] + 1`, `Float64Array: ...`,
+  `Uint8Array: ...` and the two matrix products (`docs/performance.md`).
+- Hostile cases (`tools/swbtools/hostile_cases/compression.py`, run by name with
+  `just hostile NAME`): `streams-decompression-bomb-unread`,
+  `streams-decompression-bomb-read`, `streams-compression-endless-input`,
+  `streams-compression-unread-writes` and
+  `streams-console-state-and-large-values`.
+
 ## Python tools: development
 
 - Package: `tools/swbtools/`. Tests: `tools/tests/`. Run `just tools-check`

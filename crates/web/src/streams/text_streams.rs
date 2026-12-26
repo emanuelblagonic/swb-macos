@@ -19,11 +19,9 @@ use crate::bindings::{self as b, Cx, Platform};
 use crate::generated as g;
 use crate::generated::types::TextDecoderOptions;
 use crate::state::WebState;
-use crate::text_codec::{self, DecoderData, MAX_DECODE_BYTES};
+use crate::text_codec::{self, DecoderData, MAX_DECODE_BYTES, NOT_A_BUFFER};
 
-/// Chromium's messages of a chunk that is not a buffer source, and of bad
-/// input with `fatal`.
-const NOT_A_BUFFER: &str = "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.";
+/// Chromium's message of bad input with `fatal`.
 const NOT_VALID: &str = "The encoded data was not valid.";
 
 /// The data of a `TextDecoderStream`.
@@ -257,7 +255,7 @@ impl g::text_decoder_stream::TextDecoderStreamImpl for WebState {
         })?;
         let object = cx.new_instance::<WebState>(data)?;
         let realm = cx.realm();
-        let transform = ts::set_up_text(cx.rt, realm, object, ts::Transformer::Decoder)?;
+        let transform = ts::set_up_for(cx.rt, realm, object, ts::Transformer::Decoder)?;
         data_mut::<DecoderStreamData>(cx.rt, object)?.transform = Some(transform);
         Ok(object)
     }
@@ -293,7 +291,7 @@ impl g::text_encoder_stream::TextEncoderStreamImpl for WebState {
         })?;
         let object = cx.new_instance::<WebState>(data)?;
         let realm = cx.realm();
-        let transform = ts::set_up_text(cx.rt, realm, object, ts::Transformer::Encoder)?;
+        let transform = ts::set_up_for(cx.rt, realm, object, ts::Transformer::Encoder)?;
         data_mut::<EncoderStreamData>(cx.rt, object)?.transform = Some(transform);
         Ok(object)
     }

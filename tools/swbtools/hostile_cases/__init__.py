@@ -70,6 +70,7 @@ MODULES = (
     "document_all",
     "crypto_subtle",
     "streams",
+    "compression",
     "fetch_bodies",
     "outline_radius",
     "webgl",

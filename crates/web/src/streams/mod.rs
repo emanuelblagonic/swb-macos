@@ -52,9 +52,11 @@
 //! that would start a collection.
 
 pub(crate) mod body_source;
+mod compression;
 pub(crate) mod default_controller;
 pub(crate) mod default_reader;
 mod default_writer;
+mod deflate;
 mod iteration;
 mod pipe;
 mod queue;

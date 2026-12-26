@@ -94,6 +94,32 @@ const PROGRAMS: &[(&str, &str)] = &[
          function run() { var s = 0; for (var i = 0; i < arr.length; i++) { s += arr[i]; } return s; }",
     ),
     (
+        "array: a[i] = a[i] + 1 over 1M elements, 5 passes",
+        "var arr = []; for (var i = 0; i < 1000000; i++) arr[i] = i;
+         function run() { for (var k = 0; k < 5; k++) { for (var i = 0; i < arr.length; i++) { arr[i] = arr[i] + 1; } } return arr[10]; }",
+    ),
+    (
+        "Float64Array: a[i] = a[i] * 1.5 over 1M elements, 5 passes",
+        "var arr = new Float64Array(1000000); for (var i = 0; i < arr.length; i++) arr[i] = i;
+         function run() { for (var k = 0; k < 5; k++) { for (var i = 0; i < arr.length; i++) { arr[i] = arr[i] * 1.5; } } return arr[10]; }",
+    ),
+    (
+        "Uint8Array: a[i] = a[i] + 1 over 1M elements, 5 passes",
+        "var arr = new Uint8Array(1000000);
+         function run() { for (var k = 0; k < 5; k++) { for (var i = 0; i < arr.length; i++) { arr[i] = arr[i] + 1; } } return arr[10]; }",
+    ),
+    (
+        "4 x 4 matrix products in Float32Arrays, 100k times",
+        "var a = new Float32Array(16), b = new Float32Array(16), o = new Float32Array(16); for (var i = 0; i < 16; i++) { a[i] = i * 0.25 + 1; b[i] = 17 - i; }
+         function mul(o, a, b) { for (var i = 0; i < 4; i++) { for (var j = 0; j < 4; j++) { var s = 0; for (var k = 0; k < 4; k++) { s += a[i * 4 + k] * b[k * 4 + j]; } o[i * 4 + j] = s; } } }
+         function run() { for (var n = 0; n < 100000; n++) { mul(o, a, b); } return o[5]; }",
+    ),
+    (
+        "4 x 4 matrix products in an array, a[0] = v, 100k times",
+        "var m = []; for (var i = 0; i < 48; i++) m.push(i * 0.25 + 1);
+         function run() { var o = m.slice(32); for (var n = 0; n < 100000; n++) { o[0] = m[0] * m[16] + m[1] * m[20] + m[2] * m[24] + m[3] * m[28]; o[1] = m[0] * m[17] + m[1] * m[21]; o[2] = o[0] + o[1]; o[3] = o[2]; } return o[3]; }",
+    ),
+    (
         "join 1M elements",
         "var arr = []; for (var i = 0; i < 1000000; i++) arr[i] = i;
          function run() { return arr.join().length; }",

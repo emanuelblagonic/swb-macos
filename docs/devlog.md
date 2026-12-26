@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-26: M25 step 3a, console, compression streams, the fast path
+
+- All methods of `console`, `CompressionStream` and
+  `DecompressionStream`, `navigator.getGamepads()`, and a fast path of
+  the interpreter for array element writes and typed array reads, from
+  the fork's code (de0f4e5d, 4e721b24, 241ce14c, 6367f900) measured
+  again in Chromium 148.
+- Changed from the fork: the decompressor waits for back pressure, one
+  chunk of 64 KiB at a time (the fork's made all output of a chunk at
+  once); `getGamepads()` has 4 slots (Chromium 148 on Linux; the fork
+  8); the typed array read is out of line, because the fork's form made
+  plain array reads 10 % slower.
+- Decisions for the milestone review: the `Gamepad` interfaces and
+  events are left out (no gamepads in swb; backlog); `console` texts
+  follow the Console Standard and Node.js, because the probe tool cannot
+  read Chromium's console text.
+- The review found no must-fix item. Two limits are now documented.
+- Next: step 3b (Resource Timing), then step 4.
+
 ## 2026-12-26: M25 step 2, synchronous XHR and Blob URLs
 
 - Synchronous `XMLHttpRequest` in a window and `blob:` URLs for images,

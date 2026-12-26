@@ -78,7 +78,7 @@ mod atomics;
 mod bigint;
 mod boolean;
 mod collection;
-mod console;
+pub(crate) mod console;
 mod data_view;
 mod date;
 mod date_get;

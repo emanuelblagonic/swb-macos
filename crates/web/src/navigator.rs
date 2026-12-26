@@ -47,6 +47,10 @@ const HARDWARE_CONCURRENCY: u64 = 4;
 /// match the bodies only with this value. A constant keeps runs equal.
 const DEVICE_MEMORY: f64 = 32.0;
 
+/// The length of the array of `navigator.getGamepads()`: the slots of
+/// Chromium 148 on Linux.
+const GAMEPAD_SLOTS: usize = 4;
+
 /// `navigator.connection` (Network Information API,
 /// <https://wicg.github.io/netinfo/>): a fixed good connection, as
 /// Chromium's `effectiveType` `4g` with `rtt` 0 and `saveData` false.
@@ -154,6 +158,13 @@ impl g::navigator::NavigatorImpl for WebState {
         data: swb_js::Value,
     ) -> b::Result<bool> {
         send_beacon(cx, &url, data)
+    }
+
+    /// Without a gamepad Chromium 148 gives a new array of four `null`s for
+    /// each call (measured on Linux, `tools/probes/script-interfaces.json`).
+    /// swb knows no gamepads. Games call it in every frame.
+    fn get_gamepads(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<Vec<swb_js::Value>> {
+        Ok(vec![swb_js::Value::Null; GAMEPAD_SLOTS])
     }
 
     fn clipboard(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {

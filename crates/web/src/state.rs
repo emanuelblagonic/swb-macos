@@ -126,6 +126,11 @@ impl Place {
 #[derive(Default)]
 pub(crate) struct WebState {
     glue: GlueState,
+    /// The method of `WritableStreamDefaultWriter` that is running
+    /// (`"write"` or `"close"`): a compression stream names it in the
+    /// message of an error that its algorithm makes synchronously inside
+    /// the call, as Chromium does.
+    pub(crate) writer_call: Option<&'static str>,
     /// The current document.
     pub(crate) doc: Box<DocState>,
     /// The other documents of the runtime by key; the entry of the current

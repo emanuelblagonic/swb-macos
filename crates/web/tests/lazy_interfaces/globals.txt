@@ -63,6 +63,8 @@ Promise:dwc
 CanvasRenderingContext2D:dwc
 CanvasGradient:dwc
 ImageData:dwc
+CompressionStream:dwc
+DecompressionStream:dwc
 FontFace:dwc
 FontFaceSet:dwc
 Screen:dwc
