@@ -4,6 +4,19 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-26: a frame on 8 cores
+
+- macOS draws a frame in 16 bands on 8 threads (ADR 0186). A page with an animation over its whole window takes 46 ms
+  for a frame at 1440 x 900 CSS px and two device px, 210 ms before. Four pages are 2 to 4.5 times as fast.
+- The raster of parts (ADR 0044 section 18) made this possible: any part of a frame has the bits of the full frame, and
+  1,500 random lists check it for the bands. What several bands need (a composited layer, the coverage of a clip path)
+  is made once.
+- The work limits took the longest. Bands that share one budget leave out other groups than one pass does; so each has
+  its own, with a limit for all of them, and one pass draws the frame when a limit is reached.
+- The test of the video placement found an older defect: on a page with frames a video was not placed at whole device
+  pixels.
+- Next: do not draw what did not change, and let the graphics card put the frame together.
+
 ## 2026-12-26: the original's page zoom (M24) in the port
 
 - Merged the 10 commits of senko/swb up to 55a22f9d: page zoom, with layout at the device scale (ADR 0063).

@@ -39,7 +39,7 @@ are tagged as sRGB: the window server converts on the GPU. softbuffer stays
 the way on the other systems.
 
 **Large images in bands.** An image whose drawn rectangle has at least 192 Ki
-pixels is drawn in bands of 32 rows by up to 6 threads. The bands start at
+pixels is drawn in bands of 32 rows by up to 6 threads (8 since ADR 0186). The bands start at
 fixed rows and the choice depends on the size of the whole image, so a raster
 of parts still equals a full raster. A band samples at positions with another
 rounding: single pixels differ from one pass by one level. For that reason

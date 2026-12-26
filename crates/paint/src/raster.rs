@@ -73,7 +73,7 @@ use std::sync::Arc;
 use swb_dom::NodeId;
 use swb_layout::{GroupTransform, Matrix, Point, Rect, StickyCache, has_rounded_corner};
 use swb_style::{MixBlendMode, Rgba};
-use swb_text::FontContext;
+use swb_text::{Glyphs, MaskStyle};
 use tiny_skia::{
     FillRule, FilterQuality, IntSize, Mask, Paint, Path, PathBuilder, Pattern, Pixmap, PixmapMut,
     PixmapPaint, SpreadMode, Stroke, Transform,
@@ -88,6 +88,7 @@ use crate::svg::MAX_RENDER_PIXELS;
 use crate::svg::{FrameBudget, VectorCache};
 
 mod backdrop;
+mod bands;
 mod blend;
 mod border;
 mod border_image;
@@ -112,10 +113,13 @@ mod radial;
 mod ramp;
 mod region;
 mod shaded;
+mod share;
 mod strips;
 mod svg_clip;
 mod transform_layer;
 
+#[cfg(test)]
+pub(crate) use bands::TEST_ROWS;
 use blend::blend_mode;
 pub use cache::{CacheStats, RasterCache};
 use composited::Composited;
@@ -134,8 +138,11 @@ pub(crate) use gradient_layer::MAX_GRADIENT_TILES;
 use gradient_layer::TilePlan;
 use image_fast::FastImage;
 use layers::{Budget, Layer, LayerKind, NewLayer, Skipped, SvgClipLayer};
+#[cfg(test)]
+pub(crate) use parallel::TEST_IMAGE_BANDS;
 use region::Region;
-pub use strips::{rasterize, rasterize_in_strips, rasterize_region};
+use share::Share;
+pub use strips::{rasterize, rasterize_frame, rasterize_in_strips, rasterize_region};
 use svg_clip::ClipResult;
 use transform_layer::GroupItems;
 
@@ -166,7 +173,9 @@ const MAX_TRANSFORM_DEPTH: usize = 8;
 
 /// Supplies the resources of a document to the rasterizer: its decoded
 /// images and the content of its frames.
-pub trait ImageSource {
+///
+/// The threads of a raster share it.
+pub trait ImageSource: Sync {
     /// The decoded image, if it is loaded.
     fn image(&self, image: &ImageRef) -> Option<&DecodedImage>;
 
@@ -380,6 +389,8 @@ struct Rasterizer<'a> {
     mask: Option<Mask>,
     /// The rendering budget of this frame for SVG images.
     vectors: &'a mut FrameBudget,
+    /// What the bands of the raster share; `None` in a raster of one band.
+    share: Option<&'a Share>,
     /// The translation of the enclosing transform groups, in CSS px.
     translation: Point,
     /// The area that can be visible, in CSS px, in the coordinates that
@@ -457,11 +468,18 @@ impl Rasterizer<'_> {
         items: &[DisplayItem],
         range: std::ops::Range<usize>,
         ends: &[usize],
-        fonts: &mut FontContext,
+        fonts: &Glyphs<'_>,
         images: &dyn ImageSource,
     ) {
+        let open = (self.layers.len(), self.clips.len());
         let mut i = range.start;
         while i < range.end {
+            if self.stopped() {
+                self.layers.truncate(open.0);
+                self.clips.truncate(open.1);
+                self.mask = None;
+                break;
+            }
             let Some(item) = items.get(i) else {
                 break;
             };
@@ -533,6 +551,23 @@ impl Rasterizer<'_> {
         }
     }
 
+    /// Tells the other bands of the raster what this one charged to its budgets
+    /// since the last call. True if the bands stop ([`Share`]): then their
+    /// pixels are not used, and what is being made is not complete.
+    fn stopped(&mut self) -> bool {
+        let Some(share) = self.share else {
+            return false;
+        };
+        let work = self.budget.work();
+        if work != self.budget.told {
+            share.charge(&self.budget.told, &work, &self.budget.most_of_bands());
+            self.budget.told = work;
+        }
+        let stopped = share.stopped();
+        self.budget.skipped.layers |= stopped;
+        stopped
+    }
+
     /// True if a drawing in `area` (CSS px, the coordinates that `params`
     /// maps to device px) can change a pixel that matters: it is in the
     /// visible area, and in a raster of parts it touches one of them.
@@ -551,7 +586,7 @@ impl Rasterizer<'_> {
     }
 
     #[allow(clippy::too_many_lines)] // One arm per item.
-    fn item(&mut self, item: &DisplayItem, fonts: &mut FontContext, images: &dyn ImageSource) {
+    fn item(&mut self, item: &DisplayItem, fonts: &Glyphs<'_>, images: &dyn ImageSource) {
         match item {
             DisplayItem::Rect { rect, radii, color } => self.fill_rect(*rect, radii, *color),
             DisplayItem::Border {
@@ -1008,7 +1043,7 @@ impl Rasterizer<'_> {
         self.layers.push(layer);
     }
 
-    fn pop_layer(&mut self, images: &dyn ImageSource, fonts: &mut FontContext) {
+    fn pop_layer(&mut self, images: &dyn ImageSource, fonts: &Glyphs<'_>) {
         self.mask = None;
         let Some(mut layer) = self.layers.pop() else {
             return;
@@ -1131,13 +1166,8 @@ impl Rasterizer<'_> {
         if part == rect {
             return Some((pixmap, origin));
         }
-        let within = tiny_skia::IntRect::from_xywh(
-            part.x as i32 - origin.0,
-            part.y as i32 - origin.1,
-            part.width as u32,
-            part.height as u32,
-        )?;
-        Some((pixmap.clone_rect(within)?, (part.x as i32, part.y as i32)))
+        let cropped = part_of(&pixmap, origin, part)?;
+        Some((cropped, (part.x as i32, part.y as i32)))
     }
 
     /// A new transparent pixmap for a layer, if it fits into the budget of
@@ -1203,7 +1233,7 @@ impl Rasterizer<'_> {
         (font, size, smoothing): (swb_text::FontId, f32, swb_text::Smoothing),
         glyphs: &[swb_layout::PositionedGlyph],
         (color, stroke): (Rgba, Option<f32>),
-        fonts: &mut FontContext,
+        fonts: &Glyphs<'_>,
     ) {
         if color.is_transparent() {
             return;
@@ -1239,37 +1269,43 @@ impl Rasterizer<'_> {
             }
             return;
         }
+        // The glyphs that can reach the visible area (the same margins as
+        // `DisplayItem::bounds`), before masks are made.
+        let shown: Vec<_> = glyphs
+            .iter()
+            .filter_map(|g| {
+                let x = start.x + g.x * scale;
+                let y = baseline_y + (g.y * scale).round();
+                let hidden = x - device_size > visible.right()
+                    || x + 4.0 * device_size < visible.x
+                    || y - 3.0 * device_size > visible.bottom()
+                    || y + 2.0 * device_size < visible.y;
+                let (pixel_x, subpixel) = subpixel_position(x);
+                (!hidden).then_some((g.id, subpixel, pixel_x as i64, y as i64))
+            })
+            .collect();
+        if shown.is_empty() {
+            return;
+        }
+        let style = MaskStyle {
+            font,
+            size: device_size,
+            stroke: stroke.map(|width| width * scale),
+            smoothing,
+        };
+        // All masks first, so that the threads of other bands do not wait for
+        // the drawing.
+        let mut masks = Vec::with_capacity(shown.len());
+        fonts.masks(&style, shown.iter().map(|g| (g.0, g.1)), |m| masks.push(m));
         let Some(mut pixmap) = self.surface_mut() else {
             return;
         };
-        for g in glyphs {
-            let x = start.x + g.x * scale;
-            let y = baseline_y + (g.y * scale).round();
-            // Skip glyphs that cannot reach the visible area (the same
-            // margins as `DisplayItem::bounds`) before rasterizing them.
-            if x - device_size > visible.right()
-                || x + 4.0 * device_size < visible.x
-                || y - 3.0 * device_size > visible.bottom()
-                || y + 2.0 * device_size < visible.y
-            {
-                continue;
-            }
-            let (pixel_x, subpixel) = subpixel_position(x);
-            let mask = match stroke {
-                None => fonts.smoothed_glyph_mask(font, g.id, device_size, subpixel, smoothing),
-                Some(width) => fonts.glyph_stroke_mask(
-                    font,
-                    g.id,
-                    device_size,
-                    subpixel,
-                    (width * scale, smoothing),
-                ),
-            };
+        for (&(_, _, x, y), mask) in shown.iter().zip(masks) {
             let Some(mask) = mask else {
                 continue;
             };
-            let left = (pixel_x as i64).saturating_add(i64::from(mask.left)) - surface.x as i64;
-            let top = (y as i64).saturating_add(i64::from(mask.top)) - surface.y as i64;
+            let left = x.saturating_add(i64::from(mask.left)) - surface.x as i64;
+            let top = y.saturating_add(i64::from(mask.top)) - surface.y as i64;
             let alpha = AlphaMask {
                 data: &mask.data,
                 width: mask.width,
@@ -1288,7 +1324,7 @@ impl Rasterizer<'_> {
         glyphs: &[swb_layout::PositionedGlyph],
         start: Point,
         alpha: u8,
-        fonts: &mut FontContext,
+        fonts: &Glyphs<'_>,
     ) {
         let scale = self.params.scale;
         let baseline = start.y.round();
@@ -1553,6 +1589,17 @@ fn layer_rect(pixmap: &Pixmap, origin: (i32, i32)) -> Rect {
         pixmap.width() as f32,
         pixmap.height() as f32,
     )
+}
+
+/// The part `part` (whole target device px inside the layer) of a layer
+/// `pixmap` at `origin`.
+fn part_of(pixmap: &Pixmap, origin: (i32, i32), part: Rect) -> Option<Pixmap> {
+    pixmap.clone_rect(tiny_skia::IntRect::from_xywh(
+        part.x as i32 - origin.0,
+        part.y as i32 - origin.1,
+        part.width as u32,
+        part.height as u32,
+    )?)
 }
 
 /// A rendered mask layer.

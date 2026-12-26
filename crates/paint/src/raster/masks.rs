@@ -4,7 +4,8 @@
 
 use swb_layout::{Point, Rect, has_rounded_corner};
 use swb_style::CompositeOperator;
-use swb_text::FontContext;
+use swb_text::Glyphs;
+use tiny_skia::IntRect;
 
 use crate::display_list::{DisplayItem, Radii};
 
@@ -28,7 +29,7 @@ impl Rasterizer<'_> {
         origin: (i32, i32),
         layers: &[MaskLayer],
         images: &dyn ImageSource,
-        fonts: &mut FontContext,
+        fonts: &Glyphs<'_>,
     ) -> bool {
         let Some(size) = IntSize::from_wh(pixmap.width(), pixmap.height()) else {
             return false;
@@ -39,7 +40,21 @@ impl Rasterizer<'_> {
             self.budget.skipped.layers = true;
             return false;
         }
-        let mut values = vec![0; pixmap.data().len() / 4];
+        // In a raster of parts, only the rows of the parts.
+        let rect = super::layer_rect(pixmap, origin);
+        let Some(shown) = self.limit(rect) else {
+            return false;
+        };
+        let (top, rows) = ((shown.y - rect.y) as u32, shown.height as u32);
+        let Some(part) = IntRect::from_xywh(0, top as i32, size.width(), rows) else {
+            return false;
+        };
+        let width = size.width() as usize;
+        let range = top as usize * width..(top + rows) as usize * width;
+        let mut coverage = vec![0; pixmap.data().len() / 4];
+        let Some(values) = coverage.get_mut(range.clone()) else {
+            return false;
+        };
         for (i, layer) in layers.iter().enumerate().rev() {
             // The bottom layer's operator is ignored.
             let op = if i + 1 == layers.len() {
@@ -52,9 +67,10 @@ impl Rasterizer<'_> {
                 // No image: the layer does not take part.
                 LayerPixels::Transparent => {}
                 LayerPixels::Pixels(p, clip) => {
-                    let source = mask::coverage(p.data(), layer.luminance);
-                    let clip = clip.as_ref().map(Mask::data);
-                    mask::composite(op, &source, clip, &mut values);
+                    let pixels = p.data().get(range.start * 4..range.end * 4);
+                    let source = mask::coverage(pixels.unwrap_or(&[]), layer.luminance);
+                    let clip = clip.as_ref().and_then(|c| c.data().get(range.clone()));
+                    mask::composite(op, &source, clip, values);
                 }
                 LayerPixels::OverBudget => return false,
             }
@@ -62,10 +78,7 @@ impl Rasterizer<'_> {
         if values.iter().all(|&a| a == 0) {
             return false;
         }
-        let Some(coverage) = Mask::from_vec(values, size) else {
-            return false;
-        };
-        pixmap.apply_mask(&coverage);
+        super::coverage::multiply(pixmap, &coverage, &[part]);
         true
     }
 
@@ -79,7 +92,7 @@ impl Rasterizer<'_> {
         origin: (i32, i32),
         size: IntSize,
         images: &dyn ImageSource,
-        fonts: &mut FontContext,
+        fonts: &Glyphs<'_>,
     ) -> LayerPixels {
         if matches!(layer.image, MaskLayerImage::Empty) {
             return LayerPixels::Transparent;

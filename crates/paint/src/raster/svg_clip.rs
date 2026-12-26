@@ -18,7 +18,7 @@ use swb_layout::{Matrix, Rect};
 use swb_style::{FillRule, Rgba};
 use tiny_skia::{IntRect, IntSize, Mask, Pixmap, PixmapPaint, Transform};
 
-use super::cache::{Coverage, CoverageKey};
+use super::cache::{Charges, Coverage, CoverageKey, RasterCache};
 use super::coverage::multiply;
 use super::path::{Scan, skia_path, skia_rule, skia_transform};
 use super::{ImageSource, Rasterizer, skia_rect, solid_paint};
@@ -89,10 +89,8 @@ impl Rasterizer<'_> {
     }
 
     /// The coverage of `clip` for a whole layer of `size` (see
-    /// [`Rasterizer::path_coverage`]): from the raster cache if it has the
-    /// same clip, matrix and size and the charges of the coverage fit into
-    /// the budgets, else computed (and kept, if no budget left anything
-    /// out).
+    /// [`Rasterizer::path_coverage`]): the one that another band of the raster
+    /// made, or [`Rasterizer::kept_coverage`].
     fn whole_coverage(
         &mut self,
         clip: &Arc<ClipPath>,
@@ -100,24 +98,51 @@ impl Rasterizer<'_> {
         size: IntSize,
         images: &dyn ImageSource,
     ) -> Option<Arc<Coverage>> {
-        let Some(cache) = images.raster_cache() else {
-            let values = self.path_coverage(clip, to_layer, size, 0)?;
-            return Coverage::new(values, size).map(Arc::new);
-        };
         let key = CoverageKey::new(clip, to_layer, (size.width(), size.height()));
-        if let Some((coverage, charges)) = cache.coverage(&key)
+        let cache = images.raster_cache();
+        let Some(share) = self.share else {
+            return Some(self.kept_coverage(&key, to_layer, size, cache)?.0);
+        };
+        // What this band made, and charged to its budgets.
+        let mut own = None;
+        let place = share.coverage(&key);
+        let shared = place.get_or_init(|| {
+            let (coverage, charges) = self.kept_coverage(&key, to_layer, size, cache)?;
+            share.hold(key.pixels() / 4, self.budget.max_layer_pixels);
+            own = Some(Arc::clone(&coverage));
+            Some((coverage, charges))
+        });
+        let (coverage, charges) = shared.as_ref()?;
+        if own.is_none() && !self.replay_shared(charges) {
+            self.budget.skipped.paths = true;
+            return None;
+        }
+        Some(Arc::clone(coverage))
+    }
+
+    /// The coverage of `key` with its charges: from the raster cache if it has
+    /// the same clip, matrix and size and the charges of the coverage fit into
+    /// the budgets, else computed (and kept, if no budget left anything out).
+    fn kept_coverage(
+        &mut self,
+        key: &CoverageKey,
+        to_layer: &Matrix,
+        size: IntSize,
+        cache: Option<&RasterCache>,
+    ) -> Option<(Arc<Coverage>, Charges)> {
+        if let Some((coverage, charges)) = cache.and_then(|c| c.coverage(key))
             && self.replay_charges(&charges)
         {
-            return Some(coverage);
+            return Some((coverage, charges));
         }
         let mark = self.mark_charges();
-        let values = self.path_coverage(clip, to_layer, size, 0);
-        let charges = self.end_charges(mark);
+        let values = self.path_coverage(&key.clip, to_layer, size, 0);
+        let (charges, complete) = self.end_charges(mark);
         let coverage = Arc::new(Coverage::new(values?, size)?);
-        if let Some(charges) = charges {
-            cache.keep_coverage(key, Arc::clone(&coverage), charges);
+        if let Some(cache) = cache.filter(|_| complete) {
+            cache.keep_coverage(key.clone(), Arc::clone(&coverage), charges.clone());
         }
-        Some(coverage)
+        Some((coverage, charges))
     }
 
     /// The coverage (one byte per layer pixel) of `clip` for a layer of

@@ -202,7 +202,7 @@ fn render_with_filter_budgets(
     r.budget.max_filter_pixels = max_filter_pixels;
     let mut fonts = FontContext::for_tests();
     for item in items {
-        r.item(item, &mut fonts, &NoImages);
+        r.item(item, &fonts.glyphs(), &NoImages);
     }
     assert_eq!(r.budget.layer_pixels, 0, "all layers are released");
     let (filters, layers) = (r.budget.skipped.filters, r.budget.skipped.layers);

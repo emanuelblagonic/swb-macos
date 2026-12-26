@@ -38,14 +38,13 @@ use std::time::Instant;
 
 use swb_layout::{Point, Rect};
 use swb_paint::{
-    Damage, DisplayList, ImageSource, MediaKeys, PixelRect, Pixmap, RasterParams, RasterReport,
-    Shift, Side,
+    Damage, DisplayList, MediaKeys, PixelRect, Pixmap, RasterParams, RasterReport, Shift, Side,
 };
 use swb_text::FontContext;
 
 use super::DocumentState;
+use crate::frames::Frames;
 use crate::frames::paint::FrameSource;
-use crate::frames::{FrameId, Frames};
 use crate::scrollers::scroll_range_scaled;
 
 /// What the last frame of a document drew.
@@ -132,12 +131,7 @@ impl DocumentState {
         };
         let started = Instant::now();
         let indicators = self.viewport_indicators();
-        let source = FrameSource::new(&self.images, frames, FrameId::TOP);
-        let images: &dyn ImageSource = if frames.count() == 0 {
-            &self.images
-        } else {
-            &source
-        };
+        let images = &FrameSource::new(&self.images, frames);
         let keys = swb_paint::media_keys(&list, images);
         // The last frame with the scroll since then, if it can be compared.
         let last = self
@@ -170,8 +164,9 @@ impl DocumentState {
                 },
             ),
             Damage::Full => {
-                swb_paint::fill(target, swb_style::Rgba::WHITE);
-                let report = swb_paint::rasterize(&list, target, params, fonts, images);
+                let white = swb_style::Rgba::WHITE;
+                let report =
+                    swb_paint::rasterize_frame(&list, target, params, white, fonts, images);
                 (report, FrameDamage::full(size))
             }
             Damage::Rects(rects) => {
@@ -266,7 +261,7 @@ impl DocumentState {
         let params = indicator_params(self.view.scale);
         match rects {
             None => {
-                swb_paint::rasterize(&list, target, params, fonts, &self.images);
+                swb_paint::rasterize(&list, target, params, fonts, &self.images.pictures());
             }
             Some(rects) => {
                 swb_paint::rasterize_region(
@@ -276,7 +271,7 @@ impl DocumentState {
                     rects,
                     None,
                     fonts,
-                    &self.images,
+                    &self.images.pictures(),
                 );
             }
         }
@@ -301,12 +296,7 @@ impl DocumentState {
             viewport_scroll: self.scroll,
             scale: self.view.scale,
         };
-        let source = FrameSource::new(&self.images, frames, FrameId::TOP);
-        let images: &dyn ImageSource = if frames.count() == 0 {
-            &self.images
-        } else {
-            &source
-        };
+        let images = &FrameSource::new(&self.images, frames);
         // The parts hold the boxes of the backdrop filters that they touch,
         // as the damage of a frame does.
         let keys = swb_paint::media_keys(&list, images);

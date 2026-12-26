@@ -40,7 +40,7 @@ use common::{answer, on_page_thread, repo_root};
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 use swb_automation::run_steps_recording;
@@ -617,14 +617,23 @@ fn srcset_candidates_follow_the_zoom() {
             // The new source is selected at the next style computation.
             answer(page, "document.body.offsetWidth");
         };
-        assert_eq!(images(), ["a.png"]);
+        // The network threads note the requests: a new one can come a moment
+        // after the style computation.
+        let expect_images = |names: &[&str]| {
+            let start = Instant::now();
+            while images().len() < names.len() && start.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(images(), names);
+        };
+        expect_images(&["a.png"]);
         press(&mut page, "ctrl+equal", 5);
         assert_eq!(page.zoom(), 2.0);
-        assert_eq!(images(), ["a.png", "b.png"]);
+        expect_images(&["a.png", "b.png"]);
         press(&mut page, "ctrl+equal", 2);
         assert_eq!(page.zoom(), 3.0);
         press(&mut page, "ctrl+equal", 1);
-        assert_eq!(images(), ["a.png", "b.png", "c.png"]);
+        expect_images(&["a.png", "b.png", "c.png"]);
         press(&mut page, "ctrl+0", 1);
         // The first image is cached, a request of it may or may not repeat; the zoom is back.
         assert_eq!(page.zoom(), 1.0);

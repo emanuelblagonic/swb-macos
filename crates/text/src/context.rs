@@ -11,7 +11,8 @@ use skrifa::{MetadataProvider, Tag};
 use crate::color_bitmap::{ColorBitmaps, ColorGlyph, PictureCache};
 use crate::error::TextError;
 use crate::face::{self, FaceDesc, FamilyDesc, LoadedFace};
-use crate::mask_cache::{MASK_CACHE_BUDGET, MaskCache, MaskKey};
+use crate::glyphs::{Caches, Glyphs, MaskStyle};
+use crate::mask_cache::{MASK_CACHE_BUDGET, MaskCache};
 use crate::matching::{self, Candidate, Desired};
 use crate::metrics::{self, FontMetrics};
 use crate::query::{FamilyName, FontQuery, FontStyle, GenericFamily, GenericFamilyMap};
@@ -150,6 +151,18 @@ pub(crate) struct Instance {
 impl Instance {
     pub(crate) fn synthesis(&self) -> Synthesis {
         self.key.synthesis
+    }
+
+    /// True if the glyphs are pictures.
+    pub(crate) fn has_pictures(&self) -> bool {
+        self.face
+            .as_ref()
+            .is_some_and(|face| face.bitmaps.is_some())
+    }
+
+    /// The number of the face in the context; `None` for the placeholder.
+    pub(crate) fn face_number(&self) -> Option<usize> {
+        self.key.face
     }
 
     /// The `size-adjust` ratio of the font (1 unless it is a web font
@@ -427,63 +440,40 @@ impl FontContext {
         subpixel: u8,
         smoothing: Smoothing,
     ) -> Option<Arc<GlyphMask>> {
-        let adjust = self.instance(font).map_or(1.0, Instance::size_adjust);
-        let size = sanitize_size(size * adjust);
-        let key = MaskKey {
+        let style = MaskStyle {
             font,
-            glyph,
-            size: size.to_bits(),
-            subpixel: subpixel.min(3),
-            stroke: 0,
-            smoothing: self.used_smoothing(smoothing),
+            size,
+            stroke: None,
+            smoothing,
         };
-        self.cached_mask(key)
+        self.glyphs().mask(&style, glyph, subpixel)
     }
 
-    /// The coverage mask of the outline stroke of a glyph (the stroke is
-    /// centered on the outline and `width` device pixels wide): as
-    /// [`FontContext::glyph_mask`], for `-webkit-text-stroke`. `None`
-    /// also if `width` is not positive.
-    pub fn glyph_stroke_mask(
-        &mut self,
-        font: FontId,
-        glyph: GlyphId,
-        size: f32,
-        subpixel: u8,
-        (width, smoothing): (f32, Smoothing),
-    ) -> Option<Arc<GlyphMask>> {
-        if !(width > 0.0 && width.is_finite()) {
-            return None;
-        }
-        let adjust = self.instance(font).map_or(1.0, Instance::size_adjust);
-        let size = sanitize_size(size * adjust);
-        let key = MaskKey {
-            font,
-            glyph,
-            size: size.to_bits(),
-            subpixel: subpixel.min(3),
-            stroke: width.min(1024.0).to_bits(),
-            smoothing: self.used_smoothing(smoothing),
-        };
-        self.cached_mask(key)
+    /// The masks and pictures of the glyphs of the fonts, for several
+    /// threads at once.
+    pub fn glyphs(&mut self) -> Glyphs<'_> {
+        Glyphs::new(
+            (&self.instances, &self.faces),
+            self.mac_rules,
+            Caches {
+                masks: &mut self.masks,
+                pictures: &mut self.pictures,
+                color_warned: &mut self.color_warned,
+            },
+        )
     }
 
     /// True if the glyphs of `font` are pictures
     /// ([`FontContext::color_glyph`]), which have no masks and no outlines.
     pub fn has_pictures(&self, font: FontId) -> bool {
-        self.instance(font)
-            .and_then(|i| i.face.as_ref())
-            .is_some_and(|face| face.bitmaps.is_some())
+        self.instance(font).is_some_and(Instance::has_pictures)
     }
 
     /// The picture of a glyph at a font size of `size` device pixels, for the
     /// emoji font of macOS. `None` for other fonts and for glyphs without a
     /// picture (a space).
     pub fn color_glyph(&mut self, font: FontId, glyph: GlyphId, size: f32) -> Option<ColorGlyph> {
-        let instance = self.instances.get(font.0 as usize)?;
-        let bitmaps = instance.face.as_ref()?.bitmaps.as_ref()?;
-        self.pictures
-            .glyph(bitmaps, instance.key.face?, glyph, sanitize_size(size))
+        self.glyphs().color_glyph(font, glyph, size)
     }
 
     /// The unhinted outline of a glyph at `size` px, in the pen's space
@@ -500,51 +490,6 @@ impl FontContext {
         let face = instance.face.as_ref()?;
         let size = sanitize_size(size * instance.size_adjust());
         raster::outline(face, &instance.coords, glyph, size, instance.synthesis())
-    }
-
-    /// The system thickens text only with the rules of macOS
-    /// ([`FontContext::mac_rules`]).
-    fn used_smoothing(&self, smoothing: Smoothing) -> Smoothing {
-        if self.mac_rules {
-            smoothing
-        } else {
-            Smoothing::NONE
-        }
-    }
-
-    fn cached_mask(&mut self, key: MaskKey) -> Option<Arc<GlyphMask>> {
-        if let Some(mask) = self.masks.get(&key) {
-            return mask.clone();
-        }
-        let mask = self.rasterize(key).map(Arc::new);
-        self.masks.insert(key, mask.clone());
-        mask
-    }
-
-    fn rasterize(&mut self, key: MaskKey) -> Option<GlyphMask> {
-        let instance = self.instances.get(key.font.0 as usize)?;
-        let face = instance.face.as_ref()?;
-        let synthesis = instance.key.synthesis;
-        let result = raster::rasterize(
-            face,
-            &instance.coords,
-            key.glyph,
-            f32::from_bits(key.size),
-            key.subpixel,
-            synthesis,
-            (f32::from_bits(key.stroke), key.smoothing),
-        );
-        if let Ok(mask) = result {
-            return mask;
-        }
-        let face_index = instance.key.face?;
-        if self.color_warned.insert(face_index) {
-            log::warn!(
-                "color glyphs are not supported yet: {}",
-                self.faces[face_index].desc.path.display()
-            );
-        }
-        None
     }
 
     pub(crate) fn instance(&self, font: FontId) -> Option<&Instance> {

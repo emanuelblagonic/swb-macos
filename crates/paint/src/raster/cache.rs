@@ -81,8 +81,13 @@ impl CoverageKey {
         }
     }
 
+    /// The pixels of the layer.
+    pub(super) fn pixels(&self) -> u64 {
+        u64::from(self.size.0) * u64::from(self.size.1)
+    }
+
     /// A number that equal keys share (and few others do).
-    fn fingerprint(&self) -> u64 {
+    pub(super) fn fingerprint(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.matrix.hash(&mut h);
@@ -97,7 +102,7 @@ impl CoverageKey {
         h.finish()
     }
 
-    fn matches(&self, other: &CoverageKey) -> bool {
+    pub(super) fn matches(&self, other: &CoverageKey) -> bool {
         self.matrix == other.matrix
             && self.size == other.size
             && (Arc::ptr_eq(&self.clip, &other.clip) || *self.clip == *other.clip)
@@ -272,10 +277,10 @@ pub struct RasterCache {
     /// False while the cache is switched off (the oracles draw frames
     /// without it): it finds nothing and keeps nothing.
     enabled: std::sync::atomic::AtomicBool,
-    /// The pixmap of the last raster of parts (`rasterize_region`), for the
-    /// next one of the same size: its pixels outside the parts do not
-    /// matter, so it need not be cleared.
-    scratch: Mutex<Option<Pixmap>>,
+    /// The pixmaps of the last raster of parts (`rasterize_region`), one for
+    /// each band, for the next one of the same size: the pixels outside the
+    /// parts do not matter, so they need not be cleared.
+    scratch: Mutex<Vec<Option<Pixmap>>>,
     /// The results of filters (`raster/filter_cache.rs`), with limits of
     /// their own.
     filters: FilterCache,
@@ -296,27 +301,37 @@ impl RasterCache {
         RasterCache {
             state: Mutex::new(State::default()),
             enabled: std::sync::atomic::AtomicBool::new(true),
-            scratch: Mutex::new(None),
+            scratch: Mutex::default(),
             filters: FilterCache::default(),
             limit,
             max_entries,
         }
     }
 
-    /// A pixmap of `width` x `height` for a raster of parts, with any pixels:
-    /// the one that [`RasterCache::put_scratch`] returned, if it has that
-    /// size.
-    pub(super) fn take_scratch(&self, width: u32, height: u32) -> Option<Pixmap> {
-        let mut scratch = self.scratch.lock().unwrap_or_else(PoisonError::into_inner);
-        match scratch.take() {
+    /// A pixmap of `width` x `height` for the band `slot` of a raster of
+    /// parts, with any pixels: the one that [`RasterCache::put_scratch`]
+    /// returned, if it has that size.
+    pub(super) fn take_scratch(&self, slot: usize, width: u32, height: u32) -> Option<Pixmap> {
+        let kept = self.scratch().get_mut(slot).and_then(Option::take);
+        match kept {
             Some(p) if p.width() == width && p.height() == height => Some(p),
             _ => Pixmap::new(width, height),
         }
     }
 
-    /// Keeps the pixmap of a raster of parts for the next one.
-    pub(super) fn put_scratch(&self, pixmap: Pixmap) {
-        *self.scratch.lock().unwrap_or_else(PoisonError::into_inner) = Some(pixmap);
+    /// Keeps the pixmap of the band `slot` for the next raster of parts.
+    pub(super) fn put_scratch(&self, slot: usize, pixmap: Pixmap) {
+        let mut scratch = self.scratch();
+        if scratch.len() <= slot {
+            scratch.resize_with(slot + 1, || None);
+        }
+        if let Some(place) = scratch.get_mut(slot) {
+            *place = Some(pixmap);
+        }
+    }
+
+    fn scratch(&self) -> MutexGuard<'_, Vec<Option<Pixmap>>> {
+        self.scratch.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Switches the cache on or off: while it is off, it finds nothing and
@@ -339,7 +354,7 @@ impl RasterCache {
 
     /// Drops every entry (a new viewport or scale: no entry can match).
     pub fn clear(&self) {
-        *self.scratch.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self.scratch().clear();
         self.filters.clear();
         let mut state = self.lock();
         state.entries.clear();
@@ -567,10 +582,10 @@ impl Rasterizer<'_> {
         mark
     }
 
-    /// Ends the record that `mark` started: the charges since then, or
-    /// `None` if a budget left something out or an SVG image was rendered
-    /// or an image level reduced (the entry is then not kept).
-    pub(super) fn end_charges(&mut self, mark: Mark) -> Option<Charges> {
+    /// Ends the record that `mark` started: the charges since then, and
+    /// whether a cache may keep the entry: no budget left anything out, no SVG
+    /// image was rendered and no image level reduced.
+    pub(super) fn end_charges(&mut self, mark: Mark) -> (Charges, bool) {
         let b = &mut self.budget;
         let log = b.path_log.take().unwrap_or_default();
         let charges = Charges {
@@ -595,7 +610,7 @@ impl Rasterizer<'_> {
         let complete = !inside.any() && vectors == mark.vectors;
         self.budget.skipped = mark.skipped;
         self.budget.skipped.merge(inside);
-        complete.then_some(charges)
+        (charges, complete)
     }
 
     /// Charges what an entry charged when it was made, if all of it fits
@@ -642,6 +657,21 @@ impl Rasterizer<'_> {
         if let Some(log) = &mut b.path_log {
             log.extend_from_slice(&charges.path_work);
         }
+        true
+    }
+
+    /// [`Rasterizer::replay_charges`] for an entry that another band of the
+    /// raster made.
+    pub(super) fn replay_shared(&mut self, charges: &Charges) -> bool {
+        if !self.replay_charges(charges) {
+            return false;
+        }
+        let elsewhere = &mut self.budget.elsewhere;
+        elsewhere.mask += charges.mask;
+        elsewhere.filter += charges.filter;
+        elsewhere.transform += charges.transform;
+        elsewhere.frame_items += charges.frame_items;
+        elsewhere.path += charges.path_work.iter().sum::<f64>();
         true
     }
 }

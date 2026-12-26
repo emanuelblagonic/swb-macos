@@ -4,10 +4,12 @@
 
 use swb_layout::{Point, Rect, StickyCache};
 use swb_style::Rgba;
-use swb_text::FontContext;
+use swb_text::{FontContext, Glyphs};
 use tiny_skia::Pixmap;
 
+use super::bands::{self, Shared};
 use super::region::Region;
+use super::share::Share;
 use super::{
     Budget, FrameNesting, ImageSource, MAX_FILTER_PIXELS, MAX_GROUP_LAYER_PIXELS, MAX_MASK_PIXELS,
     MAX_TRANSFORM_PIXELS, PixelRect, REGION_SLACK, ROW_COST_PIXELS, RasterParams, RasterReport,
@@ -38,6 +40,37 @@ pub fn rasterize(
     rasterize_in_strips(list, target, params, rows, fonts, images)
 }
 
+/// Fills `target` with `background` and rasterizes a display list into it, as
+/// [`rasterize`] does; a large target on several threads (`raster/bands.rs`).
+pub fn rasterize_frame(
+    list: &DisplayList,
+    target: &mut Pixmap,
+    params: RasterParams,
+    background: Rgba,
+    fonts: &mut FontContext,
+    images: &dyn ImageSource,
+) -> RasterReport {
+    let (width, height) = (target.width(), target.height());
+    let whole = PixelRect::from_edges(0, 0, width, height);
+    if let Some(rows) = bands::plan((width, height), &[whole], true) {
+        let shared = Shared {
+            list,
+            ends: &transform_ends(&list.items),
+            params,
+            glyphs: &fonts.glyphs(),
+            images,
+            size: (width, height),
+            background: Some(background),
+        };
+        let done = bands::rasterize(&shared, target.data_mut(), &[whole], rows);
+        if let Some((skipped, vectors)) = done {
+            return finish_report(&vectors, skipped);
+        }
+    }
+    crate::fill(target, background);
+    rasterize(list, target, params, fonts, images)
+}
+
 /// [`rasterize`] in strips of at most `strip_rows` device rows (at least
 /// 1), as if each strip were a viewport of its own: the budgets of group
 /// layers, masks, transform layers and paths apply to each strip, and
@@ -66,6 +99,7 @@ pub fn rasterize_in_strips(
     let row_bytes = width as usize * 4;
     let mut skipped = Skipped::default();
     let ends = transform_ends(&list.items);
+    let glyphs = fonts.glyphs();
     for (k, data) in target
         .data_mut()
         .chunks_mut(rows as usize * row_bytes)
@@ -84,8 +118,8 @@ pub fn rasterize_in_strips(
             strip,
             params,
             None,
-            &mut vectors,
-            fonts,
+            (&mut vectors, None),
+            &glyphs,
             images,
         );
         skipped.merge(s);
@@ -153,80 +187,46 @@ pub fn rasterize_region(
     if parts.is_empty() {
         return RasterReport::default();
     }
-    // The pixmap of the last raster of parts, if it has this size: its
-    // pixels outside the parts do not matter.
-    let cache = images.raster_cache();
-    let scratch = match cache {
-        Some(cache) => cache.take_scratch(width, height),
-        None => Pixmap::new(width, height),
-    };
-    let Some(mut scratch) = scratch else {
-        return RasterReport { incomplete: true };
-    };
-    // One pass for all parts, so that the work of a drawing that does not
-    // depend on the parts (a layer's clip path, a filter) is done once. The
+    // One pass for all parts (of a band), so that the work of a drawing that
+    // does not depend on the parts (a layer's clip path) is done once. The
     // parts are made disjoint, so that each pixel is drawn once.
     let Some(region) = Region::new(parts.iter().map(|p| p.to_rect()).collect()) else {
-        if let Some(cache) = cache {
-            cache.put_scratch(scratch);
-        }
         return RasterReport::default();
     };
-    let parts: Vec<PixelRect> = region
-        .pieces(region.bounds())
-        .into_iter()
-        .map(pixel_part)
-        .collect();
-    for &part in &parts {
-        match background {
-            Some(color) => fill_part(&mut scratch, part, color),
-            None => copy_part(target, &mut scratch, part),
-        }
-    }
-    let mut vectors = FrameBudget::new();
-    let ends = transform_ends(&list.items);
-    let strip = Strip {
-        data: scratch.data_mut(),
-        width,
-        height,
-        top: 0,
-        budget_rows: height,
-    };
-    let skipped = rasterize_strip(
+    let parts = bands::parts_of(&region);
+    let shared = Shared {
         list,
-        &ends,
-        strip,
+        ends: &transform_ends(&list.items),
         params,
-        Some(region),
-        &mut vectors,
-        fonts,
+        glyphs: &fonts.glyphs(),
         images,
-    );
-    for &part in &parts {
-        copy_part(&scratch, target, part);
-    }
-    if let Some(cache) = cache {
-        cache.put_scratch(scratch);
-    }
+        size: (width, height),
+        background,
+    };
+    let rows = bands::plan(shared.size, &parts, background.is_some());
+    let done = rows
+        .and_then(|rows| bands::rasterize(&shared, target.data_mut(), &parts, rows))
+        .or_else(|| bands::rasterize(&shared, target.data_mut(), &parts, height));
+    let Some((skipped, vectors)) = done else {
+        return RasterReport::default();
+    };
     finish_report(&vectors, skipped)
 }
 
 /// A rectangle of whole device px as a [`PixelRect`].
-fn pixel_part(r: Rect) -> PixelRect {
+pub(super) fn pixel_part(r: Rect) -> PixelRect {
     let edge = |v: f32| v.max(0.0) as u32;
     PixelRect::from_edges(edge(r.x), edge(r.y), edge(r.right()), edge(r.bottom()))
 }
 
-/// Fills the pixels of `part` (inside `target`) with `color`.
-fn fill_part(target: &mut Pixmap, part: PixelRect, color: Rgba) {
+/// Fills the pixels of `part` with `color` in `data`, rows of `width` pixels.
+pub(super) fn fill_part(data: &mut [u8], width: u32, part: PixelRect, color: Rgba) {
     let pixel = to_skia_color(color).premultiply().to_color_u8();
     let bytes = [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()];
-    let width = target.width() as usize;
-    let data = target.data_mut();
     // The first row is filled pixel by pixel, the others are copies of it
     // (a copy is much faster than the per-pixel loop).
     let span = |row: u32| {
-        let from = (row as usize * width + part.x as usize) * 4;
+        let from = (row as usize * width as usize + part.x as usize) * 4;
         from..from + part.width as usize * 4
     };
     let Some(first) = data.get_mut(span(part.y)) else {
@@ -243,19 +243,24 @@ fn fill_part(target: &mut Pixmap, part: PixelRect, color: Rgba) {
     }
 }
 
-/// Copies the pixels of `part` from `from` to `to` (two pixmaps of one
-/// size).
-fn copy_part(from: &Pixmap, to: &mut Pixmap, part: PixelRect) {
-    let width = from.width() as usize;
-    if to.width() as usize != width || to.height() != from.height() {
-        return;
-    }
-    let src = from.data();
-    let dst = to.data_mut();
+/// Copies the pixels of `part` from one image to another one. Both have rows of
+/// `width` pixels; each comes with the row of the target that it starts at.
+pub(super) fn copy_part(
+    (from, from_top): (&[u8], u32),
+    (to, to_top): (&mut [u8], u32),
+    width: u32,
+    part: PixelRect,
+) {
     for row in part.y..part.bottom() {
-        let start = (row as usize * width + part.x as usize) * 4;
-        let end = start + part.width as usize * 4;
-        if let (Some(a), Some(b)) = (src.get(start..end), dst.get_mut(start..end)) {
+        let span = |top: u32| {
+            let line = row.checked_sub(top)? as usize;
+            let start = (line * width as usize + part.x as usize) * 4;
+            Some(start..start + part.width as usize * 4)
+        };
+        if let (Some(a), Some(b)) = (
+            span(from_top).and_then(|s| from.get(s)),
+            span(to_top).and_then(|s| to.get_mut(s)),
+        ) {
             b.copy_from_slice(a);
         }
     }
@@ -276,7 +281,7 @@ fn data_rows(bytes: usize, row_bytes: usize) -> u32 {
 }
 
 /// One strip of the target: its rows, in place.
-struct Strip<'a> {
+pub(super) struct Strip<'a> {
     /// The strip's pixels (premultiplied RGBA, rows of `width` pixels).
     data: &'a mut [u8],
     width: u32,
@@ -288,11 +293,24 @@ struct Strip<'a> {
     budget_rows: u32,
 }
 
+impl<'a> Strip<'a> {
+    /// The strip that is a whole target of `size`.
+    pub(super) fn whole(data: &'a mut [u8], (width, height): (u32, u32)) -> Strip<'a> {
+        Strip {
+            data,
+            width,
+            height,
+            top: 0,
+            budget_rows: height,
+        }
+    }
+}
+
 /// Rasterizes one strip of the target. `ends` comes from [`transform_ends`].
 /// With `region` (device px of the strip), only the pixels there matter
 /// (see [`rasterize_region`]).
 #[allow(clippy::too_many_arguments)]
-fn rasterize_strip(
+pub(super) fn rasterize_strip(
     list: &DisplayList,
     ends: &[usize],
     Strip {
@@ -304,8 +322,8 @@ fn rasterize_strip(
     }: Strip<'_>,
     params: RasterParams,
     region: Option<Region>,
-    vectors: &mut FrameBudget,
-    fonts: &mut FontContext,
+    (vectors, share): (&mut FrameBudget, Option<&Share>),
+    fonts: &Glyphs<'_>,
     images: &dyn ImageSource,
 ) -> Skipped {
     // The strip (or the region) in CSS px, 1 device px larger on every
@@ -351,6 +369,7 @@ fn rasterize_strip(
         clips: Vec::new(),
         mask: None,
         vectors,
+        share,
         translation: Point::default(),
         visible: viewport,
         region,

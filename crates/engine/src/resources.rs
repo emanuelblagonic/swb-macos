@@ -1013,25 +1013,24 @@ impl Images {
     }
 
     fn get(&self, image: &ImageRef) -> Option<&Arc<DecodedImage>> {
-        let url = match image {
-            ImageRef::Node(node) => {
-                if !self.canvases.is_empty()
-                    && let Some(canvas) = self.canvases.get(node)
-                {
-                    return Some(canvas);
-                }
-                if let Some(video) = self.videos.get(node)
-                    && !video.poster_mode
-                {
-                    return video.frame.as_ref().map(|(_, image)| image);
-                }
-                self.by_node.get(node)?.key.clone()
-            }
-            ImageRef::Url(url) => ImageKey::no_cors(Url::parse(url).ok()?),
-        };
-        match self.by_url.get(&url)? {
-            ImageState::Loaded(image) => Some(image),
-            _ => None,
+        self.pictures().get(image)
+    }
+
+    /// The renderings of the SVG images.
+    pub(crate) fn vector_cache(&self) -> &VectorCache {
+        &self.vector_cache
+    }
+
+    /// What the rasterizer reads of the images.
+    pub(crate) fn pictures(&self) -> Pictures<'_> {
+        Pictures {
+            by_url: &self.by_url,
+            by_node: &self.by_node,
+            canvases: &self.canvases,
+            videos: &self.videos,
+            generations: &self.generations,
+            vector_cache: &self.vector_cache,
+            raster_cache: &self.raster_cache,
         }
     }
 
@@ -1237,13 +1236,52 @@ impl ImageSizes for Images {
     }
 }
 
-impl ImageSource for Images {
+/// The images of a document as the rasterizer reads them. The threads of a
+/// raster share it: it has none of the state that one thread at a time uses
+/// (the decoders of animated images).
+#[derive(Clone, Copy)]
+pub(crate) struct Pictures<'a> {
+    by_url: &'a HashMap<ImageKey, ImageState>,
+    by_node: &'a HashMap<NodeId, SelectedImage>,
+    canvases: &'a HashMap<NodeId, Arc<DecodedImage>>,
+    videos: &'a HashMap<NodeId, VideoImage>,
+    generations: &'a HashMap<ImageRef, u64>,
+    vector_cache: &'a VectorCache,
+    raster_cache: &'a RasterCache,
+}
+
+impl<'a> Pictures<'a> {
+    fn get(&self, image: &ImageRef) -> Option<&'a Arc<DecodedImage>> {
+        let url = match image {
+            ImageRef::Node(node) => {
+                if !self.canvases.is_empty()
+                    && let Some(canvas) = self.canvases.get(node)
+                {
+                    return Some(canvas);
+                }
+                if let Some(video) = self.videos.get(node)
+                    && !video.poster_mode
+                {
+                    return video.frame.as_ref().map(|(_, image)| image);
+                }
+                self.by_node.get(node)?.key.clone()
+            }
+            ImageRef::Url(url) => ImageKey::no_cors(Url::parse(url).ok()?),
+        };
+        match self.by_url.get(&url)? {
+            ImageState::Loaded(image) => Some(image),
+            _ => None,
+        }
+    }
+}
+
+impl ImageSource for Pictures<'_> {
     fn image(&self, image: &ImageRef) -> Option<&DecodedImage> {
         self.get(image).map(Arc::as_ref)
     }
 
     fn vector_cache(&self) -> Option<&VectorCache> {
-        Some(&self.vector_cache)
+        Some(self.vector_cache)
     }
 
     fn generation(&self, image: &ImageRef) -> u64 {
@@ -1257,7 +1295,7 @@ impl ImageSource for Images {
     }
 
     fn raster_cache(&self) -> Option<&RasterCache> {
-        Some(&self.raster_cache)
+        Some(self.raster_cache)
     }
 }
 
@@ -1530,34 +1568,43 @@ mod tests {
         // (nothing changes for the layout, the generation stays).
         assert!(!images.set_video(node, Some((320, 240)), true, None));
         assert_eq!(size(&images), Some((4, 2)));
-        assert_eq!(images.generation(&shown), 0);
-        assert!(!images.rounds_size(&shown));
+        assert_eq!(images.pictures().generation(&shown), 0);
+        assert!(!images.pictures().rounds_size(&shown));
         // `play()`: the frame, the stream's size: a new layout, a new image.
         let first = frame(320, 240);
         assert!(images.set_video(node, Some((320, 240)), false, Some(Arc::clone(&first))));
         assert_eq!(size(&images), Some((320, 240)));
-        assert_eq!(images.generation(&shown), 1);
-        assert!(images.rounds_size(&shown));
+        assert_eq!(images.pictures().generation(&shown), 1);
+        assert!(images.pictures().rounds_size(&shown));
         assert!(images.shows_frame(node));
-        assert_eq!(images.image(&shown).unwrap().raster().unwrap().width(), 320);
+        assert_eq!(
+            images
+                .pictures()
+                .image(&shown)
+                .unwrap()
+                .raster()
+                .unwrap()
+                .width(),
+            320
+        );
         // The same frame again: nothing changes. Another frame: the
         // generation goes up and the layout stays.
         assert!(!images.set_video(node, Some((320, 240)), false, Some(first)));
-        assert_eq!(images.generation(&shown), 1);
-        let id = images.image(&shown).unwrap().id();
+        assert_eq!(images.pictures().generation(&shown), 1);
+        let id = images.pictures().image(&shown).unwrap().id();
         assert!(!images.set_video(node, Some((320, 240)), false, Some(frame(320, 240))));
-        assert_eq!(images.generation(&shown), 2);
-        assert_ne!(images.image(&shown).unwrap().id(), id);
+        assert_eq!(images.pictures().generation(&shown), 2);
+        assert_ne!(images.pictures().image(&shown).unwrap().id(), id);
         assert_eq!(images.media_generation, 2);
         // A frame without pixels (the video has no box): no image, and the
         // stream's size stays.
         assert!(images.set_video(node, Some((320, 240)), false, None));
-        assert!(images.image(&shown).is_none());
+        assert!(images.pictures().image(&shown).is_none());
         assert_eq!(size(&images), Some((320, 240)));
         // `load()`: the poster again, with its size.
         assert!(images.set_video(node, None, true, None));
         assert_eq!(size(&images), Some((4, 2)));
-        assert!(images.image(&shown).is_some());
+        assert!(images.pictures().image(&shown).is_some());
         assert!(!images.shows_frame(node));
         // The state is gone with the element: the poster's size, and the
         // layout is outdated only if something changed.
@@ -1576,7 +1623,10 @@ mod tests {
         images.by_url.insert(poster.key.clone(), ImageState::Failed);
         images.by_node.insert(node, poster);
         assert!(images.set_video(node, Some((320, 240)), true, Some(frame(320, 240))));
-        assert!(images.image(&shown).is_none(), "the frame stays hidden");
+        assert!(
+            images.pictures().image(&shown).is_none(),
+            "the frame stays hidden"
+        );
         assert_eq!(images.size(&shown).unwrap().width, Some(320.0));
         assert!(!images.shows_frame(node));
     }

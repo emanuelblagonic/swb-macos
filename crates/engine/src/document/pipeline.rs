@@ -28,8 +28,8 @@ use swb_text::FontContext;
 use super::{DocumentState, ScrollTarget};
 use crate::access::ImageKey;
 use crate::forms::{ControlType, InputType, LayoutControls, display_offset};
+use crate::frames::Frames;
 use crate::frames::paint::FrameSource;
-use crate::frames::{FrameId, Frames};
 use crate::page::RestylePaths;
 use crate::selection::Highlight;
 
@@ -1307,19 +1307,8 @@ impl DocumentState {
                 scale: self.view.scale,
             };
             let started = Instant::now();
-            if frames.count() == 0 {
-                swb_paint::rasterize_in_strips(
-                    list,
-                    target,
-                    params,
-                    strip_rows,
-                    fonts,
-                    &self.images,
-                );
-            } else {
-                let source = FrameSource::new(&self.images, frames, FrameId::TOP);
-                swb_paint::rasterize_in_strips(list, target, params, strip_rows, fonts, &source);
-            }
+            let source = FrameSource::new(&self.images, frames);
+            swb_paint::rasterize_in_strips(list, target, params, strip_rows, fonts, &source);
             self.timings.raster = started.elapsed();
         }
         // The viewport indicators belong on a rendering of the viewport.

@@ -10,8 +10,8 @@ use tiny_skia::{
 
 use super::region::Region;
 use super::{
-    FontContext, ImageSource, MAX_TRANSFORM_DEPTH, MAX_TRANSFORM_LAYER_PIXELS,
-    MAX_TRANSFORM_LAYER_SIDE, RasterParams, Rasterizer, snap_out,
+    Glyphs, ImageSource, MAX_TRANSFORM_DEPTH, MAX_TRANSFORM_LAYER_PIXELS, MAX_TRANSFORM_LAYER_SIDE,
+    RasterParams, Rasterizer, parallel, snap_out,
 };
 use crate::display_list::DisplayItem;
 
@@ -136,7 +136,7 @@ impl Rasterizer<'_> {
         group: GroupItems<'_>,
         m: &Matrix,
         bounds: Rect,
-        fonts: &mut FontContext,
+        fonts: &Glyphs<'_>,
         images: &dyn ImageSource,
     ) {
         if self.depth >= MAX_TRANSFORM_DEPTH {
@@ -173,6 +173,18 @@ impl Rasterizer<'_> {
             return;
         };
         self.budget.transform_pixels += work;
+        let pixels = u64::from(layer_width) * u64::from(layer_height);
+        let not_mine = if self.share.is_some() {
+            let mine = f64::from(visible.width) * f64::from(visible.height)
+                / (f64::from(area.width) * f64::from(area.height)).max(f64::MIN_POSITIVE);
+            // The system gives memory only to the pixels that are drawn.
+            let rest = |whole: u64| (whole as f64 * (1.0 - mine).max(0.0)) as u64;
+            (rest(work), rest(pixels))
+        } else {
+            (0, 0)
+        };
+        self.budget.elsewhere.transform += not_mine.0;
+        self.budget.elsewhere.open_layers += not_mine.1;
         self.draw_nested(
             &mut layer,
             (area.origin(), k),
@@ -185,6 +197,7 @@ impl Rasterizer<'_> {
             to_device.multiply(&Matrix::new(1.0 / k, 0.0, 0.0, 1.0 / k, area.x, area.y));
         self.draw_transformed(&layer, &to_target, 1.0);
         self.release(&layer);
+        self.budget.elsewhere.open_layers -= not_mine.1;
     }
 
     /// Draws `group` into `layer` with a rasterizer of its own: `origin` is
@@ -199,7 +212,7 @@ impl Rasterizer<'_> {
         (origin, scale): (Point, f32),
         (visible, region): (Rect, Option<Region>),
         group: GroupItems<'_>,
-        (fonts, images): (&mut FontContext, &dyn ImageSource),
+        (fonts, images): (&Glyphs<'_>, &dyn ImageSource),
     ) {
         let budget = std::mem::take(&mut self.budget);
         let size = (layer.width(), layer.height());
@@ -218,6 +231,7 @@ impl Rasterizer<'_> {
                 clips: Vec::new(),
                 mask: None,
                 vectors: &mut *self.vectors,
+                share: self.share,
                 translation: Point::default(),
                 visible,
                 region,
@@ -307,8 +321,20 @@ impl Rasterizer<'_> {
             to_target.e,
             to_target.f,
         );
+        // On macOS a large layer is drawn in bands of rows that do not depend
+        // on the part of the target that matters.
+        let in_bands = parallel::in_bands(device_bounds.width, device_bounds.height);
+        let Some(shown) = self.limit(device_bounds.outset(1.0)) else {
+            return;
+        };
         self.draw(device_bounds, |p, t, mask| {
-            p.fill_rect(rect, &paint, t.pre_concat(layer_transform), mask);
+            let transform = t.pre_concat(layer_transform);
+            if in_bands {
+                let rows = (shown.y + t.ty, shown.bottom() + t.ty);
+                parallel::fill_transformed_in_bands(p, rect, &paint, transform, mask, rows);
+            } else {
+                p.fill_rect(rect, &paint, transform, mask);
+            }
         });
     }
 

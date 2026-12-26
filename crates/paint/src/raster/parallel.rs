@@ -4,10 +4,11 @@
 //! bilinear scale of millions of pixels, and often the composite of a layer
 //! of the same size (a rounded clip). Both are independent for each row.
 
+use std::cell::Cell;
 use std::num::NonZeroUsize;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use tiny_skia::{Paint, PixmapMut, Rect, Transform};
+use tiny_skia::{IntSize, Mask, Paint, PixmapMut, Rect, Transform};
 
 /// Images are drawn in bands on macOS, where the screens have 4 times the
 /// pixels. The other systems keep their pixels: a band samples the image at
@@ -23,12 +24,40 @@ const BAND_ROWS: u32 = 32;
 const MIN_PIXELS: usize = 192 * 1024;
 
 /// The most threads. More do not help: the memory is the limit.
-const MAX_THREADS: usize = 6;
+const MAX_THREADS: usize = 8;
+
+thread_local! {
+    /// True on a thread that does one of several parts of a work: the work in
+    /// it does not start more threads.
+    static BUSY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Sets [`BUSY`] until it is dropped, also when the work panics.
+struct Busy;
+
+impl Busy {
+    fn start() -> Busy {
+        BUSY.with(|busy| busy.set(true));
+        Busy
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        BUSY.with(|busy| busy.set(false));
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Draws every image and every resampled layer of this thread in bands.
+    pub(crate) static TEST_IMAGE_BANDS: Cell<bool> = const { Cell::new(false) };
+}
 
 /// The threads to use for work on `pixels` pixels.
-fn threads(pixels: usize) -> usize {
+pub(super) fn threads(pixels: usize) -> usize {
     static CORES: OnceLock<usize> = OnceLock::new();
-    if pixels < MIN_PIXELS {
+    if pixels < MIN_PIXELS || BUSY.with(Cell::get) {
         return 1;
     }
     let cores =
@@ -39,7 +68,7 @@ fn threads(pixels: usize) -> usize {
 /// Runs `work` for each of `parts`, on several threads for `pixels` pixels of
 /// work. Each thread takes the next part when it is done with one, so the
 /// calling thread does not wait for threads that start late.
-fn for_each<T: Send>(parts: Vec<T>, pixels: usize, work: impl Fn(T) + Sync) {
+pub(super) fn for_each<T: Send>(parts: Vec<T>, pixels: usize, work: impl Fn(T) + Sync) {
     let count = threads(pixels).min(parts.len());
     if count <= 1 {
         parts.into_iter().for_each(work);
@@ -47,6 +76,7 @@ fn for_each<T: Send>(parts: Vec<T>, pixels: usize, work: impl Fn(T) + Sync) {
     }
     let queue = Mutex::new(parts.into_iter());
     let run = || {
+        let _busy = Busy::start();
         // The lock is free again before `work` runs.
         let next = || queue.lock().unwrap_or_else(PoisonError::into_inner).next();
         while let Some(part) = next() {
@@ -66,8 +96,12 @@ fn for_each<T: Send>(parts: Vec<T>, pixels: usize, work: impl Fn(T) + Sync) {
 /// [`fill_in_bands`], however small the part of it that is drawn now.
 pub(super) fn in_bands(width: f32, height: f32) -> bool {
     #[cfg(test)]
-    if super::image_fast::GENERAL_ONLY.with(std::cell::Cell::get) {
+    if super::image_fast::GENERAL_ONLY.with(Cell::get) {
         return false;
+    }
+    #[cfg(test)]
+    if TEST_IMAGE_BANDS.with(Cell::get) {
+        return true;
     }
     IMAGE_BANDS && f64::from(width) * f64::from(height) >= MIN_PIXELS as f64
 }
@@ -102,6 +136,51 @@ pub(super) fn fill_in_bands(
                 paint,
                 transform.post_translate(0.0, -(first as f32)),
                 None,
+            );
+        }
+    });
+}
+
+/// `target.fill_rect(rect, paint, transform, mask)` for a transform that
+/// resamples the paint, in bands of [`BAND_ROWS`] rows: those that `rows`
+/// (first and last row of the target) touches.
+pub(super) fn fill_transformed_in_bands(
+    target: &mut PixmapMut<'_>,
+    rect: Rect,
+    paint: &Paint<'_>,
+    transform: Transform,
+    mask: Option<&Mask>,
+    rows: (f32, f32),
+) {
+    let width = target.width() as usize;
+    let bytes = width * 4 * BAND_ROWS as usize;
+    let bands: Vec<(u32, &mut [u8])> = target
+        .data_mut()
+        .chunks_mut(bytes.max(4))
+        .enumerate()
+        .map(|(k, data)| (k as u32 * BAND_ROWS, data))
+        .filter(|(first, _)| {
+            (*first as f32) < rows.1 && first.saturating_add(BAND_ROWS) as f32 > rows.0
+        })
+        .collect();
+    let pixels = bands.len() * BAND_ROWS as usize * width;
+    for_each(bands, pixels, |(first, data)| {
+        let height = (data.len() / (width * 4)) as u32;
+        let from = first as usize * width;
+        let rows_of = |m: &Mask| {
+            let values = m.data().get(from..from + height as usize * width)?;
+            Mask::from_vec(values.to_vec(), IntSize::from_wh(width as u32, height)?)
+        };
+        let part = mask.and_then(rows_of);
+        if mask.is_some() && part.is_none() {
+            return;
+        }
+        if let Some(mut band) = PixmapMut::from_bytes(data, width as u32, height) {
+            band.fill_rect(
+                rect,
+                paint,
+                transform.post_translate(0.0, -(first as f32)),
+                part.as_ref(),
             );
         }
     });

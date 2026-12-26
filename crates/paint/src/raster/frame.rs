@@ -24,7 +24,7 @@
 use swb_dom::NodeId;
 use swb_layout::{Point, Rect};
 use swb_style::{MixBlendMode, Rgba};
-use swb_text::FontContext;
+use swb_text::Glyphs;
 
 use super::{ImageSource, LayerKind, NewLayer, Rasterizer, snap};
 use crate::display_list::{DisplayItem, DisplayList};
@@ -99,7 +99,7 @@ impl Rasterizer<'_> {
         &mut self,
         node: NodeId,
         rect: Rect,
-        fonts: &mut FontContext,
+        fonts: &Glyphs<'_>,
         images: &dyn ImageSource,
     ) {
         if self.frames.frames >= MAX_FRAME_DEPTH {

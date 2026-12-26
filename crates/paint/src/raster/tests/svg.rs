@@ -135,7 +135,13 @@ fn svg_strokes_with_too_many_dashes_are_solid() {
     );
     let items = [item(&[tiny, tiny])];
     let mut fonts = FontContext::for_tests();
-    r.run(&items, 0..1, &transform_ends(&items), &mut fonts, &NoImages);
+    r.run(
+        &items,
+        0..1,
+        &transform_ends(&items),
+        &fonts.glyphs(),
+        &NoImages,
+    );
     assert!(r.budget.skipped.dashes);
     assert_eq!(rgb(&target, 15, 50), (255, 0, 0));
 }
@@ -160,7 +166,13 @@ fn svg_paths_beyond_the_work_budget_are_not_drawn() {
     // units and its edges (two of 100 rows at 200 units): about 123,000.
     r.budget.max_path_work = 150_000.0;
     let mut fonts = FontContext::for_tests();
-    r.run(&items, 0..2, &transform_ends(&items), &mut fonts, &NoImages);
+    r.run(
+        &items,
+        0..2,
+        &transform_ends(&items),
+        &fonts.glyphs(),
+        &NoImages,
+    );
     assert!(r.budget.skipped.paths);
     assert_eq!(rgb(&target, 50, 75), (255, 0, 0));
 }
@@ -233,7 +245,7 @@ fn run_with_path_budget(items: &[DisplayItem]) -> (Pixmap, bool) {
         items,
         0..items.len(),
         &transform_ends(items),
-        &mut fonts,
+        &fonts.glyphs(),
         &NoImages,
     );
     let skipped = r.budget.skipped.paths;
@@ -289,7 +301,13 @@ fn skipped_on_page(item: DisplayItem) -> bool {
     );
     let mut fonts = FontContext::for_tests();
     let items = [item];
-    r.run(&items, 0..1, &transform_ends(&items), &mut fonts, &NoImages);
+    r.run(
+        &items,
+        0..1,
+        &transform_ends(&items),
+        &fonts.glyphs(),
+        &NoImages,
+    );
     r.budget.skipped.paths
 }
 
@@ -559,7 +577,13 @@ fn svg_clip_groups_are_bounded_by_the_layer_budget() {
     // The group needs the layer and a temporary one for the coverage.
     let mut r = rasterizer(&mut target, &mut vectors, 100 * 100, MAX_MASK_PIXELS);
     let mut fonts = FontContext::for_tests();
-    r.run(&items, 0..3, &transform_ends(&items), &mut fonts, &NoImages);
+    r.run(
+        &items,
+        0..3,
+        &transform_ends(&items),
+        &fonts.glyphs(),
+        &NoImages,
+    );
     assert!(r.budget.skipped.layers);
     assert_eq!(r.budget.layer_pixels, 0);
     // The group draws nothing when its clip cannot be made.
@@ -587,7 +611,13 @@ fn fallback_group(max_layer_pixels: u64) -> (Pixmap, bool) {
     let mut vectors = FrameBudget::new();
     let mut r = rasterizer(&mut target, &mut vectors, max_layer_pixels, MAX_MASK_PIXELS);
     let mut fonts = FontContext::for_tests();
-    r.run(&items, 0..3, &transform_ends(&items), &mut fonts, &NoImages);
+    r.run(
+        &items,
+        0..3,
+        &transform_ends(&items),
+        &fonts.glyphs(),
+        &NoImages,
+    );
     let skipped = r.budget.skipped.layers;
     assert_eq!(r.budget.layer_pixels, 0);
     assert_eq!(r.clips.len(), 0);

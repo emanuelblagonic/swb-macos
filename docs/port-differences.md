@@ -157,7 +157,9 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
 ### Performance
 
 - A scroll moves pixels instead of drawing the page again: all systems, f32455ba, ADR 0044 §23.
-- Large layers composite on up to 6 threads: all systems, ec4716dc, ADR 0162.
+- A frame is drawn in 16 bands on up to 8 threads: macOS only (`paint/src/raster/bands.rs`, `ON`), ADR 0186. The pixels
+  are the same; 2 to 4.5 times as fast on a Retina screen.
+- Large layers composite on up to 8 threads: all systems, ec4716dc, ADR 0162.
 - A rule with several classes is filed under the rarest: all systems, ac85ce0d.
 - Certificates load at the first request (`net/src/network/http.rs`, `OnceLock`): all systems, 7097d25b.
 
@@ -419,7 +421,15 @@ code or in the GPU process.
 - After a scroll, kept pixels can differ from a full raster by up to 2 levels in at most 1 % of the pixels (on Linux
   also up to 8 pixels on the edges of curves by one sample of the antialiasing). The damage oracle was **relaxed** for
   this (`engine/tests/common/damage.rs`); before, it was exact.
-- The composite of layers from 192 Ki pixels uses up to 6 threads. ADR 0162 says the pixels are the same.
+- The composite of layers from 192 Ki pixels uses up to 8 threads. ADR 0162 says the pixels are the same.
+- Drawing on several cores (ADR 0186) is on only on macOS. These parts of it act on Linux too:
+  - a composited layer whose content changes in each frame and that has a `backdrop-filter` or a frame inside is
+    drawn whole, not only where the damage is (its pixels could be wrong before);
+  - a `backdrop-filter` reads the pixels up to the edge of its box, not of the part that is drawn;
+  - the pixels of a mask are counted only for the rows of the strip that is drawn;
+  - a video on a page with frames is placed at whole device pixels as on other pages (`FrameSource` forwards
+    `rounds_size`);
+  - the rasterizer takes `&swb_text::Glyphs`, not `&mut FontContext`, and `ImageSource` is `Sync`.
 
 ### Command line, logs, tools
 

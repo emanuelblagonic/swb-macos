@@ -287,7 +287,7 @@ impl DocumentState {
         size: (u32, u32),
     ) -> Option<swb_web::ImagePixels> {
         let (image, origin_clean) = self.images.drawn_image(node, self.image_request(node))?;
-        let cache = swb_paint::ImageSource::vector_cache(&self.images)?;
+        let cache = self.images.vector_cache();
         Some(swb_web::ImagePixels {
             pixels: image.vector_pixels((draw.width, draw.height), size, cache)?,
             width: draw.width as u32,

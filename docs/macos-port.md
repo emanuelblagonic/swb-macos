@@ -163,6 +163,7 @@ GPU process; without it the accelerated renderer is first.
   (2026-12-22)").
 - **Window**: frames go to the window server in shared memory, and large
   images are drawn on several threads (ADR 0162).
+- **Drawing**: a frame is drawn in bands on 8 cores (ADR 0186).
 - **Browser UI**: tabs, menus and the find bar are on only on macOS, so that
   Linux behaves as before (ADR 0163). What follows a web specification
   (`window.open`, `document.hidden`) is in the engine for all systems, but

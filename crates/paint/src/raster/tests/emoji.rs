@@ -2,7 +2,7 @@
 //! masks.
 
 use swb_layout::PositionedGlyph;
-use swb_text::{FamilyName, FontQuery, GenericFamily, ShapeOptions};
+use swb_text::{FamilyName, FontContext, FontQuery, GenericFamily, ShapeOptions};
 
 use super::*;
 

@@ -61,6 +61,24 @@ impl ReduceBudget {
         }
     }
 
+    /// A budget for another part of the same frame: what this one has left.
+    pub(crate) fn same_frame(&self) -> Self {
+        ReduceBudget {
+            pixels: self.pixels,
+            skipped: false,
+            skips: 0,
+        }
+    }
+
+    /// Takes what a part of the same frame took from its budget `other`, which
+    /// had `pixels` at its start, and adds what it left out.
+    pub(crate) fn merge(&mut self, other: &ReduceBudget, pixels: u64) {
+        let taken = pixels.saturating_sub(other.pixels);
+        self.pixels = self.pixels.saturating_sub(taken);
+        self.skipped |= other.skipped;
+        self.skips = self.skips.saturating_add(other.skips);
+    }
+
     /// True if the frame left a level out.
     pub(crate) fn skipped(&self) -> bool {
         self.skipped

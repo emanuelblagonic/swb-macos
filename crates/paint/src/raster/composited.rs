@@ -29,7 +29,7 @@ use std::sync::Arc;
 
 use swb_layout::{GroupTransform, Matrix, Rect};
 use swb_style::MixBlendMode;
-use swb_text::FontContext;
+use swb_text::Glyphs;
 use tiny_skia::Pixmap;
 
 use super::cache::{Charges, LayerKey, LayerParts, rect_bits};
@@ -83,6 +83,22 @@ impl CompositedPlan {
     }
 }
 
+/// A part of a layer: the visible area in the group's coordinates, and the
+/// region in layer px.
+type LayerPart = (Rect, Option<Region>);
+
+/// The parts of the raster read nothing of a layer.
+struct NothingRead;
+
+/// The pixels of a composited layer.
+struct KeptLayer {
+    pixels: Arc<Pixmap>,
+    /// What its drawing charged to the budgets.
+    charges: Charges,
+    /// True if the raster cache had it.
+    cached: bool,
+}
+
 impl Rasterizer<'_> {
     /// Draws `group`, the content of a composited transform group whose
     /// items `transform` maps to the coordinates of `params` and that
@@ -93,7 +109,7 @@ impl Rasterizer<'_> {
         group: GroupItems<'_>,
         transform: &Matrix,
         bounds: Rect,
-        fonts: &mut FontContext,
+        fonts: &Glyphs<'_>,
         images: &dyn ImageSource,
     ) -> Composited {
         let Some(plan) = self.plan_composited(transform, bounds) else {
@@ -109,11 +125,15 @@ impl Rasterizer<'_> {
         }
         let GroupItems { items, range, ends } = group;
         let (content, alpha) = own_opacity(items, range);
-        let Some(layer) = self.composited_pixels(items, content, ends, &plan, (fonts, images))
+        let Some((layer, mine)) =
+            self.composited_pixels(items, content, ends, &plan, (fonts, images))
         else {
             return Composited::Done;
         };
         self.budget.transform_pixels += plan.work;
+        if !mine {
+            self.budget.elsewhere.transform += u64::from(plan.width) * u64::from(plan.height);
+        }
         // An opacity of 0 draws nothing, but the layer is ready for the
         // frames that show it (an element that fades in after a delay).
         if alpha > 0.0 {
@@ -159,54 +179,122 @@ impl Rasterizer<'_> {
         })
     }
 
-    /// The pixels of the layer of `plan` with the content `items[content]`:
-    /// the kept layer, if the raster cache has one with the same inputs and
-    /// its charges fit into the budgets; else drawn (and kept when drawn
-    /// whole). `None` if nothing is drawn.
+    /// The pixels of the layer of `plan` with the content `items[content]`,
+    /// from [`Rasterizer::kept_layer`], and true; or the layer that another
+    /// band of the raster made, and false. `None` if nothing is drawn.
     fn composited_pixels(
         &mut self,
         items: &[DisplayItem],
         content: std::ops::Range<usize>,
         ends: &[usize],
         plan: &CompositedPlan,
-        (fonts, images): (&mut FontContext, &dyn ImageSource),
-    ) -> Option<Arc<Pixmap>> {
+        (fonts, images): (&Glyphs<'_>, &dyn ImageSource),
+    ) -> Option<(Arc<Pixmap>, bool)> {
         let slice = items.get(content.clone())?;
         let parts = self.layer_parts(slice, plan, images);
+        let group = GroupItems {
+            items,
+            range: content,
+            ends,
+        };
+        let Some(share) = self.share else {
+            let layer = self
+                .kept_layer(&group, plan, parts, (fonts, images))?
+                .pixels;
+            return Some((layer, true));
+        };
+        let mut mine = false;
+        let place = share.layer(slice, &parts);
+        let shared = place.get_or_init(|| {
+            mine = true;
+            let made = self.kept_layer(&group, plan, parts, (fonts, images))?;
+            if !made.cached {
+                let pixels = u64::from(plan.width) * u64::from(plan.height);
+                share.hold(pixels, self.budget.max_layer_pixels);
+            }
+            Some((made.pixels, made.charges))
+        });
+        let (layer, charges) = shared.as_ref()?;
+        if !mine && !self.replay_shared(charges) {
+            self.budget.skipped.transforms = true;
+            return None;
+        }
+        Some((Arc::clone(layer), mine))
+    }
+
+    /// The layer of `plan` with the content `group` and the inputs `parts`:
+    /// the kept layer, if the raster cache has one with the same inputs and
+    /// its charges fit into the budgets; else drawn (and kept when drawn
+    /// whole). `None` if nothing is drawn.
+    fn kept_layer(
+        &mut self,
+        group: &GroupItems<'_>,
+        plan: &CompositedPlan,
+        parts: LayerParts,
+        (fonts, images): (&Glyphs<'_>, &dyn ImageSource),
+    ) -> Option<KeptLayer> {
+        let slice = group.items.get(group.range.clone())?;
         let cache = images.raster_cache();
         // The charges of a kept layer include its own pixels, which are open
         // while a raster without the cache draws its content.
-        if let Some((layer, charges)) = cache.and_then(|c| c.layer(slice, &parts))
+        if let Some((pixels, charges)) = cache.and_then(|c| c.layer(slice, &parts))
             && self.replay_charges(&charges)
         {
-            return Some(layer);
+            return Some(KeptLayer {
+                pixels,
+                charges,
+                cached: true,
+            });
         }
         // A layer that is not kept is drawn whole and kept; but in a raster
         // of parts, a layer whose content changed in the last rasters too
         // (or without a cache) is drawn only where the parts read it, as the
-        // layer of a transform group is.
+        // layer of a transform group is. The bands of a raster read all of it
+        // together, and a `backdrop-filter` in it (also in a frame) reads pixels
+        // around the part.
         let churns = cache.is_none_or(|c| c.layer_misses(&parts) > MAX_WHOLE_MISSES);
-        let part = match &self.region {
-            Some(region) if churns => Some(super::transform_layer::layer_part(
-                &plan.to_device,
-                plan.bounds,
-                plan.scale,
-                region.bounds(),
-            )?),
-            _ => None,
+        let reads_below = |item: &DisplayItem| {
+            matches!(
+                item,
+                DisplayItem::BackdropFilter { .. } | DisplayItem::Frame { .. }
+            )
+        };
+        let part = if churns && self.share.is_none() && !slice.iter().any(reads_below) {
+            self.part_of(plan).ok()?
+        } else {
+            None
         };
         let whole = part.is_none();
-        let (layer, charges) =
-            self.draw_content(items, content, ends, plan, part, (fonts, images))?;
-        let layer = Arc::new(layer);
-        if let (Some(cache), Some(charges), true) = (cache, charges, whole) {
+        let (layer, charges, complete) = self.draw_content(group, plan, part, (fonts, images))?;
+        let pixels = Arc::new(layer);
+        if let Some(cache) = cache.filter(|_| whole && complete) {
             let key = LayerKey {
                 items: Arc::from(slice),
                 parts,
             };
-            cache.keep_layer(key, Arc::clone(&layer), charges);
+            cache.keep_layer(key, Arc::clone(&pixels), charges.clone());
         }
-        Some(layer)
+        Some(KeptLayer {
+            pixels,
+            charges,
+            cached: false,
+        })
+    }
+
+    /// The part of the layer of `plan` that the region of a raster of parts
+    /// reads: `None` for all of it (a raster without a region).
+    fn part_of(&self, plan: &CompositedPlan) -> Result<Option<LayerPart>, NothingRead> {
+        let Some(region) = &self.region else {
+            return Ok(None);
+        };
+        super::transform_layer::layer_part(
+            &plan.to_device,
+            plan.bounds,
+            plan.scale,
+            region.bounds(),
+        )
+        .map(Some)
+        .ok_or(NothingRead)
     }
 
     /// The inputs of the layer of `plan` other than its items `slice`.
@@ -235,21 +323,19 @@ impl Rasterizer<'_> {
         }
     }
 
-    /// Draws `items[content]` into a new layer of `plan`, as the layer of
+    /// Draws the content `group` into a new layer of `plan`, as the layer of
     /// a transform group is drawn (with `part`, only that part: the visible
     /// area in the group's coordinates and the region in layer px), and
-    /// returns it with what the drawing charged to the budgets (`None` if a
-    /// budget left something out). `None` if the layer does not fit into
-    /// the budget.
+    /// returns it with what the drawing charged to the budgets, and whether a
+    /// cache may keep it (no budget left anything out). `None` if the layer does
+    /// not fit into the budget.
     fn draw_content(
         &mut self,
-        items: &[DisplayItem],
-        content: std::ops::Range<usize>,
-        ends: &[usize],
+        group: &GroupItems<'_>,
         plan: &CompositedPlan,
-        part: Option<(Rect, Option<Region>)>,
-        (fonts, images): (&mut FontContext, &dyn ImageSource),
-    ) -> Option<(Pixmap, Option<Charges>)> {
+        part: Option<LayerPart>,
+        (fonts, images): (&Glyphs<'_>, &dyn ImageSource),
+    ) -> Option<(Pixmap, Charges, bool)> {
         let (visible, region) = part.unwrap_or((plan.bounds, None));
         let mark = self.mark_charges();
         let Some(mut layer) = self.layer_pixmap(plan.width, plan.height) else {
@@ -257,9 +343,9 @@ impl Rasterizer<'_> {
             return None;
         };
         let group = GroupItems {
-            items,
-            range: content,
-            ends,
+            items: group.items,
+            range: group.range.clone(),
+            ends: group.ends,
         };
         self.draw_nested(
             &mut layer,
@@ -269,8 +355,8 @@ impl Rasterizer<'_> {
             (fonts, images),
         );
         self.release(&layer);
-        let charges = self.end_charges(mark);
-        Some((layer, charges))
+        let (charges, complete) = self.end_charges(mark);
+        Some((layer, charges, complete))
     }
 }
 

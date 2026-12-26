@@ -20,7 +20,7 @@ use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use super::cache::RasterCache;
 use super::region::Region;
-use super::{Layer, LayerKind, Rasterizer, snap_out};
+use super::{Layer, LayerKind, Rasterizer, layer_rect, part_of, snap_out};
 use crate::filter::{self, Margins, Op};
 
 /// What a filter group needs when it ends.
@@ -196,23 +196,44 @@ impl Rasterizer<'_> {
             self.clips = clips;
             return;
         };
-        let (width, height) = (pixmap.width() as usize, pixmap.height() as usize);
-        apply_cached(&mut pixmap, scratch, &ops, cache);
-        let pixels = (width as u64) * (height as u64);
+        let pixels = u64::from(pixmap.width()) * u64::from(pixmap.height());
         self.release(&pixmap);
         if scratch {
             self.budget.layer_pixels = self.budget.layer_pixels.saturating_sub(pixels);
         }
+        let mut origin = layer.origin;
+        if let Some(region) = &self.region {
+            // Only what the steps read for the pixels that matter: the result
+            // there does not depend on the pixels farther away.
+            let whole = layer_rect(&pixmap, origin);
+            let read = region
+                .bounds()
+                .intersection(&whole)
+                .and_then(|shown| grow(shown, filter::backward_reach(&ops)).intersection(&whole));
+            let Some(read) = read else {
+                self.clips = clips;
+                return;
+            };
+            if read != whole {
+                let Some(part) = part_of(&pixmap, origin, read) else {
+                    self.clips = clips;
+                    return;
+                };
+                pixmap = part;
+                origin = (read.x as i32, read.y as i32);
+            }
+        }
+        apply_cached(&mut pixmap, scratch, &ops, cache);
         if escapes_clips {
             // Only the viewport of an enclosing frame clips the result.
             self.clips.clear();
             self.clips.extend(self.viewport_clip);
             self.mask = None;
-            self.composite_filtered(&pixmap, layer.origin);
+            self.composite_filtered(&pixmap, origin);
             self.clips = clips;
         } else {
             self.clips = clips;
-            self.composite_filtered(&pixmap, layer.origin);
+            self.composite_filtered(&pixmap, origin);
         }
         self.mask = None;
     }

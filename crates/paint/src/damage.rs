@@ -49,7 +49,7 @@ use swb_layout::{GroupTransform, Matrix, Point, Rect, StickyCache};
 
 use crate::border_image::BorderImageSource;
 use crate::display_list::{DisplayItem, DisplayList, ImageRef};
-use crate::filter;
+use crate::filter::{self, Margins};
 use crate::mask::MaskLayerImage;
 use crate::raster::{ImageSource, PixelRect, RasterParams};
 
@@ -926,6 +926,25 @@ fn closes(start: &DisplayItem, end: &DisplayItem) -> bool {
 /// (the filter's content is drawn where it reads), inside a resampled
 /// transform by 4 px.
 pub fn backdrop_boxes(list: &DisplayList, keys: &MediaKeys, params: RasterParams) -> Vec<Rect> {
+    let backdrops = backdrops(list, keys, params);
+    backdrops.into_iter().map(|b| b.rect).collect()
+}
+
+/// A box that reads pixels of the target below it.
+pub(crate) struct Backdrop {
+    /// The box in device px, as [`backdrop_boxes`] gives it.
+    pub(crate) rect: Rect,
+    /// How far from a pixel of the box the filter reads for it, inside the
+    /// box; `None`: a pixel can depend on the whole box.
+    pub(crate) reach: Option<Margins>,
+}
+
+/// The boxes of [`backdrop_boxes`], in the order of the list.
+pub(crate) fn backdrops(
+    list: &DisplayList,
+    keys: &MediaKeys,
+    params: RasterParams,
+) -> Vec<Backdrop> {
     let mut boxes = Vec::new();
     if !list.items.iter().any(|item| {
         matches!(
@@ -968,13 +987,30 @@ pub fn backdrop_boxes(list: &DisplayList, keys: &MediaKeys, params: RasterParams
                     grow = g;
                 }
             }
-            DisplayItem::BackdropFilter { rect, .. } => {
-                boxes.push(base.multiply(&matrix).map_visible(rect).outset(grow));
+            DisplayItem::BackdropFilter {
+                rect,
+                filter,
+                current_color,
+                ..
+            } => {
+                // Outside filters and resampled layers, the box is drawn
+                // straight into the pixels that it reads.
+                let direct = grow == 0.0 && matrix.is_translation();
+                boxes.push(Backdrop {
+                    rect: base.multiply(&matrix).map_visible(rect).outset(grow),
+                    reach: direct.then(|| {
+                        let ops = filter::device_ops(filter, *current_color, s);
+                        filter::backward_reach(&ops)
+                    }),
+                });
             }
             DisplayItem::Frame { rect, .. }
                 if keys.get(i).is_some_and(|k| k[1] == FRAME_READS_PIXELS) =>
             {
-                boxes.push(base.multiply(&matrix).map_visible(rect).outset(grow));
+                boxes.push(Backdrop {
+                    rect: base.multiply(&matrix).map_visible(rect).outset(grow),
+                    reach: None,
+                });
             }
             _ => {}
         }
@@ -1194,6 +1230,8 @@ fn union(a: PixelRect, b: PixelRect) -> PixelRect {
     )
 }
 
+#[cfg(test)]
+mod random_bands;
 #[cfg(test)]
 mod random_pairs;
 #[cfg(test)]

@@ -1,5 +1,5 @@
-use std::cell::Cell;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use swb_layout::{GroupTransform, Matrix, Point, Rect};
 use swb_style::{FilterFunction, MixBlendMode, Rgba};
@@ -278,12 +278,13 @@ fn groups_that_do_not_nest_need_a_full_raster() {
 /// An image source whose one image changes its pixels with its generation.
 struct Video {
     frames: [DecodedImage; 2],
-    generation: Cell<u64>,
+    generation: AtomicU64,
 }
 
 impl ImageSource for Video {
     fn image(&self, _image: &ImageRef) -> Option<&DecodedImage> {
-        self.frames.get((self.generation.get() % 2) as usize)
+        self.frames
+            .get((self.generation.load(Ordering::Relaxed) % 2) as usize)
     }
 
     fn vector_cache(&self) -> Option<&VectorCache> {
@@ -291,7 +292,7 @@ impl ImageSource for Video {
     }
 
     fn generation(&self, _image: &ImageRef) -> u64 {
-        self.generation.get()
+        self.generation.load(Ordering::Relaxed)
     }
 }
 
@@ -305,7 +306,7 @@ fn solid(color: Rgba) -> DecodedImage {
 fn a_new_generation_of_an_image_is_damage() {
     let video = Video {
         frames: [solid(Rgba::rgb(255, 0, 0)), solid(Rgba::rgb(0, 0, 255))],
-        generation: Cell::new(0),
+        generation: AtomicU64::new(0),
     };
     let image = DisplayItem::Image {
         image: ImageRef::Node(swb_dom::NodeId::DOCUMENT),
@@ -319,7 +320,7 @@ fn a_new_generation_of_an_image_is_damage() {
     let mut kept = Pixmap::new(SIZE.0, SIZE.1).expect("a pixmap");
     rasterize(&items, &mut kept, PARAMS, &mut fonts, &video);
     let old_keys = media_keys(&items, &video);
-    video.generation.set(1);
+    video.generation.store(1, Ordering::Relaxed);
     let new_keys = media_keys(&items, &video);
     let found = list_damage(
         Side {

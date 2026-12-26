@@ -127,6 +127,9 @@ impl Rasterizer<'_> {
         let Some(output) = self
             .visible_in(surface)
             .and_then(|v| v.intersection(&source))
+            // In a raster of parts, a pixel depends only on what the steps
+            // read around it.
+            .and_then(|v| self.limit(v))
             .filter(|r| r.width >= 1.0 && r.height >= 1.0)
         else {
             return;

@@ -11,6 +11,15 @@ use tiny_skia::Pixmap;
 use super::filter_layer::FilterLayer;
 use crate::mask::MaskLayer;
 
+/// How often the bands of a raster may do the work that the budgets allow for
+/// one pass: once for each of up to eight threads.
+const BANDS_WORK: u64 = 8;
+
+/// How often the bands may have the open layers of one pass (800 MB; the system
+/// gives memory only to the pixels that they draw). The start page of
+/// linear.app, with blurs of 300 px, comes to twice.
+const BANDS_OPEN_LAYERS: u64 = 3;
+
 /// What the budgets of a strip left out.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Skipped {
@@ -137,6 +146,55 @@ pub(super) struct Budget {
     /// The path work charges since the last mark of a raster cache entry,
     /// in order; `None` when no entry is being made.
     pub(super) path_log: Option<Vec<f64>>,
+    /// The part of the work that the other bands of the raster know of
+    /// ([`super::share::Share::charge`]).
+    pub(super) told: Work,
+    /// The part of the charges that is no work of this band: of a layer that
+    /// another band made, and of the parts of a layer that the others draw. Each
+    /// band charges whole layers, so that it leaves out what one pass does.
+    pub(super) elsewhere: Work,
+}
+
+/// The work of a raster so far, by budget, and the pixels of its open layers.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Work {
+    pub(super) mask: u64,
+    pub(super) filter: u64,
+    pub(super) transform: u64,
+    pub(super) path: f64,
+    pub(super) frame_items: u64,
+    pub(super) open_layers: u64,
+}
+
+impl Budget {
+    /// The work of this band so far.
+    pub(super) fn work(&self) -> Work {
+        let other = &self.elsewhere;
+        Work {
+            mask: self.mask_pixels.saturating_sub(other.mask),
+            filter: self.filter_pixels.saturating_sub(other.filter),
+            transform: self.transform_pixels.saturating_sub(other.transform),
+            path: self.path_work - other.path,
+            frame_items: self.frame_items.saturating_sub(other.frame_items),
+            open_layers: self.layer_pixels.saturating_sub(other.open_layers),
+        }
+    }
+
+    /// The most work of the bands of one raster together. Each band stays within
+    /// the budgets of a raster by itself. Together they do more than one pass:
+    /// the layers of the bands overlap (a blur reads the rows around its band),
+    /// and layers that one pass has open one after the other are open at the
+    /// same time. The factors bound the time and the memory.
+    pub(super) fn most_of_bands(&self) -> Work {
+        Work {
+            mask: self.max_mask_pixels.saturating_mul(BANDS_WORK),
+            filter: self.max_filter_pixels.saturating_mul(BANDS_WORK),
+            transform: self.max_transform_pixels.saturating_mul(BANDS_WORK),
+            path: self.max_path_work * BANDS_WORK as f64,
+            frame_items: super::frame::MAX_FRAME_ITEMS * BANDS_WORK,
+            open_layers: self.max_layer_pixels.saturating_mul(BANDS_OPEN_LAYERS),
+        }
+    }
 }
 
 /// The layer of an open opacity or mask group.

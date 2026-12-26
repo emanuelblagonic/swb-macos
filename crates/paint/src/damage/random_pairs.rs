@@ -153,7 +153,7 @@ pub(super) fn group(r: &mut Rng) -> (DisplayItem, DisplayItem) {
                     bounds: Rect::default(),
                     hit_bounds: Rect::default(),
                     fixed_bounds: None,
-                    composited: false,
+                    composited: r.below(2) == 0,
                 },
                 DisplayItem::PopTransform,
             )
@@ -243,7 +243,7 @@ pub(super) fn mutate(r: &mut Rng, items: &mut Vec<DisplayItem>) {
     }
 }
 
-fn params(scale: f32) -> RasterParams {
+pub(super) fn params(scale: f32) -> RasterParams {
     RasterParams {
         scroll: Point::new(0.0, 0.0),
         viewport_scroll: Point::new(0.0, 0.0),

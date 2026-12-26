@@ -6960,6 +6960,10 @@ findings to the area where they belong.
   - macOS, 2026-12-26, the check of the merge of M24 (six test programs at once) beside a
     build: `query_results_and_syncs_come_in_a_later_task` again (its wait of 30 s; 3 of 3
     alone).
+  - macOS, 2026-12-26, the check of ADR 0186 (six test programs at once): `probe_net`
+    `module_graph_probe_cases_match_chromium` again (3 of 3 alone). `swb-automation`
+    `zoom.rs` `srcset_candidates_follow_the_zoom` read the list of requests before the
+    network threads had noted them (1 of 3 failed alone); it waits for them now.
   - Linux, 2026-12-25, a container with 10 processors (aarch64), four test programs at once
     beside the media tests, load averages of 10 to 25: 6 of 7,426 tests failed. Five pass 3 of
     3 alone: `swb-js` `language_hostile` `locale_compare_of_long_strings`, `frames`
@@ -7075,7 +7079,8 @@ findings to the area where they belong.
   - `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page`
     (failed once on macOS in a loaded run, then passed alone 3 of 3 times;
     again on 2026-12-24 in the check of WebGL on macOS, six test programs
-    at once: "the places of the requests", 3 of 3 alone).
+    at once: "the places of the requests", 3 of 3 alone; and in the check of ADR 0186
+    on 2026-12-26, beside other builds, 2 of 2 alone).
   - `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does`:
     failed once in the `just check-media-no-asan` of M16 step 3c, 2 of 20
     times alone, and 5 of 30 times on the base commit f7546af: the

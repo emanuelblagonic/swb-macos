@@ -106,6 +106,26 @@ impl FrameBudget {
         }
     }
 
+    /// A budget for another part of the same frame: what this one has left.
+    pub(crate) fn same_frame(&self) -> Self {
+        FrameBudget {
+            reduce: self.reduce.same_frame(),
+            work: self.work,
+            frame: self.frame,
+            skipped: false,
+            inexact: 0,
+        }
+    }
+
+    /// Takes what a part of the frame took from its budget `other`, which had
+    /// `left` ([`FrameBudget::left`]) at its start, and adds what it left out.
+    pub(crate) fn merge(&mut self, other: &FrameBudget, left: (f64, u64)) {
+        self.work = (self.work - (left.0 - other.work)).max(0.0);
+        self.reduce.merge(&other.reduce, left.1);
+        self.skipped |= other.skipped;
+        self.inexact = self.inexact.saturating_add(other.inexact);
+    }
+
     /// How many renderings the frame (or its level reductions) drew from
     /// another size or left out so far.
     pub(crate) fn inexact(&self) -> u32 {

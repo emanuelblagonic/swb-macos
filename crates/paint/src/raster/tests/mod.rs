@@ -1,6 +1,8 @@
 use super::strips::equal_strip_rows;
 use super::transform_layer::{grid_area, transform_scale, transform_size};
 use super::*;
+use swb_text::FontContext;
+
 use crate::display_list::DisplayList;
 use crate::group_bounds::transform_ends;
 use crate::image::MAX_DIMENSION;
@@ -817,6 +819,7 @@ fn rasterizer<'a>(
         clips: Vec::new(),
         mask: None,
         vectors,
+        share: None,
         translation: Point::default(),
         visible: Rect::new(0.0, 0.0, target_size.0 as f32, target_size.1 as f32),
         region: None,
@@ -1068,7 +1071,7 @@ fn run_with_budgets(
         r.budget.max_transform_pixels = max_transform_pixels;
         let ends = transform_ends(items);
         let mut fonts = FontContext::for_tests();
-        r.run(items, 0..items.len(), &ends, &mut fonts, &NoImages);
+        r.run(items, 0..items.len(), &ends, &fonts.glyphs(), &NoImages);
         assert!(r.layers.is_empty());
         r.budget
     };
@@ -1255,7 +1258,7 @@ fn render_with_budgets(
     r.budget.mask_pixels = mask_work;
     let mut fonts = FontContext::for_tests();
     for item in items {
-        r.item(item, &mut fonts, &NoImages);
+        r.item(item, &fonts.glyphs(), &NoImages);
     }
     assert!(r.layers.is_empty());
     assert_eq!(r.budget.layer_pixels, 0, "all layers are released");

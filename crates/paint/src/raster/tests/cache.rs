@@ -188,7 +188,7 @@ fn a_kept_coverage_that_does_not_fit_the_budget_is_computed_again() {
         );
         r.budget.max_path_work = max_path_work;
         let mut fonts = FontContext::for_tests();
-        r.run(&items, 0..items.len(), &ends, &mut fonts, images);
+        r.run(&items, 0..items.len(), &ends, &fonts.glyphs(), images);
         let (skipped, work) = (r.budget.skipped.paths, r.budget.path_work);
         (target, skipped, work)
     };
@@ -303,7 +303,7 @@ fn a_layer_made_after_an_earlier_skip_is_not_kept() {
             r.budget.max_path_work = 1000.0;
         }
         let mut fonts = FontContext::for_tests();
-        r.run(&items, 0..items.len(), &ends, &mut fonts, images);
+        r.run(&items, 0..items.len(), &ends, &fonts.glyphs(), images);
         target
     };
     let starved = run(&cached, true);
