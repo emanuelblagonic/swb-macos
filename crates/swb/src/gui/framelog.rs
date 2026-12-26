@@ -349,6 +349,7 @@ mod tests {
             rects: vec![swb_paint::PixelRect::from_edges(0, 0, 10, 20)],
             shift: None,
             viewport_pixels: 1000,
+            layer_pixels: None,
         };
         assert!(
             frame_line(1.0, ms(1), ms(1), ms(1), Some(&damage))

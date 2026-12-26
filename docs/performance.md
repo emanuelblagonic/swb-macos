@@ -179,6 +179,11 @@ sample shows the keys; the numbers of `animation`, `render` and
   shadows; ADR 0045, amendment of 2026-12-09) have their own counts in the
   same object: `filter_peak_bytes`, `filter_bytes`, `filter_entries`,
   `filter_hits` and `filter_misses`.
+- Layers (ADR 0187): `animation_layers` and `scroll_layers` are the stages
+  `animation` and `scroll` with `Page::render_layers`, as the window of macOS
+  draws, without the copies to the graphics card and its own work. `layers` is
+  the number of layers of the last frame (0: the page is drawn as one picture),
+  `layers_bytes` the size of their textures.
 
 The stages work with JavaScript on: `--js --virtual-time` (and the
 fixture's `--now` and `--settle-ms`) as for the other JS tools. `swbtools

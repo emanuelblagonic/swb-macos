@@ -123,14 +123,18 @@ pub(crate) use bands::TEST_ROWS;
 use blend::blend_mode;
 pub use cache::{CacheStats, RasterCache};
 use composited::Composited;
+pub(crate) use composited::{group_layer_scale, own_opacity};
 #[doc(hidden)]
 pub use cull::{CullCounts, cull_counts};
 pub use frame::FrameContent;
 use geometry::{
-    AlphaMask, blit_mask, clip_mask, push_rounded_rect, rounded_rect_path, scale_radii, shade,
-    skia_rect, solid_paint, to_skia_color, vector_render_size,
+    AlphaMask, blit_mask, clip_mask, push_rounded_rect, shade, skia_rect, solid_paint,
+    to_skia_color, vector_render_size,
 };
-pub(crate) use geometry::{is_tiled, render_size, snap, snap_by_size, snap_out, subpixel_position};
+pub(crate) use geometry::{
+    is_tiled, render_size, rounded_rect_path, scale_radii, snap, snap_by_size, snap_out,
+    subpixel_position,
+};
 use gradient::GradientRef;
 pub(crate) use gradient::has_hard_stop;
 pub(crate) use gradient_layer::MAX_GRADIENT_TILES;
@@ -142,9 +146,15 @@ use layers::{Budget, Layer, LayerKind, NewLayer, Skipped, SvgClipLayer};
 pub(crate) use parallel::TEST_IMAGE_BANDS;
 use region::Region;
 use share::Share;
+pub(crate) use strips::rasterize_part;
 pub use strips::{rasterize, rasterize_frame, rasterize_in_strips, rasterize_region};
 use svg_clip::ClipResult;
 use transform_layer::GroupItems;
+
+/// The parts of a device px that the coordinates of a part of a layer have. A
+/// layer of 8192 px keeps them in an `f32`; the coordinates of a longer one have
+/// fewer anyway.
+const GRID: f32 = 1024.0;
 
 /// How far (device px) a drawing can reach beyond the area that it gives
 /// for culling: a raster of parts draws what reaches this close to a part.
@@ -373,9 +383,14 @@ struct Rasterizer<'a> {
     target: &'a mut [u8],
     /// The width and height of `target`.
     target_size: (u32, u32),
-    /// The target's first device row in the whole target (of a strip):
-    /// subtracted after scaling, so that rounding is as in one pass.
-    offset_y: f32,
+    /// The device px of the target's first pixel (whole numbers): of a strip
+    /// in the whole target, or of a part of a layer (`crate::scene`).
+    /// Subtracted after scaling, so that rounding is as in one pass.
+    origin: Point,
+    /// True for a part of a layer: device coordinates are rounded to
+    /// [`GRID`]ths of a px before `origin` is subtracted. The parts of a layer
+    /// have different origins, and a box must snap to the same px in all of them.
+    on_grid: bool,
     params: RasterParams,
     /// Open opacity and mask groups, innermost last.
     layers: Vec<Layer>,
@@ -576,8 +591,8 @@ impl Rasterizer<'_> {
             && self.region.as_ref().is_none_or(|region| {
                 let (s, scroll) = (self.params.scale, self.params.scroll);
                 let device = Rect::new(
-                    (area.x - scroll.x) * s,
-                    (area.y - scroll.y) * s - self.offset_y,
+                    (area.x - scroll.x) * s - self.origin.x,
+                    (area.y - scroll.y) * s - self.origin.y,
                     area.width * s,
                     area.height * s,
                 );
@@ -832,14 +847,23 @@ impl Rasterizer<'_> {
     fn to_device(&self, r: Rect) -> Rect {
         let p = self.to_device_point(r.origin());
         let s = self.params.scale;
-        Rect::new(p.x, p.y, r.width * s, r.height * s)
+        Rect::new(p.x, p.y, self.grid(r.width * s), self.grid(r.height * s))
+    }
+
+    /// `v` device px, on the grid of a part of a layer.
+    fn grid(&self, v: f32) -> f32 {
+        if self.on_grid {
+            (v * GRID).round() / GRID
+        } else {
+            v
+        }
     }
 
     fn to_device_point(&self, p: Point) -> Point {
         let s = self.params.scale;
         Point::new(
-            (p.x + self.translation.x - self.params.scroll.x) * s,
-            (p.y + self.translation.y - self.params.scroll.y) * s - self.offset_y,
+            self.grid((p.x + self.translation.x - self.params.scroll.x) * s) - self.origin.x,
+            self.grid((p.y + self.translation.y - self.params.scroll.y) * s) - self.origin.y,
         )
     }
 

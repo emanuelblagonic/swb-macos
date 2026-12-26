@@ -1231,8 +1231,8 @@ fn union(a: PixelRect, b: PixelRect) -> PixelRect {
 }
 
 #[cfg(test)]
-mod random_bands;
+pub(crate) mod random_bands;
 #[cfg(test)]
-mod random_pairs;
+pub(crate) mod random_pairs;
 #[cfg(test)]
 mod tests;

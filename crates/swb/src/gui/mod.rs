@@ -2,6 +2,8 @@
 //! and the page. On macOS the window has tabs (`tabs.rs`), each with its page.
 
 mod automation;
+#[cfg(target_os = "macos")]
+mod card;
 mod chrome;
 mod command;
 mod compose;
@@ -50,7 +52,7 @@ use framelog::FrameLog;
 use input_batch::{Input, InputBatch};
 use lock::{EscapeTarget, escape_target};
 use pointer::StripPress;
-use screen::Screen;
+use screen::{Frame, Screen};
 use tabs::{PageMaker, Tabs};
 use toolbar::{Notice, Toolbar};
 
@@ -78,6 +80,9 @@ const FULLSCREEN_NOTICE: Duration = Duration::from_secs(4);
 /// How long the window shows "Press Esc to show your cursor" after the
 /// pointer lock starts.
 const POINTER_LOCK_NOTICE: Duration = Duration::from_secs(4);
+
+/// The time to the next try after the window took no frame ([`Frame::Later`]).
+const BUSY_WINDOW: Duration = Duration::from_millis(16);
 
 /// The window size (CSS px) that the page uses before the window exists.
 const SIZE_WITHOUT_WINDOW: Size = Size::new(1024.0, 768.0);
@@ -134,6 +139,8 @@ enum UserEvent {
     Network(u32),
     /// An automation request arrived.
     Automation,
+    /// The window can take a frame again.
+    Screen,
     /// The user chose the menu item with this number.
     #[cfg(target_os = "macos")]
     Menu(u32),
@@ -332,6 +339,8 @@ struct App {
     /// lasting failure does not loop and a passing one does not leave the
     /// window stale.
     frame_failed: bool,
+    /// The window took no frame ([`Frame::Later`]): no other one before this.
+    next_frame: Option<Instant>,
     /// The page title that the window title shows (`None`: not set yet).
     shown_title: Option<String>,
     /// The mouse cursor that the window shows (ADR 0040 section 4).
@@ -444,6 +453,7 @@ impl App {
             batch: InputBatch::default(),
             drawn: None,
             frame_failed: false,
+            next_frame: None,
             shown_title: None,
             shown_cursor: ShownCursor::Unset,
             frame_log: FrameLog::new(),
@@ -622,7 +632,7 @@ impl App {
     /// outdated, or the toolbar or the window changed (ADR 0040 section 2).
     /// A window without pixels (minimized) shows nothing.
     fn frame_wanted(&self) -> bool {
-        if self.frame_failed {
+        if self.frame_failed || self.next_frame.is_some_and(|at| at > Instant::now()) {
             return false;
         }
         let Some(key) = self.frame_key() else {
@@ -916,6 +926,24 @@ impl App {
     fn update_viewport(&mut self) {
         let (viewport, scale) = self.viewport_at_zoom_1();
         self.page.set_viewport(viewport, scale);
+        self.follow_display();
+    }
+
+    /// Gives the page the frame rate of the display that has the window. Linux
+    /// keeps the 60 Hz of the page.
+    fn follow_display(&mut self) {
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let Some(gfx) = &mut self.gfx else { return };
+        let rate = gfx
+            .window
+            .current_monitor()
+            .and_then(|m| m.refresh_rate_millihertz())
+            .filter(|rate| *rate > 0)
+            .map_or(60.0, |rate| f64::from(rate) / 1000.0);
+        gfx.screen.set_refresh(Duration::from_secs_f64(1.0 / rate));
+        self.page.set_frame_rate(rate);
     }
 
     /// The page scale S: the desktop scale D times the zoom Z, in `f32` as
@@ -1065,6 +1093,7 @@ impl App {
             return Ok(());
         };
 
+        self.next_frame = None;
         // The layers stay between frames; a new window size or scale makes
         // new ones (ADR 0040 section 5).
         let size = (w.get(), h.get());
@@ -1082,12 +1111,25 @@ impl App {
             return Ok(());
         };
         composer.set_notice(notice);
-        let rendered = composer.compose(&mut self.page, &self.toolbar);
 
         let Some(gfx) = &mut self.gfx else {
             return Ok(());
         };
-        let composed = gfx.screen.present(&gfx.window, (w, h), composer)?;
+        let page = (&mut self.page, &self.toolbar);
+        let shown = gfx.screen.present(&gfx.window, (w, h), composer, page)?;
+        let (rendered, composed) = match shown {
+            Frame::Shown { rendered, composed } => (rendered, composed),
+            Frame::Later => {
+                self.drawn = None;
+                self.next_frame = Some(Instant::now() + BUSY_WINDOW);
+                return Ok(());
+            }
+            Frame::Lost => {
+                self.composer = None;
+                self.drawn = None;
+                return Ok(());
+            }
+        };
         self.frame_log
             .frame(started, rendered, composed, composer.damage.as_ref());
         let page = &self.page;
@@ -1908,7 +1950,12 @@ impl ApplicationHandler<UserEvent> for App {
                 return;
             }
         };
-        let screen = match Screen::new(&window) {
+        let proxy = self.maker.proxy.clone();
+        let wake = Arc::new(move || {
+            // The event loop may already be gone at shutdown.
+            let _ = proxy.send_event(UserEvent::Screen);
+        });
+        let screen = match Screen::new(&window, wake) {
             Ok(s) => s,
             Err(e) => {
                 log::error!("cannot show frames: {e}");
@@ -1948,7 +1995,7 @@ impl ApplicationHandler<UserEvent> for App {
                 self.page.process_network();
             }
             UserEvent::Network(id) => self.tabs.network_event(id),
-            UserEvent::Automation => {}
+            UserEvent::Automation | UserEvent::Screen => {}
             UserEvent::Download(id, news) => self.downloads.note(id, news),
             #[cfg(target_os = "macos")]
             UserEvent::Menu(id) => self.run_menu(event_loop, id),
@@ -2018,7 +2065,8 @@ impl ApplicationHandler<UserEvent> for App {
         }
         self.sync_input_method();
         self.place_candidates();
-        let frame = self.frame_wanted();
+        // A window that has no place for a frame yet wakes the loop when it does.
+        let frame = self.frame_wanted() && self.gfx.as_mut().is_none_or(|gfx| gfx.screen.ready());
         if frame {
             self.request_redraw();
         }
@@ -2032,6 +2080,9 @@ impl ApplicationHandler<UserEvent> for App {
         // The fullscreen notice goes away on time: the loop wakes up then
         // (no timer thread, no busy loop).
         let deadline = earliest(deadline, self.notice_deadline());
+        // After that time, a window that is not ready wakes the loop itself.
+        let next_frame = self.next_frame.filter(|at| *at > Instant::now());
+        let deadline = earliest(deadline, next_frame);
         let deadline = wake_deadline(deadline, Instant::now(), pump.changed || frame);
         event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
         let page = &self.page;
@@ -2052,6 +2103,8 @@ impl ApplicationHandler<UserEvent> for App {
                 self.read_minimized();
                 self.frame_failed = false;
             }
+            // Another display can have another rate.
+            WindowEvent::Moved(_) => self.follow_display(),
             WindowEvent::Occluded(occluded) => {
                 // Fully covered or minimized, where the platform says so:
                 // the videos convert no frames (`about_to_wait`).

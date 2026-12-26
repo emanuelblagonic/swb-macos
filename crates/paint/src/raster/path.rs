@@ -346,8 +346,8 @@ impl Rasterizer<'_> {
             0.0,
             0.0,
             s,
-            (self.translation.x - self.params.scroll.x) * s,
-            (self.translation.y - self.params.scroll.y) * s - self.offset_y,
+            (self.translation.x - self.params.scroll.x) * s - self.origin.x,
+            (self.translation.y - self.params.scroll.y) * s - self.origin.y,
         );
         to_device.multiply(m)
     }

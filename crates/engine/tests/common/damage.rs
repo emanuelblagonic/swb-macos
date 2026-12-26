@@ -10,8 +10,15 @@
 //! differently. The tolerance: few pixels ([`ROUNDED_SHARE`]) can be off, by at
 //! most [`ROUNDING`] levels; and [`EDGE_PIXELS`] pixels on the edges of curves by
 //! one step of the antialiasing ([`EDGE_STEP`]).
+//!
+//! Each frame is also drawn in layers (`Page::render_layers`, ADR 0187), with the
+//! same textures from frame to frame, and put together in software. What is turned,
+//! scaled or moved by a part of a pixel has other edges there: a pixel is wrong if
+//! it is outside the range of the 9 pixels around its place in the full render
+//! ([`LAYER_LEVELS`]), and few may be ([`LAYER_PIXELS`]).
 
-use swb_engine::{FrameDamage, Page, Pixmap};
+use swb_engine::{FrameDamage, Page, PageLayers, Pixmap};
+use swb_paint::scene::software::Software;
 
 /// The levels by which a pixel can be off after a scroll.
 const ROUNDING: u8 = 2;
@@ -23,6 +30,15 @@ const EDGE_STEP: u8 = 16;
 /// The pixels of a frame that can be off by one sample: 4 of 750,000 were, on Linux
 /// at scale 1.25; none on macOS.
 const EDGE_PIXELS: usize = 8;
+
+/// A pixel of the layers is wrong if a channel is so many levels outside the
+/// range of the pixels around it.
+const LAYER_LEVELS: u8 = 24;
+/// The wrong pixels that a frame of layers may have: corners of turned boxes.
+const LAYER_PIXELS: usize = 40;
+/// The same at a scale like 1.25: an edge there can be at half a pixel, and the
+/// layers round it from a grid, so a row of a box can be one pixel away.
+const LAYER_PIXELS_FRACTIONAL: usize = 1000;
 
 /// A kept pixmap and the counts of the frames.
 #[derive(Default)]
@@ -45,6 +61,11 @@ pub(crate) struct DamageOracle {
     pub(crate) region_pixels: u64,
     /// The damage of the last frame.
     pub(crate) last: Option<FrameDamage>,
+    /// The kept layers and their pixels.
+    layers: PageLayers,
+    textures: Software,
+    /// Frames drawn in layers, and the most wrong pixels of one.
+    pub(crate) layered: (usize, usize),
 }
 
 impl DamageOracle {
@@ -108,7 +129,32 @@ impl DamageOracle {
             );
         }
         self.last = Some(damage);
+        self.step_layers(page, label, &full);
         full
+    }
+
+    /// Draws the frame `full` in layers and compares.
+    fn step_layers(&mut self, page: &mut Page, label: &str, full: &Pixmap) {
+        let size = (full.width(), full.height());
+        let Some(picture) = page.render_layers(&mut self.layers, size, &mut self.textures) else {
+            return;
+        };
+        let got = self.textures.draw(&picture).expect("a picture of layers");
+        let wrong = wrong_pixels(&got, full);
+        let most = if page.scale().fract() == 0.0 {
+            LAYER_PIXELS
+        } else {
+            LAYER_PIXELS_FRACTIONAL
+        };
+        self.layered.0 += 1;
+        self.layered.1 = self.layered.1.max(wrong.len());
+        assert!(
+            wrong.len() <= most,
+            "{label}: {} pixels of the layers are wrong, the first ones at {:?}; {:?}",
+            wrong.len(),
+            wrong.get(..5),
+            self.layers.stats()
+        );
     }
 
     /// A line with the counts.
@@ -116,7 +162,7 @@ impl DamageOracle {
         format!(
             "{} region frames ({} px, {} with a scroll, up to {} px not exact, {} beyond, {} \
              levels), {} full, {} \
-             without damage",
+             without damage, {} in layers ({} px)",
             self.region_frames,
             self.region_pixels,
             self.scrolled_frames,
@@ -124,7 +170,9 @@ impl DamageOracle {
             self.inexact.1,
             self.inexact.2,
             self.full_frames,
-            self.empty_frames
+            self.empty_frames,
+            self.layered.0,
+            self.layered.1
         )
     }
 }
@@ -180,6 +228,36 @@ fn differences(full: &Pixmap, kept: &Pixmap) -> Differences {
         }
     }
     found
+}
+
+/// The places of the pixels of `got` that are outside the range of the 9 pixels
+/// around them in `full` by more than [`LAYER_LEVELS`].
+fn wrong_pixels(got: &Pixmap, full: &Pixmap) -> Vec<(usize, usize)> {
+    let (width, height) = (full.width() as usize, full.height() as usize);
+    let want = full.data().as_chunks::<4>().0;
+    let pixels = got.data().as_chunks::<4>().0.iter().zip(want).enumerate();
+    let wrong = |x: usize, y: usize, p: &[u8; 4]| {
+        let mut low = [255u8; 4];
+        let mut high = [0u8; 4];
+        for y in y.saturating_sub(1)..(y + 2).min(height) {
+            for q in &want[y * width + x.saturating_sub(1)..y * width + (x + 2).min(width)] {
+                for c in 0..4 {
+                    low[c] = low[c].min(q[c]);
+                    high[c] = high[c].max(q[c]);
+                }
+            }
+        }
+        (0..4).any(|c| {
+            p[c] < low[c].saturating_sub(LAYER_LEVELS)
+                || p[c] > high[c].saturating_add(LAYER_LEVELS)
+        })
+    };
+    pixels
+        .filter(|(_, (p, q))| p != q)
+        .map(|(i, (p, _))| (i % width, i / width, p))
+        .filter(|(x, y, p)| wrong(*x, *y, p))
+        .map(|(x, y, _)| (x, y))
+        .collect()
 }
 
 /// The first pixel where `a` and `b` differ, with both values.

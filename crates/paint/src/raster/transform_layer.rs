@@ -220,7 +220,8 @@ impl Rasterizer<'_> {
             let mut nested = Rasterizer {
                 target: layer.data_mut(),
                 target_size: size,
-                offset_y: 0.0,
+                origin: Point::default(),
+                on_grid: false,
                 params: RasterParams {
                     scroll: origin,
                     viewport_scroll: self.viewport_scroll,
@@ -261,8 +262,15 @@ impl Rasterizer<'_> {
     fn plan_layer(&self, m: &Matrix, bounds: Rect) -> Option<LayerPlan> {
         let s = self.params.scale;
         let scroll = self.params.scroll;
-        let to_device =
-            Matrix::new(s, 0.0, 0.0, s, -scroll.x * s, -scroll.y * s - self.offset_y).multiply(m);
+        let to_device = Matrix::new(
+            s,
+            0.0,
+            0.0,
+            s,
+            -scroll.x * s - self.origin.x,
+            -scroll.y * s - self.origin.y,
+        )
+        .multiply(m);
         let visible = self.visible_area()?;
         let visible_part = to_device
             .invert()?

@@ -1,6 +1,7 @@
 # ADR 0162: The window on macOS
 
-- Status: accepted (2026-12-22)
+- Status: accepted (2026-12-22), amended by ADR 0187 (2026-12-26): the graphics card puts the window together;
+  the surface below is the way without it
 - Applies to: `crates/macos`, `crates/swb/src/gui/screen.rs`,
   `crates/paint/src/raster/parallel.rs`
 

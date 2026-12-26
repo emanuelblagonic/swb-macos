@@ -60,6 +60,7 @@ pub fn rasterize_frame(
             glyphs: &fonts.glyphs(),
             images,
             size: (width, height),
+            layer_origin: None,
             background: Some(background),
         };
         let done = bands::rasterize(&shared, target.data_mut(), &[whole], rows);
@@ -109,7 +110,8 @@ pub fn rasterize_in_strips(
             height: data_rows(data.len(), row_bytes),
             data,
             width,
-            top: k as u32 * rows,
+            origin: (0, (k as u32 * rows) as i32),
+            on_grid: false,
             budget_rows: rows,
         };
         let s = rasterize_strip(
@@ -178,6 +180,21 @@ pub fn rasterize_region(
     fonts: &mut FontContext,
     images: &dyn ImageSource,
 ) -> RasterReport {
+    let whole = (target, None);
+    rasterize_part(list, whole, params, rects, background, fonts, images)
+}
+
+/// [`rasterize_region`], for a target that is a part of a layer (`crate::scene`)
+/// with `layer_origin`, the device px of its first pixel (which can be negative).
+pub(crate) fn rasterize_part(
+    list: &DisplayList,
+    (target, layer_origin): (&mut Pixmap, Option<(i32, i32)>),
+    params: RasterParams,
+    rects: &[PixelRect],
+    background: Option<Rgba>,
+    fonts: &mut FontContext,
+    images: &dyn ImageSource,
+) -> RasterReport {
     let (width, height) = (target.width(), target.height());
     let parts: Vec<PixelRect> = rects
         .iter()
@@ -201,6 +218,7 @@ pub fn rasterize_region(
         glyphs: &fonts.glyphs(),
         images,
         size: (width, height),
+        layer_origin,
         background,
     };
     let rows = bands::plan(shared.size, &parts, background.is_some());
@@ -286,21 +304,29 @@ pub(super) struct Strip<'a> {
     data: &'a mut [u8],
     width: u32,
     height: u32,
-    /// The strip's first row in the target.
-    top: u32,
+    /// The device px of the strip's first pixel: its place in the target.
+    origin: (i32, i32),
+    /// True for a part of a layer (`Rasterizer::on_grid`).
+    on_grid: bool,
     /// The rows of a strip for the budgets (all strips of a target get the
     /// same budgets).
     budget_rows: u32,
 }
 
 impl<'a> Strip<'a> {
-    /// The strip that is a whole target of `size`.
-    pub(super) fn whole(data: &'a mut [u8], (width, height): (u32, u32)) -> Strip<'a> {
+    /// The strip that is a whole target of `size`: the picture, or with
+    /// `layer_origin` a part of a layer whose first pixel is this device px.
+    pub(super) fn whole(
+        data: &'a mut [u8],
+        (width, height): (u32, u32),
+        layer_origin: Option<(i32, i32)>,
+    ) -> Strip<'a> {
         Strip {
             data,
             width,
             height,
-            top: 0,
+            origin: layer_origin.unwrap_or_default(),
+            on_grid: layer_origin.is_some(),
             budget_rows: height,
         }
     }
@@ -317,7 +343,8 @@ pub(super) fn rasterize_strip(
         data,
         width,
         height,
-        top,
+        origin,
+        on_grid,
         budget_rows,
     }: Strip<'_>,
     params: RasterParams,
@@ -329,10 +356,11 @@ pub(super) fn rasterize_strip(
     // The strip (or the region) in CSS px, 1 device px larger on every
     // side: snapping can move a thin rectangle into the next row.
     let s = params.scale;
+    let origin = Point::new(origin.0 as f32, origin.1 as f32);
     let viewport = match region.as_ref().map(Region::bounds) {
         None => Rect::new(
-            params.scroll.x - 1.0 / s,
-            params.scroll.y + (top as f32 - 1.0) / s,
+            params.scroll.x + (origin.x - 1.0) / s,
+            params.scroll.y + (origin.y - 1.0) / s,
             (width as f32 + 2.0) / s,
             (height as f32 + 2.0) / s,
         ),
@@ -340,8 +368,8 @@ pub(super) fn rasterize_strip(
         Some(area) => {
             let m = REGION_SLACK + 1.0;
             Rect::new(
-                params.scroll.x + (area.x - m) / s,
-                params.scroll.y + (top as f32 + area.y - m) / s,
+                params.scroll.x + (origin.x + area.x - m) / s,
+                params.scroll.y + (origin.y + area.y - m) / s,
                 (area.width + 2.0 * m) / s,
                 (area.height + 2.0 * m) / s,
             )
@@ -355,7 +383,8 @@ pub(super) fn rasterize_strip(
     let mut r = Rasterizer {
         target: data,
         target_size: (width, height),
-        offset_y: top as f32,
+        origin,
+        on_grid,
         params,
         layers: Vec::new(),
         budget: Budget {

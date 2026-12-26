@@ -23,7 +23,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use swb_layout::Rect;
+use swb_layout::{Point, Rect};
 use swb_style::Rgba;
 use swb_text::Glyphs;
 
@@ -58,6 +58,8 @@ pub(super) struct Shared<'a> {
     pub(super) images: &'a dyn ImageSource,
     /// The size of the target.
     pub(super) size: (u32, u32),
+    /// The device px of its first pixel, if it is a part of a layer.
+    pub(super) layer_origin: Option<(i32, i32)>,
     /// See [`super::rasterize_region`].
     pub(super) background: Option<Rgba>,
 }
@@ -112,7 +114,12 @@ fn readers(shared: &Shared<'_>) -> Vec<Backdrop> {
         return Vec::new();
     }
     let keys = damage::media_keys(shared.list, shared.images);
-    damage::backdrops(shared.list, &keys, shared.params)
+    let mut boxes = damage::backdrops(shared.list, &keys, shared.params);
+    let (x, y) = shared.layer_origin.unwrap_or_default();
+    for reader in &mut boxes {
+        reader.rect = reader.rect.translate(Point::new(-(x as f32), -(y as f32)));
+    }
+    boxes
 }
 
 /// The parts that a band must draw so that the pixels of `parts` are right:
@@ -261,7 +268,7 @@ fn draw(
             None => copy_part((band.rows, band.top), (scratch.data_mut(), 0), width, part),
         }
     }
-    let strip = Strip::whole(scratch.data_mut(), (width, height));
+    let strip = Strip::whole(scratch.data_mut(), (width, height), shared.layer_origin);
     skipped.merge(rasterize_strip(
         shared.list,
         shared.ends,

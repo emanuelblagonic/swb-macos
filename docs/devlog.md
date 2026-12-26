@@ -4,6 +4,26 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-26: kept layers and the graphics card
+
+- The window of macOS keeps the pixels of a page in layers and lets the graphics card put them together (ADR 0187). The
+  page with an animation over its whole window takes 3 ms for a frame, 44 ms with the bands alone and 210 ms at first; in
+  the window it shows every picture of the display. A step of a scroll takes 0.4 to 3 ms on five pages, 38 to 87 ms
+  before.
+- The division of the list is on all systems and has no part that knows Metal. A small compositor in software draws the same
+  pictures for the tests, and the frame oracles of the engine compare every frame of their pages with one raster.
+- What the measurements in the window found, and the benchmark did not:
+  - The main thread waited 25 ms for each frame at a display of 30 Hz. A thread waits now.
+  - Two small parts far from each other were one raster, with a filter over everything between them.
+  - The parse of long `data:` addresses took 16 % of the main thread, at each use of the image. The key is kept now.
+- The page has the rate of the display. A display of 30 Hz got two rendering updates for each picture.
+- The review found the errors that no page had shown: what a page that scrolls sideways puts above a fixed box, a
+  `backdrop-filter` inside a turned box, and pages that could take gigabytes of textures. The tests had missed the first
+  because they divided the list again for each scroll offset; a page does not.
+- The window's code was linted once as on Linux (the conditions for macOS turned off by hand), which found four lines that
+  only fail there.
+- Next: decode images outside the page thread. 12 AVIF pictures that come into view stop a scroll for 0.55 s.
+
 ## 2026-12-26: a frame on 8 cores
 
 - macOS draws a frame in 16 bands on 8 threads (ADR 0186). A page with an animation over its whole window takes 46 ms

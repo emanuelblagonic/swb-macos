@@ -48,11 +48,13 @@ mod geometry;
 mod history_api;
 mod image_animations;
 mod inner_text;
+mod layers;
 mod lazy;
 mod loads;
 mod media;
 mod media_controls;
 pub use frame_damage::FrameDamage;
+pub use layers::PageLayers;
 pub(crate) mod fullscreen;
 #[cfg(debug_assertions)]
 mod paint_check;
@@ -549,6 +551,9 @@ pub struct DocumentState {
     /// What the last frame of the document drew, for the damage of the next
     /// one (`frame_damage.rs`).
     last_frame: Option<Box<frame_damage::LastFrame>>,
+    /// The number of the document for the layers of a window (`layers.rs`); 0
+    /// until it is drawn there.
+    layers_id: u64,
     /// [`swb_paint::transform_ends`] of `display_list`, for a frame document
     /// (the rasterizer of its parent uses it; the top-level document's list
     /// gets it in each rasterization).
@@ -723,6 +728,7 @@ impl DocumentState {
             display_list: None,
             list_serial: 0,
             last_frame: None,
+            layers_id: 0,
             list_ends: Vec::new(),
             page_color_schemes: None,
             timings: StageTimings {

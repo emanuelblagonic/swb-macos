@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use swb_css::MediaQueryList;
 use swb_dom::NodeId;
@@ -579,6 +579,7 @@ const SVG_MEMORY_FACTOR: usize = 8;
 pub(crate) struct Images {
     /// The state of each image that the page uses.
     pub(crate) by_url: HashMap<ImageKey, ImageState>,
+    addresses: Addresses,
     /// The images in `by_url` whose pixels the page may read: the others
     /// taint a canvas that they are drawn into (see [`Images::note_origin`]).
     pub(crate) clean: HashSet<ImageKey>,
@@ -1025,6 +1026,7 @@ impl Images {
     pub(crate) fn pictures(&self) -> Pictures<'_> {
         Pictures {
             by_url: &self.by_url,
+            addresses: &self.addresses,
             by_node: &self.by_node,
             canvases: &self.canvases,
             videos: &self.videos,
@@ -1236,12 +1238,56 @@ impl ImageSizes for Images {
     }
 }
 
+/// The keys of the images that styles name. A display list and each frame ask for
+/// an image many times, and its address can be a `data:` URL of some 100 KB, which
+/// takes a millisecond to parse.
+#[derive(Default)]
+struct Addresses(Mutex<KnownAddresses>);
+
+#[derive(Default)]
+struct KnownAddresses {
+    by_place: HashMap<usize, Address>,
+    /// The length of all addresses.
+    bytes: usize,
+}
+
+/// The address (which keeps its place in memory, the name of the entry, from being
+/// used again) and its key, `None` for one that is not a URL.
+type Address = (Arc<str>, Option<Arc<ImageKey>>);
+
+/// The entries, and the bytes of their addresses, that [`Addresses`] keeps before it
+/// starts again. A key holds the address once more.
+const MAX_ADDRESSES: (usize, usize) = (1024, 16 << 20);
+
+impl Addresses {
+    fn key(&self, url: &Arc<str>) -> Option<Arc<ImageKey>> {
+        let name = Arc::as_ptr(url).cast::<u8>() as usize;
+        let mut entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((known, key)) = entries.by_place.get(&name)
+            && known.len() == url.len()
+        {
+            return key.clone();
+        }
+        let key = Url::parse(url).ok().map(ImageKey::no_cors).map(Arc::new);
+        let (count, bytes) = (entries.by_place.len(), entries.bytes + url.len());
+        if count >= MAX_ADDRESSES.0 || bytes > MAX_ADDRESSES.1 {
+            *entries = KnownAddresses::default();
+        }
+        entries.bytes += url.len();
+        entries
+            .by_place
+            .insert(name, (Arc::clone(url), key.clone()));
+        key
+    }
+}
+
 /// The images of a document as the rasterizer reads them. The threads of a
 /// raster share it: it has none of the state that one thread at a time uses
 /// (the decoders of animated images).
 #[derive(Clone, Copy)]
 pub(crate) struct Pictures<'a> {
     by_url: &'a HashMap<ImageKey, ImageState>,
+    addresses: &'a Addresses,
     by_node: &'a HashMap<NodeId, SelectedImage>,
     canvases: &'a HashMap<NodeId, Arc<DecodedImage>>,
     videos: &'a HashMap<NodeId, VideoImage>,
@@ -1252,6 +1298,7 @@ pub(crate) struct Pictures<'a> {
 
 impl<'a> Pictures<'a> {
     fn get(&self, image: &ImageRef) -> Option<&'a Arc<DecodedImage>> {
+        let parsed;
         let url = match image {
             ImageRef::Node(node) => {
                 if !self.canvases.is_empty()
@@ -1264,11 +1311,14 @@ impl<'a> Pictures<'a> {
                 {
                     return video.frame.as_ref().map(|(_, image)| image);
                 }
-                self.by_node.get(node)?.key.clone()
+                &self.by_node.get(node)?.key
             }
-            ImageRef::Url(url) => ImageKey::no_cors(Url::parse(url).ok()?),
+            ImageRef::Url(url) => {
+                parsed = self.addresses.key(url)?;
+                &*parsed
+            }
         };
-        match self.by_url.get(&url)? {
+        match self.by_url.get(url)? {
             ImageState::Loaded(image) => Some(image),
             _ => None,
         }
@@ -1382,6 +1432,17 @@ impl ScriptFetches {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_key_of_an_address_is_made_once() {
+        let addresses = Addresses::default();
+        let url: Arc<str> = Arc::from("https://a.test/x.png");
+        let first = addresses.key(&url).expect("a URL");
+        assert_eq!(first.url.as_str(), "https://a.test/x.png");
+        assert!(Arc::ptr_eq(&first, &addresses.key(&url).expect("a URL")));
+        let not_one: Arc<str> = Arc::from("no url");
+        assert!(addresses.key(&not_one).is_none());
+    }
 
     #[test]
     fn a_response_is_origin_clean_by_its_final_url() {

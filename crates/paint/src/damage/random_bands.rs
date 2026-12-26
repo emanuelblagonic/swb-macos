@@ -59,7 +59,7 @@ fn different(a: &Pixmap, b: &Pixmap) -> usize {
 
 /// Turns some groups of `items` into kinds whose layers the bands share, and
 /// others: composited transforms, rounded clips and masks.
-fn enrich(r: &mut Rng, items: &mut [DisplayItem]) {
+pub(crate) fn enrich(r: &mut Rng, items: &mut [DisplayItem]) {
     let mut ends: Vec<Option<DisplayItem>> = Vec::new();
     for item in items {
         let mut end = None;

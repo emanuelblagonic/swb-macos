@@ -30,8 +30,9 @@ use super::Page;
 use crate::document::DocumentState;
 use crate::frames::FrameId;
 
-/// The length of a frame in milliseconds of page time (60 Hz).
-const FRAME_MS: f64 = 1000.0 / 60.0;
+/// The length of a frame in milliseconds of page time (60 Hz), if the embedder
+/// does not set another one ([`Page::set_frame_rate`]).
+pub(super) const FRAME_MS: f64 = 1000.0 / 60.0;
 
 /// The scroll offsets that `scroll` events were fired for, to find what
 /// scrolled since the last frame.
@@ -54,18 +55,29 @@ pub(super) struct ObservedState {
     frames: u64,
 }
 
-/// The first time of the frame grid at or after `time` (the grid starts at
-/// page time 0; a small tolerance keeps a time on the grid there).
-fn grid_at_or_after(time: f64) -> f64 {
-    (time / FRAME_MS - 1e-6).ceil() * FRAME_MS
+/// The first time of the grid of frames of `frame` ms at or after `time` (the
+/// grid starts at page time 0; a small tolerance keeps a time on the grid
+/// there).
+fn grid_at_or_after(time: f64, frame: f64) -> f64 {
+    (time / frame - 1e-6).ceil() * frame
 }
 
 impl Page {
+    /// Sets the frames per second of the display that shows the page: rendering
+    /// updates that nobody sees are wasted. At most 60, the default.
+    pub fn set_frame_rate(&mut self, hertz: f64) {
+        self.frame_ms = if hertz.is_finite() {
+            1000.0 / hertz.clamp(10.0, 60.0)
+        } else {
+            FRAME_MS
+        };
+    }
+
     /// Asks for a frame one frame length from now (if none is due
     /// earlier), for documents with scripts.
     pub(super) fn request_frame(&mut self) {
         if self.agents.enabled && self.input.frame_due.is_none() {
-            self.input.frame_due = Some(self.clock.now() + FRAME_MS);
+            self.input.frame_due = Some(self.clock.now() + self.frame_ms);
         }
     }
 
@@ -296,9 +308,9 @@ impl Page {
     fn grid_frame_time(&self) -> f64 {
         // The grid keeps the time stable between calls; after a pause the
         // frame is due at once (one frame, not one per grid time missed).
-        let latest_passed = (self.clock.now() / FRAME_MS).floor() * FRAME_MS;
+        let latest_passed = (self.clock.now() / self.frame_ms).floor() * self.frame_ms;
         match self.input.last_frame {
-            Some(last) => grid_at_or_after(last + FRAME_MS).max(latest_passed),
+            Some(last) => grid_at_or_after(last + self.frame_ms, self.frame_ms).max(latest_passed),
             None => latest_passed,
         }
     }
@@ -371,7 +383,7 @@ impl Page {
             })
             .flatten()
             .reduce(f64::min)?;
-        Some(grid_at_or_after(next).max(self.grid_frame_time()))
+        Some(grid_at_or_after(next, self.frame_ms).max(self.grid_frame_time()))
     }
 
     /// True if a smooth scroll runs in one of the documents: it ends soon,
@@ -545,7 +557,7 @@ impl Page {
     /// neither costs no pass over the records.
     pub(super) fn catch_up_animations(&mut self) {
         let now = self.clock.now();
-        let grid = (now / FRAME_MS + 1e-6).floor() * FRAME_MS;
+        let grid = (now / self.frame_ms + 1e-6).floor() * self.frame_ms;
         let request = |doc: &mut DocumentState| {
             let animations = doc.animations.get_mut();
             if animations.is_empty() {
@@ -965,12 +977,13 @@ mod tests {
 
     #[test]
     fn the_frame_grid_keeps_times_on_it() {
-        assert_eq!(grid_at_or_after(0.0), 0.0);
-        let one = grid_at_or_after(1.0);
+        let at = |time| grid_at_or_after(time, FRAME_MS);
+        assert_eq!(at(0.0), 0.0);
+        let one = at(1.0);
         assert!((one - FRAME_MS).abs() < 1e-9);
-        assert_eq!(grid_at_or_after(one), one);
-        let two = grid_at_or_after(one + FRAME_MS);
+        assert_eq!(at(one), one);
+        let two = at(one + FRAME_MS);
         assert!((two - 2.0 * FRAME_MS).abs() < 1e-9);
-        assert_eq!(grid_at_or_after(two), two);
+        assert_eq!(at(two), two);
     }
 }

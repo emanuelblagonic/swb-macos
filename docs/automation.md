@@ -425,7 +425,7 @@ in CSS px from the top left of the window. `modifiers` is a list of `Shift`,
 | `window.press`, `window.release` | `button` (`left`, `middle`, `right`), `modifiers` | `{}`; at the place of the last `window.move` |
 | `window.key` | `key` (a character or a name such as `Enter`), `modifiers` | `{}` after the press and the release |
 | `window.state` | — | `tabs` (titles), `active`, `address`, `addressFocused`, `zoom`, `find` (`current/count` or null) |
-| `window.screenshot` | `path` of the PNG file to write | `width`, `height` in device px |
+| `window.screenshot` | `path` of the PNG file to write, `shown` (default false) | `width`, `height` in device px. The window is drawn again in software; with `shown`, it is the last frame as the graphics card draws it (ADR 0187; an error without the card) |
 
 `window.press` of the right button opens the context menu, which waits for the
 user.

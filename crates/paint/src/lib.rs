@@ -48,6 +48,7 @@ mod raster;
 mod reduce;
 mod resize_handle;
 mod rope;
+pub mod scene;
 mod scroll_indicator;
 mod svg;
 mod visible_images;

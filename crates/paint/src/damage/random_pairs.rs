@@ -20,7 +20,7 @@ use crate::image::DecodedImage;
 use crate::raster::{ImageSource, RasterParams, rasterize, rasterize_region};
 use crate::svg::VectorCache;
 
-pub(super) struct NoImages;
+pub(crate) struct NoImages;
 
 impl ImageSource for NoImages {
     fn image(&self, _image: &ImageRef) -> Option<&DecodedImage> {
@@ -32,7 +32,7 @@ impl ImageSource for NoImages {
 }
 
 /// A xorshift generator: the cases are the same in every run.
-pub(super) struct Rng(pub(super) u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
     fn next(&mut self) -> u64 {
@@ -42,17 +42,17 @@ impl Rng {
         self.0
     }
 
-    pub(super) fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.next() % n as u64) as usize
     }
 
-    pub(super) fn f(&mut self, lo: f32, hi: f32) -> f32 {
+    pub(crate) fn f(&mut self, lo: f32, hi: f32) -> f32 {
         lo + (self.below(1000) as f32 / 1000.0) * (hi - lo)
     }
 }
 
 /// The page size in CSS px; the target is this times the scale.
-pub(super) const PAGE: (f32, f32) = (160.0, 120.0);
+pub(crate) const PAGE: (f32, f32) = (160.0, 120.0);
 
 fn color(r: &mut Rng) -> Rgba {
     let a = if r.below(3) == 0 { 128 } else { 255 };
@@ -64,7 +64,7 @@ fn color(r: &mut Rng) -> Rgba {
     )
 }
 
-pub(super) fn drawing(r: &mut Rng) -> DisplayItem {
+pub(crate) fn drawing(r: &mut Rng) -> DisplayItem {
     match r.below(6) {
         0..=2 => {
             let rect = Rect::new(
@@ -111,7 +111,7 @@ pub(super) fn drawing(r: &mut Rng) -> DisplayItem {
 }
 
 /// The start and end items of a random group or clip.
-pub(super) fn group(r: &mut Rng) -> (DisplayItem, DisplayItem) {
+pub(crate) fn group(r: &mut Rng) -> (DisplayItem, DisplayItem) {
     match r.below(6) {
         0 => (
             DisplayItem::PushClip(Rect::new(
@@ -179,7 +179,7 @@ pub(super) fn group(r: &mut Rng) -> (DisplayItem, DisplayItem) {
 }
 
 /// Appends `n` items or groups, nested at most three deep.
-pub(super) fn generate(r: &mut Rng, items: &mut Vec<DisplayItem>, depth: usize, n: usize) {
+pub(crate) fn generate(r: &mut Rng, items: &mut Vec<DisplayItem>, depth: usize, n: usize) {
     for _ in 0..n {
         if depth < 3 && r.below(4) == 0 {
             let (start, end) = group(r);
@@ -194,7 +194,7 @@ pub(super) fn generate(r: &mut Rng, items: &mut Vec<DisplayItem>, depth: usize, 
 }
 
 /// One random change at a random place; the groups keep their nesting.
-pub(super) fn mutate(r: &mut Rng, items: &mut Vec<DisplayItem>) {
+pub(crate) fn mutate(r: &mut Rng, items: &mut Vec<DisplayItem>) {
     let Some(ends) = group_ends(items) else {
         return;
     };
@@ -243,7 +243,7 @@ pub(super) fn mutate(r: &mut Rng, items: &mut Vec<DisplayItem>) {
     }
 }
 
-pub(super) fn params(scale: f32) -> RasterParams {
+pub(crate) fn params(scale: f32) -> RasterParams {
     RasterParams {
         scroll: Point::new(0.0, 0.0),
         viewport_scroll: Point::new(0.0, 0.0),
@@ -251,7 +251,7 @@ pub(super) fn params(scale: f32) -> RasterParams {
     }
 }
 
-pub(super) fn full(
+pub(crate) fn full(
     list: &DisplayList,
     fonts: &mut FontContext,
     size: (u32, u32),
@@ -263,7 +263,7 @@ pub(super) fn full(
     pixmap
 }
 
-pub(super) fn finished(items: &[DisplayItem]) -> DisplayList {
+pub(crate) fn finished(items: &[DisplayItem]) -> DisplayList {
     let mut items = items.to_vec();
     crate::group_bounds::finish_groups(&mut items);
     DisplayList { items }

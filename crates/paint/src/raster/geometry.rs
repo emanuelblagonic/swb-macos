@@ -122,7 +122,7 @@ pub(crate) fn subpixel_position(x: f32) -> (f32, u8) {
     }
 }
 
-pub(super) fn scale_radii(radii: &Radii, s: f32) -> Radii {
+pub(crate) fn scale_radii(radii: &Radii, s: f32) -> Radii {
     radii.map(|(h, v)| (h * s, v * s))
 }
 
@@ -155,7 +155,7 @@ pub(super) fn shade(c: Rgba, style: BorderStyle, side: usize) -> Rgba {
     }
 }
 
-pub(super) fn rounded_rect_path(rect: Rect, radii: &Radii) -> Option<Path> {
+pub(crate) fn rounded_rect_path(rect: Rect, radii: &Radii) -> Option<Path> {
     if rect.width <= 0.0 || rect.height <= 0.0 {
         return None;
     }

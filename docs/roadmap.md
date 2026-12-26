@@ -5873,6 +5873,22 @@ findings to the area where they belong.
 
 ### Performance
 
+#### Kept layers (ADR 0187)
+
+- Images are decoded on the page thread when they first show. While a page scrolls, 12 AVIF pictures of about 50 ms each
+  stop it for 0.55 s, and one large JPEG for 0.2 s. Decode them on another thread, and draw the place without the picture
+  until it is there.
+- The first drawing of a large SVG background takes 160 to 186 ms at two device px per CSS px. It could be drawn in
+  bands, or ahead of the scroll.
+- Tiles are drawn when they show. Drawing the next row while the window has time would take the work out of the scroll.
+- An `iframe`, a scroll container inside the page and a video are content of a layer, so a scroll inside them draws. As
+  layers of their own they would move.
+- An `iframe` whose content reads the pixels below it (a blend mode) sees only those of its own layer.
+- A display faster than 60 Hz gets 60 frames a second, and the grid of the page's frames has no phase in common with the
+  display.
+- The window of Linux draws as before. `swb_paint::scene` has no part that needs macOS: a compositor for Wayland or OpenGL
+  can use it.
+
 #### Style and restyle
 
 - A zoom step on the GitHub fixture runs the full style twice (24 ms
@@ -7062,7 +7078,9 @@ findings to the area where they belong.
     three alone on 2026-12-23, also with `import-call-base-cors-absolute`,
     where `dep.js` arrives after `load`; both cases failed in runs of older
     commits too; 2026-12-24 alone at a load average of 20, alternately: 1 of 4
-    pass, and 1 of 4 with a build of c9304e56; later that day 2 of 3 alone)).
+    pass, and 1 of 4 with a build of c9304e56; later that day 2 of 3 alone;
+    2026-12-26 at a load average of 3, alternately: 1 of 3 pass with ADR 0187, and
+    1 of 3 with 6336b9da)).
   - `swb-web` `node_iterator` `a_million_iterators_made_and_dropped_all_work`, and
     `osm_gaps_limits` `thousands_of_workers_with_large_messages_stay_bounded` and
     `an_element_with_many_attributes_reads_as_nodes` (the time limit of scripts; macOS,

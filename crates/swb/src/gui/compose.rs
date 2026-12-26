@@ -23,9 +23,16 @@
 //! buffer that still holds the last frame (`gui/screen.rs`) gets
 //! only those rows ([`Composer::write_buffer`] with `rows`, ADR 0044 section 19).
 //!
+//! On macOS the layers can be textures that the graphics card puts together
+//! (`layers.rs`, ADR 0187); then `chrome` holds the toolbar and the bubble over
+//! nothing, and `page` is used only for a page that has no layers.
+//!
 //! [`compose_window`] is the simple path (headless `--with-chrome`
 //! screenshots): fresh pixmaps, the page copied with `draw_pixmap`. The tests
 //! compare the two.
+
+#[cfg(any(target_os = "macos", test))]
+pub(super) mod layers;
 
 use std::time::Instant;
 
@@ -128,6 +135,12 @@ pub(super) struct Composer {
     chrome: Pixmap,
     page: Pixmap,
     page_current: bool,
+    /// The window is a picture of textures (`layers.rs`).
+    layered: bool,
+    /// `page` holds the pixels of the last frame that `Page::render` or
+    /// `render_update` drew (`layers.rs`).
+    #[cfg(any(target_os = "macos", test))]
+    page_pixels: bool,
     toolbar_key: Option<ToolbarKey>,
     bubble: Option<Bubble>,
     /// The notice that shows ([`Composer::set_notice`]), the one that its
@@ -190,6 +203,9 @@ impl Composer {
             chrome: Pixmap::new(width, height).context("cannot allocate frame")?,
             page: Pixmap::new(width, content_h).context("cannot allocate page")?,
             page_current: false,
+            layered: false,
+            #[cfg(any(target_os = "macos", test))]
+            page_pixels: false,
             toolbar_key: None,
             bubble: None,
             notice_on: None,
@@ -356,7 +372,10 @@ impl Composer {
         let chrome_rows = self.chrome_rows();
         // The toolbar draws over transparent pixels (and over the page's
         // first row at its edge), as in a fresh frame.
-        let edge_row = self.page_row(self.toolbar_rows).map(<[u8]>::to_vec);
+        let edge_row = self
+            .page_row(self.toolbar_rows)
+            .filter(|_| !self.layered)
+            .map(<[u8]>::to_vec);
         let data = self.chrome.data_mut();
         data[..chrome_rows * row_bytes].fill(0);
         if let Some(row) = edge_row.filter(|_| self.edge > 0) {
@@ -470,11 +489,20 @@ impl Composer {
     }
 
     /// Copies the page's pixels under `rect` into `chrome`, for the rows
-    /// that are below the toolbar.
+    /// that are below the toolbar. For a texture, `rect` gets transparent.
     fn copy_page_under(&mut self, rect: PixelRect) {
         let row_bytes = self.width() * BYTES_PER_PIXEL;
         let from = rect.x0 * BYTES_PER_PIXEL;
         let to = rect.x1 * BYTES_PER_PIXEL;
+        if self.layered {
+            for y in rect.y0..rect.y1 {
+                let row = y * row_bytes + from..y * row_bytes + to;
+                if let Some(row) = self.chrome.data_mut().get_mut(row) {
+                    row.fill(0);
+                }
+            }
+            return;
+        }
         for y in rect.y0.max(self.chrome_rows())..rect.y1 {
             let Some(src) = self.page_row(y).and_then(|row| row.get(from..to)) else {
                 continue;
@@ -601,7 +629,7 @@ pub(super) fn compose_window(
     let toolbar_px = toolbar_rows(scale) as u32;
     let content_h = height.saturating_sub(toolbar_px).max(1);
     let mut content = Pixmap::new(width, content_h).context("cannot allocate page")?;
-    page.render(&mut content);
+    page.render_viewport(&mut content);
     frame.draw_pixmap(
         0,
         toolbar_px as i32,
@@ -738,6 +766,126 @@ mod tests {
             }
             assert!(*kept == converted, "the kept buffer differs");
         });
+    }
+
+    /// The window as a picture of textures against the simple path: the page has
+    /// a fixed bar, a blurred backdrop, a turned box and rounded clips. The
+    /// toolbar, a notice, the bubble, scrolls and a page without layers change.
+    #[test]
+    fn a_window_of_textures_looks_like_the_simple_path() {
+        use swb_paint::scene::software::Software;
+        window_of_textures(|| {
+            let mut software = Software::default();
+            Box::new(move |composer, layers, page, toolbar| {
+                let picture = composer.compose_layers(layers, &mut software, page, toolbar);
+                software.draw(&picture.0).expect("a picture")
+            })
+        });
+    }
+
+    /// The same on the graphics card.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_window_on_the_graphics_card_looks_like_the_simple_path() {
+        use crate::gui::card::{Card, frame_of};
+        window_of_textures(|| {
+            let mut card = swb_macos::Compositor::offscreen().expect("a graphics card");
+            Box::new(move |composer, layers, page, toolbar| {
+                let mut textures = Card(&mut card);
+                let (picture, _) = composer.compose_layers(layers, &mut textures, page, toolbar);
+                let pixels = card.pixels(&frame_of(&picture)).expect("a frame");
+                let size = tiny_skia::IntSize::from_wh(picture.size.0, picture.size.1);
+                Pixmap::from_vec(pixels, size.expect("a size")).expect("all pixels")
+            })
+        });
+    }
+
+    type Draw<'a> =
+        dyn FnMut(&mut Composer, &mut layers::Layers, &mut Page, &Toolbar) -> Pixmap + 'a;
+
+    /// Checks the frames of a function that `new_draw` makes on the thread of the
+    /// page.
+    fn window_of_textures(new_draw: impl FnOnce() -> Box<Draw<'static>> + Send) {
+        let html = "<!doctype html><style>body{margin:0;font:16px sans-serif;height:2000px}\
+            .bar{position:fixed;top:0;left:0;right:0;height:50px;background:#fffa;\
+            backdrop-filter:blur(6px)}\
+            a{display:block;height:80px;margin:70px 20px;background:linear-gradient(red,blue)}\
+            .turned{width:90px;height:60px;background:#393;transform:rotate(20deg);\
+            will-change:transform;margin:40px}\
+            .round{width:200px;height:90px;border-radius:30px;overflow:hidden;background:#fc9}\
+            .plain #x{mix-blend-mode:multiply}</style><div class=bar>Bar</div>\
+            <a href='https://example.test/t'>link</a><div class=round><div class=turned>\
+            text</div></div><p id=x>paragraph</p>";
+        let window = Size::new(400.0, 300.0);
+        let scale = 2.0;
+        with_page(html, window, scale, |page, toolbar| {
+            let mut draw = new_draw();
+            let size = device_size(window, scale);
+            let mut layers = layers::Layers::default();
+            let mut composer = Composer::new(size, scale).expect("a small window");
+            let mut check = |what: &str, composer: &mut Composer, page: &mut Page, toolbar: &_| {
+                let got = draw(composer, &mut layers, page, toolbar);
+                let mut want =
+                    compose_window(page, toolbar, size, scale).expect("the reference frame fits");
+                if let Some(rect) = composer.notice {
+                    copy_rect(&got, &mut want, rect);
+                }
+                let strange = strange(&got, &want);
+                assert!(strange <= 40, "{what}: {strange} pixels");
+            };
+            check("first", &mut composer, page, toolbar);
+            assert_eq!(composer.rasters, rasters(1, 1, 0));
+            check("again", &mut composer, page, toolbar);
+            assert_eq!(composer.rasters, rasters(1, 1, 0));
+            page.mouse_move(40.0, 100.0);
+            assert!(page.hovered_link().is_some());
+            check("bubble", &mut composer, page, toolbar);
+            assert_eq!(composer.rasters, rasters(1, 1, 1));
+            toolbar.address.set_text("https://example.test/typed");
+            check("address", &mut composer, page, toolbar);
+            assert_eq!(composer.rasters, rasters(1, 2, 1));
+            for by in [30.0, 45.0, 400.0, -200.0] {
+                page.wheel(20.0, 250.0, 0.0, by);
+                check("scroll", &mut composer, page, toolbar);
+            }
+            composer.set_notice(Some(Notice::PointerLock));
+            check("notice", &mut composer, page, toolbar);
+            composer.set_notice(None);
+            // Another window: the textures of the page stay.
+            let mut composer = Composer::new(size, scale).expect("a small window");
+            check("a new composer", &mut composer, page, toolbar);
+            page.mouse_leave();
+            check("no bubble", &mut composer, page, toolbar);
+        });
+    }
+
+    fn copy_rect(from: &Pixmap, to: &mut Pixmap, rect: PixelRect) {
+        let row = from.width() as usize * BYTES_PER_PIXEL;
+        for y in rect.y0..rect.y1 {
+            let part = y * row + rect.x0 * BYTES_PER_PIXEL..y * row + rect.x1 * BYTES_PER_PIXEL;
+            to.data_mut()[part.clone()].copy_from_slice(&from.data()[part]);
+        }
+    }
+
+    /// The pixels of `got` that are far from every pixel of `want` around them:
+    /// a layer that is turned or moved by a part of a pixel has other edges.
+    fn strange(got: &Pixmap, want: &Pixmap) -> usize {
+        let (width, height) = (want.width() as usize, want.height() as usize);
+        assert_eq!((got.width(), got.height()), (want.width(), want.height()));
+        let px = want.data().as_chunks::<4>().0;
+        let is_strange = |(i, p): (usize, &[u8; 4])| {
+            let (x, y) = (i % width, i / width);
+            let near = (y.saturating_sub(1)..(y + 2).min(height))
+                .flat_map(|y| (x.saturating_sub(1)..(x + 2).min(width)).map(move |x| (x, y)));
+            let near: Vec<&[u8; 4]> = near.map(|(x, y)| &px[y * width + x]).collect();
+            (0..4).any(|c| {
+                let low = near.iter().map(|p| p[c]).min().unwrap_or(0);
+                let high = near.iter().map(|p| p[c]).max().unwrap_or(255);
+                p[c] < low.saturating_sub(24) || p[c] > high.saturating_add(24)
+            })
+        };
+        let got = got.data().as_chunks::<4>().0;
+        got.iter().enumerate().filter(|p| is_strange(*p)).count()
     }
 
     /// A zoom draws the page at the page scale below a toolbar of the same

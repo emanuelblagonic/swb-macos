@@ -4,9 +4,10 @@
 
 use swb_layout::Size;
 use swb_paint::Pixmap;
+use swb_paint::scene::{Picture, Textures};
 
 use super::{FlushCounters, Page, StageTimings};
-use crate::document::{DocumentState, FrameDamage, PaintStamp, Rendering};
+use crate::document::{DocumentState, FrameDamage, PageLayers, PaintStamp, Rendering};
 use crate::frames::FrameId;
 
 /// The inputs of a render of the page (see [`Page::frame_outdated`]): the
@@ -83,6 +84,37 @@ impl Page {
         damage
     }
 
+    /// Renders the frame as a picture of layers (ADR 0187): draws what changed
+    /// in them since the last call into `textures`, and returns the picture for
+    /// a target of `size` device pixels, which the caller puts together. The
+    /// render is the page's frame, as in [`Page::render`]. `None` without a
+    /// document, or if the page cannot be divided into layers: then `layers` is
+    /// empty, and the caller renders the frame with [`Page::render`] or
+    /// [`Page::render_update`].
+    pub fn render_layers(
+        &mut self,
+        layers: &mut PageLayers,
+        size: (u32, u32),
+        textures: &mut dyn Textures,
+    ) -> Option<Picture> {
+        self.catch_up_animations();
+        self.sync_media_frames();
+        self.request_canvas_frames();
+        self.sync_canvas_frames();
+        let (doc, fonts) = self.parts()?;
+        doc.update_display_list(fonts);
+        self.prepare_frames();
+        self.check_loaded_without_script();
+        let doc = self.doc.as_deref_mut()?;
+        let picture = doc.render_layers(layers, size, textures, &mut self.fonts, &self.frames);
+        if picture.is_some() {
+            self.drawn = Some(self.frame_record());
+        } else {
+            layers.clear(textures);
+        }
+        picture
+    }
+
     /// Rasterizes the parts `rects` (device px) of the viewport into
     /// `target`, which holds a rendering of the viewport, and leaves its
     /// other pixels (`swb_paint::rasterize_region`). A part that touches the
@@ -136,8 +168,9 @@ impl Page {
         }
     }
 
-    /// Renders the viewport without recording a frame.
-    fn render_viewport(&mut self, target: &mut Pixmap) {
+    /// Renders the viewport into `target` without recording a frame: for a
+    /// picture of it that is not what the window shows.
+    pub fn render_viewport(&mut self, target: &mut Pixmap) {
         let rows = target.height();
         self.render_in_strips(target, rows, Rendering::Viewport);
     }

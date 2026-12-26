@@ -16,9 +16,11 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use serde_json::json;
 use swb_engine::{
-    FlushCounters, FrameDamage, Page, Pixmap, Point, RestylePaths, StageTimings, Url,
+    FlushCounters, FrameDamage, Page, PageLayers, Pixmap, Point, RestylePaths, StageTimings, Url,
 };
 use swb_net::{Destination, Fetcher, Request, fetch_following_redirects};
+use swb_paint::PixelRect;
+use swb_paint::scene::{TextureId, Textures};
 
 /// Runs the benchmark for the loaded `page` and prints the result.
 pub(crate) fn run(
@@ -84,7 +86,7 @@ pub(crate) fn run(
             "raster": stage(first.raster, pick(|t| t.raster)),
         },
         "flushes": flushes_json(&flushes),
-        "interaction": interaction(page, &mut pixmap, runs),
+        "interaction": interaction(page, &mut Target::new(pixmap), runs),
     });
     println!("{}", serde_json::to_string_pretty(&result)?);
     Ok(())
@@ -137,6 +139,34 @@ const MAX_HOVER_ROUNDS: usize = 5;
 const WHEEL_STEP: f32 = 100.0;
 const MAX_WHEEL_STEPS: usize = 20;
 
+/// Where the steps draw.
+struct Target {
+    /// The kept pixels of the viewport.
+    pixmap: Pixmap,
+    layers: PageLayers,
+}
+
+impl Target {
+    fn new(pixmap: Pixmap) -> Target {
+        Target {
+            pixmap,
+            layers: PageLayers::default(),
+        }
+    }
+}
+
+/// Textures without pixels: the time of a frame of layers without the copies to
+/// the graphics card.
+struct NoTextures;
+
+impl Textures for NoTextures {
+    fn create(&mut self, _: TextureId, _: u32, _: u32) -> bool {
+        true
+    }
+    fn write(&mut self, _: TextureId, _: PixelRect, _: &[u8], _: usize) {}
+    fn remove(&mut self, _: TextureId) {}
+}
+
 /// One step of an interaction stage: its time (the input and the render)
 /// and the style and layout runs it caused.
 struct Step {
@@ -155,19 +185,26 @@ impl Step {
     /// time.
     fn run(
         page: &mut Page,
-        pixmap: &mut Pixmap,
+        target: &mut Target,
         how: Render,
         input: impl FnOnce(&mut Page) -> bool,
     ) -> Step {
+        let size = (target.pixmap.width(), target.pixmap.height());
         let before = page.flush_counters();
         let started = Instant::now();
         let render = input(page).then(|| {
             let damage = match how {
                 Render::Full => {
-                    page.render(pixmap);
-                    FrameDamage::full((pixmap.width(), pixmap.height()))
+                    page.render(&mut target.pixmap);
+                    FrameDamage::full(size)
                 }
-                Render::Damage => page.render_update(pixmap),
+                Render::Damage => page.render_update(&mut target.pixmap),
+                Render::Layers => {
+                    match page.render_layers(&mut target.layers, size, &mut NoTextures) {
+                        Some(_) => FrameDamage::layers(size, target.layers.stats().drawn),
+                        None => page.render_update(&mut target.pixmap),
+                    }
+                }
             };
             let timings = page.timings();
             (damage, timings.raster, timings.damage)
@@ -194,6 +231,9 @@ enum Render {
     Full,
     /// The damage, into the kept pixmap.
     Damage,
+    /// What changed in the layers (ADR 0187), as the window of macOS does; or the
+    /// damage, for a page without layers.
+    Layers,
 }
 
 /// The raster of the steps that rendered: the median raster and diff
@@ -237,18 +277,27 @@ fn delta(before: &FlushCounters, after: &FlushCounters) -> FlushCounters {
 }
 
 /// The interaction stages (JSON: docs/performance.md, "Measuring").
-fn interaction(page: &mut Page, pixmap: &mut Pixmap, runs: usize) -> serde_json::Value {
+fn interaction(page: &mut Page, target: &mut Target, runs: usize) -> serde_json::Value {
     let rounds = runs.min(MAX_HOVER_ROUNDS);
-    let animation = animation_stage(page, pixmap);
-    let hover = hover_stage(page, pixmap, rounds);
-    let scroll = scroll_stage(page, pixmap, Render::Damage);
-    let scroll_full = scroll_stage(page, pixmap, Render::Full);
+    let animation = animation_stage(page, target, Render::Damage);
+    let animation_layers = animation_stage(page, target, Render::Layers);
+    let hover = hover_stage(page, target, rounds);
+    let scroll = scroll_stage(page, target, Render::Damage);
+    let scroll_full = scroll_stage(page, target, Render::Full);
+    let scroll_layers = scroll_stage(page, target, Render::Layers);
+    let layers = target.layers.stats();
     let cache = page.raster_cache_stats();
     json!({
         "animation": animation,
+        "animation_layers": animation_layers,
         "hover": hover,
         "scroll": scroll,
         "scroll_full": scroll_full,
+        "scroll_layers": scroll_layers,
+        // The layers of the last frame (0: a page without layers) and the
+        // bytes of their textures.
+        "layers": layers.layers,
+        "layers_bytes": layers.bytes,
         // The raster cache of the document after the stages (ADR 0044
         // section 19).
         "raster_cache": {
@@ -278,7 +327,7 @@ const ANIMATION_LIMIT: Duration = Duration::from_secs(3);
 /// outdated, as the GUI's frame does. Nothing without a running animation
 /// (`--animations off`). The median time of a frame and of the stages that
 /// ran in it.
-fn animation_stage(page: &mut Page, pixmap: &mut Pixmap) -> serde_json::Value {
+fn animation_stage(page: &mut Page, target: &mut Target, how: Render) -> serde_json::Value {
     page.set_paints_frames(true);
     let mut steps = Vec::new();
     let mut stages: Vec<StageTimings> = Vec::new();
@@ -290,7 +339,7 @@ fn animation_stage(page: &mut Page, pixmap: &mut Pixmap) -> serde_json::Value {
         if let Some(next) = page.pump().next {
             std::thread::sleep(next.saturating_duration_since(Instant::now()));
         }
-        let step = Step::run(page, pixmap, Render::Damage, |p| p.frame_outdated());
+        let step = Step::run(page, target, how, |p| p.frame_outdated());
         if step.restyled() {
             stages.push(page.timings());
             steps.push(step);
@@ -322,7 +371,7 @@ fn animation_stage(page: &mut Page, pixmap: &mut Pixmap) -> serde_json::Value {
 /// stage reports the paths of the restyles after state changes
 /// (`state_restyles`) only, not those after DOM changes (`dom_restyles`,
 /// which the load and the scripts of the page cause; see `flushes`).
-fn hover_stage(page: &mut Page, pixmap: &mut Pixmap, rounds: usize) -> serde_json::Value {
+fn hover_stage(page: &mut Page, target: &mut Target, rounds: usize) -> serde_json::Value {
     let viewport = page.viewport();
     let (columns, rows) = HOVER_GRID;
     let points: Vec<(f32, f32)> = (0..rows)
@@ -336,11 +385,11 @@ fn hover_stage(page: &mut Page, pixmap: &mut Pixmap, rounds: usize) -> serde_jso
         .collect();
     // Start with the pointer outside the page and everything up to date.
     page.mouse_leave();
-    page.render(pixmap);
+    page.render(&mut target.pixmap);
     let mut steps = Vec::with_capacity(points.len() * rounds);
     for _ in 0..rounds {
         for &(x, y) in &points {
-            steps.push(Step::run(page, pixmap, Render::Damage, |p| {
+            steps.push(Step::run(page, target, Render::Damage, |p| {
                 p.mouse_move(x, y)
             }));
         }
@@ -381,16 +430,16 @@ fn hover_stage(page: &mut Page, pixmap: &mut Pixmap, rounds: usize) -> serde_jso
 ///
 /// With [`Render::Full`], every step is a full raster: what a scroll costs
 /// without the move of the kept pixels.
-fn scroll_stage(page: &mut Page, pixmap: &mut Pixmap, how: Render) -> serde_json::Value {
+fn scroll_stage(page: &mut Page, target: &mut Target, how: Render) -> serde_json::Value {
     let viewport = page.viewport();
     let (x, y) = (viewport.width / 2.0, viewport.height / 2.0);
     page.scroll_to(Point::new(0.0, 0.0));
-    page.render(pixmap);
+    page.render(&mut target.pixmap);
     let mut steps = Vec::new();
     for direction in [1.0, -1.0] {
         for _ in 0..MAX_WHEEL_STEPS {
             let before = page.scroll_position();
-            steps.push(Step::run(page, pixmap, how, |p| {
+            steps.push(Step::run(page, target, how, |p| {
                 p.wheel(x, y, 0.0, direction * WHEEL_STEP)
             }));
             if page.scroll_position() == before {
@@ -495,8 +544,8 @@ mod tests {
             );
             page.navigate(url);
             assert!(page.wait_until_loaded(Duration::from_secs(10)));
-            let mut pixmap = viewport_pixmap(&page).expect("a small pixmap");
-            interaction(&mut page, &mut pixmap, 2)
+            let pixmap = viewport_pixmap(&page).expect("a small pixmap");
+            interaction(&mut page, &mut Target::new(pixmap), 2)
         })
         .expect("the page thread runs");
         std::fs::remove_file(&path).ok();
@@ -510,5 +559,7 @@ mod tests {
         let scroll = &result["scroll"];
         // 3300 px of content in a 600 px viewport: 20 steps down, then up.
         assert_eq!(scroll["steps"], 40);
+        assert_eq!(result["scroll_layers"]["steps"], 40);
+        assert_eq!(result["layers"], 1);
     }
 }

@@ -159,6 +159,12 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
 - A scroll moves pixels instead of drawing the page again: all systems, f32455ba, ADR 0044 §23.
 - A frame is drawn in 16 bands on up to 8 threads: macOS only (`paint/src/raster/bands.rs`, `ON`), ADR 0186. The pixels
   are the same; 2 to 4.5 times as fast on a Retina screen.
+- The window keeps the pixels of layers between frames, and the graphics card puts them together (Metal): the window of
+  macOS only (`paint/src/scene.rs`, `macos/src/compositor.rs`), ADR 0187. A frame of an animation over the whole window takes
+  3 ms, 44 ms before. `SWB_COMPOSITOR=off` draws as before.
+- The page's frames have the rate of the display, up to 60 Hz: the window of macOS only (`Page::set_frame_rate`), ADR 0187.
+- The address of a CSS image is parsed once, not at each use (long `data:` URLs): all systems (`engine/src/resources.rs`,
+  `Addresses`).
 - Large layers composite on up to 8 threads: all systems, ec4716dc, ADR 0162.
 - A rule with several classes is filed under the rarest: all systems, ac85ce0d.
 - Certificates load at the first request (`net/src/network/http.rs`, `OnceLock`): all systems, 7097d25b.
@@ -430,13 +436,16 @@ code or in the GPU process.
   - a video on a page with frames is placed at whole device pixels as on other pages (`FrameSource` forwards
     `rounds_size`);
   - the rasterizer takes `&swb_text::Glyphs`, not `&mut FontContext`, and `ImageSource` is `Sync`.
+- Kept layers (ADR 0187): `swb_paint::scene` and `Page::render_layers` are there on Linux, but no window uses them. The
+  frame oracles (`engine/tests/common/damage.rs`) and `--bench` do, so both do more work.
 
 ### Command line, logs, tools
 
 - The frame log has a new field `moved=` between `full=` and `rects=` (`swb/src/gui/framelog.rs`). `tools/swbtools/media_gui.py`
   reads lines with and without it.
 - `--bench`: the stage `scroll` renders the damage only; the old meaning is in the new stage `scroll_full`. Old numbers of
-  `scroll` cannot be compared (`swb/src/bench.rs`, read by `tools/swbtools/perf.py:89`).
+  `scroll` cannot be compared (`swb/src/bench.rs`, read by `tools/swbtools/perf.py:89`). The stages `animation_layers` and
+  `scroll_layers` and the numbers `layers` and `layers_bytes` are new (ADR 0187).
 - The text of `--help` for `--js` and the audio option changed. No option was added or removed.
 - `.cargo/`, `deny.toml`, `.github/`, `CLAUDE.md`: no change. `justfile`: only the new recipe `app`.
 - Hostile set: new groups `editing`, `offscreen` and `webgl1`; `canvas-many` keeps its canvases, because dropped ones

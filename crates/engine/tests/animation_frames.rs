@@ -49,6 +49,24 @@ fn left(page: &mut Page) -> f32 {
 }
 
 #[test]
+fn frames_come_at_the_rate_of_the_display() {
+    on_page_thread(|| {
+        let html = "<!DOCTYPE html><script>const at = []; \
+            const frame = t => { at.push(t); if (at.length < 9) requestAnimationFrame(frame) }; \
+            const start = () => { at.length = 0; requestAnimationFrame(frame) }; \
+            const step = () => Math.round((at[8] - at[2]) / 6 * 10)</script>";
+        let mut page = load(html, true, true);
+        // A display of 120 Hz gets 60 frames, as without a rate.
+        for (rate, step) in [(30.0, 333), (60.0, 167), (120.0, 167), (f64::NAN, 167)] {
+            page.set_frame_rate(rate);
+            assert_eq!(value(&mut page, "start()"), "null");
+            page.run_event_loop(Duration::from_secs(1), Duration::from_secs(20));
+            assert_eq!(value(&mut page, "step()"), step.to_string(), "{rate} Hz");
+        }
+    });
+}
+
+#[test]
 fn settling_costs_the_iterations_not_the_frames() {
     on_page_thread(|| {
         for javascript in [false, true] {

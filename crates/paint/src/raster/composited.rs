@@ -157,8 +157,8 @@ impl Rasterizer<'_> {
             0.0,
             0.0,
             device_scale,
-            -scroll.x * device_scale,
-            -scroll.y * device_scale - self.offset_y,
+            -scroll.x * device_scale - self.origin.x,
+            -scroll.y * device_scale - self.origin.y,
         )
         .multiply(transform);
         // The work of a transform layer of this size.
@@ -366,7 +366,7 @@ impl Rasterizer<'_> {
 /// scales up to 1, at most [`MAX_GROUP_SCALE`]). `None` for a transform
 /// that is not finite, has no scale, or has a perspective (its scale
 /// depends on the place).
-fn group_layer_scale(s: f32, m: &Matrix) -> Option<f32> {
+pub(crate) fn group_layer_scale(s: f32, m: &Matrix) -> Option<f32> {
     if !m.is_affine() {
         return None;
     }
@@ -398,7 +398,7 @@ fn group_layer_size(bounds: Rect, k: f32) -> Option<(u32, u32)> {
 /// opacity group, and that group's opacity: if the first item starts an
 /// opacity group without a blend mode or fixed content that ends with the
 /// last item. Else all of it, with opacity 1.
-fn own_opacity(
+pub(crate) fn own_opacity(
     items: &[DisplayItem],
     range: std::ops::Range<usize>,
 ) -> (std::ops::Range<usize>, f32) {

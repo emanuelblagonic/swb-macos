@@ -469,6 +469,8 @@ pub struct Page {
     /// then need a rendering update at each frame (or step), not only at
     /// their event times (ADR 0044 section 8).
     paints_frames: bool,
+    /// The length of a frame in milliseconds of page time.
+    frame_ms: f64,
     /// The number of the current document: it grows with every committed
     /// document. History entries of the same document can be traversed
     /// without loading.
@@ -623,6 +625,7 @@ impl Page {
             javascript: false,
             animations: true,
             paints_frames: false,
+            frame_ms: rendering_update::FRAME_MS,
             document_number: 0,
             view,
             zoom: zoom::ZoomState::new(viewport, scale),
@@ -732,8 +735,8 @@ impl Page {
 
     /// Says whether the page's frames are painted (the GUI does; headless
     /// runs do not). With frames, a running animation needs a rendering
-    /// update at each frame of the 60 Hz grid (or at its next step for
-    /// `steps()`); without, only at its event times (ADR 0044 section 8).
+    /// update at each frame of the grid ([`Page::set_frame_rate`]; or at its
+    /// next step for `steps()`); without, only at its event times (ADR 0044 section 8).
     pub fn set_paints_frames(&mut self, paints: bool) {
         self.paints_frames = paints;
         // Only a video near the viewport converts frames (ADR 0047 notes

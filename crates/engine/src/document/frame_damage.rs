@@ -75,6 +75,9 @@ pub struct FrameDamage {
     pub shift: Option<Shift>,
     /// The device pixels of the viewport.
     pub viewport_pixels: u64,
+    /// The pixels that a frame of layers (ADR 0187) drew into textures. Then
+    /// `full`, `rects` and `shift` say nothing.
+    pub layer_pixels: Option<u64>,
 }
 
 impl FrameDamage {
@@ -85,6 +88,17 @@ impl FrameDamage {
             rects: Vec::new(),
             shift: None,
             viewport_pixels: u64::from(width) * u64::from(height),
+            layer_pixels: None,
+        }
+    }
+
+    /// The damage of a frame of layers on a target of `size` that drew `drawn`
+    /// pixels.
+    pub fn layers(size: (u32, u32), drawn: u64) -> FrameDamage {
+        FrameDamage {
+            full: false,
+            layer_pixels: Some(drawn),
+            ..FrameDamage::full(size)
         }
     }
 
@@ -96,7 +110,9 @@ impl FrameDamage {
 
     /// The device pixels that were rasterized.
     pub fn pixels(&self) -> u64 {
-        if self.full {
+        if let Some(drawn) = self.layer_pixels {
+            drawn
+        } else if self.full {
             self.viewport_pixels
         } else {
             self.rects.iter().map(PixelRect::area).sum()
@@ -186,7 +202,7 @@ impl DocumentState {
                     full: false,
                     rects: rects.clone(),
                     shift,
-                    viewport_pixels: FrameDamage::full(size).viewport_pixels,
+                    ..FrameDamage::full(size)
                 };
                 (report, drawn)
             }

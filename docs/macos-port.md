@@ -14,6 +14,7 @@ on macOS 26.4 with Rust 1.99.
 | JavaScript in the window | works; on by default in the application, off by default on the command line, as on Linux |
 | Application (`swb.app`) | works, for the machine that built it |
 | Emoji | in color, with the sizes of Chrome |
+| Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186) |
 | Keyboard | the keys of macOS (README "Use") |
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |
 | History, bookmarks, downloads, cookies and logins that stay | work (ADR 0164) |
@@ -161,9 +162,11 @@ GPU process; without it the accelerated renderer is first.
 - **Sound**: Core Audio behind the C functions of the PipeWire output, in
   `media-ffi/csrc/coreaudio.c`, not a Rust crate (ADR 0047 "Update
   (2026-12-22)").
-- **Window**: frames go to the window server in shared memory, and large
-  images are drawn on several threads (ADR 0162).
-- **Drawing**: a frame is drawn in bands on 8 cores (ADR 0186).
+- **Window**: the page is divided into layers whose pixels are kept, and Metal
+  puts them together with the toolbar (ADR 0187). Without Metal, frames go to
+  the window server in shared memory (ADR 0162).
+- **Drawing**: what is new is drawn in bands on 8 cores (ADR 0186).
+- **Frames**: the page has the rate of the display, up to 60 Hz (ADR 0187).
 - **Browser UI**: tabs, menus and the find bar are on only on macOS, so that
   Linux behaves as before (ADR 0163). What follows a web specification
   (`window.open`, `document.hidden`) is in the engine for all systems, but
@@ -259,11 +262,15 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
   licenses, bans and sources pass).
 - WebGL in the window by eye, and on any other Mac than the one of the port
   (Apple silicon, macOS 26).
+- The window on the graphics card (ADR 0187): what the glass of the display shows (the checks read the pixels of the
+  card), a change of the window size by hand, a minimized or covered window, a real failure of the graphics card, and a display with more than 60 Hz.
 
 ## Open problems
 
 Found on the way and not fixed:
 
+- **Stalls in a scroll.** Images are decoded on the page thread when they first show: 12 AVIF pictures stopped a scroll for
+  0.55 s. The first drawing of a large SVG background takes up to 0.2 s. Both happen once (roadmap, "Performance").
 - **WebGL.** What is open is in the roadmap ("WebGL" in the backlog). What a
   page meets first: no BPTC, ETC and ASTC textures (Apple's OpenGL has none),
   no `WEBGL_multi_draw`, no `OES_draw_buffers_indexed`, 6 draw buffers (Chrome:

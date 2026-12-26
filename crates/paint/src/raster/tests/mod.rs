@@ -802,7 +802,8 @@ fn rasterizer<'a>(
     Rasterizer {
         target: target.data_mut(),
         target_size,
-        offset_y: 0.0,
+        origin: Point::default(),
+        on_grid: false,
         params: RasterParams {
             scroll: Point::default(),
             viewport_scroll: Point::default(),

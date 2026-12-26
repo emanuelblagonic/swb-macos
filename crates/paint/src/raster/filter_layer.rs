@@ -167,8 +167,8 @@ impl Rasterizer<'_> {
         let s = self.params.scale;
         let scroll = self.params.scroll;
         Rect::new(
-            area.x / s + scroll.x - 1.0 / s,
-            (area.y + self.offset_y) / s + scroll.y - 1.0 / s,
+            (area.x + self.origin.x) / s + scroll.x - 1.0 / s,
+            (area.y + self.origin.y) / s + scroll.y - 1.0 / s,
             area.width / s + 2.0 / s,
             area.height / s + 2.0 / s,
         )

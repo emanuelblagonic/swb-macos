@@ -140,8 +140,8 @@ impl Rasterizer<'_> {
         // in the coordinates that `params` maps to device px.
         let corner = snap(self.to_device(rect));
         let origin = Point::new(
-            corner.x / s + self.params.scroll.x,
-            (corner.y + self.offset_y) / s + self.params.scroll.y,
+            (corner.x + self.origin.x) / s + self.params.scroll.x,
+            (corner.y + self.origin.y) / s + self.params.scroll.y,
         );
         self.push_rect_clip(rect);
         let outer = Outer {

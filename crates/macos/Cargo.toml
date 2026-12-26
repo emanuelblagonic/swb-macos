@@ -1,6 +1,6 @@
 [package]
 name = "swb-macos"
-description = "The window glue of macOS that needs `unsafe`: the presentation of frames through IOSurface, the menu bar, URLs from other applications (ADR 0162). Empty on other systems."
+description = "The window glue of macOS that needs `unsafe`: the presentation of frames through IOSurface, the Metal compositor, the menu bar, URLs from other applications (ADR 0162, ADR 0187). Empty on other systems."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,9 +16,14 @@ objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true
 objc2-foundation.workspace = true
 objc2-io-surface.workspace = true
+objc2-metal.workspace = true
 objc2-quartz-core.workspace = true
 raw-window-handle.workspace = true
 thiserror.workspace = true
+
+# The example `compositor` shows frames in a real window.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+winit.workspace = true
 
 # A copy of the workspace tables (root Cargo.toml) with `unsafe_code`
 # allowed, as in `swb-media-ffi` (ADR 0047 section 4, ADR 0162).
