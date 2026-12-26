@@ -27,11 +27,16 @@ from pathlib import Path
 from swbtools import hostile_live, paths, swb, webgl
 from swbtools.hostile_cases import CASES, Case
 from swbtools.procfs import status_kib
+from swbtools.reference import scaled_viewport
 
 log = logging.getLogger(__name__)
 
 VIEWPORT = (1280, 800)
 """The viewport of all cases, in CSS px."""
+
+MIN_ZOOM, MAX_ZOOM = 0.25, 5.0
+"""The page zoom limits of the engine (`MIN_ZOOM`, `MAX_ZOOM` of `page/zoom.rs`);
+`--zoom` takes values between them."""
 
 KILL_FACTOR = 2.0
 """The watchdog kills swb after this many times the time limit."""
@@ -51,6 +56,7 @@ LOG_READ_LIMIT = 8 << 20
 OK, SLOW, MEMORY, PANIC, ERROR, INACTIVE = "ok", "slow", "memory", "panic", "error", "inactive"
 KNOWN = "known failure"
 UNEXPECTED_PASS = "unexpected pass"
+PASSES_AT_ZOOM = "passes (known failure at 100 %)"
 SKIPPED = "skipped"
 
 
@@ -137,12 +143,16 @@ def classify(case: Case, run: RunResult) -> str:
     return OK
 
 
-def verdict(case: Case, outcome: str) -> tuple[str, bool]:
+def verdict(case: Case, outcome: str, zoom: float = 1.0) -> tuple[str, bool]:
     """Returns the result to print and whether it counts as a pass. A known
-    failure passes when it fails, and fails when it passes."""
+    failure passes when it fails, and fails when it passes. The known failures are
+    those of 100 %: at another `zoom` a case that passes is a line
+    (`PASSES_AT_ZOOM`), not a failure of the run."""
     if case.known_failure is None:
         return outcome, outcome == OK
     if outcome == OK:
+        if zoom != 1:
+            return PASSES_AT_ZOOM, True
         return UNEXPECTED_PASS, False
     return KNOWN, True
 
@@ -404,13 +414,38 @@ def write_case(case: Case, directory: Path, port: int = 0) -> Path:
     return index
 
 
-def run_case(case: Case, binary: Path, root: Path, with_webgl: bool = False) -> RunResult:
+def valid_zoom(zoom: object) -> bool:
+    """True if `zoom` is a number from `MIN_ZOOM` to `MAX_ZOOM` (a bool and NaN are not)."""
+    return swb.valid_in_range(zoom, MIN_ZOOM, MAX_ZOOM)
+
+
+def zoom_root(zoom: float) -> Path:
+    """The directory of the runs at page zoom `zoom`: `out/hostile` at 1 (the run of
+    today), else `out/hostile-zoom-Z`, so that the runs do not mix."""
+    name = "hostile" if zoom == 1 else f"hostile-zoom-{zoom:g}"
+    return paths.repo_root() / "out" / name
+
+
+def sets_own_size(case: Case) -> bool:
+    """Whether the swb arguments of `case` have their own `--size` or `--scale`. Such a
+    case is skipped at a zoom other than 1: its own window or scale would mix with the
+    zoom's."""
+    own = ("--size", "--scale")
+    return any(
+        arg in own or arg.startswith(tuple(f"{name}=" for name in own)) for arg in case.swb_args
+    )
+
+
+def run_case(
+    case: Case, binary: Path, root: Path, with_webgl: bool = False, zoom: float = 1.0
+) -> RunResult:
     """Writes and runs one case in `root/NAME/` (`with_webgl`: `binary` is a
-    WebGL build, see `case_environment`)."""
+    WebGL build, see `case_environment`; `zoom`: the window is `VIEWPORT` in device px
+    at that page zoom)."""
     stall = StallServer(case.server, root / case.name) if case.server else None
     try:
         env = case_environment(case, with_webgl)
-        return _run_case(case, binary, root, stall.port if stall else 0, env)
+        return _run_case(case, binary, root, stall.port if stall else 0, env, zoom)
     finally:
         if stall is not None:
             stall.close()
@@ -425,7 +460,9 @@ def case_environment(case: Case, with_webgl: bool) -> dict[str, str]:
     return env
 
 
-def _run_case(case: Case, binary: Path, root: Path, port: int, env: dict[str, str]) -> RunResult:
+def _run_case(
+    case: Case, binary: Path, root: Path, port: int, env: dict[str, str], zoom: float = 1.0
+) -> RunResult:
     directory = root / case.name
     index = write_case(case, directory, port)
     # `{dir}` in an option is the directory of the case (a fixture to
@@ -434,11 +471,12 @@ def _run_case(case: Case, binary: Path, root: Path, port: int, env: dict[str, st
     command = swb.hostile_command(
         binary,
         case.url or index.resolve().as_uri(),
-        VIEWPORT,
+        scaled_viewport(VIEWPORT, zoom),
         math.ceil(case.time_limit_s),
         directory / "boxes.json",
         directory / "screenshot.png",
         extra,
+        zoom,
     )
     cap = min(2 * case.rss_limit_mib, MAX_RSS_CAP_MIB)
     log.info("running %s", " ".join(command))
@@ -488,11 +526,17 @@ def hostile(
     keep: bool,
     media: bool = False,
     webgl: bool = False,
+    zoom: float = 1.0,
 ) -> int:
     """Runs the cases (with `media` and no names: the cases that need a media
     build; with `webgl`, those that need a WebGL build) and prints one line
-    per case and a summary. Returns 1 if a case fails that is not a known
-    failure, or a known failure passes."""
+    per case and a summary. With `zoom` other than 1 each case runs in a 1280 x 800
+    device px window at that page zoom (ADR 0063 section 6; results in
+    `out/hostile-zoom-Z`); a case with its own `--size` or `--scale` is skipped.
+    Returns 1 if a case fails that is not a known failure, or a known failure passes."""
+    if not valid_zoom(zoom):
+        log.error("--zoom must be from %g to %g", MIN_ZOOM, MAX_ZOOM)
+        return 2
     if list_only:
         return list_cases(media, webgl)
     cases = select(names, media, webgl)
@@ -504,7 +548,7 @@ def hostile(
         return 1
     if "debug" in binary.parts:
         log.warning("%s is a debug build; times and memory are not representative", binary)
-    root = paths.repo_root() / "out" / "hostile"
+    root = zoom_root(zoom)
     failed: list[str] = []
     counts: dict[str, int] = {}
     total = 0.0
@@ -519,8 +563,12 @@ def hostile(
             print(f"{case.name:34} skipped (needs a WebGL build: just hostile-webgl)")
             counts[SKIPPED] = counts.get(SKIPPED, 0) + 1
             continue
-        run = run_case(case, binary, root, with_webgl)
-        result, passed = verdict(case, classify(case, run))
+        if zoom != 1 and sets_own_size(case):
+            print(f"{case.name:34} skipped (its own --size or --scale; not run at a zoom)")
+            counts[SKIPPED] = counts.get(SKIPPED, 0) + 1
+            continue
+        run = run_case(case, binary, root, with_webgl, zoom)
+        result, passed = verdict(case, classify(case, run), zoom)
         print(format_line(case, run, result), flush=True)
         counts[result] = counts.get(result, 0) + 1
         total += run.wall_s

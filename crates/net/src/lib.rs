@@ -42,6 +42,7 @@ mod fetch;
 mod fetch_metadata;
 mod file_types;
 pub mod fixture;
+mod head_seen;
 mod headers;
 mod incoming;
 mod integrity;
@@ -78,6 +79,7 @@ pub use fetch::{
 };
 pub use fetch_metadata::{SENDS_FETCH_METADATA, SiteDistance};
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
+pub use head_seen::HeadSeen;
 pub use headers::{Headers, is_token};
 pub use incoming::{BodyEnd, BodyOutcome, BodyWake, Incoming, Taken};
 pub use integrity::Integrity;

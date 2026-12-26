@@ -823,7 +823,7 @@ def test_case_server_serves_files_with_ranges_and_logs_them(tmp_path):
     import http.client
     from urllib.parse import urlsplit
 
-    from swbtools.probe_server import CaseServer, _serve_case
+    from swbtools.probe_server import CaseServer, serve_case
 
     source = tmp_path / "source.bin"
     source.write_bytes(bytes(range(200)))
@@ -834,9 +834,9 @@ def test_case_server_serves_files_with_ranges_and_logs_them(tmp_path):
     )
     server = CaseServer(tmp_path)
     try:
-        _serve_case(case, 1, tmp_path, server)
-        _serve_case(plain, 2, tmp_path, server)
-        _serve_case(claims, 3, tmp_path, server)
+        serve_case(case, 1, tmp_path, server)
+        serve_case(plain, 2, tmp_path, server)
+        serve_case(claims, 3, tmp_path, server)
         parts = urlsplit(server.origin)
 
         def get(folder, headers=None, method="GET"):
@@ -888,7 +888,7 @@ def test_case_server_serves_media_files_in_hostile_ways(tmp_path, monkeypatch):
     from urllib.parse import urlsplit
 
     from swbtools import probe_server
-    from swbtools.probe_server import CaseServer, _serve_case
+    from swbtools.probe_server import CaseServer, serve_case
 
     monkeypatch.setattr(probe_server, "HOSTILE_HOLD_S", 0.5)
     source = tmp_path / "source.mp4"
@@ -899,7 +899,7 @@ def test_case_server_serves_media_files_in_hostile_ways(tmp_path, monkeypatch):
             case = Case(
                 "c", "<p>x", (400, 300), (), files=(("m.mp4", source),), http=True, serve=serve
             )
-            _serve_case(case, number, tmp_path, server)
+            serve_case(case, number, tmp_path, server)
         parts = urlsplit(server.origin)
 
         def raw(folder, wait_s=2.0):
@@ -979,7 +979,7 @@ def test_case_server_answers_every_method_and_logs_the_requests(tmp_path):
     import json
     from urllib.parse import urlsplit
 
-    from swbtools.probe_server import CaseServer, _serve_case
+    from swbtools.probe_server import CaseServer, serve_case
 
     resources = (
         Resource(
@@ -996,7 +996,7 @@ def test_case_server_answers_every_method_and_logs_the_requests(tmp_path):
     case = Case("c", "<p>$ORIGIN $FOLDER", (400, 300), (), resources=resources)
     server = CaseServer(tmp_path)
     try:
-        _page, url = _serve_case(case, 7, tmp_path, server)
+        _page, url = serve_case(case, 7, tmp_path, server)
         parts = urlsplit(url)
         assert server.other_origin != server.origin
         assert (tmp_path / "case-7" / "case-7.html").read_text() == f"<p>{server.origin} case-7"

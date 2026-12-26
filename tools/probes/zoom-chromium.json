@@ -4286,6 +4286,126 @@
      "js": "__log"
     }
    ]
+  },
+  {
+   "name": "load-parts",
+   "html": "<!DOCTYPE html><meta charset=utf-8><body>main A",
+   "steps": [
+    {
+     "record": "[location.href, devicePixelRatio, innerWidth]"
+    },
+    {
+     "eval": "setTimeout(() => { location.href = '$LOCALHOST/$FOLDER/b.html'; }, 0)"
+    },
+    {
+     "wait": 1000
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "record": "[location.href, devicePixelRatio, innerWidth]"
+    },
+    {
+     "wait": 3500
+    },
+    {
+     "record": "[location.href, devicePixelRatio, innerWidth]"
+    },
+    {
+     "reload": true
+    },
+    {
+     "record": "[location.href, devicePixelRatio, innerWidth]"
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 800
+    },
+    {
+     "record": "[location.href, devicePixelRatio, innerWidth]"
+    }
+   ],
+   "measure": [
+    {
+     "js": "location.href + ' ' + devicePixelRatio"
+    }
+   ],
+   "resources": {
+    "b.html": {
+     "text": "<!DOCTYPE html><meta charset=utf-8><body>B first half",
+     "parts": [
+      [
+       3000,
+       "<p>second half</p>"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "load-late-headers",
+   "html": "<!DOCTYPE html><meta charset=utf-8><body>main A",
+   "steps": [
+    {
+     "record": "[location.href, devicePixelRatio, innerWidth]"
+    },
+    {
+     "eval": "setTimeout(() => { location.href = '$LOCALHOST/$FOLDER/b.html'; }, 0)"
+    },
+    {
+     "wait": 1000
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "xkey": "ctrl+equal"
+    },
+    {
+     "wait": 4500
+    },
+    {
+     "record": "[location.href, devicePixelRatio, innerWidth]"
+    },
+    {
+     "reload": true
+    },
+    {
+     "record": "[location.href, devicePixelRatio, innerWidth]"
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 800
+    },
+    {
+     "record": "[location.href, devicePixelRatio, innerWidth]"
+    }
+   ],
+   "measure": [
+    {
+     "js": "location.href + ' ' + devicePixelRatio"
+    }
+   ],
+   "resources": {
+    "b.html": {
+     "text": "<!DOCTYPE html><meta charset=utf-8><body>B whole",
+     "delay_ms": 3000
+    }
+   }
   }
  ]
 }

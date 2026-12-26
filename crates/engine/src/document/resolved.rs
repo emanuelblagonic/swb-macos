@@ -363,10 +363,7 @@ fn index_boxes(tree: &FragmentTree, viewport: Size) -> BoxIndex {
     let mut index = BoxIndex::new();
     let mut stack = Vec::new();
     for root in tree.roots() {
-        visit(root, 0.0, 0.0, viewport, &mut stack, &mut index);
-    }
-    for used in index.values_mut() {
-        used.scale = tree.scale;
+        visit(root, 0.0, 0.0, viewport, tree.scale, &mut stack, &mut index);
     }
     index
 }
@@ -379,6 +376,7 @@ fn visit(
     x: f32,
     y: f32,
     viewport: Size,
+    scale: f32,
     stack: &mut Vec<Frame>,
     index: &mut BoxIndex,
 ) {
@@ -401,8 +399,8 @@ fn visit(
         index
             .entry((node, b.pseudo))
             .or_insert_with(|| match slice {
-                Some(slice) => used_box(&slice.whole_box(b), whole, viewport, stack),
-                None => used_box(b, rect, viewport, stack),
+                Some(slice) => used_box(&slice.whole_box(b), whole, viewport, scale, stack),
+                None => used_box(b, rect, viewport, scale, stack),
             });
     }
     stack.push(Frame {
@@ -423,14 +421,14 @@ fn visit(
         .chain(b.hidden.iter().flat_map(|h| h.iter()));
     for child in children {
         if let Fragment::Box(child) = child {
-            visit(child, rect.x, rect.y, viewport, stack, index);
+            visit(child, rect.x, rect.y, viewport, scale, stack, index);
         }
     }
     stack.pop();
 }
 
 /// The used box of `b` at `rect`, inside the boxes `stack`.
-fn used_box(b: &BoxFragment, rect: Rect, viewport: Size, stack: &[Frame]) -> UsedBox {
+fn used_box(b: &BoxFragment, rect: Rect, viewport: Size, scale: f32, stack: &[Frame]) -> UsedBox {
     let style = &b.style;
     let icb = Rect::new(0.0, 0.0, viewport.width, viewport.height);
     let parent = stack.iter().rev().find(|f| !f.is_inline);
@@ -494,7 +492,6 @@ fn used_box(b: &BoxFragment, rect: Rect, viewport: Size, stack: &[Frame]) -> Use
         cb_width: cb.width,
         cb_height: cb.height,
         scrollport,
-        // `index_boxes` sets the scale of the layout, the one path.
-        scale: 0.0,
+        scale,
     }
 }

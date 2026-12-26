@@ -652,455 +652,43 @@ game "Sunvale" runs (target 16). Accepted 2026-12-24.
 Details: devlog, 2026-12-20 to 2026-12-24. Works list: [milestone
 records](milestone-records.md#m23).
 
-## M24: Page zoom
+## M24: Page zoom — done
 
 Page zoom in the GUI as in Chromium and Firefox: Ctrl+Plus, Ctrl+Minus,
-Ctrl+0 and Ctrl + wheel make the whole page larger or smaller (text,
-boxes, images, everything), and the page lays out again for its new
-width. Not only the text. No new target page (owner, 2026-12-24).
+Ctrl+0 and Ctrl + wheel make the whole page larger or smaller, and the
+page lays out again for its new width. No new target page. The owner
+tried it on 2026-12-26: "all looks fine".
 
-### M24 plan
+- The zoom in the engine (ADR 0063, `engine/src/page/zoom.rs`):
+  Chromium's 17 steps from 25 to 500 %; the page scale is the desktop's
+  scale times the zoom, in `f32`; the CSS viewport is the window times
+  `1 / Z`; `devicePixelRatio`, `innerWidth`, `resize`, `matchMedia` and
+  the `srcset` choice as in Chromium; one zoom per host while swb runs
+  (not on disk); the document's scroll offset in whole device px; a zoom
+  during a load goes to the new host once its response head has arrived.
+- Layout at the device scale: line heights, border widths and text
+  shaping in device px and 1/64 device px, as Chromium, also at a
+  desktop scale other than 1. At scale 1 the output did not change
+  (`just snapshot` equal).
+- The GUI: the keys (also on the numpad), Ctrl + wheel (one step per
+  notch), the percent button at the right end of the address bar (a
+  click resets to 100 %), the toolbar at the desktop's scale.
+- Scores (works item 6): every mean of the scale effect is within -0.01
+  except the page mean at 110 % (-0.015, Wikipedia). The rest are
+  margins and paddings in layout units (rule B, not built by the owner's
+  decision) and fixtures without Chromium's `srcset` candidates.
+- From a zoom key to the first frame (item 7): Wikipedia 46 ms, GitHub
+  84 ms, YouTube 570 ms (the page's own `resize` handlers; backlog).
+- The hostile set at 25 and 500 % in the three builds and `gui-zoom
+  --robust`: no panic, no hang.
+- Not in M24: zoom of the text only; pinch zoom; a default zoom and a
+  zoom menu; zooms saved on disk; zoom in headless runs.
+- Exit: `crates/automation/tests/m24_exit.rs`. Items 1, 3, 4 and 9 met;
+  2, 5 and 8 met with listed departures; 6 met with the owner's decision
+  on rule B; 7 partly met (YouTube, backlog).
 
-Works list (confirmed by the owner, 2026-12-24):
-
-1. Keys and wheel: Ctrl+Plus (Ctrl+= and Ctrl+Shift+=, numpad +) zooms
-   in one step, Ctrl+Minus (numpad -) zooms out one step, Ctrl+0
-   (numpad 0) resets to 100 %. Ctrl + wheel zooms too (owner,
-   2026-12-24). The steps are Chromium's: 25, 33, 50, 67, 75, 80, 90,
-   100, 110, 125, 150, 175, 200, 250, 300, 400 and 500 % (step 1 checks
-   them). Steps per wheel notch, held keys, and who gets the key or wheel
-   event first, the page or the browser, follow Chromium (step 1
-   measures them; for example a map that zooms itself on Ctrl + wheel
-   and cancels the event).
-2. The whole page zooms as in Chromium: text, boxes, borders, images,
-   SVG, canvases, WebGL, video, frames. The page's width in CSS px
-   changes with the zoom, so the page lays out again (media queries,
-   viewport units, line breaks). The page sees the zoom as in Chromium:
-   `devicePixelRatio`, `innerWidth` and `innerHeight`, the `resize`
-   event, `matchMedia` changes; images from `srcset` load again for the
-   new pixel density.
-3. The toolbar and the status bubble do not zoom. When the zoom is not
-   100 %, a button at the right end of the address field shows it
-   ("110%"); a click resets the zoom to 100 % (as Firefox; owner,
-   2026-12-24).
-4. The zoom belongs to the site, as in Chromium (the host; step 1
-   measures the rule). A navigation to another host shows that host's
-   zoom (100 % at first). Back on the first host, its zoom returns, also
-   through Back, Forward and Reload. swb keeps the zooms while it runs,
-   not on disk: a restart starts at 100 % (owner, 2026-12-24).
-5. After a zoom step, the part of the page at the top of the window
-   stays there as in Chromium (step 1 measures Chromium's rule).
-   Clicks, hover, scrolling, text selection, the caret, fullscreen and
-   pointer lock work at every zoom level.
-6. The pages render as in Chromium at the zoom levels: the fixtures at
-   50, 67, 80, 90, 110, 125, 150 and 200 %, compared with Chromium at the
-   same zoom; step 1 sets the scores. At 100 % nothing changes (`just
-   snapshot` equal).
-7. A zoom step on the large targets (Wikipedia, YouTube, GitHub) shows
-   its first frame within a time that step 1 sets, with Chromium's time
-   as the reference.
-8. Robustness: zoom steps on the hostile pages at 25 % and 500 %, fast
-   key repeats, a zoom while the page loads, in fullscreen, with pointer
-   lock, with a WebGL canvas and with a video: no crash, no hang. The
-   hostile set and the checks pass (`just check`, `just check-media`,
-   `just check-webgl`).
-9. The owner's try in the GUI.
-
-Not in M24: zoom of the text only (a Firefox option); pinch zoom
-(touchpad gestures, the visual viewport); a default zoom setting and a
-zoom menu; zooms saved on disk; zoom in headless runs (`--scale` and
-`page.setViewport` stay as they are, and the tests use them).
-
-Steps:
-
-1. Survey (no change to swb; results below). 1a (`implementer`, tools
-   only): window cases of the probe tool (Chromium with a window on a
-   private Xvfb, keys and wheel through XTEST, so that the browser's own
-   zoom sees them) and `compare --scale`. 1b (`measurer`): Chromium's zoom
-   behaviour, three runs; swb against Chromium at the zoom scales. 1c
-   (`implementer`): the references with a real device scale factor (1b
-   showed that DevTools' scale emulation differs from a zoom), the
-   width-only baseline, the causes of the gaps. The timing run of works
-   item 7 waits for the owner's agreement.
-2. ADR 0063, page zoom (done): the page scale is the desktop's scale times
-   the zoom; the steps and the input rules of step 1; the zoom per host
-   (in the GUI; step 3 moved it to the page); what the page sees; layout at the device scale (each of swb's
-   roundings that copy Chromium at scale 1 is made in device px); the
-   toolbar at the desktop's scale; the limits.
-3. The engine (`implementer`, done; results below): the zoom in the engine API (the page
-   scale is the desktop's scale times the zoom; `devicePixelRatio`,
-   `innerWidth` and the fractional layout width, `outerWidth` and
-   `screen.width` without the zoom), the events of a step in Chromium's
-   order, the scroll rule (with a new window case: a page whose text wraps
-   differently after a step, for scroll anchoring), the key and wheel rules
-   of step 1 where the engine decides them (a cancelled `keydown` or
-   non-passive `wheel` keeps the zoom), an automation method for the tests,
-   and the probe's window cases in swb through it.
-4. Layout at the device scale (`implementer-hard`; step 1 found the
-   causes; 4a to 4f done, results below): at a scale other than 1, Chromium lays a page out in device
-   pixels and swb in CSS px. 4a: the heights of text lines in whole device
-   px, border widths rounded down to whole device px, text shaped at the
-   device size (font size times the scale), with the same results as
-   today at scale 1 (`just snapshot` equal); this applies to a desktop
-   scale other than 1 too, where Chromium does the same. 4b: the `srcset`
-   choice when the needed width equals a candidate's width (Chromium takes
-   the larger one). 4c: a diagnosis of Wikipedia at the widths of the zoom
-   levels (its geometry drops by 0.59 at 1024 and at 1422 to 2560 CSS px at
-   scale 1); fix what is small, the rest to the backlog with the owner's
-   agreement. The split and the agent of each part can change after the
-   ADR. Step 3 adds to 4a: the departures of `crates/automation/tests/
-   zoom.rs` that are layout (`bw` and `ResizeObserver` widths in 1/64 px,
-   the line layout of the scroll cases at 80, 90 and 110 %) become equal,
-   and the scroll offsets of scroll containers of elements, which keep
-   whole CSS px, follow Chromium under a zoom (measure first; the
-   document's are whole device px since step 3).
-5. The GUI (`implementer`; done, results below): the keys and the wheel (the page first),
-   the steps, the zoom per host, the page at the zoomed scale under the
-   toolbar and the status bubble at the desktop's scale (the composer
-   with two scales; this takes in the backlog item on thin toolbar lines
-   at scales below 1, "GUI and input"), the percent button, the input
-   coordinates, the numpad keys as `Key::Keypad` (winit's
-   `KeyLocation::Numpad` and the Num Lock state) through
-   `Page::browser_key_down`, Ctrl + wheel through `Page::zoom_wheel`, the
-   scroll indicator under a zoom (`swb_paint::scroll_indicator` uses the
-   range without the zoom's device-px rounding: less than 1 CSS px); the
-   CSS viewport at a desktop scale D as the window times `1 / D` in `f32`
-   (`crates/swb/src/gui/mod.rs` divides by D today: at D = 1.5 that gives
-   853.33331 for 1280 px, where Chromium's rule of step 4b needs
-   853.33337); `swbtools gui-zoom` on Xvfb (keys, wheel, button, the
-   per-host rule, the scroll rule) with `gui_checks.py`.
-6. Exit: the hostile cases of item 8, the comparisons of item 6, the
-   exit test `crates/automation/tests/m24_exit.rs`, the owner's try.
-
-### M24 step 1: results (2026-12-24)
-
-Tools: `docs/testing.md`, "Probe page zoom (M24 step 1a)" and "At a scale:
-`compare --scale Z [--width-only]`". Data: `out/m24/s1b/report.md` and
-`out/m24/s1c/report.md` (local).
-
-Chromium's zoom (`tools/probes/zoom-chromium.json`, 63 window cases, three
-equal runs; desktop scale 1, a 1280 x 800 page area):
-
-- Steps: 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250,
-  300, 400 and 500 %; 33 and 67 % are 1/3 and 2/3. `devicePixelRatio` is
-  the desktop's scale times the zoom (at a desktop scale of 2: 2.2, 2.0,
-  1.8 for 110, 100 and 90 %).
-- Keys, on `keydown` with Ctrl: `=` (Ctrl+= and Ctrl+Shift+=) and numpad
-  + zoom in; `-` and numpad - zoom out; `0` and numpad 0 with Num Lock on
-  reset. Numpad 0 with Num Lock off (`Insert`) does nothing. The page gets
-  `keydown` (Control, then the key) and `keyup`, no `keypress`. A page that
-  cancels the `keydown` keeps its zoom; a cancelled `keypress` or `keyup`
-  does not stop it. A held key zooms one step: its repeats do not zoom.
-- Ctrl + wheel: one step per notch (three notches, three steps). The page
-  gets `wheel` with `ctrlKey`, `deltaMode` 0 and `deltaY` 120 divided by
-  the zoom, and does not scroll. A non-passive `wheel` listener that
-  cancels keeps the zoom; a passive one (also a window listener with the
-  default options) does not.
-- What the page sees: `innerWidth` and `innerHeight` are the CSS size
-  rounded (1164 x 727 at 110 %), the layout width is fractional (1163.64);
-  `outerWidth`, `screen.width` and `visualViewport.scale` (1) do not
-  change. Per step: `resize`, `visualViewport` `resize`, `scroll`, the
-  `matchMedia` changes, then `ResizeObserver`.
-- Scroll: `scrollY` (CSS px) stays, limited to the new maximum; going back
-  to 100 % does not restore a limited position. Measured on a page of
-  lines of fixed height only (no text that wraps differently).
-- Per site: the zoom belongs to the host name; the port does not count
-  (two ports of 127.0.0.1 share it), `localhost` is another host. A
-  navigation inside the host, Reload, Back and Forward keep it;
-  `about:blank` is at 100 %; a `file:` page with another query string is at
-  100 %. Every frame, also one of another host, has the top page's zoom.
-
-Rendering (1b and 1c; swb's release build of 16768761 with `media` and
-`webgl`):
-
-- A real device scale factor (`--force-device-scale-factor`) gives the
-  same layout and pixels as a zoom (the 15 `z9-*` pages at 67 to 150 %:
-  boxes 0.00 px apart). DevTools' scale emulation does not: there a border
-  keeps its CSS width. The tools use the real scale.
-- At a scale other than 1, Chromium lays the page out in device pixels:
-  (1) the height of a text line is whole device px (14 px text: 15.56 CSS
-  px at 90 %, 15 in swb); (2) border widths are rounded down to whole device
-  px (1 px is 1.11 CSS px at 90 %, 0.67 at 150 %; 3 px is 2.22 at 90 %); (3)
-  text is shaped at the device size, so text widths change by up to 0.2 %.
-  swb lays out in CSS px and applies the scale only to the raster, so its
-  boxes do not change with the scale. The differences add up down a page:
-  34.5 px at the end of Hacker News at 90 %.
-- The scale effect (the scores at scale Z minus the scores of both
-  browsers at scale 1 with the same CSS width), means over the 14 page
-  fixtures: geometry -0.04 (at 2) to -0.22, pixels -0.010 to -0.021; over
-  15 JavaScript fixtures at 0.67, 0.9, 1.25 and 2: geometry -0.03 to -0.18,
-  pixels -0.015 to -0.045. Worst: Hacker News (geometry -0.91 at 80 and
-  90 %, pixels -0.09 at 150 %), Wikipedia (geometry -0.80 at 110 %),
-  GitHub (-0.51 at 50 %), Craigslist posting (-0.46 at 110 %), senko.net
-  (-0.38). None for the clock, the racing game and the YouTube page.
-- `srcset` at 150 % (853.33 CSS px): where the needed width equals a
-  candidate's width (`25vw`, `50vw`), Chromium takes the next larger
-  candidate and swb the smaller one (22 of 138 images of the BBC page).
-- Effects of the width, not of the zoom (both browsers at scale 1 with the
-  zoomed CSS width): the BBC page at every width (the fixture lacks the
-  `srcset` candidates of other widths, and the two browsers lay out a
-  failed image with `alt` differently; backlog); Wikipedia at 1024 and at
-  1422 to 2560 CSS px (geometry -0.59; step 4c); GitHub and Craigslist at
-  640 CSS px (backlog).
-
-The numbers of the works items:
-
-- Items 1, 2, 4 and 5: the rules above; swb follows them.
-- Item 6: for every page fixture and JavaScript fixture at every zoom
-  scale of the comparison, the scale effect is at least -0.05 in geometry
-  and -0.02 in pixels; the mean over the fixtures at each scale is at
-  least -0.01 in both. At 100 % the scores do not change. Step 4 reports
-  the remaining effect; a target that the device-pixel rules cannot reach
-  goes to the owner.
-- Item 7: in the GUI, the time from a zoom key to the first frame at the
-  new zoom is at most 100 ms on each of the Wikipedia, YouTube and GitHub
-  fixtures (step 6 measures it on Xvfb; a timing run). The timing run of
-  2026-12-24 (owner's agreement; `out/m24/timing/report.md`, load 1 to 3):
-  Chromium, from the `eval` before `ctrl+equal` to the second
-  `requestAnimationFrame` after `resize` (the first frame at the new zoom
-  is between the first and the second), median of three runs: Wikipedia
-  27 ms, YouTube 68 ms, GitHub 38 ms. swb (release, step 4a; headless, the
-  zoom key and a screenshot, median of 10): 43, 28 and 98 ms, of which a
-  screenshot without a change (raster and PNG) takes 31, 8 and 23 ms; the
-  style, layout and display list of a step take 13, 3 and 59 ms. GitHub
-  runs the full style twice per step (backlog, "Style and restyle").
-
-### M24 step 3: results (2026-12-24)
-
-The zoom is in the engine (`crates/engine/src/page/zoom.rs`, ADR 0063
-sections 1 to 4, amended) and in the automation API (`page.zoom`,
-`page.setZoom`, `input.browserKey`, `input.zoomWheel`, `zoom` in
-`page.info`; `docs/automation.md`). The probe tool runs the window cases
-in swb (`--with-swb`). Data: `out/m24/notes-3.md` (local).
-
-- `crates/automation/tests/zoom.rs`: 48 window cases of
-  `tools/probes/zoom-chromium.json` run in swb with their steps; every
-  answer equals Chromium's apart from the departures that its module
-  comment lists, each compared by a rule (`docs/testing.md`, "Probe page
-  zoom"). Works items 1 (keys and wheel), 4 (per host) and 5 (scroll) hold
-  in the engine; the GUI follows in step 5.
-- At 100 %: `just snapshot` before and after equal (418 files); `just
-  check` green.
-- The map of hosts is in the page, not in the GUI: a new document gets
-  its zoom before its first layout, and only the page sees every
-  navigation (ADR 0063 section 3, amended).
-- Scroll anchoring: Chromium keeps none across a zoom step. On 150
-  paragraphs that wrap differently at each zoom (`scroll-wrapped`, three
-  equal runs), `scrollY` stays 3000 and the first visible paragraph
-  changes (P75 at 100 %, P62 at 125 %, P84 at 75 %). swb keeps `scrollY`
-  too and adds no anchoring.
-- Under a zoom, Chromium's scroll offsets are whole device px: after a
-  step `scrollY` is `round(scrollY * Z) / Z` (5013 becomes 5012.727 at
-  110 %), and the end of the page is rounded down to a device px. swb
-  does the same for the document; scroll containers of elements keep
-  whole CSS px (step 4).
-- `innerHeight` (and the root's `clientHeight`) is the height rounded to
-  1/64 px and then down (8 of 8 values under a zoom, and 1200 for 1199.9994
-  under a device scale of 0.666667; swb rounded to the nearest). For `innerWidth` no rule of the value
-  fits (1164 for 1163.64, 426 for 426.67); swb rounds to the nearest, and
-  the test allows 1 px (backlog).
-- A zoom step fires `scroll` at a scrolled document also when `scrollY`
-  does not change, and `resize` in frames also when their CSS size does
-  not change. Chromium's `wheel` event shows the zoom from before or from
-  after its notch (it varies between runs); swb uses the zoom from before.
-- Fixed: `(resolution: Ndpi)` was false at 90 % (an `f32` rounding in the
-  parse; a value in dpi or dpcm now equals the ratio within 2 ulp).
-- Review: Ctrl + wheel with a huge delta hung the page (an `f32` loop that
-  never ended); a call now makes at most the steps to the end of the list.
-
-### M24 step 4a: results (2026-12-24)
-
-Layout at the device scale (ADR 0063 section 5, "As built"): under a
-page scale S other than 1, swb makes Chromium's roundings in device px:
-border and outline widths, text shaped at the device size, line metrics,
-the half-leading, `sub` and `super`, small capitals, form control widths,
-`width` and `height` px lengths, flex line breaking, the layout units of
-scripts, `ResizeObserver` sizes, the viewport's `scrollHeight`, and the
-scroll offsets and ranges of the document and of elements. Every rule
-comes from Chromium with a real device scale (the 86 `z4-*` cases of
-`tools/probes/zoom-scale.json` at six or eight scales, and the window
-cases `scroller-*`; three equal runs each); swb gives Chromium's values apart
-from 6 of 2,272 numbers in `z4-lines` and 2 of 288 in `z4-leading`. The
-cases at 1.5 and 2 are real device scales, so the rules hold on a HiDPI
-desktop too. Data: `out/m24/notes-4a.md`, `out/m24/s4a/tables.md`
-(local).
-
-- Works item 6, the scale effect (geometry / pixels), means over the 14
-  page fixtures at 0.5, 0.667, 0.8, 0.9, 1.1, 1.25, 1.5 and 2: before
-  -0.04 to -0.22 / -0.011 to -0.021, after -0.001, 0.000, -0.008,
-  -0.002, -0.054, 0.000, -0.021, -0.016 / -0.001 to -0.004. Over the 15
-  JavaScript fixtures at 0.667, 0.9, 1.25 and 2: before -0.03 to -0.18 /
-  -0.015 to -0.058, after -0.008, -0.007, -0.006, -0.001 / -0.010,
-  +0.010, -0.006, +0.001. Hacker News at 90 %: geometry -0.91 to 0.00.
-- Misses: `wikipedia-web-browser` (page) at 0.5, 0.8, 0.9, 1.1, 1.5 and 2
-  (the width itself, step 4c, and lengths not in layout units); it alone
-  takes the page means at 1.1, 1.5 and 2 past -0.01 (without it -0.001,
-  0.000 and -0.001). `bbc` pixels at 1.5 and 2 (step 4b and failed
-  images); `git-kernel-org` (JavaScript; low at scale 1 already);
-  `github-swb` at 0.667 and `ars-technica` at 0.5 (pixels; not
-  diagnosed); `osm-zagreb` (JavaScript; not deterministic). Backlog lines
-  "(M24 step 4a)".
-- `crates/automation/tests/zoom.rs`: `bw`, the `ResizeObserver` widths and
-  the scroll heights, maxima and offsets of the scroll cases are equal to
-  Chromium's; one rule stays (the first visible line far down a page
-  within 0.25 px; `scroll-wrapped` within 4 px: margins are not in layout
-  units). New unit tests: `crates/layout/src/scale_tests.rs`, `fonts`,
-  `compute.rs`, `cssom/resolved`.
-- At 100 %: `just snapshot` equal (418 files) apart from the 12 `@2`
-  shots, which move towards Chromium (`compare --scale 2` equal or better
-  for 11; `wikipedia-web-browser` geometry 0.801 to 0.782 while its pixels
-  go from 0.986 to 1.000: the lengths not in layout units). `just check`
-  green; hostile set 815 ok, 1 known failure.
-- Review: no bugs. Fix round: (1) the scroll rule uses S, not Z: the 6
-  `z4-scroll-*` cases (0.667 to 2) show offsets and ranges of elements
-  and of the document in whole device px at S (`round(v * S) / S`; at
-  S = 2, 1235.3 becomes 1235.5). At desktop scale 2 and zoom 1, swb's
-  offsets are now multiples of 0.5 CSS px; at desktop scale 1 nothing
-  changes. (2) `crates/automation/tests/zoom_scale.rs` checks all 86
-  `z4-*` cases against Chromium's answers (10 departure rows, 11.5 s).
-  It found two differences, now in the backlog: the computed
-  `outline-width: medium` and `input size=20` at 1.1. (3) Tiny fonts
-  above S = 1 keep a non-negative ascent; a scale that is not finite or
-  not above 0 counts as 1 in style. (4) The release-only stack overflow
-  of `deep_nesting` exists before the step too (backlog, M5). Snapshot
-  equal before and after the fix round (418 files). Data:
-  `out/m24/notes-4a-fix.md` (local).
-
-### M24 step 4b: results (2026-12-25)
-
-The `srcset` choice where a candidate is exactly as wide as the image
-needs (ADR 0063 section 4). 104 new Chromium cases (`srcsetb-*` of
-`tools/probes/zoom-images.json`, three equal runs):
-
-- A `px` source size takes the exact candidate (`213.333px` at 1.5 takes
-  `320w`, `213.334px` takes `480w`). `x` descriptors: the exact one.
-- `vw` at an exact boundary: Chromium takes the next larger candidate at
-  1.5 and 0.75, the exact one at 14 other scales; `10vw` at 1.5 the exact
-  one.
-- The step 1 guess (the viewport in layout units of 1/64 px) does not
-  fit. The rule that fits all 138 cases with `w` descriptors is `f32`
-  arithmetic in a given order: viewport = window x (1 / Z), `vw` =
-  viewport x (percent / 100), density = `w / size`, taken if at least the
-  scale. Of about 100 variants tried, two fit (`V * (p / 100)` and
-  `V / 100 * p` agree on every case). swb's old viewport `window / Z`
-  fails 14 to 26 cases, its old `vw` order one.
-- Changes: `zoomed_view` (the viewport as a product), `vw` in media
-  queries and `sizes` (`swb_css`), a 138-row Rust test of Chromium's
-  answers, and the probe tool, which now gives swb the same `f32`
-  viewport at `--scale` (its old 853.3333 was one `f32` step below the
-  zoom's 853.333374 and hid the difference).
-- The BBC page at 150 %: `compare --js bbc --scale 1.5` pixels 0.9547 to
-  0.9886; `compare bbc --scale 1.5` (fixture) 0.9347 to 0.8764, from
-  candidates that the fixture lacks (backlog). Snapshot at 100 % equal
-  (418 files); `just check` green. Data: `out/m24/notes-4b.md` (local).
-
-### M24 step 4c: results (2026-12-25)
-
-Wikipedia at the CSS widths of 50, 67, 80, 90 and 125 % (2560, 1920,
-1600, 1422 and 1024 px), both browsers at scale 1 (`compare --scale Z
---width-only`): geometry 0.41 against 0.998 at 1280, 1164, 853 and 640.
-Diagnosis only, no code change; new probe file
-`tools/probes/wikipedia-widths.json`.
-
-- Cause 1, 99.4 % of the differing boxes: multi-column layout. The
-  references have `column-width: 30em` (432 px); Chromium sets them in 2
-  columns from a container of 878.4 px, swb in 1. At 1024 px and at
-  1422 px and more the container is 976 or 948 px, so the list is 264 px
-  higher in swb and every box below it moves (2,136 of 4,052 boxes at
-  1600 px). Below 1280 px the table of contents takes a column and the
-  container is narrower than 878.4 px. Backlog (owner, 2026-12-25).
-- Cause 2, 5 boxes: a line fit 1/64 px apart when a line starts inside a
-  text item. Backlog (owner, 2026-12-25).
-- Not explained here: Wikipedia's scale effect at 80, 90, 110, 150 and
-  200 % after step 4a (geometry -0.16, -0.07, -0.75, -0.29, -0.22), which
-  compares the real scale with the same width. Step 4a names lengths that
-  are not in layout units; a 1/64 px line fit as in cause 2 would act the
-  same way. It is a miss of works item 6 until shown otherwise.
-
-### M24 steps 4d to 4f: results (2026-12-25)
-
-4d, diagnosis of Wikipedia's scale effect (data: `out/m24/notes-4d.md`,
-local): two causes, both lengths that swb does not round as Chromium
-does (Chromium 148, new probe cases `lh-x*` and `mp-x*` in
-`tools/probes/wikipedia-widths.json`); the line fit of step 4c is not
-one of them.
-
-- A, line heights: Chromium makes them whole 1/64 device px (a length
-  R(L * S), a number F(n * R(font-size * S)); 66 of 66 cases at six
-  scales). On Wikipedia each line drifts by 0.02 CSS px at 110 %.
-- B, margins and paddings: F(L * S). On Wikipedia it moves the sidebar
-  lists: the whole scale effect at 90 %.
-
-4e, rule A at S other than 1 (ADR 0063 section 5): one function
-(`ComputedStyle::used_line_height`) and its caller. At S = 1 nothing
-changes (snapshot equal); 3 of the 12 `@2` shots change: Wikipedia
-geometry 0.78 to 0.998, ars-technica pixels equal, senko-rts pixels
-0.9833 to 0.9746 (cause not confirmed; backlog).
-
-- Works item 6, mean scale effect of the 14 page fixtures (geometry /
-  pixels), before and after: 0.8 -0.008/-0.0014 to +0.000/-0.0003, 1.1
-  -0.054/-0.0013 to -0.015/-0.0008, 1.5 -0.021/-0.0004 to
-  +0.000/-0.0004, 2 -0.016/-0.0015 to -0.001/-0.0004; the other scales
-  unchanged. Wikipedia: 0.8 -0.16 to -0.04, 1.1 -0.75 to -0.22, 1.5
-  -0.29 to 0.00, 2 -0.22 to 0.00. JavaScript fixtures: means within
-  -0.01 to +0.01 apart from noise (senko-rts at 0.9).
-- Pairs still below the target: Wikipedia at 0.5 (-0.057), 0.9 (-0.072)
-  and 1.1 (-0.216); `bbc` at 2 (pixels -0.040, missing `srcset`
-  candidates); JavaScript `git-kernel-org` at 0.667, 0.9 and 1.25
-  (geometry -0.19, -0.16, -0.09) and `osm-zagreb` at 0.667 and 0.9
-  (pixels -0.035); JavaScript Wikipedia at 1.25 (pixels -0.054). None
-  changed in 4e; only Wikipedia's are diagnosed.
-- Wikipedia at 1.1 after 4e: geometry 0.78 against 0.998 width-only
-  (790 boxes). Step 4f (diagnosis, data: `out/m24/notes-4f.md`, local):
-  the whole rest is rule B. The 4d emulation injected line heights only
-  and never covered the main column's margins and paddings, so its share
-  of B (5 %) was wrong. The drift is the sum of many steps of 1/64 device
-  px (0.014 CSS px at 1.1), one per truncated margin or padding: table
-  cell paddings 38 %, list margins 36 %, list items 12 %, headings and
-  other `div`s 11 %, paragraphs 5 %. Chromium truncates toward zero,
-  negative margins too (probes `mp-neg-x*`). With Chromium's truncated
-  values injected as CSS, swb gives the width-only geometry at 0.5,
-  0.667, 0.8, 0.9 and 1.1 (8 boxes left, the inline `li` of the backlog)
-  and pixels 0.9916 to 0.9943 at 1.1. A fix at compute time, as
-  `snap_size` does for `width` and `height`, is about 20 lines in
-  `crates/style/src/properties/compute.rs`; `getComputedStyle` then reads
-  1.392px at 1.1 for a 1.4px margin, where Chromium reads 1.4px (as for
-  `height` today). Percentages, `calc()` and `auto` margins not measured.
-- B: the owner decides after trying the zoom in the GUI (step 5;
-  2026-12-25).
-- The scaled Chromium references of step 1c in `out/` (local) gave false
-  losses (Hacker News at 0.8: -0.91 against them, 0.00 against a fresh
-  capture); all were captured again. Data: `out/m24/notes-4e.md`.
-
-### M24 step 5: results (2026-12-25)
-
-Page zoom in the GUI (ADR 0063 section 6, "As built"): the zoom keys
-(main row and numpad, Num Lock on and off) through
-`Page::browser_key_down`, Ctrl + wheel through `Page::zoom_wheel`, the
-toolbar and the status bubble at the desktop scale and the page at the
-page scale, input positions at every zoom, the percent button in the
-address field, the zoom per host after navigations, Back, Forward and
-reload, the viewport's scroll indicator, toolbar lines of at least 1
-device px. All numpad keys now reach pages as keypad keys
-(`location` 3, `code` `Numpad*`) and act as the key they stand for. The
-page's viewport at a desktop scale D is the window times `1 / D` in
-`f32` (step 4b's rule).
-
-- `swbtools gui-zoom` on Xvfb: 54 of 54 checks, three runs.
-- At 100 %: `just snapshot` equal (418 files); `just check` green.
-- Not tested in a GUI run: desktop scales other than 1 (Xvfb has 1; unit
-  tests only) and the owner's Wayland desktop.
-- Review: a regression fixed (keypad arrows, Home, End and Page Up/Down
-  with Num Lock off did not scroll: the scroll path got the keypad key,
-  not the key it acts as) and mixed events for numpad keys typed into a
-  field (`keydown` as a digit key, `keyup` as a keypad key). New engine
-  tests of the keypad keys (`keypad.rs`, `scrolling.rs`). Small fixes:
-  the button's click area follows its drawing, it hides in a narrow
-  field, the caret stays visible beside it.
-- Wheel: by winit's code, a real mouse gives one zoom step per notch on
-  X11 and on Wayland; XTEST gives two events per notch (the tool's
-  workaround). Not checked: a Wayland compositor that sends only smooth
-  scroll values, which would need several notches per step.
+Details: devlog, 2026-12-24 to 2026-12-26. Works list and step results:
+[milestone records](milestone-records.md#m24).
 
 ## Backlog
 
@@ -1128,7 +716,8 @@ findings to the area where they belong.
   rule for margins and paddings (probes `mp-x*`): F(L * S) for px and em
   lengths, margin and padding alike, toward zero for negative values
   (step 4f); on Wikipedia it is the whole scale effect at 0.5 to 1.1
-  after step 4e. The owner decides after trying the zoom (2026-12-25).
+  after step 4e. Not built: the owner saw no difference from Chromium in
+  the GUI (2026-12-26).
   At scale 1 Chromium rounds line heights too (swb equals it in 41 of
   the 66 `lh-x1` cases; 22.4 px is 22.40625): a change of the scale-1
   snapshot. (M24 step 4d)
@@ -5753,7 +5342,8 @@ findings to the area where they belong.
   a real X11 mouse gives two zoom steps per notch is not known. Chromium's
   rule for Ctrl + wheel with pixel deltas (touchpads) is not measured;
   a Wayland compositor that sends only smooth scroll values (no discrete
-  steps) would need several notches per zoom step.
+  steps) would need several notches per zoom step (the owner's Wayland
+  desktop gives one step per notch, 2026-12-26).
   Pointer lock keeps `movementX` in desktop CSS px under a zoom (not
   measured in Chromium). (M24 step 5)
 - Page zoom (M24 step 3): `innerWidth` under a zoom: Chromium's value is
@@ -5891,6 +5481,16 @@ findings to the area where they belong.
 
 #### Style and restyle
 
+- A change of the page width on YouTube (a zoom step, and probably a
+  window resize, not measured) takes 0.4 to 2.1 s in the GUI: the page's
+  `resize`, `ResizeObserver` and `matchMedia` listeners run 0.4 to 1.6 s
+  of script with 20 to 45 forced layouts of about 10 ms each (each is a
+  full layout); the steps across 125 and 150 % of a 1280 px window (853
+  CSS px) rebuild the page. Chromium needs 68 ms for 100 to 110 %. Find
+  where the script time goes (the engine's hot paths, the forced layouts)
+  and whether a layout forced by a read can skip unchanged parts (M24
+  works item 7; `out/m24/timing-gui/settle20/`; owner, 2026-12-26).
+  (M24 step 6c)
 - A zoom step on the GitHub fixture runs the full style twice (24 ms
   each, plus layout 5 ms each): once for the zoom, once more after the
   page's own handlers of `resize` or `matchMedia` change something that
@@ -6292,6 +5892,19 @@ findings to the area where they belong.
 
 #### Memory, node and budget limits
 
+- A full-page screenshot at its cap of 128 Mpx (512 MiB of RGBA) peaks at
+  about 1.1 GiB: the image and about as much again while the PNG is
+  encoded (a 30,140 px page in a 256 CSS px wide viewport at scale 5,
+  with or without filters; `backdrop-filter-many-in-long-page` at
+  `hostile --zoom 5` exceeds its 1 GiB limit). Encode from the strips
+  without a second full copy. Headless only: the GUI draws the window.
+  (M24 step 6b)
+- `hostile --zoom 0.25` and `--zoom 5`: five `inline-svg-*` cases (paint
+  budget, opaque fills, separate spans, dashed thin and dashed lines) and
+  once `dialog-modal-over-100000-nodes` are inactive (the limit's warning
+  does not appear; the cases pass). Check that the paint budgets of
+  inline SVG count device pixels at a scale, so that the limit acts at
+  every zoom. (M24 step 6b)
 - The Canvas 2D budget and its exemption are per runtime: a page with N
   frame documents multiplies the bounds by N (up to `MAX_FRAMES`, 1,000). A
   bound for the whole page would close it. (M19 step 4b)
@@ -6932,7 +6545,9 @@ findings to the area where they belong.
   - `media_source.rs` `mse_buffers_match_chromium` (`buffered-audio-video-mix`, the ready state;
     once at a load average of 120, 3 of 3 alone), and
     `mse_lifecycle_matches_chromium` (`end-of-stream` #2, the ready state; once on macOS
-    beside other builds, 3 of 3 alone).
+    beside other builds, 3 of 3 alone). Counted on 2026-12-26 on macOS, alone: 86 of 100 pass
+    before the merge of the end of M24 and 80 of 100 after it. `readyState` stays 1 for the
+    300 ms after `endOfStream()` with an init segment only.
   - `probe_net` `module_graph_probe_cases_match_chromium` (`modulepreload-script` #0: the
     order of two `load` events; 2 of 6 pass at a load average of 90).
   - macOS, 2026-12-23, beside the builds of other agents (load averages of 50 to 400):
@@ -7057,7 +6672,9 @@ findings to the area where they belong.
     feature 8, M16 step 3b1). Find what orders them by timing. M23 step
     5a3b (the second, with an agent's build and tests in parallel): another
     symptom, 1 of 24 tiles loaded and the map's content off place (845
-    problems); 3 of 3 alone.
+    problems); 3 of 3 alone. M24 maintenance, the first in `just check`
+    (markers `#1` and `#2` swapped, one sample pixel on a marker), 3 of 3
+    alone.
   - `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` (case
     `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
     against a server that sleeps 30 ms or more per request).
@@ -7407,6 +7024,33 @@ findings to the area where they belong.
   5b3", "step 7b") remain in comments that the review did not list
   (`gpu-ipc/src/message.rs`, `host/channel.rs`, `swb/src/gui/`, canvas,
   paint, the Python tools). (M23 maintenance)
+- M24 maintenance, not applied (tests and tools; no behaviour change, but
+  each needs a check that the problem texts or a GUI run stay equal):
+  the map guards of `m23_exit.rs` and `m24_exit.rs` (`Files`, `claims`,
+  `answer_problem`, `cover_problems`, `check_probe`, about 180 lines
+  each) could move into `engine/tests/common/exit_guards.rs`;
+  `gui_zoom_robust.py` `RobustGui.page_state` and `dpr` repeat
+  `Gui.state` and `Gui.scale` (20 call sites, needs a display); the
+  zoom key press and the data file reader are written three times in
+  `zoom.rs`, `zoom_scale.rs` and `zoom_loading.rs`; `probe_window.py`
+  and `probe_server.py` both know which case fields hold placeholders;
+  `gui_zoom.py` `zoom_keys` is 91 lines; `image_source/tests.rs` is 1164
+  lines, of which about 670 are the `SCALE_CASES` table at 6 lines per
+  case. The automation step `x_key_step` waits its `settle` time also
+  after `xkeydown` and `xkeyup`, which the Chromium side of the probe
+  tool does not (no case shows a difference; a change needs a rerun of
+  the held-key cases of `zoom-chromium.json`). (M24 maintenance)
+- M24 maintenance, not applied (can change output): the rounding to
+  device px and to 1/64 device px is written in about eight forms with
+  different epsilons (`engine/src/scrollers.rs`,
+  `document/geometry.rs`, `hit_test.rs`, `paint/src/inline_svg.rs`,
+  `layout/src/flex.rs`, `inline/shaping.rs`, `style/.../resolved/mod.rs`,
+  `computed.rs` `used_line_height`, `fonts.rs`); one family with the
+  epsilon as an argument needs `just snapshot` and `zoom_scale.rs`
+  equal. The GUI's page viewport (`gui/mod.rs` `update_viewport`: the
+  window times `1 / D`) and headless `render_window` (the height
+  divided by the scale) differ in the last bit at D ≠ 1 (853.33337
+  against 853.33331 at D = 1.5). (M24 maintenance)
 
 #### JS engine, tools and dependencies
 

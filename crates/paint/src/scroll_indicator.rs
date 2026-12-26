@@ -45,7 +45,7 @@ const OUTLINE: Rgba = Rgba::new(255, 255, 255, 150);
 /// (not with `overflow: hidden`). Nothing is drawn on an axis without a
 /// scroll range or where the port is too small. `colors` is the used
 /// `scrollbar-color`.
-pub fn scroll_indicators(
+pub(crate) fn scroll_indicators(
     port: Rect,
     content: Size,
     offset: Point,

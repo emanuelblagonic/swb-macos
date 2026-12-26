@@ -77,8 +77,8 @@ use std::time::Duration;
 use swb_dom::{Document, NodeId};
 use swb_layout::{FragmentTree, Point, Size};
 use swb_net::{
-    CacheMode, CookieJar, Destination, DownloadSlot, Fetcher, Loader, Method, Request, RequestId,
-    Url,
+    CacheMode, CookieJar, Destination, DownloadSlot, Fetcher, HeadSeen, Loader, Method, Request,
+    RequestId, Url,
 };
 use swb_style::StyleMap;
 use swb_text::FontContext;
@@ -100,9 +100,7 @@ pub use pipeline::{
 };
 pub use pointer_lock::PointerLockHost;
 pub use script::Pump;
-pub use zoom::{
-    MAX_ZOOM, MIN_ZOOM, WHEEL_NOTCH, ZOOM_STEPS, ZoomHosts, ZoomStep, stepped, zoom_host, zoom_key,
-};
+pub use zoom::{MAX_ZOOM, MIN_ZOOM, WHEEL_NOTCH, ZOOM_STEPS, ZoomHosts, ZoomStep, zoom_key};
 
 /// The loading state of a page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -401,6 +399,10 @@ struct PendingNavigation {
     from_browser: bool,
     /// How the new document and its subresources use the HTTP cache.
     cache: CacheMode,
+    /// The head of the response, noted by the network fetcher before the
+    /// body arrives (the zoom during the load, ADR 0063 section 3). `None`
+    /// for a navigation without a request.
+    head_seen: Option<Arc<HeadSeen>>,
 }
 
 /// A page.
@@ -1109,6 +1111,7 @@ impl Page {
             by_user: false,
             from_browser: false,
             cache: CacheMode::Default,
+            head_seen: None,
         });
         self.url = Some(commit.url);
         self.show_message(
@@ -1233,6 +1236,8 @@ impl Page {
             || self
                 .frames
                 .has_transient_activation(FrameId::TOP, self.clock.now());
+        let head_seen = Arc::new(HeadSeen::default());
+        request.head_seen = Some(Arc::clone(&head_seen));
         self.pending = Some(PendingNavigation {
             handling,
             restore_scroll,
@@ -1247,6 +1252,7 @@ impl Page {
             by_user: false,
             from_browser: false,
             cache,
+            head_seen: Some(head_seen),
         });
         self.state = LoadState::LoadingDocument;
         self.error = None;

@@ -11,7 +11,6 @@ JavaScript on").
 
 import asyncio
 import logging
-import struct
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,6 +28,7 @@ from swbtools.pages import (
     read_meta,
 )
 from swbtools.routing import Replayer, parse_live_route
+from swbtools.swb import f32
 
 log = logging.getLogger(__name__)
 
@@ -161,11 +161,6 @@ def parse_captured(captured: str) -> datetime:
     without an offset is UTC."""
     time = datetime.fromisoformat(captured)
     return time if time.tzinfo is not None else time.replace(tzinfo=UTC)
-
-
-def f32(value: float) -> float:
-    """`value` rounded to a single-precision float (as Rust's `f32`)."""
-    return struct.unpack("f", struct.pack("f", value))[0]
 
 
 def scaled_viewport(viewport: tuple[int, int], scale: float) -> tuple[float, float]:

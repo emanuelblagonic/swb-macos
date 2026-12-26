@@ -372,7 +372,7 @@ pub fn layout(input: &LayoutInput<'_>, fonts: &mut FontContext) -> FragmentTree 
 
 /// Lays out a document with an existing layout context.
 pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) -> FragmentTree {
-    ctx.scale = layout_scale(input.scale);
+    ctx.scale = swb_style::sane_scale(input.scale);
     ctx.quirks = input.document.quirks_mode == swb_dom::QuirksMode::Quirks;
     ctx.line_height_quirks = input.document.quirks_mode != swb_dom::QuirksMode::NoQuirks;
     let viewport_overflow = viewport_overflow(input.document, input.styles);
@@ -428,16 +428,6 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
             .and_then(|s| s.scrollbar_colors()),
         viewport: input.viewport,
         scale: ctx.scale,
-    }
-}
-
-/// The page scale that layout uses: `scale` if it is finite and above 0,
-/// else 1.
-fn layout_scale(scale: f32) -> f32 {
-    if scale.is_finite() && scale > 0.0 {
-        scale
-    } else {
-        1.0
     }
 }
 

@@ -41,7 +41,7 @@ from swbtools.manifest import Fixture
 from swbtools.pages import read_meta
 from swbtools.probe_cases import STEP_OPTIONS, Case, ProbeError
 from swbtools.probe_format import CaseResult, Row
-from swbtools.probe_server import CaseServer, _serve_case, _write_case_files
+from swbtools.probe_server import CaseServer, serve_case, write_case_files
 from swbtools.reference import load_settled_js, parse_captured
 from swbtools.routing import Replayer
 from swbtools.xinput import KEY_ALIASES, XDisplay, XError, parse_keys
@@ -486,12 +486,12 @@ class WindowRunner:
         self, page: Page, case: Case, number: int, directory: Path, server: CaseServer
     ) -> None:
         if case.resources or case.http:
-            path, url = _serve_case(case, number, directory, server)
+            path, url = serve_case(case, number, directory, server)
             self.swb_target = (case, path, url)
             await page.goto(url + case.query, wait_until="load")
             return
         path = directory / f"case-{number}.html"
-        _write_case_files(case, directory)
+        write_case_files(case, directory)
         self.swb_target = (case, path, None)
         await browser.load_html(
             page, path, server.substitute(case.html, f"case-{number}"), case.query

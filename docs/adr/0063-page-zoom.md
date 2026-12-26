@@ -4,7 +4,9 @@
   section 5 built in step 4a ("As built"; the scroll rule of section 4
   now uses S); sections 1 and 4 amended in step 4b (the viewport as a
   product, the `srcset` boundary); section 5: line heights in step 4e;
-  section 6 built in step 5.
+  section 6 built in step 5; section 5: rule B for margins and paddings
+  not built (owner, 2026-12-26); section 3: a zoom during a load (step
+  6).
 - Date: 2026-12-24
 - Changes the statement of `docs/architecture.md`, "Units", that only the
   raster uses the device pixel ratio (section 5; changed in step 4a).
@@ -19,8 +21,8 @@ Ctrl + wheel, a percent button in the address field).
 
 Step 1 measured Chromium 148 with a window on Xvfb and real key and wheel
 input (`tools/probes/zoom-chromium.json`, three equal runs) and compared
-swb with Chromium at the zoom scales (roadmap, "M24 step 1: results").
-The facts that this ADR builds on:
+swb with Chromium at the zoom scales (milestone records, "M24 step 1:
+results"). The facts that this ADR builds on:
 
 - A zoom changes the ratio of CSS px to device px, as a device scale
   factor does: `devicePixelRatio` is the desktop's scale times the zoom,
@@ -104,6 +106,25 @@ the host starts at that zoom: a navigation, Back, Forward and Reload. The
 new document is laid out at its zoom from the start; it gets no `resize`
 for it. Frames have the top-level document's zoom, also frames of other
 hosts.
+
+A zoom during a load (amended in step 6): Chromium commits a navigation
+when the response head arrives (probe cases `load-parts` and
+`load-late-headers`, three runs each). From then on the zoom keys change
+the zoom of the new host; before it, that of the page that is shown.
+swb's document request completes only with the whole body, so the
+network fetcher notes the URL of the final head (after redirects; not
+for 204, 205 and 3xx with `Location`) in `swb_net::HeadSeen`. While the
+navigation waits for its body after that head and the new host differs
+from the shown page's, a zoom step stores the zoom for the new host and
+leaves the shown page as it is; the new document starts at that zoom.
+`Page::zoom()` then gives the new host's zoom (the GUI's percent button
+shows it), and `Page::shown_zoom()` the shown page's (the GUI maps input
+with it). Not measured in Chromium: a download or a response that does
+not become a document (the original notes its head too; in this port the
+head of a file to save is not noted); Stop, Back or another navigation
+after the head (the new host keeps the zoom). `file:`,
+`data:` and replayed responses note no head and keep the rule of the
+shown page.
 
 ### 4. What the page sees
 
@@ -225,8 +246,11 @@ the scale). Chromium's rule for margins and paddings (steps 4d and 4f,
 probes `mp-x*` and `mp-neg-x*`) is T(L * S) / S for px and em lengths,
 with T truncating toward zero to 1/64 device px (negative margins too);
 on Wikipedia it is the whole remaining scale effect at 0.5 to 1.1. The
-owner decides on it after trying the zoom in the GUI (step 5). At S = 1 neither line heights
-nor these lengths are rounded, while Chromium rounds them there too.
+owner tried the zoom in the GUI (2026-12-26) and saw no difference from
+Chromium on Wikipedia at any zoom level and window width up to 1920 px:
+rule B is not built, and the backlog keeps it. At S = 1 neither line
+heights nor these lengths are rounded, while Chromium rounds them there
+too.
 Also not done: interpolated border widths; the heights of `select` and
 text fields; `lh` with `line-height: normal`; the computed `outline-width:
 medium` (3 device px in Chromium); the width of `input size=20` at
@@ -292,7 +316,8 @@ does not change; a zoom of 25 % gives a CSS viewport four times as wide
 (5120 CSS px for 1280 device px), a layout of that width. A zoom step
 costs a restyle, a layout and a raster of the page; works item 7 sets its
 time budget: 100 ms from the key to the first frame in the GUI on the
-large targets (Chromium: 27 to 68 ms; roadmap, "M24 step 1: results").
+large targets (Chromium: 27 to 68 ms; milestone records, "M24 step 1:
+results").
 
 ## Consequences
 

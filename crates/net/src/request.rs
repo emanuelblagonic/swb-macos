@@ -9,6 +9,7 @@ use url::{Origin, Url};
 use crate::budget::Reservation;
 use crate::download::DownloadSlot;
 use crate::fetch_metadata::SiteDistance;
+use crate::head_seen::HeadSeen;
 use crate::headers::Headers;
 use crate::incoming::Incoming;
 use crate::integrity::Integrity;
@@ -414,6 +415,10 @@ pub struct Request {
     /// it makes the request (the "blob URL entry" of the URL), so a script can
     /// revoke the URL afterwards. A request of a `blob:` URL without it fails.
     pub blob: Option<Arc<BlobBody>>,
+    /// Where the network fetcher notes the head of the final response of a
+    /// top-level navigation, before it reads the body ([`HeadSeen`]). `None`
+    /// for every other request.
+    pub head_seen: Option<Arc<HeadSeen>>,
 }
 
 /// The content of a `blob:` URL ([`Request::blob`]).
@@ -475,6 +480,7 @@ impl Request {
             partition: None,
             integrity: None,
             blob: None,
+            head_seen: None,
         }
     }
 

@@ -71,8 +71,8 @@ pub struct UsedBox {
     /// nearest scroll container's padding box, or the viewport).
     pub scrollport: (f32, f32),
     /// The page scale of the layout: its layout units are 1/64 device px
-    /// (ADR 0063 section 5). The engine sets it from the layout's scale
-    /// after it makes the box; 0 (the default) counts as 1.
+    /// (ADR 0063 section 5). The engine sets it from the layout's scale. A
+    /// scale that is not usable counts as 1.
     pub scale: f32,
 }
 
@@ -336,11 +336,7 @@ pub fn layout_unit(value: f64, scale: f32) -> f64 {
 
 /// `value` in layout units (see [`layout_unit`]).
 fn snap(value: f64, scale: f32) -> f64 {
-    let scale = if scale.is_finite() && scale > 0.0 {
-        f64::from(scale)
-    } else {
-        1.0
-    };
+    let scale = f64::from(crate::sane_scale(scale));
     let per_px = 64.0 * scale;
     let units = value * per_px;
     let near = units.round();

@@ -4,6 +4,17 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-26: the original's M24 is done, merged
+
+- Merged the 3 commits of senko/swb up to f8b88997: the exit of page zoom, its maintenance and the changed rules for
+  checks. 13 files had conflicts.
+- A zoom during a load goes to the new site once its response head is in. The original notes the head where it reads a
+  whole response. Here a navigation takes another way, because it can be a file to save, so nothing noted its head. It
+  is noted there now, and the head of a file is not.
+- The tabs share the zooms here. `Page::refresh_zoom` would have given the zoom of the shown site to the new one if a
+  tab was shown while such a load ran; it changes the shown page only.
+- The list of a `select` is placed with the zoom of the page that is shown.
+
 ## 2026-12-26: kept layers and the graphics card
 
 - The window of macOS keeps the pixels of a page in layers and lets the graphics card put them together (ADR 0187). The
@@ -176,6 +187,63 @@ in commit messages, ADRs and other docs.
   memory and back.
 - Next: a path that keeps the canvas frame on the GPU; the probe tool and the hostile runner on
   macOS; a Linux build of the shared changes, which nobody compiled.
+## 2026-12-26: workflow review after M24
+
+- Measured from the session transcripts: of the 45.5 h of M24, agents
+  or checks ran for 17.7 h. The model time was small (about 5 h). The
+  rest was waits: agents' own commit prompts (12.2 h), questions that
+  stopped the orchestrator (17.0 h), the owner's GUI try with nothing
+  started (10.1 h), and full checks in main with nothing else running
+  (3.6 h). M22 and M23 show the same pattern.
+- Changed in CLAUDE.md "Checks": implementers no longer run the full
+  checks (clippy, the tests of the changed crates and `just
+  tools-check` only); the orchestrator runs them once in main, and the
+  next step can start during that run.
+- Personal rules of one checkout go in `CLAUDE.local.md` (git-ignored).
+  The owner's copy has the rules for agent commits, for questions while
+  work can run, and for work while the owner is away.
+
+- M24 (page zoom) is done: the owner's try passed, and the exit test
+  gives every works item its verdict. The roadmap keeps a summary; the
+  plan and the step results are in the milestone records.
+- Maintenance: two read-only reviews (browser crates; tests and tools)
+  found no browser bug. One implementer made 25 small changes: one test
+  for a usable page scale (`swb_style::sane_scale`) instead of four
+  copies, one scroll offset rule at every scale, the zoom view as a
+  method of `ZoomState`, no second layout in `element_scroll`, fewer
+  public items, step labels in comments replaced by reasons, shared
+  helpers in the tools and the exit test. The probe tool now refuses
+  more than 100 wheel notches, as swb does. `just snapshot` is equal
+  (418 files) and `gui-zoom` passes 54 of 54 checks.
+- Not applied (backlog, "Code quality"): one rounding helper for device
+  px (the epsilons differ), the GUI's and headless viewport rule at a
+  desktop scale, the map guards shared by the M23 and M24 exit tests,
+  and smaller test helpers.
+- Learned: an agent's own `git commit` waits for the owner's approval,
+  also at night (the 10-hour fix round of step 6 waited 9.5 hours on
+  one). The briefs no longer ask for a base commit.
+
+## 2026-12-26: M24 step 6, the exit of page zoom
+
+- The owner tried the zoom: all looks fine, also Wikipedia at every zoom
+  and width up to 1920 px, so margins and paddings in device units (rule
+  B) are not built. One zoom step per wheel notch on Wayland.
+- New tools: the hostile set at a zoom (`hostile --zoom`), a robustness
+  set for the GUI zoom (`gui-zoom --robust`), and a key trace with times
+  per key for `gui-latency`.
+- They found a bug: a zoom during a page load was lost. Chromium gives
+  the zoom to the new site once its response head has arrived; swb now
+  does the same, and maps clicks with the zoom of the page that is shown.
+- Timing: a zoom step shows its first frame in 46 ms on Wikipedia and
+  84 ms on GitHub; YouTube needs 0.4 to 2.1 s, nearly all in its own
+  scripts that react to the new width. The owner put it in the backlog.
+- Learned: `gui-latency`'s default settle of 1 s measured YouTube while
+  it was still starting; heavy pages need `--settle 20`.
+- Every miss of the comparison at the zoom levels has a known cause:
+  rule B, or images that the fixtures lack. The hostile set passes at
+  25 % and 500 % in all builds; one long page goes over its memory limit
+  through the full-page screenshot, headless only (backlog).
+
 ## 2026-12-25: M24 step 5, page zoom in the GUI
 
 - The GUI zooms: Ctrl+Plus, Ctrl+Minus, Ctrl+0 (also on the numpad) and

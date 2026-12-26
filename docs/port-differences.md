@@ -3,7 +3,7 @@
 This repository is a port of [senko/swb](https://github.com/senko/swb) to macOS on Apple
 silicon. The original is developed and tested on Linux; this port on macOS 26. The port
 started from the original's commit 9de7560f (2026-12-22) and contains its commits up to
-55a22f9d (2026-12-25, "M24 step 5: page zoom in the GUI").
+f8b88997 (2026-12-26, page zoom done and the rules for checks after it).
 
 This page compares the two. "All" in a table means that the code has no condition for a
 platform, so a Linux build of this repository has the feature too. Commit hashes are

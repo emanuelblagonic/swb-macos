@@ -54,7 +54,7 @@ pub use page::{
     Found, LoadState, MAX_AGENTS, MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, MAX_ZOOM,
     MIN_ZOOM, NewWindow, OpenDownload, Page, PageConfig, PointerLockHost, Pump, RestylePaths,
     ScreenshotError, StageTimings, ViewportError, WHEEL_NOTCH, ZOOM_STEPS, ZoomHosts, ZoomStep,
-    check_scale, check_viewport_size, device_size, stepped, zoom_host, zoom_key,
+    check_scale, check_viewport_size, device_size, zoom_key,
 };
 pub use selection::{Selection, TextPosition};
 pub use swb_dom::NodeId;

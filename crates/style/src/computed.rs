@@ -754,7 +754,8 @@ impl ComputedStyle {
         let Some(unrounded) = self.line_height.resolve(self.font_size) else {
             return normal_line_height;
         };
-        if scale == 1.0 || !scale.is_finite() || scale <= 0.0 {
+        let scale = crate::sane_scale(scale);
+        if scale == 1.0 {
             return unrounded;
         }
         let (s, unit) = (f64::from(scale), 64.0_f64);

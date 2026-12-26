@@ -14,7 +14,7 @@ use swb_web::ScrollMotion;
 
 use super::DocumentState;
 use crate::scroll_animation::Motion;
-use crate::scrollers::{scroll_range_scaled, snap_offset};
+use crate::scrollers::{scroll_range_scaled, snap_scroll_offset_scaled};
 use crate::snap::{self, Port, SnapFrom};
 
 impl DocumentState {
@@ -101,7 +101,12 @@ impl DocumentState {
         let Some(port) = self.port_of(node) else {
             return (current, false);
         };
-        let to = self.snapped(node, port, snap_offset(to, port.max, self.view.scale), from);
+        let to = self.snapped(
+            node,
+            port,
+            snap_scroll_offset_scaled(to, port.max, self.view.scale),
+            from,
+        );
         if to != current && self.is_smooth(node, motion) {
             self.scroll_animations
                 .start(node, current, to, Motion::Smooth);
@@ -158,8 +163,9 @@ impl DocumentState {
     /// True if a scroll by (`dx`, `dy`) moves the viewport.
     pub(crate) fn viewport_can_scroll(&self, dx: f32, dy: f32) -> bool {
         let to = Point::new(self.scroll.x + dx, self.scroll.y + dy);
-        self.port_of(NodeId::DOCUMENT)
-            .is_none_or(|port| snap_offset(to, port.max, self.view.scale) != self.scroll)
+        self.port_of(NodeId::DOCUMENT).is_none_or(|port| {
+            snap_scroll_offset_scaled(to, port.max, self.view.scale) != self.scroll
+        })
     }
 
     /// Scrolls the snap container `node` for a key that moves it by
@@ -177,7 +183,7 @@ impl DocumentState {
             Some(target) if !turns_back(target - current, delta) => target,
             _ => current,
         };
-        let want = snap_offset(base + delta, port.max, self.view.scale);
+        let want = snap_scroll_offset_scaled(base + delta, port.max, self.view.scale);
         // Home and End go to the end, not in a direction.
         let far = delta.x.abs().max(delta.y.abs()) >= swb_style::Length::MAX_PX;
         let kind = if far {

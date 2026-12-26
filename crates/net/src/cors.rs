@@ -352,6 +352,7 @@ pub(crate) fn preflight_request(request: &Request) -> Request {
         cache: crate::request::CacheMode::NoStore,
         partition: None,
         event_stream: false,
+        head_seen: None,
     }
 }
 

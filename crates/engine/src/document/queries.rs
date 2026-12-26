@@ -220,7 +220,6 @@ impl DocumentState {
     ) -> Option<ElementScroll> {
         self.update_layout(fonts);
         if self.is_scrolling_element(node) {
-            self.update_layout(fonts);
             return Some(ElementScroll {
                 offset: self.scroll,
                 scroll_size: self.viewport_scroll_size(),

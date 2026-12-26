@@ -223,3 +223,24 @@ def test_the_youtube_session_trace_clicks_the_page_targets_and_stays_in_the_wind
 def test_a_recording_without_the_main_surface_is_rejected():
     with pytest.raises(TraceError):
         traces.wayland_events(["1.0 [1.0] wl_pointer#22.motion(1000, 1.0, 2.0)"])
+
+
+def test_the_zoom_steps_trace_presses_the_zoom_keys_under_control():
+    trace = traces.load_trace("zoom-steps")
+    assert trace.window == (1280, 840)
+    events = trace.events
+    assert (events[0].kind, events[0].key) == ("keydown", "Control_L")
+    assert (events[-1].kind, events[-1].key) == ("keyup", "Control_L")
+    # Three presses of `equal`, two of `minus` and one of `0`, each released
+    # 80 ms later, 1.5 s apart; Control_L is down for all of them.
+    presses = [e for e in events if e.kind == "keydown" and e.key != "Control_L"]
+    assert [e.key for e in presses] == ["equal"] * 3 + ["minus"] * 2 + ["0"]
+    assert all(abs((b.t - a.t) - 1.5) < 1e-6 for a, b in pairwise(presses))
+    for press in presses:
+        release = next(
+            e for e in events if e.kind == "keyup" and e.key == press.key and e.t > press.t
+        )
+        assert abs(release.t - press.t - 0.08) < 1e-6
+    assert events[0].t < presses[0].t and presses[-1].t < events[-1].t
+    assert trace.duration > events[-1].t
+    assert trace.count("keydown") == trace.count("keyup") == 7

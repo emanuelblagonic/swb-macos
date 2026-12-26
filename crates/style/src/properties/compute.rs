@@ -85,9 +85,9 @@ pub(crate) fn snap_border_width(px: f32, scale: f32) -> f32 {
     snap_whole(device) / scale
 }
 
-/// The page scale as the snapping uses it: a scale that is not finite or not
-/// above 0 counts as 1 (as `layout_scale` does in layout).
-fn sane_scale(scale: f32) -> f32 {
+/// The page scale as layout and style use it: a scale that is not finite or
+/// not above 0 counts as 1.
+pub fn sane_scale(scale: f32) -> f32 {
     if scale.is_finite() && scale > 0.0 {
         scale
     } else {

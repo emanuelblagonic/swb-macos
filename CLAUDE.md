@@ -20,6 +20,9 @@ Before you start work, read:
    [docs/port-differences.md](docs/port-differences.md): what differs from
    the original.
 
+Personal instructions for one checkout go in `CLAUDE.local.md` at the
+root. Git ignores it, and Claude Code loads it after this file.
+
 ## Commands
 
 - `just check`: format check, clippy (warnings are errors), cargo-deny,
@@ -123,17 +126,22 @@ take about 20 minutes each, mostly test time. Each commit gets one
 green run of them on the exact code that it commits. Do not run them
 more often than this:
 
-- The implementer of a feature runs the full checks once, at hand-back.
-- A fix round runs clippy for both feature sets (`just lint`, and
-  `just lint-media` for media code) and the tests of the crates that it
+- Implementers (of a feature or of a fix round) do not run the full
+  checks. They run clippy for both feature sets (`just lint`, and
+  `just lint-media` for media code), the tests of the crates that they
   changed (`cargo test -p <crate>`, with `--features swb/media` for
-  media code), not the full checks. For WebGL code: `just lint-webgl` and
-  the WebGL tests of the changed crates with the environment of `just
-  test-webgl`.
-- The orchestrator runs the full checks once in main on the final code,
-  before the commit. When that code is byte-identical to a tree in
-  which the full checks passed (compare the patches with `cmp`) and only
-  docs changed since, it does not run them again.
+  media code), and `just tools-check` when they changed `tools/`. For
+  WebGL code: `just lint-webgl` and the WebGL tests of the changed
+  crates with the environment of `just test-webgl`.
+- The orchestrator runs the full checks once in main on the final code
+  (after the review fixes), before the commit. When that code is
+  byte-identical to a tree in which the full checks passed (compare the
+  patches with `cmp`) and only docs changed since, it does not run them
+  again. A failure in a crate that the implementer did not test goes to
+  a fix round like a review finding.
+- The next step does not wait for this run: its implementer can start
+  in its own worktree on top of the checked code. (M24: the
+  orchestrator's checks took 3.6 h in which nothing else ran.)
 - A failed test: run it alone up to 3 times. If it passes and it is in
   the item "Load-sensitive tests" of the roadmap backlog area "Flaky
   tests" (or another item of that area), add a line to that item, and

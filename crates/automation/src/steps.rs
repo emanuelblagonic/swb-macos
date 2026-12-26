@@ -600,8 +600,8 @@ const MAX_SETTLE_MS: u64 = 50;
 /// How long a `goto` or `reload` step waits for the page to load.
 const RELOAD_PATIENCE: Duration = Duration::from_secs(30);
 
-/// Waits the `settle` time of a window step (`MAX_SETTLE_MS` at most; 0
-/// without the option), so that a rendering update runs.
+/// Waits the `settle` time of a window step (`MAX_SETTLE_MS` at most; 200
+/// ms without the option), so that a rendering update runs.
 fn settle(page: &mut Page, object: &serde_json::Map<String, Value>, patience: Duration) {
     let ms = object
         .get("settle")
@@ -702,12 +702,9 @@ fn x_key_step(
     };
     // `down` and `up` leave the modifiers to the chord's own keys: the
     // chord `ctrl+equal` of `xkeydown` presses Control, then the key.
-    let mut pressed = Vec::new();
-    if action != "press" {
-        let names: &[&str] = if action == "down" { &modifiers } else { &[] };
-        for name in names {
+    if action == "down" {
+        for name in &modifiers {
             call(page, "input.keyDown", json!({ "key": name }))?;
-            pressed.push(*name);
         }
     }
     let params = json!({
@@ -766,7 +763,7 @@ fn x_wheel_step(
     let mut result = Ok(());
     for _ in 0..notches.unsigned_abs() {
         // The screen position is fixed: the zoom of now gives the CSS point.
-        let zoom = page.zoom();
+        let zoom = page.shown_zoom();
         let (px, py) = (x / zoom, y / zoom);
         let step = if ctrl {
             let params = json!({ "x": px, "y": py, "notches": notches.signum() });

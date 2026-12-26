@@ -293,6 +293,20 @@ def audio_seconds(path: Path) -> float:
     return seconds
 
 
+def has_audio_stream(path: Path) -> bool | None:
+    """Whether `path` has an audio stream, by `ffprobe`; None if `ffprobe` is missing or
+    cannot read the file."""
+    command = [
+        "ffprobe", "-v", "error", "-select_streams", "a",
+        "-show_entries", "stream=index", "-of", "csv=p=0", str(path),
+    ]  # fmt: skip
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return bool(done.stdout.strip()) if done.returncode == 0 else None
+
+
 def file_recording(
     path: Path,
     burst_s: float = 20.0,

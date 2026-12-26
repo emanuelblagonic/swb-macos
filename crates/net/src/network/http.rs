@@ -226,9 +226,11 @@ impl HttpClient {
                     complete: false,
                 });
             }
+            note_head(request, streamed.head.status, &streamed.head.headers);
             return whole_response(request, streamed, self.request_timeout);
         }
         let (status, headers, mut body) = self.send(request, Timing::Agent)?;
+        note_head(request, status, &headers);
         let account = |bytes: usize| account(request, bytes);
         let (body, complete) = watch(|| {
             let raw = read_body(&request.url, &mut body, &account)?;
@@ -704,6 +706,15 @@ fn read_body(
                 _ => Err(error),
             }
         }
+    }
+}
+
+/// Notes the head of the response to a top-level navigation, before its body is
+/// read ([`HeadSeen`](crate::HeadSeen)). A file to save is no document: its head is
+/// not noted.
+fn note_head(request: &Request, status: u16, headers: &Headers) {
+    if let Some(seen) = &request.head_seen {
+        seen.note(&request.url, status, headers);
     }
 }
 

@@ -17,7 +17,7 @@ use std::rc::Rc;
 use swb_layout::{Point, Size};
 use swb_net::Url;
 
-use super::Page;
+use super::{LoadState, Page};
 use crate::document::View;
 use crate::input::{Key, KeypadButton, Modifiers};
 
@@ -66,7 +66,7 @@ pub enum ZoomStep {
 /// The zoom after `step` from `current`: the next step above or below it
 /// (a zoom between two steps goes to the nearer step in that direction),
 /// stopping at [`MIN_ZOOM`] and [`MAX_ZOOM`].
-pub fn stepped(current: f64, step: ZoomStep) -> f64 {
+pub(crate) fn stepped(current: f64, step: ZoomStep) -> f64 {
     // The steps are far apart relative to this: it only absorbs `f64`
     // noise of a value that was a step.
     const EPSILON: f64 = 1e-6;
@@ -114,7 +114,7 @@ pub fn zoom_key(key: &Key, modifiers: Modifiers) -> Option<ZoomStep> {
 /// The host name that keys the zoom of a document (ADR 0063 section 3):
 /// the host of the URL without scheme and port. `None` for a URL without a
 /// host (`file:`, `data:`, `about:blank`).
-pub fn zoom_host(url: &Url) -> Option<String> {
+pub(crate) fn zoom_host(url: &Url) -> Option<String> {
     url.host_str()
         .filter(|host| !host.is_empty())
         .map(str::to_owned)
@@ -145,6 +145,7 @@ impl ZoomHosts {
         self.0.borrow().clone()
     }
 
+    /// The zoom of `host`: the stored one, else 100 %.
     fn of(&self, host: Option<&str>) -> f64 {
         let zooms = self.0.borrow();
         host.and_then(|host| zooms.get(host))
@@ -152,6 +153,7 @@ impl ZoomHosts {
             .unwrap_or(1.0)
     }
 
+    /// Stores the zoom of `host`.
     fn set(&self, host: &str, zoom: f64) {
         let mut zooms = self.0.borrow_mut();
         if zoom == 1.0 {
@@ -192,6 +194,27 @@ impl ZoomState {
         }
     }
 
+    /// `view` with the viewport and scale at the zoom of the document, from
+    /// those at zoom 1.
+    pub(super) fn view(&self, view: View) -> View {
+        // `f32` as Chromium: `devicePixelRatio` 1.100_000_023_841_858 at 110 %.
+        let z = self.zoom as f32;
+        // The viewport is the window times `1 / z`, not divided by `z`: the
+        // two differ in the last bit of the `f32`, and only the product gives
+        // Chromium's `srcset` choice where a candidate is exactly as wide as
+        // the image needs (`image_source.rs`, "Chromium's `f32` arithmetic").
+        let inverse = 1.0 / z;
+        View {
+            viewport: Size::new(
+                self.base_viewport.width * inverse,
+                self.base_viewport.height * inverse,
+            ),
+            scale: self.base_scale * z,
+            zoom: z,
+            ..view
+        }
+    }
+
     /// The zoom that a new top-level document of `url` starts at: that of
     /// its host, else 100 %.
     fn start_document(&mut self, url: &Url) -> f64 {
@@ -210,30 +233,39 @@ impl ZoomState {
     }
 }
 
-/// The view at `zoom` of the viewport and scale at zoom 1.
-fn zoomed_view(view: View, base_viewport: Size, base_scale: f32, zoom: f64) -> View {
-    // `f32` as Chromium: `devicePixelRatio` 1.100_000_023_841_858 at 110 %.
-    let z = zoom as f32;
-    // The viewport is the window times `1 / z`, not divided by `z`: the two
-    // differ in the last bit of the `f32`, and only the product gives
-    // Chromium's `srcset` choice where a candidate is exactly as wide as the
-    // image needs (`image_source.rs`, "Chromium's `f32` arithmetic").
-    let inverse = 1.0 / z;
-    View {
-        viewport: Size::new(
-            base_viewport.width * inverse,
-            base_viewport.height * inverse,
-        ),
-        scale: base_scale * z,
-        zoom: z,
-        ..view
-    }
-}
-
 impl Page {
     /// The zoom of the current document (1 is 100 %).
+    ///
+    /// While the top-level navigation of another host has its response
+    /// head, it is the zoom of that host (see [`Page::set_zoom`]).
     pub fn zoom(&self) -> f64 {
+        match self.head_url() {
+            Some(url) => self.zoom.hosts.of(zoom_host(&url).as_deref()),
+            None => self.zoom.zoom,
+        }
+    }
+
+    /// The zoom that the shown document is laid out and drawn at. Input
+    /// coordinates and scroll deltas map with it. It is [`Page::zoom`] except
+    /// while the head of a navigation to another host is in: then `zoom` is
+    /// the new host's and the shown page keeps its own.
+    pub fn shown_zoom(&self) -> f64 {
         self.zoom.zoom
+    }
+
+    /// The URL of the pending top-level navigation if its response head has
+    /// arrived (the network fetcher noted it, [`swb_net::HeadSeen`]) and its
+    /// host is not that of the current document. Chromium commits a
+    /// navigation when the head arrives, so from then on the zoom keys
+    /// belong to the new host; before that, to the document that is shown
+    /// (measured, `load-parts` and `load-late-headers` of
+    /// `zoom-chromium.json`).
+    fn head_url(&self) -> Option<Url> {
+        if self.state != LoadState::LoadingDocument {
+            return None;
+        }
+        let url = self.pending.as_ref()?.head_seen.as_ref()?.url()?;
+        (zoom_host(&url) != self.zoom.host).then_some(url)
     }
 
     /// Changes the zoom of the current document and of its host (ADR 0063
@@ -247,6 +279,23 @@ impl Page {
         } else {
             return false;
         };
+        if let Some(host) = self.head_url().map(|url| zoom_host(&url)) {
+            // The shown document keeps its zoom and its host's; the new
+            // document starts at the host's zoom when it arrives.
+            if zoom == self.zoom.hosts.of(host.as_deref()) {
+                return false;
+            }
+            if let Some(host) = &host {
+                self.zoom.hosts.set(host, zoom);
+            }
+            return true;
+        }
+        self.set_shown_zoom(zoom)
+    }
+
+    /// Changes the zoom of the shown document and of its host, also while the
+    /// head of a navigation to another host is in. Returns true if it changed.
+    fn set_shown_zoom(&mut self, zoom: f64) -> bool {
         if zoom == self.zoom.zoom {
             return false;
         }
@@ -262,17 +311,17 @@ impl Page {
         self.refresh_zoom();
     }
 
-    /// Gives the current document the zoom that its host has now: another page
+    /// Gives the shown document the zoom that its host has now: another page
     /// that shares the zooms can have changed it.
     pub fn refresh_zoom(&mut self) {
         if self.zoom.host.is_some() {
-            self.set_zoom(self.zoom.hosts.of(self.zoom.host.as_deref()));
+            self.set_shown_zoom(self.zoom.hosts.of(self.zoom.host.as_deref()));
         }
     }
 
     /// One zoom step ([`stepped`]). Returns true if the zoom changed.
     pub fn zoom_step(&mut self, step: ZoomStep) -> bool {
-        self.set_zoom(stepped(self.zoom.zoom, step))
+        self.set_zoom(stepped(self.zoom(), step))
     }
 
     /// Takes the viewport and scale at zoom 1 (from `set_viewport`) and
@@ -280,8 +329,7 @@ impl Page {
     pub(super) fn apply_view(&mut self) {
         let before = self.view;
         let scrolled = self.scroll_position();
-        let base = (self.zoom.base_viewport, self.zoom.base_scale);
-        self.view = zoomed_view(self.view, base.0, base.1, self.zoom.zoom);
+        self.view = self.zoom.view(self.view);
         if self.view == before {
             return;
         }
@@ -328,9 +376,8 @@ impl Page {
     /// without an event: the document is laid out at that zoom from the
     /// start (ADR 0063 section 3).
     pub(super) fn start_document_zoom(&mut self, url: &Url) {
-        let zoom = self.zoom.start_document(url);
-        let base = (self.zoom.base_viewport, self.zoom.base_scale);
-        self.view = zoomed_view(self.view, base.0, base.1, zoom);
+        self.zoom.start_document(url);
+        self.view = self.zoom.view(self.view);
         self.drawn = None;
     }
 
@@ -439,6 +486,13 @@ mod tests {
             1.0,
         );
         assert_eq!(view.viewport, Size::new(1280.0, 800.0));
+    }
+
+    /// `view` at `zoom`, from the viewport and scale at zoom 1.
+    fn zoomed_view(view: View, viewport: Size, scale: f32, zoom: f64) -> View {
+        let mut state = ZoomState::new(viewport, scale);
+        state.zoom = zoom;
+        state.view(view)
     }
 
     fn character(c: &str) -> Key {

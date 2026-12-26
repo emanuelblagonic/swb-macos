@@ -25,14 +25,26 @@ MAX_SCALE = 8.0
 `compare --scale` use the same limit."""
 
 
+def valid_in_range(value: object, low: float, high: float, *, low_open: bool = False) -> bool:
+    """True if `value` is a number from `low` to `high` (`low` itself only if not `low_open`).
+    A bool and NaN are not numbers here; infinity is out of range."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and (low < value if low_open else low <= value)  # NaN fails both comparisons
+        and value <= high
+    )
+
+
 def valid_scale(scale: object) -> bool:
     """True if `scale` is a number that swb's `--scale` accepts: above 0, at most
     `MAX_SCALE` (a bool, NaN and infinity are not)."""
-    return (
-        isinstance(scale, (int, float))
-        and not isinstance(scale, bool)
-        and 0 < scale <= MAX_SCALE  # NaN fails both comparisons
-    )
+    return valid_in_range(scale, 0, MAX_SCALE, low_open=True)
+
+
+def f32(value: float) -> float:
+    """`value` rounded to a single-precision float (as Rust's `f32`)."""
+    return struct.unpack("f", struct.pack("f", value))[0]
 
 
 def scale_option(scale: float) -> list[str]:
@@ -77,7 +89,7 @@ def size_text(value: float) -> str:
         return str(int(value))
     text = f"{value:.4f}".rstrip("0").rstrip(".")
     digits = 5
-    while struct.pack("f", float(text)) != struct.pack("f", value) and digits < 12:
+    while f32(float(text)) != f32(value) and digits < 12:
         text = f"{value:.{digits}g}"
         digits += 1
     return text
@@ -189,23 +201,27 @@ def probe_command(
 def hostile_command(
     swb: Path,
     url: str,
-    viewport: tuple[int, int],
+    viewport: tuple[float, float],
     timeout_s: int,
     boxes: Path,
     screenshot: Path,
     extra: list[str] | None = None,
+    scale: float = 1.0,
 ) -> list[str]:
     """Command line that loads a hostile page (`url`, normally `file://`)
     with the test fonts, a page load timeout of `timeout_s` and the whole
     pipeline, including the box dump and the screenshot. `extra` are
-    additional swb options, for example `--full-page`."""
+    additional swb options, for example `--full-page`. `viewport` is in CSS
+    px and `scale` is `--scale` (none at 1, so that the command line of a
+    run at 100 % is unchanged)."""
     width, height = viewport
     return [
         str(swb),
         "--headless",
         "--test-fonts",
         "--size",
-        f"{width}x{height}",
+        f"{size_text(width)}x{size_text(height)}",
+        *scale_option(scale),
         "--timeout",
         str(timeout_s),
         "--dump-boxes",

@@ -130,22 +130,26 @@ class Gui:
         self.result = result
         self.wheel_pressed = {4: False, 5: False}
 
+    def call(self, method: str, **params: Any) -> Any:
+        """A call of the automation server (a subclass may add a time limit)."""
+        return self.browser.call(method, **params)
+
     # State of the page.
 
     def state(self) -> dict[str, Any]:
         """The page's record (`state()` of the page's script)."""
-        value = self.browser.call("page.evaluate", expression="state()")["value"]
+        value = self.call("page.evaluate", expression="state()")["value"]
         return json.loads(value)
 
     def rect(self, element: str) -> tuple[float, float, float, float]:
         """The border box of an element in CSS px of the viewport."""
-        value = self.browser.call("page.evaluate", expression=f"rect('{element}')")["value"]
+        value = self.call("page.evaluate", expression=f"rect('{element}')")["value"]
         left, top, width, height = json.loads(value)
         return left, top, width, height
 
     def info(self) -> dict[str, Any]:
         """`page.info`."""
-        return dict(self.browser.call("page.info"))
+        return dict(self.call("page.info"))
 
     def zoom(self) -> float:
         """The page's zoom."""
@@ -153,7 +157,7 @@ class Gui:
 
     def run(self, statement: str) -> None:
         """Runs a statement in the page."""
-        self.browser.call("page.evaluate", expression=statement)
+        self.call("page.evaluate", expression=statement)
 
     def wait(
         self,

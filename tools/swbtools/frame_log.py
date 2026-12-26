@@ -191,6 +191,35 @@ def event_latencies(
     input is usually inside the batch (the GUI's wheel, which scrolls in
     `about_to_wait`, draws in the next turn)."""
     mapped, logged = map_events(len(injected), batches, kind, per_event)
+    return _latencies(injected, mapped, logged, frames)
+
+
+def key_latencies(
+    injected: list[float],
+    names: list[str],
+    batches: list[Batch],
+    frames: list[Frame],
+) -> dict[str, dict[str, object]]:
+    """The latency numbers of each key (M24 step 6a), by the names in `names` (one for
+    each injected key event: the key's name for a press, "" for a release, which is left
+    out of the result). The events map to batches by order, all key events together (a
+    release counts in its batch as the press does), as in `event_latencies`; the numbers
+    of one name are those of its events. A press that zooms requests a frame; a release,
+    a modifier and a key that does nothing request none (`no_frame_needed`)."""
+    mapped, logged = map_events(len(injected), batches, "key")
+    result: dict[str, dict[str, object]] = {}
+    for name in dict.fromkeys(n for n in names if n):
+        picks = [k for k, n in enumerate(names) if n == name]
+        result[name] = _latencies(
+            [injected[k] for k in picks], [mapped[k] for k in picks], logged, frames
+        )
+    return result
+
+
+def _latencies(
+    injected: list[float], mapped: list[Batch | None], logged: int, frames: list[Frame]
+) -> dict[str, object]:
+    """The numbers of `event_latencies` for events with their batches."""
     to_batch, to_frame = [], []
     no_frame = no_frame_needed = 0
     for sent, batch in zip(injected, mapped, strict=True):

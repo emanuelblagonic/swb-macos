@@ -1,0 +1,21 @@
+{
+  "description": "synthetic: page zoom (M24 works item 7): Control held, Ctrl+= three times, Ctrl+- twice and Ctrl+0 (every key changes the zoom), each key pressed and released 80 ms later, 1.5 s apart",
+  "window": [1280, 840],
+  "duration": 11.0,
+  "events": [
+    {"t": 0.5, "kind": "keydown", "key": "Control_L"},
+    {"t": 1.5, "kind": "keydown", "key": "equal"},
+    {"t": 1.58, "kind": "keyup", "key": "equal"},
+    {"t": 3.0, "kind": "keydown", "key": "equal"},
+    {"t": 3.08, "kind": "keyup", "key": "equal"},
+    {"t": 4.5, "kind": "keydown", "key": "equal"},
+    {"t": 4.58, "kind": "keyup", "key": "equal"},
+    {"t": 6.0, "kind": "keydown", "key": "minus"},
+    {"t": 6.08, "kind": "keyup", "key": "minus"},
+    {"t": 7.5, "kind": "keydown", "key": "minus"},
+    {"t": 7.58, "kind": "keyup", "key": "minus"},
+    {"t": 9.0, "kind": "keydown", "key": "0"},
+    {"t": 9.08, "kind": "keyup", "key": "0"},
+    {"t": 10.0, "kind": "keyup", "key": "Control_L"}
+  ]
+}

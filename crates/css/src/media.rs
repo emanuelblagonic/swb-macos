@@ -791,7 +791,7 @@ fn parse_value(ty: ValueType, input: &[ComponentValue]) -> Option<Value> {
                 "dppx" => (value, "dppx"),
                 "x" => (value, "x"),
                 // In `f64` and then rounded once: a zoom's `devicePixelRatio` (an
-                // `f32`) times 96 as dpi must give the ratio back (M24 step 3).
+                // `f32`) times 96 as dpi must give the ratio back (ADR 0063 section 1).
                 "dpi" => ((f64::from(value) / 96.0) as f32, "dpi"),
                 "dpcm" => ((f64::from(value) * 2.54 / 96.0) as f32, "dpcm"),
                 _ => return None,
@@ -1311,7 +1311,7 @@ mod tests {
     #[test]
     fn a_zooms_resolution_in_dpi_equals_its_ratio() {
         // 90 %: `devicePixelRatio` is the `f32` 0.9, and a page asks for
-        // `(resolution: 86.4dpi)`, 0.9 * 96 (M24 step 3).
+        // `(resolution: 86.4dpi)`, 0.9 * 96 (ADR 0063 section 1).
         let zoomed = MediaEnvironment {
             device_pixel_ratio: 0.9,
             ..env()

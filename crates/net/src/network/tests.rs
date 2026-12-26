@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -1052,6 +1052,48 @@ fn a_file_stays_in_the_slot() {
     let mut content = String::new();
     open.body.read_to_string(&mut content).unwrap();
     assert_eq!(content, "content");
+}
+
+/// The page needs the head of a navigation while the body is on its way (ADR 0063
+/// section 3). The head of a file to save is not that of a document.
+#[test]
+fn the_head_of_a_navigation_is_noted_before_the_body() {
+    for (content_type, is_file) in [("text/html", false), ("application/zip", true)] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let (go_on, wait) = mpsc::channel::<()>();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            read_request(&stream);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: 4\r\n\r\n"
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            let _ = wait.recv_timeout(Duration::from_secs(20));
+            let _ = stream.write_all(b"body");
+        });
+        let seen = Arc::new(crate::HeadSeen::default());
+        let (mut request, slot) = slot_request(url.clone());
+        request.head_seen = Some(Arc::clone(&seen));
+        let fetch = thread::spawn(move || NetworkFetcher::without_proxy().fetch(&request));
+        let start = Instant::now();
+        while seen.url().is_none()
+            && !fetch.is_finished()
+            && start.elapsed() < Duration::from_secs(15)
+        {
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(seen.url(), (!is_file).then_some(url), "{content_type}");
+        assert_eq!(
+            fetch.is_finished(),
+            is_file,
+            "{content_type}: the body is not there"
+        );
+        go_on.send(()).unwrap();
+        let response = fetch.join().unwrap().unwrap();
+        assert_eq!(response.body, if is_file { &b""[..] } else { b"body" });
+        assert_eq!(slot.take().is_some(), is_file);
+    }
 }
 
 #[test]

@@ -28,8 +28,9 @@ Standing rules:
 - Build only with your worktree's own target directory.
 - Tests: unit tests, layout tests against Chromium for the scope's cases,
   the hostile-page set. Run the checks that CLAUDE.md "Checks" names for
-  your task: the full checks at the hand-back of a feature, the narrower
-  ones in a fix round.
+  implementers: clippy, the tests of the crates that you changed, and
+  `just tools-check` when you changed `tools/`. Do not run the full
+  checks; the orchestrator runs them in main.
 - Do not run your own review rounds; the orchestrator starts one review.
 - Report in at most 30 lines: what changed, tests, scores, open issues,
   proposed text for docs that you must not edit. Put details in a notes

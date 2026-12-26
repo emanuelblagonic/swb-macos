@@ -124,6 +124,9 @@ GPU process; without it the accelerated renderer is first.
   fonts (ADR 0006, "Device pixels").
 - **Zoom**: the zoom of the original (M24) took the place of the port's own.
   The tabs share the zoom of each host and the profile keeps it (ADR 0163).
+  A zoom while a page loads goes to the new site once its response head is in,
+  as in the original; `HttpClient::fetch` notes that head also for a navigation
+  that could be a file to save.
 - **List symbols**: `disc`, `circle` and `square` are drawn as shapes with
   Chrome's size and place (`layout/src/list_symbol.rs`). A marker with its
   own `content` stays text.

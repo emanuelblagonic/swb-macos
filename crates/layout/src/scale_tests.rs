@@ -1,4 +1,4 @@
-//! Layout at a page scale other than 1 (M24 step 4a, ADR 0063 section 5):
+//! Layout at a page scale other than 1 (ADR 0063 section 5):
 //! the roundings that copy Chromium's are made in device px. The rules are
 //! the ones that Chromium 148 showed with a real device scale (the `z4-*`
 //! cases of `tools/probes/zoom-scale.json`); these tests check them against

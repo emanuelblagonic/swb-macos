@@ -147,7 +147,14 @@ command line, a relative file path also works.
 | Ctrl+A, Ctrl+C                       | Select all text, copy the selection |
 | Ctrl+X, Ctrl+V                       | Cut, paste (in text fields and the address bar) |
 | Ctrl+Shift+J                         | Turn JavaScript on or off |
+| Ctrl+Plus, Ctrl+Minus, Ctrl+wheel    | Zoom the page in or out (25 to 500 %, per site) |
+| Ctrl+0                               | Reset the zoom to 100 % |
 | Ctrl+Q, Ctrl+W                       | Quit |
+
+When the zoom is not 100 %, a button at the right end of the address bar
+shows it; a click resets it. The zoom of each site lasts until swb quits. On
+macOS there is no such button, the wheel does not zoom, and swb keeps the zoom
+of each site.
 
 On macOS the window has tabs in its title bar and a menu bar with the commands
 and their keys; Command takes the place of Ctrl. Text in the address field that

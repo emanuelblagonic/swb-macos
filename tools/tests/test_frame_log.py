@@ -207,3 +207,41 @@ def test_the_report_and_its_tables():
     assert "| move | 2 |" in text
     assert "no frame needed" in text
     assert "Count mismatch (wheel)" in text
+
+
+def test_a_key_gets_its_own_row_and_the_others_do_not_mix_in():
+    # Control down (no frame), `equal` down (zooms: a frame), `equal` up (no frame),
+    # `minus` down (a frame), `minus` up (no frame), Control up (no frame).
+    batches = [
+        Batch(1.0, 1.1, keys=1, frame=False),
+        Batch(2.0, 2.1, keys=1, frame=True),
+        Batch(2.2, 2.3, keys=1, frame=False),
+        Batch(4.0, 4.1, keys=1, frame=True),
+        Batch(4.2, 4.3, keys=1, frame=False),
+        Batch(6.0, 6.1, keys=1, frame=False),
+    ]
+    frames = [Frame(2.05, 0, 0, 0), Frame(4.08, 0, 0, 0)]
+    times = [0.99, 1.99, 2.19, 3.99, 4.19, 5.99]
+    names = ["Control_L", "equal", "", "minus", "", ""]
+    rows = frame_log.key_latencies(times, names, batches, frames)
+    assert list(rows) == ["Control_L", "equal", "minus"]
+    assert rows["Control_L"]["no_frame_needed"] == 1
+    assert rows["Control_L"]["to_frame_ms"]["n"] == 0
+    assert rows["equal"]["to_frame_ms"]["n"] == 1
+    assert rows["equal"]["to_frame_ms"]["median"] == pytest.approx(60.0)
+    assert rows["equal"]["no_frame"] == rows["equal"]["no_frame_needed"] == 0
+    assert rows["minus"]["to_frame_ms"]["median"] == pytest.approx(90.0)
+
+
+def test_the_report_has_key_rows_in_its_table():
+    options = gui_latency.Options(trace=Trace("t", "", None, 2.0, ()))
+    injected = gui_latency.Injected()
+    injected.times["key"] = [0.99, 1.99]
+    injected.key_names = ["equal", ""]
+    injected.start, injected.end = 0.0, 3.0
+    batches = [Batch(1.0, 1.1, keys=1, frame=True), Batch(2.0, 2.1, keys=1, frame=False)]
+    frames = [Frame(1.05, 0, 0, 0)]
+    cpu = {"trace_cpu_s": 0.1, "idle_cpu_s": 0.0, "idle_s": 1.0, "drain_s": 0.1}
+    report = gui_latency.build_report(options, injected, batches, frames, [], cpu)
+    assert report["key_events"]["equal"]["to_frame_ms"]["n"] == 1
+    assert "| key equal | 1 |" in gui_latency.markdown(report)

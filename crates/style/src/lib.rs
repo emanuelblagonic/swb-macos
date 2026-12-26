@@ -101,6 +101,7 @@ pub use font_face::{
 pub use font_settings::{FontFeatureSettings, FontTag, FontVariationSettings, MAX_SETTINGS};
 pub use font_units::{FONT_UNIT_SIZES, FontUnitKey, FontUnitMeasure, FontUnitRatios, FontUnits};
 pub use paint::{PaintDelta, copy_inherited_paint_properties, copy_paint_properties, paint_change};
+pub use properties::compute::sane_scale;
 pub use properties::inert::InertStyle;
 pub use properties::rare::{RareInherited, RareStyle, SnapType};
 pub use query::{Matcher, parse_selectors};
