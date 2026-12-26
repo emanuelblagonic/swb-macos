@@ -919,7 +919,7 @@ impl LineBuilder<'_, '_> {
         // collapsible spaces) does not count for the line height (Chromium
         // skips text items of length 0).
         if trim_end != Some(part.start) {
-            let strut = strut_for(&style, self.extent_metrics(&style, run));
+            let strut = strut_for(&style, self.extent_metrics(&style, run), self.ctx.scale);
             state
                 .extent
                 .include(baseline - strut.above, baseline + strut.below);
@@ -1171,7 +1171,7 @@ impl LineBuilder<'_, '_> {
         if primary == run.font {
             return run.metrics;
         }
-        fonts::line_metrics(self.ctx.fonts, primary, style.font_size)
+        fonts::line_metrics(self.ctx.fonts, primary, style.font_size, self.ctx.scale)
     }
 
     pub(super) fn text_style(&self, run: &Run) -> Arc<ComputedStyle> {

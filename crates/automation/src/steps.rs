@@ -21,7 +21,15 @@
 //! `viewport` takes `[width, height]`
 //! (`page.setViewport`); `colorScheme` takes `"light"` or `"dark"`
 //! (`prefers-color-scheme`); `back` and `forward` take `true`
-//! (`page.back`, `page.forward`: the history of the tab). A point step may
+//! (`page.back`, `page.forward`: the history of the tab). The window steps of the
+//! probe tool's zoom cases (`docs/testing.md`, "Probe page zoom") send the
+//! browser's own input through `input.browserKey` and `input.zoomWheel`: `xkey`,
+//! `xkeydown` and `xkeyup` take X key names joined by `+` (`ctrl+equal`,
+//! `ctrl+shift+equal`, `KP_Add`; see [`x_key`]), `xwheel` takes the notches
+//! (negative is up) with `at`, the point of the page in CSS px at 100 %, and
+//! `modifiers` (`ctrl`), `xnumlock` takes `true` or `false` (Num Lock), `goto`
+//! takes a URL and `reload` takes `true`; `settle` (page milliseconds, at most
+//! [`MAX_SETTLE_MS`]) and `interval_ms` are accepted as the tool has them. A point step may
 //! have `frame`, the path of a frame (`#a >> #b`: CSS selectors of `iframe`
 //! elements from the top-level document, see [`resolve_frame`]): its
 //! selector is looked up in that frame, and a point `[x, y]` is in the
@@ -32,7 +40,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use swb_dom::NodeId;
-use swb_engine::{Evaluation, FrameId, JsonForm, Page};
+use swb_engine::{Evaluation, FrameId, JsonForm, Page, Url};
 
 use crate::methods::{Outcome, execute};
 
@@ -59,8 +67,39 @@ pub fn run_steps_within(
     steps: &[Value],
     patience: Duration,
 ) -> Result<(), String> {
+    run_steps_in(page, steps, patience, &mut Steps::default())
+}
+
+/// [`run_steps`] that returns the answer lines of the `record` steps instead of
+/// printing them (for a test).
+pub fn run_steps_recording(page: &mut Page, steps: &[Value]) -> Result<Vec<String>, String> {
+    let mut state = Steps {
+        records: Some(Vec::new()),
+        ..Steps::default()
+    };
+    run_steps_in(page, steps, STEP_PATIENCE, &mut state)?;
+    Ok(state.records.unwrap_or_default())
+}
+
+/// What the steps of one list keep between them.
+#[derive(Default)]
+struct Steps {
+    /// Num Lock (the `xnumlock` step; off at the start, as on the probe
+    /// tool's display).
+    num_lock: bool,
+    /// The answer lines of the `record` steps, if they are collected.
+    records: Option<Vec<String>>,
+}
+
+fn run_steps_in(
+    page: &mut Page,
+    steps: &[Value],
+    patience: Duration,
+    state: &mut Steps,
+) -> Result<(), String> {
     for (number, step) in steps.iter().enumerate() {
-        run_step(page, step, patience).map_err(|error| format!("step {}: {error}", number + 1))?;
+        run_step(page, step, patience, state)
+            .map_err(|error| format!("step {}: {error}", number + 1))?;
         page.run_event_loop(Duration::from_micros(1), patience);
     }
     Ok(())
@@ -305,7 +344,15 @@ fn point_step(page: &mut Page, kind: &str, mut params: Value) -> Result<(), Stri
     Ok(())
 }
 
-fn run_step(page: &mut Page, step: &Value, patience: Duration) -> Result<(), String> {
+/// The keys of a step that are options of its kind, not its kind.
+const STEP_OPTIONS: [&str; 5] = ["modifiers", "frame", "at", "settle", "interval_ms"];
+
+fn run_step(
+    page: &mut Page,
+    step: &Value,
+    patience: Duration,
+    state: &mut Steps,
+) -> Result<(), String> {
     let object = step.as_object().ok_or("a step is an object")?;
     let modifiers = object
         .get("modifiers")
@@ -313,7 +360,7 @@ fn run_step(page: &mut Page, step: &Value, patience: Duration) -> Result<(), Str
         .unwrap_or_else(|| json!([]));
     let (kind, argument) = object
         .iter()
-        .find(|(key, _)| !matches!(key.as_str(), "modifiers" | "frame"))
+        .find(|(key, _)| !STEP_OPTIONS.contains(&key.as_str()))
         .ok_or("a step needs a kind")?;
     let frame = match object.get("frame") {
         Some(path) => Some(path.as_str().ok_or("frame is a frame path (a string)")?),
@@ -353,7 +400,17 @@ fn run_step(page: &mut Page, step: &Value, patience: Duration) -> Result<(), Str
         }
         "record" => {
             let source = argument.as_str().ok_or("record needs an expression")?;
-            record(page, source)?;
+            record(page, source, state)?;
+        }
+        "xkey" | "xkeydown" | "xkeyup" => {
+            x_key_step(page, kind, argument, object, state, patience)?;
+        }
+        "xwheel" => x_wheel_step(page, argument, object, patience)?,
+        "xnumlock" => num_lock_step(page, argument, state)?,
+        "goto" => goto_step(page, argument)?,
+        "reload" => {
+            call(page, "page.reload", Value::Null)?;
+            page.wait_until_loaded(RELOAD_PATIENCE);
         }
         "screenshot" => screenshot(page, argument)?,
         "viewport" => viewport_step(page, argument)?,
@@ -496,10 +553,15 @@ const RECORD_TIMEOUT: Duration = Duration::from_secs(5);
 /// answer line (`{"value": V}` or `{"error": "..."}`, see [`answer_line`])
 /// to standard output, so that a tool can read the state of the page
 /// between steps.
-fn record(page: &mut Page, source: &str) -> Result<(), String> {
+fn record(page: &mut Page, source: &str, state: &mut Steps) -> Result<(), String> {
     let evaluation = page.evaluate_with_timeout(source, JsonForm::Probe, RECORD_TIMEOUT);
+    let line = answer_line(evaluation);
+    if let Some(records) = &mut state.records {
+        records.push(line);
+        return Ok(());
+    }
     let mut out = std::io::stdout().lock();
-    writeln!(out, "{}", answer_line(evaluation)).map_err(|e| format!("record: {e}"))?;
+    writeln!(out, "{line}").map_err(|e| format!("record: {e}"))?;
     out.flush().map_err(|e| format!("record: {e}"))
 }
 
@@ -528,6 +590,225 @@ fn history_step(page: &mut Page, kind: &str, argument: &Value) -> Result<(), Str
         "page.forward"
     };
     call(page, method, Value::Null).map(drop)
+}
+
+/// The most page time that a `settle` option makes a step wait: the
+/// probe tool waits for Chromium's browser process to do its work (200 ms by
+/// default); swb needs a rendering update, which one frame (16 ms) gives.
+const MAX_SETTLE_MS: u64 = 50;
+
+/// How long a `goto` or `reload` step waits for the page to load.
+const RELOAD_PATIENCE: Duration = Duration::from_secs(30);
+
+/// Waits the `settle` time of a window step (`MAX_SETTLE_MS` at most; 0
+/// without the option), so that a rendering update runs.
+fn settle(page: &mut Page, object: &serde_json::Map<String, Value>, patience: Duration) {
+    let ms = object
+        .get("settle")
+        .and_then(Value::as_u64)
+        .unwrap_or(200)
+        .min(MAX_SETTLE_MS);
+    let time = Duration::from_millis(ms);
+    page.run_event_loop(time, time.saturating_add(patience));
+}
+
+/// The modifiers (DOM names) and the key (a DOM `key` or a keypad `code`)
+/// of an X key chord such as `ctrl+shift+equal` or `KP_Add`. X names stand
+/// for key codes, not characters: `equal` and `plus` are the key `=` (`+`
+/// with Shift), `minus` is `-`, and the keypad's keys have their own codes
+/// (`KP_Insert` is `KP_0`: Num Lock decides what the page sees).
+///
+/// Names: `ctrl`, `shift`, `alt` and `meta` before the key; for the key,
+/// `equal`, `plus`, `minus`, `KP_Add`, `KP_Subtract`, `KP_Multiply`,
+/// `KP_Divide`, `KP_Decimal`, `KP_Enter`, `KP_0` to `KP_9` and the names of
+/// the keypad's keys with Num Lock off (`KP_Insert`, `KP_End`, `KP_Down`,
+/// `KP_Next`, `KP_Left`, `KP_Begin`, `KP_Right`, `KP_Home`, `KP_Up`,
+/// `KP_Prior`, `KP_Delete`), or a DOM key value (`a`, `0`, `Tab`).
+fn x_key(spec: &str) -> Result<(Vec<&'static str>, String), String> {
+    let mut modifiers = Vec::new();
+    let mut key = None;
+    for part in spec.split('+').filter(|p| !p.is_empty()) {
+        match x_modifier(part) {
+            Some(modifier) => modifiers.push(modifier),
+            None if key.is_none() => key = Some(part),
+            None => return Err(format!("the key chord {spec:?} has two keys")),
+        }
+    }
+    let name = key.ok_or_else(|| format!("the key chord {spec:?} has no key"))?;
+    let shifted = modifiers.contains(&"Shift");
+    let pick =
+        |plain: &str, with_shift: &str| (if shifted { with_shift } else { plain }).to_owned();
+    let key = match name {
+        "equal" | "plus" => pick("=", "+"),
+        "minus" => pick("-", "_"),
+        "0" => pick("0", ")"),
+        "KP_Add" => "NumpadAdd".to_owned(),
+        "KP_Subtract" => "NumpadSubtract".to_owned(),
+        "KP_Multiply" => "NumpadMultiply".to_owned(),
+        "KP_Divide" => "NumpadDivide".to_owned(),
+        "KP_Decimal" | "KP_Delete" => "NumpadDecimal".to_owned(),
+        "KP_Enter" => "NumpadEnter".to_owned(),
+        "KP_Insert" => "Numpad0".to_owned(),
+        "KP_End" => "Numpad1".to_owned(),
+        "KP_Down" => "Numpad2".to_owned(),
+        "KP_Next" => "Numpad3".to_owned(),
+        "KP_Left" => "Numpad4".to_owned(),
+        "KP_Begin" => "Numpad5".to_owned(),
+        "KP_Right" => "Numpad6".to_owned(),
+        "KP_Home" => "Numpad7".to_owned(),
+        "KP_Up" => "Numpad8".to_owned(),
+        "KP_Prior" => "Numpad9".to_owned(),
+        other => match other.strip_prefix("KP_") {
+            Some(digit) if digit.len() == 1 && digit.as_bytes()[0].is_ascii_digit() => {
+                format!("Numpad{digit}")
+            }
+            _ => other.to_owned(),
+        },
+    };
+    Ok((modifiers, key))
+}
+
+/// The DOM key of a modifier name of the probe tool (`ctrl`, `shift`, `alt`,
+/// `meta`).
+fn x_modifier(name: &str) -> Option<&'static str> {
+    match name {
+        "ctrl" => Some("Control"),
+        "shift" => Some("Shift"),
+        "alt" => Some("Alt"),
+        "meta" => Some("Meta"),
+        _ => None,
+    }
+}
+
+/// The most notches of one `xwheel` step (each is a call and a turn of the
+/// event loop).
+const MAX_X_WHEEL_NOTCHES: u64 = 100;
+
+/// The `xkey`, `xkeydown` and `xkeyup` steps.
+fn x_key_step(
+    page: &mut Page,
+    kind: &str,
+    argument: &Value,
+    object: &serde_json::Map<String, Value>,
+    state: &Steps,
+    patience: Duration,
+) -> Result<(), String> {
+    let spec = argument.as_str().ok_or("a key step needs a key chord")?;
+    let (modifiers, key) = x_key(spec)?;
+    let action = match kind {
+        "xkey" => "press",
+        "xkeydown" => "down",
+        _ => "up",
+    };
+    // `down` and `up` leave the modifiers to the chord's own keys: the
+    // chord `ctrl+equal` of `xkeydown` presses Control, then the key.
+    let mut pressed = Vec::new();
+    if action != "press" {
+        let names: &[&str] = if action == "down" { &modifiers } else { &[] };
+        for name in names {
+            call(page, "input.keyDown", json!({ "key": name }))?;
+            pressed.push(*name);
+        }
+    }
+    let params = json!({
+        "key": key,
+        "modifiers": if action == "press" { json!(modifiers) } else { json!([]) },
+        "action": action,
+        "numLock": state.num_lock,
+    });
+    let result = call(page, "input.browserKey", params);
+    if action == "up" {
+        for name in modifiers.iter().rev() {
+            call(page, "input.keyUp", json!({ "key": name }))?;
+        }
+    }
+    result?;
+    settle(page, object, patience);
+    Ok(())
+}
+
+/// The `xwheel` step: `argument` notches (negative is up) at the point `at` of
+/// the page (CSS px at 100 %), with the `modifiers` held (names as the probe
+/// tool has them: `ctrl`). The pointer stays where it is on the screen when
+/// the zoom changes, so its point in CSS px changes with it.
+fn x_wheel_step(
+    page: &mut Page,
+    argument: &Value,
+    object: &serde_json::Map<String, Value>,
+    patience: Duration,
+) -> Result<(), String> {
+    let notches = argument
+        .as_i64()
+        .filter(|n| n.unsigned_abs() <= MAX_X_WHEEL_NOTCHES)
+        .ok_or("xwheel needs a number of notches, at most 100 either way")?;
+    let at = object
+        .get("at")
+        .and_then(Value::as_array)
+        .filter(|a| a.len() == 2)
+        .ok_or("xwheel needs at, [x, y]")?;
+    let (x, y) = (
+        at[0].as_f64().ok_or("at is [x, y]")?,
+        at[1].as_f64().ok_or("at is [x, y]")?,
+    );
+    let names: Vec<&str> = object
+        .get("modifiers")
+        .and_then(Value::as_array)
+        .map(|list| list.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let dom_names = names
+        .iter()
+        .map(|name| x_modifier(name).ok_or(format!("xwheel: unknown modifier {name:?}")))
+        .collect::<Result<Vec<&str>, String>>()?;
+    for name in &dom_names {
+        call(page, "input.keyDown", json!({ "key": name }))?;
+    }
+    let ctrl = dom_names.contains(&"Control");
+    let mut result = Ok(());
+    for _ in 0..notches.unsigned_abs() {
+        // The screen position is fixed: the zoom of now gives the CSS point.
+        let zoom = page.zoom();
+        let (px, py) = (x / zoom, y / zoom);
+        let step = if ctrl {
+            let params = json!({ "x": px, "y": py, "notches": notches.signum() });
+            call(page, "input.zoomWheel", params).map(drop)
+        } else {
+            let params = json!({ "x": px, "y": py, "dx": 0, "dy": 120 * notches.signum() });
+            call(page, "input.wheel", params).map(drop)
+        };
+        if step.is_err() {
+            result = step;
+            break;
+        }
+        page.run_event_loop(Duration::from_micros(1), patience);
+    }
+    for name in dom_names.iter().rev() {
+        call(page, "input.keyUp", json!({ "key": name }))?;
+    }
+    result?;
+    settle(page, object, patience);
+    Ok(())
+}
+
+/// The `xnumlock` step: Num Lock on or off. A press of the key when the
+/// state differs; the page sees it.
+fn num_lock_step(page: &mut Page, argument: &Value, state: &mut Steps) -> Result<(), String> {
+    let on = argument.as_bool().ok_or("xnumlock needs true or false")?;
+    if on != state.num_lock {
+        call(page, "input.key", json!({ "key": "NumLock" }))?;
+        state.num_lock = on;
+    }
+    Ok(())
+}
+
+/// The `goto` step: navigates to the URL and waits for the load.
+fn goto_step(page: &mut Page, argument: &Value) -> Result<(), String> {
+    let text = argument.as_str().ok_or("goto needs a URL")?;
+    let url = Url::parse(text).map_err(|e| format!("goto: bad URL {text:?}: {e}"))?;
+    page.navigate(url);
+    if !page.wait_until_loaded(RELOAD_PATIENCE) {
+        return Err(format!("goto: {text} did not load"));
+    }
+    Ok(())
 }
 
 /// Splits `Shift+Tab` into the modifiers and the key. A `+` at the end is

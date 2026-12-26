@@ -248,7 +248,7 @@ impl Scan {
                         glyph: Some(k),
                         offset: base + advance,
                     };
-                    (cut, self.width + snapped_width(base, advance))
+                    (cut, self.width + snapped_width(base, advance, run.scale))
                 };
                 if !self.add(cut, before) {
                     return false;
@@ -257,7 +257,7 @@ impl Scan {
             advance += f64::from(glyph.advance);
             self.content |= !space;
         }
-        self.width += snapped_width(base, advance);
+        self.width += snapped_width(base, advance, run.scale);
         self.after_cuttable = cuttable;
         self.box_starts = None;
         true

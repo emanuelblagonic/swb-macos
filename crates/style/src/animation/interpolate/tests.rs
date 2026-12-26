@@ -30,6 +30,7 @@ pub(super) fn style(css: &str) -> ComputedStyle {
         lengths: LengthContext::DEFAULT,
         element: None,
         quirks: false,
+        scale: 1.0,
     };
     let is_font = |v: &crate::properties::ids::LonghandValue| v.id() == LonghandId::FontSize;
     for pass in [true, false] {

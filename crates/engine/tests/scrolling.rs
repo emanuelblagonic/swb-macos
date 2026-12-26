@@ -928,3 +928,42 @@ fn a_full_page_screenshot_keeps_the_scroll_offsets() {
     assert_eq!(offset(&mut page, "s"), Point::new(0.0, 500.0));
     assert_eq!(page.scroll_position(), Point::new(0.0, 100.0));
 }
+
+#[test]
+fn keypad_navigation_keys_scroll_like_their_plain_keys() {
+    use swb_engine::KeypadButton as B;
+    let site = Site::new("scroll-keypad");
+    let (mut page, _) = open(&site, ROWS);
+    let pad = |button, num_lock| Key::Keypad { button, num_lock };
+    // Num Lock off: the keypad key is the navigation key that it stands for.
+    let cases = [
+        (B::Digit(2), Key::ArrowDown),
+        (B::Digit(8), Key::ArrowUp),
+        (B::Digit(6), Key::ArrowRight),
+        (B::Digit(3), Key::PageDown),
+        (B::Digit(9), Key::PageUp),
+        (B::Digit(1), Key::End),
+        (B::Digit(7), Key::Home),
+    ];
+    for (button, plain_key) in cases {
+        // Start in the middle so that every direction can move.
+        let start = Point::new(0.0, 300.0);
+        page.scroll_to(start);
+        key(&mut page, &pad(button, false));
+        let got = page.scroll_position();
+        page.scroll_to(start);
+        key(&mut page, &plain_key);
+        let want = page.scroll_position();
+        // The page has no horizontal overflow.
+        if !matches!(plain_key, Key::ArrowRight | Key::ArrowLeft) {
+            assert_ne!(want, start, "{button:?} scrolls");
+        }
+        assert_eq!(got, want, "{button:?}");
+    }
+    // Num Lock on: the digits type and do not scroll.
+    for n in 0..=9 {
+        page.scroll_to(Point::new(0.0, 300.0));
+        key(&mut page, &pad(B::Digit(n), true));
+        assert_eq!(page.scroll_position(), Point::new(0.0, 300.0), "{n}");
+    }
+}

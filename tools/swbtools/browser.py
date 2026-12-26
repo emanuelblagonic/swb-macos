@@ -4,7 +4,10 @@ The settings make Chromium output stable and comparable with swb. The
 reasons for each one are in docs/testing.md ("Chromium settings").
 """
 
+import base64
+import io
 import logging
+import math
 import os
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
@@ -12,7 +15,9 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from html import escape
 from pathlib import Path
+from typing import Any
 
+from PIL import Image
 from playwright.async_api import (
     Browser,
     BrowserContext,
@@ -155,18 +160,56 @@ async def read_renderer(browser: Browser) -> str:
         await context.close()
 
 
+def window_css_size(window: tuple[int, int], scale: float) -> tuple[int, int]:
+    """The `--window-size` (CSS px) of a headless Chromium with the device scale factor
+    `scale`, for a window of `window` device px: the largest whole CSS size whose device
+    size does not exceed it. Chromium rounds the device size of the window up, so that the
+    layout viewport is then `window / scale` exactly (fractional: 1163.64 CSS px for 1280
+    device px at 1.1, as a browser zoom gives), not the whole CSS size."""
+    width, height = window
+    size = max(1, math.floor(width / scale + 1e-6)), max(1, math.floor(height / scale + 1e-6))
+    # Chromium's window is `ceil(size * scale)` device px. Where that is not `window` (1280
+    # at 3: 426 CSS px are 1278 device px), the layout width would be the whole CSS size, not
+    # `window / scale` as in a zoomed window, and swb would get another width than Chromium.
+    device = tuple(math.ceil(v * scale - 1e-6) for v in size)
+    if device != window:
+        raise ValueError(
+            f"at scale {scale:g} a headless window cannot be {width} x {height} device px"
+            f" (the nearest is {device[0]} x {device[1]})"
+        )
+    return size
+
+
+def scale_arguments(window: tuple[int, int], scale: float) -> list[str]:
+    """The switches that give headless Chromium a real device scale factor and a window of
+    `window` device px (M24 step 1c; none at scale 1). Not DevTools' emulation
+    (`device_scale_factor` of a context): with the switch, Chromium rounds the widths of
+    borders to device pixels and lays out as under a browser zoom (docs/testing.md,
+    "Probe at a scale")."""
+    if scale == 1:
+        return []
+    width, height = window_css_size(window, scale)
+    return [f"--force-device-scale-factor={scale:g}", f"--window-size={width},{height}"]
+
+
 async def launch(
     playwright: Playwright,
     system_fonts: bool = False,
     extra_args: Sequence[str] = (),
     offline: bool = False,
+    window: tuple[int, int] = PAGE_VIEWPORT,
+    scale: float = 1.0,
 ) -> Browser:
     """Launches headless Chromium with the test settings. `extra_args` are
     added to the command line (for example `--js-flags=--jitless`); `offline`
-    adds `OFFLINE_ARGS`. With `--webgl NAME`, fails when the page's renderer is not
+    adds `OFFLINE_ARGS`. With a `scale` other than 1 Chromium has that real device
+    scale factor and a window of `window` device px (`scale_arguments`; the contexts
+    use `no_viewport`). With `--webgl NAME`, fails when the page's renderer is not
     the one that NAME asks for (`webgl.check_renderer`)."""
     browser = await playwright.chromium.launch(
-        args=chromium_args(extra_args, offline), env=browser_env(system_fonts), headless=True
+        args=chromium_args([*extra_args, *scale_arguments(window, scale)], offline),
+        env=browser_env(system_fonts),
+        headless=True,
     )
     log.info("Chromium %s", browser.version)
     global RENDERER
@@ -187,16 +230,21 @@ async def new_context(
     viewport: tuple[int, int],
     time_zone: str | None = None,
     javascript: bool = False,
+    scale: float = 1.0,
 ) -> BrowserContext:
-    """Creates a browser context: JavaScript disabled (unless `javascript`),
-    device scale factor 1, and the same media features as swb. `time_zone` is
-    an IANA name (the time zone of `Date`); without it the context has the
-    machine's zone."""
+    """Creates a browser context: JavaScript disabled (unless `javascript`), and the same
+    media features as swb. `viewport` is in CSS px. With a `scale` other than 1 the browser
+    was launched with that device scale factor and the window (`launch`), and the context
+    takes the window as it is (`no_viewport`; `viewport` is not used): the screenshots
+    are in device px. `time_zone` is an IANA name (the time zone of `Date`); without it
+    the context has the machine's zone."""
     width, height = viewport
+    size: dict[str, Any] = (
+        {"no_viewport": True} if scale != 1 else {"viewport": {"width": width, "height": height}}
+    )
     return await browser.new_context(
         timezone_id=time_zone,
-        viewport={"width": width, "height": height},
-        device_scale_factor=1,
+        **size,
         java_script_enabled=javascript,
         locale="en-US",
         color_scheme="light",
@@ -266,15 +314,18 @@ async def session(
     extra_args: Sequence[str] = (),
     start_time: datetime | None = None,
     offline: bool = False,
+    scale: float = 1.0,
 ) -> AsyncIterator[tuple[Browser, BrowserContext, Page]]:
     """Starts Chromium with the test settings and yields the browser, a
-    context with `viewport` and a new page. Closes Chromium on exit, also
+    context with `viewport` (CSS px) and a new page. Closes Chromium on exit, also
     when the body fails. With `start_time`, the page clock starts then. With
-    `offline` (a replay or a local fixture), `OFFLINE_ARGS` are added."""
+    `offline` (a replay or a local fixture), `OFFLINE_ARGS` are added. With a `scale` other
+    than 1 (`reference --scale`) `viewport` is the window in device px and Chromium has
+    that real device scale factor (`launch`)."""
     async with async_playwright() as playwright:
-        chromium = await launch(playwright, system_fonts, extra_args, offline)
+        chromium = await launch(playwright, system_fonts, extra_args, offline, viewport, scale)
         try:
-            context = await new_context(chromium, viewport, javascript=javascript)
+            context = await new_context(chromium, viewport, javascript=javascript, scale=scale)
             if javascript and paths.no_shared_worker():
                 await context.add_init_script(_NO_SHARED_WORKER_JS)
             if javascript and paths.no_intl():
@@ -308,7 +359,11 @@ async def scroll_through(page: Page, pause_ms: int = 250, max_steps: int | None 
     """Scrolls down the whole page in steps, then back to the top, so that
     lazy-loaded images load. `max_steps` stops early; use it for pages with
     scripts, where the height can grow for ever (infinite scroll)."""
-    step = int(page.viewport_size["height"] * 0.8) if page.viewport_size else 600
+    if page.viewport_size:
+        step = int(page.viewport_size["height"] * 0.8)
+    else:
+        # A context without a viewport (`no_viewport`, a real device scale): the window's.
+        step = max(1, int(await page.evaluate("innerHeight") * 0.8))
     y = 0
     steps = 0
     while max_steps is None or steps < max_steps:
@@ -375,11 +430,61 @@ async def collect_boxes(page: Page, url: str) -> BoxDump:
     return from_page_data(url, await page.evaluate(COLLECT_JS))
 
 
-async def screenshot(page: Page, path: Path) -> None:
-    """Saves a PNG of the first viewport. Keeps an existing file that differs
+async def viewport_png(
+    page: Page, window: tuple[int, int] = PAGE_VIEWPORT, scale: float = 1.0
+) -> bytes:
+    """A PNG of the first viewport. At a `scale` other than 1 it has the `window` size in device
+    px: Playwright's own capture is cut to the whole CSS size of the viewport (799 px high
+    at 0.9), so the tool asks DevTools for the area of `window / scale` CSS px and pads a
+    missing last row or column by repeating the edge (never more than 2 px)."""
+    if scale == 1:
+        return await page.screenshot(animations="disabled", caret="hide")
+    width, height = window
+    session = await page.context.new_cdp_session(page)
+    try:
+        # A margin of 0.4 device px: DevTools cuts the area to whole device pixels.
+        clip = {"x": 0, "y": 0, "width": (width + 0.4) / scale, "height": (height + 0.4) / scale}
+        answer = await session.send(
+            "Page.captureScreenshot",
+            {"format": "png", "clip": {**clip, "scale": 1}, "captureBeyondViewport": False},
+        )
+    finally:
+        await session.detach()
+    png = pad_png(base64.b64decode(answer["data"]), window)
+    with Image.open(io.BytesIO(png)) as image:
+        if image.size != window:
+            raise ValueError(
+                f"the screenshot at scale {scale:g} is {image.size[0]} x {image.size[1]} px,"
+                f" not the window's {width} x {height}"
+            )
+    return png
+
+
+def pad_png(png: bytes, size: tuple[int, int]) -> bytes:
+    """`png` with its size made `size` when it is 1 or 2 px smaller in a direction (the last
+    row or column repeated); any other image is returned as it is."""
+    with Image.open(io.BytesIO(png)) as image:
+        width, height = image.size
+        missing = (size[0] - width, size[1] - height)
+        if missing == (0, 0) or not all(0 <= m <= 2 for m in missing):
+            return png
+        padded = Image.new(image.mode, size)
+        padded.paste(image, (0, 0))
+        for x in range(width, size[0]):
+            padded.paste(image.crop((width - 1, 0, width, height)), (x, 0))
+        for y in range(height, size[1]):
+            padded.paste(padded.crop((0, height - 1, size[0], height)), (0, y))
+        out = io.BytesIO()
+        padded.save(out, format="PNG")
+        return out.getvalue()
+
+
+async def screenshot(
+    page: Page, path: Path, window: tuple[int, int] = PAGE_VIEWPORT, scale: float = 1.0
+) -> None:
+    """Saves a PNG of the first viewport (`viewport_png`). Keeps an existing file that differs
     only by noise (see `write_png_unless_close`)."""
-    png = await page.screenshot(animations="disabled", caret="hide")
-    write_png_unless_close(path, png)
+    write_png_unless_close(path, await viewport_png(page, window, scale))
 
 
 async def wait_for_network_idle(page: Page, timeout_ms: int = 15000) -> None:

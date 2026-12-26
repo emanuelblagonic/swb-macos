@@ -579,7 +579,6 @@ impl Page {
             log::error!("the script runtime lost the document state");
             self.lent = false;
             self.fonts = FontContext::system();
-            self.fonts.set_device_scale(self.view.scale);
         }
         for &id in &returned {
             self.update_frames(id);

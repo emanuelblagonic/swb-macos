@@ -144,7 +144,7 @@ impl App {
         // macOS holds the cursor where it is, and a click goes to what is there: the
         // title bar or another window.
         #[cfg(target_os = "macos")]
-        if !self.pointer_inside || (self.cursor.y as f32) < self.toolbar_height() * self.scale() {
+        if !self.pointer_inside || self.in_toolbar(self.cursor.y) {
             let (w, h) = self.window_pixels;
             let middle = winit::dpi::PhysicalPosition::new(w / 2, h / 2);
             if let Err(e) = gfx.window.set_cursor_position(middle) {
@@ -194,7 +194,7 @@ impl App {
             return;
         }
         let (dx, dy) = motion_css(delta, self.scale(), self.motion_is_logical);
-        self.page.pointer_motion(dx / self.zoom, dy / self.zoom);
+        self.page.pointer_motion(dx, dy);
     }
 
     /// Escape ends the pointer lock: the page sees no key, the grab ends at

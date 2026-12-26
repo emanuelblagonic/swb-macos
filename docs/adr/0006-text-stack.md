@@ -508,9 +508,14 @@ other characters of the block Dingbats take Zapf Dingbats
 system.
 
 **Device pixels.** Chrome on macOS rounds ascent, descent, line gap and half
-leading to device pixels, so to half CSS pixels on a Retina screen. swb does
-the same on macOS (`FontContext::set_device_scale`). The other systems keep a
-scale of 1 there, because nobody has measured them at other scales.
+leading to device pixels, so to half CSS pixels on a Retina screen. Since the
+original's M24, layout asks for the metrics at the device size on all systems
+(ADR 0063 section 5; `layout/src/fonts.rs`), and macOS keeps two rules of its
+own there: each value of a font of the system is rounded by itself (Chromium on
+Linux rounds the descent up), and the device size is not cut to 1/100 px. The
+system font takes its optical size and its tracking from the CSS size, also when
+the text is shaped at the device size (`ShapeOptions::css_size`): in Chrome 159
+its widths in CSS px are the same at one and at two device pixels per CSS px.
 
 **Font smoothing.** Chrome on macOS lets the system thicken text.
 `text/src/smoothing.rs` does the same: `Smoothing::for_color` selects one of

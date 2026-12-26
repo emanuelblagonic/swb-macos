@@ -58,11 +58,25 @@ fn names_aliases_and_unknown_properties() {
 
 #[test]
 fn layout_units_truncate_to_a_sixty_fourth() {
-    assert_eq!(layout_px(133.333_33), "133.328px");
-    assert_eq!(layout_px(0.1), "0.09375px");
-    assert_eq!(layout_px(1e21), "3.35544e+07px");
+    assert_eq!(layout_px(133.333_33, 1.0), "133.328px");
+    assert_eq!(layout_px(0.1, 1.0), "0.09375px");
+    assert_eq!(layout_px(1e21, 1.0), "3.35544e+07px");
     // Just below a unit because of `f32`: the unit.
-    assert_eq!(layout_px(109.999_98), "110px");
+    assert_eq!(layout_px(109.999_98, 1.0), "110px");
+}
+
+#[test]
+fn layout_units_are_device_px_at_a_scale() {
+    // Measured in Chromium 148 (`z4-resolved-*`, `z4-lengths-*` of
+    // `tools/probes/zoom-scale.json`): 10.3 px is 9.265625 device px at
+    // 0.9, 11.328125 at 1.1.
+    assert_eq!(layout_px(10.3, 0.9), "10.2951px");
+    assert_eq!(layout_px(10.3, 1.1), "10.2983px");
+    // 1280 device px at 1.1 is a whole number of units.
+    let s = 1.1_f32;
+    assert_eq!(layout_unit(f64::from(1280.0 / s), s) as f32, 1280.0 / s);
+    // A scale that is not usable counts as 1.
+    assert_eq!(layout_px(0.1, 0.0), "0.09375px");
 }
 
 /// A block of 200x100 at (10, 20) in a containing block of 400x300, with
@@ -79,6 +93,7 @@ fn block() -> UsedBox {
         cb_width: 400.0,
         cb_height: 300.0,
         scrollport: (800.0, 600.0),
+        scale: 1.0,
     }
 }
 

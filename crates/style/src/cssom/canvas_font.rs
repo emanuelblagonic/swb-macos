@@ -72,6 +72,7 @@ pub fn parse_canvas_font(text: &str, parent: &ComputedStyle) -> Option<CanvasFon
         },
         element: None,
         quirks: false,
+        scale: 1.0,
     };
     let mut values = Vec::new();
     for declaration in &declarations {

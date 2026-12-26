@@ -80,6 +80,11 @@ pub struct ShapeOptions<'a> {
     /// it (14.2 px right to left), and 24.19 px alone (20.95 px right to
     /// left). Without effect for [`Direction::Rtl`].
     pub bidi_override: bool,
+    /// The font size in CSS px, for text that is shaped at another size: at
+    /// the device size (ADR 0063 section 5). The tracking of the system font
+    /// of macOS follows it, not the device size (measured in Chrome 159 at one
+    /// and at two device px per CSS px). `None`: the size of the shaping.
+    pub css_size: Option<f32>,
 }
 
 /// One positioned glyph. Values are in pixels.
@@ -127,7 +132,7 @@ impl FontContext {
         // `size-adjust` of a web font face scales the font size.
         let size = sanitize_size(size * instance.size_adjust());
         let size = match &instance.face {
-            Some(face) => face.advance_size(size, self.device_scale),
+            Some(face) => face.advance_size(size),
             None => size,
         };
         if options.direction == Direction::Rtl || options.bidi_override || !text.chars().any(is_rtl)
@@ -307,10 +312,9 @@ fn shape_with(
     let advance_scale = f64::from(advance_size) / units_per_em;
     let metrics = font.glyph_metrics(Size::unscaled(), LocationRef::new(&instance.coords));
     // The tracking of the system font of macOS (`system_ui`).
-    let tracking = face
-        .adaptation
-        .as_ref()
-        .map_or(0.0, |a| f64::from(a.tracking(size) * size));
+    let tracking = face.adaptation.as_ref().map_or(0.0, |a| {
+        f64::from(a.tracking(options.css_size.unwrap_or(size)) * size)
+    });
     let mut run = ShapedRun {
         glyphs: Vec::with_capacity(output.len()),
         advance: 0.0,

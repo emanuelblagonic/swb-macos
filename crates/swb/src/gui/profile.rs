@@ -120,7 +120,7 @@ pub(super) struct Profile {
     session: Session,
     /// The tabs of the last time.
     last_session: Session,
-    zooms: HashMap<String, f32>,
+    zooms: HashMap<String, f64>,
     changed: Changed,
     /// The lists for the menus, until the history or the bookmarks change.
     menu: RefCell<Option<Rc<MenuLists>>>,
@@ -381,15 +381,15 @@ impl Profile {
         !self.last_session.urls.is_empty()
     }
 
-    pub(super) fn zooms(&self) -> HashMap<String, f32> {
-        let valid = |zoom: &f32| (0.25..=4.0).contains(zoom);
-        let zooms = self.zooms.iter().filter(|(_, zoom)| valid(zoom));
-        zooms.map(|(host, zoom)| (host.clone(), *zoom)).collect()
+    /// The zoom of each host, as the file has it ([`swb_engine::ZoomHosts`] leaves
+    /// out what is not a zoom).
+    pub(super) fn zooms(&self) -> &HashMap<String, f64> {
+        &self.zooms
     }
 
-    pub(super) fn set_zooms(&mut self, zooms: &HashMap<String, f32>) {
-        if *zooms != self.zooms {
-            self.zooms.clone_from(zooms);
+    pub(super) fn set_zooms(&mut self, zooms: HashMap<String, f64>) {
+        if zooms != self.zooms {
+            self.zooms = zooms;
             self.changed.zooms = true;
         }
     }
@@ -667,7 +667,7 @@ mod tests {
         profile.visit(&page, "Page A");
         profile.visit(&url("about:blank"), "not kept");
         profile.toggle_bookmark(&page, "Page A");
-        profile.set_zooms(&HashMap::from([("a.test".to_owned(), 1.5)]));
+        profile.set_zooms(HashMap::from([("a.test".to_owned(), 1.5)]));
         let session = Session {
             urls: vec![page.as_str().to_owned()],
             active: 0,

@@ -20,7 +20,8 @@ use crate::box_tree::{
 };
 use crate::fonts::{self, LineMetrics};
 
-/// A glyph with its advance, in px.
+/// A glyph with its advance, in device px: px at the scale of its run
+/// ([`Run::scale`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Glyph {
     pub(crate) id: GlyphId,
@@ -38,7 +39,12 @@ pub(crate) struct Run {
     pub(crate) item: usize,
     pub(crate) font: FontId,
     pub(crate) font_size: f32,
+    /// The line metrics of the font, in CSS px.
     pub(crate) metrics: LineMetrics,
+    /// The page scale that the run is shaped at: its glyphs are shaped at
+    /// `font_size × scale` and their advances and offsets are in device px
+    /// (ADR 0063 section 5). Divide by it for CSS px.
+    pub(crate) scale: f32,
     pub(crate) glyphs: Vec<Glyph>,
     /// The text the run covers, as byte offsets in the context's text.
     pub(crate) text: Range<usize>,
@@ -52,8 +58,8 @@ pub(crate) enum Piece {
         run: usize,
         glyphs: Range<usize>,
         text: Range<usize>,
-        /// The advance of the text item's glyphs before this piece (see
-        /// [`snapped_width`]).
+        /// The advance of the text item's glyphs before this piece, in
+        /// device px (see [`snapped_width`]).
         offset: f64,
         width: f32,
         /// Width of trailing white space that hangs at the end of a line.
@@ -82,16 +88,18 @@ pub(crate) struct ShapedText {
     pub(crate) break_before: Vec<bool>,
 }
 
-/// Shapes the text of `ifc` and splits it into pieces. `root_wraps` is
-/// true if the text of the context's container wraps.
+/// Shapes the text of `ifc` at the page scale `scale` and splits it into
+/// pieces. `root_wraps` is true if the text of the context's container
+/// wraps.
 pub(crate) fn shape(
     fonts: &mut FontContext,
     ifc: &InlineFormattingContext,
     root_wraps: bool,
+    scale: f32,
 ) -> ShapedText {
     let breaks = super::breaks::breaks(ifc, root_wraps);
     let opportunities = breaks.opportunities;
-    let mut runs_by_item = shape_all_text(fonts, ifc, &breaks.context_ends);
+    let mut runs_by_item = shape_all_text(fonts, ifc, &breaks.context_ends, scale);
     let mut runs = Vec::new();
     let mut pieces = Vec::new();
     let mut break_before = Vec::new();
@@ -161,11 +169,13 @@ fn shape_all_text(
     fonts: &mut FontContext,
     ifc: &InlineFormattingContext,
     context_ends: &[usize],
+    scale: f32,
 ) -> Vec<Vec<Run>> {
     let mut shaper = GroupShaper {
         fonts,
         ifc,
         context_ends,
+        scale,
         bidi_override: false,
         line_metrics: HashMap::new(),
         out: ifc.items.iter().map(|_| Vec::new()).collect(),
@@ -271,6 +281,8 @@ fn breaks_shaping(style: &ComputedStyle) -> bool {
 struct GroupShaper<'a> {
     fonts: &'a mut FontContext,
     ifc: &'a InlineFormattingContext,
+    /// The page scale (see [`Run::scale`]).
+    scale: f32,
     /// See [`shaping_context`].
     context_ends: &'a [usize],
     /// See [`ltr_override`]; set for each group.
@@ -433,7 +445,7 @@ impl GroupShaper<'_> {
         };
         for segment in &cased.segments {
             let font_size = if segment.small {
-                caps::small_size(style.font_size)
+                caps::small_size(style.font_size, self.scale)
             } else {
                 style.font_size
             };
@@ -517,19 +529,21 @@ impl GroupShaper<'_> {
             pre_context,
             post_context,
             bidi_override: self.bidi_override,
+            css_size: Some(part.font_size),
             ..ShapeOptions::default()
         };
         let shaped = self
             .fonts
-            .shape(part.font, part.font_size, part.text, &options);
+            .shape(part.font, part.font_size * self.scale, part.text, &options);
         let key = (part.font, part.metrics_size.to_bits());
-        let metrics = *self
-            .line_metrics
-            .entry(key)
-            .or_insert_with(|| fonts::line_metrics(self.fonts, part.font, part.metrics_size));
+        let scale = self.scale;
+        let metrics = *self.line_metrics.entry(key).or_insert_with(|| {
+            fonts::line_metrics(self.fonts, part.font, part.metrics_size, scale)
+        });
         let shaped_part = ShapedPart {
             font: part.font,
             font_size: part.font_size,
+            scale,
             metrics,
             text: at,
             shaped_start: part.range.start,
@@ -570,6 +584,7 @@ fn shaping_context<'a>(text: &'a str, ends: &[usize], at: Range<usize>) -> (&'a 
 struct ShapedPart<'a> {
     font: FontId,
     font_size: f32,
+    scale: f32,
     metrics: LineMetrics,
     /// The source of the shaped text in the context's text.
     text: Range<usize>,
@@ -602,12 +617,13 @@ impl ShapedPart<'_> {
                 let r = item_range(item);
                 let start = r.start.max(self.text.start);
                 let end = r.end.min(self.text.end);
-                apply_spacing(&mut glyphs, &ifc.text, style);
+                apply_spacing(&mut glyphs, &ifc.text, style, self.scale);
                 out[item].push(Run {
                     item,
                     font: self.font,
                     font_size: self.font_size,
                     metrics: self.metrics,
+                    scale: self.scale,
                     glyphs,
                     text: start..end,
                 });
@@ -639,9 +655,9 @@ impl ShapedPart<'_> {
 }
 
 /// Adds `letter-spacing` to every cluster and `word-spacing` to spaces,
-/// rounded to 16.16 fixed point like the advances, so that their sums stay
-/// exact.
-fn apply_spacing(glyphs: &mut [Glyph], text: &str, style: &ComputedStyle) {
+/// in device px at the page scale `scale`, rounded to 16.16 fixed point
+/// like the advances, so that their sums stay exact.
+fn apply_spacing(glyphs: &mut [Glyph], text: &str, style: &ComputedStyle, scale: f32) {
     if style.letter_spacing == 0.0 && style.word_spacing == 0.0 {
         return;
     }
@@ -660,7 +676,7 @@ fn apply_spacing(glyphs: &mut [Glyph], text: &str, style: &ComputedStyle) {
         ) {
             extra += style.word_spacing;
         }
-        glyphs[last].advance += to_fixed(extra);
+        glyphs[last].advance += to_fixed(extra * scale);
         i = last + 1;
     }
 }
@@ -720,7 +736,7 @@ impl Split<'_> {
                     content_end = position;
                 }
             }
-            let width = (snap_up(position) - snap_up(offset)) as f32;
+            let width = snapped_span(offset, position, run.scale);
             break_before.push(starts_at_opportunity(
                 pieces.last(),
                 start_offset,
@@ -732,7 +748,7 @@ impl Split<'_> {
                 text: start_offset..end_offset,
                 offset,
                 width,
-                trailing_space: (snap_up(position) - snap_up(content_end)) as f32,
+                trailing_space: snapped_span(content_end, position, run.scale),
             });
             offset = position;
             start = end;
@@ -741,15 +757,23 @@ impl Split<'_> {
     }
 }
 
-/// The width of glyphs with advance `advance` that start `offset` px after
-/// the start of their text item. Chromium gives the part of a text item on
-/// a line its advance rounded up to 1/64 px (measured: text widths are
-/// multiples of 1/64 px, never less than the advance). This is the
-/// difference of the rounded advances from the start of the item, so the
-/// widths of the pieces of an item add up to that width when the item
-/// starts on the line.
-pub(crate) fn snapped_width(offset: f64, advance: f64) -> f32 {
-    (snap_up(offset + advance) - snap_up(offset)) as f32
+/// The width in CSS px of glyphs with advance `advance` that start
+/// `offset` after the start of their text item, both in device px at the
+/// page scale `scale`. Chromium gives the part of a text item on a line its
+/// advance rounded up to 1/64 device px (measured: text widths are
+/// multiples of 1/64 px, never less than the advance; at a scale other
+/// than 1, multiples of 1/64 device px). This is the difference of the
+/// rounded advances from the start of the item, so the widths of the
+/// pieces of an item add up to that width when the item starts on the
+/// line.
+pub(crate) fn snapped_width(offset: f64, advance: f64, scale: f32) -> f32 {
+    snapped_span(offset, offset + advance, scale)
+}
+
+/// The width in CSS px from `start` to `end` (device px from the start of
+/// a text item; see [`snapped_width`]).
+fn snapped_span(start: f64, end: f64, scale: f32) -> f32 {
+    ((snap_up(end) - snap_up(start)) / f64::from(scale)) as f32
 }
 
 /// `x` rounded up to 1/64 px.
@@ -757,7 +781,8 @@ fn snap_up(x: f64) -> f64 {
     (x * 64.0).ceil() / 64.0
 }
 
-/// The sum of the advances of `glyphs`, exact (see [`Split::run`]).
+/// The sum of the advances of `glyphs`, exact (see [`Split::run`]), in
+/// device px.
 pub(crate) fn advance_of(glyphs: &[Glyph]) -> f64 {
     glyphs.iter().map(|g| f64::from(g.advance)).sum()
 }

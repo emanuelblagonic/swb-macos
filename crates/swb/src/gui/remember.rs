@@ -17,7 +17,7 @@ impl App {
     /// Uses `profile` for everything that the window keeps. Call it before the first
     /// navigation.
     pub(super) fn use_profile(&mut self, mut profile: Profile) {
-        self.zooms = super::zoom::Zooms::from_saved(profile.zooms());
+        self.maker.zooms.replace(profile.zooms().clone());
         profile.restore(
             self.maker.fetcher.cookie_jar(),
             &mut self.page.local_storage().borrow_mut(),
@@ -51,7 +51,7 @@ impl App {
         }
         let session_due = if self.session_at.elapsed() >= SESSION_INTERVAL {
             self.session_at = Instant::now();
-            profile.set_zooms(self.zooms.saved());
+            profile.set_zooms(self.maker.zooms.to_map());
             let session = self.tabs.session(&self.page);
             profile.set_session(session);
             None
@@ -72,7 +72,7 @@ impl App {
         self.downloads.end();
         self.maker.databases.flush();
         if let Some(profile) = &mut self.profile {
-            profile.set_zooms(self.zooms.saved());
+            profile.set_zooms(self.maker.zooms.to_map());
             profile.set_session(self.tabs.session(&self.page));
             profile.save(
                 self.maker.fetcher.cookie_jar(),
@@ -127,7 +127,8 @@ impl App {
         self.visited = self.page.url().map(|url| url.as_str().to_owned());
         let storage = std::rc::Rc::clone(self.page.local_storage());
         let jar = self.maker.fetcher.cookie_jar();
-        self.zooms = super::zoom::Zooms::default();
+        self.maker.zooms.replace(std::collections::HashMap::new());
+        self.page.refresh_zoom();
         self.maker.databases.clear();
         if let Some(profile) = &mut self.profile {
             profile.clear(jar, &mut storage.borrow_mut());

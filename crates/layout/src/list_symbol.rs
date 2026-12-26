@@ -44,6 +44,7 @@ pub(crate) fn symbol(
     metrics: &LineMetrics,
     font_size: f32,
     outside: bool,
+    scale: f32,
 ) -> Option<(ListSymbol, f32)> {
     let (shape, character) = match style {
         ListStyleType::Disc => (ListSymbolShape::Disc, '\u{2022}'),
@@ -51,17 +52,18 @@ pub(crate) fn symbol(
         ListStyleType::Square => (ListSymbolShape::Square, '\u{25A0}'),
         _ => return None,
     };
-    (text.trim_end().chars().eq([character])).then(|| place(shape, metrics, font_size, outside))
+    (text.trim_end().chars().eq([character]))
+        .then(|| place(shape, metrics, font_size, outside, scale))
 }
 
-/// The place of a symbol. All divisions are of whole device pixels.
+/// The place of a symbol at the page scale `scale`. All divisions are of whole device pixels.
 fn place(
     shape: ListSymbolShape,
     metrics: &LineMetrics,
     font_size: f32,
     outside: bool,
+    scale: f32,
 ) -> (ListSymbol, f32) {
-    let scale = metrics.device_scale;
     let ascent = (metrics.ascent * scale).round().max(0.0);
     let two_thirds = (ascent * 2.0 / 3.0).floor();
     let side = f32::midpoint(two_thirds, 1.0).floor();
@@ -85,13 +87,12 @@ fn place(
 mod tests {
     use super::*;
 
-    fn metrics(ascent: f32, device_scale: f32) -> LineMetrics {
+    fn metrics(ascent: f32) -> LineMetrics {
         LineMetrics {
             ascent,
             descent: 4.0,
             line_gap: 0.0,
             x_height: 7.0,
-            device_scale,
         }
     }
 
@@ -106,7 +107,7 @@ mod tests {
             (9.0, 2.0, 9.5, 3.0, -4.5),
             (14.5, 2.0, 13.0, 5.0, -7.0),
         ] {
-            let (symbol, width) = place(ListSymbolShape::Disc, &metrics(ascent, scale), 16.0, true);
+            let (symbol, width) = place(ListSymbolShape::Disc, &metrics(ascent), 16.0, true, scale);
             assert_eq!(
                 (width, symbol.rect.width, symbol.rect.y),
                 (distance, side, top),
@@ -124,9 +125,10 @@ mod tests {
         ] {
             let (_, width) = place(
                 ListSymbolShape::Square,
-                &metrics(ascent, scale),
+                &metrics(ascent),
                 size,
                 false,
+                scale,
             );
             assert_eq!(width, start);
         }

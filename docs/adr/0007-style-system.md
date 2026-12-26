@@ -105,8 +105,7 @@ colors, dimensions, `cellpadding`, table `border`, `<font>`) are computed in
   `monospace`, keyword-derived sizes are recomputed for a 13px default
   (Blink's `FontBuilder::CheckForGenericFamilyChange`).
 - Border and outline widths snap to whole pixels (device pixel ratio 1).
-  On macOS they snap to device pixels (2026-12-22,
-  `LengthContext::device_scale`).
+  They snap to device pixels at the scale of the page (ADR 0063 section 5).
 - `align` attributes use the `-webkit-` text-align values.
 - Headings have no special sizes inside sectioning elements (Chromium
   removed those rules).

@@ -8,7 +8,7 @@ What this repository has and the original does not:
 
 - **An application for macOS:** `swb.app`, with the fonts, keys, menus, sound
   and color emoji of the system, sharp on Retina displays.
-- **Tabs, history, bookmarks, downloads, find in page, zoom** (on macOS).
+- **Tabs, history, bookmarks, downloads, find in page** (on macOS).
 - **WebGL 1 and the rest of WebGL 2**, on the OpenGL of macOS and on Linux.
 - **More of the web platform, on both systems:** `WebSocket`, IndexedDB,
   WebAssembly, editable content, multi-column layout, 3D transforms and more.

@@ -7,8 +7,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use swb_engine::{
-    Evaluation, EvaluationId, EvaluationStart, FlushCounters, FrameId, JsonForm, Key, LoadState,
-    Modifiers, MouseButton, NodeId, Page, Point, Rect, Size, Url, check_scale, check_viewport_size,
+    Evaluation, EvaluationId, EvaluationStart, FlushCounters, FrameId, JsonForm, Key, KeypadButton,
+    LoadState, MAX_ZOOM, MIN_ZOOM, Modifiers, MouseButton, NodeId, Page, Point, Rect, Size, Url,
+    WHEEL_NOTCH, ZoomStep, check_scale, check_viewport_size,
 };
 use swb_net::CookieJar;
 
@@ -110,6 +111,8 @@ pub(crate) fn execute(page: &mut Page, method: &str, params: Value) -> Outcome {
         "page.evaluate" => return evaluate(page, params),
         "page.consoleMessages" => Ok(console_messages(page)),
         "page.setViewport" => set_viewport(page, params),
+        "page.zoom" => zoom(page, params),
+        "page.setZoom" => set_zoom(page, params),
         "page.screenshot" => screenshot(page, params),
         "page.scrollTo" => scroll_to(page, params),
         "page.scrollBy" => scroll_by(page, params),
@@ -152,6 +155,8 @@ pub(crate) fn execute(page: &mut Page, method: &str, params: Value) -> Outcome {
         "input.mouseDown" => mouse_down(page, params),
         "input.mouseUp" => mouse_up(page, params),
         "input.key" => key(page, params),
+        "input.browserKey" => browser_key(page, params),
+        "input.zoomWheel" => zoom_wheel(page, params),
         "input.keyDown" => key_hold(page, params, true),
         "input.keyUp" => key_hold(page, params, false),
         "input.type" => type_text(page, params),
@@ -391,6 +396,7 @@ fn info(page: &mut Page) -> Value {
         "error": page.error(),
         "scroll": { "x": scroll.x, "y": scroll.y },
         "viewport": { "width": viewport.width, "height": viewport.height, "scale": page.scale() },
+        "zoom": page.zoom(),
         "contentSize": { "width": content.width, "height": content.height },
         "canGoBack": page.can_go_back(),
         "canGoForward": page.can_go_forward(),
@@ -551,6 +557,46 @@ fn set_viewport(page: &mut Page, params: Value) -> MethodResult {
         .map_err(|e| RpcError::invalid_params(e.to_string()))?;
     page.set_viewport(size, p.scale);
     Ok(json!({}))
+}
+
+#[derive(Deserialize)]
+struct ZoomParams {
+    step: String,
+}
+
+/// `page.zoom`: one zoom step, `"in"`, `"out"` or `"reset"` (ADR 0063).
+fn zoom(page: &mut Page, params: Value) -> MethodResult {
+    let p: ZoomParams = parse(params)?;
+    let step = match p.step.as_str() {
+        "in" => ZoomStep::In,
+        "out" => ZoomStep::Out,
+        "reset" => ZoomStep::Reset,
+        other => {
+            return Err(RpcError::invalid_params(format!(
+                "step is \"in\", \"out\" or \"reset\", not {other:?}"
+            )));
+        }
+    };
+    let changed = page.zoom_step(step);
+    Ok(json!({ "changed": changed, "zoom": page.zoom() }))
+}
+
+#[derive(Deserialize)]
+struct SetZoomParams {
+    zoom: f64,
+}
+
+/// `page.setZoom`: the zoom of the page and its host, from 0.25 to 5 (1 is
+/// 100 %).
+fn set_zoom(page: &mut Page, params: Value) -> MethodResult {
+    let p: SetZoomParams = parse(params)?;
+    if !p.zoom.is_finite() || !(MIN_ZOOM..=MAX_ZOOM).contains(&p.zoom) {
+        return Err(RpcError::invalid_params(format!(
+            "zoom must be between {MIN_ZOOM} and {MAX_ZOOM}"
+        )));
+    }
+    let changed = page.set_zoom(p.zoom);
+    Ok(json!({ "changed": changed, "zoom": page.zoom() }))
 }
 
 #[derive(Deserialize)]
@@ -1061,6 +1107,110 @@ fn key(page: &mut Page, params: Value) -> MethodResult {
     page.key_up(&key, with_key_flag(&key, modifiers, false));
     release_modifiers(page, &pressed);
     Ok(json!({ "handled": handled }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserKeyParams {
+    key: String,
+    #[serde(default)]
+    modifiers: Vec<String>,
+    /// `press` (down and up), `down` or `up`.
+    #[serde(default = "default_key_action")]
+    action: String,
+    /// True for a key that is held (the host's repeat).
+    #[serde(default)]
+    repeat: Option<bool>,
+    /// Num Lock, for the keypad keys.
+    #[serde(default = "default_num_lock")]
+    num_lock: bool,
+}
+
+fn default_key_action() -> String {
+    "press".to_owned()
+}
+
+fn default_num_lock() -> bool {
+    true
+}
+
+/// The key of a name: a DOM `key` (as `input.key`), or a keypad key by its
+/// `code` (`NumpadAdd`, `Numpad0`; with `num_lock`).
+fn browser_key_of(name: &str, num_lock: bool) -> Option<Key> {
+    let button = match name.strip_prefix("Numpad") {
+        Some("Add") => KeypadButton::Add,
+        Some("Subtract") => KeypadButton::Subtract,
+        Some("Multiply") => KeypadButton::Multiply,
+        Some("Divide") => KeypadButton::Divide,
+        Some("Decimal") => KeypadButton::Decimal,
+        Some("Enter") => KeypadButton::Enter,
+        Some(digit) => match digit.parse::<u8>() {
+            Ok(n) if n <= 9 && digit.len() == 1 => KeypadButton::Digit(n),
+            _ => return None,
+        },
+        None => return Key::from_dom(name),
+    };
+    Some(Key::Keypad { button, num_lock })
+}
+
+/// `input.browserKey`: a key that the browser may use, as `input.key`,
+/// `input.keyDown` and `input.keyUp` send it (`action` `press`, `down`,
+/// `up`), with the browser's rules after the page: Ctrl with `=`, `+`, `-`
+/// or `0` (and the keypad's keys) zooms unless the page cancels `keydown`
+/// (ADR 0063 section 2). `key` is a DOM key value or a keypad `code`
+/// (`NumpadAdd`, `Numpad0`; `numLock`, default true, decides the digits).
+fn browser_key(page: &mut Page, params: Value) -> MethodResult {
+    let p: BrowserKeyParams = parse(params)?;
+    let key = browser_key_of(&p.key, p.num_lock)
+        .ok_or_else(|| RpcError::invalid_params(format!("unknown key {}", p.key)))?;
+    let explicit = modifiers(&p.modifiers)?;
+    let pressed = if p.action == "press" {
+        press_modifiers(page, &p.modifiers)
+    } else {
+        Vec::new()
+    };
+    let modifiers = with_held(page, explicit);
+    let handled = match p.action.as_str() {
+        "press" => {
+            let handled = page.browser_key_down(&key, with_key_flag(&key, modifiers, true), false);
+            page.key_up(&key, with_key_flag(&key, modifiers, false));
+            handled
+        }
+        "down" => {
+            let repeat = p.repeat.unwrap_or_else(|| page.modifier_key_held(&key));
+            page.browser_key_down(&key, with_key_flag(&key, modifiers, true), repeat)
+        }
+        "up" => {
+            page.key_up(&key, with_key_flag(&key, modifiers, false));
+            false
+        }
+        other => {
+            return Err(RpcError::invalid_params(format!(
+                "action is \"press\", \"down\" or \"up\", not {other:?}"
+            )));
+        }
+    };
+    release_modifiers(page, &pressed);
+    Ok(json!({ "handled": handled, "zoom": page.zoom() }))
+}
+
+#[derive(Deserialize)]
+struct ZoomWheelParams {
+    x: f32,
+    y: f32,
+    /// The turn in notches: negative is up (zooms in), 1 is one notch.
+    notches: f32,
+}
+
+/// `input.zoomWheel`: a Ctrl + wheel turn at the point (`x`, `y`) of the
+/// viewport; the page gets the `wheel` event first, and the zoom changes
+/// unless a listener cancels it (ADR 0063 section 2). Hold Control with
+/// `input.keyDown` for the keyboard events of the key.
+fn zoom_wheel(page: &mut Page, params: Value) -> MethodResult {
+    let p: ZoomWheelParams = parse(params)?;
+    let delta = finite(p.notches)? * WHEEL_NOTCH;
+    let handled = page.zoom_wheel(finite(p.x)?, finite(p.y)?, delta);
+    Ok(json!({ "handled": handled, "zoom": page.zoom() }))
 }
 
 /// `input.keyDown` and `input.keyUp`: only the press or only the release

@@ -206,6 +206,7 @@ fn transform_list_value(tokens: &[ComponentValue]) -> Option<Arc<[TransformFunct
         lengths: LengthContext::DEFAULT,
         element: None,
         quirks: false,
+        scale: 1.0,
     };
     Some(compute_transform(&specified, &cx))
 }

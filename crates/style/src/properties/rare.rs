@@ -295,7 +295,7 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::BreakInside(v) => r.break_inside = *v,
         V::ColumnFill(v) => r.column_fill = *v,
         V::ColumnSpan(v) => r.column_span = *v,
-        V::ColumnRuleWidth(v) => r.column_rule_width = cx.snapped(snap_border_width, v),
+        V::ColumnRuleWidth(v) => r.column_rule_width = snap_border_width(cx.px(v), cx.scale),
         V::ColumnRuleStyle(v) => r.column_rule_style = *v,
         V::ColumnRuleColor(v) => r.column_rule_color = *v,
         _ => {}
@@ -406,6 +406,7 @@ pub(crate) fn declared_text(name: &str, tokens: &[ComponentValue]) -> Option<Str
         lengths: LengthContext::DEFAULT,
         element: None,
         quirks: false,
+        scale: 1.0,
     };
     let mut style = initial.as_ref().clone();
     super::compute::apply(&value, &cx, &mut style);

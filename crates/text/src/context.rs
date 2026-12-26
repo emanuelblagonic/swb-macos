@@ -206,9 +206,6 @@ pub struct FontContext {
     /// Faces for which "color glyphs are not supported" was logged.
     color_warned: HashSet<usize>,
     pictures: PictureCache,
-    /// Device pixels per CSS px, for line metrics
-    /// ([`FontContext::set_device_scale`]).
-    pub(crate) device_scale: f32,
     /// See [`FontContext::mac_rules`].
     mac_rules: bool,
     /// The web font faces of the document.
@@ -241,7 +238,6 @@ impl FontContext {
             masks: MaskCache::new(MASK_CACHE_BUDGET),
             color_warned: HashSet::new(),
             pictures: PictureCache::default(),
-            device_scale: 1.0,
             mac_rules: false,
             web: WebFonts::default(),
             unit_ratios: HashMap::new(),
@@ -315,49 +311,15 @@ impl FontContext {
         self.default_font(query)
     }
 
-    /// Sets the device pixels per CSS px. Line metrics are rounded to device
-    /// pixels (the layout works in them in Chrome), so lines that were laid
-    /// out before are outdated. It has an effect on macOS only: the
-    /// other systems round to CSS px at every scale. A scale that is not a
-    /// positive number counts as 1.
-    pub fn set_device_scale(&mut self, scale: f32) {
-        let valid = scale.is_finite() && scale > 0.0;
-        self.device_scale = if cfg!(target_os = "macos") && valid {
-            scale
-        } else {
-            1.0
-        };
-    }
-
-    /// The context with the device scale `scale`
-    /// ([`FontContext::set_device_scale`]).
-    #[must_use]
-    pub fn with_device_scale(mut self, scale: f32) -> FontContext {
-        self.set_device_scale(scale);
-        self
-    }
-
-    /// The device pixels per CSS px that line metrics are rounded to
-    /// ([`FontContext::set_device_scale`]).
-    pub fn device_scale(&self) -> f32 {
-        self.device_scale
-    }
-
     /// Font metrics in pixels for a font size of `size` pixels.
     pub fn metrics(&self, font: FontId, size: f32) -> FontMetrics {
-        let mut metrics = self.unscaled_metrics(font, size);
-        metrics.device_scale = self.device_scale;
-        metrics
-    }
-
-    fn unscaled_metrics(&self, font: FontId, size: f32) -> FontMetrics {
         match self
             .instance(font)
             .and_then(|i| i.face.as_ref().map(|f| (i, f)))
         {
             Some((instance, face)) => {
                 let size = sanitize_size(size * face.size_adjust);
-                let size = face.metrics_size(size, self.device_scale);
+                let size = face.metrics_size(size);
                 let mut metrics = metrics::compute(face, &instance.coords, size);
                 face.metric_overrides.apply(&mut metrics, size);
                 metrics
@@ -373,6 +335,14 @@ impl FontContext {
         self.instance(font)
             .and_then(|i| i.face.as_ref()?.adaptation.as_ref())
             .map_or(0.0, |a| a.tracking(size) * size)
+    }
+
+    /// True if `font` is a face of a web font (`@font-face`), false for a
+    /// font of a font source and for the placeholder font.
+    pub fn is_web_font(&self, font: FontId) -> bool {
+        self.instance(font)
+            .and_then(|i| i.face.as_ref())
+            .is_some_and(|face| face.web)
     }
 
     /// The synthetic styles of a font.

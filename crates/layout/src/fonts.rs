@@ -5,7 +5,9 @@ use swb_style::{
     ComputedStyle, FONT_UNIT_SIZES, FontFamily, FontUnitKey, FontUnitMeasure, FontUnitRatios,
     GenericFamily,
 };
-use swb_text::{FamilyName, FontContext, FontId, FontQuery, FontStyle as TextFontStyle};
+use swb_text::{
+    FamilyName, FontContext, FontId, FontQuery, FontStyle as TextFontStyle, ShapeOptions, ShapedRun,
+};
 
 use crate::fragment::PositionedGlyph;
 
@@ -20,9 +22,6 @@ pub(crate) struct LineMetrics {
     pub(crate) line_gap: f32,
     /// The x-height.
     pub(crate) x_height: f32,
-    /// Device pixels per CSS px, for the rounding of the leading (always 1
-    /// on systems other than macOS).
-    pub(crate) device_scale: f32,
 }
 
 impl LineMetrics {
@@ -119,9 +118,36 @@ pub(crate) fn primary_font(fonts: &mut FontContext, style: &ComputedStyle) -> Fo
     fonts.select(&query(style, &families))
 }
 
+/// Shapes `text` in `font` at `size` CSS px at the page scale `scale`: at
+/// the device size `size × scale`, as Chromium does (ADR 0063 section 5),
+/// with the advances and offsets of the result in CSS px.
+pub(crate) fn shape(
+    fonts: &mut FontContext,
+    font: FontId,
+    size: f32,
+    scale: f32,
+    text: &str,
+    options: &ShapeOptions<'_>,
+) -> ShapedRun {
+    let options = ShapeOptions {
+        css_size: Some(size),
+        ..*options
+    };
+    let mut run = fonts.shape(font, size * scale, text, &options);
+    if scale != 1.0 {
+        for glyph in &mut run.glyphs {
+            glyph.x_advance /= scale;
+            glyph.x_offset /= scale;
+            glyph.y_offset /= scale;
+        }
+        run.advance /= scale;
+    }
+    run
+}
+
 /// The glyphs of a shaped run, positioned relative to the pen position at
 /// the start of the run on the baseline.
-pub(crate) fn positioned_glyphs(run: &swb_text::ShapedRun) -> Vec<PositionedGlyph> {
+pub(crate) fn positioned_glyphs(run: &ShapedRun) -> Vec<PositionedGlyph> {
     let mut pen = 0.0;
     run.glyphs
         .iter()
@@ -137,23 +163,64 @@ pub(crate) fn positioned_glyphs(run: &swb_text::ShapedRun) -> Vec<PositionedGlyp
         .collect()
 }
 
-/// Metrics of `font` at `size`, rounded the way Blink rounds them
+/// Metrics of `font` at `size` (CSS px), rounded the way Blink rounds them
 /// (`SimpleFontData::PlatformInit`): ascent, descent and line gap are
-/// rounded to whole pixels (on macOS to device pixels).
-pub(crate) fn line_metrics(fonts: &FontContext, font: FontId, size: f32) -> LineMetrics {
-    let m = fonts.metrics(font, size);
+/// rounded to whole device px at the page scale `scale`, from the
+/// metrics of the font at the device size (ADR 0063 section 5). The result
+/// is in CSS px.
+///
+/// Measured in Chromium 148 on Linux with a real device scale (`z4-metrics-*`,
+/// `z4-webfont-*` and `z4-lines-*` of `tools/probes/zoom-scale.json`:
+/// Liberation Sans, Serif and Mono from fontconfig and Roboto and
+/// Liberation Sans as web fonts, 16 sizes at 8 scales): the `normal` line
+/// height is whole device px at every scale. Ascent and descent are each
+/// rounded, except for a font of the system (not a web font) at a scale
+/// above 1: there the descent is rounded up and the ascent takes the rest
+/// of the rounded sum (a descent of 3.39 device px is 4, the ascent one px
+/// less than its rounded value). The metrics are those of the device size
+/// truncated to 1/100 px, the size that Chromium keys its fonts by (see
+/// `swb_text`'s `chromium_sizes`): 16 px serif at 0.667 is 10.66 device
+/// px, whose ascent rounds to 9 (at 10.6667 it would be 10). The rule fits
+/// all 640 measured cases. At scale 1 the size is used as it is (as before
+/// this rule; whole sizes are the same).
+///
+/// Chrome on macOS rounds each value of the exact device size, at a scale of 2
+/// too (measured with 21 families at 20 sizes; ADR 0006), and makes the
+/// ascent of three families taller ([`swb_text::FontMetrics::line_ascent`]).
+pub(crate) fn line_metrics(
+    fonts: &FontContext,
+    font: FontId,
+    size: f32,
+    scale: f32,
+) -> LineMetrics {
+    let mac = fonts.mac_rules();
+    let device = if scale == 1.0 {
+        size
+    } else if mac {
+        size * scale
+    } else {
+        (size * scale * 100.0).trunc() / 100.0
+    };
+    let m = fonts.metrics(font, device);
+    let (ascent, descent) = if scale > 1.0 && !mac && !fonts.is_web_font(font) {
+        // The ascent stays at 0 or more where the font is below about 2
+        // device px: then the descent takes the whole sum.
+        let sum = (m.ascent.round() + m.descent.round()).max(0.0);
+        let descent = m.descent.ceil().min(sum);
+        (sum - descent, descent)
+    } else {
+        (m.line_ascent(), m.line_descent())
+    };
     LineMetrics {
-        ascent: m.line_ascent(),
-        descent: m.line_descent(),
-        line_gap: m.rounded_line_gap(),
-        x_height: m.x_height,
-        device_scale: m.device_scale,
+        ascent: ascent / scale,
+        descent: descent / scale,
+        line_gap: m.rounded_line_gap() / scale,
+        x_height: m.x_height / scale,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    #[cfg(target_os = "macos")]
     use super::*;
 
     /// The sizes of [`FONT_UNIT_SIZES`] are enough for the system font.
@@ -182,5 +249,48 @@ mod tests {
                 assert!((direct.ex - middle).abs() < 0.001, "{size}: {direct:?}");
             }
         }
+    }
+
+    #[test]
+    fn line_metrics_are_whole_device_px() {
+        let mut fonts = FontContext::for_tests();
+        let families = [FamilyName::Generic(swb_text::GenericFamily::SansSerif)];
+        let font = fonts.select(&FontQuery::new(&families));
+        for size in [8.0_f32, 10.0, 13.0, 16.0, 24.0] {
+            for scale in [0.666_667_f32, 0.9, 1.1, 1.5, 2.0] {
+                let m = line_metrics(&fonts, font, size, scale);
+                let device = fonts.metrics(font, (size * scale * 100.0).trunc() / 100.0);
+                let (ascent, descent) = (m.ascent * scale, m.descent * scale);
+                assert!((ascent - ascent.round()).abs() < 1e-3);
+                assert!((descent - descent.round()).abs() < 1e-3);
+                // The sum is the sum of the rounded metrics; above a scale
+                // of 1 the descent of a system font is rounded up.
+                let sum = device.ascent.round() + device.descent.round();
+                assert!((ascent + descent - sum).abs() < 1e-3, "{size} at {scale}");
+                let want = if scale > 1.0 {
+                    device.descent.ceil()
+                } else {
+                    device.descent.round()
+                };
+                assert!((descent - want).abs() < 1e-3, "{size} at {scale}");
+            }
+        }
+        // Tiny fonts at a scale above 1: no negative ascent or descent, and
+        // the sum is the sum of the rounded metrics.
+        for size in [0.25_f32, 0.5, 1.0] {
+            for scale in [1.5_f32, 2.0, 4.0] {
+                let m = line_metrics(&fonts, font, size, scale);
+                let device = fonts.metrics(font, (size * scale * 100.0).trunc() / 100.0);
+                assert!(m.ascent >= 0.0 && m.descent >= 0.0, "{size} at {scale}");
+                let sum = device.ascent.round() + device.descent.round();
+                assert!(
+                    ((m.ascent + m.descent) * scale - sum).abs() < 1e-3,
+                    "{size} at {scale}"
+                );
+            }
+        }
+        // At scale 1 the metrics are the rounded metrics of the size.
+        let m = line_metrics(&fonts, font, 14.4, 1.0);
+        assert_eq!(m.ascent, fonts.metrics(font, 14.4).ascent.round());
     }
 }

@@ -28,6 +28,7 @@ fn style(css: &str) -> ComputedStyle {
         lengths: LengthContext::DEFAULT,
         element: None,
         quirks: false,
+        scale: 1.0,
     };
     for decl in &block.normal {
         if let PropertyDeclaration::Value(v) = decl {

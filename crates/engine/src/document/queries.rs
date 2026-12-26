@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use swb_dom::{Boundary, Document, NodeId, QuirksMode, local_name};
-use swb_layout::{FragmentRef, FragmentTree, Point, Rect, ScrollOffsets, Size, scroll_range};
+use swb_layout::{FragmentRef, FragmentTree, Point, Rect, ScrollOffsets, Size};
 use swb_style::{ComputedStyle, InertStyle, Overflow, StyleMap, Visibility};
 use swb_text::FontContext;
 use swb_web::ScrollMotion;
@@ -18,7 +18,7 @@ use super::DocumentState;
 use crate::focus;
 use crate::forms::{ControlType, InputType};
 use crate::hit_test::{self, DocumentHit};
-use crate::scrollers::{Align, snap_scroll_offset};
+use crate::scrollers::{Align, scroll_range_scaled, snap_scroll_offset_scaled};
 use crate::selection::{self, Selection, Snap, TextPosition};
 use crate::snap::SnapFrom;
 
@@ -173,10 +173,12 @@ impl DocumentState {
     /// next layout.
     pub(crate) fn clamp_scroll(&mut self) {
         let max = match &self.fragments {
-            Some(fragments) => scroll_range(fragments.scroll_size, self.view.viewport),
+            Some(fragments) => {
+                scroll_range_scaled(fragments.scroll_size, self.view.viewport, self.view.scale)
+            }
             None => Point::new(swb_style::Length::MAX_PX, swb_style::Length::MAX_PX),
         };
-        self.scroll = snap_scroll_offset(self.scroll, max);
+        self.scroll = snap_scroll_offset_scaled(self.scroll, max, self.view.scale);
     }
 
     /// The axes on which the user can scroll the viewport (horizontal,
@@ -218,11 +220,11 @@ impl DocumentState {
     ) -> Option<ElementScroll> {
         self.update_layout(fonts);
         if self.is_scrolling_element(node) {
-            let content = self.content_size(fonts);
+            self.update_layout(fonts);
             return Some(ElementScroll {
                 offset: self.scroll,
-                scroll_size: content,
-                client_size: self.view.viewport,
+                scroll_size: self.viewport_scroll_size(),
+                client_size: self.client_viewport(),
                 scrollable: true,
             });
         }

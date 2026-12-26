@@ -494,6 +494,8 @@ impl Page {
         // The pointer stays where it is; the next mouse movement updates the
         // hover state for the new document.
         self.input = self.input.for_new_document();
+        // The document starts at the zoom of its host, with no `resize`.
+        self.start_document_zoom(&url);
         self.state = LoadState::Complete;
         let mut doc = DocumentState::new(DocumentInit {
             referrer_policy: parsed.referrer_policy.unwrap_or_default(),
@@ -528,12 +530,7 @@ impl Page {
             },
             media: self.maker.media.clone(),
         });
-        // Set without a restyle: the styles of the new document are not
-        // computed yet.
-        doc.states.target = doc
-            .url()
-            .fragment()
-            .and_then(|fragment| indicated(doc.dom(), fragment));
+        set_target(&mut doc);
         doc.history = self.history_info();
         doc.navigation = navigation;
         if !doc.is_loading() {
@@ -575,6 +572,15 @@ impl Page {
         }
         self.update_frames(super::FrameId::TOP);
     }
+}
+
+/// Sets the target of the fragment of the URL of the new document `doc`, without a
+/// restyle: its styles are not computed yet.
+fn set_target(doc: &mut DocumentState) {
+    doc.states.target = doc
+        .url()
+        .fragment()
+        .and_then(|fragment| indicated(doc.dom(), fragment));
 }
 
 /// The origin of a top-level document at `url` that it does not get from its URL, and the

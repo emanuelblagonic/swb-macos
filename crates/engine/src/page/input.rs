@@ -956,7 +956,7 @@ impl Page {
             return Some(false);
         }
         let ctrl = modifiers.ctrl || modifiers.meta;
-        if key == &Key::Enter
+        if key.acting_as() == Key::Enter
             && !ctrl
             && !modifiers.alt
             && let Some(link) = self.focused_link()
@@ -1020,6 +1020,8 @@ impl Page {
     /// link, select all. Tab and the scrolling keys depend on the other
     /// documents too ([`Page::finish_key`]).
     pub(super) fn key_in_document(&mut self, key: &Key, modifiers: Modifiers) -> KeyOutcome {
+        // A keypad key acts as the key that it stands for.
+        let key = &key.acting_as();
         if key.is_modifier() {
             return KeyOutcome::Handled(false);
         }
@@ -1077,11 +1079,13 @@ impl Page {
         match *outcome {
             KeyOutcome::Handled(handled) => handled,
             KeyOutcome::Tab => self.tab_from(frame, modifiers.shift),
+            // A keypad key scrolls as the key that it stands for.
             KeyOutcome::Scroll => {
+                let key = key.acting_as();
                 let translated = mac_keys::ON
-                    .then(|| mac_keys::scroll_key(key, modifiers))
+                    .then(|| mac_keys::scroll_key(&key, modifiers))
                     .flatten();
-                self.scroll_keys(frame, translated.as_ref().unwrap_or(key), modifiers.shift)
+                self.scroll_keys(frame, translated.as_ref().unwrap_or(&key), modifiers.shift)
             }
         }
     }

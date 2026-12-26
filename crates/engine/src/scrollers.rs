@@ -49,6 +49,10 @@ pub(crate) struct Scrollers {
     /// The elements that a snap container is snapped to on the horizontal
     /// and the vertical axis: a new layout keeps them in place.
     snapped: HashMap<NodeId, [Option<NodeId>; 2]>,
+    /// The page scale S of the last layout (desktop scale times zoom): at S
+    /// other than 1 the offsets and ranges are whole device px, as the viewport's (see
+    /// [`snap_scroll_offset_scaled`]). 0 (the default) counts as 1.
+    scale: f32,
 }
 
 impl Scrollers {
@@ -67,10 +71,18 @@ impl Scrollers {
         self.offsets.get(&node).copied().unwrap_or_default()
     }
 
-    /// Takes the scroll containers of a new layout. The offsets of elements
-    /// that are no longer scroll containers are dropped; the others are
-    /// clamped to the new ranges.
-    pub(crate) fn update(&mut self, tree: &FragmentTree) {
+    /// Takes the scroll containers of a new layout at the page scale `scale`.
+    /// The offsets of elements that are no longer scroll containers are
+    /// dropped; the others are clamped to the new ranges. Under a scale the
+    /// ranges and offsets are whole device px, as the viewport's (measured
+    /// in Chromium 148, the cases `scroller-*` of
+    /// `tools/probes/zoom-chromium.json` and `z4-scroll-*` of
+    /// `tools/probes/zoom-scale.json`, which have the desktop scale as well:
+    /// `scrollTop` 1235 becomes
+    /// 1235.4545 at 110 %, the end of 7200 px of content in a box of 300 px
+    /// is 6897.27).
+    pub(crate) fn update(&mut self, tree: &FragmentTree, scale: f32) {
+        self.scale = scale;
         self.boxes.clear();
         self.transformed.clear();
         let mut snaps = false;
@@ -89,10 +101,19 @@ impl Scrollers {
                 && let (Some(node), Some(overflow)) = (b.scroll_node(), b.scrollable_overflow)
             {
                 let port = b.scrollport();
+                let max = if scale == 1.0 {
+                    b.max_scroll_offset()
+                } else {
+                    scroll_range_scaled(
+                        Size::new(overflow.width, overflow.height),
+                        Size::new(port.width, port.height),
+                        scale,
+                    )
+                };
                 self.boxes.insert(
                     node,
                     ScrollBox {
-                        max: b.max_scroll_offset(),
+                        max,
                         port: Size::new(port.width, port.height),
                         scroll_size: Size::new(overflow.width, overflow.height),
                         user_x: b.style.overflow_x != Overflow::Hidden,
@@ -116,7 +137,7 @@ impl Scrollers {
         let boxes = &self.boxes;
         self.offsets.retain(|node, offset| match boxes.get(node) {
             Some(b) => {
-                *offset = snap_scroll_offset(*offset, b.max);
+                *offset = snap_offset(*offset, b.max, scale);
                 *offset != Point::default()
             }
             None => false,
@@ -129,7 +150,7 @@ impl Scrollers {
         let Some(b) = self.boxes.get(&node) else {
             return false;
         };
-        let new = snap_scroll_offset(offset, b.max);
+        let new = snap_offset(offset, b.max, self.scale);
         let old = self.offset(node);
         if new == old {
             return false;
@@ -309,8 +330,43 @@ impl Scrollers {
 /// which keeps integer scroll offsets also at higher device pixel ratios),
 /// clamped to `0..=max` (NaN becomes 0). `max` is a whole number
 /// (`swb_layout::scroll_range`), so the result is too.
-pub(crate) fn snap_scroll_offset(offset: Point, max: Point) -> Point {
+fn snap_scroll_offset(offset: Point, max: Point) -> Point {
     clamp_scroll_offset(Point::new(offset.x.round(), offset.y.round()), max)
+}
+
+/// A scroll offset of a scroll container at the page scale `scale`:
+/// [`snap_scroll_offset`] at scale 1 (or 0, unknown), else
+/// [`snap_scroll_offset_scaled`].
+pub(crate) fn snap_offset(offset: Point, max: Point, scale: f32) -> Point {
+    if scale == 1.0 || scale == 0.0 {
+        snap_scroll_offset(offset, max)
+    } else {
+        snap_scroll_offset_scaled(offset, max, scale)
+    }
+}
+
+/// The viewport's offset in whole device px under a page scale S (the desktop scale times the zoom; ADR 0063;
+/// measured in Chromium 148: a scale other than 1 keeps the scroll offset in device px
+/// where it keeps whole CSS px at scale 1): the offset in CSS px is a
+/// multiple of `1 / scale`, rounded to the nearest and clamped to `0..=max`.
+/// At scale 1 it is [`snap_scroll_offset`].
+pub(crate) fn snap_scroll_offset_scaled(offset: Point, max: Point, scale: f32) -> Point {
+    let snap = |v: f32| (v * scale).round() / scale;
+    clamp_scroll_offset(Point::new(snap(offset.x), snap(offset.y)), max)
+}
+
+/// The viewport's largest scroll offset under a page scale: as
+/// `swb_layout::scroll_range`, in whole device px (the sizes times the scale
+/// are rounded; a page of 21593.7 device px in a viewport of 800 gives
+/// 20794, which is 23104.44 CSS px at 90 %).
+pub(crate) fn scroll_range_scaled(content: Size, port: Size, scale: f32) -> Point {
+    let range = |content: f32, port: f32| {
+        ((content * scale).round() - (port * scale).round()).max(0.0) / scale
+    };
+    Point::new(
+        range(content.width, port.width),
+        range(content.height, port.height),
+    )
 }
 
 /// The page step of Page Up, Page Down and Space for a scrollport of
@@ -410,6 +466,26 @@ fn center_if_needed(start: f32, size: f32, scroll: f32, view: f32, min_reveal: O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Chromium 148's `scrollTop` after `scrollTop = 1235.3` and `1e9` at
+    /// a device scale (`z4-scroll-*` of `tools/probes/zoom-scale.json`):
+    /// whole device px, whatever the page zoom.
+    #[test]
+    fn offsets_are_whole_device_px_at_a_scale() {
+        let at = |scale: f32, y: f32, max: f32| {
+            snap_offset(Point::new(0.0, y), Point::new(0.0, max), scale).y
+        };
+        assert_eq!(at(2.0, 1235.3, 3133.0), 1235.5);
+        assert!((at(1.5, 1235.3, 3133.333) - 1853.0 / 1.5).abs() < 1e-3);
+        assert_eq!(at(0.8, 1235.3, 3132.5), 1235.0);
+        assert_eq!(at(1.0, 1235.3, 3133.0), 1235.0);
+        assert_eq!(at(2.0, 0.25, 3133.0), 0.5);
+        assert_eq!(at(0.8, 0.5, 3132.5), 0.0);
+        assert_eq!(at(2.0, 1e9, 3133.0), 3133.0);
+        // The range: 3333.7 px of content in a port of 200.7 px.
+        let range = scroll_range_scaled(Size::new(0.0, 3333.7), Size::new(0.0, 200.7), 1.5);
+        assert!((range.y - 4700.0 / 1.5).abs() < 1e-3);
+    }
 
     #[test]
     fn center_if_needed_alignment() {
@@ -538,13 +614,14 @@ mod tests {
             document: &doc,
             styles: &styles,
             viewport: Size::new(800.0, 600.0),
+            scale: 1.0,
             replaced: &swb_layout::NoReplacedSizes,
             controls: &swb_layout::NoFormControls,
             smil: None,
         };
         let tree = swb_layout::layout(&input, &mut swb_text::FontContext::for_tests());
         let mut scrollers = Scrollers::default();
-        scrollers.update(&tree);
+        scrollers.update(&tree, 1.0);
         (doc, styles, tree, scrollers)
     }
 

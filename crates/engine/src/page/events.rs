@@ -856,6 +856,17 @@ impl Page {
         self.fire("wheel", target, event)
     }
 
+    /// Fires the `wheel` event of a Ctrl + wheel zoom at `target` (ADR 0063
+    /// section 2): `ctrlKey` is set by the caller, `deltaX` is -0 and
+    /// `deltaY` is `delta` (measured in Chromium 148, `wheel-*` cases).
+    /// Returns false if a listener canceled it.
+    pub(super) fn fire_zoom_wheel(&mut self, target: NodeId, point: Point, delta: f64) -> bool {
+        let mut event = self.mouse_event("wheel", target, point, None, 0, 0, (0.0, 0.0));
+        event.delta = (-0.0, delta);
+        event.pointer_id = 0;
+        self.fire("wheel", target, event)
+    }
+
     // ----- Keyboard events -----
 
     /// Fires the keyboard event `kind` of `key` at `target` (UI Events

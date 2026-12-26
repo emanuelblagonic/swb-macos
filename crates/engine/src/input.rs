@@ -127,7 +127,50 @@ pub enum Key {
     Alt(Side),
     /// A Meta key (`key` `Meta`).
     Meta(Side),
+    /// A key of the numeric keypad (`location` 3). `num_lock` is the state
+    /// of Num Lock: it decides `key` of the digits and the decimal key.
+    Keypad {
+        /// The key.
+        button: KeypadButton,
+        /// True if Num Lock is on.
+        num_lock: bool,
+    },
 }
+
+/// A key of the numeric keypad.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeypadButton {
+    /// A digit key, 0 to 9 (with Num Lock off: Insert, End, the arrows,
+    /// Page Down, Page Up, Home, and Clear on 5).
+    Digit(u8),
+    /// `+` (`NumpadAdd`).
+    Add,
+    /// `-` (`NumpadSubtract`).
+    Subtract,
+    /// `*` (`NumpadMultiply`).
+    Multiply,
+    /// `/` (`NumpadDivide`).
+    Divide,
+    /// `.` with Num Lock on, Delete with it off (`NumpadDecimal`).
+    Decimal,
+    /// `Enter` (`NumpadEnter`).
+    Enter,
+}
+
+/// `key` and `keyCode` of the keypad's digit keys with Num Lock off (the
+/// navigation keys that they stand for).
+const KEYPAD_NAVIGATION: [(&str, i32); 10] = [
+    ("Insert", 45),
+    ("End", 35),
+    ("ArrowDown", 40),
+    ("PageDown", 34),
+    ("ArrowLeft", 37),
+    ("Clear", 12),
+    ("ArrowRight", 39),
+    ("Home", 36),
+    ("ArrowUp", 38),
+    ("PageUp", 33),
+];
 
 /// The function keys `F1` to `F12`.
 const FUNCTION_KEYS: std::ops::RangeInclusive<u8> = 1..=12;
@@ -352,6 +395,7 @@ impl Key {
             Key::Control(side) => modifier("Control", 17, *side),
             Key::Alt(side) => modifier("Alt", 18, *side),
             Key::Meta(side) => modifier("Meta", if *side == Side::Left { 91 } else { 92 }, *side),
+            Key::Keypad { button, num_lock } => keypad_info(*button, *num_lock),
             Key::Character(text) => {
                 let c = text.chars().next().unwrap_or(' ');
                 let layout = us_layout(c);
@@ -366,6 +410,78 @@ impl Key {
                     location: 0,
                 }
             }
+        }
+    }
+}
+
+/// The attributes of the keyboard events of a keypad key (UI Events
+/// "Keyboard Event code Values", the numpad section; measured in Chromium
+/// 148 with `tools/probes/zoom-chromium.json`: `form-*` cases).
+fn keypad_info(button: KeypadButton, num_lock: bool) -> KeyInfo {
+    let info = |key: &str, code: String, key_code: i32, char_code: i32| KeyInfo {
+        key: key.to_owned(),
+        code,
+        key_code,
+        char_code,
+        keypress: char_code != 0,
+        on_layout: true,
+        location: 3,
+    };
+    let named = |key: &str, code: &str, key_code: i32, char_code: i32| {
+        info(key, code.to_owned(), key_code, char_code)
+    };
+    match button {
+        KeypadButton::Digit(n) => {
+            let n = n.min(9);
+            let code = format!("Numpad{n}");
+            if num_lock {
+                info(&n.to_string(), code, 96 + i32::from(n), 48 + i32::from(n))
+            } else {
+                let (key, key_code) = KEYPAD_NAVIGATION[usize::from(n)];
+                info(key, code, key_code, 0)
+            }
+        }
+        KeypadButton::Add => named("+", "NumpadAdd", 107, 43),
+        KeypadButton::Subtract => named("-", "NumpadSubtract", 109, 45),
+        KeypadButton::Multiply => named("*", "NumpadMultiply", 106, 42),
+        KeypadButton::Divide => named("/", "NumpadDivide", 111, 47),
+        KeypadButton::Decimal if num_lock => named(".", "NumpadDecimal", 110, 46),
+        KeypadButton::Decimal => named("Delete", "NumpadDecimal", 46, 0),
+        KeypadButton::Enter => named("Enter", "NumpadEnter", 13, 13),
+    }
+}
+
+impl Key {
+    /// The key whose default action this key has: a keypad key acts as the
+    /// character or the navigation key that it stands for (the digits and
+    /// the decimal key by Num Lock), any other key as itself.
+    pub(crate) fn acting_as(&self) -> Key {
+        let Key::Keypad { button, num_lock } = self else {
+            return self.clone();
+        };
+        let character = |c: &str| Key::Character(c.to_owned());
+        match button {
+            KeypadButton::Digit(n) if *num_lock => character(&n.min(&9).to_string()),
+            KeypadButton::Digit(n) => match n {
+                0 => Key::Insert,
+                1 => Key::End,
+                2 => Key::ArrowDown,
+                3 => Key::PageDown,
+                4 => Key::ArrowLeft,
+                6 => Key::ArrowRight,
+                7 => Key::Home,
+                8 => Key::ArrowUp,
+                9 => Key::PageUp,
+                // Clear has no default action.
+                _ => self.clone(),
+            },
+            KeypadButton::Add => character("+"),
+            KeypadButton::Subtract => character("-"),
+            KeypadButton::Multiply => character("*"),
+            KeypadButton::Divide => character("/"),
+            KeypadButton::Decimal if *num_lock => character("."),
+            KeypadButton::Decimal => Key::Delete,
+            KeypadButton::Enter => Key::Enter,
         }
     }
 }

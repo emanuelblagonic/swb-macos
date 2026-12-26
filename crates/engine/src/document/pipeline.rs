@@ -450,7 +450,7 @@ impl DocumentState {
         self.layout_serial += 1;
         self.client_rects = None;
         if let Some(fragments) = &self.fragments {
-            self.scrollers.update(fragments);
+            self.scrollers.update(fragments, self.view.scale);
         }
     }
 
@@ -934,6 +934,7 @@ impl DocumentState {
             document: &self.dom,
             styles,
             viewport: self.view.viewport,
+            scale: self.view.scale,
             replaced: &self.images,
             controls: &controls,
             smil: animations.as_ref().map(|a| a.smil()),
@@ -951,7 +952,7 @@ impl DocumentState {
         self.timings.layout = started.elapsed();
         self.flushes.layout(self.timings.layout, self.in_query);
         log::debug!("layout: {:?}", self.timings.layout);
-        self.scrollers.update(&fragments);
+        self.scrollers.update(&fragments, self.view.scale);
         self.fragments = Some(fragments);
         self.layout_serial += 1;
         self.update_media_visibility();

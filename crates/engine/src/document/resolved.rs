@@ -365,6 +365,9 @@ fn index_boxes(tree: &FragmentTree, viewport: Size) -> BoxIndex {
     for root in tree.roots() {
         visit(root, 0.0, 0.0, viewport, &mut stack, &mut index);
     }
+    for used in index.values_mut() {
+        used.scale = tree.scale;
+    }
     index
 }
 
@@ -491,5 +494,7 @@ fn used_box(b: &BoxFragment, rect: Rect, viewport: Size, stack: &[Frame]) -> Use
         cb_width: cb.width,
         cb_height: cb.height,
         scrollport,
+        // `index_boxes` sets the scale of the layout, the one path.
+        scale: 0.0,
     }
 }

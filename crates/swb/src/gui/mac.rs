@@ -309,12 +309,12 @@ impl App {
     pub(super) fn choose(&self, request: &ChoiceRequest) -> Option<usize> {
         let (native, gfx) = (self.native.as_ref()?, self.gfx.as_ref()?);
         let lines: Vec<Line> = request.items.iter().map(choice_line).collect();
-        let rect = request.rect;
+        let rect = self.page_rect_in_window(request.rect);
         // The text of the selected line covers the text of the select.
-        let x = rect.x * self.zoom - CHECK_MARK;
-        let y = (rect.y + rect.height / 2.0) * self.zoom - CHOICE_LINE / 2.0;
-        let at = (f64::from(x), f64::from(y + self.toolbar_height()));
-        let width = f64::from(rect.width * self.zoom + CHECK_MARK);
+        let x = rect.x - CHECK_MARK;
+        let y = rect.y + rect.height / 2.0 - CHOICE_LINE / 2.0;
+        let at = (f64::from(x), f64::from(y));
+        let width = f64::from(rect.width + CHECK_MARK);
         native.app.choose(&*gfx.window, &lines, at, width)
     }
 

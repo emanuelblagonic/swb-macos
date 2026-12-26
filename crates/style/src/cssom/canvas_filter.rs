@@ -35,6 +35,7 @@ pub fn parse_canvas_filter(text: &str, parent: &ComputedStyle) -> Option<Vec<Fil
         },
         element: None,
         quirks: false,
+        scale: 1.0,
     };
     for declaration in &declarations {
         let PropertyDeclaration::Value(value) = declaration else {

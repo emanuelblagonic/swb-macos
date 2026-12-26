@@ -50,6 +50,8 @@ pub(crate) struct Snapped {
 pub(crate) struct Port {
     /// The size of the scrollport.
     pub(crate) size: Size,
+    /// The page scale: offsets are whole device pixels.
+    pub(crate) scale: f32,
     /// The largest scroll offset.
     pub(crate) max: Point,
 }
@@ -62,6 +64,8 @@ struct Axis {
     start: f32,
     end: f32,
     max: f32,
+    /// Offsets are whole device pixels at this page scale.
+    scale: f32,
     /// The largest distance of a snap (`proximity`).
     reach: f32,
 }
@@ -85,6 +89,7 @@ impl Axis {
             start: before,
             end: (length - after).max(before),
             max,
+            scale: port.scale,
             reach: if c.mandatory {
                 f32::INFINITY
             } else {
@@ -113,7 +118,11 @@ impl Axis {
         } else {
             (at, at)
         };
-        let clamp = |v: f32| v.round().min(self.max).max(0.0);
+        let clamp = |v: f32| {
+            ((v * self.scale).round() / self.scale)
+                .min(self.max)
+                .max(0.0)
+        };
         Some(Positions {
             from: clamp(from),
             to: clamp(to),
@@ -298,6 +307,7 @@ mod tests {
         };
         let port = Port {
             size: Size::new(port, 100.0),
+            scale: 1.0,
             max: Point::new(1800.0, 0.0),
         };
         (container, port)
@@ -447,6 +457,7 @@ mod tests {
         };
         let port = Port {
             size: Size::new(300.0, 200.0),
+            scale: 1.0,
             max: Point::new(1700.0, 1800.0),
         };
         let to = |c: &SnapContainer, x: f32, y: f32| {

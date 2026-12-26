@@ -72,6 +72,7 @@ number that the original repository gives to one of its own.
 | 0060 | [WebGL2 architecture](0060-webgl2-architecture.md) | 2026-12-21 | accepted, amended |
 | 0061 | [The GLSL ES 3.00 shader checker](0061-glsl-shader-checker.md) | 2026-12-21 | accepted, amended |
 | 0062 | [Pointer lock and modifier keys](0062-pointer-lock-and-modifier-keys.md) | 2026-12-22 | accepted, amended |
+| 0063 | [Page zoom](0063-page-zoom.md) | 2026-12-24 | accepted |
 | 0162 | [The window on macOS](0162-macos-window.md) | 2026-12-22 | accepted |
 | 0163 | [Tabs and the browser UI on macOS](0163-browser-ui-macos.md) | 2026-12-22 | accepted |
 | 0164 | [The profile on macOS: history, bookmarks, cookies, downloads](0164-profile.md) | 2026-12-22 | accepted |

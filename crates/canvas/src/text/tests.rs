@@ -335,18 +335,13 @@ fn max_alpha(c: &Canvas) -> u8 {
 /// Chrome 159.
 #[cfg(target_os = "macos")]
 #[test]
-fn emoji_follow_the_alpha_and_the_composite_operation_at_every_scale() {
+fn emoji_follow_the_alpha_and_the_composite_operation() {
     let (mut c, _) = canvas(160, 50);
     let mut fonts = FontContext::system();
     c.state_mut().text.font = Rc::new(spec(16.0, Family::Generic(GenericFamily::SansSerif)));
-    for scale in [1.0, 2.0] {
-        fonts.set_device_scale(scale);
-        c.clear_rect(0.0, 0.0, 160.0, 50.0);
-        c.fill_text(&mut fonts, "😀😀", 5.0, 35.0, None, false);
-        let [x0, _, x1, _] = ink(&c).expect("ink");
-        assert_eq!((x0, x1), (5, 44), "two pictures of 20 px at scale {scale}");
-        assert_eq!(fonts.device_scale(), scale);
-    }
+    c.fill_text(&mut fonts, "😀😀", 5.0, 35.0, None, false);
+    let [x0, _, x1, _] = ink(&c).expect("ink");
+    assert_eq!((x0, x1), (5, 44), "two pictures of 20 px");
     for (alpha, expected) in [(0, 0..=0), (128, 126..=130)] {
         c.clear_rect(0.0, 0.0, 160.0, 50.0);
         c.state_mut().fill.color = [255, 0, 0, alpha];

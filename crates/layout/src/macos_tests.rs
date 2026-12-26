@@ -8,9 +8,7 @@ use crate::test_support::{TestLayout, layout_document_with};
 use crate::{FragmentRef, ListSymbolShape};
 
 fn lay_out(html: &str, scale: f32) -> TestLayout {
-    let mut fonts = FontContext::system();
-    fonts.set_device_scale(scale);
-    layout_document_with(parse_html(html), &mut fonts)
+    layout_document_with(parse_html(html), &mut FontContext::system(), scale)
 }
 
 #[test]

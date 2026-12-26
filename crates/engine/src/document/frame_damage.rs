@@ -46,6 +46,7 @@ use swb_text::FontContext;
 use super::DocumentState;
 use crate::frames::paint::FrameSource;
 use crate::frames::{FrameId, Frames};
+use crate::scrollers::scroll_range_scaled;
 
 /// What the last frame of a document drew.
 pub(crate) struct LastFrame {
@@ -238,7 +239,15 @@ impl DocumentState {
         let colors = fragments.viewport_scrollbar_colors;
         let size = fragments.scroll_size;
         DisplayList {
-            items: swb_paint::scroll_indicators(port, size, self.scroll, user, colors),
+            // The range that the viewport scrolls by: whole device px.
+            items: swb_paint::scroll_indicators_in(
+                port,
+                size,
+                self.scroll,
+                scroll_range_scaled(size, viewport, self.view.scale),
+                user,
+                colors,
+            ),
         }
     }
 

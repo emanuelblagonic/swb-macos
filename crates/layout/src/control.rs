@@ -584,8 +584,7 @@ pub(crate) fn layout(
     };
     let scroll = scroll_offset(&control.control, &inner, content_width, height);
     let dx = x - scroll.x;
-    let scale = ctx.fonts.device_scale();
-    let dy = y - scroll.y - (gap / 2.0 * scale).floor() / scale;
+    let dy = y - scroll.y - (gap / 2.0 * ctx.scale).floor() / ctx.scale;
     let mut children = inner.fragments;
     for child in &mut children {
         child.move_by(dx, dy);
@@ -660,7 +659,8 @@ fn select_line_gap(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, kind: Con
         return 0.0;
     }
     let font = fonts::primary_font(ctx.fonts, style);
-    ctx.fonts.metrics(font, style.font_size).rounded_line_gap()
+    let metrics = ctx.fonts.metrics(font, style.font_size * ctx.scale);
+    metrics.rounded_line_gap() / ctx.scale
 }
 
 /// Where content `inner_height` px high goes in a content box `height` px
@@ -941,8 +941,8 @@ fn scroll_offset(control: &Control, inner: &Inner, width: f32, height: f32) -> P
 /// descent, of the first available font of `style`.
 fn strut(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> (f32, f32, f32, f32) {
     let font = fonts::primary_font(ctx.fonts, style);
-    let metrics = fonts::line_metrics(ctx.fonts, font, style.font_size);
-    let (above, below) = inline::text_extent(style, metrics);
+    let metrics = fonts::line_metrics(ctx.fonts, font, style.font_size, ctx.scale);
+    let (above, below) = inline::text_extent(style, metrics, ctx.scale);
     (above, below, metrics.ascent, metrics.descent)
 }
 
@@ -976,10 +976,11 @@ enum CharWidth {
 }
 
 /// The character width of the primary font of `style` (see the module
-/// documentation).
+/// documentation), in device px: at the font size times the page scale
+/// (ADR 0063 section 5).
 fn char_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> CharWidth {
     let font = fonts::primary_font(ctx.fonts, style);
-    let size = style.font_size;
+    let size = style.font_size * ctx.scale;
     let metrics = ctx.fonts.metrics(font, size);
     let zero_width_family = match style.font_family.first() {
         Some(swb_style::FontFamily::Named(name)) => {
@@ -988,12 +989,14 @@ fn char_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> CharWidth {
         _ => false,
     };
     if ctx.fonts.mac_rules() && !zero_width_family {
-        let x = ctx
-            .fonts
-            .shape(font, size, "x", &swb_text::ShapeOptions::default())
-            .advance;
+        let options = swb_text::ShapeOptions {
+            css_size: Some(style.font_size),
+            ..swb_text::ShapeOptions::default()
+        };
+        let x = ctx.fonts.shape(font, size, "x", &options).advance;
         // Chrome measures `x` without the tracking of the system font.
-        return mac_char_width(x - ctx.fonts.tracking(font, size), &metrics);
+        let tracking = ctx.fonts.tracking(font, style.font_size) * ctx.scale;
+        return mac_char_width(x - tracking, &metrics);
     }
     if let Some(average) = metrics.avg_char_width.filter(|_| !zero_width_family) {
         // FreeType sizes are 26.6 fixed-point numbers.
@@ -1014,27 +1017,28 @@ fn char_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> CharWidth {
     CharWidth::Zero(run.advance)
 }
 
-/// The character width on macOS: the average is the width of `x`, rounded up
-/// when its fraction is 0.5 or more, and the maximum is the rounded ascent,
-/// both in device pixels (measured in Chrome 159 with six fonts at six
-/// sizes, at one and at two device pixels per CSS px).
+/// The character width on macOS, in device px: the average is the width of `x`,
+/// rounded up when its fraction is 0.5 or more, and the maximum is the rounded
+/// ascent (measured in Chrome 159 with six fonts at six sizes, at one and at two
+/// device pixels per CSS px).
 fn mac_char_width(x: f32, metrics: &swb_text::FontMetrics) -> CharWidth {
-    let scale = metrics.device_scale;
-    let average = (x * scale).round().max(x * scale) / scale;
+    let average = x.round().max(x);
     CharWidth::Average {
         average,
         max: metrics.line_ascent().max(average),
     }
 }
 
-/// The content width of a text field `size` characters wide.
+/// The content width of a text field `size` characters wide: whole device
+/// px (measured in Chromium 148, `z4-controls-*` of
+/// `tools/probes/zoom-scale.json`).
 fn text_field_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, size: u32) -> f32 {
     let n = size.max(1) as f32;
     let width = match char_width(ctx, style) {
         CharWidth::Average { average, max } => average * n + max - average,
         CharWidth::Zero(zero) => zero * n,
     };
-    ceil_device(ctx, width)
+    ceil_px(width) / ctx.scale
 }
 
 /// The content width of a text area `cols` characters wide, with room
@@ -1050,13 +1054,7 @@ fn text_area_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, cols: u32
     } else {
         SCROLLBAR_WIDTH
     };
-    ceil_device(ctx, width) + scroll_bar
-}
-
-/// Rounds up to whole device pixels on macOS and to whole px elsewhere.
-fn ceil_device(ctx: &LayoutContext<'_>, v: f32) -> f32 {
-    let scale = ctx.fonts.device_scale();
-    ceil_px(v * scale) / scale
+    ceil_px(width) / ctx.scale + scroll_bar
 }
 
 /// Rounds up, ignoring float noise below 1/1000 px.
@@ -1064,7 +1062,8 @@ fn ceil_px(v: f32) -> f32 {
     clamp_length((v - 0.001).ceil().max(0.0))
 }
 
-/// The width of the widest option label in the select's font, rounded up.
+/// The width of the widest option label in the select's font, rounded up
+/// to whole device px. The labels are shaped at the device size.
 fn options_width(
     ctx: &mut LayoutContext<'_>,
     style: &ComputedStyle,
@@ -1073,7 +1072,10 @@ fn options_width(
 ) -> f32 {
     let families = fonts::family_names(&style.font_family);
     let query = fonts::query(style, &families);
-    let shape_options = swb_text::ShapeOptions::default();
+    let shape_options = swb_text::ShapeOptions {
+        css_size: Some(style.font_size),
+        ..swb_text::ShapeOptions::default()
+    };
     let mut widest: f32 = 0.0;
     for label in options.iter().take(MAX_SELECT_OPTIONS) {
         let mut width = 0.0;
@@ -1081,17 +1083,17 @@ fn options_width(
             let Some(text) = label.get(run.range.clone()) else {
                 continue;
             };
-            let shaped = ctx
-                .fonts
-                .shape(run.font, style.font_size, text, &shape_options);
+            let shaped =
+                ctx.fonts
+                    .shape(run.font, style.font_size * ctx.scale, text, &shape_options);
             width += shaped.advance;
         }
         widest = widest.max(width);
     }
     if round_up {
-        ceil_device(ctx, widest)
+        ceil_px(widest) / ctx.scale
     } else {
-        clamp_length(widest)
+        clamp_length(widest / ctx.scale)
     }
 }
 

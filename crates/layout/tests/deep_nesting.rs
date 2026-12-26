@@ -67,6 +67,7 @@ fn layout_on_small_stack(names: &'static [&'static str], style: &'static str) ->
                 document: &doc,
                 styles: &styles,
                 viewport: Size::new(800.0, 600.0),
+                scale: 1.0,
                 replaced: &NoReplacedSizes,
                 controls: &NoFormControls,
                 smil: None,

@@ -743,12 +743,30 @@ impl ComputedStyle {
         ]
     }
 
-    /// The used line height in px. `normal` uses `normal_line_height`,
-    /// which the caller computes from font metrics.
-    pub fn used_line_height(&self, normal_line_height: f32) -> f32 {
-        self.line_height
-            .resolve(self.font_size)
-            .unwrap_or(normal_line_height)
+    /// The used line height in CSS px at the page scale `scale`. `normal`
+    /// uses `normal_line_height`, which the caller computes from font
+    /// metrics. At a scale other than 1 the value is a whole number of
+    /// 1/64 device px, as in Chromium (measured, probes `lh-x*`): a length
+    /// `L` is round(L * scale * 64) / 64; a number `n` is
+    /// floor(n * round(font-size * scale * 64) / 64 * 64) / 64. At scale 1
+    /// the value is unrounded (backlog).
+    pub fn used_line_height(&self, normal_line_height: f32, scale: f32) -> f32 {
+        let Some(unrounded) = self.line_height.resolve(self.font_size) else {
+            return normal_line_height;
+        };
+        if scale == 1.0 || !scale.is_finite() || scale <= 0.0 {
+            return unrounded;
+        }
+        let (s, unit) = (f64::from(scale), 64.0_f64);
+        // 1e-4 of a unit absorbs `f32` noise at exact values.
+        let device = match self.line_height {
+            LineHeight::Number(n) => {
+                let fs = (f64::from(self.font_size) * s * unit + 0.5 + 1e-4).floor() / unit;
+                (f64::from(n) * fs * unit + 1e-4).floor() / unit
+            }
+            _ => (f64::from(unrounded) * s * unit + 0.5 + 1e-4).floor() / unit,
+        };
+        (device / s) as f32
     }
 
     /// The computed line height in px, for `lh` and `rlh`: `normal` is
@@ -1066,5 +1084,58 @@ impl ComputedStyle {
     /// another axis does not: its projection is a 2D matrix.)
     pub fn has_3d_functions(&self) -> bool {
         self.transform_origin.z != 0.0 || self.transform.iter().any(TransformFunction::is_3d)
+    }
+}
+
+#[cfg(test)]
+mod line_height_tests {
+    use super::*;
+
+    fn lh(font_size: f32, line_height: LineHeight) -> ComputedStyle {
+        ComputedStyle {
+            font_size,
+            line_height,
+            ..ComputedStyle::new_initial()
+        }
+    }
+
+    /// Chromium 148 (probes `lh-x*` of `tools/probes/wikipedia-widths.json`):
+    /// the height of a `div` of 41 lines, in CSS px with 2 decimals.
+    #[test]
+    fn line_height_in_layout_units_at_a_scale() {
+        // (scale, font size, line height, 41 lines)
+        let cases: [(f32, f32, LineHeight, f32); 16] = [
+            (1.1, 11.2, LineHeight::Number(1.2), 550.36),
+            (1.1, 14.4, LineHeight::Number(1.625), 959.19),
+            (1.1, 16.0, LineHeight::Number(1.625), 1065.18),
+            (1.1, 12.8, LineHeight::Px(20.0), 820.0),
+            (1.1, 14.0, LineHeight::Px(22.4), 918.42),
+            (1.1, 17.6, LineHeight::Px(1.5 * 17.6), 1082.66),
+            (1.5, 11.2, LineHeight::Number(1.2), 550.94),
+            (1.5, 14.4, LineHeight::Number(1.625), 958.8),
+            (1.5, 14.0, LineHeight::Px(22.4), 918.23),
+            (2.0, 14.4, LineHeight::Number(1.625), 959.02),
+            (2.0, 17.6, LineHeight::Px(1.5 * 17.6), 1082.34),
+            (2.0, 14.0, LineHeight::Px(22.4), 918.34),
+            (0.8, 11.2, LineHeight::Number(1.2), 550.14),
+            (0.8, 14.4, LineHeight::Number(1.625), 958.54),
+            (0.8, 16.0, LineHeight::Number(1.625), 1065.04),
+            (0.8, 14.0, LineHeight::Px(22.4), 918.5),
+        ];
+        for (scale, font_size, line_height, want) in cases {
+            let got = lh(font_size, line_height).used_line_height(9.0, scale) * 41.0;
+            assert!(
+                (got - want).abs() < 0.006,
+                "scale {scale} font {font_size} {line_height:?}: {got} against {want}"
+            );
+        }
+    }
+
+    #[test]
+    fn line_height_is_unrounded_at_scale_one_and_normal_is_the_callers() {
+        let style = lh(14.4, LineHeight::Number(1.625));
+        assert_eq!(style.used_line_height(9.0, 1.0), 1.625 * 14.4);
+        let normal = lh(14.4, LineHeight::Normal);
+        assert_eq!(normal.used_line_height(17.0, 1.5), 17.0);
     }
 }

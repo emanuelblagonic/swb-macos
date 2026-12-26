@@ -49,6 +49,9 @@ pub struct FragmentTree {
     pub viewport_scrollbar_colors: Option<[swb_style::Rgba; 2]>,
     /// The size of the viewport (the initial containing block).
     pub viewport: crate::geom::Size,
+    /// The page scale that the tree was laid out at (device px per CSS
+    /// px; see [`crate::LayoutInput::scale`]).
+    pub scale: f32,
 }
 
 /// The background that paints the canvas, and the element it comes from.

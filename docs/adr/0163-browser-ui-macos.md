@@ -49,8 +49,11 @@ with it. It is sent only when the user presses Enter; there are no suggestions
 from the network. DuckDuckGo works without an account and without consent
 dialogs.
 
-**Zoom** belongs to the host while the browser runs. It makes the viewport
-smaller and the scale larger; the page lays out as on another screen.
+**Zoom** is the zoom of the page (ADR 0063), with its steps. The tabs share the
+zoom of each host (`swb_engine::ZoomHosts`), and the profile keeps it (ADR 0164).
+Command with `+`, `-` and `0` changes it; a page can cancel the key first. Ctrl
+with these keys and Ctrl with the wheel do nothing of the kind on macOS, and the
+address field has no percent button.
 
 **Find in page** ignores case and accents. It selects the match. It does not
 search shadow trees and frames.

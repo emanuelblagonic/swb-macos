@@ -10,6 +10,7 @@ is no window manager, so a window resizes with `XMoveResizeWindow`.
 import contextlib
 import ctypes
 import ctypes.util
+import re
 import time
 from types import TracebackType
 from typing import Self
@@ -17,6 +18,34 @@ from typing import Self
 
 class XError(RuntimeError):
     """The X libraries or the display are not usable."""
+
+
+KEY_ALIASES = {
+    "ctrl": "Control_L",
+    "control": "Control_L",
+    "shift": "Shift_L",
+    "alt": "Alt_L",
+    "meta": "Super_L",
+    "super": "Super_L",
+}
+"""The short names of the modifier keys in a key combination (`parse_keys`)."""
+
+_KEY_NAME = re.compile(r"[A-Za-z0-9_]+")
+
+NUM_LOCK_MASK = 1 << 4
+"""The `Mod2Mask` bit of the pointer query's modifier state: the usual place of Num Lock."""
+
+
+def parse_keys(text: str) -> list[str]:
+    """The X key symbol names of a key combination: names joined by `+`, in the order in
+    which the keys are pressed (`ctrl+shift+equal`). `ctrl`, `shift`, `alt` and `meta`
+    stand for `Control_L`, `Shift_L`, `Alt_L` and `Super_L`. A name is checked against the
+    display only when the key is pressed (`XDisplay.key_event`). Raises `ValueError` for an
+    empty combination or a malformed name (a literal `+` is the key `plus`)."""
+    names = text.split("+")
+    if not text.strip() or any(_KEY_NAME.fullmatch(name) is None for name in names):
+        raise ValueError(f"bad key combination {text!r}: key names joined by +")
+    return [KEY_ALIASES.get(name.lower(), name) for name in names]
 
 
 def _load(names: tuple[str, ...]) -> ctypes.CDLL:
@@ -302,6 +331,49 @@ class XDisplay:
         if not code:
             raise XError(f"no key {name!r} on the X display")
         return int(code)
+
+    def modifier_state(self) -> int:
+        """The modifier and button state of the keyboard and pointer (the `mask` of
+        `XQueryPointer`): the lock and modifier bits, for example `NUM_LOCK_MASK`."""
+        x11 = self._x11
+        x11.XQueryPointer.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_uint),
+        ]
+        root, child = ctypes.c_ulong(), ctypes.c_ulong()
+        ints = [ctypes.c_int() for _ in range(4)]
+        mask = ctypes.c_uint()
+        x11.XQueryPointer(
+            self._handle(),
+            self.root,
+            ctypes.byref(root),
+            ctypes.byref(child),
+            *(ctypes.byref(i) for i in ints),
+            ctypes.byref(mask),
+        )
+        return int(mask.value)
+
+    def num_lock(self) -> bool:
+        """True if Num Lock is on."""
+        return bool(self.modifier_state() & NUM_LOCK_MASK)
+
+    def set_num_lock(self, on: bool) -> None:
+        """Turns Num Lock on or off: a press and release of the `Num_Lock` key when the
+        state differs (the server toggles the lock). Raises XError if the state does not
+        change (a keymap without a Num Lock key)."""
+        if self.num_lock() == on:
+            return
+        self.key("Num_Lock")
+        self.sync()
+        if self.num_lock() != on:
+            raise XError(f"Num Lock did not turn {'on' if on else 'off'}")
 
     def _send_key(self, code: int, press: bool) -> None:
         """Sends one press or release of the key `code` and flushes."""

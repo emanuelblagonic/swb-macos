@@ -46,6 +46,8 @@ pub(super) struct PageMaker {
     pub(super) windows: swb_engine::WindowGroup,
     /// The databases of `IndexedDB`, which all tabs have: in memory, or in the profile.
     pub(super) databases: swb_engine::Databases,
+    /// The zoom of each host, which all tabs have.
+    pub(super) zooms: swb_engine::ZoomHosts,
     /// Shows the dialogs of scripts.
     pub(super) dialogs: Option<swb_engine::DialogHandler>,
 }
@@ -90,6 +92,7 @@ impl PageMaker {
             page.set_agent_limits(swb_engine::AgentLimits::for_a_window());
         }
         page.set_databases(&self.databases);
+        page.share_zooms(self.zooms.clone());
         match &self.local_storage {
             Some(store) => page.set_local_storage(store),
             None => self.local_storage = Some(std::rc::Rc::clone(page.local_storage())),
@@ -443,7 +446,9 @@ impl App {
     fn add_tab(&mut self, by_page: bool, foreground: bool, start: impl FnOnce(&mut Page)) {
         let id = self.tabs.slots.take_id();
         let mut page = self.maker.make(id);
-        page.set_viewport(self.page.viewport(), self.page.scale());
+        // Not the viewport of the active page, which has that page's zoom.
+        let (viewport, scale) = self.viewport_at_zoom_1();
+        page.set_viewport(viewport, scale);
         page.set_window_hidden(true);
         page.set_window_focus(false);
         start(&mut page);
@@ -588,7 +593,8 @@ impl App {
         });
 
         self.page.set_window_hidden(false);
-        self.sync_zoom();
+        // Another tab can have changed the zoom of the host.
+        self.page.refresh_zoom();
         self.update_viewport();
         self.sync_page_focus();
         self.composer = None;

@@ -3,7 +3,7 @@
 This repository is a port of [senko/swb](https://github.com/senko/swb) to macOS on Apple
 silicon. The original is developed and tested on Linux; this port on macOS 26. The port
 started from the original's commit 9de7560f (2026-12-22) and contains its commits up to
-ad8163e5 (2026-12-24, "M23 done", its last one on 2026-12-25).
+55a22f9d (2026-12-25, "M24 step 5: page zoom in the GUI").
 
 This page compares the two. "All" in a table means that the code has no condition for a
 platform, so a Linux build of this repository has the feature too. Commit hashes are
@@ -17,7 +17,8 @@ those of this repository.
 | WebGL 2 | yes, for EGL and OpenGL ES; off in the default build. Finished on 2026-12-24 for its target page, a voxel game, without the parts in the next column | yes, on the OpenGL 4.1 of macOS (ADR 0179), and more of the interface: uniform buffers, transform feedback, pixel buffers, all texture sources (ADR 0180, 0181) |
 | WebGL 1, WebGL extensions, `OffscreenCanvas` with WebGL and in workers | no | yes, the code is for all systems (ADR 0180, 0181, 0183) |
 | Pointer lock | yes | yes, from the original |
-| Tabs, history, bookmarks, downloads, menus, find, zoom | no | yes, on macOS only |
+| Page zoom | yes | yes, from the original; the tabs share the zoom of a host and the profile keeps it; Command keys, no percent button (ADR 0063 section 6) |
+| Tabs, history, bookmarks, downloads, menus, find | no | yes, on macOS only |
 | `WebSocket`, IndexedDB, WebAssembly, `contenteditable`, columns and more | no | yes, on all systems |
 | Tested on | Linux | macOS; the checks of the original also on Linux, in a container (2026-12-25, see "What changes on Linux") |
 
@@ -38,7 +39,7 @@ original would have to look at each of them, above all at "What changes on Linux
 | Composed text in text fields, the address field and the find bar; place of the candidates; no input methods in password fields | `engine/src/edit.rs`, `swb/src/gui/mod.rs` (`place_candidates`, `sync_input_method`), `macos/src/input_method.rs` | The code is for all systems; only macOS turns input methods on | c830ee81 | 0168 §7 |
 | Emoji in color | `text/src/color_bitmap.rs`, gate `context.rs:776` | Reads Apple's `sbix` pictures. Linux still draws no color glyphs | 975e2978 | 0006 |
 | Weight of text | `text/src/smoothing.rs:24` | Thicker outline and coverage curves, only with the system fonts | ac85ce0d | 0006 |
-| Device pixels on Retina | `text/src/context.rs:316`, `style/src/cascade.rs:1973` | Line metrics and borders round to device pixels; Linux keeps CSS pixels | 975e2978 | 0006, 0007 |
+| Device pixels on Retina | `layout/src/fonts.rs` (`line_metrics`), `text/src/shape.rs` (`css_size`) | The layout at the device scale is the original's (M24). On macOS each line metric is rounded by itself, and the system font keeps the tracking of its CSS size | 975e2978 | 0006, 0063 |
 | List symbols, sizes of form controls | `layout/src/list_symbol.rs`, `layout/src/control.rs` (`FontContext::mac_rules`) | Off on Linux and with the test fonts | 975e2978 | 0006 |
 | JavaScript in the window | `crates/swb/build.rs` (main stack of 16 MiB), `swb/src/stack.rs:56` (crate `stacker`) | Linux reads `getrlimit`; macOS does not report the real size there | e5c7b93a | 0028 §2 |
 | Keys of macOS | `engine/src/page/mac_keys.rs:15`, `web/src/html/activation.rs:488`, `engine/src/page/new_window.rs:160` | Command instead of Ctrl; Option by words; dead keys through input method events (`gui/mod.rs:1523`) | 9a467866 | none (macos-port.md) |

@@ -498,7 +498,7 @@ pub fn media_time_text(fonts: &mut FontContext, text: &str) -> (MediaText, f32) 
     let families = [FamilyName::Generic(GenericFamily::SansSerif)];
     let font = fonts.select(&FontQuery::new(&families));
     let run = fonts.shape(font, TEXT_SIZE, text, &ShapeOptions::default());
-    let metrics = fonts::line_metrics(fonts, font, TEXT_SIZE);
+    let metrics = fonts::line_metrics(fonts, font, TEXT_SIZE, 1.0);
     let text = MediaText {
         font,
         size: TEXT_SIZE,
@@ -516,7 +516,7 @@ fn time(ctx: &mut LayoutContext<'_>, text: &str, x: f32, baseline: f32) -> Media
     let run = ctx
         .fonts
         .shape(font, TEXT_SIZE, text, &ShapeOptions::default());
-    let metrics = fonts::line_metrics(ctx.fonts, font, TEXT_SIZE);
+    let metrics = fonts::line_metrics(ctx.fonts, font, TEXT_SIZE, 1.0);
     let text = MediaText {
         font,
         size: TEXT_SIZE,

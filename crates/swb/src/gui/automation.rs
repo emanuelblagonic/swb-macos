@@ -139,7 +139,7 @@ impl App {
                     "active": look.active,
                     "address": self.toolbar.address.text(),
                     "addressFocused": self.toolbar.focused,
-                    "zoom": self.zoom,
+                    "zoom": self.page.zoom(),
                     "find": self.toolbar.find.as_ref().map(super::find::FindBar::note),
                 }))
             }

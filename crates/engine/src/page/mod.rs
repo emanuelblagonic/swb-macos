@@ -66,6 +66,7 @@ mod range;
 mod rendering_update;
 mod script;
 mod scroll;
+mod zoom;
 
 use crate::referrer::Initiator;
 use std::cell::RefCell;
@@ -99,6 +100,9 @@ pub use pipeline::{
 };
 pub use pointer_lock::PointerLockHost;
 pub use script::Pump;
+pub use zoom::{
+    MAX_ZOOM, MIN_ZOOM, WHEEL_NOTCH, ZOOM_STEPS, ZoomHosts, ZoomStep, stepped, zoom_host, zoom_key,
+};
 
 /// The loading state of a page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -470,8 +474,11 @@ pub struct Page {
     /// without loading.
     document_number: u64,
     /// The viewport, the scale and the scroll indicator setting; the
-    /// document has a copy.
+    /// document has a copy. The viewport and scale are those that the zoom
+    /// gives (`zoom.rs`).
     view: View,
+    /// The zoom of the document and of the hosts.
+    zoom: zoom::ZoomState,
     input: input::InputState,
     /// What the last [`Page::render`] drew with (ADR 0040 section 2).
     drawn: Option<pipeline::FrameRecord>,
@@ -586,7 +593,7 @@ impl Page {
             media: crate::media::MediaContext::new(),
             workers: Arc::clone(workers.pool()),
         });
-        let view = View::plain(viewport, scale);
+        let view = View::new(viewport, scale);
         let registry = Rc::new(RefCell::new(crate::frames::registry::FrameRegistry::new(
             new_frames(&activations),
             Rc::clone(&maker),
@@ -595,7 +602,7 @@ impl Page {
         Page {
             loader,
             storage,
-            fonts: fonts.with_device_scale(scale),
+            fonts,
             history: History::default(),
             pending: None,
             document_request: None,
@@ -618,6 +625,7 @@ impl Page {
             paints_frames: false,
             document_number: 0,
             view,
+            zoom: zoom::ZoomState::new(viewport, scale),
             input: input::InputState::default(),
             drawn: None,
             traversals: std::collections::VecDeque::new(),

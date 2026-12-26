@@ -593,11 +593,30 @@ fn long(value: f64) -> i32 {
     value.round() as i32
 }
 
-/// `innerWidth` and `innerHeight` (also `outerWidth` and `outerHeight` and
-/// the size of `screen`, as headless Chromium gives them).
+/// `innerWidth` and `innerHeight`. The width is rounded; the height is
+/// [`inner_height`]. Chromium's rule for the width under a zoom is not
+/// known: 1164 for 1163.64 but 426 for 426.67 (backlog).
 pub(crate) fn viewport_size(rt: &mut Runtime) -> b::Result<(i32, i32)> {
     let v = viewport(rt)?;
-    Ok((long(v.width), long(v.height)))
+    Ok((long(v.width), inner_height(v.height) as i32))
+}
+
+/// The whole height of a fractional viewport (`innerHeight`, and the
+/// `clientHeight` of the root): rounded to 1/64 px, then down. Measured in
+/// Chromium 148 under a zoom and a device scale factor: 727 for 727.27, 888
+/// for 888.89, 266 for 266.67, but 1200 for 1199.9994 (800 device px at a
+/// scale of 0.666667); the rounding to 1/64 px is the smallest rule that
+/// fits all of them.
+pub fn inner_height(height: f64) -> f64 {
+    ((height * 64.0).round() / 64.0).floor()
+}
+
+/// `outerWidth` and `outerHeight` and the size of `screen`: the window's
+/// size, which a page zoom does not change (the viewport times the zoom;
+/// swb's window has no browser interface, and its screen is its window).
+pub(crate) fn window_size(rt: &mut Runtime) -> b::Result<(i32, i32)> {
+    let v = viewport(rt)?;
+    Ok((long(v.width * v.zoom), long(v.height * v.zoom)))
 }
 
 /// `devicePixelRatio`.
@@ -620,19 +639,19 @@ pub(crate) fn screen(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
 
 impl g::screen::ScreenImpl for WebState {
     fn avail_width(cx: &mut Cx<'_>, _this: Platform) -> b::Result<i32> {
-        Ok(viewport_size(cx.rt)?.0)
+        Ok(window_size(cx.rt)?.0)
     }
 
     fn avail_height(cx: &mut Cx<'_>, _this: Platform) -> b::Result<i32> {
-        Ok(viewport_size(cx.rt)?.1)
+        Ok(window_size(cx.rt)?.1)
     }
 
     fn width(cx: &mut Cx<'_>, _this: Platform) -> b::Result<i32> {
-        Ok(viewport_size(cx.rt)?.0)
+        Ok(window_size(cx.rt)?.0)
     }
 
     fn height(cx: &mut Cx<'_>, _this: Platform) -> b::Result<i32> {
-        Ok(viewport_size(cx.rt)?.1)
+        Ok(window_size(cx.rt)?.1)
     }
 
     fn color_depth(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<u32> {
@@ -671,12 +690,28 @@ impl g::screen_orientation::ScreenOrientationImpl for WebState {
     /// `landscape-primary` for a viewport at least as wide as high, else
     /// `portrait-primary`.
     fn type_(cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
-        let (width, height) = viewport_size(cx.rt)?;
+        let (width, height) = window_size(cx.rt)?;
         Ok(if width >= height {
             "landscape-primary"
         } else {
             "portrait-primary"
         }
         .to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inner_height;
+
+    #[test]
+    fn the_inner_height_is_rounded_to_a_sixty_fourth_then_down() {
+        // Chromium 148: 727.27 (110 %), 888.89 (90 %), 266.67 (300 %), and
+        // 800 device px at the scale 0.666667.
+        assert_eq!(inner_height(f64::from(800.0 / 1.1_f32)), 727.0);
+        assert_eq!(inner_height(f64::from(800.0 / 0.9_f32)), 888.0);
+        assert_eq!(inner_height(f64::from(800.0 / 3.0_f32)), 266.0);
+        assert_eq!(inner_height(f64::from(1199.9994_f32)), 1200.0);
+        assert_eq!(inner_height(800.0), 800.0);
     }
 }

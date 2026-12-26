@@ -804,6 +804,7 @@ mod tests {
                         lengths: LengthContext::DEFAULT,
                         element: None,
                         quirks: false,
+                        scale: 1.0,
                     };
                     assert_eq!(
                         s[0].compute(&cx),

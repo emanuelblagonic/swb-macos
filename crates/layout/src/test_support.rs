@@ -110,17 +110,29 @@ pub(crate) fn layout_with_popovers(html: &str, open: &[&str]) -> TestLayout {
 
 /// Lays out a document.
 pub(crate) fn layout_document(doc: Document) -> TestLayout {
-    layout_document_with(doc, &mut FontContext::for_tests())
+    layout_document_with(doc, &mut FontContext::for_tests(), 1.0)
 }
 
-/// Lays out a document with the fonts of `fonts`.
-pub(crate) fn layout_document_with(doc: Document, fonts: &mut FontContext) -> TestLayout {
-    let styles = styles_for(&doc);
+/// Lays out an HTML document at the page scale `scale` (ADR 0063 section
+/// 5): the styles and the layout get the scale, the viewport stays 800 x
+/// 600 CSS px.
+pub(crate) fn layout_html_at(html: &str, scale: f32) -> TestLayout {
+    layout_document_with(parse_html(html), &mut FontContext::for_tests(), scale)
+}
+
+/// Lays out a document with the fonts of `fonts` at the page scale `scale`.
+pub(crate) fn layout_document_with(
+    doc: Document,
+    fonts: &mut FontContext,
+    scale: f32,
+) -> TestLayout {
+    let styles = styles_at(&doc, scale);
     let mut ctx = LayoutContext::new(fonts);
     let input = LayoutInput {
         document: &doc,
         styles: &styles,
         viewport: Size::new(800.0, 600.0),
+        scale,
         replaced: &NoReplacedSizes,
         controls: &TestControls(&doc),
         smil: None,
@@ -237,6 +249,11 @@ impl FormControls for TestControls<'_> {
 /// Computed styles with the user-agent stylesheet and the document's
 /// `<style>` elements.
 pub(crate) fn styles_for(doc: &Document) -> StyleMap {
+    styles_at(doc, 1.0)
+}
+
+/// [`styles_for`] at the device pixel ratio `scale`.
+fn styles_at(doc: &Document, scale: f32) -> StyleMap {
     let mut stylist = Stylist::new(doc.quirks_mode);
     let base = url::Url::parse("about:blank").expect("valid URL");
     let root = doc.document_element().expect("the document has a root");
@@ -251,6 +268,7 @@ pub(crate) fn styles_for(doc: &Document) -> StyleMap {
         &stylist,
         &MediaEnvironment {
             scripting: doc.scripting(),
+            device_pixel_ratio: scale,
             ..MediaEnvironment::default()
         },
         &ElementStates::default(),

@@ -116,10 +116,13 @@ GPU process; without it the accelerated renderer is first.
   history entry, a longer one adds one, as in Chrome. The header `Refresh`
   counts too, also in frames, on macOS only: the shorter delay wins, then the
   element.
-- **Device pixels**: on a Retina screen, line metrics, half leading and
-  border widths round to device pixels, as in Chrome, on macOS only
-  (`FontContext::set_device_scale`, `LengthContext::device_scale`; ADR 0006,
-  ADR 0007). Other systems keep whole CSS pixels at every scale.
+- **Device pixels**: on a Retina screen, line metrics, half leading, border
+  widths, text and scroll offsets round to device pixels, as in Chrome. The
+  port had its own way for this; since the merge of the original's M24 it uses
+  the original's (ADR 0063 section 5), with the rules of Chrome on macOS for
+  fonts (ADR 0006, "Device pixels").
+- **Zoom**: the zoom of the original (M24) took the place of the port's own.
+  The tabs share the zoom of each host and the profile keeps it (ADR 0163).
 - **List symbols**: `disc`, `circle` and `square` are drawn as shapes with
   Chrome's size and place (`layout/src/list_symbol.rs`). A marker with its
   own `content` stays text.

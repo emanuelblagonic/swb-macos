@@ -574,9 +574,6 @@ fn features(style: &TextStyle, caps: FontCaps) -> Vec<Feature> {
 /// by run. The ascent and descent are those of the primary font, rounded to
 /// whole px as the page's line boxes at one device pixel per CSS px.
 pub(crate) fn lay_out(fonts: &mut FontContext, state: &TextState, text: &str) -> Laid {
-    // The bitmap has one pixel per CSS px on every screen.
-    let page_scale = fonts.device_scale();
-    fonts.set_device_scale(1.0);
     let style = &state.style;
     let mut spec = (*state.font).clone();
     if let Some((_, percent)) = style.stretch {
@@ -590,7 +587,7 @@ pub(crate) fn lay_out(fonts: &mut FontContext, state: &TextState, text: &str) ->
     let size = spec.size;
     let letter = style.letter_spacing.to_px(f64::from(size));
     let word = style.word_spacing.to_px(f64::from(size));
-    let laid = spec.with_query(|query| {
+    spec.with_query(|query| {
         let items = fonts.itemize(text, query);
         let primary = fonts.select(query);
         let metrics = fonts.metrics(primary, size);
@@ -656,9 +653,7 @@ pub(crate) fn lay_out(fonts: &mut FontContext, state: &TextState, text: &str) ->
             box_descent: metrics.line_descent(),
             runs,
         }
-    });
-    fonts.set_device_scale(page_scale);
-    laid
+    })
 }
 
 /// Where the glyphs go: the origin of the pen in user space after the

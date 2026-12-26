@@ -394,8 +394,19 @@ Rules:
 
 ## Units
 
-Layout uses `f32` CSS pixels. Paint multiplies by the device pixel ratio
-(HiDPI scale factor) only at rasterization.
+Layout uses `f32` CSS pixels. The page scale S (the desktop's scale times
+the page zoom; `LayoutInput::scale`, `FragmentTree::scale`, and in style
+`ComputeContext::scale`) enters style and layout only where Chromium
+rounds in device px (ADR 0063 section 5): border and outline widths
+(whole device px), text (shaped at the font size times S, widths in 1/64
+device px), line metrics, the half-leading and the shift of `sub` and
+`super` (whole device px), `width` and `height` px lengths, line
+heights, flex line breaking and the layout units that scripts read (1/64
+device px), form
+control widths, and the scroll offsets and ranges of the document and of
+elements (whole device px). At S = 1 these are the roundings of scale 1.
+The display list stays in CSS px; paint multiplies by S only at
+rasterization.
 
 ## Threads
 
@@ -628,12 +639,20 @@ Layout uses `f32` CSS pixels. Paint multiplies by the device pixel ratio
   `pre_present_notify` before `present`, so that on
   Wayland the compositor's frame callback paces the next one (ADR 0040).
   The window title and the mouse cursor are set only when they change.
+  Under a page zoom (ADR 0063 section 6) the toolbar, the status bubble
+  and the notice stay at the desktop scale D, and the page area is drawn
+  by `Page::render` at the page scale S = D x Z; window positions map to
+  the toolbar at `p / D` and to the page at `(x, y - rows) / S`
+  (`gui/pointer.rs`). The zoom keys and Ctrl + wheel go to the page first
+  (`Page::browser_key_down`, `Page::zoom_wheel`); the address field shows
+  the zoom as a button that resets it (`gui/toolbar.rs`).
 - On macOS the window has tabs and a menu bar (ADR 0163). `gui/tabs.rs` keeps
   the pages of the tabs behind the active one and runs their event loops at a
   lower rate; `gui/chrome.rs` draws the tab strip and the toolbar,
   `gui/find.rs` the find bar (the search is `document/find.rs` in the engine);
-  `gui/command.rs` has the commands and their keys, `gui/mac.rs` the menus,
-  `gui/zoom.rs` the zoom of each host. A page asks for a new window through
+  `gui/command.rs` has the commands and their keys, `gui/mac.rs` the menus. The
+  pages share the zoom of each host (`swb_engine::ZoomHosts`), which the profile
+  keeps. A page asks for a new window through
   `Page::take_new_windows` (`page/new_window.rs`).
 - The pages of the tabs know each other through a `WindowGroup`
   (`engine/src/windows.rs`, ADR 0171), which the front end owns. A page has a `Seat` in it; its
@@ -1692,6 +1711,16 @@ runtime (ADR 0028 section 15).
   limits.
 - `page/scroll.rs`: scrolling by the user (wheel, keys) and the scroll
   calls of the front ends, with the hover state after a scroll.
+- `page/zoom.rs` (ADR 0063, M24 step 3): page zoom. The steps (25 to
+  500 %), the map from host to zoom for the life of the page (a new
+  document starts at its host's zoom, before its first layout, without
+  `resize`), the document's view (`Page::set_viewport` is the window at
+  zoom 1; the document gets the viewport divided by Z and the scale
+  times Z; frames take the top document's zoom), a zoom step (restyle,
+  `resize`, `scroll`, the document's scroll offset kept in whole device
+  px), the zoom keys after the page's `keydown`
+  (`Page::browser_key_down`) and Ctrl + wheel (`Page::zoom_wheel`: a
+  `wheel` event with `ctrlKey`, then one step per notch).
 - `page/script.rs`: the script runtime of the document: its creation at
   the commit and the start of the parse, the delivery of fetched scripts,
   the `load` event and the unload, the lending of the state for a task,
@@ -1854,7 +1883,8 @@ runtime (ADR 0028 section 15).
   order (`TreeOrder::key`), and the display list is rebuilt when the DOM's
   selection generation changes the visible selection.
 - `input.rs` (the input event types `Key`, `Modifiers`, `MouseButton`, and
-  the attributes that keyboard events show for a key),
+  the attributes that keyboard events show for a key; `Key::Keypad` is a
+  numpad key with the Num Lock state, `location` 3),
   `hit_test.rs`, `history.rs`, `boxes.rs`.
 
 ## Testing

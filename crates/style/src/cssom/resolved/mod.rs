@@ -70,6 +70,10 @@ pub struct UsedBox {
     /// The size of the scrollport that a sticky box sticks in (the
     /// nearest scroll container's padding box, or the viewport).
     pub scrollport: (f32, f32),
+    /// The page scale of the layout: its layout units are 1/64 device px
+    /// (ADR 0063 section 5). The engine sets it from the layout's scale
+    /// after it makes the box; 0 (the default) counts as 1.
+    pub scale: f32,
 }
 
 /// The kinds of boxes whose resolved values differ.
@@ -310,31 +314,42 @@ fn px(value: f32) -> String {
 /// The largest value of Chromium's layout units, (2^31 - 1) / 64.
 const LAYOUT_MAX: f64 = 33_554_431.984_375;
 
-/// A length from layout, in Chromium's layout units: a multiple of 1/64
-/// px, truncated, within the range of those units.
-fn layout_px(value: f32) -> String {
-    format!("{}px", super::value::format_number(snap(f64::from(value))))
+/// A length from layout, in Chromium's layout units at the page scale
+/// `scale` (see [`layout_unit`]).
+fn layout_px(value: f32, scale: f32) -> String {
+    format!(
+        "{}px",
+        super::value::format_number(snap(f64::from(value), scale))
+    )
 }
 
-/// `value` in Chromium's layout units: a multiple of 1/64 px, truncated,
-/// within the range of those units. A value within 1/100 of a unit of a
-/// multiple is that multiple: swb lays out in `f32`, so a value that is
-/// exact in Chromium's units can come out just below it. The geometry of
-/// scripts (`getBoundingClientRect`, `offsetWidth`) uses it too.
-pub fn layout_unit(value: f64) -> f64 {
-    snap(value)
+/// `value` in Chromium's layout units at the page scale `scale`: a
+/// multiple of 1/64 device px (1/(64 × `scale`) CSS px; ADR 0063 section
+/// 5), truncated, within the range of those units. A value within 1/100 of
+/// a unit of a multiple is that multiple: swb lays out in `f32`, so a value
+/// that is exact in Chromium's units can come out just below it. The
+/// geometry of scripts (`getBoundingClientRect`, `offsetWidth`) uses it
+/// too. A scale that is not finite or not above 0 counts as 1.
+pub fn layout_unit(value: f64, scale: f32) -> f64 {
+    snap(value, scale)
 }
 
 /// `value` in layout units (see [`layout_unit`]).
-fn snap(value: f64) -> f64 {
-    let units = value * 64.0;
+fn snap(value: f64, scale: f32) -> f64 {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        f64::from(scale)
+    } else {
+        1.0
+    };
+    let per_px = 64.0 * scale;
+    let units = value * per_px;
     let near = units.round();
     let units = if (units - near).abs() < 0.01 {
         near
     } else {
         units.trunc()
     };
-    (units / 64.0).clamp(-LAYOUT_MAX - 1.0 / 64.0, LAYOUT_MAX)
+    (units / per_px).clamp(-(LAYOUT_MAX + 1.0 / 64.0) / scale, LAYOUT_MAX / scale)
 }
 
 /// A color.

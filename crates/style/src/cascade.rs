@@ -1970,11 +1970,6 @@ fn parent_lengths(
         },
         viewport_width: env.viewport_width,
         viewport_height: env.viewport_height,
-        device_scale: if cfg!(target_os = "macos") && env.device_pixel_ratio > 0.0 {
-            env.device_pixel_ratio
-        } else {
-            1.0
-        },
         container: units,
         font_units: true,
     }
@@ -2029,6 +2024,7 @@ fn compute(
         lengths,
         element,
         quirks: cx.quirks,
+        scale: cx.env.device_pixel_ratio,
     };
     let mut resolved = ResolvedVariables::default();
     let mut keyframe_resolved = ResolvedVariables::default();

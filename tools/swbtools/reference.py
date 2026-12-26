@@ -11,6 +11,7 @@ JavaScript on").
 
 import asyncio
 import logging
+import struct
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,17 +52,25 @@ async def render_fixture(
     output: Path,
     viewport: tuple[int, int] = browser.PAGE_VIEWPORT,
     system_fonts: bool = False,
+    scale: float = 1.0,
 ) -> list[str]:
     """Loads `url` from the fixture and writes the box dump and the
-    screenshot into `output`. Returns the URLs that were not in the fixture."""
+    screenshot into `output`. Returns the URLs that were not in the fixture.
+    With a `scale` other than 1, Chromium has that real device scale factor: `viewport` is
+    the window in device px (the viewport is then `viewport / scale` CSS px), the box dump
+    is in CSS px, the screenshot in device px."""
     fixture = Fixture(fixture_path)
     replayer = Replayer(fixture)
-    async with browser.session(viewport, system_fonts, offline=True) as (_, context, page):
+    async with browser.session(viewport, system_fonts, offline=True, scale=scale) as (
+        _,
+        context,
+        page,
+    ):
         await replayer.attach(context, page)
         await load_settled(page, url)
         dump = await browser.collect_boxes(page, url)
         write_dump(output / REFERENCE_BOXES, dump)
-        await browser.screenshot(page, output / REFERENCE_SCREENSHOT)
+        await browser.screenshot(page, output / REFERENCE_SCREENSHOT, viewport, scale)
     return sorted(set(replayer.missing))
 
 
@@ -104,10 +113,12 @@ async def render_js_fixture(
     viewport: tuple[int, int],
     start_time: datetime,
     system_fonts: bool = False,
+    scale: float = 1.0,
 ) -> JsRender:
     """Loads `url` from the fixture in Chromium with JavaScript on and the
     clock at `start_time`, and writes the box dump and the screenshot into
-    `output`."""
+    `output` (`scale` other than 1: the real device scale factor, `viewport` the window in
+    device px)."""
     fixture = Fixture(fixture_path)
     # The routes of the global `--js-route` (M16 step 3c): a local live server answers them;
     # Chromium is offline (always, as in `replay`) and may reach the loopback.
@@ -122,6 +133,7 @@ async def render_js_fixture(
         extra_args=extra_args,
         start_time=start_time,
         offline=True,
+        scale=scale,
     ) as (
         _,
         context,
@@ -139,7 +151,7 @@ async def render_js_fixture(
         page.on("pageerror", lambda error: result.errors.append(f"exception: {error}"))
         await load_settled_js(page, url)
         write_dump(output / REFERENCE_BOXES, await browser.collect_boxes(page, url))
-        await browser.screenshot(page, output / REFERENCE_SCREENSHOT)
+        await browser.screenshot(page, output / REFERENCE_SCREENSHOT, viewport, scale)
     result.missing = sorted(set(replayer.missing))
     return result
 
@@ -151,9 +163,48 @@ def parse_captured(captured: str) -> datetime:
     return time if time.tzinfo is not None else time.replace(tzinfo=UTC)
 
 
-def reference_js(names: list[str], system_fonts: bool) -> int:
+def f32(value: float) -> float:
+    """`value` rounded to a single-precision float (as Rust's `f32`)."""
+    return struct.unpack("f", struct.pack("f", value))[0]
+
+
+def scaled_viewport(viewport: tuple[int, int], scale: float) -> tuple[float, float]:
+    """The CSS viewport of a window of `viewport` device px at `scale` (a page zoom of
+    that factor): `width x (1 / scale)` and `height x (1 / scale)` in single precision, as
+    swb's page zoom has it (`zoomed_view`; 1163.6364 for 1280 at 1.1; swb takes fractional
+    sizes, and Chromium's layout viewport under a browser zoom is fractional too). The
+    last bit matters: a `srcset` candidate that is exactly as wide as `25vw` needs is
+    taken or not by it (M24 step 4b). At scale 1 it is `viewport`."""
+    if scale == 1:
+        return viewport
+    inverse = f32(1 / f32(scale))
+    return max(1.0, f32(f32(viewport[0]) * inverse)), max(1.0, f32(f32(viewport[1]) * inverse))
+
+
+def width_only_viewport(viewport: tuple[int, int], scale: float) -> tuple[int, int]:
+    """The whole CSS viewport of a zoom of `scale`: `round(width / scale) x round(height /
+    scale)`, at least 1 px. `compare --width-only` runs both browsers at scale 1 with it."""
+    return max(1, round(viewport[0] / scale)), max(1, round(viewport[1] / scale))
+
+
+def effective(
+    viewport: tuple[int, int], scale: float, width_only: bool
+) -> tuple[tuple[int, int], float]:
+    """The window (device px) and the device scale factor that both browsers run with for
+    `--scale` and `--width-only`: `viewport` and `scale` as given, but with `width_only` the
+    whole CSS viewport of the zoom at scale 1."""
+    if width_only:
+        return width_only_viewport(viewport, scale), 1.0
+    return viewport, scale
+
+
+def reference_js(
+    names: list[str], system_fonts: bool, scale: float = 1.0, width_only: bool = False
+) -> int:
     """Generates the JavaScript-on references of the named fixtures of
-    `fixtures/js/` into `out/js-reference/NAME/`."""
+    `fixtures/js/` into `out/js-reference/NAME/` (`out/js-reference-x1.25/NAME/` at a
+    `scale` other than 1: Chromium has that real device scale factor and a window of the
+    fixture's viewport in device px; `out/js-reference-w1.25/NAME/` with `width_only`)."""
     status = 0
     for name in names:
         directory = paths.js_fixture_dir(name)
@@ -163,16 +214,18 @@ def reference_js(names: list[str], system_fonts: bool) -> int:
             log.error("%s: no fixture.json in %s", name, directory)
             status = 1
             continue
-        output = paths.js_reference_dir(name)
+        output = paths.js_reference_dir(name, scale, width_only)
         output.mkdir(parents=True, exist_ok=True)
+        window, device_scale = effective(meta.viewport, scale, width_only)
         result = asyncio.run(
             render_js_fixture(
                 directory,
                 meta.url,
                 output,
-                meta.viewport,
+                window,
                 parse_captured(meta.captured),
                 system_fonts,
+                device_scale,
             )
         )
         for url in result.missing:
@@ -186,8 +239,13 @@ def reference_js(names: list[str], system_fonts: bool) -> int:
     return status
 
 
-def reference(names: list[str], system_fonts: bool) -> int:
-    """Generates the references of the named fixtures (all if empty)."""
+def reference(
+    names: list[str], system_fonts: bool, scale: float = 1.0, width_only: bool = False
+) -> int:
+    """Generates the references of the named fixtures (all if empty). At a `scale` other
+    than 1 they go to `out/reference-x1.25/NAME/` (not into the fixture; Chromium has that
+    real device scale factor and a window of the fixture's viewport in device px), with
+    `width_only` to `out/reference-w1.25/NAME/`."""
     status = 0
     for name in names or list_fixtures():
         directory = paths.fixture_dir(name)
@@ -197,9 +255,16 @@ def reference(names: list[str], system_fonts: bool) -> int:
             log.error("%s: no fixture.json; capture the fixture first", name)
             status = 1
             continue
-        output = directory / REFERENCE_DIR
+        output = (
+            directory / REFERENCE_DIR
+            if scale == 1
+            else paths.scaled_reference_dir(name, scale, width_only)
+        )
+        if scale != 1:
+            output.mkdir(parents=True, exist_ok=True)
+        window, device_scale = effective(meta.viewport, scale, width_only)
         missing = asyncio.run(
-            render_fixture(directory, meta.url, output, meta.viewport, system_fonts)
+            render_fixture(directory, meta.url, output, window, system_fonts, device_scale)
         )
         for url in missing:
             log.warning("%s: not in fixture: %s", name, url)

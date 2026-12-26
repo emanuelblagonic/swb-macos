@@ -124,7 +124,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | NodeIterator tests     | `crates/web/tests/node_iterator.rs` (M9 feature 15a, ADR 0028 "Feature 15a": every case of `tools/probes/web-node-iterator.json` (41 cases, 104 queries) with Chromium's values in `node_iterator/cases.rs` (`swbtools web-cases`, `tools/swbtools/web_cases.py`; three equal runs of `swbtools probe --json`, then `just fmt`): the objects and descriptors of `NodeFilter` and `NodeIterator`, the arguments and conversions, each `SHOW_*` mask over documents, elements, fragments, detached subtrees and templates, `nextNode` and `previousNode` in many orders, the filter's results, `this`, errors and re-entry, the pre-removing steps for each way a node leaves (`remove`, `removeChild`, `replaceChild`, `replaceWith`, `innerHTML`, `outerHTML`, `textContent`, `innerText`, `replaceChildren`, `normalize`, moves with `appendChild`, `insertBefore`, `before`, `after`, `append`, `adoptNode`, a fragment's children) on a fixed tree, and on every tree of up to five nodes (every node, pointer before and after), roots that move to other documents, the parser's moves (adoption agency, foster parenting), DOMPurify's loops; `SWB_VALUES` lists the 6 departures with reasons; tests of the collector (an iterator with no other reference to its root, a moved reference across collections), 1,000,000 iterators made and dropped, 100,000 live iterators); `crates/engine/tests/frames/node_iterator.rs` (the 15 cases of `tools/probes/web-node-iterator-frames.json` with the values in `tests/data/web-node-iterator-frames.json`: realms of the iterator, its wrappers and its errors, filters of another realm, a removal in a frame, roots and nodes that move between documents, a frame that leaves the tree or navigates, a filter that removes its own frame, and (the fix round) a reference or a candidate that moves to a frame, a parser document or a `createHTMLDocument` document (3 equal runs: the reference stays the reference, `nextNode` returns it in its new document), a filter that moves the root to another document (the accepted node is the reference, the walk goes on in the new document) and a root that moves while the reference is outside its tree; `DEPARTURES` lists one row); unit tests in `crates/dom/src/iterator/tests.rs` (the rule of the steps, the index against the scan of the pointers, moves between arenas, pointers that leave for another arena and come back, a candidate in another arena, work counting, a removal far from the pointers that does not walk their ancestors, the entries of dead iterators, a chain of 200,000 levels); `crates/web/tests/node_iterator.rs` also holds Chromium's values for a filter that catches the error of its own nested call (`NESTED_CATCH_CHROMIUM`: Chromium's walk ends there; a longer form of the page crashes its renderer); hostile cases `node-iterator-*` (8) | no |
 | JavaScript engine tests | `Intl` against Chromium 159: `crates/js/tests/intl_chromium.rs` with `data/intl-*.tsv` (expression, tab, result), hostile cases in `intl_hostile.rs`; `crates/js/tests/vm.rs` (scripts and their expected output, compared with Node.js 22), `vm_limits.rs` (limits, termination, the time limit), `gc.rs` (the collector, roots, weak tables, accounting), `limits.rs` (the heap limit, no-GC regions, kind payloads), `objects.rs` (shapes, elements, the internal methods), with `tests/common/`. Each case runs with and without `HeapConfig::stress` (a collection at every safepoint) and fails if a collection finds a stale root. Front end: unit tests in `crates/js-syntax/src/`, `js-text` and `js-regexp`; regular expressions: `crates/js-regexp/tests/` (see "Regular expression tests") and the `RegExp` built-in: `crates/js/tests/builtins_regexp.rs`, `regexp_hostile.rs` (see "RegExp built-in tests"); `Proxy`: `builtins_proxy.rs`, `proxy_hostile.rs` (see "Proxy tests"); the weak collections: `builtins_weak.rs`, `weak.rs`, `weak_hostile.rs` (see "Weak collection tests"); `BigInt`: `builtins_bigint.rs`, `bigint_hostile.rs` (see "BigInt tests"); `ArrayBuffer` and `DataView`: `builtins_binary.rs`, `binary_hostile.rs` (see "ArrayBuffer and DataView tests"); the typed arrays: `builtins_typed.rs`, `typed_hostile.rs` (see "Typed array tests"); `Date`: `builtins_date.rs`, `date_hostile.rs` (see "Date tests"); `Intl`: `builtins_intl.rs` (see "Intl tests"); unit tests of the Python generators in `tools/tests/test_js_unicode_tables.py`, `test_js_time_zone_names.py` and `test_js_intl_data.py` | no |
 | test262 (ratchet)      | `crates/js/test262/` (`subset.txt`, `scores.json`; parse-only mode: `parse-skip.txt`, `parse-scores.json`); `just test262`, `just test262 --parse-only`, not part of `just check` | no |
-| Automation API tests   | `crates/automation/tests/headless.rs`; the engine's input as DOM events against Chromium's values: `crates/automation/tests/real_input.rs` (cases of `tools/probes/web-input-real.json`), the simple dialogs, `print()` and `navigator.clipboard`: `crates/automation/tests/window_dialogs.rs` (cases of `tools/probes/web-window-dialogs.json`, M8 feature 11c2, ADR 0028 section 13), forms from scripts: `crates/automation/tests/forms_script.rs` (cases of `tools/probes/web-forms-script.json` and `web-forms-selection.json`), the small DOM gaps of M9 feature 1: `crates/automation/tests/small_gaps.rs` (cases of `tools/probes/web-small-gaps.json`), the gaps of openstreetmap.org (M12 feature 2): `crates/automation/tests/osm_gaps.rs` (cases of `tools/probes/web-osm-gaps.json`; the hostile cases in `crates/web/tests/osm_gaps_limits.rs`), and the Ars Technica features: `crates/automation/tests/ars_technica.rs` (local fixture; with M9 feature 2 also its `document.write` requests), and the BBC features: `crates/automation/tests/bbc.rs` (local fixture; M9 feature 8; the links of the side menu: `bbc_menu_*`), the nesting of links, buttons and labels: `crates/automation/tests/nested_activation.rs` (see its row); Python client: `tools/tests/test_automation.py` | no |
+| Automation API tests   | `crates/automation/tests/headless.rs`; the engine's input as DOM events against Chromium's values: `crates/automation/tests/real_input.rs` (cases of `tools/probes/web-input-real.json`), the simple dialogs, `print()` and `navigator.clipboard`: `crates/automation/tests/window_dialogs.rs` (cases of `tools/probes/web-window-dialogs.json`, M8 feature 11c2, ADR 0028 section 13), forms from scripts: `crates/automation/tests/forms_script.rs` (cases of `tools/probes/web-forms-script.json` and `web-forms-selection.json`), the small DOM gaps of M9 feature 1: `crates/automation/tests/small_gaps.rs` (cases of `tools/probes/web-small-gaps.json`), the gaps of openstreetmap.org (M12 feature 2): `crates/automation/tests/osm_gaps.rs` (cases of `tools/probes/web-osm-gaps.json`; the hostile cases in `crates/web/tests/osm_gaps_limits.rs`), and the Ars Technica features: `crates/automation/tests/ars_technica.rs` (local fixture; with M9 feature 2 also its `document.write` requests), and the BBC features: `crates/automation/tests/bbc.rs` (local fixture; M9 feature 8; the links of the side menu: `bbc_menu_*`), the nesting of links, buttons and labels: `crates/automation/tests/nested_activation.rs` (see its row), page zoom (M24 step 3, ADR 0063): `crates/automation/tests/zoom.rs` (window cases of `tools/probes/zoom-chromium.json`; see "Probe page zoom"); Python client: `tools/tests/test_automation.py` | no |
 | Web API binding tests  | `crates/web/tests/bindings.rs` (the glue of the test IDL), `crates/web/tests/lazy_interfaces.rs` (the glue of the browser's IDL), unit tests in `crates/web/src/bindings/`; the generator: unit tests in `crates/webidl/src/`, the freshness test `crates/webidl/tests/freshness.rs` (see "Web API bindings") | no |
 | DOM change tests       | `crates/engine/tests/dom_changes.rs` (the change API of the engine, `Page::change_dom`: inserted and removed style sheets, attribute and text changes, removed elements, changed image sources; the parse in steps with JavaScript on renders as the parse without pauses) | no |
 | BBC link tests         | `crates/engine/tests/bbc_links.rs` (target 5: links that wrap blocks, the logo link with an inline SVG, chevron links, links in the open `details` menu, the `:hover` rules of the BBC style sheet) | no |
@@ -135,7 +135,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Bundled fonts.conf test | `crates/text/tests/fontconfig_bundled.rs` (system mode with `fixtures/fonts/fonts.conf` picks the fonts of directory mode with the bundled map; runs itself again in a child process with `FONTCONFIG_FILE`) | no |
 | Engine.IO polling tests (M16 step 2d, ADR 0028 "Implementation notes (M16 step 2d)") | `crates/engine/tests/engineio_polling.rs`: a local Engine.IO v4 server over HTTP long polling (a `Fetcher` with the open packet and its `sid`, a GET that waits for a packet or the ping interval, a POST of packets, a ping and its pong; the exchange of Chromium against the real 1.fm server, `out/m16-s2d/chromium-visit2-polling.json`) and three tests: a page that makes the XHR calls of Engine.IO's polling transport (the messages in order, a held GET answered later, the pong), the 1.fm page's own Socket.IO client with `transports: ["polling"]` (needs the local fixture `fixtures/js/onefm-chilloutlounge`; prints `skipped` without it), and the same client with the page's `["websocket", "polling"]` (no request and `connect_error` `timeout`, as in the page: swb has no `WebSocket`). No network | no |
 | GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_state.rs` (the records of M23 step 5b1: clears with clear values, masks and the scissor box across a present, `clearBuffer*`, blending, the depth and stencil tests, culling, an instanced draw, a vertex array object, buffer ranges, `getBufferSubData`, an upload over 64 MiB), `gpu_process_framebuffers.rs` (the records of M23 step 5b3: a multisampled renderbuffer resolved with a blit and read back, blits from the drawing buffer with and without `antialias` and into it, a layer of a 2D array texture as a color attachment, the zeros of a new renderbuffer, query results before the `Completed` of their flush, query records against the rules lose their context), `gpu_process_compressed.rs` (ADR 0181 section 2: the extensions that `Ready` names, compressed images and storage, bad compressed commands that each lose their context only), `gpu_process_pixel_buffers.rs` (ADR 0181 section 3: a pack into a buffer and uploads from one, transfers past the buffer that each lose their context only, packed bytes as the indices of a draw), `gpu_process_transform_feedback.rs` (ADR 0181 section 4: a capture with a pause and the count of its primitives, commands that break a rule of a capture and each lose their context only, captured bytes as the indices of a draw), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
-| Measurement probes     | Probe files in `tools/probes/` whose Chromium values went into tests or code and that no test reads at run time (run them with `swbtools probe`): `aspect-ratio.json` (the `aspect-ratio` property in block, flex, grid and inline-block boxes), `details.json`, `details-2.json` and `details-marker.json` (the `details` and `summary` boxes, the marker), `flex-auto-margins.json` (auto margins of flex items), `glyph-positions.json` (letter spacing, subpixel columns), `grid-button.json` (buttons as grid containers and items), `host-sizes-auto.json` (cases `host-*`: `:host`, `:host()` and `:host-context()`; `auto-box-*`: the box of an image with `sizes=auto`; `contain-*`: flex items with `contain`), `inline-svg.json` (inline `<svg>` sizes, baselines and descendants), `svg-symbol.json` (M12 feature 3b: `use` of a `symbol` as a viewport, `var()` in presentation attributes, the pins of the OSM sprite, `z-index` of flex and grid items, `appearance: none` on selects; `--with-swb` compares), `web-cookies.json` and `web-storage.json` (the script side of cookies and Web Storage), `web-embedding.json` (interface objects and brand checks of the embedding API), `web-fetch.json` (`Headers`, `Request`, `Response`, abort), `web-fonts-2.json` (variable font settings and font descriptors), `web-scripting.json` (the scripting flag: `noscript`, `@media (scripting)`) | no |
+| Measurement probes     | Probe files in `tools/probes/` whose Chromium values went into tests or code and that no test reads at run time (run them with `swbtools probe`): `aspect-ratio.json` (the `aspect-ratio` property in block, flex, grid and inline-block boxes), `details.json`, `details-2.json` and `details-marker.json` (the `details` and `summary` boxes, the marker), `flex-auto-margins.json` (auto margins of flex items), `glyph-positions.json` (letter spacing, subpixel columns), `grid-button.json` (buttons as grid containers and items), `host-sizes-auto.json` (cases `host-*`: `:host`, `:host()` and `:host-context()`; `auto-box-*`: the box of an image with `sizes=auto`; `contain-*`: flex items with `contain`), `inline-svg.json` (inline `<svg>` sizes, baselines and descendants), `svg-symbol.json` (M12 feature 3b: `use` of a `symbol` as a viewport, `var()` in presentation attributes, the pins of the OSM sprite, `z-index` of flex and grid items, `appearance: none` on selects; `--with-swb` compares), `web-cookies.json` and `web-storage.json` (the script side of cookies and Web Storage), `web-embedding.json` (interface objects and brand checks of the embedding API), `web-fetch.json` (`Headers`, `Request`, `Response`, abort), `web-fonts-2.json` (variable font settings and font descriptors), `web-scripting.json` (the scripting flag: `noscript`, `@media (scripting)`), `wikipedia-widths.json` (M24 step 4c: `multicol-refs-w*`, Wikipedia's references with `column-width: 30em` at container widths 700 to 1500 px, 2 columns in Chromium from 878.4 px; `fit-mid-item-w*`, a line that starts inside a text item and fits to 1/64 px; M24 step 4d: `lh-x*`, 66 line heights at six scales, and `mp-x*`, margins and paddings at six scales; `--with-swb` compares, with `--tolerance 0.001`. The `lh-x*` pages are 49,000 px high, where an `f32` step is 0.004 px, so only short pages compare exactly: keep new probe pages below about 10,000 px) | no |
 
 `cargo test` needs no network, no Python and no Chromium. Python and
 Chromium are needed only to capture fixtures, to regenerate the expected
@@ -184,6 +184,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just layout-refs [NAME...]` | `layout-refs [NAME...]`                | Writes `tests/layout/NAME.boxes.json` with Chromium. |
 | `just perf [NAME...]`        | `perf [NAME...] [--runs N] [--js]`     | Times swb's pipeline stages and the interaction (hover, scroll) per fixture; with `--js` the fixtures of `fixtures/js/` with JavaScript on ([performance.md](performance.md)). |
 | `uv run --project tools swbtools gui-pointer-lock` | `gui-pointer-lock [--swb PATH] [--json]` | Drives pointer lock in the GUI on a private Xvfb (see "GUI pointer lock"). |
+| `uv run --project tools swbtools gui-zoom` | `gui-zoom [--swb PATH] [--json]` | Drives page zoom in the GUI on a private Xvfb (see "GUI page zoom"). |
 | `uv run --project tools swbtools gui-voxel` | `gui-voxel [--swb PATH] [--renderer llvmpipe\|default] [--json]` | Plays the voxel game in the GUI of a `webgl` build on a private Xvfb (see "GUI voxel game"). |
 | `just tools gui-latency NAME` | `gui-latency NAME [--js] [--trace T] [--window WxH] [--json] [--log FILE] [--urls]` | Plays an input trace into the GUI on a private Xvfb and reports the input latency (see "GUI input latency"). Also `--url URL` for a live page. |
 | `just tools measure [NAME...]` | `measure [NAME...]`                  | Measures the Chromium behaviour that some of swb's data comes from (see "Measure Chromium behaviour"). `font-size-sweep` runs only when named. |
@@ -1009,6 +1010,54 @@ viewport screenshot), `reference-boxes-...json`, `reference-fullpage-...png`,
 `diff-...png`, `diff-fullpage-...png`, `report-...html`. The summary line
 prints the report path.
 
+#### At a scale: `compare --scale Z [--width-only]` (M24 steps 1a and 1c)
+
+`compare --scale Z` and `reference --scale Z [--js]` compare at a device
+scale factor Z, as a page zoom of Z gives it: a window of W x H device px
+(the fixture's viewport, 1280 x 800), so a CSS viewport of W / Z x H / Z,
+which is fractional (1163.64 x 727.27 at 1.1). Chromium runs with a real
+device scale factor, as described in "Probe page zoom (M24 step 1a)" (the
+same layout and pixels as a real zoom; DevTools' scale emulation is not);
+swb gets `--scale Z` and the fractional `--size` (swb accepts fractions):
+the `f32` value `W * (1 / Z)`, as swb's page zoom computes it, written
+with as many digits as the `f32` needs (`853.3334` at 1.5). The last bit
+decides the `srcset` choice where a candidate is exactly as wide as the
+image needs (M24 step 4b). The box dump is in CSS px; the pixel score
+compares the two device-pixel screenshots (both W x H). A page fixture
+holds the `srcset` candidates of a 1280 px window only: at a scale where
+swb asks for another candidate, the image is missing and the pixel score
+drops (`bbc` at 1.5: 0.9347 to 0.8764 after step 4b).
+
+`--width-only` (needs `--scale`): both browsers at scale 1 with the CSS
+viewport `round(W / Z) x round(H / Z)`. It is the baseline that separates
+the effect of the width from the effect of the scale: the **scale effect**
+is the score at `--scale Z` minus the score at `--scale Z --width-only`;
+the **width effect** is the width-only score minus the score at scale 1.
+
+The references are in `out/reference-xZ/NAME/` (page fixtures; the scale-1
+ones stay committed in the fixture) and `out/js-reference-xZ/NAME/`
+(`-wZ` with `--width-only`; `-x1.25`: the scale as `{Z:g}`). `compare
+--scale` makes a missing reference and never replaces one: delete the
+directory to capture it again after the fixture or the capture tool
+changed. Check a large loss against a fresh capture before you trust it:
+in step 4e the references of step 1c gave `hacker-news` at 0.8 a geometry
+loss of 0.91 that a fresh capture did not show (cause not found); all
+scaled references were captured again on 2026-12-25. `compare --js
+--scale` needs the scale-1 reference of `reference --js` and makes only
+the scaled ones. Output: `out/compare/NAME-xZ/` and `out/compare/js-NAME-xZ/`
+(`-wZ`); the summary line starts with `NAME-xZ` or `NAME-wZ`. Works with
+`--all` and `--js`; not with `--click`, `--full-page` (a full-page capture
+under a real scale is cut to whole CSS px) or `--update-scores`.
+At scale 1 the paths and command lines are as before
+(`tools/tests/test_probe_zoom.py`). `just compare --all --scale 1.25`
+passes the arguments through.
+
+The fixtures hold the `srcset` candidates that a width of 1280 CSS px at
+scale 1 picks. At other widths and scales both browsers ask for other
+candidates, which are missing (`not in fixture` in the log), and the two
+browsers lay out a failed image differently (roadmap backlog). The scale
+effect cancels most of this, the plain scores at a scale do not.
+
 To see which images swb requests (for example to check image source
 selection), run swb with `RUST_LOG=swb_engine=debug` and look for the
 `image request:` lines.
@@ -1302,7 +1351,23 @@ of the mouse look are not tested; no cursor image; the `Confined` grab). It reco
 `tools/tests/test_gui_voxel.py` (unit tests; the real run only when `SWB_WEBGL_BINARY` names a `webgl` binary, so
 `just check` does not run it).
 
-`gui-voxel` and `gui-pointer-lock` share `tools/swbtools/gui_checks.py`: the result type, the reader of the GUI
+### GUI page zoom (M24 step 5)
+
+`swbtools gui-zoom [--swb PATH] [--json]` (`tools/swbtools/gui_zoom.py`) starts a private Xvfb, two local HTTP
+servers (127.0.0.1 and 127.0.0.2, so two hosts) and the GUI on a page with a button, three words and listeners for
+keys and the wheel, and drives it with XTEST. Its 54 checks: the zoom keys (main row, keypad with Num Lock on and
+off, a held key gives one step), Ctrl + wheel, the plain wheel and the scroll offset after a step, a page that
+cancels the key and one that cancels the wheel, the percent button (its pixels, a click resets), the zoom per host
+with Back, Forward and reload, a click, a double click and a drag at 67 % and 150 % (`clientX`/`clientY` and the
+selection), the zoom keys with the address field focused and `-` and `0` typed into it without Ctrl, and a click
+in fullscreen at 150 %. Limits: Xvfb has desktop scale 1 only (other scales: unit tests of `window_to_page`, the
+thin lines and the composer); a wheel notch is two window events through XTEST, so the tool alternates press and
+release; the button's text is checked by its pixels and a unit test. Test: `tools/tests/test_gui_zoom.py` (skipped
+without `Xvfb` or the release binary). The keypad keys' default actions and events (scrolling with Num Lock off,
+typing, Enter in forms, the caret keys; Chromium's `key`, `code`, `keyCode` and `location`) are engine tests:
+`crates/engine/tests/keypad.rs` and `crates/engine/tests/scrolling.rs`.
+
+`gui-voxel`, `gui-pointer-lock` and `gui-zoom` share `tools/swbtools/gui_checks.py`: the result type, the reader of the GUI
 log, the clicks and moves, and the start and stop of Xvfb and the GUI. Its tests are `tools/tests/test_gui_checks.py`.
 
 ### Check that a refactoring does not change rendering
@@ -1505,6 +1570,9 @@ temporary directory, loaded by navigation.
   document that accepts the requests of scripts (`TestDocument::
   accepting_fetches` in `tests/common/mod.rs`) and gets the responses from
   the test (`ScriptRuntime::api_fetch_completed`).
+- `scale` and `window` (file and case, optional; M24 step 1a): a device
+  scale factor, and a case that runs in Chromium with a window for the
+  browser's own zoom; see "Probe page zoom (M24 step 1a)".
 - `steps` (case, optional; needs `"javascript": true`): input to send
   before the queries, in order, for the events of the user's input (M8
   feature 6d2). Chromium gets it through Playwright's mouse and keyboard
@@ -2644,6 +2712,245 @@ Virtual time inside a task (ADR 0028 section 7, "Virtual time inside a task"): t
 `crates/web/src/clock.rs` (`virtual_time_moves_with_the_work_of_the_scripts`); `compare --js` of the games and the
 hostile cases `virtual-time-endless-wait`, `virtual-time-many-reads` and `focus-fixup-100000-changes`
 (`hostile_cases/virtual_time.py`).
+
+### Probe page zoom (M24 step 1a)
+
+**At a scale.** `scale` (file and case, default 1; above 0 and at most 8,
+as swb's `--scale`): the device scale factor, as of a browser zoom. The
+case's `viewport` is then the window in device px, and the CSS viewport is
+`viewport / scale`, fractional (110 % of 1280 x 800: 1163.64 x 727.27).
+Chromium runs the case in a headless browser of its own, launched with
+`--force-device-scale-factor=Z` and `--window-size=floor(W / Z),floor(H /
+Z)` (Chromium rounds the device size of the window up, so the layout
+viewport is W / Z exactly), and a context without a viewport
+(`no_viewport`). This is a real device scale factor, not DevTools'
+emulation (`device_scale_factor` of a context, which the tools used in
+step 1a): under a real scale, as under a browser zoom, Chromium rounds
+border widths down to whole device px, rounds the heights of text lines to
+whole device px and shapes text at the device size; the emulation does
+none of this. Measured against the zoom of the window cases (`z9-*`, 67 to
+150 %): the boxes are equal (0.00 px), the pixels and the `ink` of borders
+and images are equal, and text is equal except 1 px in the vertical `bbox`
+of two `ink` rows at 110 %. Playwright's screenshot under a scale is cut to
+whole CSS px (1280 x 799 at 0.9), so the tools take it through DevTools
+(`Page.captureScreenshot` with a clip of `(W + 0.4) / Z x (H + 0.4) / Z`
+CSS px) and repeat the last row or column (right and bottom edges) when
+the image is 1 or 2 px short (at 1.75, for example); a screenshot of any other
+size is an error. Some scales cannot give a window of W x H device px: at
+3 (300 %), 2.25 and 6, `floor(1280 / Z) * Z` is 1278, so Chromium would lay
+out a whole CSS width where a zoomed window has a fractional one; the tools
+refuse them with the nearest window size. A `viewport` step (Playwright's
+viewport override) is an error in a case with a scale. swb gets `--scale Z`
+and the fractional `--size`. `boxes`
+are in CSS px; `pixels` reads the device pixel under each point
+(`round(left * Z)` plus `floor((x + 0.5) * Z)`, so that at scale 1 it is
+`left + x`); `ink` cuts the device pixels `round(edge * Z)` of the box out
+of a full-page screenshot (the same function for both browsers) and gives
+its `bbox` in device px. There is one browser per scale and window, started
+by the first case that needs it. At scale 1 nothing changes.
+
+**Window cases.** Playwright's keyboard and wheel go to the page through
+DevTools and never reach the browser's own shortcuts (zoom). A case (or
+file) with `"window": true` (needs `"javascript": true`) runs in Playwright's
+full Chromium (`headless=False`) on a private `Xvfb` that the tool starts and
+stops by its PID (`gui_latency.start_xvfb`, 5120 x 1440; it refuses the
+desktop's display), with input through XTEST (`xinput.XDisplay`); the code is
+`tools/swbtools/probe_window.py`.
+
+- One Chromium per case: Chromium keeps the zoom per host for the life of
+  a profile, so a case must not see the zoom of the case before it. The
+  profile directory has a short path (`~/.cache/swb-window-*` when the
+  temporary directory's path is long; removed after the case) and is also
+  Chromium's `TMPDIR`: a headed Chromium stops at its start with SIGTRAP
+  when that path is longer than about 100 characters (Unix socket paths),
+  as in a worktree. Flags: the test settings of `browser.py`,
+  `--ozone-platform=x11`, `--mute-audio`, `--hide-scrollbars` (a headed
+  Chromium has 15 px scrollbars that the headless shell and swb do not
+  have), no GPU flag. The environment has no `WAYLAND_*`, and `DISPLAY` is
+  the private display (`probe_window.chromium_environment`).
+- No viewport emulation. The tool resizes the X window (`move_resize`; Xvfb
+  has no window manager) until `innerWidth x innerHeight` is the case's
+  `viewport` at 100 %, and fails with a message if it cannot (a window
+  larger than the screen: at scale 2 use 800 x 500). `outerHeight` is then
+  the viewport plus about 87 px of browser interface.
+- `scale` of a window case is the desktop's scale factor:
+  `--force-device-scale-factor=Z`, and the window is `viewport * Z` X
+  pixels. The zoom multiplies it (`devicePixelRatio` is Z times the zoom).
+- Before the steps, the tool gives the X window the focus and waits until
+  the page has the keyboard focus (`document.hasFocus()`) and 300 ms more:
+  a key that comes earlier does not reach the page (the browser still
+  zooms). Each case starts with Num Lock off.
+- Steps (window cases only; an error elsewhere):
+  - `{"xkey": "ctrl+equal"}`: X key symbol names joined by `+`, pressed in
+    order and released in reverse; `ctrl`, `shift`, `alt` and `meta` stand
+    for `Control_L`, `Shift_L`, `Alt_L` and `Super_L`. A name stands for a
+    key code; no Shift is added: `plus` is the key `=` (the same code as
+    `equal`), so `ctrl+plus` is `ctrl+equal`, and the shifted form is
+    `ctrl+shift+equal`. `KP_0` and `KP_Insert` are one key code; Num Lock
+    decides which one the page sees. `"settle": MS` (default 200) waits
+    after the key.
+  - `{"xkeydown": "..."}` and `{"xkeyup": "..."}`: press and release
+    apart. The X server repeats a held key: the first repeat 660 ms after
+    the press, then every 40 ms (about 25 a second); the page sees
+    `keydown` with `repeat: true`.
+  - `{"xwheel": N, "at": [x, y], "modifiers": ["ctrl"]}`: moves the
+    pointer to the point (x, y) of the page area in CSS px at 100 % (screen
+    position = origin + point x scale), holds the modifiers, turns the
+    wheel N notches (button 4 for N < 0, up; 5 for N > 0, down; one press
+    and release per notch) and releases the modifiers. `"interval_ms"`
+    (default 30) between the notches, `"settle"` (default 200). XTEST has
+    only the wheel buttons: the pixel deltas of a touchpad cannot be sent.
+  - `{"xnumlock": true}` or `false`: Num Lock on or off (a press of the
+    `Num_Lock` key when the state differs; the page sees that key too).
+  - `{"goto": URL}` (Playwright's `goto`: any URL, also `about:blank` and
+    `file:`) and `{"reload": true}`; `back` and `forward` as before (add a
+    `wait`).
+  - `{"record": "EXPR"}`: evaluates EXPR in the current page and keeps
+    the value as a row `record  #N EXPR  VALUE`, also across navigations
+    (for the cases of the zoom per host). In other cases `record` is as
+    before.
+  - `eval`, `wait`, `click`, `hover` and `shot` run through Playwright as
+    before. A click under a browser zoom uses DevTools coordinates: do not
+    trust it.
+- The page's state between steps: a page script appends to an array
+  (`resize` listeners, `eval` steps), and a final `js` query returns it.
+- `pixels` and `ink` read the X screen (`XGetImage` of the page area), not
+  Playwright's screenshot, which under a browser zoom is cut to the
+  viewport's size in CSS px (853 x 533 at 150 %). They see the viewport
+  only (elements below it are white); the scale is the page's
+  `devicePixelRatio` at the time of the query.
+- Placeholders in the page, the resources, the steps and the `js` queries
+  of a window case: `$ORIGIN` (`http://127.0.0.1:PORT`), `$OTHER` (the
+  second port), `$LOCALHOST` (`http://localhost:PORT`, the same server under
+  another host name), `$LOCALHOST_OTHER` (`localhost` on the second port),
+  `$FOLDER` (`case-N`), `$FILEDIR` (the `file:` URL of the directory of the
+  case's files and resources, with a trailing `/`; window cases only).
+  `$LOCALHOST` and `$LOCALHOST_OTHER` also work in the cases with
+  `resources` or `http` that are not window cases.
+- `fixture` and `fixture_js` (window cases): the page is a fixture
+  (`fixtures/pages/NAME` or `fixtures/js/NAME`) with every request answered
+  from it (`Replayer`), Chromium offline, the page clock at the capture
+  time, and the waits of `reference --js`. The timing cases use it.
+- With `--with-swb` (M24 step 3) a window case runs in swb headless with
+  `--steps`: `xkey`, `xkeydown` and `xkeyup` go through
+  `input.browserKey` (the X names map to DOM keys and numpad codes;
+  `xnumlock` sets the Num Lock state of the numpad keys), `xwheel`
+  through `input.zoomWheel` (the point divided by the zoom, as the pointer
+  stays at its place on the screen), `goto` and `reload` through
+  `page.navigate` and `page.reload`; `settle` (at most 50 ms of page time)
+  and `interval_ms` are accepted; an `xwheel` step has at most 100 notches. `record` rows come from both browsers
+  (`attach_swb_values`). A window case with a `fixture` is still skipped:
+  the output has `CASE  swb    skipped: ...` (`swb_skipped` in JSON), and
+  the last line is `swb: N window case(s) skipped`. The exit status does
+  not change.
+
+Tests: `tools/tests/test_probe_zoom.py` (the keys and steps and their
+errors, the key order on a fake display, the wheel, the command lines and
+paths at scale 1 and at other scales, the placeholders, and window runs
+when Xvfb and Chromium are there).
+
+**The Rust test** (M24 step 3): `crates/automation/tests/zoom.rs` runs 51
+window cases of `zoom-chromium.json` (all but `timing-*` and `z9-*`, whose
+boxes and pixels `compare --scale` covers; step 4a added the three
+`scroller-*` cases) in swb with their steps
+(`swb_automation::run_steps_recording`) against a simulated server on
+`127.0.0.1` and `localhost`, two ports, and compares the `js` and `record`
+answers with Chromium's in `crates/automation/tests/data/zoom-chromium.json`
+(the rows of `out/m24/chromium-zoom-run1.json` plus `scroll-wrapped`;
+regenerate with `uv run --project tools swbtools probe --json
+tools/probes/zoom-chromium.json`, about 3 minutes, and keep the same
+cases). `ZOOM_CASE=NAME` runs one case, `ZOOM_DUMP=1` prints swb's
+answers; 26 s. The pages call `visualViewport`, which swb lacks: the test
+gives each page a stand-in and leaves out `vw`, `vh`, `vs` and the `vv-*`
+events on both sides. The module comment lists the other departures, each
+compared by a rule: `outerHeight` (Chromium's window has 87 px of
+interface) and `screen.*` (the X screen); the place of the first visible
+line far down a page at a fractional zoom within 0.25 px, and in
+`scroll-wrapped` that place, the scroll height and its maximum within 4 px
+(swb does not truncate margins to layout units; ADR 0063 section 5; `bw`,
+the `ResizeObserver` widths and the other values of the scroll cases are
+equal since step 4a); `innerWidth` and `clientWidth` within 1 px (Chromium's rule is
+not known); the `deltaY` of a `wheel` event by its sign (Chromium shows
+the zoom from before or after the notch); the repeats of a held key; the
+order of the frames' messages; timestamps, ports and paths. The second
+test, `srcset_candidates_follow_the_zoom`, checks that a zoom step chooses
+the `srcset` candidate again. Unit tests of the steps, the keys, the hosts
+and the view are in `crates/engine/src/page/zoom.rs`.
+
+**The scale test** (M24 step 4a): `crates/automation/tests/zoom_scale.rs`
+runs the 86 `z4-*` cases of `zoom-scale.json` in swb headless, each at
+its `scale`, and compares the `js` answers with Chromium's in
+`crates/automation/tests/data/zoom-scale.json` (one of three equal runs;
+only the `js` rows, without `label`; regenerate with `uv run --project
+tools swbtools probe --json --compact --case z4-...
+tools/probes/zoom-scale.json`, and keep the same cases). Numbers match
+within 1/64 device px (one layout unit) and a relative 1e-5. Each larger
+difference is a row of `DEPARTURES` with its largest accepted difference
+in device px and the reason (9 rows: `super` at 0.9, line-height drift
+at scale 1, where swb does not round line heights (step 4e), flex
+positions, form controls, the computed `outline-width: medium`, the
+document's `scrollHeight` at 0.8). A row that accepts
+nothing fails the test: remove it. `ZOOM_SCALE_CASE=NAME` runs one case,
+`ZOOM_SCALE_DUMP=1` prints swb's answers; 11.5 s in debug.
+
+**The case files.** `tools/probes/zoom-chromium.json` (70 window cases,
+JavaScript on, 1280 x 800 unless a case says otherwise; the browser's own
+zoom), `tools/probes/zoom-scale.json` (the 15 `z9-*` pages as headless
+cases with `scale`, which give the same answers as the window cases, and
+9 `z9-textwidth-*` cases: the widths and heights of one sentence at six font
+sizes and nine scales; and since M24 step 4a the 80 `z4-*` cases, ten
+kinds at 0.666667, 0.8, 0.9, 1, 1.1, 1.25, 1.5 and 2: `z4-lengths` (`width`
+and `height` px lengths), `z4-lines` (`normal` line heights, `sub` and
+`super`), `z4-text` (span widths: three families, five sizes, letter and
+word spacing), `z4-borders` (border and outline widths, `outline-offset`),
+`z4-flex` (line breaking), `z4-resolved` (`getComputedStyle` and element
+geometry), `z4-controls` (text fields, text areas, selects, small
+capitals), `z4-metrics` (ascent and descent of Liberation Sans, Serif and
+Mono at 16 sizes), `z4-webfont` (Roboto, the latin face of the YouTube
+fixture, and Liberation Sans as `@font-face` data URLs, subset to the
+glyphs `Xg` with fontTools: Chromium's answers are the same as with the
+whole fonts) and `z4-leading` (half-leading: sans and serif, 13 to 16 px,
+line heights 1.2 to 1.6, 20 and 23 px); each has a `js` query of the
+values and a `boxes` query, so that `--with-swb` prints swb's values next
+to Chromium's; and the 6 `z4-scroll-*` cases (fix round of step 4a) at
+0.666667, 0.8, 1, 1.1, 1.5 and 2: `scrollTop`, `scrollLeft` and
+`scrollHeight` of an `overflow: auto` box (3,333.7 px of content in
+200.7 px) and `scrollY` of a page of 5,001.3 px after `scrollTop =
+1235.3`, `1e9`, 0.5 and 0.25 and `scrollTo(0, 1235.3)`; 86 `z4-*` cases
+in all) and `tools/probes/zoom-images.json` (`missing-*`:
+failed images with and without `alt`, `width` and `height`, `srcset`,
+`picture`, `loading=lazy`; `srcset-*`: `currentSrc` for five `sizes`
+values at eight scales; `srcsetb-*` (104, M24 step 4b): candidates
+exactly as wide as the image needs: `px` source sizes near the boundary,
+`25vw`, `50vw` and `100vw` at 16 scales, `10vw`, `calc()`, a media query
+form, `<picture>` with `<source sizes>`, `x` descriptors; 152 cases in
+all). The 138 cases with `w` descriptors are the rows of the Rust test
+`srcset_choice_under_a_page_scale_follows_chromium`
+(`crates/engine/src/image_source/tests.rs`).
+
+| Cases | Question |
+|---|---|
+| `steps` | 12 x `ctrl+equal`, 20 x `ctrl+minus`, `ctrl+0`: the state after each key (`dpr`, `iw`, `ih`, `ow`, `sw`, `vw`, `vs`, `cw`, `bw` = the width of a `width: 100%` block, `mmExact`, `mmRound`, `mmDpi`: `matchMedia('(resolution: ...)')`) |
+| `form-*` (14) | each key form, Num Lock on and off for the keypad: the zoom after it, `keydown`, `keypress`, `keyup` |
+| `cancel-keydown`, `-keypress`, `-keyup` | a page that cancels the key |
+| `cancel-wheel-*` (5) | `wheel` listeners on the window and an element: default, active, passive |
+| `held-key`, `held-key-minus` | `xkeydown`, 1500 ms, `xkeyup` |
+| `wheel-top-*`, `wheel-scrolled-*` (8), `wheel-steps`, `wheel-plain` | Ctrl + wheel: 1 and 3 notches, up and down, at the top and scrolled; the `wheel` events and the scroll |
+| `events` | `resize`, `visualViewport` `resize` and `scroll`, `matchMedia` `change`, `ResizeObserver`, `scroll` per step, in order |
+| `scroll-*` (6) | a page of 24,000 px of numbered lines: `scrollY` and the first visible line after each step, at 5,000 px, at the top, at the end, a short page, `overflow-anchor: none`, 13 px into a line |
+| `scroller-fractional`, `scroller-5000`, `scroller-end` | an `overflow: auto` box of 300 lines (7,200 px in 300 px) with `scrollTop` set to 1234.56, 5,000 and its end, then 12 zoom steps: `scrollTop` and the range after each (whole device px under a zoom; M24 step 4a) |
+| `scroll-wrapped` | 150 paragraphs whose text wraps differently at each zoom, scrolled to 3,000 px: `scrollY` and the first visible paragraph and its offset after each step (scroll anchoring; M24 step 3) |
+| `host-*` (5) | the zoom per host: navigations (the same host, the other port, `localhost` on both ports), independence, Back, Forward, Reload, `about:blank` and `file:`, frames of other hosts |
+| `z9-*` (15) | text, borders and a rounded box, an image and a gradient at 67, 90, 110, 125 and 150 % by keys: `boxes`, `pixels`, `ink` |
+| `desktop-scale-2` | `scale: 2`: `ctrl+equal`, `ctrl+minus` twice |
+| `timing-*` (3) | the Wikipedia, YouTube and GitHub fixtures: the time from an `eval` to `resize` and to the first and second `requestAnimationFrame` after a `ctrl+equal` (a timing run: only with the owner's agreement) |
+
+Time: `zoom-chromium.json` 2 min 39 s (about 1 s to start each Chromium;
+the timing cases 15 to 25 s each for the fixture's load);
+`zoom-scale.json` 5 s; `compare --scale 1.25 senko-net` 1.3 s with the
+reference capture; all 14 page fixtures and 15 JavaScript fixtures at 8 and
+4 scales, each with `--scale`, `--width-only` and scale 1, 7.5 minutes (three
+runs at a time).
 
 ### Probe the voxel game (M23 step 1)
 

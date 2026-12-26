@@ -210,6 +210,7 @@ mod xpath;
 
 pub use broadcast_channel::BroadcastGroup;
 pub use clock::{ClockMode, ClockSeed, PageClock};
+pub use cssom_view::inner_height;
 pub use editing::data_transfer::TransferItems;
 pub use editing::user::{ClipboardAction, CompositionStep, UserEdit};
 pub use editing::{

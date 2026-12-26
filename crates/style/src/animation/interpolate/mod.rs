@@ -358,11 +358,14 @@ fn interpolate_typed(
         L::BorderSpacingHorizontal => number!(border_spacing_horizontal, 0.0, f32::MAX),
         L::BorderSpacingVertical => number!(border_spacing_vertical, 0.0, f32::MAX),
         L::OutlineOffset => {
-            s.outline_offset = crate::properties::compute::snap_outline_offset(lerp(
-                a.outline_offset,
-                b.outline_offset,
-                p,
-            ));
+            s.outline_offset = if a.outline_offset == b.outline_offset {
+                a.outline_offset
+            } else {
+                crate::properties::compute::snap_outline_offset(
+                    lerp(a.outline_offset, b.outline_offset, p),
+                    1.0,
+                )
+            };
             true
         }
         L::BorderTopWidth => border_width(
@@ -622,9 +625,16 @@ fn round_integer(v: f32) -> i32 {
     rounded.clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
 }
 
-/// A border or outline width: not negative, snapped as at compute time.
+/// A border or outline width: not negative, snapped as at compute time at
+/// scale 1. Equal end values (snapped at the page scale) stay as they are.
+/// Not done: the snapping in device px of a width between two other widths
+/// at a page scale other than 1 (ADR 0063 section 5).
 fn border_width(out: &mut f32, a: f32, b: f32, p: Blend) -> bool {
-    *out = crate::properties::compute::snap_border_width(lerp(a, b, p).max(0.0));
+    *out = if a == b && matches!(p, Blend::Between(_)) {
+        a
+    } else {
+        crate::properties::compute::snap_border_width(lerp(a, b, p).max(0.0), 1.0)
+    };
     true
 }
 

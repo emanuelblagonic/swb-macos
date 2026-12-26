@@ -399,7 +399,13 @@ impl LengthUnit {
             LengthUnit::Px => (1.0, 1.0),
             LengthUnit::Em | LengthUnit::Rem => (env.root_font_size, 1.0),
             LengthUnit::Ex | LengthUnit::Ch => (env.root_font_size, 2.0),
-            LengthUnit::Vw => (w, 100.0),
+            LengthUnit::Vw => {
+                // The fraction first: `vw` as Chromium's `f32` arithmetic
+                // has it (the `srcset` choice at an exact boundary under a
+                // page scale, `swb_engine`'s `image_source`: 25vw of
+                // 853.3333 px).
+                return w * (value / 100.0);
+            }
             LengthUnit::Vh => (h, 100.0),
             LengthUnit::Vmin => (w.min(h), 100.0),
             LengthUnit::Vmax => (w.max(h), 100.0),
@@ -784,8 +790,10 @@ fn parse_value(ty: ValueType, input: &[ComponentValue]) -> Option<Value> {
             let (dppx, unit) = match unit.to_ascii_lowercase().as_str() {
                 "dppx" => (value, "dppx"),
                 "x" => (value, "x"),
-                "dpi" => (value / 96.0, "dpi"),
-                "dpcm" => (value * 2.54 / 96.0, "dpcm"),
+                // In `f64` and then rounded once: a zoom's `devicePixelRatio` (an
+                // `f32`) times 96 as dpi must give the ratio back (M24 step 3).
+                "dpi" => ((f64::from(value) / 96.0) as f32, "dpi"),
+                "dpcm" => ((f64::from(value) * 2.54 / 96.0) as f32, "dpcm"),
                 _ => return None,
             };
             Value::Resolution(dppx, value, unit)
@@ -1076,6 +1084,14 @@ impl Feature {
 /// Compares an environment value with a query value.
 fn compare(actual: &Actual, value: Value, env: &MediaEnvironment) -> Option<std::cmp::Ordering> {
     match (actual, value) {
+        // A resolution that was written as a number of dpi of an `f32` ratio
+        // is that ratio to within the rounding of the unit conversion (a
+        // page zoom's `devicePixelRatio` is an `f32`).
+        (Actual::Number(a), Value::Resolution(v, _, "dpi" | "dpcm"))
+            if (a - v).abs() <= 2.0 * f32::EPSILON * a.abs().max(v.abs()) =>
+        {
+            Some(std::cmp::Ordering::Equal)
+        }
         (Actual::Number(a), Value::Number(v) | Value::Resolution(v, ..)) => a.partial_cmp(&v),
         (Actual::Number(a), Value::Length(v, unit)) => a.partial_cmp(&unit.to_px(v, env)),
         (Actual::Number(a), Value::Zero) => a.partial_cmp(&0.0),
@@ -1290,6 +1306,27 @@ mod tests {
 
     fn eval(query: &str) -> bool {
         MediaQueryList::parse_str(query).matches(&env())
+    }
+
+    #[test]
+    fn a_zooms_resolution_in_dpi_equals_its_ratio() {
+        // 90 %: `devicePixelRatio` is the `f32` 0.9, and a page asks for
+        // `(resolution: 86.4dpi)`, 0.9 * 96 (M24 step 3).
+        let zoomed = MediaEnvironment {
+            device_pixel_ratio: 0.9,
+            ..env()
+        };
+        let matches = |query: &str| MediaQueryList::parse_str(query).matches(&zoomed);
+        assert!(matches("(resolution: 86.4dpi)"));
+        assert!(matches("(resolution: 0.9dppx)"));
+        // The tolerance is for the conversion from dpi and dpcm only: a ratio
+        // in dppx just above the scale stays above it.
+        let one = MediaEnvironment {
+            device_pixel_ratio: 1.0,
+            ..env()
+        };
+        assert!(!MediaQueryList::parse_str("(min-resolution: 1.0000002dppx)").matches(&one));
+        assert!(!MediaQueryList::parse_str("(resolution: 1.0000002x)").matches(&one));
     }
 
     #[test]

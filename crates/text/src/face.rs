@@ -131,6 +131,9 @@ pub(crate) struct LoadedFace {
     /// For a web font face: `size-adjust` as a ratio. It scales the font
     /// size for shaping, metrics and rasterization.
     pub(crate) size_adjust: f32,
+    /// True for a web font face (`@font-face`), false for a face of a font
+    /// source (the system's fonts, the bundled ones).
+    pub(crate) web: bool,
     /// For a web font face: `ascent-override`, `descent-override` and
     /// `line-gap-override` as ratios of the adjusted font size.
     pub(crate) metric_overrides: MetricOverrides,
@@ -219,6 +222,7 @@ impl LoadedFace {
             adaptation: None,
             bitmaps: None,
             size_adjust: 1.0,
+            web: false,
             metric_overrides: MetricOverrides::default(),
             variation_settings: Arc::from([]),
             features: Arc::from([]),
@@ -250,19 +254,19 @@ impl LoadedFace {
 
     /// The size for the metrics of the face at a font size of `size` px:
     /// another one only for the emoji font of macOS
-    /// ([`crate::color_bitmap`]), whose size depends on device pixels.
-    pub(crate) fn metrics_size(&self, size: f32, device_scale: f32) -> f32 {
+    /// ([`crate::color_bitmap`]), whose rule is for device pixels.
+    pub(crate) fn metrics_size(&self, size: f32) -> f32 {
         if self.bitmaps.is_some() {
-            color_bitmap::used_size(size * device_scale) / device_scale
+            color_bitmap::used_size(size)
         } else {
             size
         }
     }
 
     /// The size for the advances of the face, as [`LoadedFace::metrics_size`].
-    pub(crate) fn advance_size(&self, size: f32, device_scale: f32) -> f32 {
+    pub(crate) fn advance_size(&self, size: f32) -> f32 {
         if self.bitmaps.is_some() {
-            color_bitmap::side(size * device_scale) / device_scale
+            color_bitmap::side(size)
         } else {
             size
         }
