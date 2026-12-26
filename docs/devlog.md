@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-26: the M25 plan (small features from the swb-macos fork)
+
+- A static review of the fork swb-macos (104 commits, about 150k lines of
+  hand-written code) found good code inside the features, but commits
+  that mix unrelated features, behaviour that is on only on macOS in
+  shared code, and expected values from Chrome 159 on macOS. The owner
+  chose to take the shared-code features in five milestones, M25 to M29,
+  and to leave out the HTTP cache, SRI and CORS, IndexedDB, WebAssembly,
+  ICU4X, tabs and the macOS port itself (roadmap, "M25 to M29").
+- The code comes from the fork's commit 71049cec and is adapted; every
+  expected value is measured again in Chromium 148 with the probe tool.
+- The license: `LICENSE` now names "the swb contributors", listed in
+  the new `CONTRIBUTORS.md` (owner).
+- Each step is committed after its review and the full checks; the
+  owner reviews each milestone at its end. Decisions inside a step
+  follow the orchestrator's recommendation and are listed in the devlog
+  for that review.
+- Scores at the base (f8b88997) for the exit: `just compare` and
+  `compare --js --all`, kept in `out/m25/`.
+- Next: step 1, the referrer and the Fetch Metadata headers.
+
 ## 2026-12-26: workflow review after M24
 
 - Measured from the session transcripts: of the 45.5 h of M24, agents

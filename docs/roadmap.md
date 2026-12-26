@@ -689,6 +689,182 @@ tried it on 2026-12-26: "all looks fine".
 Details: devlog, 2026-12-24 to 2026-12-26. Works list and step results:
 [milestone records](milestone-records.md#m24).
 
+## M25 to M29: features from the swb-macos fork
+
+The fork swb-macos (Emanuel Blagonic, see
+[CONTRIBUTORS.md](../CONTRIBUTORS.md)) ported swb to macOS and added
+many features in shared code. The owner chose to take the shared-code
+features in five milestones (2026-12-26). No new target pages. Rules for
+the five milestones:
+
+- The code comes from the fork's commit
+  `71049cec3e36f46e1d2f7dd7412c94b52e249ce0`, for its provenance, and is
+  adapted to swb: the code conventions, the structure of main (M24
+  changed files that the fork changed too), the tests and the docs. The
+  fork's later commits are not used. The commit message of each step
+  names the fork's files that it uses.
+- The fork's expected values are Chrome 159's on macOS, most of them
+  written down by hand. Each feature gets probe cases in `tools/probes/`
+  with Chromium 148's output (three equal runs), and swb's tests compare
+  with that output. Where Chromium 148 differs from the fork's code,
+  Chromium 148 is right; a difference that stays is a departure with
+  its reason.
+- Behaviour that the fork turns on only on macOS
+  (`cfg!(target_os = "macos")` in shared code) is turned on for all
+  platforms or left out. Not taken: the platform constants as such
+  (a later port gets a runtime platform setting instead).
+- New hostile cases for each new interface that a page can drive.
+- Each step is committed after its review and the full checks. The
+  owner reviews each milestone at its end; decisions inside a step
+  follow the orchestrator's recommendation and are listed for that
+  review in the devlog.
+- Exit of each milestone: every feature's probe cases match Chromium
+  148 or are listed departures; no score of the page fixtures
+  (`fixtures/scores.json`) or of the JavaScript fixtures
+  (`out/js-scores.json`) is lower than at the milestone's base; the
+  hostile set passes; the checks pass. An exit test
+  `crates/automation/tests/mNN_exit.rs` records the verdicts, as in M24.
+
+Not planned (owner, 2026-12-26): the HTTP cache and `<link
+rel=preload>`, Subresource Integrity and CORS for `crossorigin`
+resources, IndexedDB, WebAssembly, `Intl` for 77 languages (ICU4X),
+`window.opener` and messages between tabs, the script limits of a
+window, tabs and the other parts of the fork's browser UI, the macOS
+port itself (Core Text, Core Audio, the window, WebGL on CGL), the
+fork's WebGL features, and the drawn form controls of macOS.
+
+## M25: small features from the fork
+
+### M25 plan
+
+Base: f8b88997. Works list:
+
+1. Network: the `Referer` header with `Referrer-Policy` (documents,
+   subresources, `fetch()`, frames, workers; until now swb sends none);
+   `Sec-Fetch-Dest`, `Sec-Fetch-Mode`, `Sec-Fetch-Site`,
+   `Sec-Fetch-User` and `Upgrade-Insecure-Requests`; a top-level
+   document follows its `<meta http-equiv=refresh>` and the `Refresh`
+   header (frames already do); the certificate store loads at the first
+   request, not at the start.
+2. Fetch and Blob: synchronous `XMLHttpRequest` in a window (bounded by
+   the task time limit); `blob:` URLs for images, scripts, modules,
+   `import()`, style sheets and fonts; the images of revoked Blob URLs
+   that nothing shows any more are freed.
+3. Script interfaces: all methods of `console`; `CompressionStream` and
+   `DecompressionStream`; `navigator.getGamepads()` (swb knows no
+   gamepads); Resource Timing (entries of type `resource`, also for
+   `fetch()`, and `PerformanceObserver`) and the `stack` of a
+   `DOMException`; `ResizeObserver` and `IntersectionObserver` accept
+   elements of other documents.
+4. JavaScript: a short path in the interpreter for element reads and
+   writes of arrays and typed arrays (same results, less time).
+5. Style and images: a rule with several classes is filed under its
+   rarest class (speed); `getComputedStyle` gives the initial value of
+   the properties that swb does not support; images turn as their Exif
+   orientation says; `conic-gradient()` and
+   `repeating-conic-gradient()` paint; radial and conic gradients work
+   as masks. Measured first, then on for all platforms only if Chromium
+   148 on Linux does the same: rounded corners clip the content of
+   `<img>`; `text-align` moves the static position of an absolutely
+   positioned box without offsets.
+6. Raster: layers from 192 Ki pixels composite on up to 6 threads; the
+   fast paths of images at whole pixels use the threads too; image fills
+   in bands (the fork's `IMAGE_BANDS`, macOS only there) are measured
+   for speed and pixel differences, and one value holds for all
+   platforms.
+7. Media: a paused video that becomes visible between the decode of a
+   frame and the update that would show it gets its pixels.
+8. Exit, as for M25 to M29 above, with hostile cases for Blob URLs,
+   compression streams (bombs, endless input), `console` with large and
+   cyclic objects, the Resource Timing buffer, synchronous XHR in loops
+   and refresh loops.
+
+The license notice: [CONTRIBUTORS.md](../CONTRIBUTORS.md) lists the
+contributors, and `LICENSE` names them (owner, 2026-12-26; in the plan's
+commit).
+
+Not in M25: the parts of the fork's commits that belong to other
+features: script limits of a window and the macOS text weight
+(ac85ce0d, 241ce14c), "the user's navigation wins" (5bab7c2f), the
+macOS raster scale and the WebGL early flush (6367f900), the IOSurface
+window (ec4716dc), SVG images on canvases (a273dbfe, in M26), the
+obsolete reflected members and `ARIAMixin` (4e721b24, in M26), aspect
+ratios of controls (dc4c69c2, in M28).
+
+Steps (each: `implementer`, then one `reviewer`, then the full checks in
+main):
+
+1. Works item 1. ADR 0064 (the referrer and the headers of Fetch
+   Metadata), which replaces "swb sends no `Referer`" in ADR 0012, 0028
+   and 0031. The probe server logs the `Referer`, `Sec-Fetch-*` and
+   `Upgrade-Insecure-Requests` request headers. Fork: 88484747
+   (`net/src/referrer.rs`, `engine/src/referrer.rs`), d790de38
+   (`net/src/fetch_metadata.rs`), de0f4e5d and 3c61292c
+   (`engine/src/page/frame_load.rs`, refresh), 7097d25b (only the
+   certificate store in `net/src/network/http.rs`).
+2. Works item 2. Fork: a273dbfe (`web/src/xhr.rs`,
+   `engine/src/document/api_fetches.rs`, `engine/src/request_queue.rs`;
+   not the canvas and WebGL parts), 05596c0e (`engine/src/document/blobs.rs`,
+   `net/src/builtin.rs`, `net/src/request.rs` and the loaders), 241ce14c
+   (only `engine/src/blob_images.rs` and its hooks).
+3. Works items 3 and 4. Fork: de0f4e5d (`js/src/builtins/console.rs`),
+   4e721b24 (`web/src/streams/compression.rs`, `deflate.rs`,
+   `web/idl/compression.idl`), 241ce14c (`getGamepads`), 6dba543a
+   (`web/src/performance/`, `net/src/timing.rs`, the `DOMException`
+   stack), ac85ce0d (the observers), 6367f900
+   (`js/src/object/element_access.rs`, `ops.rs`, `vm/interp.rs`).
+4. Works item 5. Fork: ac85ce0d (`style/src/stylist.rs`; the static
+   positions in `layout/src/block.rs`, `inline/lines.rs`,
+   `positioned.rs`), dc4c69c2 (`style/src/cssom/resolved/initial.rs`),
+   5bab7c2f (`paint/src/image.rs`, `image_animation.rs`), 6dba543a (the
+   conic gradients and masks in `paint/src/raster/` and
+   `style/src/parse/`), 4e721b24 (the clip of `<img>` in
+   `paint/src/display_list/builder.rs`). The fork's
+   `tools/probes/css-conic-gradient.json` is measured again.
+5. Works items 6 and 7, with `just check-media`. A timing run of the
+   raster before and after (`just perf`). Fork: ec4716dc
+   (`paint/src/raster/parallel.rs`, `composite.rs`, `raster.rs`),
+   db458fdc and 6367f900 (the image fast paths on threads;
+   `media/src/pipeline/mod.rs`).
+6. Exit: the scores against the base, the hostile set (also
+   `hostile-media`), `crates/automation/tests/m25_exit.rs`, the
+   maintenance (CLAUDE.md), then the owner's review and the commits.
+
+## M26: DOM members, XML, the 2D canvas (planned)
+
+From the fork: `FontFace` and `document.fonts`, customized built-in
+elements and `ElementInternals`, `valueAsNumber` and the other control
+members, `setHTMLUnsafe` and `getHTML`, `XMLSerializer`, XPath 1.0, the
+obsolete reflected members and `ARIAMixin`, the XML parser of
+`DOMParser`; the rest of the 2D canvas (`measureText`, `strokeText`,
+`Path2D`, `roundRect`, patterns, shadows, `filter`, `toBlob`,
+`ImageBitmap`, `OffscreenCanvas` with a 2D context) and SVG images on
+canvases. The plan is written when M25 is done.
+
+## M27: editing and sockets (planned)
+
+From the fork: `contenteditable`, `designMode`, `execCommand`,
+`Selection.modify`, clipboard events; `WebSocket`, `EventSource` and
+`BroadcastChannel` in pages and workers. The probe tool first gets a
+WebSocket and event-stream server.
+
+## M28: CSS and rendering (planned)
+
+From the fork: CSS nesting and its CSSOM; `aspect-ratio` on controls
+and on flex and grid containers; a scroll moves the kept pixels instead
+of drawing the page again (exact pixels; if that fails, the step is left
+out and the owner looks at a build); `Element.animate()` and the Web
+Animations API; the fork's second set of CSS properties, split into
+features (smooth scrolling and `scrollend`, scroll snap, 3D transforms,
+`border-image`, `background-blend-mode` and the small painting
+properties). The owner tries smooth scrolling and the scroll in the GUI.
+
+## M29: multi-column layout (planned)
+
+From the fork: `column-count`, `column-width`, column rules, spanners,
+balancing and nested columns, with a cap on the relayouts of nested
+balancing and hostile cases.
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item

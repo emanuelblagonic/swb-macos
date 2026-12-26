@@ -834,6 +834,14 @@ Format: source, license (for code), what it influenced.
 
 ## Projects
 
+- swb-macos (MIT; https://github.com/emanuelblagonic/swb-macos), Emanuel
+  Blagonic's fork of swb: the macOS port and features in shared code.
+  Since M25, swb takes features from the fork's commit
+  `71049cec3e36f46e1d2f7dd7412c94b52e249ce0` (the fork's later commits
+  are not used): its code is adapted to swb's rules, and every expected
+  value of its tests is measured again in Chromium 148 (the fork measured
+  Chrome 159 on macOS). The commit message of each step names the fork's
+  files that it uses. The author is in [CONTRIBUTORS.md](../CONTRIBUTORS.md).
 - re_rav1d 0.1.3 (BSD-2-Clause, with a part derived from `dav1d-rs`, MIT;
   https://crates.io/crates/re_rav1d), a Rust port of dav1d (BSD-2-Clause,
   VideoLAN) — a dependency of `swb-paint` (ADR 0055): the AV1 decoder of
