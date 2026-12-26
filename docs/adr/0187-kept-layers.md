@@ -27,7 +27,8 @@ frame (ADR 0044 section 18) cannot use that, because a moved pixel is a changed 
 
 What is painted between and above movers goes to the lowest layer that keeps the paint order. Boxes that move against
 each other when the page scrolls down count as overlapping if their columns overlap, and all of them do if the page
-scrolls in both directions. So a scroll does not change the division, and it is made once for a display list. A clip around a mover becomes a clip of the step. A `backdrop-filter` is a step between the layers.
+scrolls in both directions. So a scroll does not change the division, and it is made once for a display list. A clip
+around a mover becomes a clip of the step. A `backdrop-filter` is a step between the layers.
 
 Some lists cannot be divided. What reads the pixels below it (blend modes, a `backdrop-filter` inside a turned box) or is
 drawn as one group (filters, masks) must not have movers inside or below it. Then the window draws the page as before,
@@ -40,14 +41,20 @@ these pixels (and more than 512 MB) together. A page that was over a limit of pi
 
 ### 2. Tiles
 
-Each layer has a grid of 1024 x 256 px, with 1 px of the neighbours around a tile. A frame draws the tiles that show
-and are new or changed. The change is the damage of the layer's own list (`list_damage`), with the media keys of images,
-videos and canvases; a list that is the same object as in the last frame is not compared. A tile that does not show remembers its damage. Tiles that do not show go when the textures are
-larger than 256 MB and than 4 windows, the oldest first.
+Each layer has a grid of 1024 x 256 px, with 1 px of the neighbours around a tile. A frame draws the tiles that show and
+are new or changed. The change is the damage of the layer's own list (`list_damage`), with the media keys of images,
+videos and canvases; a list that is the same object as in the last frame is not compared. A tile that does not show
+remembers its damage. Tiles that do not show go when the textures are larger than 256 MB and than 4 windows, the oldest
+first.
 
 What a frame draws of a layer is a raster of parts, in bands on several cores (ADR 0186). Parts far from each other are
 rasters of their own: a group with a filter is as large as the box around all parts of a raster. On linear.app, frames
 with a column and a caret far from it took 78 to 139 ms, and frames with the column alone 12 to 24 ms.
+
+A layer that an animation scales keeps its pixels while the scale changes: its resolution is the scale rounded up to a
+power of two, as for the layers of ADR 0044 section 19. A layer of more than 2 million pixels has four steps between these
+powers. A picture over the whole window that goes from 1.12 to 1 had four times the pixels that showed, took 60 ms for a
+frame and lost its blur, because it was over the work limit of the filters.
 
 A box snaps to the same pixel in all tiles, because positions are rounded to a grid before the origin of the tile is
 subtracted.
@@ -86,15 +93,16 @@ headless mode and the tests of pages draw as before.
 
 ## Checks
 
-- `scene/tests.rs`: hand-made lists, and 150 random lists with fixed and sticky boxes, masks, clips and
-  filters, each changed three times and drawn at two scroll offsets, put together by `scene::software` and compared with one raster of the list.
+- `scene/tests.rs`: hand-made lists, and 150 random lists with fixed and sticky boxes, masks, clips and filters, each
+  changed three times and drawn at two scroll offsets, put together by `scene::software` and compared with one raster of
+  the list.
 - The frame oracles of the engine (`tests/common/damage.rs`) draw every frame of their pages in layers too, with the
   same textures from frame to frame.
-- `gui/compose.rs`: windows with toolbar, bubble and scrolling, in software and on the graphics card, against the
-  pixels of the simple path.
+- `gui/compose.rs`: windows with toolbar, bubble and scrolling, in software and on the graphics card, against the pixels
+  of the simple path.
 - `window.screenshot` with `shown` gives the last frame as the card draws it. Four pages were compared with their plain
-  pictures at two device px: except for what moved between the two, at most 124 of 4.6 million pixels differ by more than
-  24 levels.
+  pictures at two device px: except for what moved between the two, at most 124 of 4.6 million pixels differ by more
+  than 24 levels.
 
 What is turned, scaled or placed at a part of a pixel has other edges than in one raster: the card samples kept pixels,
 the raster draws the shape again. The 124 pixels are two small arrows in a sticky box, one pixel higher or lower. The
@@ -113,11 +121,12 @@ Apple M1 Max, two device px per CSS px, medians in ms. "Bands" is ADR 0186.
 | Classified ads | | | | 153 | 64 | 0.4 |
 | notion.com | | | | 158 | 54 | 0.9 |
 
-The sports club shows 30 pictures a second in the window, which is all that the display of 30 Hz can show (4 to 11 before),
-with about 40 % of a core instead of 210 %. While it scrolls, it shows 22: pictures are decoded on the page thread when
-they first show (roadmap). The footprint of the process grows by 75 to 140 MB.
+The sports club shows 30 pictures a second in the window, which is all that the display of 30 Hz can show (4 to 11
+before), with about 40 % of a core instead of 210 %. While it scrolls, it shows 22: pictures are decoded on the page
+thread when they first show (roadmap). The footprint of the process grows by 75 to 140 MB.
 
-The animation of notion.com changes a small part of the page and gains nothing (2 to 8 ms with both ways, from run to run).
+The animation of notion.com changes a small part of the page and gains nothing (2 to 8 ms with both ways, from run to
+run).
 
 ## Known limits
 

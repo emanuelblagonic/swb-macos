@@ -17,6 +17,9 @@ in commit messages, ADRs and other docs.
   - Two small parts far from each other were one raster, with a filter over everything between them.
   - The parse of long `data:` addresses took 16 % of the main thread, at each use of the image. The key is kept now.
 - The page has the rate of the display. A display of 30 Hz got two rendering updates for each picture.
+- The last look at the log found a warning that the old way did not give: a blur was left out while a page loaded. A
+  large layer that shrinks slowly had four times the pixels that it showed. Its resolution has finer steps now: 3 frames
+  of the first 12 s take more than 30 ms, 13 before.
 - The review found the errors that no page had shown: what a page that scrolls sideways puts above a fixed box, a
   `backdrop-filter` inside a turned box, and pages that could take gigabytes of textures. The tests had missed the first
   because they divided the list again for each scroll offset; a page does not.

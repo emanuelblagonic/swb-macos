@@ -255,6 +255,30 @@ fn an_animated_box_moves_without_drawing() {
 }
 
 #[test]
+fn a_large_layer_has_little_more_pixels_than_it_shows() {
+    let scales = |side: f32| {
+        let of = |zoom: f32| {
+            let zoom = Matrix::new(zoom, 0.0, 0.0, zoom, 0.0, 0.0);
+            let list = finished(&[
+                push(GroupTransform::Matrix(zoom), true),
+                rect(0.0, 0.0, side, side, RED),
+                DisplayItem::PopTransform,
+            ]);
+            let scene = Scene::build(&list, 2.0, Point::default(), DOWN);
+            let scene = scene.expect("the list is divided");
+            scene.layers.last().expect("the box has a layer").scale
+        };
+        [0.5, 1.000_01, 1.12, 1.4, 2.0, 3.0].map(of)
+    };
+    assert_eq!(scales(100.0), [2.0, 4.0, 4.0, 4.0, 4.0, 8.0]);
+    let large = scales(1000.0);
+    let steps = [2.0, 2.0, 2.378_4, 2.828_4, 4.0, 6.727_2];
+    for (scale, step) in large.iter().zip(steps) {
+        assert!((scale - step).abs() < 1e-3, "{large:?}");
+    }
+}
+
+#[test]
 fn a_backdrop_filter_reads_the_layers_below() {
     let items = [
         rect(0.0, 0.0, 160.0, 400.0, RED),

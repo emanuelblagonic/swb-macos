@@ -32,6 +32,10 @@ const MAX_STEPS: usize = 400;
 /// The most groups inside each other that are drawn into a surface of their own.
 const MAX_GROUPS: usize = 8;
 
+/// The most pixels of a group at a scale that is rounded up to a power of two
+/// ([`Build::layer_scale`]).
+const MAX_COARSE: f32 = 2048.0 * 1024.0;
+
 /// The most boxes that a layer keeps for the overlap test, before they become
 /// their bounding box.
 const MAX_AREAS: usize = 48;
@@ -52,6 +56,8 @@ pub(super) struct Space {
     pub(super) resampled: bool,
     /// What names the space in the next frame: the first node inside.
     node: Option<NodeId>,
+    /// The bounds of its content (its coordinates).
+    bounds: Rect,
 }
 
 /// A clip around a layer or a step.
@@ -178,6 +184,7 @@ impl Scene {
             anchor: 0,
             resampled: false,
             node: None,
+            bounds: Rect::default(),
         };
         let mut build = Build {
             items,
@@ -527,7 +534,10 @@ impl Build<'_> {
         inside: std::ops::Range<usize>,
         state: &State,
     ) -> Result<(), Undivided> {
-        let Some(DisplayItem::PushTransform { transform, .. }) = self.items.get(i) else {
+        let Some(DisplayItem::PushTransform {
+            transform, bounds, ..
+        }) = self.items.get(i)
+        else {
             return Ok(());
         };
         let (composited, moves) = match transform {
@@ -557,6 +567,7 @@ impl Build<'_> {
                 || !state.local.is_translation()
                 || around.is_some_and(|s| s.resampled),
             node,
+            bounds: *bounds,
         };
         let at = self.placed_at.get(state.space).copied();
         let at = at.unwrap_or(Matrix::IDENTITY);
@@ -799,12 +810,25 @@ impl Build<'_> {
     }
 
     /// Layer px for each unit of the coordinates of `space`.
+    ///
+    /// An animation of the scale must not draw the layer again in each frame, so
+    /// the scale is rounded up to a power of two. A large layer would have up to
+    /// four times the pixels that show: it has four steps between these powers.
     fn layer_scale(&self, space: usize) -> f32 {
-        let resampled = self.scene.spaces.get(space).is_some_and(|s| s.resampled);
-        let place = self.placed_at.get(space).filter(|_| resampled);
-        place
-            .and_then(|m| group_layer_scale(self.scale, m))
-            .unwrap_or(self.scale)
+        let resampled = self.scene.spaces.get(space).filter(|s| s.resampled);
+        let place = self.placed_at.get(space);
+        let Some((space, place)) = resampled.zip(place) else {
+            return self.scale;
+        };
+        let Some(coarse) = group_layer_scale(self.scale, place) else {
+            return self.scale;
+        };
+        if space.bounds.width * space.bounds.height * coarse * coarse <= MAX_COARSE {
+            return coarse;
+        }
+        // A little less, so that a scale of 1 with a rounding error stays 1.
+        let steps = (place.max_scale().log2() * 4.0 - 0.01).ceil().max(0.0);
+        (self.scale * (steps / 4.0).exp2()).min(coarse)
     }
 
     /// Adds `items` with the bounds `bounds` (the coordinates of `state`) to the
