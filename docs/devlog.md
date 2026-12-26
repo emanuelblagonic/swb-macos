@@ -4,7 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
-## 2026-12-26: M24 maintenance; M24 done
+## 2026-12-26: workflow review after M24
+
+- Measured from the session transcripts: of the 45.5 h of M24, agents
+  or checks ran for 17.7 h. The model time was small (about 5 h). The
+  rest was waits: agents' own commit prompts (12.2 h), questions that
+  stopped the orchestrator (17.0 h), the owner's GUI try with nothing
+  started (10.1 h), and full checks in main with nothing else running
+  (3.6 h). M22 and M23 show the same pattern.
+- Changed in CLAUDE.md "Checks": implementers no longer run the full
+  checks (clippy, the tests of the changed crates and `just
+  tools-check` only); the orchestrator runs them once in main, and the
+  next step can start during that run.
+- Personal rules of one checkout go in `CLAUDE.local.md` (git-ignored).
+  The owner's copy has the rules for agent commits, for questions while
+  work can run, and for work while the owner is away.
 
 - M24 (page zoom) is done: the owner's try passed, and the exit test
   gives every works item its verdict. The roadmap keeps a summary; the
