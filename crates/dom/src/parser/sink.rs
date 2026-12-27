@@ -8,7 +8,7 @@
 //!
 //! Synchronous custom element construction (ADR 0035 section 8): for an
 //! HTML element whose local name the window's registry defines
-//! ([`Document::is_defined_name`]), `create_element` makes a placeholder
+//! ([`Document::defines_element`]), `create_element` makes a placeholder
 //! element without attributes, keeps the token's attributes, and asks the
 //! token sink (`token_sink.rs`) to pause after the token; the insertion of
 //! the placeholder that follows in the same token is recorded, not done.
@@ -284,6 +284,16 @@ impl Sink {
 /// says null (HTML "adjust foreign attributes": `xmlns`, prefix null, local
 /// name `xmlns`, XMLNS namespace). An empty prefix would make the qualified
 /// name `:xmlns`.
+/// The `is` value of a token's element (HTML "create an element for a
+/// token" step 4).
+#[inline]
+fn is_attribute(attrs: &[Attribute]) -> Option<html5ever::LocalName> {
+    attrs
+        .iter()
+        .find(|a| a.name.ns == ns!() && *a.name.local == *"is")
+        .map(|a| html5ever::LocalName::from(a.value.as_str()))
+}
+
 fn convert_attrs(attrs: Vec<html5ever::Attribute>) -> Vec<Attribute> {
     attrs
         .into_iter()
@@ -358,17 +368,23 @@ impl TreeSink for Sink {
         flags: ElementFlags,
     ) -> NodeId {
         let mut doc = self.doc.borrow_mut();
+        let attrs = convert_attrs(attrs);
+        let is = is_attribute(&attrs);
         // The set first: it is empty (one test) while nothing is defined.
-        if doc.is_defined_name(&name.local)
+        let id = if doc.defines_element(&name.local, is.as_ref())
             && name.ns == ns!(html)
             && self.pending.borrow().is_none()
         {
-            let id = self.create_pending(&mut doc, name, convert_attrs(attrs));
-            self.check_limits(&doc);
-            return id;
+            self.create_pending(&mut doc, name, attrs)
+        } else {
+            doc.push_node(
+                NodeData::Element(ElementData::new(name, attrs)),
+                NodeId::DOCUMENT,
+            )
+        };
+        if let Some(is) = is {
+            doc.set_is_value(id, is);
         }
-        let data = NodeData::Element(ElementData::new(name, convert_attrs(attrs)));
-        let id = doc.push_node(data, NodeId::DOCUMENT);
         if flags.mathml_annotation_xml_integration_point {
             self.integration_points.borrow_mut().insert(id);
         }

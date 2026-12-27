@@ -369,7 +369,7 @@ impl DocumentState {
 }
 
 /// An engine entry from the entry of a script.
-fn entry_of(entry: FormDataEntry) -> Entry {
+pub(crate) fn entry_of(entry: FormDataEntry) -> Entry {
     Entry {
         name: entry.name,
         value: match entry.value {

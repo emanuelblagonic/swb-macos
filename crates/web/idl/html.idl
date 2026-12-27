@@ -33,7 +33,7 @@
 // 6d; `innerText` and `outerText` since 7b2; `contentEditable` and
 // `isContentEditable` since 12b, without editing behavior; the popover
 // members `popover`, `showPopover`, `hidePopover` and `togglePopover` since
-// M10 6a, ADR 0037); it lacks `attachInternals`. HTMLButtonElement and
+// M10 6a, ADR 0037); `attachInternals` is in `element-internals.idl`. HTMLButtonElement and
 // HTMLInputElement have PopoverTargetAttributes (M10 6a) but not the
 // `command`, `commandForElement` and `interestForElement` of Chromium (ADR
 // 0037 section 11: no target uses them). The obsolete members are in
@@ -331,7 +331,7 @@ interface CustomElementRegistry {
 callback CustomElementConstructor = HTMLElement ();
 
 dictionary ElementDefinitionOptions {
-  DOMString extends;
+  DOMString? extends; // null is no value (measured in Chromium 159)
 };
 
 partial interface Window {

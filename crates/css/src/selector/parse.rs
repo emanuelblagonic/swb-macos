@@ -588,6 +588,11 @@ fn functional_pseudo_class(f: &Function, options: Options) -> Result<PseudoClass
         "nth-last-child" => PseudoClass::NthLastChild(Box::new(parse_nth(args, nested)?)),
         "nth-of-type" => PseudoClass::NthOfType(parse_anb_only(args)?),
         "nth-last-of-type" => PseudoClass::NthLastOfType(parse_anb_only(args)?),
+        "state" => {
+            let mut p = Parser::new(args);
+            let name = p.parse_entirely(Parser::expect_ident)?;
+            PseudoClass::CustomState(name.into())
+        }
         "lang" => PseudoClass::Lang(parse_lang(args)?),
         "dir" => {
             let mut p = Parser::new(args);
@@ -997,6 +1002,22 @@ mod tests {
         assert_eq!(relation(":host::part(x)"), HostRelation::Never);
     }
 
+    /// `:state()` takes one identifier, and the name keeps its case.
+    #[test]
+    fn custom_state_selectors() {
+        for (css, text) in [
+            ("a:state(open)", "a:state(open)"),
+            (":STATE(--x)", ":state(--x)"),
+            (
+                "a:state(a\\ b):not(:state(c))",
+                "a:state(a\\ b):not(:state(c))",
+            ),
+            (":state(Open)", ":state(Open)"),
+        ] {
+            assert_eq!(normalize(css), text);
+        }
+    }
+
     #[test]
     fn invalid_selectors() {
         let cases = [
@@ -1042,6 +1063,12 @@ mod tests {
             ":lang()",
             ":lang(1)",
             ":dir(up)",
+            ":state()",
+            ":state(1)",
+            ":state(a, b)",
+            ":state(a b)",
+            ":state('a')",
+            ":state",
             ":unknown(a)",
             "ns|a",
             "|a",

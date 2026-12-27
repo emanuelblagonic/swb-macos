@@ -82,6 +82,7 @@ MODULES = (
     "xml_documents",
     "xpath",
     "font_faces",
+    "custom_internals",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

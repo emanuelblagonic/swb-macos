@@ -31,11 +31,21 @@ pub(crate) fn construct(rt: &mut Runtime, call: &NativeCall, class: ClassId) -> 
     let Some(&number) = state(rt)?.doc.custom.by_constructor.get(&new_target) else {
         return Err(Exception::type_error(ILLEGAL));
     };
-    // Step 5: an autonomous custom element extends `HTMLElement`.
-    if class != g::HTML_ELEMENT {
-        return Err(Exception::type_error(
-            "Illegal constructor: autonomous custom elements must extend HTMLElement",
-        ));
+    match &super::definition(rt, number)?.extends {
+        // Step 5: an autonomous custom element extends `HTMLElement`.
+        None if class != g::HTML_ELEMENT => {
+            return Err(Exception::type_error(
+                "Illegal constructor: autonomous custom elements must extend HTMLElement",
+            ));
+        }
+        // Step 6: a customized built-in element extends the interface of
+        // its local name.
+        Some(local) if class != crate::html::class_of_html(local) => {
+            return Err(Exception::type_error(
+                "Illegal constructor: localName does not match the HTML element interface",
+            ));
+        }
+        _ => {}
     }
     // Step 7.
     let prototype = rt.prototype_from_new_target(call, class)?;
@@ -43,12 +53,22 @@ pub(crate) fn construct(rt: &mut Runtime, call: &NativeCall, class: ClassId) -> 
     let Some(&top) = definition.construction_stack.last() else {
         // Step 8: a new element of the current window's document.
         let mut data = ElementData::new(
-            QualName::new(None, ns!(html), definition.name.clone()),
+            QualName::new(None, ns!(html), definition.local_name().clone()),
             Vec::new(),
         );
         data.set_custom_element_state(CustomElementState::Custom, number);
+        data.set_form_associated(definition.form_associated);
+        let form_associated = definition.form_associated;
+        let is = definition.extends.as_ref().map(|_| definition.name.clone());
         let created = dom_mut(rt)?.create_node_in(NodeId::DOCUMENT, NodeData::Element(data));
         let element = crate::dom::dom_result(rt, created)?;
+        if let Some(is) = is {
+            dom_mut(rt)?.set_is_value(element, is);
+        }
+        if form_associated {
+            let key = crate::state::document_key(rt)?;
+            super::forms::upgraded(rt, crate::state::Place { key, node: element })?;
+        }
         let wrapper = crate::state::wrap_node_with_proto(rt, element, Some(prototype))?;
         return Ok(Value::Object(wrapper));
     };

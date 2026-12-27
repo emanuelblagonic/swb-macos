@@ -64,8 +64,8 @@ use crate::page_budget::{ByteCount, ByteShare};
 use crate::state::{WebState, state};
 
 pub(crate) use form_data::{
-    is_form_data, multipart_body, new_form_data, parse_multipart, submission_entries,
-    urlencoded_entries,
+    HOST_ENTRIES_BUDGET, is_form_data, multipart_body, new_form_data, parse_multipart,
+    submission_entries, to_host_entries, urlencoded_entries,
 };
 pub(crate) use reader::{ReaderState, reader_task};
 pub use urls::BlobUrlStore;

@@ -119,6 +119,8 @@ NodeFilter:dwc
 AbstractRange:dwc
 StaticRange:dwc
 Range:dwc
+ElementInternals:dwc
+CustomStateSet:dwc
 TextDecoder:dwc
 TextEncoder:dwc
 TextDecoderStream:dwc

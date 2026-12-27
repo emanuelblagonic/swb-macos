@@ -73,7 +73,12 @@ pub(crate) fn try_upgrade(rt: &mut Runtime, element: NodeId) -> VmResult<()> {
     let Some(data) = dom.element(element).filter(|e| e.name.ns == ns!(html)) else {
         return Ok(());
     };
-    let Some(number) = super::look_up(rt, dom.node_document(element), &data.name.local) else {
+    let Some(number) = super::look_up(
+        rt,
+        dom.node_document(element),
+        &data.name.local,
+        dom.is_value(element),
+    ) else {
         return Ok(());
     };
     let key = crate::state::document_key(rt)?;
@@ -82,18 +87,20 @@ pub(crate) fn try_upgrade(rt: &mut Runtime, element: NodeId) -> VmResult<()> {
 
 /// The upgrade candidates of a new definition: an upgrade reaction for each
 /// element of the window's document, in shadow-including tree order, in the
-/// HTML namespace with the definition's local name (HTML `define` step
-/// "upgrade candidates"; measured order, case `custom-elements-in-shadow`).
+/// HTML namespace with the definition's local name, and its name as the `is`
+/// value for a customized built-in element (HTML `define` step "upgrade
+/// candidates"; measured order, case `custom-elements-in-shadow`).
 /// The arena's set of created custom element names skips the walk for a
 /// name that no element has.
 /// Returns the number of candidates.
 pub(crate) fn upgrade_candidates(
     rt: &mut Runtime,
     number: u32,
-    local: &LocalName,
+    name: &LocalName,
+    extends: Option<&LocalName>,
 ) -> VmResult<usize> {
     let dom = dom(rt)?;
-    if !dom.created_custom_name(local) {
+    if !dom.created_custom_name(name) {
         return Ok(0);
     }
     let mut visited = 0;
@@ -101,8 +108,10 @@ pub(crate) fn upgrade_candidates(
         .shadow_including_descendants(NodeId::DOCUMENT)
         .inspect(|_| visited += 1)
         .filter(|&node| {
-            dom.element(node)
-                .is_some_and(|e| e.name.ns == ns!(html) && e.name.local == *local)
+            dom.element(node).is_some_and(|e| {
+                e.is_html_named(extends.unwrap_or(name))
+                    && (extends.is_none() || dom.is_value(node) == Some(name))
+            })
         })
         .collect();
     charge_walk(rt, visited)?;
@@ -165,6 +174,21 @@ enum Failure {
     NotTheElement,
 }
 
+/// "Create an element" step 5.3 of a customized built-in element with the
+/// synchronous custom elements flag: the new element of the current document
+/// is upgraded at once, a failure is reported. At the nesting limit the
+/// element fails without a report.
+pub(super) fn upgrade_now(rt: &mut Runtime, element: NodeId, number: u32) -> VmResult<()> {
+    let reactions = reactions::shared(rt)?;
+    if !reactions.borrow_mut().enter() {
+        dom_mut(rt)?.set_custom_element_state(element, CustomElementState::Failed, Some(0));
+        return Ok(());
+    }
+    let result = upgrade(rt, element, number);
+    reactions.borrow_mut().leave();
+    result.map(drop)
+}
+
 /// HTML "upgrade an element" of an element of the current document.
 /// <https://html.spec.whatwg.org/multipage/custom-elements.html#concept-upgrade-an-element>
 ///
@@ -184,6 +208,7 @@ fn upgrade(rt: &mut Runtime, element: NodeId, number: u32) -> VmResult<Option<Pl
     }
     let wanted = definition(rt, number)?;
     let disable_shadow = wanted.disable_shadow;
+    let form_associated = wanted.form_associated;
     let attributes = observed_attributes(
         data,
         wanted.callback(Callback::AttributeChanged).is_some(),
@@ -194,6 +219,9 @@ fn upgrade(rt: &mut Runtime, element: NodeId, number: u32) -> VmResult<Option<Pl
     let place = Place { key, node: element };
     // Steps 2 to 5.
     dom_mut(rt)?.set_custom_element_state(element, CustomElementState::Failed, Some(number));
+    if form_associated {
+        dom_mut(rt)?.set_form_associated(element, true);
+    }
     for args in attributes {
         enqueue_callback(rt, place, number, Callback::AttributeChanged, args)?;
     }
@@ -261,6 +289,7 @@ fn finish(
     let Some(failure) = failure else {
         // Step 11.
         dom_mut(rt)?.set_custom_element_state(element, CustomElementState::Custom, None);
+        super::forms::upgraded(rt, place)?;
         log::debug!(
             "upgraded a custom element: {}",
             definition(rt, number)?.name
@@ -281,7 +310,9 @@ fn fail(rt: &mut Runtime, place: Place, number: u32) -> VmResult<()> {
     );
     let element = place.node;
     let (state, _) = dom(rt)?.custom_element_state(element);
-    dom_mut(rt)?.set_custom_element_state(element, state, Some(0));
+    let dom = dom_mut(rt)?;
+    dom.set_custom_element_state(element, state, Some(0));
+    dom.set_form_associated(element, false);
     reactions::shared(rt)?.borrow_mut().clear(place);
     Ok(())
 }

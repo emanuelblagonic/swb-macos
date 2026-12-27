@@ -420,6 +420,16 @@ fn pseudo_class<'a>(
     // element or one of its ancestors.
     let inherited = then(StateReach::SELF | StateReach::DESCENDANTS, here);
     match pc {
+        // A change of the custom states restyles the document, as a change of
+        // `:defined` does.
+        PseudoClass::CustomState(_) => {
+            plain(
+                out,
+                DependencyKey::State(ElementState::DEFINED),
+                here,
+                keys.clone(),
+            );
+        }
         PseudoClass::State(s) => plain(out, DependencyKey::State(*s), here, keys.clone()),
         PseudoClass::Link | PseudoClass::Visited | PseudoClass::AnyLink => {
             plain(out, attribute_key("href"), here, keys.clone());

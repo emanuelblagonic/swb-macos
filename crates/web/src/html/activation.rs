@@ -885,6 +885,7 @@ pub(crate) fn reset(rt: &mut Runtime, form: NodeId) -> VmResult<()> {
     if result? {
         engine_mut(rt)?.reset_form(form);
         reset_outputs(rt, form)?;
+        crate::custom_elements::forms::reset(rt, form)?;
     }
     Ok(())
 }

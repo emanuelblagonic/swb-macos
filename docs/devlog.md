@@ -4,6 +4,19 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M26 step 5a, customized built-ins and ElementInternals
+
+- Step 5 did not fit one session: 5a (customized built-ins,
+  `ElementInternals`, `:state()`) and 5b (the control members and the
+  commands) are separate commits.
+- From the fork's 0d6be9d4 (ADR 0035 amendment); Chromium 148 differs
+  from the fork's Chrome 159 values in the order of the form callbacks and
+  the place of `is` in `outerHTML`.
+- Review fix round: the cost of changes in trees outside the document,
+  the size check of FormData values before the copy.
+- Decision: `:state()` keeps the dependency on `:defined` (a change
+  restyles the document); an own key is in the backlog.
+
 ## 2026-12-27: M26 step 4, fonts of scripts
 
 - `FontFace` and `document.fonts` as in Chromium 148 (fork 0d6be9d4, ADR

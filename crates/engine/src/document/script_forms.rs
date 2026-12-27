@@ -518,6 +518,9 @@ impl DocumentState {
         if let Some(message) = &snapshot.custom_validity {
             return self.script_set_custom_validity(node, message);
         }
+        if let Some(value) = &snapshot.submission {
+            return self.script_set_submission_value(node, Some(value.clone()));
+        }
         ControlWrite::Done
     }
 

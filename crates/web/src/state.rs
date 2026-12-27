@@ -78,6 +78,9 @@ pub(crate) enum Slot {
     Collection(crate::dom::DocCollection),
     /// `validity` of a form control (`ValidityState`).
     Validity,
+    /// `ElementInternals` and its `CustomStateSet`.
+    Internals,
+    CustomStates,
     /// `error` of a media element (`MediaError`).
     MediaError,
     /// `document.styleSheets` (`StyleSheetList`).

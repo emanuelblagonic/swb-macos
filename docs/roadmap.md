@@ -853,7 +853,9 @@ main):
    `style/src/font_face/script.rs`, `text/src/web/script.rs`,
    `engine/src/document/script_fonts.rs`, `fonts_api.rs`, the `setlike`
    of `swb-webidl`).
-5. Works item 6. Fork: 0d6be9d4 (`web/src/custom_elements/`,
+5. Works item 6, in two steps: 5a (done, results below; customized
+   built-ins, `ElementInternals`, `:state()`) and 5b (the control members
+   and commands). Fork: 0d6be9d4 (`web/src/custom_elements/`,
    `dom/src/internals.rs`, `dom/src/custom.rs`, `dom/src/microsyntax.rs`,
    `web/src/html/numbers.rs`, `command.rs`, `engine/src/forms/numbers.rs`,
    `custom.rs`).
@@ -967,6 +969,26 @@ and measures them in Chromium 148.
   them (4,096 calls: about 25 s of CPU and 260 MB; now 1.8 s and 107 MiB);
   the length check of a buffer before its copy; stale references to the
   fork's ADR and Chrome 159; one departure list.
+
+### M26 step 5a: results (2026-12-27)
+
+- Customized built-in elements (`extends`, `is` in the parser,
+  `createElement`, clones; `is` first in `outerHTML`), `attachInternals()`
+  and `ElementInternals` with form-associated custom elements (form owner,
+  the callbacks in Chromium 148's order, submission, validity, labels,
+  reset, fieldset `disabled`), `CustomStateSet` and `:state()` (ADR 0035
+  amendment).
+- Limits: 4,096 states and 1 MiB per element, 64 MiB per arena, 64 MiB of
+  submission values per document.
+- Probe `dom-custom-built-ins.json` (8 cases, Chromium 148); two
+  departures (`extends` of `fencedframe` and `geolocation`, which swb does
+  not have). Six hostile cases.
+- Review: one must-fix, fixed in a fix round: a DOM change outside the
+  document walked the whole subtree once a form-associated element
+  existed (3.9 s for a 30,000-deep chain; now 23 ms). Also fixed: Blobs of
+  a FormData value copied before the size check; a copy of the internals
+  per change. Backlog: an own invalidation key for `:state()` (each change
+  restyles the document).
 
 ## M27: editing and sockets (planned)
 
@@ -2974,6 +2996,22 @@ findings to the area where they belong.
 
 ### DOM and web APIs
 
+#### Custom elements (M26 step 5)
+
+- `:state()` restyles the whole document on every `CustomStateSet` change and
+  every `setValidity` (`:state()` depends on the `DEFINED` key, and no
+  selector analysis tells which rules). Give `:state()` its own invalidation
+  key (the element, its siblings and descendants by the reach analysis, as for
+  attributes). A component that toggles a state on 10,000 elements per frame
+  restyles everything once per style read.
+- The `disabled` attribute of a `fieldset` walks all its descendants, also
+  when it has no form-associated element: track the controls of the document
+  (`DocumentForms::all`) and walk only when one is below the fieldset.
+- Inserting or removing a `legend` in a disabled fieldset changes
+  `is_actually_disabled` of its controls without `formDisabledCallback`
+  (`form_scan` recomputes the added and removed subtree only). Not measured
+  against Chromium.
+
 #### Events and error reporting
 
 - `rejectionhandled` never fires, in workers and in pages: it needs the set
@@ -3615,12 +3653,11 @@ findings to the area where they belong.
   document (cases `x-dialog-tabindex`, `x-popover-inert-invoker`; older than
   6e). swb does not blur an element that becomes inert while it has the
   focus. (M10 6e)
-- Custom elements, missing (ADR 0035): customized built-in elements
-  (`extends`, `is`; Chromium supports them, swb throws `NotSupportedError`
-  at `define`); scoped registries (`new CustomElementRegistry()`,
-  `initialize`, `customElementRegistry`); `ElementInternals`,
-  form-associated custom elements and `:state()`; `moveBefore` and
-  `connectedMoveCallback`. GitHub uses none of them. Found in 4b: a style
+- Custom elements, missing (ADR 0035; customized built-in elements,
+  `ElementInternals`, form-associated custom elements and `:state()` came
+  with M26 step 5): scoped registries (`new CustomElementRegistry()`,
+  `initialize`, `customElementRegistry`); `moveBefore` and
+  `connectedMoveCallback`; `formStateRestoreCallback` is never called. GitHub uses none of them. Found in 4b: a style
   write that changes nothing (`style.color = 'notacolor'`) calls no
   attribute callback (Chromium calls it, with no mutation record);
   `customElements.upgrade(node)` of a node whose own window has the
@@ -6326,8 +6363,9 @@ findings to the area where they belong.
     encoding), and alone 2 of 3 times under the same load. The change of
     that step was the crate `swb-glsl`, which `swb-automation` does not
     use. It failed again in the orchestrator's check of step 4c (load
-    average about 40) and passed alone 3 of 3 on the quiet machine. In the
-    same check `crates/engine/tests/event_loop.rs`
+    average about 40) and passed alone 3 of 3 on the quiet machine. M26
+    step 5a: failed in `just check` while two agents built (load 10 to 15),
+    3 of 3 alone. In the same check `crates/engine/tests/event_loop.rs`
     `timers_fire_through_the_pump_in_real_time` failed (real-time timers
     pumped with a 5 s limit) and passed alone 3 of 3; `swb-engine` does not
     use `swb-glsl` either. (M23 step 4c)
@@ -6355,7 +6393,9 @@ findings to the area where they belong.
     at load 9 while an agent built, 3 of 3 alone. M26 step 4:
     `long_digit_strings_parse_in_bounded_memory_and_time` and
     `locale_compare_of_long_strings` (3.1 s) in `just check` at load 15 to
-    17 (three agents built), 3 of 3 alone each. (M6/M7 found 2026-10-18,
+    17 (three agents built), 3 of 3 alone each. M26 step 5a:
+    `long_strings_to_parse` (`date_hostile.rs`) in `just check` while two
+    agents built, 3 of 3 alone. (M6/M7 found 2026-10-18,
     also at 788905a)
   - Script time limits in `swb-web` tests under load (M26 step 4, the full
     check at load 15 to 17 while three agents built; step 4 changed none of

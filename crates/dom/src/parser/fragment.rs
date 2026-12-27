@@ -206,7 +206,11 @@ fn copy_subtree(
                 e.script_already_started = true;
             }
         }
-        doc.push_node(data, owner)
+        let id = doc.push_node(data, owner);
+        if let Some(is) = temp.is_value(src) {
+            doc.set_is_value(id, is.clone());
+        }
+        id
     };
     let root = copy(doc, src, owner);
     // (source node, its copy): the children of each are copied next.

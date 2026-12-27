@@ -116,6 +116,8 @@ pub(crate) mod flags {
     /// The element is in its document's fullscreen stack (Fullscreen
     /// "fullscreen flag"; `:fullscreen`; `top_layer/fullscreen.rs`).
     pub(crate) const FULLSCREEN: u8 = 64;
+    /// The element is a form-associated custom element (`internals.rs`).
+    pub(crate) const FORM_ASSOCIATED: u8 = 128;
 }
 
 /// True for an element in the SVG namespace that is a SMIL animation
@@ -634,7 +636,15 @@ pub struct Document {
     /// [`NodeId::DOCUMENT`] defines (`custom.rs`; ADR 0035 section 3): the
     /// parser constructs the elements with these names synchronously
     /// (section 8). `None` until the first definition.
-    pub(crate) defined_names: Option<std::collections::HashSet<LocalName>>,
+    /// The value is the local name that a customized built-in element
+    /// extends.
+    pub(crate) defined_names: Option<HashMap<LocalName, Option<LocalName>>>,
+    /// The `is` values of the elements that have one (`custom.rs`,
+    /// ADR 0035); `None` until the first.
+    pub(crate) is_values: Option<HashMap<NodeId, LocalName>>,
+    /// What `ElementInternals` keeps of custom elements (`internals.rs`,
+    /// ADR 0035); `None` until the first.
+    pub(crate) internals: Option<crate::internals::Internals>,
     /// The pause cell of the parser of [`NodeId::DOCUMENT`] while it parses
     /// (`parser/token_sink.rs`): the mutation sink asks the parser through
     /// it to pause after the current token ([`Document::request_parser_pause`]).
@@ -716,6 +726,8 @@ impl Document {
             defined_changed: false,
             smil_created: false,
             defined_names: None,
+            is_values: None,
+            internals: None,
             parser_pause: None,
             shadow: None,
             top_layer: None,

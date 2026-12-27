@@ -65,6 +65,25 @@ pub struct ControlValidity {
 }
 
 impl ControlValidity {
+    /// The states of a form-associated custom element: bit `i` of `flags`
+    /// is the member `i` of `ValidityStateFlags` (`ElementInternals`).
+    pub fn from_flags(flags: u16, will_validate: bool) -> ControlValidity {
+        let has = |bit: u32| flags & (1 << bit) != 0;
+        ControlValidity {
+            will_validate,
+            value_missing: has(0),
+            type_mismatch: has(1),
+            pattern_mismatch: has(2),
+            too_long: has(3),
+            too_short: has(4),
+            range_underflow: has(5),
+            range_overflow: has(6),
+            step_mismatch: has(7),
+            bad_input: has(8),
+            custom_error: has(9),
+        }
+    }
+
     /// `valid`: no state is set.
     pub fn is_valid(&self) -> bool {
         !(self.value_missing
@@ -94,6 +113,9 @@ pub struct ControlSnapshot {
     pub selected: Option<(bool, bool)>,
     /// The message of `setCustomValidity`.
     pub custom_validity: Option<String>,
+    /// The submission value of a form-associated custom element that moves (a
+    /// copy has none).
+    pub submission: Option<SubmissionValue>,
 }
 
 /// The selection of a text field or text area, in UTF-16 code units.
@@ -303,6 +325,32 @@ pub enum FormDataValue {
         /// The bytes.
         data: Vec<u8>,
     },
+}
+
+/// The submission value of a form-associated custom element
+/// (`ElementInternals.setFormValue()`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SubmissionValue {
+    /// A string or a file, sent under the name of the element.
+    Value(FormDataValue),
+    /// The entries of a `FormData`.
+    Entries(Vec<FormDataEntry>),
+}
+
+impl SubmissionValue {
+    /// The bytes of the texts, for the limit (the bytes of files count too).
+    pub fn bytes(&self) -> usize {
+        let of = |value: &FormDataValue| match value {
+            FormDataValue::Text(text) => text.len(),
+            FormDataValue::File { filename, data, .. } => filename.len() + data.len(),
+        };
+        match self {
+            SubmissionValue::Value(value) => of(value),
+            SubmissionValue::Entries(list) => {
+                list.iter().map(|e| e.name.len() + of(&e.value) + 32).sum()
+            }
+        }
+    }
 }
 
 /// The decoded raster of the image that an `img` element shows, for
@@ -1231,6 +1279,18 @@ pub trait EngineHost: Any {
     /// the document (ADR 0028 section 16), and then nothing is stored.
     fn set_custom_validity(&mut self, node: NodeId, message: &str) -> ControlWrite {
         let _ = (node, message);
+        ControlWrite::Done
+    }
+
+    /// Stores the submission value of a form-associated custom element.
+    /// [`ControlWrite::OverLimit`] if the values reached the budget of the
+    /// document, and then nothing is stored.
+    fn set_submission_value(
+        &mut self,
+        node: NodeId,
+        value: Option<SubmissionValue>,
+    ) -> ControlWrite {
+        let _ = (node, value);
         ControlWrite::Done
     }
 

@@ -638,8 +638,8 @@ const MODULE_GRAPH_DEPARTURES: &[Departure] = &[
 ];
 
 const SCOPED_REGISTRIES: &str = "swb has no scoped custom element registries (no \
-     `CustomElementRegistry` constructor, no `initialize`, no `customElementRegistry`), no \
-     `ElementInternals`, `CustomStateSet` and `moveBefore` (ADR 0035 section 9; backlog)";
+     `CustomElementRegistry` constructor, no `initialize`, no `customElementRegistry`) and no \
+     `moveBefore` (ADR 0035 section 9; backlog)";
 
 const STYLE_NOOP: &str = "Chromium calls `attributeChangedCallback('style', current, current)` for a \
      write to `style` that changes nothing (an invalid value, an empty value, `removeProperty` of \
@@ -681,14 +681,8 @@ const CE_DEPARTURES: &[Departure] = &[
     (
         "api-surface",
         6,
-        r#""undefined,false,undefined,undefined,undefined,undefined""#,
+        r#""undefined,false,function,function,undefined,function""#,
         SCOPED_REGISTRIES,
-    ),
-    (
-        "define-errors",
-        10,
-        r#""DOMException NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': Customized built-in elements are not supported""#,
-        "swb has no customized built-in elements: a valid `extends` throws (ADR 0035 section 9)",
     ),
     (
         "define-read-order",

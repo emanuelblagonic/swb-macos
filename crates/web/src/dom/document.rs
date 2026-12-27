@@ -95,6 +95,17 @@ fn is_main(this: NodeId) -> bool {
     this == NodeId::DOCUMENT
 }
 
+/// The `is` option of `createElement`; a string in the place of the options
+/// means nothing (measured in Chromium).
+fn is_option(options: DomStringOrElementCreationOptions) -> Option<swb_dom::LocalName> {
+    match options {
+        DomStringOrElementCreationOptions::ElementCreationOptions(options) => {
+            options.is.map(|is| swb_dom::LocalName::from(is.as_str()))
+        }
+        DomStringOrElementCreationOptions::DomString(_) => None,
+    }
+}
+
 impl g::document::DocumentImpl for WebState {
     fn active_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
         crate::html::focus::active_element(cx, this)
@@ -353,12 +364,12 @@ impl g::document::DocumentImpl for WebState {
 
     /// <https://dom.spec.whatwg.org/#dom-document-createelement>, for an
     /// HTML document: the name in ASCII lowercase, an element of the HTML
-    /// namespace. Chromium puts the `is` option into an `is` attribute.
+    /// namespace; the `is` option gives the element an `is` value (ADR 0035).
     fn create_element(
         cx: &mut Cx<'_>,
         this: NodeId,
         local_name: String,
-        _options: DomStringOrElementCreationOptions,
+        options: DomStringOrElementCreationOptions,
     ) -> b::Result<NodeId> {
         let Some(hyphen) = element_local_name_hyphen(&local_name) else {
             return Err(Exception::dom(
@@ -386,8 +397,15 @@ impl g::document::DocumentImpl for WebState {
             swb_dom::LocalName::from(local_name.as_str())
         };
         let name = QualName::new(None, ns!(html), local);
-        // The `is` option is accepted and ignored: Chromium sets no attribute.
-        crate::custom_elements::create::create_element(cx.rt, this, name, hyphen, "createElement")
+        let is = is_option(options);
+        crate::custom_elements::create::create_element(
+            cx.rt,
+            this,
+            name,
+            hyphen,
+            is.as_ref(),
+            "createElement",
+        )
     }
 
     /// <https://dom.spec.whatwg.org/#dom-document-createelementns>
@@ -396,7 +414,7 @@ impl g::document::DocumentImpl for WebState {
         this: NodeId,
         namespace: Option<String>,
         qualified_name: String,
-        _options: DomStringOrElementCreationOptions,
+        options: DomStringOrElementCreationOptions,
     ) -> b::Result<NodeId> {
         let parts = validate_and_extract(namespace, &qualified_name, false)?;
         let hyphen = parts.local.contains('-');
@@ -405,8 +423,15 @@ impl g::document::DocumentImpl for WebState {
             swb_dom::Namespace::from(parts.namespace.unwrap_or_default()),
             swb_dom::LocalName::from(parts.local),
         );
-        // The `is` option is accepted and ignored: Chromium sets no attribute.
-        crate::custom_elements::create::create_element(cx.rt, this, name, hyphen, "createElementNS")
+        let is = is_option(options);
+        crate::custom_elements::create::create_element(
+            cx.rt,
+            this,
+            name,
+            hyphen,
+            is.as_ref(),
+            "createElementNS",
+        )
     }
 
     fn create_document_fragment(cx: &mut Cx<'_>, this: NodeId) -> b::Result<NodeId> {

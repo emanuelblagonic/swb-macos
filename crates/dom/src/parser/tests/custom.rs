@@ -62,7 +62,7 @@ fn answer(parser: &mut HtmlParser, doc: &mut Document, placeholder: NodeId, how:
 fn parse_defined(text: &str, names: &[&str], how: Construct, scripting: bool) -> (Document, usize) {
     let mut doc = Document::new();
     for name in names {
-        doc.add_defined_name(LocalName::from(*name));
+        doc.add_defined_name(LocalName::from(*name), None);
     }
     let mut parser = HtmlParser::new(&mut doc, text, scripting);
     let mut pauses = 0;
@@ -178,7 +178,7 @@ fn constructed_elements_take_the_place_of_the_placeholders() {
 #[test]
 fn the_pause_comes_after_the_token() {
     let mut doc = Document::new();
-    doc.add_defined_name(LocalName::from("x-a"));
+    doc.add_defined_name(LocalName::from("x-a"), None);
     let mut parser = HtmlParser::new(&mut doc, "<p>a<x-a k=v>b</x-a>c<x-a>", true);
     let ParseStep::CustomElement(placeholder) = parser.resume(&mut doc).unwrap() else {
         panic!("a pause for x-a");
@@ -212,7 +212,7 @@ fn the_pause_comes_after_the_token() {
 #[test]
 fn the_recorded_insertion_survives_changes_of_scripts() {
     let mut doc = Document::new();
-    doc.add_defined_name(LocalName::from("x-a"));
+    doc.add_defined_name(LocalName::from("x-a"), None);
     let text = "<div id=d><x-a id=1></x-a><span id=s></span></div><i id=last></i><p id=p><x-a id=2>c</x-a></p>";
     let mut parser = HtmlParser::new(&mut doc, text, true);
     // 1: a callback put the element into `head`, and the constructor
@@ -262,7 +262,7 @@ fn the_recorded_insertion_survives_changes_of_scripts() {
 #[test]
 fn a_custom_element_in_written_text_pauses_the_write() {
     let mut doc = Document::new();
-    doc.add_defined_name(LocalName::from("x-a"));
+    doc.add_defined_name(LocalName::from("x-a"), None);
     let mut parser = HtmlParser::new(&mut doc, "<script>w</script><p id=after>", true);
     let ParseStep::Script(_) = parser.resume(&mut doc).unwrap() else {
         panic!("the script");
@@ -369,7 +369,7 @@ fn custom_elements_at_the_node_limit() {
         max_nodes: 40,
         max_text_bytes: 1 << 20,
     });
-    doc.add_defined_name(LocalName::from("x-a"));
+    doc.add_defined_name(LocalName::from("x-a"), None);
     let text = "<x-a a=1>".repeat(100);
     let mut parser = HtmlParser::new(&mut doc, &text, true);
     let mut pauses = 0;
@@ -396,7 +396,7 @@ fn only_html_elements_with_defined_names_pause() {
     let (_, pauses) = parse_defined(text, &["x-a"], Construct::Element, true);
     assert_eq!(pauses, 0);
     let name = QualName::new(None, ns!(html), LocalName::from("x-a"));
-    assert!(!Document::new().is_defined_name(&name.local));
+    assert!(!Document::new().defines_element(&name.local, None));
 }
 
 /// A foster-parented custom element records "into the parent, before the
@@ -406,7 +406,7 @@ fn only_html_elements_with_defined_names_pause() {
 #[test]
 fn a_recorded_sibling_that_moved_makes_the_insertion_an_append() {
     let mut doc = Document::new();
-    doc.add_defined_name(LocalName::from("x-a"));
+    doc.add_defined_name(LocalName::from("x-a"), None);
     let text = "<div id=d><table id=t><x-a id=1></x-a></table><b id=b></b></div>";
     let mut parser = HtmlParser::new(&mut doc, text, true);
     let ParseStep::CustomElement(placeholder) = parser.resume(&mut doc).unwrap() else {
@@ -445,7 +445,7 @@ fn a_handle_whose_element_left_the_arena_drops_what_the_parser_adds() {
     for text in cases {
         for how in [Construct::Element, Construct::Nothing] {
             let mut doc = Document::new();
-            doc.add_defined_name(LocalName::from("x-a"));
+            doc.add_defined_name(LocalName::from("x-a"), None);
             let mut parser = HtmlParser::new(&mut doc, text, true);
             let mut adopted = None;
             loop {

@@ -39,6 +39,10 @@ fn inherited(
 }
 
 impl g::html_element::HTMLElementImpl for WebState {
+    fn attach_internals(cx: &mut Cx<'_>, this: NodeId) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::custom_elements::internals::attach(cx, this)
+    }
+
     fn click(cx: &mut Cx<'_>, this: NodeId) -> b::Result<()> {
         super::activation::click(cx, this)
     }

@@ -181,6 +181,10 @@ https://compression.spec.whatwg.org/, 23 December 2026),
 `crates/web/idl/html-obsolete.idl` (the HTML Living Standard, section
 "Obsolete features", taken from the swb-macos fork, 23 December 2026, with
 the members of `HTMLFrameElement` and `HTMLMarqueeElement` added),
+`crates/web/idl/element-internals.idl` (the HTML Living Standard, sections
+"Custom elements: `ElementInternals`" and its subsections, taken from the
+swb-macos fork, 23 December 2026, with the ARIA members declared without
+`Reflect`),
 `crates/web/idl/fullscreen.idl` (the Fullscreen API Standard,
 https://fullscreen.spec.whatwg.org/, copied on 2 December 2026),
 `crates/web/idl/canvas.idl` (the HTML Living Standard: `ImageData`,

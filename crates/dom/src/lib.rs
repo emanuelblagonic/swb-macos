@@ -16,6 +16,7 @@ mod encoding;
 mod flat;
 mod handler_attrs;
 mod id_index;
+mod internals;
 mod iterator;
 mod journal;
 mod microsyntax;
@@ -44,11 +45,12 @@ pub use custom::{
 pub use dump::dump_tree;
 pub use flat::{FlatChildren, FlatScopes};
 pub use html5ever::{LocalName, Namespace, QualName, local_name, ns};
+pub use internals::ElementInternals;
 pub use iterator::{IteratorPosition, Spot};
 pub use journal::{Change, Journal, MAX_JOURNAL_ENTRIES, MutationSink};
 pub use microsyntax::{
-    canvas_size, is_valid_float, is_valid_non_negative_integer, parse_integer,
-    parse_non_negative_integer, parse_non_negative_u32,
+    canvas_size, float_text, is_valid_float, is_valid_non_negative_integer, parse_float,
+    parse_integer, parse_non_negative_integer, parse_non_negative_u32,
 };
 pub use mutation::DomError;
 pub use parser::{

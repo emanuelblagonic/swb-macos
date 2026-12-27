@@ -12,7 +12,7 @@
 //! instruction ends with `?>` (the algorithm has `>`). The walk is
 //! iterative, so a tree of any depth serializes.
 
-use html5ever::{local_name, ns};
+use html5ever::{LocalName, local_name, ns};
 
 use crate::tree::{Document, ElementData, NodeData, NodeId};
 
@@ -58,7 +58,7 @@ fn serialize(doc: &Document, mut stack: Vec<Step>) -> String {
         match &n.data {
             NodeData::Element(element) => {
                 let name = tag_name(element);
-                start_tag(element, &name, &mut out);
+                start_tag(element, &name, doc.is_value(id), &mut out);
                 if is_void(element) {
                     continue;
                 }
@@ -118,9 +118,16 @@ fn tag_name(element: &ElementData) -> String {
     }
 }
 
-fn start_tag(element: &ElementData, name: &str, out: &mut String) {
+fn start_tag(element: &ElementData, name: &str, is: Option<&LocalName>, out: &mut String) {
     out.push('<');
     out.push_str(name);
+    // An `is` value without its attribute (`createElement` with the option, a
+    // removed attribute) comes first (measured in Chromium 148).
+    if let Some(is) = is.filter(|_| element.attr("is").is_none()) {
+        out.push_str(" is=\"");
+        escape(is, true, &mut *out);
+        out.push('"');
+    }
     for attr in element.attributes() {
         out.push(' ');
         let a = &attr.name;
@@ -275,8 +282,7 @@ mod tests {
     #[test]
     fn prefixed_elements_keep_the_prefix() {
         let mut doc = Document::new();
-        let name =
-            html5ever::QualName::new(Some("s".into()), ns!(svg), html5ever::LocalName::from("g"));
+        let name = html5ever::QualName::new(Some("s".into()), ns!(svg), LocalName::from("g"));
         let e = doc
             .create_element(name, Vec::new())
             .expect("an element in a new arena");

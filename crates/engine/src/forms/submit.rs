@@ -222,7 +222,13 @@ fn entry_list(
     let (doc, forms) = (cx.doc, cx.forms);
     let mut entries = Vec::new();
     for node in doc.shadow_including_descendants(NodeId::DOCUMENT) {
-        let (Some(state), Some(e)) = (forms.get(node), doc.element(node)) else {
+        let Some(e) = doc.element(node) else {
+            continue;
+        };
+        if e.is_form_associated() {
+            forms.custom_entries(doc, node, form, &mut entries);
+        }
+        let Some(state) = forms.get(node) else {
             continue;
         };
         let skipped = state.owner != Some(form)

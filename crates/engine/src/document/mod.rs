@@ -104,7 +104,9 @@ pub(crate) use paint_stamp::PaintStamp;
 pub(crate) use pipeline::Rendering;
 pub use queries::ElementScroll;
 pub(crate) use queries::{indicated, rendered_test};
-pub(crate) use script_actions::{MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests};
+pub(crate) use script_actions::{
+    MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests, entry_of,
+};
 pub(crate) use script_fonts::ScriptFaces;
 pub(crate) use scripts::{decode_script, script_type_is_refused};
 
@@ -917,6 +919,14 @@ impl swb_web::EngineHost for DocumentState {
         self.script_set_custom_validity(node, message)
     }
 
+    fn set_submission_value(
+        &mut self,
+        node: NodeId,
+        value: Option<swb_web::SubmissionValue>,
+    ) -> swb_web::ControlWrite {
+        self.script_set_submission_value(node, value)
+    }
+
     fn control_is_invalid(&mut self, node: NodeId) -> bool {
         self.script_is_invalid(node)
     }
@@ -940,7 +950,19 @@ impl swb_web::EngineHost for DocumentState {
     }
 
     fn take_control_snapshots(&mut self, root: NodeId) -> Vec<(NodeId, swb_web::ControlSnapshot)> {
-        self.script_control_snapshots(root, true)
+        let mut snapshots = self.script_control_snapshots(root, true);
+        let values = self
+            .forms
+            .value_mut()
+            .take_custom_values_below(&self.dom, root);
+        snapshots.extend(values.into_iter().map(|(node, value)| {
+            let snapshot = swb_web::ControlSnapshot {
+                submission: Some(value),
+                ..swb_web::ControlSnapshot::default()
+            };
+            (node, snapshot)
+        }));
+        snapshots
     }
 
     fn copy_control_snapshots(

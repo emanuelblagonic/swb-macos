@@ -18,6 +18,7 @@
 //! or `size` > 1) look like drop-downs; image buttons show their `alt`
 //! text instead of the image.
 
+mod custom;
 pub(crate) mod encode;
 mod script;
 mod select;
@@ -35,6 +36,7 @@ use swb_style::DisabledElements;
 
 use crate::edit::TextEdit;
 
+pub(crate) use custom::{custom_is_invalid, custom_validity};
 pub(crate) use script::{
     Seeds, option_is_disabled, options_of_detached, select_is_attached, select_of_option,
 };
@@ -343,6 +345,8 @@ pub(crate) struct Forms {
     /// A script that sets the `value` does not scroll the text of a field
     /// (Chromium; probe case `input-scroll-typed-then-set`).
     pub(crate) reveal_focus: bool,
+    /// The form-associated custom elements (`custom.rs`).
+    custom: custom::CustomControls,
 }
 
 impl Forms {
@@ -372,6 +376,9 @@ impl Forms {
                 continue;
             };
             let Some(ty) = ControlType::of(e) else {
+                if e.is_form_associated() {
+                    forms.add_custom(doc, node);
+                }
                 if e.is_html() && matches!(&**e.local_name(), "form" | "fieldset") {
                     forms.containers.push(node);
                 }
@@ -407,6 +414,7 @@ impl Forms {
     pub(crate) fn rebuild(old: &Forms, doc: &Document, seeds: &Seeds) -> Forms {
         let mut forms = Forms::new_with(doc, old.stamp);
         forms.reveal_focus = old.reveal_focus;
+        forms.take_custom_values(old);
         if old.controls.is_empty() {
             return forms;
         }
@@ -775,6 +783,8 @@ impl Forms {
             }
             out.insert(node, flags);
         }
+        let custom = self.custom.owners.keys();
+        invalid.extend(custom.filter(|&&n| custom_is_invalid(doc, n)));
         self.container_states(doc, &invalid, &mut out);
         out
     }
@@ -792,7 +802,8 @@ impl Forms {
         // them is marked, so each node is visited once.
         let mut visited: HashSet<NodeId> = HashSet::new();
         for &node in invalid {
-            if let Some(form) = self.owner(node) {
+            let owner = self.owner(node);
+            if let Some(form) = owner.or_else(|| *self.custom.owners.get(&node)?) {
                 marked.insert(form);
             }
             for ancestor in doc.ancestors(node) {
@@ -892,10 +903,11 @@ impl Forms {
         cx.begin_pass();
         doc.shadow_including_descendants(NodeId::DOCUMENT)
             .filter(|&n| {
-                self.owner(n) == Some(form)
-                    && self
-                        .get(n)
-                        .is_some_and(|s| !s.barred && self.is_invalid(doc, n, s, cx, Some(&groups)))
+                self.is_invalid_custom(doc, n, form)
+                    || self.owner(n) == Some(form)
+                        && self.get(n).is_some_and(|s| {
+                            !s.barred && self.is_invalid(doc, n, s, cx, Some(&groups))
+                        })
             })
             .collect()
     }
@@ -1243,6 +1255,7 @@ fn is_listed(e: &ElementData) -> bool {
             &**e.local_name(),
             "button" | "fieldset" | "input" | "object" | "output" | "select" | "textarea"
         )
+        || e.is_form_associated()
 }
 
 /// The form owner of a form-associated element: the form that its `form`
@@ -1360,7 +1373,7 @@ pub(crate) fn labeled_control(doc: &Document, label: NodeId) -> Option<NodeId> {
                 && match &**e.local_name() {
                     "input" => InputType::of(e) != InputType::Hidden,
                     "button" | "meter" | "output" | "progress" | "select" | "textarea" => true,
-                    _ => false,
+                    _ => e.is_form_associated(),
                 }
         })
     };
