@@ -14,8 +14,7 @@
 
 mod common;
 
-use common::on_page_thread;
-use common::probe_site::{Probe, normalize, open, query};
+use common::probe_site::{Probe, every_case_has_chromium_values, family, normalize, open, query};
 use serde_json::Value;
 
 const SYNC: Probe = Probe {
@@ -97,62 +96,27 @@ fn check(probe: Probe, name: &str) -> Vec<String> {
     failures
 }
 
-/// Runs the cases whose names start with one of `prefixes`, each on a page thread of its own.
-fn run_family(probe: Probe, prefixes: &[&str]) {
-    let names: Vec<String> = probe
-        .case_names()
-        .into_iter()
-        .filter(|n| prefixes.iter().any(|p| n.starts_with(p)))
-        .collect();
-    assert!(!names.is_empty(), "no case for {prefixes:?}");
-    let runs: Vec<_> = names
-        .into_iter()
-        .map(|name| {
-            std::thread::Builder::new()
-                .stack_size(16 << 20)
-                .spawn(move || check(probe, &name))
-                .unwrap()
-        })
-        .collect();
-    let failures: Vec<String> = runs
-        .into_iter()
-        .flat_map(|run| run.join().unwrap())
-        .collect();
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-macro_rules! family {
-    ($test:ident, $probe:ident, $($prefix:literal),+) => {
-        #[test]
-        fn $test() {
-            on_page_thread(|| run_family($probe, &[$($prefix),+]));
-        }
-    };
-}
-
-family!(sync_events_and_states, SYNC, "events", "states");
-family!(sync_errors_and_redirects, SYNC, "errors", "redirects");
-family!(sync_restrictions, SYNC, "restrictions");
-family!(sync_timing, SYNC, "timing");
+family!(sync_events_and_states, SYNC, check, "events", "states");
+family!(
+    sync_errors_and_redirects,
+    SYNC,
+    check,
+    "errors",
+    "redirects"
+);
+family!(sync_restrictions, SYNC, check, "restrictions");
+family!(sync_timing, SYNC, check, "timing");
 family!(
     sync_requests_and_schemes,
     SYNC,
+    check,
     "requests",
     "other-schemes",
     "xml-"
 );
-family!(blob_images, BLOB, "img-");
-family!(blob_scripts, BLOB, "script-", "module-");
-family!(blob_sheets_and_fonts, BLOB, "sheet-", "font");
-family!(blob_frames, BLOB, "frame-");
+family!(blob_images, BLOB, check, "img-");
+family!(blob_scripts, BLOB, check, "script-", "module-");
+family!(blob_sheets_and_fonts, BLOB, check, "sheet-", "font");
+family!(blob_frames, BLOB, check, "frame-");
 
-/// Every case has Chromium's values.
-#[test]
-fn every_case_has_chromium_values() {
-    for probe in [SYNC, BLOB] {
-        let have = probe.chromium_names();
-        for name in probe.case_names() {
-            assert!(have.contains(&name), "no Chromium values for {name}");
-        }
-    }
-}
+every_case_has_chromium_values!(SYNC, BLOB);

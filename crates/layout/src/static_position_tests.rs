@@ -2,7 +2,7 @@
 //! (M25 step 4): `text-align`, `text-indent` and floats move a box that has no
 //! content before it on its line. The numbers are those that Chromium 148
 //! measured in `tools/probes/static-position-align.json` (the case
-//! `static-align-fork`: 400 px wide boxes, absolutely positioned boxes of 50 x
+//! `static-align-center-basic`: 400 px wide boxes, absolutely positioned boxes of 50 x
 //! 10 px).
 
 use crate::test_support::layout_html;

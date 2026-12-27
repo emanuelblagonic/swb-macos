@@ -102,8 +102,9 @@ impl DocumentState {
         !self.frame_changes.is_empty()
     }
 
-    /// The document as the source of requests.
-    pub(crate) fn initiator(&self) -> crate::referrer::Initiator {
+    /// The document as the source of a navigation (a link, a form, a write to a `location`):
+    /// its own URL, also for `about:blank`, which is the source of the referrer of the target.
+    pub(crate) fn navigation_initiator(&self) -> crate::referrer::Initiator {
         crate::referrer::Initiator {
             origin: self.origin(),
             url: self.cookie_url().clone(),
@@ -111,12 +112,13 @@ impl DocumentState {
         }
     }
 
-    /// The document as the source of its own requests (subresources, `fetch()`, workers):
+    /// The document as the source of its own requests (subresources, `fetch()`, workers; see
+    /// [`DocumentState::navigation_initiator`] for navigations):
     /// an `about:blank` document has no URL to tell, though its navigations name its
     /// creator's (measured, case `referrer-frame-blank`; a `srcdoc` document gives the
     /// parent's URL).
     pub(crate) fn request_initiator(&self) -> crate::referrer::Initiator {
-        let mut initiator = self.initiator();
+        let mut initiator = self.navigation_initiator();
         if self.url.as_str() == "about:blank" {
             initiator.url = self.url.clone();
         }

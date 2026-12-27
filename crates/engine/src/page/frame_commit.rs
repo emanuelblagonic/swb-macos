@@ -401,7 +401,7 @@ impl Page {
         response
             .or_else(|| {
                 let creator = self.doc_of(parent).filter(|_| url.scheme() == "about")?;
-                Some(creator.initiator().policy)
+                Some(creator.navigation_initiator().policy)
             })
             .unwrap_or_default()
     }
@@ -459,12 +459,11 @@ impl Page {
             None => (None, None),
         };
         // A document of a request has the header of the last hop as its referrer.
-        if url.scheme() != "about" {
-            match sent.map(|slot| slot.get()) {
-                Some(swb_net::Sent::Header(header)) => return header,
-                Some(swb_net::Sent::NoHeader) => return String::new(),
-                _ => {}
-            }
+        if url.scheme() != "about"
+            && let Some(referrer) =
+                sent.and_then(|slot| crate::referrer::document_referrer(slot.get()))
+        {
+            return referrer;
         }
         let Some(source) = started_by.or_else(|| self.initiator_of(parent)) else {
             return String::new();

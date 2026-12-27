@@ -494,12 +494,6 @@ impl Request {
             .collect()
     }
 
-    /// The `Referer` of the current hop, for the tests of the redirect logic.
-    #[cfg(test)]
-    pub(crate) fn referrer_header_for_tests(&self) -> Option<String> {
-        self.referrer_header()
-    }
-
     /// Tells [`Request::sent_referrer`] what the hop to the current URL sends.
     pub(crate) fn note_sent_referrer(&self) {
         if let Some(slot) = &self.sent_referrer {

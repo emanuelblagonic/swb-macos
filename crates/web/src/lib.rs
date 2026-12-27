@@ -187,7 +187,7 @@ mod xhr;
 pub use clock::{ClockMode, ClockSeed, PageClock};
 pub use cssom_view::inner_height;
 pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, modifiers};
-pub use fetch::WaitedFetch;
+pub use fetch::{Wait, WaitedFetch};
 pub use file_api::BlobUrlStore;
 pub use host::{
     AnimationCommand, AnimationInfo, ControlSnapshot, ControlValidity, ControlWrite, CueCause,
@@ -211,7 +211,9 @@ pub use runtime::{
     EvaluationStart, HEAP_LIMIT, JsonForm, PageShared, SCRIPT_BUDGET, ScriptRuntime,
     TASK_TIME_LIMIT, WorkerShared,
 };
-pub use scripts::{FetchedScript, ModuleFetch, ScriptFetchMode, is_javascript_mime_type};
+pub use scripts::{
+    FetchedScript, ModuleFetch, ScriptFetchMode, is_javascript_mime_type, is_modulepreload,
+};
 pub use storage::{
     AREA_COST_BYTES, AREA_QUOTA_UNITS, KEY_COST_BYTES, MAX_KEYS_PER_AREA, QuotaExceeded,
     SharedStorage, StorageKey, StorageKind, StoragePartition, StorageStore, TOTAL_LIMIT_BYTES,

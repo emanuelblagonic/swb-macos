@@ -193,4 +193,4 @@ HTML Standard "shared declarative refresh steps" and the `meta` element
 Referrer Policy (<https://w3c.github.io/webappsec-referrer-policy/>); Fetch
 (<https://fetch.spec.whatwg.org/>); Fetch Metadata
 (<https://w3c.github.io/webappsec-fetch-metadata/>); measurements in Chromium 148
-(the cases named above). Fork files used: see `docs/credits.md`.
+(the cases named above). The fork files used are in the commit message of the step.

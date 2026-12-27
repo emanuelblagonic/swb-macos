@@ -1104,16 +1104,17 @@ pub trait EngineHost: Any {
 
     /// Runs a request as [`EngineHost::start_api_fetch`] does and waits for
     /// its answer: a synchronous `XMLHttpRequest`. It blocks the thread. A
-    /// worker waits for at most `timeout` milliseconds of page time; a
-    /// document, whose requests have no timeout, for at most `limit`, what is
-    /// left of the time of the task. Another host refuses.
+    /// worker waits for at most `wait` milliseconds of page time
+    /// ([`crate::Wait::PageMillis`]); a document, whose requests have no
+    /// timeout, for at most what is left of the time of the task
+    /// ([`crate::Wait::Task`]). `None`: no bound of the script. Another host
+    /// refuses.
     fn fetch_and_wait(
         &mut self,
         request: swb_net::Request,
-        timeout: Option<f64>,
-        limit: Option<std::time::Duration>,
+        wait: Option<crate::Wait>,
     ) -> crate::WaitedFetch {
-        let _ = (request, timeout, limit);
+        let _ = (request, wait);
         crate::WaitedFetch::Refused
     }
 

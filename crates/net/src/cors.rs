@@ -324,12 +324,11 @@ pub(crate) fn preflight_request(request: &Request) -> Request {
     if !names.is_empty() {
         headers.append("access-control-request-headers", names.join(","));
     }
+    // A fresh request: it has no body, no stream and no note of its own, and a script does not
+    // see it. A field that a new `Request` gets later has its default here.
     Request {
-        url: request.url.clone(),
         method: Method::Options,
         headers,
-        body: None,
-        destination: request.destination,
         initiator: request.initiator.clone(),
         site_for_cookies: request.site_for_cookies.clone(),
         mode: RequestMode::Cors,
@@ -337,17 +336,11 @@ pub(crate) fn preflight_request(request: &Request) -> Request {
         redirect: RedirectMode::Manual,
         tainting: Tainting::Cors,
         tainted_origin: request.tainted_origin,
-        exposed_to_script: false,
         reservation: request.reservation.clone(),
-        use_cors_preflight: false,
-        incoming: None,
-        head_seen: None,
-        blob: None,
         referrer: request.referrer.clone(),
         referrer_policy: request.referrer_policy,
-        sent_referrer: None,
-        user_activated: false,
         redirect_distance: request.redirect_distance,
+        ..Request::get(request.url.clone(), request.destination)
     }
 }
 

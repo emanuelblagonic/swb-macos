@@ -67,7 +67,7 @@ use crate::resources::Images;
 impl Page {
     /// The document of `frame` as the initiator of a navigation.
     pub(super) fn initiator_of(&self, frame: FrameId) -> Option<Initiator> {
-        Some(self.doc_of(frame)?.initiator())
+        Some(self.doc_of(frame)?.navigation_initiator())
     }
 
     /// The `referrerpolicy` of the element of frame `id` in the document of `parent`.

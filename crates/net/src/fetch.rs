@@ -320,11 +320,7 @@ mod tests {
         let mut request = request;
         request.sent_referrer = Some(Arc::clone(&slot));
         fetch_following_redirects(fetcher, request).unwrap();
-        let sent = fetcher
-            .log()
-            .iter()
-            .map(Request::referrer_header_for_tests)
-            .collect();
+        let sent = fetcher.log().iter().map(Request::referrer_header).collect();
         (sent, slot.get())
     }
 

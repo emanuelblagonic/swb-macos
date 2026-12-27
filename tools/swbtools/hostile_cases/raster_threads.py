@@ -1,7 +1,6 @@
 """The raster on threads, an image drawn pixel for pixel, and a paused video that becomes
-visible (M25 step 5; ADR 0044 sections on the raster, ADR 0047 section 6). The cases keep the
-prefix `m25-`; they are in a file of their own because the exit tests pin the cases of the older
-files."""
+visible (M25 step 5; ADR 0044 sections on the raster, ADR 0047 section 6). The cases are in a file
+of their own because the exit tests pin the cases of the older files."""
 
 from swbtools.hostile_cases.core import (
     Page,
@@ -28,7 +27,7 @@ RASTER = '"raster"'
     rss_limit_mib=2048,
     expect_log=RASTER,
 )
-def m25_many_large_layers_on_threads() -> Page:
+def many_large_layers_on_threads() -> Page:
     css = (
         "b{display:block;width:1280px;height:700px;opacity:.5;border-radius:40px;"
         "overflow:hidden;position:absolute;left:0;top:0;"
@@ -47,7 +46,7 @@ def m25_many_large_layers_on_threads() -> Page:
     rss_limit_mib=2048,
     expect_log=RASTER,
 )
-def m25_huge_image_pixel_for_pixel() -> Page:
+def huge_image_pixel_for_pixel() -> Page:
     body = (
         "<img src=a.png style='display:block'>"
         "<img src=a.png style='display:block;width:1280px;height:800px'>"
@@ -67,7 +66,7 @@ def m25_huge_image_pixel_for_pixel() -> Page:
     expect_log="m25 painted loop",
     media=True,
 )
-def m25_paused_video_shown_and_hidden_in_a_loop() -> Page:
+def paused_video_shown_and_hidden_in_a_loop() -> Page:
     body = (
         "<video id=v src=a.mp4 muted preload=auto width=320 height=240></video>"
         "<script>let n=0;const v=document.getElementById('v');"

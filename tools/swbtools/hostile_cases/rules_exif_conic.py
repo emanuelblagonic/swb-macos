@@ -1,16 +1,16 @@
 """Rule lookup by the rarest class, Exif orientation and conic gradients (M25 step 4): a style
 sheet of 20,000 rules that name one class and another on elements that all have the first, files
 with damaged or hostile Exif data, and conic and radial gradients of 10,000 color stops on large
-boxes and masks. The cases keep the prefix `m25-`; they are in a file of their own because the
+boxes and masks. The cases are in a file of their own because the
 exit tests pin the cases of the older files."""
 
 import io
 import struct
-import zlib
 
 from PIL import Image
 
 from swbtools.hostile_cases.core import Page, case, doc, real_run
+from swbtools.image_files import PNG_HEADER_END, jpeg_with_segments, png_chunk
 
 
 @case(
@@ -21,7 +21,7 @@ from swbtools.hostile_cases.core import Page, case, doc, real_run
     time_limit_s=20,
     expect_log="m25 rules 3999px",
 )
-def m25_rules_one_class_20000() -> Page:
+def rules_one_class_20000() -> Page:
     css = "".join(f".dir.x{i}{{left:{i}px}}" for i in range(20000))
     css += ".dir{position:relative}"
     body = "".join(f"<i class='dir x{i}'></i>" for i in range(4000))
@@ -41,8 +41,7 @@ def app1(payload: bytes) -> bytes:
 
 
 def with_segments(segments: list[bytes]) -> bytes:
-    data = base_jpeg()
-    return data[:2] + b"".join(segments) + data[2:]
+    return jpeg_with_segments(base_jpeg(), segments)
 
 
 def hostile_exif() -> dict[str, bytes]:
@@ -91,16 +90,10 @@ def hostile_exif() -> dict[str, bytes]:
     png = io.BytesIO()
     Image.new("RGB", (64, 32), (255, 0, 0)).save(png, "PNG")
     data = png.getvalue()
-    end = 8 + 12 + 13
-
-    def chunk(payload: bytes) -> bytes:
-        crc = zlib.crc32(b"eXIf" + payload)
-        return struct.pack(">I", len(payload)) + b"eXIf" + payload + struct.pack(">I", crc)
-
-    out["zeros.png"] = data[:end] + chunk(b"\0" * (1 << 20)) + data[end:]
-    out["loop.png"] = (
-        data[:end] + chunk(b"MM\0*\0\0\0\x08\0\x01" + b"\0" * 8 + b"\0\0\0\x08") + data[end:]
-    )
+    end = PNG_HEADER_END
+    out["zeros.png"] = data[:end] + png_chunk(b"eXIf", b"\0" * (1 << 20)) + data[end:]
+    loop = b"MM\0*\0\0\0\x08\0\x01" + b"\0" * 8 + b"\0\0\0\x08"
+    out["loop.png"] = data[:end] + png_chunk(b"eXIf", loop) + data[end:]
     return out
 
 
@@ -112,7 +105,7 @@ def hostile_exif() -> dict[str, bytes]:
     time_limit_s=20,
     expect_log="m25 images 18 18",
 )
-def m25_exif_hostile_images() -> Page:
+def exif_hostile_images() -> Page:
     files = hostile_exif()
     names = sorted(files)
     imgs = "".join(f"<img src='{name}' width=32 height=16>" for name in names)
@@ -135,7 +128,7 @@ def stops(count: int) -> str:
     time_limit_s=40,
     rss_limit_mib=2048,
 )
-def m25_conic_gradients_10000_stops() -> Page:
+def conic_gradients_10000_stops() -> Page:
     many = stops(10000)
     boxes = [
         f"background:conic-gradient(from 10deg at 30% 60%,{many})",

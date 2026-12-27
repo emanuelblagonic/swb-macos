@@ -1390,8 +1390,8 @@ list below says where.
   A URL with a host that the URL standard refuses (`http://a b/`): swb throws a
   `SyntaxError`; Chromium navigates to an error page (not in the probe, it would navigate
   the probe's top level in the same-origin control).
-  Not of this feature: `DOMException` has no `stack`, `console.dir` and `console.table`
-  do not exist, `Location` lacks `ancestorOrigins` and `valueOf`, `document.referrer` of
+  Not of this feature: `DOMException` has no `stack` (done: ADR 0066 section 5), `console.dir` and `console.table`
+  do not exist (done in M25 step 3a), `Location` lacks `ancestorOrigins` and `valueOf`, `document.referrer` of
   a frame is empty (feature 14).
 - *Memory.* All functions of a realm cost 11.4 KB of script heap (measured, with the atoms
   of their names), so at most 2.9 MiB at the budget of 256 realms, whatever the number of

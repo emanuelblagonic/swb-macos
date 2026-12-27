@@ -4,6 +4,34 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M25 maintenance and the exit measurements
+
+- Exit measurements at 0774ce63 on a quiet machine (`out/m25/exit/`):
+  the 14 page fixtures at least at the base (github-swb up, the `<img>`
+  clip); JS fixtures: js-senko-rts pixels 0.7505 to 0.9981, no real loss
+  (js-ars-technica's 0.9980 was one run, three reruns give the base
+  0.9990; js-super-on-and-off-road is within its spread, see below); the
+  hostile set passes in the default (844 ok, the known failure
+  `nest-div-100000`), media (42) and WebGL (10) builds. The timing of
+  step 5 is in `docs/performance.md`.
+- Decision for the milestone review: js-super-on-and-off-road varies from
+  run to run in its animated scene: the base 0.9854 to 0.9868 (mean
+  0.9861, 8 runs), the final code 0.9852 to 0.9862 (mean 0.9857, 10
+  runs); outside the scene the pixels are equal, and two base runs differ
+  in the scene as much as base and final. Counted as within the spread.
+- Maintenance (two read-only reviews, one implementer, 40 items found, 30
+  done): the referrer rules in one place (`document_referrer`,
+  `swb_net::referrer_origin`), comments without the fork's Chrome 159
+  values, the probe-test helpers shared in `probe_site.rs`, the image
+  bands under a test switch with a test, ADR 0068 for the raster on
+  threads, hostile case names without the `m25-` prefix, ADR and
+  architecture pointers. `just snapshot` byte equal. The items that change
+  behaviour or need a measurement are in the backlog ("M25
+  maintenance").
+- The maintenance runs before the exit test this time, because it renamed
+  test helpers and hostile cases that the exit test maps.
+- Next: the exit test `m25_exit.rs`, then the owner's review of M25.
+
 ## 2026-12-27: M25 step 5, the raster on threads
 
 - Composites of large layers, opaque video frames and image fast paths

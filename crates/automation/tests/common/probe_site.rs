@@ -1,5 +1,8 @@
 //! The simulated probe server and the page runner that the probe tests of the automation crate
-//! share (`referrer_probe.rs`, `blob_sync_probe.rs`).
+//! share (`referrer_probe.rs`, `resource_timing_probe.rs`, `blob_sync_probe.rs`): the server,
+//! `open` and `query`, the cases of a probe file ([`Probe`]), and the way that these tests run
+//! the cases of a family on page threads ([`run_family`], [`family!`](crate::common::probe_site::family),
+//! `every_case_has_chromium_values!`).
 //!
 //! The server answers as `tools/swbtools/probe_server.py` does: the resources of a case under
 //! `/case/`, on the main origin (`127.0.0.1:8000`), a second port (`127.0.0.1:8001`) and the
@@ -454,3 +457,68 @@ fn replace_uuids(text: &str) -> String {
     out.push_str(&text[copied..]);
     out
 }
+
+/// Runs the cases of `probe` whose names start with one of `prefixes`, each with `check` on a
+/// page thread of its own, and asserts that no case fails. `check(probe, name)` returns the
+/// failures of one case.
+pub(crate) fn run_family(probe: Probe, prefixes: &[&str], check: fn(Probe, &str) -> Vec<String>) {
+    let names: Vec<String> = probe
+        .case_names()
+        .into_iter()
+        .filter(|n| prefixes.iter().any(|p| n.starts_with(p)))
+        .collect();
+    assert!(!names.is_empty(), "no case for {prefixes:?}");
+    let runs: Vec<_> = names
+        .into_iter()
+        .map(|name| {
+            std::thread::Builder::new()
+                .stack_size(16 << 20)
+                .spawn(move || check(probe, &name))
+                .unwrap()
+        })
+        .collect();
+    let failures: Vec<String> = runs
+        .into_iter()
+        .flat_map(|run| run.join().unwrap())
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Asserts that Chromium's file of `probe` has the values of every case.
+pub(crate) fn assert_chromium_values(probe: Probe) {
+    let have = probe.chromium_names();
+    for name in probe.case_names() {
+        assert!(have.contains(&name), "no Chromium values for {name}");
+    }
+}
+
+/// A test that runs the cases of `probe` whose names start with the prefixes: see
+/// [`run_family`].
+// Only some test files use the macros.
+#[allow(unused_macros)]
+macro_rules! family {
+    ($test:ident, $probe:expr, $check:path, $($prefix:literal),+ $(,)?) => {
+        #[test]
+        fn $test() {
+            $crate::common::on_page_thread(|| {
+                $crate::common::probe_site::run_family($probe, &[$($prefix),+], $check)
+            });
+        }
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use family;
+
+/// The test `every_case_has_chromium_values`: every case of the probe files has Chromium's
+/// values.
+#[allow(unused_macros)]
+macro_rules! every_case_has_chromium_values {
+    ($($probe:expr),+) => {
+        #[test]
+        fn every_case_has_chromium_values() {
+            $($crate::common::probe_site::assert_chromium_values($probe);)+
+        }
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use every_case_has_chromium_values;

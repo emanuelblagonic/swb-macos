@@ -2756,6 +2756,8 @@ nesting and of `display: contents` fail with the first version's code.
 
 ### 23. Threads for large layers and images (M25 step 5)
 
+The decision has its own record, ADR 0068; this section keeps the measurements as written.
+
 - `raster/parallel.rs` divides work by rows among scoped threads: up to 6
   (`available_parallelism`, at most 6), only for 192 Ki pixels or more of
   work, and the calling thread works too. Rows go out in bands of 32 as a

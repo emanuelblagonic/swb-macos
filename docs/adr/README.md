@@ -74,3 +74,4 @@ whole file before you rely on a section.
 | 0065 | [Synchronous XHR in a window, Blob URLs of subresources, blob images](0065-sync-xhr-blob-urls-blob-images.md) | 2026-12-26 | accepted |
 | 0066 | [Resource Timing, the `stack` of a `DOMException`, observers of other documents](0066-resource-timing-and-exception-stacks.md) | 2026-12-26 | accepted |
 | 0067 | [Rule lookup by the rarest class, initial values, Exif orientation, conic gradients, static positions](0067-rule-lookup-exif-conic-gradients-initial-values.md) | 2026-12-26 | accepted |
+| 0068 | [The raster on threads](0068-the-raster-on-threads.md) | 2026-12-27 | accepted |

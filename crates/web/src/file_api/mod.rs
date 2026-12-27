@@ -87,7 +87,9 @@ pub(crate) const MAX_BLOB_URLS: usize = 16_384;
 
 /// The most bytes that Blob URLs keep alive (the sizes of the vectors,
 /// [`BlobBytes::backing_len`]): in the top level's runtime, and in the runtimes of
-/// the page's frames together.
+/// the page's frames together. The engine's bound of the blob copies in requests
+/// (`MAX_BLOB_BODIES` in `engine/src/document/blobs.rs`) has the same number and is
+/// independent of this one.
 pub(crate) const MAX_BLOB_URL_BYTES: u64 = 256 << 20;
 
 /// A slice of a shared byte vector.

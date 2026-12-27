@@ -1248,7 +1248,7 @@ impl Page {
     /// The origin of the current document: the initiator of its
     /// subresource requests and of the navigations it starts.
     fn document_initiator(&self) -> Option<Initiator> {
-        self.doc.as_ref().map(|d| d.initiator())
+        self.doc.as_ref().map(|d| d.navigation_initiator())
     }
 
     /// True if the current document may load `url` (see

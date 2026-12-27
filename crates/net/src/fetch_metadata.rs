@@ -1,7 +1,6 @@
 //! The `Sec-Fetch-*` headers (Fetch Metadata, <https://w3c.github.io/webappsec-fetch-metadata/>)
 //! and `Upgrade-Insecure-Requests`: they tell a server what a request is for and from
-//! where it comes, so that it can refuse requests of other sites. Some servers
-//! (facebook.com) refuse navigations without them.
+//! where it comes, so that it can refuse requests of other sites.
 
 use url::{Origin, Url};
 

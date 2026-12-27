@@ -4816,5 +4816,5 @@ hostile sets.
   section 6, and the wish ends. Test:
   `a_video_that_becomes_painted_before_its_frame_is_taken_gets_the_pixels`
   (the first frame, and the frame of a seek, with one `SeekDone`); hostile
-  case `m25-paused-video-shown-and-hidden-in-a-loop`. From the swb-macos
+  case `paused-video-shown-and-hidden-in-a-loop`. From the swb-macos
   fork (6367f900).

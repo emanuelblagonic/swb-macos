@@ -512,11 +512,8 @@ impl Page {
         doc.activations = Rc::clone(&self.maker.activations);
         // `document.referrer` is the header of the last hop (Referrer Policy, "set the
         // referrer of the document"); a document that no request made computes it.
-        doc.referrer = match sent {
-            swb_net::Sent::Header(header) => header,
-            swb_net::Sent::NoHeader => String::new(),
-            swb_net::Sent::NoHop => initiator.map_or_else(String::new, |i| i.referrer(doc.url())),
-        };
+        doc.referrer = crate::referrer::document_referrer(sent)
+            .unwrap_or_else(|| initiator.map_or_else(String::new, |i| i.referrer(doc.url())));
         doc.workers = Some(Arc::clone(self.workers.pool()));
         doc.pointer_lock.set_host(self.input.lock_host);
         top.origin = Some(doc.origin());

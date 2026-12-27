@@ -21,8 +21,7 @@
 
 mod common;
 
-use common::on_page_thread;
-use common::probe_site::{Probe, normalize, open, query};
+use common::probe_site::{Probe, every_case_has_chromium_values, family, normalize, open, query};
 use serde_json::Value;
 use swb_automation::run_steps;
 
@@ -212,17 +211,17 @@ fn comparable(case: &str, value: &Value, expected: bool) -> Value {
 }
 
 /// Runs the case and compares each query with Chromium's value.
-fn check(name: &str) -> Vec<String> {
+fn check(probe: Probe, name: &str) -> Vec<String> {
     if SKIPPED.iter().any(|(skipped, _)| *skipped == name) {
         return Vec::new();
     }
-    let case = PROBE.case(name);
+    let case = probe.case(name);
     let mut page = open(&case);
     let steps: Vec<Value> = case["steps"].as_array().cloned().unwrap_or_default();
     if let Err(error) = run_steps(&mut page, &steps) {
         return vec![format!("{name}: {error}")];
     }
-    let want = PROBE.expected(name);
+    let want = probe.expected(name);
     let mut failures = Vec::new();
     for (index, q) in case["measure"].as_array().unwrap().iter().enumerate() {
         let source = q["js"].as_str().unwrap();
@@ -241,75 +240,65 @@ fn check(name: &str) -> Vec<String> {
     failures
 }
 
-/// Runs the cases whose names start with one of `prefixes`, each on a page thread of its own.
-fn run_family(prefixes: &[&str]) {
-    let names: Vec<String> = PROBE
-        .case_names()
-        .into_iter()
-        .filter(|n| prefixes.iter().any(|p| n.starts_with(p)))
-        .collect();
-    assert!(!names.is_empty(), "no case for {prefixes:?}");
-    let runs: Vec<_> = names
-        .into_iter()
-        .map(|name| {
-            std::thread::Builder::new()
-                .stack_size(16 << 20)
-                .spawn(move || check(&name))
-                .unwrap()
-        })
-        .collect();
-    let failures: Vec<String> = runs
-        .into_iter()
-        .flat_map(|run| run.join().unwrap())
-        .collect();
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-macro_rules! family {
-    ($test:ident, $($prefix:literal),+) => {
-        #[test]
-        fn $test() {
-            on_page_thread(|| run_family(&[$($prefix),+]));
-        }
-    };
-}
-
-family!(the_eight_policies_by_meta, "referrer-meta-");
-family!(the_default_policy, "referrer-default");
-family!(the_header_of_a_document, "referrer-header-");
-family!(attributes_set_the_policy, "referrer-attr-");
+family!(the_eight_policies_by_meta, PROBE, check, "referrer-meta-");
+family!(the_default_policy, PROBE, check, "referrer-default");
+family!(the_header_of_a_document, PROBE, check, "referrer-header-");
+family!(attributes_set_the_policy, PROBE, check, "referrer-attr-");
 family!(
     style_sheets_and_their_requests,
+    PROBE,
+    check,
     "referrer-sheet-",
     "referrer-style-"
 );
-family!(navigations_carry_the_referrer, "referrer-nav-");
-family!(redirects_keep_the_first_reduction, "referrer-redirect-");
-family!(fetch_options, "referrer-fetch-", "referrer-xhr-");
-family!(workers_and_modules, "referrer-worker-", "referrer-module-");
-family!(frames, "referrer-frame-");
+family!(
+    navigations_carry_the_referrer,
+    PROBE,
+    check,
+    "referrer-nav-"
+);
+family!(
+    redirects_keep_the_first_reduction,
+    PROBE,
+    check,
+    "referrer-redirect-"
+);
+family!(
+    fetch_options,
+    PROBE,
+    check,
+    "referrer-fetch-",
+    "referrer-xhr-"
+);
+family!(
+    workers_and_modules,
+    PROBE,
+    check,
+    "referrer-worker-",
+    "referrer-module-"
+);
+family!(frames, PROBE, check, "referrer-frame-");
 family!(
     fetch_metadata_of_subresources,
+    PROBE,
+    check,
     "fetchmeta-subresources",
     "fetchmeta-redirects"
 );
 family!(
     fetch_metadata_of_navigations,
+    PROBE,
+    check,
     "fetchmeta-nav-",
     "fetchmeta-frame-"
 );
-family!(refresh_by_meta, "refresh-meta-");
+family!(refresh_by_meta, PROBE, check, "refresh-meta-");
 family!(
     refresh_by_header_and_in_frames,
+    PROBE,
+    check,
     "refresh-header-",
     "refresh-frame-"
 );
 
-/// Every case has Chromium's values.
-#[test]
-fn every_case_has_chromium_values() {
-    let have = PROBE.chromium_names();
-    for name in PROBE.case_names() {
-        assert!(have.contains(&name), "no Chromium values for {name}");
-    }
-}
+every_case_has_chromium_values!(PROBE);

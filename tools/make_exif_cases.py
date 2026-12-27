@@ -22,10 +22,11 @@ Exif: <https://www.cipa.jp/std/documents/e/DC-008-2012_E.pdf> (the TIFF structur
 import io
 import json
 import struct
-import zlib
 from pathlib import Path
 
 from PIL import Image
+
+from swbtools.image_files import PNG_HEADER_END, jpeg_segment, jpeg_with_segments, png_chunk
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "crates/paint/tests/data/exif"
@@ -71,32 +72,23 @@ def tiff(
     return out if cut is None else out[:cut]
 
 
-def segment(marker: int, payload: bytes) -> bytes:
-    return b"\xff" + bytes([marker]) + struct.pack(">H", len(payload) + 2) + payload
-
-
 def jpeg(segments: list[bytes]) -> bytes:
     """The base picture as a JPEG (4:4:4, so the squares have sharp edges) with the APP1
     segments after the start of image marker."""
     out = io.BytesIO()
     base_picture().save(out, "JPEG", quality=95, subsampling=0)
     data = out.getvalue()
-    return data[:2] + b"".join(segments) + data[2:]
+    return jpeg_with_segments(data, segments)
 
 
 def exif_segment(tiff_data: bytes) -> bytes:
-    return segment(0xE1, b"Exif\0\0" + tiff_data)
-
-
-def chunk(kind: bytes, payload: bytes) -> bytes:
-    crc = zlib.crc32(kind + payload)
-    return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", crc)
+    return jpeg_segment(0xE1, b"Exif\0\0" + tiff_data)
 
 
 def png_with_exif(png: bytes, tiff_data: bytes) -> bytes:
     """`png` with an `eXIf` chunk after the header chunk."""
-    end = 8 + 12 + 13
-    return png[:end] + chunk(b"eXIf", tiff_data) + png[end:]
+    end = PNG_HEADER_END
+    return png[:end] + png_chunk(b"eXIf", tiff_data) + png[end:]
 
 
 def png_bytes() -> bytes:
@@ -154,7 +146,7 @@ def files() -> dict[str, bytes]:
     out["jpeg-le-o6.jpg"] = jpeg([exif_segment(tiff(6, order="II"))])
     out["jpeg-long-o6.jpg"] = jpeg([exif_segment(tiff(6, kind="long"))])
     out["jpeg-after-o6.jpg"] = jpeg([exif_segment(tiff(6, before=True))])
-    xmp = segment(0xE1, b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>")
+    xmp = jpeg_segment(0xE1, b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>")
     out["jpeg-second-o6.jpg"] = jpeg([xmp, exif_segment(tiff(6))])
     out["jpeg-cut-o6.jpg"] = jpeg([exif_segment(tiff(6, cut=20))])
     out["jpeg-two-o6-o3.jpg"] = jpeg([exif_segment(tiff(6)), exif_segment(tiff(3))])

@@ -1,8 +1,15 @@
-//! `document.referrer` of frame documents (Referrer Policy,
-//! <https://w3c.github.io/webappsec-referrer-policy/>, default policy
-//! `strict-origin-when-cross-origin`; ADR 0031 section 3 and "Done (feature 14b)").
+//! The referrer sources and policies of documents (Referrer Policy,
+//! <https://w3c.github.io/webappsec-referrer-policy/>; ADR 0031 section 3 and "Done
+//! (feature 14b)", ADR 0064). [`Initiator`] is the document that makes a request: its
+//! [`Initiator::sign`] is the one place where requests of documents, workers, media and
+//! navigations get their origin, source and policy. [`CssSources`] remembers which style
+//! sheet a `url()` in CSS comes from, [`element_policy`] and [`meta_policy`] read the
+//! policies that markup sets, and [`document_referrer`] and [`about_referrer`] give
+//! `document.referrer`.
 //!
-//! The initial `about:blank` document of a frame is no navigation: it has the URL of the
+//! ## `document.referrer` of frame documents
+//!
+//! The default policy is `strict-origin-when-cross-origin`. The initial `about:blank` document of a frame is no navigation: it has the URL of the
 //! document that made it as that document has it now, with its fragment, also `file:`,
 //! `about:blank` and `about:srcdoc` (measured, cases `referrer-about-blank*`).
 //!
@@ -172,17 +179,25 @@ pub(crate) fn meta_policy(dom: &Document) -> Option<ReferrerPolicy> {
         .last()
 }
 
+/// What the last hop of a request tells about `document.referrer` of the document that it
+/// commits (Referrer Policy, "set the referrer of the document"): its `Referer` header, or
+/// the empty string for a hop without one. `None` for a request that sent no hop: the
+/// document computes its referrer then ([`Initiator::referrer`], [`about_referrer`]).
+pub(crate) fn document_referrer(sent: swb_net::Sent) -> Option<String> {
+    match sent {
+        swb_net::Sent::Header(header) => Some(header),
+        swb_net::Sent::NoHeader => Some(String::new()),
+        swb_net::Sent::NoHop => None,
+    }
+}
+
 /// The `document.referrer` of an `about:blank` or `about:srcdoc` document that the document
 /// at `source` (the URL that gives it its origin) navigated: the origin of `source`, also
 /// from `https:`, and nothing from an opaque origin (ADR 0031 section 3). A document of any
-/// other URL gets the `Referer` of its request, or [`Initiator::referrer`] without one.
+/// other URL gets the `Referer` of its request ([`document_referrer`]), or
+/// [`Initiator::referrer`] without one.
 pub(crate) fn about_referrer(source: &Url) -> String {
-    let origin = source.origin();
-    if origin.is_tuple() {
-        format!("{}/", origin.ascii_serialization())
-    } else {
-        String::new()
-    }
+    swb_net::referrer_origin(source).unwrap_or_default()
 }
 
 /// The `document.referrer` of the initial `about:blank` document that the document at
@@ -190,18 +205,9 @@ pub(crate) fn about_referrer(source: &Url) -> String {
 /// gives nothing (Chromium gives it: a departure, ADR 0031 "Done (feature 14b)").
 pub(crate) fn initial_referrer(creator: &Url) -> String {
     match creator.scheme() {
-        "http" | "https" | "file" | "about" => without_credentials(creator).to_string(),
+        "http" | "https" | "file" | "about" => swb_net::without_credentials(creator).to_string(),
         _ => String::new(),
     }
-}
-
-/// `url` without its credentials (Referrer Policy "strip url for use as a referrer").
-fn without_credentials(url: &Url) -> Url {
-    let mut url = url.clone();
-    // A URL that cannot have credentials has none to remove.
-    let _ = url.set_username("");
-    let _ = url.set_password(None);
-    url
 }
 
 #[cfg(test)]
@@ -336,6 +342,17 @@ mod tests {
         ] {
             assert_eq!(initial_referrer(&url(creator)), want, "{creator}");
         }
+    }
+
+    #[test]
+    fn the_last_hop_decides_the_referrer_of_the_document() {
+        use swb_net::Sent;
+        assert_eq!(document_referrer(Sent::NoHop), None);
+        assert_eq!(document_referrer(Sent::NoHeader), Some(String::new()));
+        assert_eq!(
+            document_referrer(Sent::Header("http://a.test/".into())),
+            Some("http://a.test/".into())
+        );
     }
 
     #[test]

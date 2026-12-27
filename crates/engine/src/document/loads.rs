@@ -119,7 +119,7 @@ impl DocumentState {
                 let policy = swb_net::ReferrerPolicy::of_response(&response.headers);
                 self.css_sources.note(&css, &response.url, policy);
                 if !super::cssom::origin_clean(&self.url, &response.url) {
-                    self.resources.note_unreadable_sheet();
+                    self.resource_timings.note_unreadable_sheet();
                 }
                 sheet.set_css(Some(css), false);
                 sheet.base_url = response.url;

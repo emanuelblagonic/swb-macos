@@ -88,9 +88,12 @@ fn a_small_sheet_gives_the_same_result() {
 
 /// The page of the problem: the class `dir` on every element and in every
 /// selector (20,000 rules, 2,000 elements). Without the rarest-class bucket,
-/// each element tries all 20,000 rules.
+/// each element tries all 20,000 rules. This test checks the result only (and prints the
+/// time): a wall-clock bound passes without the bucket too (1.27 s without it), so the
+/// guard of the lookup is the unit test `a_class_of_all_selectors_does_not_hold_all_rules`
+/// in `stylist.rs`, which counts the rules of each bucket.
 #[test]
-fn a_class_on_every_element_and_rule_is_fast() {
+fn a_class_on_every_element_and_rule_gives_the_right_styles() {
     let mut css = String::new();
     for i in 0..20_000 {
         write!(css, ".dir.x{i}{{left:{i}px}}").expect("string write");
@@ -114,5 +117,4 @@ fn a_class_on_every_element_and_rule_is_fast() {
         .last()
         .expect("element");
     assert_eq!(styles.get(last).expect("style").left, px(1999.0));
-    assert!(time.as_secs() < 5, "{time:?}");
 }

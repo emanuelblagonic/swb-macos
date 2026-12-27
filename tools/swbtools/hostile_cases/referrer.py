@@ -3,15 +3,52 @@ a page that refreshes itself without a delay, two pages that refresh each other 
 and by `meta`), a `Refresh` header with values that a server can send (huge, negative,
 malformed, a URL of 100 KB in a frame, a scheme that a page may not load), thousands of
 subresources of a page with a `Referrer-Policy` header, and a referrer longer than 4096 bytes.
-They run against the local server of the mode `refresh` (`hostile.serve_refresh`); the page of
-the case sends the browser there, because a `file:` page has no origin to refresh from."""
+They run against the local server of the mode `refresh` (`serve_refresh` below, which
+`hostile.StallServer` calls); the page of the case sends the browser there, because a `file:`
+page has no origin to refresh from."""
 
+import socketserver
 import urllib.parse
 
 from swbtools.hostile_cases.core import Page, case, doc, real_run, virtual_run
 
 SERVER = "http://127.0.0.1:__PORT__"
 LOOP_LOG = "refreshed 64 times"
+
+
+def serve_refresh(handler: socketserver.StreamRequestHandler, request: list[str]) -> None:
+    """The answers of the mode `refresh` (M25 step 1, ADR 0064): pages that refresh
+    themselves or each other, a `Refresh` header with the value of the path
+    (`/header/VALUE`, percent-encoded), a page with a `Referrer-Policy` header and
+    thousands of subresources (`/policy`, `/i/N`), and a page with a very long URL that
+    has one image (`/long/...`). `/self`, `/ping` and `/pong` refresh through the header
+    without a delay, `/meta-self`, `/meta-ping` and `/meta-pong` through `meta`."""
+    path = request[0].split(" ")[1] if request else ""
+    headers = ["Content-Type: text/html"]
+    body = "<p>refresh</p>"
+    if path == "/self":
+        headers.append("Refresh: 0;url=/self")
+    elif path in ("/ping", "/pong"):
+        headers.append(f"Refresh: 0;url={'/pong' if path == '/ping' else '/ping'}")
+    elif path.startswith("/meta-"):
+        target = {"/meta-ping": "/meta-pong", "/meta-pong": "/meta-ping"}.get(path, path)
+        body = f"<meta http-equiv=refresh content='0;url={target}'><p>meta</p>"
+    elif path.startswith("/header/"):
+        headers.append("Refresh: " + urllib.parse.unquote(path.removeprefix("/header/")))
+    elif path == "/policy":
+        headers.append("Referrer-Policy: unsafe-url")
+        body = "".join(f"<img src=/i/{n}>" for n in range(3000))
+        body += "".join(f"<script src=/s/{n}></script>" for n in range(1000))
+    elif path.startswith("/long/"):
+        body = "<img src=/i/long>"
+    elif path.startswith(("/i/", "/s/")):
+        headers[0] = (
+            "Content-Type: image/png" if path.startswith("/i/") else "Content-Type: text/javascript"
+        )
+        body = ""
+    head = "HTTP/1.1 200 OK\r\n" + "\r\n".join(headers)
+    head += f"\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+    handler.wfile.write(head.encode("latin-1", "replace") + body.encode())
 
 
 def go(path: str) -> Page:

@@ -74,7 +74,9 @@ The names and syntaxes were checked with `CSS.supports()` and
   supported (Chromium supports it).
 - A `mask-image` layer is `None`, an image, `Failed` (an empty URL or a
   fragment-only URL, which never renders) or `Unsupported` (radial and
-  conic gradients, `-webkit-gradient()`: valid, but swb cannot draw them).
+  conic gradients, `-webkit-gradient()`: valid, but swb could not draw them when
+  this ADR was written; radial gradients are drawn now and conic gradients
+  since M25 step 4, ADR 0067; `-webkit-gradient()` still is not).
   Like Chromium, `element()`, `paint()` and `cross-fade()` are invalid.
 - An element is masked if a layer is not `none`
   (`ComputedStyle::has_mask`).
@@ -280,8 +282,9 @@ strips of the viewport's height and a floor per strip).
   Update 2026-10-07: both bugs are fixed (`layout/src/flex.rs`); the menu,
   language and tools icons in Wikipedia's header and page toolbar are at
   Chromium's positions.
-- Not supported: SVG `<mask>` references (they hide the box), radial and
-  conic gradients as masks (the box shows unmasked), `mask-clip: text`
+- Not supported: SVG `<mask>` references (they hide the box), `-webkit-gradient()`
+  as a mask (the box shows unmasked; radial and conic gradients are drawn now, conic
+  since M25 step 4, ADR 0067), `mask-clip: text`
   (border box), `-webkit-mask-box-image` and `mask-border`, `mask-repeat:
   space | round` (painted as `repeat`, as for backgrounds), masks of
   inline boxes split over lines (each fragment is masked with its own

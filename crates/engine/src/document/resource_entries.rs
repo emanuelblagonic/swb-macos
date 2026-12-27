@@ -24,10 +24,10 @@ impl DocumentState {
             return;
         }
         // What a style sheet loads that the page may not read is not for the
-        // page either (the fork saw no entry in Chrome 159; not measured in
-        // Chromium 148). The document does not know
+        // page either (not measured in Chromium 148: no probe case has a style sheet of
+        // another origin without CORS that loads an image). The document does not know
         // which of its sheets asks, so one such sheet hides them all.
-        if initiator == "css" && self.resources.has_unreadable_sheet {
+        if initiator == "css" && self.resource_timings.has_unreadable_sheet {
             return;
         }
         let load = ResourceLoad {
@@ -37,25 +37,27 @@ impl DocumentState {
             render_blocking,
             timing: None,
         };
-        self.resources.started.insert(id, load);
+        self.resource_timings.started.insert(id, load);
     }
 
     /// The load `id` completed: with `timing` for a response, without for an
     /// error.
     pub(crate) fn note_resource_end(&mut self, id: RequestId, timing: Option<Box<Timing>>) {
-        if let Some(load) = self.resources.started.remove(&id) {
-            self.resources.ready.push(ResourceLoad { timing, ..load });
+        if let Some(load) = self.resource_timings.started.remove(&id) {
+            self.resource_timings
+                .ready
+                .push(ResourceLoad { timing, ..load });
         }
     }
 
     /// A cancelled load has no entry.
     pub(crate) fn forget_resource(&mut self, id: RequestId) {
-        self.resources.started.remove(&id);
+        self.resource_timings.started.remove(&id);
     }
 
     /// The records that the runtime does not have yet.
     pub(crate) fn take_resource_entries(&mut self) -> Vec<ResourceLoad> {
-        std::mem::take(&mut self.resources.ready)
+        std::mem::take(&mut self.resource_timings.ready)
     }
 
     /// The `initiatorType` of the image that `node` shows (`None`: a CSS
@@ -109,7 +111,7 @@ impl DocumentState {
     }
 }
 
-impl Resources {
+impl ResourceTimings {
     /// A style sheet arrived that the page may not read (another origin,
     /// without CORS). This holds for the rest of the document's life: the
     /// loads of a sheet can start after its element left.
@@ -120,7 +122,7 @@ impl Resources {
 
 /// The loads that have no entry yet.
 #[derive(Default)]
-pub(crate) struct Resources {
+pub(crate) struct ResourceTimings {
     started: std::collections::HashMap<RequestId, ResourceLoad>,
     ready: Vec<ResourceLoad>,
     has_unreadable_sheet: bool,

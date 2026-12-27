@@ -35,6 +35,9 @@ thread_local! {
     /// work: several threads also on a machine with one core.
     pub(super) static TEST_THREADS: std::cell::Cell<Option<usize>> =
         const { std::cell::Cell::new(None) };
+    /// Tests: turn the image bands on although [`IMAGE_BANDS`] is off. The fast
+    /// paths of `image_fast.rs` step aside, so that the bands draw the image.
+    pub(super) static TEST_BANDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The threads to use for work on `pixels` pixels.
@@ -85,7 +88,11 @@ pub(super) fn in_bands(width: f32, height: f32) -> bool {
     if super::image_fast::GENERAL_ONLY.with(std::cell::Cell::get) {
         return false;
     }
-    IMAGE_BANDS && f64::from(width) * f64::from(height) >= MIN_PIXELS as f64
+    #[cfg(test)]
+    let on = IMAGE_BANDS || TEST_BANDS.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let on = IMAGE_BANDS;
+    on && f64::from(width) * f64::from(height) >= MIN_PIXELS as f64
 }
 
 /// `target.fill_rect(rect, paint, transform, None)` in bands of

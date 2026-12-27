@@ -3737,7 +3737,7 @@ Chromium 148 each; the Rust tests run the same cases):
   (rows in `probe_net.rs`): swb watches 65,536 images at most; a style sheet
   that blocked a script fires `load` before the script runs (Chromium after);
   `link.sheet` is `null` (backlog); `rel=preload` fires nothing; an `img` with
-  a Blob URL fails (the loader has no `blob:` scheme; backlog); the engine
+  a Blob URL fails (the loader has no `blob:` scheme; backlog; done: ADR 0065); the engine
   parses without yielding to the network between inline scripts, so a fast
   image of a parsed document fires after `DOMContentLoaded` (Chromium before,
   when the parse takes several tasks); a changed viewport that selects another
@@ -3978,7 +3978,8 @@ Feature 8a1 notes (`URL`, `URLSearchParams`, `location`, `history`,
   has an empty host (Chromium keeps `localhost`); `protocol` does not
   convert between special and non-special schemes or from an opaque path
   (Chromium does); the empty first segments of a `file:` path go; `chrome:`
-  has an opaque origin; no `createObjectURL` and `revokeObjectURL`.
+  has an opaque origin; no `createObjectURL` and `revokeObjectURL` (done in
+  M22 feature 10b).
   `URL.origin` of a `file:` URL is `file://`, as Chromium has it.
 - **Structured clone** (`web/src/structured.rs`). `Serialized` is a record
   that owns its data: a table of items that refer to one another by index
@@ -4241,7 +4242,8 @@ and unit tests per module, and five hostile cases):
   `vendor`, `userAgent` (until ADR 0030), `hardwareConcurrency` as above; the 64 MiB limit of
   `decode`; no `crypto.subtle`; no `webkitHidden` and `webkitVisibilityState`.
 - **Not done / backlog:** `navigator.plugins`, `mimeTypes`, `clientInformation`;
-  resource entries and `PerformanceResourceTiming` of subresources; the Event
+  resource entries and `PerformanceResourceTiming` of subresources (done:
+  ADR 0066); the Event
   Timing, Paint Timing and Long Tasks entry types; `PerformanceObserver` with
   `durationThreshold`; `visibilitychange` from the GUI; `TextDecoderStream` and
   `TextEncoderStream` (no streams); the secure-context rule for `randomUUID`.

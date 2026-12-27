@@ -241,7 +241,8 @@ impl DocumentState {
             return None;
         }
         let module = matches!(mode, ScriptFetchMode::Module { .. });
-        // Chrome 159 runs a classic script of a Blob of any type, also `image/png`.
+        // Chromium 148 runs a classic script of a Blob of any type, also `image/png` (measured,
+        // case `script-types`).
         let any_type = !module && response.url.scheme() == "blob";
         if !any_type && script_type_is_refused(response, module) {
             return None;

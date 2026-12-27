@@ -330,11 +330,23 @@ fn a_path_past_the_segment_limit_draws() {
     assert_eq!((many.drawn, many.culled), (1, 0));
 }
 
-/// A large scaled image (the bands of `raster/parallel.rs`, off for now): a raster of
-/// parts gives the pixels of a full raster, without a clip, under a clip of whole
-/// pixels and under one that cuts pixels.
+/// A large scaled image: a raster of parts gives the pixels of a full raster, without a
+/// clip, under a clip of whole pixels and under one that cuts pixels.
 #[test]
 fn a_large_image_in_parts_equals_the_full_raster() {
+    an_image_in_parts_equals_the_full_raster();
+}
+
+/// The same with the image bands of `raster/parallel.rs` on (`IMAGE_BANDS` is off; the
+/// switch keeps its code from rotting, ADR 0068).
+#[test]
+fn a_large_image_in_parts_equals_the_full_raster_with_bands() {
+    parallel::TEST_BANDS.with(|b| b.set(true));
+    an_image_in_parts_equals_the_full_raster();
+    parallel::TEST_BANDS.with(|b| b.set(false));
+}
+
+fn an_image_in_parts_equals_the_full_raster() {
     let images = OneImage(DecodedImage::from_pixmap(noise(97, 61)), None);
     let rect = Rect::new(7.0, 5.0, 700.0, 450.0);
     let image = DisplayItem::Image {

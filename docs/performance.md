@@ -3576,22 +3576,29 @@ Observations:
 ## The raster on threads (M25 step 5)
 
 Layers, copies and scaled images of 192 Ki pixels or more divide their
-rows among up to 6 threads (ADR 0044 section 23). Measured on a machine with
-20 cores and a load average of 8 to 80 (other builds and tests ran), so
-the orchestrator repeats them on a quiet machine. Commands, A B A B:
+rows among up to 6 threads (ADR 0068). Measured at the exit of M25 on a
+machine with 20 cores and a load average of 2 to 3 (nothing else ran;
+`out/m25/exit-measure.sh`), the commands A B A B:
 
 - `cargo test --release -p swb-paint --lib --no-run`, then with the printed
   binary `taskset -c 0 BINARY time_of_a_scaled_canvas --ignored
   --nocapture` (one thread: the number of threads follows the cores of the
   process) and `BINARY time_of_a_scaled_canvas --ignored --nocapture`.
   A canvas of 1024 x 1024 px scaled to a window of 2560 x 1636 px (the fast
-  path): 10.4 to 11.0 ms on one core, 3.1 ms on all (3.4 times); the
-  general path takes 40 to 42 ms and does not change.
+  path, the first of five runs left out): 10.0 to 10.5 ms on one core, 2.7
+  to 3.1 ms on all (3.4 times); the general path takes 39.2 to 40.4 ms in
+  both. Step 5's own runs at a load of 8 to 80 gave the same numbers.
 - `cargo test --release -p swb-paint --lib
   parallel::tests::time_of_bands -- --ignored --nocapture`: the general path
-  in one pass against bands, 1280 x 818 px: 9.8 ms and 2.8 ms; 2560 x 1636 px:
-  39.8 ms and 9.3 ms. The bands are off (the pixels differ by one level).
-- `just perf`'s raster stage (1280 x 800 px) of bbc, ars-technica,
-  youtube-watch, wikipedia-web-browser and senko-net did not change beyond the
-  noise (load 8 to 50): their layers are below 192 Ki pixels or use the
-  general path. `just snapshot` before and after: byte equal.
+  in one pass against bands, 1280 x 818 px: 9.9 ms and 2.8 ms; 2560 x 1636 px:
+  39.5 ms and 9.3 ms (the second and third of three runs). The bands are off
+  (the pixels differ by one level).
+- `swbtools perf --swb BINARY --runs 5 bbc ars-technica youtube-watch`,
+  the binary of step 4 (9a7415f8) against that of step 5, two rounds: the
+  raster stage (1280 x 800 px) of bbc 1.51 and 1.50 ms against 1.40 and
+  1.34 ms, ars-technica 2.53 and 2.52 against 2.48 and 2.45 ms,
+  youtube-watch 1.48 and 1.49 against 1.14 and 1.10 ms; the other stages
+  within 0.2 ms. These pages have no layer of 192 Ki pixels or more, so the
+  threads do not start; the shorter raster comes from another part of step
+  5 (the image paths of `image_fast.rs` are the likely one; not traced).
+  `just snapshot` before and after: byte equal.

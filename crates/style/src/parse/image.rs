@@ -381,7 +381,7 @@ fn parse_conic_position(p: &mut Parser<'_>) -> ParseResult<ConicPosition> {
             }
             (degrees, CalcKind::Angle) => Ok(ConicPosition::Degrees(finite_degrees(degrees))),
             // A sum of an angle and a percentage is invalid (Chromium 148,
-            // measured; Chrome 159 accepts it).
+            // measured, case `cgs-computed-style` of `css-conic-gradient-style.json`).
             _ => Err(ParseError::Invalid),
         }
     })

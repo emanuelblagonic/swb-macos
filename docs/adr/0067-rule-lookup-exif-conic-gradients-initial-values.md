@@ -27,7 +27,7 @@ lookup returns a list that the cascade sorts by specificity and source order, so
 cascade result does not change; in quirks mode both lookups fold the classes to lower
 case. `crates/style/tests/rule_lookup.rs` shows the same results in both modes and for
 sheets added later, and a page of 20,000 rules `.dir.xN` with 2,000 elements: 1.27 s
-before, 7 ms after (`a_class_on_every_element_and_rule_is_fast`).
+before, 7 ms after (`a_class_on_every_element_and_rule_gives_the_right_styles`).
 
 ### 2. Initial values in `getComputedStyle`
 

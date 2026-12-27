@@ -1,11 +1,12 @@
-//! Resource loading: `http`, `https`, `file`, `data` and `about` URLs,
+//! Resource loading: `http`, `https`, `file`, `data`, `blob` and `about` URLs,
 //! cookies, and replay from fixtures.
 //!
 //! The central abstraction is the [`Fetcher`] trait: one request, one
 //! response, no redirects. Implementations:
 //!
 //! - [`NetworkFetcher`]: the real network (HTTP and HTTPS through `ureq`
-//!   and `rustls`), local files, `data:` and `about:blank`.
+//!   and `rustls`), local files, `data:`, `about:blank` and `blob:` (`builtin.rs`; a
+//!   `Request::blob` carries the bytes).
 //! - [`ReplayFetcher`]: answers requests from a fixture directory. Tests
 //!   use it, so that they never access the network.
 //! - [`RecordingFetcher`]: wraps another fetcher and stores every response
@@ -20,6 +21,10 @@
 //! [`Loader::open_media`] opens a media file for a demux thread: blocking
 //! reads and seeks over `Range` requests (or a file, or bytes), with a block
 //! cache, read-ahead, a byte budget and cancellation (see [`media`]).
+//!
+//! The `Referer` header and the referrer policies are in `referrer.rs`, the `Sec-Fetch-*`
+//! headers in `fetch_metadata.rs`, and what a page may know of the timing of an exchange
+//! (Resource Timing) in `timing.rs`.
 //!
 //! [`CookieJar`] stores cookies. Each [`NetworkFetcher`] has one jar for
 //! all its HTTP requests (see ADR 0012).
@@ -81,7 +86,10 @@ pub use media::{
     STREAM_WINDOW_SECONDS,
 };
 pub use network::{NetworkFetcher, USER_AGENT};
-pub use referrer::{ReferrerPolicy, ReferrerSource, Sent, SentReferrer, referrer_for};
+pub use referrer::{
+    ReferrerPolicy, ReferrerSource, Sent, SentReferrer, referrer_for, referrer_origin,
+    without_credentials,
+};
 pub use request::{
     BlobBody, CredentialsMode, Destination, Method, RedirectMode, Request, RequestMode, Tainting,
 };

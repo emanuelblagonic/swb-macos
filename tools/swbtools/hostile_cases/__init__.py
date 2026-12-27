@@ -38,7 +38,6 @@ MODULES = (
     "modules",
     "frames_limits",
     "frames",
-    "referrer",
     "storage_iterator",
     "tree_walker",
     "range",
@@ -78,6 +77,7 @@ MODULES = (
     "resource_timing",
     "rules_exif_conic",
     "raster_threads",
+    "referrer",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

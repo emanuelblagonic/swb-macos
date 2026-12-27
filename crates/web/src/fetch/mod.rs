@@ -133,6 +133,17 @@ pub(crate) struct NetFacts {
     pub(crate) timing: Option<Box<swb_net::Timing>>,
 }
 
+/// How long [`crate::EngineHost::fetch_and_wait`] waits: a worker in milliseconds of page
+/// time, a document in what is left of the time of its task (a request of a document has
+/// no timeout of its own).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Wait {
+    /// A worker's `timeout`, in milliseconds of page time.
+    PageMillis(f64),
+    /// A document: at most this long.
+    Task(std::time::Duration),
+}
+
 /// The answer of [`crate::EngineHost::fetch_and_wait`].
 #[derive(Debug)]
 pub enum WaitedFetch {
@@ -545,11 +556,14 @@ pub(crate) fn fetch_and_wait(
     timeout: Option<f64>,
 ) -> VmResult<(WaitedFetch, Option<crate::file_api::BlobBytes>)> {
     if request.url.scheme() != "blob" {
-        let limit = rt
-            .deadline()
-            .map(|end| end.saturating_duration_since(std::time::Instant::now()));
+        let wait = if crate::worker_global::is_worker(rt) {
+            timeout.map(Wait::PageMillis)
+        } else {
+            rt.deadline()
+                .map(|end| Wait::Task(end.saturating_duration_since(std::time::Instant::now())))
+        };
         let load = resource_load(rt, &request.url, "xmlhttprequest")?;
-        let answer = engine_mut(rt)?.fetch_and_wait(request, timeout, limit);
+        let answer = engine_mut(rt)?.fetch_and_wait(request, wait);
         if let WaitedFetch::Answer(completion) = &answer {
             let timing = completion.timing.clone();
             record(rt, Some(ResourceLoad { timing, ..load }))?;

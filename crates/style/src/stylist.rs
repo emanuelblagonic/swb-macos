@@ -4,10 +4,14 @@
 //! Each selector of a style rule becomes one [`Rule`]. Rules are put in
 //! buckets by the key of their rightmost compound selector
 //! ([`swb_css::Selector::bucket_key`]): ID, class, local name, or
-//! universal. To find the rules that can match an element, the cascade
-//! looks up the element's ID, classes and local name, plus the universal
-//! bucket. Rules for `::before`, `::after`, `::marker` and `::placeholder`
-//! have their own maps; rules for other pseudo-elements are dropped. The
+//! universal. A class rule goes under the first class of its subject; once
+//! that class holds 16 rules ([`SMALL_BUCKET`]), under the rarest class of
+//! the subject so far (`RuleMap::rarest_class`, M25 step 4, ADR 0067), because
+//! an element that matches has all the classes. To find the rules that can
+//! match an element, the cascade looks up the element's ID, classes and local
+//! name, plus the universal bucket. Rules for `::before`, `::after`, `::marker`
+//! and `::placeholder` have their own maps; rules for other pseudo-elements
+//! are dropped. The
 //! pseudo-elements of `details` get their styles in `style_details_pseudos`
 //! (in the cascade), without rules.
 //!

@@ -19,8 +19,7 @@
 
 mod common;
 
-use common::on_page_thread;
-use common::probe_site::{Probe, normalize, open, query};
+use common::probe_site::{Probe, every_case_has_chromium_values, family, normalize, open, query};
 use serde_json::Value;
 
 const PROBE: Probe = Probe {
@@ -147,10 +146,10 @@ fn wanted(case: &str, index: usize, chromium: &Value) -> Value {
 }
 
 /// Runs the case and compares each query with the wanted value.
-fn check(name: &str) -> Vec<String> {
-    let case = PROBE.case(name);
+fn check(probe: Probe, name: &str) -> Vec<String> {
+    let case = probe.case(name);
     let mut page = open(&case);
-    let want = PROBE.expected(name);
+    let want = probe.expected(name);
     let mut failures = Vec::new();
     for (index, q) in case["measure"].as_array().unwrap().iter().enumerate() {
         let source = q["js"].as_str().unwrap();
@@ -165,57 +164,22 @@ fn check(name: &str) -> Vec<String> {
     failures
 }
 
-/// Runs the cases whose names start with one of `prefixes`, each on a page thread of its own.
-fn run_family(prefixes: &[&str]) {
-    let names: Vec<String> = PROBE
-        .case_names()
-        .into_iter()
-        .filter(|n| prefixes.iter().any(|p| n.starts_with(p)))
-        .collect();
-    assert!(!names.is_empty(), "no case for {prefixes:?}");
-    let runs: Vec<_> = names
-        .into_iter()
-        .map(|name| {
-            std::thread::Builder::new()
-                .stack_size(16 << 20)
-                .spawn(move || check(&name))
-                .unwrap()
-        })
-        .collect();
-    let failures: Vec<String> = runs
-        .into_iter()
-        .flat_map(|run| run.join().unwrap())
-        .collect();
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
+family!(entries_of_elements, PROBE, check, "elements");
+family!(entries_of_scripts, PROBE, check, "script-requests");
+family!(which_requests_make_entries, PROBE, check, "which-requests");
+family!(cross_origin_entries, PROBE, check, "cross-origin");
+family!(entry_attributes, PROBE, check, "attributes");
+family!(the_buffer, PROBE, check, "buffer");
+family!(performance_observer, PROBE, check, "observer-");
+family!(frame_entries, PROBE, check, "frames");
+family!(worker_entries, PROBE, check, "workers");
+family!(server_timing, PROBE, check, "server-timing");
+family!(exception_stacks, PROBE, check, "exception-stack");
+family!(
+    observers_of_other_documents,
+    PROBE,
+    check,
+    "observers-other-documents"
+);
 
-macro_rules! family {
-    ($test:ident, $($prefix:literal),+) => {
-        #[test]
-        fn $test() {
-            on_page_thread(|| run_family(&[$($prefix),+]));
-        }
-    };
-}
-
-family!(entries_of_elements, "elements");
-family!(entries_of_scripts, "script-requests");
-family!(which_requests_make_entries, "which-requests");
-family!(cross_origin_entries, "cross-origin");
-family!(entry_attributes, "attributes");
-family!(the_buffer, "buffer");
-family!(performance_observer, "observer-");
-family!(frame_entries, "frames");
-family!(worker_entries, "workers");
-family!(server_timing, "server-timing");
-family!(exception_stacks, "exception-stack");
-family!(observers_of_other_documents, "observers-other-documents");
-
-/// Every case has Chromium's values.
-#[test]
-fn every_case_has_chromium_values() {
-    let have = PROBE.chromium_names();
-    for name in PROBE.case_names() {
-        assert!(have.contains(&name), "no Chromium values for {name}");
-    }
-}
+every_case_has_chromium_values!(PROBE);

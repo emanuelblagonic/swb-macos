@@ -25,7 +25,7 @@ use std::time::Duration;
 use serde_json::Value;
 use swb_engine::{Page, Size, Url};
 
-use common::probe_rows::{load_cases, pixels_row, viewport_of};
+use common::probe_rows::{case_screenshot, load_cases, pixels_row_count};
 use common::{OnePage, new_page, on_page_threads};
 
 /// The largest difference of a channel that counts as equal.
@@ -99,23 +99,15 @@ const STYLE_DEPARTURES: &[(&str, &str)] = &[
 fn run_case(case: &'static Value, answers: &'static Value) -> Vec<String> {
     let name = case["name"].as_str().unwrap();
     let html = case["html"].as_str().unwrap();
-    let mut page: Page = new_page(Arc::new(OnePage::new(html)), 2, viewport_of(answers));
-    page.navigate(Url::parse(common::CASE_PAGE).unwrap());
-    assert!(page.wait_until_loaded(Duration::from_secs(20)));
-    common::settle(&mut page);
-    let shot = page.screenshot(true).unwrap();
+    let shot = case_screenshot(OnePage::new(html), answers);
     let mut failures = Vec::new();
     for (row, result) in answers["results"].as_array().unwrap().iter().enumerate() {
         let label = result["label"].as_str().unwrap();
         let listed = DEPARTURES.iter().find(|d| d.0 == name && d.1 == label);
         let allowed = listed.map_or(0, |d| d.2);
-        if let Some(failure) = pixels_row(name, row, &shot, result, |_, _| Some(TOLERANCE)) {
-            let count: usize = failure
-                .split("pixels: ")
-                .nth(1)
-                .and_then(|s| s.split(' ').next())
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(usize::MAX);
+        if let Some((count, failure)) =
+            pixels_row_count(name, row, &shot, result, |_, _| Some(TOLERANCE))
+        {
             if count > allowed {
                 failures.push(format!("{label} {failure}"));
             }

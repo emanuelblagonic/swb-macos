@@ -17,6 +17,8 @@ from dataclasses import dataclass
 
 from PIL import Image
 
+from swbtools.image_files import png_chunk
+
 RGBA = tuple[int, int, int, int]
 
 
@@ -166,12 +168,6 @@ def solid(width: int, height: int, index: int) -> bytes:
 
 # ---------------------------------------------------------------------------------------
 # PNG and APNG
-
-
-def png_chunk(kind: bytes, data: bytes) -> bytes:
-    """A PNG chunk: length, type, data and CRC."""
-    crc = zlib.crc32(kind + data)
-    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
 
 
 def _scanlines(width: int, height: int, pixels: list[RGBA]) -> bytes:

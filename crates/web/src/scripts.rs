@@ -53,6 +53,7 @@ pub(crate) use module_hooks::{answer_import, install as install_module_hooks};
 pub(crate) use module_map::fetched as module_fetched;
 pub(crate) use modules::mark_module_ready;
 use modules::{execute_import_map, prepare_inline_module, start_module_fetch};
+pub use preload::is_modulepreload;
 pub(crate) use preload::{fire_link_event, process as process_preload, written_links};
 
 /// The JavaScript MIME type essences (MIME Sniffing §4.6,
@@ -1026,7 +1027,7 @@ fn has_steps(dom: &Document, node: NodeId) -> bool {
         e.name.ns == swb_dom::ns!(html)
             && (e.name.local == local_name!("script")
                 || e.name.local == local_name!("iframe")
-                || preload::is_modulepreload(e))
+                || is_modulepreload(e))
     })
 }
 
@@ -1047,10 +1048,7 @@ pub(crate) fn after_insertion(rt: &mut Runtime, parent: NodeId, nodes: &[NodeId]
         }
         if is_script(dom(rt)?, element) {
             post_connection(rt, element)?;
-        } else if dom(rt)?
-            .element(element)
-            .is_some_and(preload::is_modulepreload)
-        {
+        } else if dom(rt)?.element(element).is_some_and(is_modulepreload) {
             preload::process(rt, element)?;
         } else {
             crate::frames::connected(rt, element)?;

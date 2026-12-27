@@ -13,14 +13,10 @@
 
 mod common;
 
-use std::sync::Arc;
-use std::time::Duration;
-
 use serde_json::Value;
-use swb_engine::{Page, Url};
 
-use common::probe_rows::{load_cases, pixels_row, viewport_of};
-use common::{OnePage, new_page, on_page_threads};
+use common::probe_rows::{case_screenshot, load_cases, pixels_row_count};
+use common::{OnePage, on_page_threads};
 
 /// The largest difference of a channel that counts as equal.
 const TOLERANCE: i32 = 3;
@@ -32,26 +28,14 @@ const CURVE_POINTS: usize = 12;
 fn run_case(case: &'static Value, answers: &'static Value) -> Vec<String> {
     let name = case["name"].as_str().unwrap();
     let html = case["html"].as_str().unwrap();
-    let mut page: Page = new_page(
-        Arc::new(OnePage::with_data_urls(html)),
-        2,
-        viewport_of(answers),
-    );
-    page.navigate(Url::parse(common::CASE_PAGE).unwrap());
-    assert!(page.wait_until_loaded(Duration::from_secs(20)));
-    common::settle(&mut page);
-    let shot = page.screenshot(true).unwrap();
+    let shot = case_screenshot(OnePage::with_data_urls(html), answers);
     let mut failures = Vec::new();
     for (row, result) in answers["results"].as_array().unwrap().iter().enumerate() {
-        let Some(failure) = pixels_row(name, row, &shot, result, |_, _| Some(TOLERANCE)) else {
+        let Some((count, failure)) =
+            pixels_row_count(name, row, &shot, result, |_, _| Some(TOLERANCE))
+        else {
             continue;
         };
-        let count: usize = failure
-            .split("pixels: ")
-            .nth(1)
-            .and_then(|s| s.split(' ').next())
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(usize::MAX);
         if count > CURVE_POINTS {
             failures.push(format!("{} {failure}", result["label"]));
         }

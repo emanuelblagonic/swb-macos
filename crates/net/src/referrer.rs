@@ -147,6 +147,27 @@ pub enum ReferrerSource {
     Url(Url),
 }
 
+/// The origin of `source` and `/`, as a referrer that holds only the origin; `None` for an
+/// opaque origin (Referrer Policy "strip url for use as a referrer", origin-only flag).
+///
+/// <https://w3c.github.io/webappsec-referrer-policy/#strip-url>
+pub fn referrer_origin(source: &Url) -> Option<String> {
+    let origin = source.origin();
+    origin
+        .is_tuple()
+        .then(|| format!("{}/", origin.ascii_serialization()))
+}
+
+/// `url` without its credentials (Referrer Policy "strip url for use as a referrer"). The
+/// fragment stays: [`referrer_for`] removes it itself.
+pub fn without_credentials(url: &Url) -> Url {
+    let mut url = url.clone();
+    // A URL that cannot have credentials has none to remove.
+    let _ = url.set_username("");
+    let _ = url.set_password(None);
+    url
+}
+
 /// The referrer that a request of a document at `source` sends to `target`: `None` under
 /// a policy that says so, and for a source that is no `http:` or `https:` URL.
 ///
@@ -155,13 +176,11 @@ pub fn referrer_for(source: &Url, policy: ReferrerPolicy, target: &Url) -> Optio
     if !matches!(source.scheme(), "http" | "https") {
         return None;
     }
-    let origin = || format!("{}/", source.origin().ascii_serialization());
+    // `http:` and `https:` URLs have a tuple origin.
+    let origin = || referrer_origin(source).unwrap_or_default();
     let full = || {
-        let mut url = source.clone();
+        let mut url = without_credentials(source);
         url.set_fragment(None);
-        // A URL that cannot have credentials has none.
-        let _ = url.set_username("");
-        let _ = url.set_password(None);
         let url = String::from(url);
         if url.len() > MAX_LENGTH {
             origin()

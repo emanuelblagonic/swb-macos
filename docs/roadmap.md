@@ -4778,7 +4778,7 @@ findings to the area where they belong.
 - `blob:` URLs of a `Blob` fail to load as media (the engine holds no
   blobs for the media loader; the byte source has
   `MediaResource::from_bytes`); a `blob:` URL of a `MediaSource` works.
-  Recheck: M22 added Blob bodies to the loader. (M14 feature 6a)
+  M25 step 2 left it out (ADR 0065 section 2). (M14 feature 6a)
 - The byte source turns the read-ahead in seconds into bytes at 1 MiB/s
   until the metadata gives the bit rate. What a file over 1 MiB fetches
   before it is idle, and its `buffered`, depends on when the metadata came,
@@ -5091,7 +5091,8 @@ findings to the area where they belong.
   few are free; the hostile runner does not capture the page's console, so
   cases cannot check results. (M8 feature 10b and review; XML documents are
   in the XML item; `Blob.stream()` done in M22 step 5.3) swb also loads no
-  frame from a `blob:` URL (`iframe.src = URL.createObjectURL(...)`). (M22
+  frame from a `blob:` URL (`iframe.src = URL.createObjectURL(...)`); M25 step 2
+  left it out (ADR 0065). (M22
   step 4)
 - Engine: a `link` that is removed and inserted again in another drain
   fetches its sheet again; a small cache of sheet text by URL (as Chromium's
@@ -5318,8 +5319,7 @@ findings to the area where they belong.
 
 #### Layout, paint and frames
 
-- Image bands that give the bytes of one pass (M25 step 5, ADR 0044
-  section 23): the general path of a large image in bands of 32 rows is
+- Image bands that give the bytes of one pass (M25 step 5, ADR 0068): the general path of a large image in bands of 32 rows is
   3.5 to 4.3 times faster than one pass, but single pixels differ by one
   level (the sample positions round after a translation by the band's
   first row), so the constant `IMAGE_BANDS` is off. A band that adds the
@@ -6656,6 +6656,33 @@ findings to the area where they belong.
   window times `1 / D`) and headless `render_window` (the height
   divided by the scale) differ in the last bit at D ≠ 1 (853.33337
   against 853.33331 at D = 1.5). (M24 maintenance)
+- M25 maintenance, not applied (behaviour or a measurement first): one
+  unreadable style sheet of another origin hides the Resource Timing
+  entries of all CSS loads of the document (`has_unreadable_sheet` in
+  `engine/src/document/resource_entries.rs`; not measured in Chromium
+  148: a sheet of another origin without CORS with a `url()` image of the
+  main origin, then fix or list it in ADR 0066 section 4); the oldest of
+  the 4,096 unread `fetch()` bodies loses its entry without a log line
+  (`web/src/fetch/network.rs`); the refusal of `about:` URLs in
+  `sign_api_request` has no named probe case or unit test; `fetch_blob`
+  sends an empty `Content-Type` for a blob without a type (Chromium sends
+  none; check with a worker's `fetch()` of a `blob:` URL); three separate
+  256 MiB blob budgets (`MAX_BLOB_URL_BYTES` per store, `MAX_BLOB_BODIES`
+  per document, `MAX_HELD_BYTES`) add up to 768 MiB for one page (decide
+  and name the sum in ADR 0065); `typed_index_get_fast` and
+  `typed_number` are both out of line (measure with `vm_bench` whether one
+  is enough). (M25 maintenance, review A)
+- M25 maintenance, not applied (tests and design, no behaviour change):
+  `PerfState`'s hand-written `Default` repeats every field; the network
+  test doubles (`automation/tests/common/probe_site.rs` `Sim`,
+  `engine/tests/page_refresh.rs`, `probe_net.rs`, `fetch_api.rs`,
+  `automation/tests/network_frames.rs`) each have their own `Fetcher`, and
+  only `Sim` uses `Request::computed_headers` (share one when a third test
+  needs it); a test that fails when a row of the initial-value table
+  (`style/src/cssom/resolved/initial.rs`) becomes a property that swb
+  parses; a test of the memory estimate of a turned APNG; the three
+  gradient variants of the mask layer and of the display list could be
+  one `Gradient` with a value enum. (M25 maintenance, reviews A and B)
 
 #### JS engine, tools and dependencies
 

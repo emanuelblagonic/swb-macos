@@ -557,7 +557,7 @@ fn open(cx: &mut Cx<'_>, this: Platform, method: &str, url: &str, sync: bool) ->
     let Some(parsed) = crate::fetch::engine_parse_url(cx.rt, url)? else {
         return Err(Exception::dom("SyntaxError", "Invalid URL"));
     };
-    let refused = if sync && !crate::worker_global::is_worker(cx.rt) {
+    let refused = if waits_on_the_page(cx.rt, sync) {
         let s = xhr_mut(cx.rt, this.object)?;
         if s.response_type != ResponseType::Empty {
             Some("Synchronous requests from a document must not set a response type.")
@@ -604,7 +604,13 @@ fn open(cx: &mut Cx<'_>, this: Platform, method: &str, url: &str, sync: bool) ->
 /// True if a document opened the object for a synchronous request: then it has neither a timeout
 /// nor a response type (so that authors do not wait on the page's thread for what is new).
 fn of_a_waiting_document(rt: &mut Runtime, xhr: Gc<Object>) -> b::Result<bool> {
-    Ok(xhr_mut(rt, xhr)?.sync && !crate::worker_global::is_worker(rt))
+    let sync = xhr_mut(rt, xhr)?.sync;
+    Ok(waits_on_the_page(rt, sync))
+}
+
+/// True if a synchronous request (`sync`) runs in a document: a worker may wait.
+fn waits_on_the_page(rt: &Runtime, sync: bool) -> bool {
+    sync && !crate::worker_global::is_worker(rt)
 }
 
 // ----- send() -----

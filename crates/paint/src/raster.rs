@@ -1360,13 +1360,13 @@ impl Rasterizer<'_> {
         // A single image with opacity 1 that is drawn over the surface, or
         // instead of its pixels (`rounds_size`), can take a fast path with
         // the same bytes.
-        let over = match blend_mode {
+        let over_surface = match blend_mode {
             tiny_skia::BlendMode::SourceOver => Some(true),
             tiny_skia::BlendMode::Source => Some(false),
             _ => None,
         };
-        let over = over.filter(|_| !tiled && opacity == 1.0);
-        let fast = over.and_then(|over| FastImage::choose(over, tile, quality, (sx, sy)));
+        let plain = over_surface.filter(|_| !tiled && opacity == 1.0);
+        let fast = plain.and_then(|over| FastImage::choose(over, tile, quality, (sx, sy)));
         for piece in pieces {
             if let Some(fast) = fast
                 && self.draw_fast(piece, pixmap, tile, fast)

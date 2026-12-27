@@ -273,7 +273,7 @@ pub struct DocumentState {
     /// The page clock, for the start times of the loads.
     clock: swb_web::PageClock,
     /// The loads that have no resource timing entry yet.
-    resources: resource_entries::Resources,
+    resource_timings: resource_entries::ResourceTimings,
     /// The loader client of the document: its requests carry it, and the
     /// page hands their completions to this document.
     pub(crate) client: ClientId,
@@ -608,7 +608,7 @@ impl DocumentState {
             parser: init.parser,
             loader: init.loader,
             clock: init.clock,
-            resources: resource_entries::Resources::default(),
+            resource_timings: resource_entries::ResourceTimings::default(),
             workers: None,
             client: init.client,
             origin_override: init.origin,
@@ -864,11 +864,13 @@ impl swb_web::EngineHost for DocumentState {
     fn fetch_and_wait(
         &mut self,
         request: swb_net::Request,
-        _timeout: Option<f64>,
-        limit: Option<std::time::Duration>,
+        wait: Option<swb_web::Wait>,
     ) -> swb_web::WaitedFetch {
         // Without a deadline the script has no time limit: wait for a bounded time anyway.
-        let limit = limit.unwrap_or(std::time::Duration::from_secs(5));
+        let limit = match wait {
+            Some(swb_web::Wait::Task(limit)) => limit,
+            _ => std::time::Duration::from_secs(5),
+        };
         self.api_fetch_and_wait(request, limit)
     }
 
