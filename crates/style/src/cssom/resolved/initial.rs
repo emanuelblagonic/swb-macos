@@ -125,9 +125,14 @@ static INITIAL: &[(&str, &str)] = &[
 ];
 
 /// The value of `property` (lower case) for an element with the text color
-/// `color` (serialized), if the property is one that swb does not support.
-pub(super) fn value(property: &str, color: &str) -> Option<String> {
+/// `color` (serialized) and the style `style`, if the property is one that
+/// swb does not support: the value that the cascade chose when it is one
+/// keyword ([`crate::set_keywords`]), else the initial value.
+pub(super) fn value(property: &str, style: &crate::ComputedStyle, color: &str) -> Option<String> {
     let index = INITIAL.binary_search_by_key(&property, |row| row.0).ok()?;
+    if let Some(set) = crate::set_keywords::resolved(property, style, color) {
+        return Some(set);
+    }
     Some(INITIAL[index].1.replace("currentcolor", color))
 }
 
@@ -154,7 +159,8 @@ mod tests {
 
     #[test]
     fn values() {
-        let value = |name| value(name, "rgb(1, 2, 3)");
+        let initial = crate::ComputedStyle::initial();
+        let value = |name| value(name, &initial, "rgb(1, 2, 3)");
         assert_eq!(value("writing-mode").as_deref(), Some("horizontal-tb"));
         assert_eq!(
             value("text-emphasis-color").as_deref(),

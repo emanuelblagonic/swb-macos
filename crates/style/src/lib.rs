@@ -64,6 +64,7 @@ mod parse;
 mod properties;
 mod query;
 mod registered;
+mod set_keywords;
 pub mod smil;
 mod style_map;
 mod stylist;
@@ -101,6 +102,7 @@ pub use paint::{PaintDelta, copy_inherited_paint_properties, copy_paint_properti
 pub use properties::compute::sane_scale;
 pub use properties::inert::InertStyle;
 pub use query::{Matcher, parse_selectors};
+pub use set_keywords::SetKeywords;
 pub use style_map::{InstanceId, PseudoKind, StyleMap};
 pub use stylist::{SCOPE_BYTES, SCOPE_RULE_BYTES, Stylist};
 pub use transform_list::{TransformListError, TransformOp, parse_transform_list};

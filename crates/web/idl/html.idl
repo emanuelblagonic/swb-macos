@@ -36,10 +36,10 @@
 // M10 6a, ADR 0037); it lacks `attachInternals`. HTMLButtonElement and
 // HTMLInputElement have PopoverTargetAttributes (M10 6a) but not the
 // `command`, `commandForElement` and `interestForElement` of Chromium (ADR
-// 0037 section 11: no target uses them). No element
-// interface has the obsolete members (except `HTMLStyleElement.type`, which
-// scripts set to stop a sheet; M9 feature 6, with `HTMLStyleElement.disabled`;
-// `sheet` is `LinkStyle` of `cssom.idl`), `files`, `valueAsNumber`,
+// 0037 section 11: no target uses them). The obsolete members are in
+// `html-obsolete.idl` (M26 step 1; `HTMLStyleElement.type`, which scripts set
+// to stop a sheet, is here, with `HTMLStyleElement.disabled`, M9 feature 6;
+// `sheet` is `LinkStyle` of `cssom.idl`). It lacks `files`, `valueAsNumber`,
 // `valueAsDate`, `stepUp()`, `stepDown()`, `showPicker()`,
 // `canvas.getContext`, the media playback members, `meter` and
 // `progress` values, and the factory function `Audio`. The dialog

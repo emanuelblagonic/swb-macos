@@ -1436,7 +1436,9 @@ mod guards {
             (super::BLOB_SYNC, "DEPARTURES", 2),
             (super::SCRIPT_IFACES, "DEPARTURES", 5),
             (super::TIMING, "DEPARTURES", 10),
-            ("crates/engine/tests/exif_orientation.rs", "DEPARTURES", 3),
+            // M26 step 1: `image-orientation: none` reads its set value, as in Chromium 148 (the
+            // row of `exif-css` img[3] went).
+            ("crates/engine/tests/exif_orientation.rs", "DEPARTURES", 2),
             ("crates/engine/tests/css_conic_gradient.rs", "DEPARTURES", 8),
             (
                 "crates/engine/tests/css_conic_gradient.rs",

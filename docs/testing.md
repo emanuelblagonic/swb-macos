@@ -24,6 +24,8 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Conic gradient and mask tests | `crates/engine/tests/css_conic_gradient.rs` (M25 step 4, ADR 0067: the 4 cases of `tools/probes/css-conic-gradient.json` (the angles, positions, stop lists, repeating gradients, tiles, rounded boxes and 14 masks of conic, radial and linear gradients with the composite operators) with the colors of a point every 7 px against Chromium 148's `tests/data/css-conic-gradient.json`, a channel may differ by 3 levels, the rows of `DEPARTURES` (anti-aliasing at curves, pixels exactly on a hard stop at the start angle, tiles of 33.3 px) are listed with their counts; the computed `background-image` of 25 forms (`tools/probes/css-conic-gradient-style.json`); the specified value of each form parses again); unit tests in `crates/paint/src/raster/conic.rs`, `ramp.rs` and `crates/style/src/parse/image.rs`; hostile case `conic-gradients-10000-stops` | no |
 | Exif orientation tests | `crates/engine/tests/exif_orientation.rs` (M25 step 4, ADR 0067: the 7 cases of `tools/probes/exif-orientation.json`: the eight orientations of JPEG and PNG, WebP and APNG files, unusual and damaged Exif data, backgrounds, `object-fit`, `image-orientation`, `drawImage()`; the files are made by `tools/make_exif_cases.py` into `crates/paint/tests/data/exif/`; answers in `tests/data/exif-orientation.json`; `DEPARTURES`: two Exif segments, `image-orientation: none`); unit tests in `crates/paint/src/image.rs` (the eight values by the position of three marks, unusual data, the hostile segment at every byte) and `image_animation/tests.rs` (every frame of an APNG); hostile case `exif-hostile-images` | no |
 | Initial value tests | `crates/engine/tests/computed_initial.rs` (M25 step 4, ADR 0067: 176 properties of `tools/probes/computed-initial.json` against Chromium 148's `tests/data/computed-initial.json`: 103 have the initial value in swb, the rest are listed by prefix in `NO_VALUE`; and the detection (`CSS.supports()`, `@supports`, the `style` attribute and `in`) that still says no); unit tests in `crates/style/src/cssom/resolved/initial.rs` | no |
+| Set value tests | `crates/engine/tests/computed_set_keywords.rs` (M26 step 1, ADR 0067 amendment: the 13 cases of `tools/probes/computed-set-keywords.json` against Chromium 148's `tests/data/computed-set-keywords.json`, three equal runs: 292 pairs of a property and a keyword in a `style` attribute and in a rule in upper case, the inheritance of each property in a parent, a child and a grandchild, the CSS-wide keywords, the cascade (layers, `!important`, specificity, order, `revert`, `revert-layer`, media and supports rules), invalid values after valid ones, `font-synthesis`, `text-emphasis` and the prefixed names (also a color alone), `all` (also against `revert-layer` and `revert` in layers), pseudo-elements, restyles after class, attribute and rule changes, and 52 values that are not one keyword; `DEPARTURES` and `OTHER_VALUES` list the answers that differ); unit tests in `crates/style/src/set_keywords.rs` | no |
+| Obsolete member tests | `crates/engine/tests/obsolete_members.rs` (M26 step 1: the 122 obsolete members of the element interfaces and the 44 string members of `ARIAMixin` of `tools/probes/obsolete-members.json` with 8 to 13 values, the content attribute set, empty and removed, against Chromium 148's `tests/data/obsolete-members.json`, three equal runs; `DEPARTURES` is empty) | no |
 | Static position tests | `crates/engine/tests/static_position_align.rs` (M25 step 4, ADR 0067: the 18 cases of `tools/probes/static-position-align.json` against Chromium 148's `tests/data/static-position-align.json`; `DEPARTURES`: a float of the same inline formatting context, `direction: rtl`) and `crates/layout/src/static_position_tests.rs` | no |
 | Image clip tests | `crates/engine/tests/img_radius_clip.rs` (M25 step 4, ADR 0067: the 17 images of `tools/probes/img-radius-clip.json` with the colors of a point every 6 px against Chromium 148's `tests/data/img-radius-clip.json`; at most 12 points of a row may differ at the curve) | no |
 | Rule lookup tests | `crates/style/tests/rule_lookup.rs` (M25 step 4, ADR 0067: the same cascade in standards and quirks mode and for later sheets, and 20,000 rules under one class: 7 ms, 1.27 s without the rarest-class bucket) and `crates/style/src/stylist.rs` (the bucket sizes); hostile case `rules-one-class-20000` | no |
@@ -8846,6 +8848,20 @@ IDL.
   --nocapture` against the same without `taskset` (the number of threads follows the cores that
   the process may use), and `cargo test --release -p swb-paint --lib
   parallel::tests::time_of_bands -- --ignored --nocapture`.
+
+### Set values, obsolete members and ARIA (M26 step 1)
+
+- Probe files (record each with `uv run --project tools swbtools probe --json --compact FILE`
+  three times; the runs are equal): `tools/probes/computed-set-keywords.json` and
+  `obsolete-members.json`; the answers are in `crates/engine/tests/data/` under the same
+  names. Both case files are made by a script from the keyword lists that Chromium 148 gives
+  for a vocabulary of about 400 words (`setProperty()` and `CSS.supports()` of each property
+  with each word); the case files are kept, the script is not. The unit test of the table
+  (`the_tables_are_sorted_and_consistent`) checks that each row of `set_keywords.rs` is a
+  row of the initial-value table.
+- `tools/swbtools/hostile_cases/set_keywords.py`: `set-keywords-6000-rules` (6,000 rules with
+  ten properties each, `all: unset`, `!important`, layers and `revert-layer`, on 6,000
+  elements: 0.6 s, 133 MiB) and `set-keywords-deep-chain` (3,000 nested elements).
 
 ## Python tools: development
 

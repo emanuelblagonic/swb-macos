@@ -43,12 +43,6 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
         "[...document.images]",
         "the same file: the size of the image",
     ),
-    (
-        "exif-css",
-        "img[3]",
-        "`image-orientation: none` has no effect in Chromium 148 (measured), and swb has no \
-         such property: its computed value is `from-image`",
-    ),
 ];
 
 /// The failures of one case.

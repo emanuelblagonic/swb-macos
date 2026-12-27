@@ -135,8 +135,9 @@ fn unsupported_properties_have_chromiums_initial_values() {
 }
 
 /// The detection of a property that swb does not support (Chromium: `true`
-/// for all of these): the computed style has the property, the `style`
-/// attribute, `CSS.supports()` and `@supports` do not.
+/// for all of these): the computed style has the property (the keyword that
+/// the page set, since M26 step 1), the `style` attribute, `CSS.supports()`
+/// and `@supports` do not.
 #[test]
 fn detection_still_says_that_the_property_is_unknown() {
     common::on_page_thread(|| {
@@ -161,7 +162,7 @@ fn detection_still_says_that_the_property_is_unknown() {
         assert_eq!(write, "NoModificationAllowedError");
         assert_eq!(
             got,
-            "horizontal-tb|horizontal-tb|horizontal-tb|rgb(1, 2, 3)|horizontal-tb|true|false|true||\
+            "vertical-rl|vertical-rl|vertical-rl|rgb(1, 2, 3)|vertical-rl|true|false|true||\
              false|false|true|0px|9px"
         );
     });

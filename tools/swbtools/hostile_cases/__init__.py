@@ -78,6 +78,7 @@ MODULES = (
     "rules_exif_conic",
     "raster_threads",
     "referrer",
+    "set_keywords",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

@@ -163,6 +163,10 @@ pub struct ComputedStyle {
     pub stroke_opacity: f32,
     /// The custom properties (`--*`), `None` if there are none.
     pub custom_properties: Option<Arc<CustomProperties>>,
+    /// The set values of the properties that swb keeps only for
+    /// `getComputedStyle` (`crate::set_keywords`; inherited by the ones
+    /// that inherit), `None` if there are none.
+    pub set_keywords: Option<Arc<crate::SetKeywords>>,
     /// True if a modal dialog blocks the element's document and the element
     /// is not that dialog or one of its flat tree descendants (HTML "blocked
     /// by a modal dialog", ADR 0037 section 7). Not a CSS property:
@@ -481,6 +485,7 @@ impl ComputedStyle {
             stroke_dashoffset: LengthPercentage::ZERO,
             stroke_opacity: 1.0,
             custom_properties: None,
+            set_keywords: None,
             modal_inert: false,
 
             display: Display::Inline,
@@ -664,6 +669,7 @@ impl ComputedStyle {
             }
         }
         self.custom_properties.clone_from(&parent.custom_properties);
+        self.set_keywords = crate::SetKeywords::inherited(parent.set_keywords.as_ref());
         self.modal_inert = parent.modal_inert;
     }
 

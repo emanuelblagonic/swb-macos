@@ -841,7 +841,7 @@ by the parser of the page.
 Steps (each: `implementer`, then one `reviewer`, then the full checks in
 main):
 
-1. Works items 1 and 2. Fork: dc4c69c2 (the table, already in M25),
+1. Works items 1 and 2 (done, results below). Fork: dc4c69c2 (the table, already in M25),
    4e721b24 (`web/idl/html-obsolete.idl`, `web/idl/aria.idl`).
 2. Works item 3. Fork: 0d6be9d4 (`dom/src/xml.rs`, `xml/serialize.rs`,
    `web/src/dom/xml.rs`, `implementation.rs`), 39d14ac7
@@ -877,6 +877,32 @@ main):
 The fork's tests `engine/tests/dom_members/*.txt` hold Chrome 159's
 output, written down by hand: each step turns its pages into probe cases
 and measures them in Chromium 148.
+
+### M26 step 1: results (2026-12-27)
+
+- `getComputedStyle` gives the keyword that a page sets to one of 60
+  properties of the initial-value table, 8 prefixed names,
+  `font-synthesis` and `text-emphasis`, and the CSS-wide keywords and
+  `all`, with the cascade and the inheritance of each property (ADR 0067
+  amendment, `style/src/set_keywords.rs`). `ComputedStyle` grows by one
+  pointer; an element that sets none pays one test. Snapshots byte equal;
+  the style stage of the Wikipedia fixture unchanged.
+- Other values (lengths, colors, strings, lists, two keywords) still
+  read the initial value: 46 of 52 measured values differ from Chromium
+  148 (listed departures). `CSS.supports`, `@supports` and the CSSOM do
+  not change. `image-orientation: none` now reads `none`, as in Chromium.
+- The obsolete members of the element interfaces (122, with frames and
+  `marquee`) and the 44 string members of `ARIAMixin` (fork 4e721b24)
+  match Chromium 148 for 8 to 13 values each.
+- Probes `computed-set-keywords.json` (13 cases) and
+  `obsolete-members.json`, Chromium 148 in three equal runs. Hostile
+  cases `set-keywords-*` (2) pass.
+- Review: no must-fix finding. Fixed: `text-emphasis: red` (a color
+  alone) was dropped, Chromium resets the style; `all` did not respect a
+  `revert-layer` of a property in the same layer (now `all` is a
+  declaration of each property; two new probe cases). The full check
+  found two departure rows that changed (`image-orientation`, the members
+  of `HTMLImageElement`).
 
 ## M27: editing and sockets (planned)
 
@@ -1226,9 +1252,14 @@ findings to the area where they belong.
 
 ### CSS and style
 
-- Initial values (M25 step 4, ADR 0067): a property of `resolved/initial.rs` that a
-  page sets reads as its initial value, not the set one (`style` and `@supports`
-  ignore it as well); the step that adds a property removes its row.
+- Initial values (M25 step 4, ADR 0067): since M26 step 1 a property of `resolved/initial.rs`
+  that a page sets to one keyword (or a CSS-wide keyword, or through `all`) reads the
+  set value in `getComputedStyle` (`style/src/set_keywords.rs`); any other value (a
+  length, a color, a string, a list, two keywords, `var()`) reads the initial value, and
+  so do the properties without a keyword. `style`, the CSSOM writes (`el.style.cssText`
+  drops the declaration), `CSS.supports()` and `@supports` still say that the property is
+  unknown; `-webkit-line-break` is not linked with `line-break`. The step that adds a property removes its row (and its row in
+  `set_keywords.rs`).
 
 #### Selectors, parsing and the cascade
 
@@ -1713,7 +1744,7 @@ findings to the area where they belong.
   (Chromium 148: the first); `createImageBitmap()` does not exist, so no bitmap
   follows an Exif orientation; the `image-orientation` property is not parsed
   (Chromium 148 ignores `none` for `<img>` and backgrounds, so the output is the
-  same; `getComputedStyle` says `from-image`); AVIF `irot` and `imir` were not
+  same; since M26 step 1 `getComputedStyle` gives the set keyword); AVIF `irot` and `imir` were not
   measured. `border-image` paints nothing (M26 takes the fork's version).
 
 #### Borders, outlines and shadows
@@ -3151,8 +3182,7 @@ findings to the area where they belong.
   walk the options again after each DOM change; the form's control list is
   rebuilt after each change, so a loop that alternates `appendChild` and
   `f.elements[name]` is quadratic (also why `form` has no
-  `[LegacyOverrideBuiltIns]`). Missing: obsolete members (`div.align`,
-  `body.bgColor`), `files`, `valueAsNumber`; color names in a color input
+  `[LegacyOverrideBuiltIns]`). Missing: `files`, `valueAsNumber`; color names in a color input
   are not converted; `form.img` is not a named property. (M8 feature 6c1)
 - `engine`/`web`: the up and down arrow keys do not step a `number` input;
   Chromium fires `beforeinput` for a typed character in a read-only input,
@@ -3640,11 +3670,14 @@ findings to the area where they belong.
   specification has it, so swb shows it on origins that are not secure.
   The generator applies `[SecureContext]` since M22 (ADR 0059; `Clipboard`
   has it). Chromium is not measured there. (M20 step 6a)
-- `HTMLAnchorElement`, `HTMLImageElement` and the other elements lack the
-  obsolete `name` attribute (`img.name = 'm'` makes an expando, so
-  `document.all.m` stays `undefined`); `Document` has no named properties
-  (`document.nm` for `img`, `form`, `embed`, `object`, `iframe`). (M20
-  step 6c)
+- `Document` has no named properties (`document.nm` for `img`, `form`, `embed`,
+  `object`, `iframe`); the obsolete `name` member exists since M26 step 1 and
+  `document.all.m` finds the image. (M20 step 6c)
+- Obsolete members and ARIA (M26 step 1): `HTMLMarqueeElement` has only its plain
+  members (not `behavior`, `direction`, `loop`, `scrollAmount`, `scrollDelay`,
+  `start()`, `stop()`), `HTMLFrameElement` not `contentDocument` and `contentWindow`,
+  `Document` none of its obsolete members (`bgColor`, `fgColor`, `linkColor`, ...), and
+  `Element` none of the element-reference ARIA members (`ariaControlsElements`, ...); the ARIA reflection is the string one.
 - `document.all`, not copied from Chromium: an element with an empty `id`
   attribute answers `document.all['']`; the same `HTMLCollection` for
   repeated `namedItem` calls with one name (also for the other collections,
@@ -6154,7 +6187,8 @@ findings to the area where they belong.
     cores), then 3 of 3 pass at load 4; pinned to one CPU with `taskset`
     it fails 5 of 5 at step 1 (816c3a1e) as well as with step 2, so the
     cause is older than step 2: a real-time wait of the stalled network
-    threads).
+    threads; M26 step 1 in `just check` at load 9 while an agent built, 3
+    of 3 alone).
   - `youtube_watch.rs` `the_comments_load_and_match_chromium_through_the_scroll`
     ("description close: comments" at y 244, Chromium 298; the first
     failure of this test, in the M25 step 3b check at load 9.5 on 20 cores;
@@ -6241,7 +6275,10 @@ findings to the area where they belong.
     `date_hostile.rs` (`Date.parse('x'.repeat(100_000_000))`) reach its
     deadline while test262 ran on all CPUs. Again in the full check of M19
     step 1b (2026-12-08). The time-limit tests (`2 x deadline + 50 ms`) can
-    fail on a loaded machine. (M6/M7 found 2026-10-18, also at 788905a)
+    fail on a loaded machine. M26 step 1: `costly_number_conversions_in_loops_end_at_the_deadline`
+    (`while (true) Number.MIN_VALUE.toString(2)` took 77 ms) in `just check`
+    at load 9 while an agent built, 3 of 3 alone. (M6/M7 found 2026-10-18,
+    also at 788905a)
   - Hostile cases that depend on a quiet machine (the hostile set checks the
     limits in real time): cases of 4 to 5 s are `inactive` beside another
     program with 8 or more busy cores (M22 step 3.5);

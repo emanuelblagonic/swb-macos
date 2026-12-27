@@ -42,7 +42,7 @@ pub(crate) fn parse_color(p: &mut Parser<'_>) -> ParseResult<Color> {
 
 /// A color keyword: named colors, `transparent`, `currentColor`, system
 /// colors (including the deprecated ones) and a few `-webkit-` keywords.
-fn color_keyword(name: &str) -> Option<Color> {
+pub(crate) fn color_keyword(name: &str) -> Option<Color> {
     if name.eq_ignore_ascii_case("currentcolor") {
         return Some(Color::CurrentColor);
     }

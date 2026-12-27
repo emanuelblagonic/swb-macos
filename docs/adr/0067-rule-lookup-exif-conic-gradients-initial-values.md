@@ -85,3 +85,56 @@ whose `mask-clip` area has round corners is clipped to them.
   absolutely positioned box, and no other box moves. All other snapshots are byte equal.
 - The 103 rows of `initial.rs` are removed by the steps that add the properties
   (`break-*`, `column-*`, scroll snap, 3D).
+
+## Amendment, 2026-12-27 (M26 step 1): the set values of the initial-value table
+
+Section 2 made a property of the table read its initial value even when the page set it
+(`html { scroll-behavior: smooth }` read `auto`; before M25 it read `""`; Chromium 148 reads
+`smooth`). The owner accepted the fix at the M25 review: keep the table and also give the value
+that the cascade chose, when it is one keyword.
+
+**What is kept.** `style/src/set_keywords.rs` has a table of 60 properties (71 of the 103
+names of the table, with the 8 prefixed names and the shorthands below; the other 32 have no
+keyword in their grammar, or only the initial one, or take colors or lengths) with their
+keywords, the serialization of the resolved value (`thin` is `1px`, `filled` is `dot`, `tb` is
+`vertical-rl`, `reverse` of `offset-rotate` is `auto 180deg`), the initial keyword and the
+inheritance; 8 prefixed names (`-webkit-text-orientation` with `vertical-right` for
+`mixed`, `-webkit-text-combine` with `horizontal` for `all`, `-webkit-ruby-position` with
+`before` and `after`) that share the slot of the unprefixed name; and the shorthands
+`font-synthesis` (three slots, any combination of `weight`, `style` and `small-caps`, or
+`none`) and `text-emphasis` with its prefixed name (the style only). Chromium 148's keyword
+lists, resolved values and inheritance are measured in `tools/probes/computed-set-keywords.json`
+(292 pairs of a property and a keyword, in a `style` attribute and in a rule in upper case).
+
+**The cascade.** `DeclarationBlock::parse` makes a `PropertyDeclaration::Keyword(slot, value)`
+for a declaration that `parse_declaration` rejects and the table accepts: one keyword (ASCII
+case-insensitive), a CSS-wide keyword, or `all` with a CSS-wide keyword. The result of
+`parse_declaration` stays `false`, so `CSS.supports()`, `@supports` and the CSSOM
+(`element.style`, `setProperty()`, `cssText`) still say that swb does not know the property. The
+declarations go through the same order as the longhands: origins, layers, specificity, source
+order, `!important`, the `style` attribute, `revert` and `revert-layer` (`cascade.rs`,
+`Winners::keywords`). The winners are in a record that exists only for an element with one such
+declaration (a vector of at most 60 entries). A value that the table cannot keep (a length, a
+color, a string, a list, two keywords, a function, `var()`) is a declaration that resets the
+property to its initial keyword; a value that is not one identifier is valid only for the
+properties that also take other values (`open` in the table), as a guess without their grammars.
+`all` is a declaration of each of the 60 properties, so `revert`, `revert-layer` and the floors
+of a property decide over it as over its other declarations. `text-emphasis` with a color alone
+(`text-emphasis: red`) resets the style.
+
+**Storage and cost.** `ComputedStyle::set_keywords` is `Option<Arc<SetKeywords>>` (8 bytes more
+than before): sorted (slot, keyword) pairs of the values that are not initial. An element
+inherits the record of its parent when all entries inherit (no allocation), a new record with the
+inherited entries otherwise. An element without such a declaration and without an inherited entry
+does no allocation and one test (`winners.keywords` is `None`). An element that sets one allocates
+one record of at most 60 pairs (120 bytes): bounded by the number of elements that match a rule of
+the table. A restyle compares the records as it compares custom properties; a change is a paint
+change (`paint.rs`), so no layout runs. The style oracles and the page snapshots do not change.
+The memory estimate of rules made by scripts counts the added entries (`cssom/memory.rs`).
+
+**Departures** (listed in `crates/engine/tests/computed_set_keywords.rs`): a value that is not
+one keyword reads the initial value (46 of the 52 cases of `other-values` differ from Chromium);
+the 32 names without a table entry (colors, lengths, numbers) keep the initial value; `-webkit-line-break`
+is not linked with `line-break`; the rules of `::first-line` do not apply; `element.style.cssText`
+and the other CSSOM writes drop a property that swb does not know (so `el.style.cssText =
+'font-kerning: normal'` is lost).

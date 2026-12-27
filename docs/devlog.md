@@ -4,6 +4,26 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M26 step 1, set values and reflected members
+
+- `getComputedStyle` gives the keyword that a page sets to a property of
+  the initial-value table (60 properties, 8 prefixed names,
+  `font-synthesis`, `text-emphasis`), and the CSS-wide keywords and
+  `all`: the declaration goes through the cascade, and the computed style
+  keeps it in one optional shared record, inherited by the properties
+  that inherit. Layout, paint, the CSSOM, `CSS.supports` and `@supports`
+  do not see it. Other values keep the initial value (listed departures).
+- The obsolete members of the element interfaces and the string members
+  of `ARIAMixin` (fork 4e721b24): 122 + 44 members equal to Chromium 148.
+- Review fixes: a color alone in `text-emphasis`; `all` as a declaration
+  of each property, so `revert-layer` decides over it (the departure
+  "`all: revert-layer` acts as `unset`" went). The first full check found
+  two departure rows that the step changed; the second check ran on the
+  fixed tests.
+- Decision: the values that are not one keyword keep the initial value;
+  a grammar for each of the 60 properties would cost more than the pages
+  need.
+
 ## 2026-12-27: M25 accepted; the M26 plan
 
 - The owner accepted M25 and its decisions (2026-12-27). The open item,
