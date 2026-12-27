@@ -1,5 +1,5 @@
-//! M25 step 6, the exit test: each of the 8 works items of M25 (`docs/roadmap.md`, "M25: small
-//! features from the fork", "M25 plan", and the sections "M25 step N: results") against its tests,
+//! M25 step 6, the exit test: each of the 8 works items of M25 (`docs/milestone-records.md`, "M25",
+//! "M25 plan", and the sections "M25 step N: results") against its tests,
 //! one module per item, with the verdict of the item. A module starts with the map: the tests, the
 //! probe files and cases with the answer files, the tool runs (with the step that ran them and the
 //! numbers), the hostile cases, the departures with their backlog lines, and what no test checks.
@@ -23,7 +23,7 @@
 //! | 2. Fetch and Blob | met with departures: step 2; `blob_sync_probe.rs` (22 cases of `sync-xhr.json` and `blob-urls.json`; two departures); media and frames of Blob URLs are not in the scope (backlog) |
 //! | 3. Script interfaces | met with departures: steps 3a and 3b; `script_interfaces.rs`, `streams.rs`, `resource_timing_probe.rs` and the departures of their tables (5, none, 10) |
 //! | 4. The JavaScript fast path | met: step 3a; `fast_paths.rs`, `fast_paths_hostile.rs`; `vm_bench` at a load of 3 to 8: typed array read-modify-write 458 to 363 ms and 461 to 381 ms, 4 x 4 matrix products 552 to 463 ms, array read-modify-write 277 to 241 ms, plain array reads 35.8 to 36.8 ms |
-//! | 5. Style and images | met with departures: step 4; the six probe files and their tests; rule lookup 1.27 s to 7 ms; the two measure-first items are on for all platforms; the owner's open decision on the initial-value table |
+//! | 5. Style and images | met with departures: step 4; the six probe files and their tests; rule lookup 1.27 s to 7 ms; the two measure-first items are on for all platforms; the initial-value table accepted at the M25 review, with the set values in M26 step 1 |
 //! | 6. Raster | met: step 5; the pixels of one thread; the snapshots byte equal; at the exit, quiet machine: the scaled canvas 10.0 to 10.5 ms on one core, 2.7 to 3.1 ms on all; image bands off on all platforms (ADR 0068) |
 //! | 7. Media | met: step 5; `crates/media/tests/pipeline.rs`, the test of a video that becomes painted before its frame is taken |
 //! | 8. Exit | met: measured at `0774ce63` (`out/m25/exit/`): page fixtures 14 of 14 at least the base, github-swb pixels 0.9992 to 0.9994 (the `<img>` clip); JavaScript fixtures: js-senko-rts pixels 0.7505 to 0.9981, js-github-swb 0.9988 to 0.9991, js-ars-technica 0.9980 in the first run and 0.9990 (the base) in three reruns, js-super-on-and-off-road within its spread (base 0.9854 to 0.9868, mean 0.9861, 8 runs; final code 0.9852 to 0.9862, mean 0.9857, 10 runs; the differences only in the animated scene), git-kernel-org-challenge and sunvale without a JavaScript reference (as at the base); hostile set: default build 888 cases, 844 ok, the known failure `nest-div-100000`, 43 skipped (33 need media, 10 need WebGL), media build 42 of 42, WebGL build 10 of 10; the checks of each step's commit and of the maintenance commit |

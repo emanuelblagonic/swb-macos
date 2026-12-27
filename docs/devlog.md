@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M25 accepted; the M26 plan
+
+- The owner accepted M25 and its decisions (2026-12-27). The open item,
+  the initial-value table, takes the recommendation: the table stays,
+  and `getComputedStyle` also gives the keyword values that a page sets
+  (M26 step 1).
+- The plan and the step results of M25 moved to the milestone records
+  ("M25", text of e87e0e12); the roadmap keeps a summary.
+- The M26 plan (roadmap): 10 works items in 9 steps (step 8 in two),
+  from the fork's commits 0d6be9d4, 39d14ac7, 3c61292c, a273dbfe and
+  4e721b24: the reflected members, XML documents and their parser,
+  XPath, the fonts of scripts, custom elements and forms, declarative
+  shadow roots and the view members, and the rest of the 2D canvas with
+  SVG images. The fork's hand-written Chrome 159 outputs become probe
+  cases in Chromium 148.
+
 ## 2026-12-27: M25 step 6, the exit test; M25 waits for the owner's review
 
 - `crates/automation/tests/m25_exit.rs`: the verdicts of the 8 works
