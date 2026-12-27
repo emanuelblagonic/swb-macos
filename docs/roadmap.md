@@ -828,7 +828,7 @@ main):
    (`paint/src/raster/parallel.rs`, `composite.rs`, `raster.rs`),
    db458fdc and 6367f900 (the image fast paths on threads;
    `media/src/pipeline/mod.rs`).
-6. Exit: the scores against the base, the hostile set (also
+6. Exit (done, results below; the owner's review is open): the scores against the base, the hostile set (also
    `hostile-media`), `crates/automation/tests/m25_exit.rs`, the
    maintenance (CLAUDE.md), then the owner's review.
 
@@ -1007,6 +1007,27 @@ and blob images that nothing names (ADR 0065).
 - Review: no must-fix finding. Fixed: a test hook forces 4 threads, so the
   tests compare several threads with one also on a machine with one core;
   one set of timing numbers in the docs.
+
+### M25 step 6: results (2026-12-27)
+
+- Measurements at 0774ce63 on a quiet machine (`out/m25/exit/`): the 14
+  page fixtures at least at the base; no real loss in the JS fixtures
+  (js-senko-rts pixels 0.7505 to 0.9981; js-super-on-and-off-road within
+  its run-to-run spread in its animated scene); the hostile set: default
+  build 844 of 888 ok with the known failure `nest-div-100000` (43 need
+  media or WebGL), media build 42 of 42, WebGL build 10 of 10. The timing
+  of the raster on threads is in `docs/performance.md`.
+- Maintenance (1757fe64): 30 of the 40 items of two reviews, `just
+  snapshot` byte equal; the rest in the backlog ("M25 maintenance").
+- Exit test `crates/automation/tests/m25_exit.rs`: items 4, 6, 7 and 8
+  met; 1, 2, 3 and 5 met with listed departures; item 5 has the owner's
+  open decision on the initial-value table. Guards: every named test, the
+  356 cases of the 12 M25 probe files, 11 departure tables, 16 backlog
+  lines, the 29 hostile cases of the 6 M25 files, the 5 `vm_bench` rows
+  and the 14 score rows.
+
+Status (2026-12-27): M25 is complete and waits for the owner's review.
+The plan and the step results move to the milestone records after it.
 
 ## M26: DOM members, XML, the 2D canvas (planned)
 

@@ -4,6 +4,46 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M25 step 6, the exit test; M25 waits for the owner's review
+
+- `crates/automation/tests/m25_exit.rs`: the verdicts of the 8 works
+  items (4, 6, 7 and 8 met; 1, 2, 3 and 5 met with listed departures)
+  with their maps and guards (roadmap, "M25 step 6: results").
+- The decisions of M25 for the owner's review (each followed the
+  orchestrator's recommendation; the entries of the steps give the
+  reasons):
+  1. Open: the initial-value table of `getComputedStyle` (step 4, ADR
+     0067) gives the initial value also for a property that the page set
+     but swb does not parse (it read `""` before; Chromium reads the set
+     value). The table fixes miro.com; keeping the declared value of those
+     properties would fix both.
+  2. Behaviour changes that pages can see: web fonts over http(s) are CORS
+     requests, so a font of another origin without
+     `Access-Control-Allow-Origin` no longer loads (step 1, as Chromium);
+     `fetch()` and XHR refuse `about:` URLs (step 2, as Chromium); rounded
+     corners clip `<img>` content and `text-align` moves static positions
+     on all platforms (step 4, measured in Chromium 148 on Linux; round
+     avatars on github-swb).
+  3. Left out: the `Gamepad` interfaces and events (step 3a);
+     `IntersectionObserver` entries for elements of frames and the entry
+     of a worker's script in its owner's timeline (step 3b); the fork's
+     linear-gradient hints (step 4); image bands (step 5: faster, but one
+     level of difference in the bbc snapshots).
+  4. Method: step 3 split into 3a and 3b; step 3a and later steps started
+     on top of the previous step's patch before its review; the
+     maintenance before the exit test; the reviewer's fix for the unread
+     `fetch()` bodies replaced by an eviction of the oldest (step 3b).
+  5. Tests: three failures in the full checks counted as load-sensitive
+     (`slow_replay` in step 2 and `media_element` in step 5, both shown to
+     be older than their step; `youtube_watch` in step 3b, not reproduced
+     in 13 runs, cause not found); js-super-on-and-off-road counted as
+     within its spread (mean 0.0004 lower).
+  6. Costs: the interpreter's fast path makes plain array reads 3 %
+     slower (typed arrays 15 to 21 % faster, array writes 13 to 25 %).
+- Next: the owner's review of M25. After it: the plan and the results of
+  M25 move to the milestone records, then the M26 plan (DOM members, XML,
+  the 2D canvas).
+
 ## 2026-12-27: M25 maintenance and the exit measurements
 
 - Exit measurements at 0774ce63 on a quiet machine (`out/m25/exit/`):
