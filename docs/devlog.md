@@ -4,6 +4,30 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-26: M25 step 3b, Resource Timing
+
+- Resource Timing with the buffer, `PerformanceObserver`,
+  `Server-Timing` and the Timing-Allow-Origin check, an own `stack` on
+  thrown `DOMException`s, and observers that take elements of frames,
+  from the fork's code (6dba543a, ac85ce0d) measured again in Chromium
+  148: 53 probe cases. ADR 0066.
+- Five behaviours differ from the fork's code, because Chromium 148
+  differs (roadmap, "M25 step 3b: results").
+- Decisions for the milestone review: no `IntersectionObserver` entries
+  for elements of frames (a departure; `ResizeObserver` has them); no
+  entry for a worker's script in its owner's timeline; the reviewer's fix
+  for the unread bodies (free the slot when the body leaves the table)
+  would have lost the entries of bodies that arrive before the read, so
+  the oldest unread body gives its slot instead.
+- The step 3a check found two guards of the M22 exit test that the
+  implementer had not run; the brief of the agents now names the exit
+  tests.
+- The step 3b check failed once in `youtube_watch.rs` (the comments 54 px
+  higher after the description closes); 13 runs after it pass, also on
+  one CPU. Decision for the milestone review: counted as load-sensitive
+  (roadmap backlog); the cause is not found.
+- Next: step 4 (its implementer runs on top of step 3b).
+
 ## 2026-12-26: M25 step 3a, console, compression streams, the fast path
 
 - All methods of `console`, `CompressionStream` and

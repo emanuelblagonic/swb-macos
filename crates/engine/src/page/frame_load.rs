@@ -35,6 +35,7 @@ impl Page {
                 completion.result,
                 completion.kind,
                 completion.reservation,
+                completion.timing,
             );
             self.deliver_api_fetches_in(id);
             return true;
@@ -43,9 +44,11 @@ impl Page {
             return false;
         };
         let sheet = matches!(pending, Pending::Stylesheet { .. });
+        doc.note_resource_end(completion.id, completion.timing);
         doc.with_own_fonts(&mut self.fonts, |doc, fonts| {
             doc.handle_completion(pending, completion.result, completion.kind, fonts);
         });
+        self.deliver_resource_entries(id);
         self.deliver_element_events_in(id);
         self.deliver_font_events_in(id);
         self.deliver_scripts_in(id, sheet);

@@ -182,7 +182,14 @@ impl DocumentState {
         if let ScriptTarget::Element(node) = target {
             request.referrer_policy = crate::referrer::element_policy(&self.dom, node);
         }
-        let id = self.start_subresource(*request);
+        // A classic script of the parser in the `head` blocks rendering (a script that
+        // a script inserts after the parse does not).
+        let blocking = self.parser.is_some()
+            && !matches!(mode, ScriptFetchMode::Module { .. })
+            && matches!(target, ScriptTarget::Element(node)
+                if self.is_in_head(node)
+                    && self.dom.element(node).is_some_and(|e| e.attr("async").is_none() && e.attr("defer").is_none()));
+        let id = self.start_recorded(*request, "script", blocking);
         self.requests
             .pending
             .insert(id, Pending::Script { target, mode });

@@ -808,7 +808,7 @@ main):
    `net/src/builtin.rs`, `net/src/request.rs` and the loaders), 241ce14c
    (only `engine/src/blob_images.rs` and its hooks).
 3. Works items 3 and 4, in two steps: 3a (done, results below; console, compression streams,
-   `getGamepads`, the fast path) and 3b (Resource Timing, the `DOMException`
+   `getGamepads`, the fast path) and 3b (done, results below; Resource Timing, the `DOMException`
    stack, the observers). Fork: de0f4e5d (`js/src/builtins/console.rs`),
    4e721b24 (`web/src/streams/compression.rs`, `deflate.rs`,
    `web/idl/compression.idl`), 241ce14c (`getGamepads`), 6dba543a
@@ -920,6 +920,36 @@ and blob images that nothing names (ADR 0065).
 - Review: no must-fix finding; the fast path is correct for holes,
   attributes, exotic objects and typed arrays out of bounds. Documented:
   the 128 KiB limit of gzip headers, the label bounds of `console`.
+- The full check found two guards of `m22_exit.rs` (the count of the
+  streams departures, the hostile cases of `streams.py`): the count is 21
+  with a comment, and the new hostile cases are in `compression.py`.
+
+### M25 step 3b: results (2026-12-26)
+
+- Resource Timing (ADR 0066): entries of type `resource` for the loads of
+  a document and for `fetch()`, XHR and `sendBeacon`, in pages and
+  workers; the buffer of 250, `setResourceTimingBufferSize`,
+  `clearResourceTimings` and `resourcetimingbufferfull`;
+  `PerformanceObserver` with `resource`; `Server-Timing` and
+  `PerformanceServerTiming`; the Timing-Allow-Origin check in the loader
+  (`swb_net::Timing` on every completion).
+- Measured in Chromium 148 and changed from the fork: a `fetch()` body
+  makes its entry when the page has read it to the end; a `no-cors`
+  response of another origin makes none; `redirect: 'manual'` gives an
+  entry without details; a script or style sheet of a 404 has sizes 0;
+  dynamic scripts do not block rendering.
+- Thrown `DOMException`s have an own `stack`. `ResizeObserver` measures
+  elements of frames; `IntersectionObserver` takes them without entries.
+- Probe `resource-timing.json`: 53 cases, Chromium 148 in three equal
+  runs, in `resource_timing_probe.rs`. Departures: `stack` is a data
+  property; no entry for a worker's script in its owner's timeline;
+  `supportedEntryTypes`; no intersection entries for a frame's element; a
+  hidden frame; the type of a web font; no preload, prefetch,
+  `input type=image` or `object` loads.
+- Review: one must-fix, fixed: after 4,096 unread `fetch()` bodies, a body
+  that the page read made no entry (now the oldest unread body loses its
+  entry). Also fixed: the heap size of entries counts `serverTiming`; the
+  comments that named Chrome 159 for values of Chromium 148.
 
 ## M26: DOM members, XML, the 2D canvas (planned)
 
@@ -3254,8 +3284,7 @@ findings to the area where they belong.
   by no name); `f.focus()` while the frame holds the focus changes nothing
   (Chromium's top window gets `focus` and `blur`); `location.href =
   'http://a b/'` throws `SyntaxError` (Chromium navigates to an error page);
-  the texts of `null[w]` and `new Event('x', w)`. `DOMException.stack`,
-  `console.dir`, `console.table`, `Location.valueOf` and
+  the texts of `null[w]` and `new Event('x', w)`. `console.dir`, `console.table`, `Location.valueOf` and
   `Location.ancestorOrigins` do not exist. The natives `top`, `parent`,
   `length` and `closed` cost 40 instructions more. A set of `src` or
   `srcdoc` after a write to `location` in the same task loses to the write
@@ -3331,9 +3360,12 @@ findings to the area where they belong.
   `TypeError: no access`, `null`, and a `SecurityError`. No leak, because
   the code that holds them has the same origin. (M9 feature 13a review)
 - Nodes across documents (rows in `crates/engine/tests/frames/nodes.rs`):
-  `IntersectionObserver` and `ResizeObserver` with a target of another
-  document give a `TypeError`, and a target that moves away ends its
-  observations (Chromium keeps them); a `MutationRecord` of a frame's
+  `IntersectionObserver` with a target of another document gives no entries
+  (Chromium: the intersection with the frame's clip; M25 step 3b, ADR 0066
+  section 6), a `Document` of a frame as its `root` is a `TypeError`, and a
+  target of an observer that moves to another document ends its
+  observations (Chromium keeps them); a frame that is `display: none` gives a
+  `ResizeObserver` no entry of size 0; a `MutationRecord` of a frame's
   observer that the parent reads has the observer's realm (Chromium: the
   parent's); a subtree that moves back and forth ends at the node limit,
   because each move leaves empty detached comments. (M9 feature 12b2)
@@ -3683,9 +3715,9 @@ findings to the area where they belong.
   kept results reach the heap limit (the page stops; no crash). A shared
   list (`Rc<[NodeId]>`) or Chromium's cache per name would remove the copy.
   (M20 step 6c)
-- `web`: `DOMException`s that the bindings throw have no own `stack`
-  (Chromium: an own string `stack` whose first line is `Name: message`).
-  (M8)
+- `web`: the `stack` of a `DOMException` that a binding throws is a data
+  property (Chromium: an accessor with the same attributes and text).
+  (M25 step 3b)
 - `web`: overload resolution selects the overload before it converts the
   earlier arguments (Web IDL: after). Observable only for an overload whose
   distinguishing argument is not the first; the IDL files have overloads now
@@ -3776,9 +3808,8 @@ findings to the area where they belong.
 #### Other web APIs, viewport and timing
 
 - GitHub, missing APIs (found in the feature 8 diagnosis; no effect on the
-  first view): Resource Timing has no entries for `fetch()` (Chromium 8, swb
-  0), and `PerformanceObserver` does not support the types `resource` and
-  `event`; the page reads these APIs that swb lacks and falls back without
+  first view): `PerformanceObserver` does not support the type `event`
+  (M25 step 3b added `resource`); the page reads these APIs that swb lacks and falls back without
   them: `navigation`, `document.prerendering`, `indexedDB`, `IDBKeyRange`,
   `BroadcastChannel`, `document.wasDiscarded`, `trustedTypes`,
   `SuppressedError`, `navigator.storage`, `locks`, `serviceWorker`,
@@ -3794,11 +3825,13 @@ findings to the area where they belong.
   recalculations in 96 ms and 11 layouts in 26 ms: an incremental restyle
   would save most of it. The pixels that remain: the avatars (image
   resampling), `text-overflow: ellipsis` in the commit message column, glyph
-  edges. (M10 feature 8) Resource timing in general: `PerformanceObserver`
-  and the timeline have no `resource` entries at all (pages, workers,
-  `fetch` and `XMLHttpRequest`). Tests count requests in their fetcher
-  instead; `plog.py moments` request times have no swb counterpart. (M22
-  step 3.1, M20 step 6b, M15 step 6b)
+  edges. (M10 feature 8) Resource Timing (M25 step 3b, ADR 0066): the script of a
+  worker has no entry in the timeline of its owner, `link` with `rel`
+  `preload` and `prefetch`, `input type=image` and `object` do not load (so
+  they have no entries), `modulepreload` has `initiatorType` `script`
+  (Chromium: `other`), the entries of virtual time are made at the response,
+  and the connection phases are at `fetchStart`. `plog.py moments` request
+  times have no swb counterpart. (M22 step 3.1, M20 step 6b, M15 step 6b)
 - `web`: no `window.visualViewport` (Chromium has it; a zoom step fires
   its `resize`, and the probe cases of M24 read `width`, `height` and
   `scale`; `crates/automation/tests/zoom.rs` gives the pages a stand-in). `behavior: 'smooth'`
@@ -3860,10 +3893,10 @@ findings to the area where they belong.
 - `web`/`engine`: `window.clientInformation` is missing; `visibilitychange`
   and `document.hidden` do not follow the GUI (a minimized window or a
   hidden tab; the engine needs a `Page::set_visible` that fires the event as
-  a task and stops frames); the `resource`, `visibility-state`, `paint`,
+  a task and stops frames); the `visibility-state`, `paint`,
   `largest-contentful-paint`, `layout-shift`, `longtask` and `event`
   performance entry types, and the request phases of the navigation entry
-  (times from `net`), are missing; `PerformanceObserver.supportedEntryTypes`
+  (times from `net`; Resource Timing has them for resources now), are missing; `PerformanceObserver.supportedEntryTypes`
   should be one frozen array (`[SameObject]` for a static attribute in the
   generator); a `TextDecoder` result above 64 MiB should convert into the
   string in a stream, and `buffer_range` copies and `TextDecoder` builds its
@@ -6176,6 +6209,11 @@ findings to the area where they belong.
     it fails 5 of 5 at step 1 (816c3a1e) as well as with step 2, so the
     cause is older than step 2: a real-time wait of the stalled network
     threads).
+  - `youtube_watch.rs` `the_comments_load_and_match_chromium_through_the_scroll`
+    ("description close: comments" at y 244, Chromium 298; the first
+    failure of this test, in the M25 step 3b check at load 9.5 on 20 cores;
+    then 13 of 13 pass: 3 alone, 3 pinned to one CPU, 3 pinned to two, 4
+    runs of the whole binary; cause not found).
   - `osm_zagreb_matches_chromium_without_webgl` and
     `osm_zagreb_without_the_transport_map_matches_chromium` (the markers
     `#1` and `#2` of `.leaflet-marker-pane`, at equal y, come in the other

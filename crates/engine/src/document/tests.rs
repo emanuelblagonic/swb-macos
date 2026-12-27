@@ -51,6 +51,7 @@ fn state_with(
         encoding: encoding_rs::UTF_8,
         images: Images::default(),
         loader,
+        clock: swb_web::PageClock::real(),
         storage: swb_web::StorageStore::shared(),
         view: View {
             viewport: Size::new(1280.0, 800.0),
@@ -906,6 +907,7 @@ fn a_response_holds_its_bytes_until_the_page_has_it() {
         completion.result,
         completion.kind,
         completion.reservation,
+        completion.timing,
     );
     assert_eq!(doc.api_fetches.used_bytes(), 10);
     let arrived = doc.take_arrived_api_fetches();

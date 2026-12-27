@@ -119,7 +119,7 @@ fn rejection(rt: &mut Runtime, realm: u32, why: PlayRejection) -> VmResult<Value
             "Failed to load because no supported source was found.",
         ),
     };
-    Ok(b::dom_exception::create(rt, realm, g::DOM_EXCEPTION, name, message)?.into())
+    Ok(b::dom_exception::create_without_stack(rt, realm, g::DOM_EXCEPTION, name, message)?.into())
 }
 
 /// A promise that is already rejected with `name` and `message`.

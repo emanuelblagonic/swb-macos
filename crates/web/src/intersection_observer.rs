@@ -38,7 +38,7 @@ use swb_js::{
     Gc, GenericData, HostData, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult,
 };
 
-use crate::bindings::{self as b, Cx, Exception, Platform};
+use crate::bindings::{self as b, Cx, Exception, NodeRef, Platform};
 use crate::cssom_view::{bounding_client_rect, new_rect_read_only};
 use crate::event_loop::{Task, queue_task};
 use crate::generated as g;
@@ -285,6 +285,22 @@ fn margin_text(margin: &[Margin; 4]) -> String {
 
 // ----- The interface -----
 
+/// The target of the window's document, or `None` for an element that gives no
+/// entries: one of another document of the page (a frame's), and one of a
+/// document that has no browsing context (`DOMParser`, the contents of a
+/// `template`). Measured in Chromium 148: the observer takes them without an
+/// error, and the second kind gives no entry. Departure: the first kind gives
+/// none either (Chromium reports its intersection with the frame's clip and
+/// the observer's viewport).
+fn observable(rt: &Runtime, target: NodeRef) -> b::Result<Option<NodeId>> {
+    let Some(node) = target.here(rt) else {
+        log::debug!("an intersection observer does not observe other documents");
+        return Ok(None);
+    };
+    let in_window_document = crate::state::dom(rt)?.node_document(node) == NodeId::DOCUMENT;
+    Ok(in_window_document.then_some(node))
+}
+
 impl g::intersection_observer::IntersectionObserverImpl for WebState {
     fn root(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<ElementOrDocument>> {
         let config = &observer_data(cx.rt, this)?.config;
@@ -374,7 +390,10 @@ impl g::intersection_observer::IntersectionObserverImpl for WebState {
         Ok(cx.new_instance::<WebState>(data)?)
     }
 
-    fn observe(cx: &mut Cx<'_>, this: Platform, target: NodeId) -> b::Result<()> {
+    fn observe(cx: &mut Cx<'_>, this: Platform, target: NodeRef) -> b::Result<()> {
+        let Some(target) = observable(cx.rt, target)? else {
+            return Ok(());
+        };
         let id = observer_data(cx.rt, this)?.id;
         let new_config = if state(cx.rt)?.doc.io.observers.contains_key(&id) {
             None
@@ -425,7 +444,10 @@ impl g::intersection_observer::IntersectionObserverImpl for WebState {
         Ok(())
     }
 
-    fn unobserve(cx: &mut Cx<'_>, this: Platform, target: NodeId) -> b::Result<()> {
+    fn unobserve(cx: &mut Cx<'_>, this: Platform, target: NodeRef) -> b::Result<()> {
+        let Some(target) = observable(cx.rt, target)? else {
+            return Ok(());
+        };
         let id = observer_data(cx.rt, this)?.id;
         let io = &mut state_mut(cx.rt)?.doc.io;
         let Some(observer) = io.observers.get_mut(&id) else {

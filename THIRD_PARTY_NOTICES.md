@@ -482,7 +482,8 @@ https://w3c.github.io/performance-timeline/), `user-timing.idl` (User Timing,
 https://w3c.github.io/user-timing/), `navigation-timing.idl` (Navigation
 Timing Level 2, https://w3c.github.io/navigation-timing/),
 `resource-timing.idl` (Resource Timing,
-https://w3c.github.io/resource-timing/), `requestidlecallback.idl`
+https://w3c.github.io/resource-timing/, and the interface `PerformanceServerTiming`
+of Server Timing, https://w3c.github.io/server-timing/), `requestidlecallback.idl`
 (Cooperative Scheduling of Background Tasks,
 https://w3c.github.io/requestidlecallback/), `page-visibility.idl` (Page
 Visibility Level 2, https://w3c.github.io/page-visibility/), `webcrypto.idl`

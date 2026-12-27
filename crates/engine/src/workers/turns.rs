@@ -825,6 +825,7 @@ mod tests {
             kind: swb_net::ResponseKind::Basic,
             reservation: None,
             late: None,
+            timing: None,
         })
     }
 

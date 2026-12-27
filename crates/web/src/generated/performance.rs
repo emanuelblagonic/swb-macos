@@ -77,6 +77,22 @@ fn get_navigation<H: PerformanceImpl>(rt: &mut swb_js::Runtime, call: &swb_js::N
     })
 }
 
+fn get_onresourcetimingbufferfull<H: PerformanceImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Performance", "onresourcetimingbufferfull"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::PERFORMANCE)?;
+        Ok(<H as b::Host>::event_handler(rt, b::HandlerTarget::Object(this.object), "onresourcetimingbufferfull")?)
+    })
+}
+
+fn set_onresourcetimingbufferfull<H: PerformanceImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Performance", "onresourcetimingbufferfull"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::PERFORMANCE)?;
+        let v = rt.arg(call, 0);
+        <H as b::Host>::set_event_handler(rt, b::HandlerTarget::Object(this.object), "onresourcetimingbufferfull", v)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn op_now<H: PerformanceImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Performance", "now"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::PERFORMANCE)?;
@@ -206,6 +222,7 @@ pub fn define<H: PerformanceImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_j
     if traits.allows(b::Exposure::WINDOW) {
         rt.define_accessor(realm, target, "navigation", (Some(get_navigation::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     }
+    rt.define_accessor(realm, target, "onresourcetimingbufferfull", (Some(get_onresourcetimingbufferfull::<H> as swb_js::NativeFn), Some(set_onresourcetimingbufferfull::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "clearMarks", 0, op_clear_marks::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "clearMeasures", 0, op_clear_measures::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "clearResourceTimings", 0, op_clear_resource_timings::<H>, swb_js::Attributes::MEMBER)?;

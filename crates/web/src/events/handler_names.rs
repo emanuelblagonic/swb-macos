@@ -65,6 +65,8 @@ pub(super) const NAMES: &[Name] = &[
     // `FileReader` only (xhr.idl, file-api.idl).
     h!(Global, "loadend"),
     h!(Global, "timeout"),
+    // On `Performance` only (resource-timing.idl).
+    h!(Object, "resourcetimingbufferfull"),
     h!(Global, "mousedown"),
     h!(Global, "mouseenter"),
     h!(Global, "mouseleave"),

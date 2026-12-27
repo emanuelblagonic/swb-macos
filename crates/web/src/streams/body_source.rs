@@ -107,13 +107,18 @@ pub(crate) fn network_ready(rt: &mut Runtime, controller: Gc<Object>) -> VmResul
 /// wait.
 fn fill(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<bool> {
     let realm = super::realm_of(rt, controller);
-    let (taken, cancelled) = match &controller::data(rt, controller)?.source {
+    let (taken, cancelled, body) = match &controller::data(rt, controller)?.source {
         Source::Network(source) => (
             source.body.take(MAX_CHUNK),
             source.body.incoming().is_cancelled(),
+            (source.body.tag(), Arc::clone(source.body.incoming())),
         ),
         _ => return Ok(true),
     };
+    if taken.end == Some(BodyEnd::Complete) {
+        // The page reads the end: the body owes its resource entry now.
+        network::read_to_end(rt, body.0, &body.1)?;
+    }
     if !taken.bytes.is_empty() {
         let chunk = uint8_array(rt, realm, taken.bytes)?;
         controller::enqueue(rt, controller, chunk).map_err(b::Exception::into_vm_error)?;

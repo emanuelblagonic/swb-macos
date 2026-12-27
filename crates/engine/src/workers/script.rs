@@ -44,6 +44,7 @@ pub(super) enum Kind {
 pub(super) struct Script {
     pub(super) source: String,
     pub(super) url: Url,
+    pub(super) timing: Option<Box<swb_net::Timing>>,
     /// What its text counts. Dropped with it.
     pub(super) held: Held,
     /// The policy of its `Referrer-Policy` header, if it has one: the policy of the worker.
@@ -104,15 +105,17 @@ pub(super) fn load(
             url,
             held,
             policy: None,
+            timing: None,
         });
     }
-    let response = fetch(kind, &url, from, network, clock)?;
+    let (response, timing) = fetch(kind, &url, from, network, clock)?;
     let content_type = response.content_type();
     let policy = swb_net::ReferrerPolicy::of_response(&response.headers);
     let source = decode(&mut held, content_type.as_ref(), response.body)?;
     Ok(Script {
         source,
         url: response.url,
+        timing,
         held,
         policy,
     })
@@ -125,7 +128,7 @@ fn fetch(
     from: &WorkerOrigin,
     network: &mut Network,
     clock: &PageClock,
-) -> Result<Response, NoScript> {
+) -> Result<(Response, Option<Box<swb_net::Timing>>), NoScript> {
     if !matches!(url.scheme(), "http" | "https") {
         log::warn!("the script {url} of a worker failed: not a URL of a script");
         return Err(NoScript::Failed);
@@ -145,8 +148,8 @@ fn fetch(
         Kind::Imported => Request::get(url.clone(), Destination::Script),
     };
     from.sign(&mut request);
-    let response = match network.fetch_and_wait(clock, request, None) {
-        Waited::Answer(completion) => completion.result,
+    let (response, timing) = match network.fetch_and_wait(clock, request, None) {
+        Waited::Answer(completion) => (completion.result, completion.timing),
         Waited::Ended => return Err(NoScript::Ended),
         Waited::Refused | Waited::TimedOut => return Err(NoScript::Failed),
     };
@@ -171,7 +174,7 @@ fn fetch(
     ) {
         return Err(NoScript::Failed);
     }
-    Ok(response)
+    Ok((response, timing))
 }
 
 /// True for a script whose errors other scripts may not see (HTML "muted errors"): it came from

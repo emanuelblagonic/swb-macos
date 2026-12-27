@@ -7,9 +7,10 @@
 //! calls the client once per redirect hop, so every hop sends and stores
 //! cookies.
 
-use std::io::{self, Read as _};
+use std::io::{self, Read};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use log::{debug, warn};
 use ureq::RequestExt as _;
@@ -30,6 +31,7 @@ use crate::headers::Headers;
 use crate::request::{Destination, Request};
 use crate::response::Response;
 use crate::site;
+use crate::timing;
 
 /// The time to open the connection, including the TLS handshake.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -196,6 +198,7 @@ impl HttpClient {
         }
         let account = |bytes: usize| account(request, bytes);
         let raw = read_body(&request.url, &mut body, &account)?;
+        note_coded(raw.len() as u64);
         let body = decode::decode_body(raw, &headers, MAX_BODY_SIZE, &account)?;
         Ok(Response {
             url: request.url.clone(),
@@ -225,6 +228,9 @@ impl HttpClient {
         let body_time = (!from_start(request)).then_some(self.request_timeout);
         let (status, headers, body) = self.send(request, Timing::Stream { body: body_time })?;
         let reader = body.into_with_config().limit(u64::MAX).reader();
+        let coded = Arc::new(AtomicU64::new(0));
+        timing::note(|wire| wire.coded = Some(Arc::clone(&coded)));
+        let reader = Counted { reader, coded };
         // A media request asks for `identity`; a `fetch()` body (M22 step 6)
         // is decoded as it arrives.
         let reader = decode::stream_decoder(Box::new(reader), &headers)?;
@@ -284,6 +290,15 @@ impl HttpClient {
         };
         let response = result.map_err(|error| map_error(error, &request.url))?;
         let (parts, body) = response.into_parts();
+        let protocol = if parts.version == http::Version::HTTP_10 {
+            "http/1.0"
+        } else {
+            "http/1.1"
+        };
+        timing::note(|wire| {
+            wire.protocol = Some(protocol);
+            wire.head = Some(Instant::now());
+        });
         let headers = convert_headers(&parts.headers);
         if credentials {
             self.cookies.store_response_cookies(request, &headers);
@@ -534,6 +549,26 @@ fn accept(destination: Destination) -> &'static str {
         | Destination::Track
         | Destination::Worker
         | Destination::Other => ACCEPT_OTHER,
+    }
+}
+
+/// Notes the bytes of a body as sent.
+fn note_coded(bytes: u64) {
+    let coded = Arc::new(AtomicU64::new(bytes));
+    timing::note(|wire| wire.coded = Some(coded));
+}
+
+/// A body whose bytes are counted as they come (`crate::timing`).
+struct Counted<R> {
+    reader: R,
+    coded: Arc<AtomicU64>,
+}
+
+impl<R: Read> Read for Counted<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.reader.read(buf)?;
+        self.coded.fetch_add(n as u64, Ordering::Relaxed);
+        Ok(n)
     }
 }
 

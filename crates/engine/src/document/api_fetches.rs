@@ -31,7 +31,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use swb_net::{Late, NetError, Request, RequestId, Reservation, Response, ResponseKind};
+use swb_net::{Late, NetError, Request, RequestId, Reservation, Response, ResponseKind, Timing};
 use swb_web::WaitedFetch;
 
 use super::DocumentState;
@@ -48,6 +48,7 @@ pub(crate) type ApiResult = (
     Result<Response, NetError>,
     ResponseKind,
     Option<Arc<Reservation>>,
+    Option<Box<Timing>>,
 );
 
 /// A request in the loader.
@@ -261,6 +262,7 @@ impl DocumentState {
         result: Result<Response, NetError>,
         kind: ResponseKind,
         reservation: Option<Arc<Reservation>>,
+        timing: Option<Box<Timing>>,
     ) {
         let fetches = &mut self.api_fetches;
         let Some(running) = fetches.running.remove(&loader_id) else {
@@ -270,7 +272,9 @@ impl DocumentState {
             fetches.queue.give_back(&running.host);
         }
         if let Some(id) = running.call {
-            fetches.arrived.push((id, result, kind, reservation));
+            fetches
+                .arrived
+                .push((id, result, kind, reservation, timing));
         }
         self.start_queued_api_fetches();
     }

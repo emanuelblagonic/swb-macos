@@ -842,3 +842,88 @@ fn the_unsent_count_covers_queued_and_running_requests() {
     }
     wait_for("nothing is unsent", || loader.unsent_requests() == 0);
 }
+
+/// Answers `/a` with a body, `/tao` with `Timing-Allow-Origin`, and every
+/// request with the CORS header, so that a cross-origin request passes.
+struct TimedFetcher;
+
+impl Fetcher for TimedFetcher {
+    fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+        let mut headers = Headers::new();
+        headers.set("access-control-allow-origin", "*");
+        if request.url.path() == "/tao" {
+            headers.set("timing-allow-origin", "*");
+        }
+        if request.url.path() == "/missing" {
+            return Err(NetError::ConnectionFailed("refused".to_owned()));
+        }
+        thread::sleep(Duration::from_millis(5));
+        Ok(Response {
+            url: request.url.clone(),
+            status: 200,
+            headers,
+            body: b"twelve bytes".to_vec(),
+            redirected: false,
+        })
+    }
+}
+
+fn timed(path: &str, cross_origin: bool) -> Completion {
+    let loader = Loader::new(Arc::new(TimedFetcher), 1, no_notify());
+    let mut request = request(path);
+    if cross_origin {
+        request.initiator = Some(Url::parse("https://page.test/").unwrap().origin());
+        request.mode = crate::request::RequestMode::Cors;
+        request.credentials = crate::request::CredentialsMode::Omit;
+        request.exposed_to_script = true;
+    }
+    loader.start(request);
+    loader.recv_timeout(Duration::from_secs(10)).unwrap()
+}
+
+#[test]
+fn a_completion_has_the_times_and_sizes_that_the_page_may_know() {
+    let completion = timed("/a", false);
+    let timing = completion.timing.expect("a timing");
+    let details = timing.details.expect("a same-origin response has details");
+    assert!(timing.response_end >= Duration::from_millis(5));
+    assert!(details.response_start <= timing.response_end);
+    assert_eq!(details.redirect_end, None);
+    assert_eq!((details.encoded_size, details.decoded_size), (12, 12));
+    let body = timing.body.expect("the status of a same-origin response");
+    assert_eq!(body.status, 200);
+}
+
+#[test]
+fn a_response_of_another_origin_keeps_back_the_details_without_the_tao_header() {
+    let completion = timed("/a", true);
+    let timing = completion
+        .timing
+        .unwrap_or_else(|| panic!("a timing: {:?}", completion.result));
+    assert!(timing.details.is_none());
+    assert!(timing.response_end >= Duration::from_millis(5));
+    // The response passed the CORS check, so its status is known.
+    assert_eq!(timing.body.expect("a CORS response").status, 200);
+    let timing = timed("/tao", true).timing.expect("a timing");
+    assert_eq!(timing.details.expect("allowed").decoded_size, 12);
+}
+
+#[test]
+fn an_error_has_no_timing() {
+    assert!(timed("/missing", false).timing.is_none());
+}
+
+/// A streamed body notes its sizes and its end before it ends.
+#[test]
+fn a_streamed_body_has_its_sizes_and_end_time_when_it_ends() {
+    let (loader, senders) = blocking_bodies(1);
+    let (_, incoming) = start_streamed(&loader, "/stream");
+    assert!(incoming.outcome().is_none());
+    senders[0].send(()).unwrap();
+    wait_for("the end of the body", || {
+        incoming.end() == Some(BodyEnd::Complete)
+    });
+    let outcome = incoming.outcome().expect("an outcome before the end");
+    assert_eq!(outcome.sizes, Some((0, 0)));
+    assert!(outcome.end > Duration::ZERO);
+}

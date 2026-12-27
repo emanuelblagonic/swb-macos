@@ -441,6 +441,15 @@ rasterization.
   queue. `blob:` requests of a document (`document/blobs.rs`) carry the bytes of the
   blob (`Request::blob`) and no network fetcher sees them; `blob_images.rs` frees the
   decoded images of Blob URLs that nothing names.
+  Resource Timing (M25 step 3b, ADR 0066): `net/src/timing.rs` notes what the network layer saw of
+  each exchange and what a page may know of it (the TAO check, `Server-Timing`); every
+  `Completion` has a `Timing`, and a streamed body notes its sizes and end time in its
+  `Incoming`. The engine notes the start of each load of an element
+  (`engine/src/document/resource_entries.rs`) and hands the finished ones to the script
+  runtime (`ScriptRuntime::add_resource_entry`); the bindings note the calls of scripts
+  (`fetch/mod.rs`, a body owes its entry until the page reads it to its end,
+  `fetch/network.rs`). `web/src/performance/resource.rs` makes the entries, the buffer of 250
+  and the event `resourcetimingbufferfull`.
   A `LoaderHandle` (`Loader::handle`, M22 step 3.2) is the way of another
   thread to that second pool, with the same fetcher and cookie jar: its
   completions go to its own sink, the page never sees its requests (ids

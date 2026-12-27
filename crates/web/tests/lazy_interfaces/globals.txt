@@ -443,6 +443,7 @@ ResizeObserver:dwc
 ResizeObserverEntry:dwc
 ResizeObserverSize:dwc
 PerformanceResourceTiming:dwc
+PerformanceServerTiming:dwc
 Selection:dwc
 ReadableStream:dwc
 ReadableStreamDefaultReader:dwc

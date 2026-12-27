@@ -10,7 +10,9 @@
 //
 // swb changed this file as follows (feature 9a of M8): `contentBoxSize`
 // comes before `borderBoxSize`, the order of Chromium 148 (the accessors of a prototype
-// follow the order of the IDL). The members are the specification's.
+// follow the order of the IDL). The members are the specification's. M25 step 3b:
+// the targets are `[SwbAnyDocument]`, elements of other documents of the page
+// (a same-origin frame's) are observed.
 
 enum ResizeObserverBoxOptions {
   "border-box",
@@ -25,8 +27,8 @@ dictionary ResizeObserverOptions {
 [Exposed=Window]
 interface ResizeObserver {
   constructor(ResizeObserverCallback callback);
-  undefined observe(Element target, optional ResizeObserverOptions options = {});
-  undefined unobserve(Element target);
+  undefined observe([SwbAnyDocument] Element target, optional ResizeObserverOptions options = {});
+  undefined unobserve([SwbAnyDocument] Element target);
   undefined disconnect();
 };
 

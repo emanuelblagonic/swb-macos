@@ -1,0 +1,1945 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "elements",
+   "html": "<!DOCTYPE html><html><head><link rel=stylesheet href=s.css><script src=sync.js></script><script src=async.js async></script><script src=defer.js defer></script><script type=module src=mod.js></script><style>@font-face{font-family:F;src:url(f.woff)}body{font-family:F;background:url(bg2.svg)}</style><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><img src=img.svg><iframe src=fr.htm></iframe><script src=late.js></script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await W(800); return ALL(); })()"
+    }
+   ],
+   "resources": {
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "in.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "obj.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "fr.htm": {
+     "text": "<!DOCTYPE html><p>f</p><img src=fimg.svg>",
+     "content_type": "text/html"
+    },
+    "fimg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "s.css": {
+     "text": "body{background:url(bg.svg)}",
+     "content_type": "text/css"
+    },
+    "bg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "bg2.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "f.woff": {
+     "text": "not a font",
+     "content_type": "font/woff"
+    },
+    "sync.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "async.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "defer.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "late.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "mod.js": {
+     "text": "export const m = 1;",
+     "content_type": "text/javascript"
+    },
+    "mp.js": {
+     "text": "export const m = 1;",
+     "content_type": "text/javascript"
+    },
+    "pre.txt": {
+     "text": "p",
+     "content_type": "text/plain"
+    },
+    "pre.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "pf.txt": {
+     "text": "p",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "elements-other",
+   "html": "<!DOCTYPE html><html><head><link rel=preload href=pre.txt as=fetch crossorigin><link rel=preload href=pre.svg as=image><link rel=prefetch href=pf.txt><link rel=modulepreload href=mp.js><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><input type=image src=in.svg><object data=obj.svg type=image/svg+xml></object></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await W(800); return ALL(); })()"
+    }
+   ],
+   "resources": {
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "in.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "obj.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "fr.htm": {
+     "text": "<!DOCTYPE html><p>f</p><img src=fimg.svg>",
+     "content_type": "text/html"
+    },
+    "fimg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "s.css": {
+     "text": "body{background:url(bg.svg)}",
+     "content_type": "text/css"
+    },
+    "bg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "bg2.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "f.woff": {
+     "text": "not a font",
+     "content_type": "font/woff"
+    },
+    "sync.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "async.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "defer.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "late.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "mod.js": {
+     "text": "export const m = 1;",
+     "content_type": "text/javascript"
+    },
+    "mp.js": {
+     "text": "export const m = 1;",
+     "content_type": "text/javascript"
+    },
+    "pre.txt": {
+     "text": "p",
+     "content_type": "text/plain"
+    },
+    "pre.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "pf.txt": {
+     "text": "p",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "script-requests-1",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fetch('t.txt').then(r => r.text()); const x = new XMLHttpRequest(); x.open('GET', 't2.txt'); x.send(); await new Promise(r => x.onloadend = r); const y = new XMLHttpRequest(); y.open('GET', 't3.txt', false); y.send(); await fetch('t.json', {method: 'POST', body: 'a'}).then(r => r.text()); await fetch('t.txt', {method: 'HEAD'}).then(r => r.text()); navigator.sendBeacon('beacon.txt', 'x'); await W(300); return ALL(); })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "t2.txt": {
+     "text": "hello two",
+     "content_type": "text/plain"
+    },
+    "t3.txt": {
+     "text": "hello three",
+     "content_type": "text/plain"
+    },
+    "t.json": {
+     "text": "{}",
+     "content_type": "application/json"
+    },
+    "beacon.txt": {
+     "text": "b",
+     "content_type": "text/plain"
+    },
+    "es.txt": {
+     "text": "data: 1\n\n",
+     "content_type": "text/event-stream"
+    },
+    "dyn.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "dyn.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "dyn.css": {
+     "text": "p{}",
+     "content_type": "text/css"
+    },
+    "dyn-mod.js": {
+     "text": "export const m = 1;",
+     "content_type": "text/javascript"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "script-requests-2",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const img = new Image(); img.src = 'dyn.svg'; await new Promise(r => img.onload = img.onerror = r); const s = document.createElement('script'); s.src = 'dyn.js'; document.head.append(s); await new Promise(r => s.onload = r); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'dyn.css'; document.head.append(l); await new Promise(r => l.onload = r); await import('./dyn-mod.js'); await fetch('t.txt', {cache: 'no-store'}).then(r => r.text()); await W(300); return ALL().filter(s => !/^(t|t2|t3|t.json|beacon).*\\|(fetch|xmlhttprequest|beacon)/.test(s)); })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "t2.txt": {
+     "text": "hello two",
+     "content_type": "text/plain"
+    },
+    "t3.txt": {
+     "text": "hello three",
+     "content_type": "text/plain"
+    },
+    "t.json": {
+     "text": "{}",
+     "content_type": "application/json"
+    },
+    "beacon.txt": {
+     "text": "b",
+     "content_type": "text/plain"
+    },
+    "es.txt": {
+     "text": "data: 1\n\n",
+     "content_type": "text/event-stream"
+    },
+    "dyn.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "dyn.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "dyn.css": {
+     "text": "p{}",
+     "content_type": "text/css"
+    },
+    "dyn-mod.js": {
+     "text": "export const m = 1;",
+     "content_type": "text/javascript"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "which-requests-1",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const log = []; await fetch('t.txt').then(r => r.text()); await fetch('nf.txt').then(r => r.text()); await fetch('server-error.txt').then(r => r.text()); await fetch('empty.txt').then(r => r.text()); await fetch('data:text/plain,hi').then(r => r.text()); await fetch(URL.createObjectURL(new Blob(['a']))).then(r => r.text()); try { await fetch('http://127.0.0.1:1/refused.txt'); } catch (e) { log.push('refused:' + e.name); } try { await fetch('t.txt', {mode: 'same-origin', credentials: 'omit', redirect: 'error', method: 'GET', headers: {'x-a': '1'}, referrer: 'http://elsewhere.test/'}).then(r => r.text()); } catch (e) { log.push('err:' + e.name); } await W(200); return [log, ALL()]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "nf.txt": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "server-error.txt": {
+     "text": "err",
+     "content_type": "text/plain",
+     "status": 500
+    },
+    "empty.txt": {
+     "text": "",
+     "content_type": "text/plain"
+    },
+    "unconsumed.txt": {
+     "text": "u",
+     "content_type": "text/plain"
+    },
+    "slow.txt": {
+     "text": "s",
+     "content_type": "text/plain",
+     "delay_ms": 1500
+    },
+    "body-slow.txt": {
+     "text": "b",
+     "content_type": "text/plain",
+     "delay_ms": 300
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "missing.svg": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.js": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.css": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.htm": {
+     "text": "nope",
+     "content_type": "text/html",
+     "status": 404
+    },
+    "redir.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Location": "t.txt"
+     },
+     "status": 302
+    },
+    "redir2.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Location": "redir.txt"
+     },
+     "status": 302
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "which-requests-2",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fetch('unconsumed.txt'); await W(300); const a = R().map(e => nm(e.name)); const c = new AbortController(); const p = fetch('slow.txt', {signal: c.signal}).catch(e => e.name); await W(60); c.abort(); const r = await p; await W(300); const c2 = new AbortController(); const q = fetch('body-slow.txt', {signal: c2.signal}).then(r => r.text()).catch(e => e.name); await W(150); c2.abort(); await q; await W(300); const x = new XMLHttpRequest(); x.open('GET', 'slow.txt'); x.send(); await W(50); x.abort(); await W(400); const x2 = new XMLHttpRequest(); x2.open('GET', 'slow.txt'); x2.timeout = 60; x2.send(); await new Promise(r => x2.onloadend = r); await W(400); return [a, r, ALL()]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "nf.txt": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "server-error.txt": {
+     "text": "err",
+     "content_type": "text/plain",
+     "status": 500
+    },
+    "empty.txt": {
+     "text": "",
+     "content_type": "text/plain"
+    },
+    "unconsumed.txt": {
+     "text": "u",
+     "content_type": "text/plain"
+    },
+    "slow.txt": {
+     "text": "s",
+     "content_type": "text/plain",
+     "delay_ms": 1500
+    },
+    "body-slow.txt": {
+     "text": "b",
+     "content_type": "text/plain",
+     "delay_ms": 300
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "missing.svg": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.js": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.css": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.htm": {
+     "text": "nope",
+     "content_type": "text/html",
+     "status": 404
+    },
+    "redir.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Location": "t.txt"
+     },
+     "status": 302
+    },
+    "redir2.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Location": "redir.txt"
+     },
+     "status": 302
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "which-requests-3",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const a = new Image(); a.src = 'missing.svg'; await new Promise(r => a.onerror = r); const b = new Image(); b.src = 'img.svg?1'; await new Promise(r => b.onload = r); const c = new Image(); c.src = 'img.svg?1'; await new Promise(r => c.onload = r); const d = document.createElement('script'); d.src = 'missing.js'; document.head.append(d); await new Promise(r => d.onerror = r); const e = document.createElement('script'); e.src = 'http://127.0.0.1:1/x.js'; document.head.append(e); await new Promise(r => e.onerror = r); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'missing.css'; document.head.append(l); await new Promise(r => l.onerror = r); const fr = document.createElement('iframe'); fr.src = 'missing.htm'; document.body.append(fr); await new Promise(r => fr.onload = r); await W(300); return ALL(); })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "nf.txt": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "server-error.txt": {
+     "text": "err",
+     "content_type": "text/plain",
+     "status": 500
+    },
+    "empty.txt": {
+     "text": "",
+     "content_type": "text/plain"
+    },
+    "unconsumed.txt": {
+     "text": "u",
+     "content_type": "text/plain"
+    },
+    "slow.txt": {
+     "text": "s",
+     "content_type": "text/plain",
+     "delay_ms": 1500
+    },
+    "body-slow.txt": {
+     "text": "b",
+     "content_type": "text/plain",
+     "delay_ms": 300
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "missing.svg": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.js": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.css": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.htm": {
+     "text": "nope",
+     "content_type": "text/html",
+     "status": 404
+    },
+    "redir.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Location": "t.txt"
+     },
+     "status": 302
+    },
+    "redir2.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Location": "redir.txt"
+     },
+     "status": 302
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "which-requests-4",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const log = []; await fetch('redir.txt').then(r => r.text()); await fetch('redir2.txt').then(r => r.text()); await fetch('redir.txt', {redirect: 'manual'}).then(r => log.push(r.type)); await W(300); return [log, ALL(), R().filter(e => nm(e.name) == 'redir.txt').map(e => [e.redirectStart > 0, e.redirectEnd > 0, e.fetchStart >= e.redirectEnd, e.startTime <= e.redirectStart])]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "nf.txt": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "server-error.txt": {
+     "text": "err",
+     "content_type": "text/plain",
+     "status": 500
+    },
+    "empty.txt": {
+     "text": "",
+     "content_type": "text/plain"
+    },
+    "unconsumed.txt": {
+     "text": "u",
+     "content_type": "text/plain"
+    },
+    "slow.txt": {
+     "text": "s",
+     "content_type": "text/plain",
+     "delay_ms": 1500
+    },
+    "body-slow.txt": {
+     "text": "b",
+     "content_type": "text/plain",
+     "delay_ms": 300
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "missing.svg": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.js": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.css": {
+     "text": "nope",
+     "content_type": "text/plain",
+     "status": 404
+    },
+    "missing.htm": {
+     "text": "nope",
+     "content_type": "text/html",
+     "status": 404
+    },
+    "redir.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Location": "t.txt"
+     },
+     "status": 302
+    },
+    "redir2.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Location": "redir.txt"
+     },
+     "status": 302
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "cross-origin-1",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const f = u => fetch(u, {mode: 'cors'}).then(r => r.text()).catch(e => e.name); const log = []; log.push(await f(X + 'cors.txt')); log.push(await f(X + 'cors-tao.txt')); log.push(await f(X + 'cors-tao-star.txt')); log.push(await f(X + 'cors-tao-other.txt')); log.push(await f(X + 'cors-tao-list.txt')); log.push(await f(X + 'cors-tao-null.txt')); await f(X + 'nocors.txt'); await f(X + 'redir-tao.txt'); await f(X + 'redir-tao-back.txt'); await W(300); return [log, ALL()]; })()"
+    }
+   ],
+   "resources": {
+    "cors.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "cors-tao.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "$ORIGIN"
+     }
+    },
+    "cors-tao-star.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*"
+     }
+    },
+    "cors-tao-other.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "http://elsewhere.test"
+     }
+    },
+    "cors-tao-list.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "http://elsewhere.test, $ORIGIN"
+     }
+    },
+    "cors-tao-null.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "null"
+     }
+    },
+    "nocors.txt": {
+     "text": "n",
+     "content_type": "text/plain"
+    },
+    "redir-tao.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*",
+      "Location": "cors-tao.txt"
+     },
+     "status": 302
+    },
+    "redir-tao-back.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*",
+      "Location": "$ORIGIN/$FOLDER/t.txt"
+     },
+     "status": 302
+    },
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "img-tao.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml",
+     "headers": {
+      "Timing-Allow-Origin": "*"
+     }
+    },
+    "a.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "s.css": {
+     "text": "p{background:url(bg.svg)}",
+     "content_type": "text/css"
+    },
+    "bg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "fr.htm": {
+     "text": "<!DOCTYPE html><p>f</p><img src=fimg.svg>",
+     "content_type": "text/html"
+    },
+    "fimg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "cross-origin-2",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const m = document.createElement('img'); m.src = X + 'img.svg'; await new Promise(r => m.onload = r); const n = document.createElement('img'); n.src = X + 'img-tao.svg'; await new Promise(r => n.onload = r); const s = document.createElement('script'); s.src = X + 'a.js'; document.head.append(s); await new Promise(r => s.onload = r); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = X + 's.css'; document.head.append(l); await new Promise(r => l.onload = r); const fr = document.createElement('iframe'); fr.src = X + 'fr.htm'; document.body.append(fr); await new Promise(r => fr.onload = r); await W(500); return ALL(); })()"
+    }
+   ],
+   "resources": {
+    "cors.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "cors-tao.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "$ORIGIN"
+     }
+    },
+    "cors-tao-star.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*"
+     }
+    },
+    "cors-tao-other.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "http://elsewhere.test"
+     }
+    },
+    "cors-tao-list.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "http://elsewhere.test, $ORIGIN"
+     }
+    },
+    "cors-tao-null.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "null"
+     }
+    },
+    "nocors.txt": {
+     "text": "n",
+     "content_type": "text/plain"
+    },
+    "redir-tao.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*",
+      "Location": "cors-tao.txt"
+     },
+     "status": 302
+    },
+    "redir-tao-back.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*",
+      "Location": "$ORIGIN/$FOLDER/t.txt"
+     },
+     "status": 302
+    },
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "img-tao.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml",
+     "headers": {
+      "Timing-Allow-Origin": "*"
+     }
+    },
+    "a.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "s.css": {
+     "text": "p{background:url(bg.svg)}",
+     "content_type": "text/css"
+    },
+    "bg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "fr.htm": {
+     "text": "<!DOCTYPE html><p>f</p><img src=fimg.svg>",
+     "content_type": "text/html"
+    },
+    "fimg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "cross-origin-3",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fetch(X + 'cors.txt', {mode: 'no-cors'}).then(r => r.text()); await fetch(X + 'cors-tao.txt', {mode: 'no-cors'}).then(r => r.type); await fetch(X + 'cors.txt?2', {mode: 'no-cors'}).then(r => r.arrayBuffer()); await W(300); return ALL(); })()"
+    }
+   ],
+   "resources": {
+    "cors.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "cors-tao.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "$ORIGIN"
+     }
+    },
+    "cors-tao-star.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*"
+     }
+    },
+    "cors-tao-other.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "http://elsewhere.test"
+     }
+    },
+    "cors-tao-list.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "http://elsewhere.test, $ORIGIN"
+     }
+    },
+    "cors-tao-null.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "null"
+     }
+    },
+    "nocors.txt": {
+     "text": "n",
+     "content_type": "text/plain"
+    },
+    "redir-tao.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*",
+      "Location": "cors-tao.txt"
+     },
+     "status": 302
+    },
+    "redir-tao-back.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*",
+      "Location": "$ORIGIN/$FOLDER/t.txt"
+     },
+     "status": 302
+    },
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "img-tao.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml",
+     "headers": {
+      "Timing-Allow-Origin": "*"
+     }
+    },
+    "a.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "s.css": {
+     "text": "p{background:url(bg.svg)}",
+     "content_type": "text/css"
+    },
+    "bg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "fr.htm": {
+     "text": "<!DOCTYPE html><p>f</p><img src=fimg.svg>",
+     "content_type": "text/html"
+    },
+    "fimg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "cross-origin-4",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const x = new XMLHttpRequest(); x.open('GET', X + 'cors.txt'); x.send(); await new Promise(r => x.onloadend = r); const y = new XMLHttpRequest(); y.open('GET', X + 'cors-tao.txt'); y.send(); await new Promise(r => y.onloadend = r); await W(300); return ALL(); })()"
+    }
+   ],
+   "resources": {
+    "cors.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "cors-tao.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "$ORIGIN"
+     }
+    },
+    "cors-tao-star.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*"
+     }
+    },
+    "cors-tao-other.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "http://elsewhere.test"
+     }
+    },
+    "cors-tao-list.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "http://elsewhere.test, $ORIGIN"
+     }
+    },
+    "cors-tao-null.txt": {
+     "text": "c",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "null"
+     }
+    },
+    "nocors.txt": {
+     "text": "n",
+     "content_type": "text/plain"
+    },
+    "redir-tao.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*",
+      "Location": "cors-tao.txt"
+     },
+     "status": 302
+    },
+    "redir-tao-back.txt": {
+     "text": "",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*",
+      "Location": "$ORIGIN/$FOLDER/t.txt"
+     },
+     "status": 302
+    },
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "img-tao.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml",
+     "headers": {
+      "Timing-Allow-Origin": "*"
+     }
+    },
+    "a.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "s.css": {
+     "text": "p{background:url(bg.svg)}",
+     "content_type": "text/css"
+    },
+    "bg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "fr.htm": {
+     "text": "<!DOCTYPE html><p>f</p><img src=fimg.svg>",
+     "content_type": "text/html"
+    },
+    "fimg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "attributes-1",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fetch('t.txt?a').then(r => r.text()); const e = R()[0]; const proto = Object.getPrototypeOf(e); return [Object.prototype.toString.call(e), e instanceof PerformanceEntry, e instanceof PerformanceResourceTiming, typeof PerformanceResourceTiming, Object.keys(e), Object.keys(e.toJSON()), Object.getOwnPropertyNames(PerformanceResourceTiming.prototype).sort(), e.toJSON().entryType, JSON.stringify(e.toJSON()).length > 100, e.duration > 0, e.startTime > 0, e.name.endsWith('t.txt?a'), typeof e.serverTiming, Array.isArray(e.serverTiming), e.serverTiming && e.serverTiming.length, 'workerRouterEvaluationStart' in e, 'firstInterimResponseStart' in e, 'finalResponseHeadersStart' in e, 'contentType' in e, 'contentEncoding' in e, 'deliveryType' in e, [e.workerRouterEvaluationStart, e.workerCacheLookupStart, e.workerMatchedSourceType, e.workerFinalSourceType], e.toJSON().deliveryType, e.toJSON().workerMatchedSourceType]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "gz.txt": {
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "attributes-2",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(() => { try { new PerformanceResourceTiming(); return 'no error'; } catch (e) { return e.name + ': ' + e.message; } })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "gz.txt": {
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "attributes-3",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fetch('t.txt?b').then(r => r.text()); await fetch('t.txt?b').then(r => r.text()); const n = performance.getEntriesByName(O + 't.txt?b').length; const m = performance.getEntriesByName(O + 't.txt?b', 'resource').length; const k = performance.getEntriesByName(O + 't.txt?b', 'mark').length; const a = performance.getEntries().filter(e => e.entryType == 'resource').length; const times = performance.getEntriesByType('resource').map(e => e.startTime); const sorted = times.every((t, i) => i == 0 || times[i - 1] <= t); return [n, m, k, a >= 2, sorted]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "gz.txt": {
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "attributes-4",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fetch('gz.txt').then(r => r.text()); const e = R().find(e => e.name.endsWith('gz.txt')); return [e.transferSize > 0, e.encodedBodySize, e.decodedBodySize, e.contentEncoding, e.contentType]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "gz.txt": {
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "attributes-5",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fetch('t.txt?c').then(r => r.text()); const e = R().find(e => e.name.endsWith('t.txt?c')); return [e.fetchStart > 0, e.startTime <= e.fetchStart, e.responseEnd >= e.responseStart, e.responseStart > e.fetchStart, e.duration == e.responseEnd - e.startTime, e.startTime == e.fetchStart, e.fetchStart <= e.connectStart, e.fetchStart <= e.requestStart, e.requestStart <= e.responseStart, e.domainLookupStart <= e.domainLookupEnd, e.connectEnd <= e.requestStart]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    },
+    "gz.txt": {
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "buffer-1",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const log = []; let full = 0; performance.addEventListener('resourcetimingbufferfull', () => full++); const go = async n => { for (let i = 0; i < n; i++) await fetch('t.txt?' + i).then(r => r.text()); }; await go(255); await W(100); log.push(['after 255', R().length, full]); performance.clearResourceTimings(); log.push(['cleared', R().length]); await go(10); log.push(['after 10', R().length]); return log; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "buffer-2",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const log = []; let full = 0; let onh = 0; performance.onresourcetimingbufferfull = () => onh++; performance.addEventListener('resourcetimingbufferfull', () => full++); performance.setResourceTimingBufferSize(3); const go = async n => { for (let i = 0; i < n; i++) await fetch('t.txt?z' + i).then(r => r.text()); }; await go(5); await W(100); log.push(['size 3, 5 loads', R().length, full, onh]); performance.setResourceTimingBufferSize(0); log.push(['size 0', R().length]); performance.clearResourceTimings(); await go(2); await W(100); log.push(['size 0, 2 loads', R().length, full]); performance.setResourceTimingBufferSize(10); await go(2); await W(100); log.push(['size 10', R().length, full]); log.push(typeof performance.onresourcetimingbufferfull, 'setResourceTimingBufferSize' in performance); return log; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "buffer-3",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const log = []; performance.addEventListener('resourcetimingbufferfull', () => { log.push('full:' + R().length); performance.setResourceTimingBufferSize(100); }); performance.setResourceTimingBufferSize(2); for (let i = 0; i < 6; i++) await fetch('t.txt?y' + i).then(r => r.text()); await W(200); log.push(['final', R().length]); return log; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "buffer-4",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const log = []; performance.addEventListener('resourcetimingbufferfull', () => { log.push('full:' + R().length); performance.clearResourceTimings(); }); performance.setResourceTimingBufferSize(2); for (let i = 0; i < 7; i++) await fetch('t.txt?x' + i).then(r => r.text()); await W(200); log.push(['final', R().length]); return log; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "observer-1",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><img src=img.svg></body></html>",
+   "measure": [
+    {
+     "js": "PerformanceObserver.supportedEntryTypes"
+    }
+   ],
+   "resources": {
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "observer-2",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><img src=img.svg></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await W(200); const got = []; await new Promise(r => { new PerformanceObserver((l, o, opt) => { got.push(['buffered', l.getEntries().map(e => nm(e.name) + '|' + e.initiatorType), opt.droppedEntriesCount]); r(); }).observe({type: 'resource', buffered: true}); }); return got; })()"
+    }
+   ],
+   "resources": {
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "observer-3",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><img src=img.svg></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const got = []; const obs = new PerformanceObserver((l, o, opt) => { got.push(l.getEntries().map(e => nm(e.name)), l.getEntriesByType('resource').length, l.getEntriesByName(O + 't.txt?o1').length, opt.droppedEntriesCount); }); obs.observe({type: 'resource'}); await fetch('t.txt?o1').then(r => r.text()); await fetch('t.txt?o2').then(r => r.text()); await W(100); const rec = obs.takeRecords().length; obs.disconnect(); await fetch('t.txt?o3').then(r => r.text()); await W(100); return [got, rec, R().filter(e => e.name.includes('o3')).length]; })()"
+    }
+   ],
+   "resources": {
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "observer-4",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><img src=img.svg></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const got = []; const obs = new PerformanceObserver(l => got.push(l.getEntries().length)); obs.observe({entryTypes: ['resource', 'mark']}); performance.mark('m'); await fetch('t.txt?e1').then(r => r.text()); await W(100); obs.disconnect(); return got; })()"
+    }
+   ],
+   "resources": {
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "observer-5",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><img src=img.svg></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const got = []; let n = 0; const obs = new PerformanceObserver(async l => { got.push(l.getEntries().length); if (n++ < 3) await fetch('t.txt?loop' + n).then(r => r.text()); }); obs.observe({type: 'resource'}); await fetch('t.txt?loop0').then(r => r.text()); await W(500); obs.disconnect(); return [got, R().filter(e => e.name.includes('loop')).length]; })()"
+    }
+   ],
+   "resources": {
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "observer-6",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><img src=img.svg></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const got = []; const obs = new PerformanceObserver((l, o, opt) => { got.push(['mark', l.getEntries().length, JSON.stringify(opt), typeof opt.droppedEntriesCount]); }); obs.observe({type: 'mark'}); performance.mark('a'); await W(50); performance.mark('b'); await W(50); const o2 = new PerformanceObserver((l, o, opt) => { got.push(['mixed', JSON.stringify(opt)]); }); o2.observe({entryTypes: ['mark', 'resource']}); performance.mark('c'); await W(50); performance.mark('d'); await W(50); return got; })()"
+    }
+   ],
+   "resources": {
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "observer-7",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><img src=img.svg></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { performance.setResourceTimingBufferSize(1); await fetch('t.txt?d1').then(r => r.text()); await fetch('t.txt?d2').then(r => r.text()); await fetch('t.txt?d3').then(r => r.text()); await W(100); const got = []; await new Promise(r => { new PerformanceObserver((l, o, opt) => { got.push(l.getEntries().length, opt.droppedEntriesCount); r(); }).observe({type: 'resource', buffered: true}); }); return got; })()"
+    }
+   ],
+   "resources": {
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "t.txt": {
+     "text": "hello",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "frames-1",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f src=fr.htm></iframe><iframe id=g srcdoc='<img src=img.svg>'></iframe><iframe id=h></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await W(500); return [ALL(), ALL(document.getElementById('f').contentWindow.performance.getEntriesByType('resource'))]; })()"
+    }
+   ],
+   "resources": {
+    "fr.htm": {
+     "text": "<!DOCTYPE html><p>f</p><img src=fimg.svg><script>fetch('ffetch.txt')</script>",
+     "content_type": "text/html"
+    },
+    "fr2.htm": {
+     "text": "<!DOCTYPE html><p>2</p>",
+     "content_type": "text/html"
+    },
+    "fr3.htm": {
+     "text": "<!DOCTYPE html><p>3</p>",
+     "content_type": "text/html"
+    },
+    "fr4.htm": {
+     "text": "<!DOCTYPE html><p>4</p>",
+     "content_type": "text/html"
+    },
+    "fr5.htm": {
+     "text": "<!DOCTYPE html><p>5</p>",
+     "content_type": "text/html"
+    },
+    "fr-redir.htm": {
+     "text": "",
+     "content_type": "text/html",
+     "headers": {
+      "Location": "fr2.htm"
+     },
+     "status": 302
+    },
+    "fimg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "ffetch.txt": {
+     "text": "x",
+     "content_type": "text/plain"
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "frames-2",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f src=fr.htm></iframe><iframe id=g srcdoc='<img src=img.svg>'></iframe><iframe id=h></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const f = document.getElementById('h'); f.src = 'fr2.htm'; await new Promise(r => f.onload = r); await W(300); const a = IDS(); f.contentWindow.location = 'fr3.htm'; await new Promise(r => f.onload = r); await W(300); const b = IDS(); f.contentWindow.location.href = 'fr4.htm'; await new Promise(r => f.onload = r); await W(300); const c = IDS(); const fr = document.createElement('iframe'); fr.src = 'fr5.htm'; document.body.append(fr); await new Promise(r => fr.onload = r); await W(300); const d = IDS(); return [a, b, c, d, IDS(f.contentWindow.performance.getEntriesByType('resource'))]; })()"
+    }
+   ],
+   "resources": {
+    "fr.htm": {
+     "text": "<!DOCTYPE html><p>f</p><img src=fimg.svg><script>fetch('ffetch.txt')</script>",
+     "content_type": "text/html"
+    },
+    "fr2.htm": {
+     "text": "<!DOCTYPE html><p>2</p>",
+     "content_type": "text/html"
+    },
+    "fr3.htm": {
+     "text": "<!DOCTYPE html><p>3</p>",
+     "content_type": "text/html"
+    },
+    "fr4.htm": {
+     "text": "<!DOCTYPE html><p>4</p>",
+     "content_type": "text/html"
+    },
+    "fr5.htm": {
+     "text": "<!DOCTYPE html><p>5</p>",
+     "content_type": "text/html"
+    },
+    "fr-redir.htm": {
+     "text": "",
+     "content_type": "text/html",
+     "headers": {
+      "Location": "fr2.htm"
+     },
+     "status": 302
+    },
+    "fimg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "ffetch.txt": {
+     "text": "x",
+     "content_type": "text/plain"
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "frames-3",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f src=fr.htm></iframe><iframe id=g srcdoc='<img src=img.svg>'></iframe><iframe id=h></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const f = document.getElementById('h'); f.src = 'fr-redir.htm'; await new Promise(r => f.onload = r); await W(300); return [ALL().filter(s => s.includes('fr')), nm(f.contentWindow.location.href)]; })()"
+    }
+   ],
+   "resources": {
+    "fr.htm": {
+     "text": "<!DOCTYPE html><p>f</p><img src=fimg.svg><script>fetch('ffetch.txt')</script>",
+     "content_type": "text/html"
+    },
+    "fr2.htm": {
+     "text": "<!DOCTYPE html><p>2</p>",
+     "content_type": "text/html"
+    },
+    "fr3.htm": {
+     "text": "<!DOCTYPE html><p>3</p>",
+     "content_type": "text/html"
+    },
+    "fr4.htm": {
+     "text": "<!DOCTYPE html><p>4</p>",
+     "content_type": "text/html"
+    },
+    "fr5.htm": {
+     "text": "<!DOCTYPE html><p>5</p>",
+     "content_type": "text/html"
+    },
+    "fr-redir.htm": {
+     "text": "",
+     "content_type": "text/html",
+     "headers": {
+      "Location": "fr2.htm"
+     },
+     "status": 302
+    },
+    "fimg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    },
+    "ffetch.txt": {
+     "text": "x",
+     "content_type": "text/plain"
+    },
+    "img.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+     "content_type": "image/svg+xml"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "workers-1",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const w = new Worker('w.js'); const r = await new Promise(res => { w.onmessage = e => res(e.data); w.postMessage('go'); }); await W(300); return [r, IDS()]; })()"
+    }
+   ],
+   "resources": {
+    "w.js": {
+     "text": "onmessage = async () => { await fetch('wf.txt').then(r => r.text()); const x = new XMLHttpRequest(); x.open('GET', 'wx.txt', false); x.send(); await new Promise(r => setTimeout(r, 100)); postMessage(performance.getEntriesByType('resource').map(e => e.name.split('/').pop() + '|' + e.initiatorType + '|' + e.entryType)); };",
+     "content_type": "text/javascript"
+    },
+    "w2.js": {
+     "text": "importScripts('imp.js'); postMessage(performance.getEntriesByType('resource').map(e => e.name.split('/').pop() + '|' + e.initiatorType));",
+     "content_type": "text/javascript"
+    },
+    "w3.js": {
+     "text": "(async () => { const log = []; let full = 0; addEventListener; performance.addEventListener('resourcetimingbufferfull', () => full++); performance.setResourceTimingBufferSize(1); await fetch('wf.txt?1').then(r => r.text()); await fetch('wf.txt?2').then(r => r.text()); await new Promise(r => setTimeout(r, 100)); postMessage([performance.getEntriesByType('resource').length, full, typeof performance.clearResourceTimings, PerformanceObserver.supportedEntryTypes]); })();",
+     "content_type": "text/javascript"
+    },
+    "imp.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "wf.txt": {
+     "text": "w",
+     "content_type": "text/plain"
+    },
+    "wx.txt": {
+     "text": "w",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "workers-2",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const w = new Worker('w2.js'); const r = await new Promise(res => { w.onmessage = e => res(e.data); }); await W(300); return [r, IDS()]; })()"
+    }
+   ],
+   "resources": {
+    "w.js": {
+     "text": "onmessage = async () => { await fetch('wf.txt').then(r => r.text()); const x = new XMLHttpRequest(); x.open('GET', 'wx.txt', false); x.send(); await new Promise(r => setTimeout(r, 100)); postMessage(performance.getEntriesByType('resource').map(e => e.name.split('/').pop() + '|' + e.initiatorType + '|' + e.entryType)); };",
+     "content_type": "text/javascript"
+    },
+    "w2.js": {
+     "text": "importScripts('imp.js'); postMessage(performance.getEntriesByType('resource').map(e => e.name.split('/').pop() + '|' + e.initiatorType));",
+     "content_type": "text/javascript"
+    },
+    "w3.js": {
+     "text": "(async () => { const log = []; let full = 0; addEventListener; performance.addEventListener('resourcetimingbufferfull', () => full++); performance.setResourceTimingBufferSize(1); await fetch('wf.txt?1').then(r => r.text()); await fetch('wf.txt?2').then(r => r.text()); await new Promise(r => setTimeout(r, 100)); postMessage([performance.getEntriesByType('resource').length, full, typeof performance.clearResourceTimings, PerformanceObserver.supportedEntryTypes]); })();",
+     "content_type": "text/javascript"
+    },
+    "imp.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "wf.txt": {
+     "text": "w",
+     "content_type": "text/plain"
+    },
+    "wx.txt": {
+     "text": "w",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "workers-3",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const w = new Worker('w3.js'); const r = await new Promise(res => { w.onmessage = e => res(e.data); }); return r; })()"
+    }
+   ],
+   "resources": {
+    "w.js": {
+     "text": "onmessage = async () => { await fetch('wf.txt').then(r => r.text()); const x = new XMLHttpRequest(); x.open('GET', 'wx.txt', false); x.send(); await new Promise(r => setTimeout(r, 100)); postMessage(performance.getEntriesByType('resource').map(e => e.name.split('/').pop() + '|' + e.initiatorType + '|' + e.entryType)); };",
+     "content_type": "text/javascript"
+    },
+    "w2.js": {
+     "text": "importScripts('imp.js'); postMessage(performance.getEntriesByType('resource').map(e => e.name.split('/').pop() + '|' + e.initiatorType));",
+     "content_type": "text/javascript"
+    },
+    "w3.js": {
+     "text": "(async () => { const log = []; let full = 0; addEventListener; performance.addEventListener('resourcetimingbufferfull', () => full++); performance.setResourceTimingBufferSize(1); await fetch('wf.txt?1').then(r => r.text()); await fetch('wf.txt?2').then(r => r.text()); await new Promise(r => setTimeout(r, 100)); postMessage([performance.getEntriesByType('resource').length, full, typeof performance.clearResourceTimings, PerformanceObserver.supportedEntryTypes]); })();",
+     "content_type": "text/javascript"
+    },
+    "imp.js": {
+     "text": "1",
+     "content_type": "text/javascript"
+    },
+    "wf.txt": {
+     "text": "w",
+     "content_type": "text/plain"
+    },
+    "wx.txt": {
+     "text": "w",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "server-timing",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fetch('st.txt').then(r => r.text()); await fetch(X + 'st-x.txt', {mode: 'cors'}).then(r => r.text()); await fetch(X + 'st-tao.txt', {mode: 'cors'}).then(r => r.text()); return R().map(e => [nm(e.name), e.serverTiming.map(s => [s.name, s.duration, s.description, Object.keys(s.toJSON()).join()].join(':'))]); })()"
+    }
+   ],
+   "resources": {
+    "st.txt": {
+     "text": "s",
+     "content_type": "text/plain",
+     "headers": {
+      "Server-Timing": "db;dur=53.5;desc=\"Database\", cache;desc=hit, app"
+     }
+    },
+    "st-x.txt": {
+     "text": "s",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Server-Timing": "db;dur=1"
+     }
+    },
+    "st-tao.txt": {
+     "text": "s",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*",
+      "Timing-Allow-Origin": "*",
+      "Server-Timing": "db;dur=1"
+     }
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "exception-stack-1",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(() => { let e; try { atob('***'); } catch (x) { e = x; } const d = Object.getOwnPropertyDescriptor(e, 'stack'); return [typeof e.stack, d && Object.keys(d).sort().join(), d && d.enumerable, d && d.configurable, d && ('value' in d ? 'data' : 'accessor'), e.hasOwnProperty('stack'), Object.getOwnPropertyNames(e).sort(), e.stack.split('\\n')[0], e.stack.split('\\n').length > 1, /^\\s+at /.test(e.stack.split('\\n')[1] || '')]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "exception-stack-2",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(() => { const e = new DOMException('m', 'DataError'); return [e.hasOwnProperty('stack'), typeof e.stack, Object.getOwnPropertyNames(e), 'stack' in e]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "exception-stack-3",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(() => { let e; try { atob('***'); } catch (x) { e = x; } const s = e.stack; e.name = 'Other'; e.message = 'changed'; return [s.split('\\n')[0], e.stack.split('\\n')[0], String(e)]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "exception-stack-4",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(() => { let e; try { JSON.parse('{'); } catch (x) { e = x; } let d; try { document.body.insertBefore(document.body, document.body); } catch (x) { d = x; } return [d.name, d.stack.split('\\n')[0], e.stack.split('\\n')[0].slice(0, 30)]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "exception-stack-5",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(() => { function inner() { atob('***'); } function outer() { inner(); } let e; try { outer(); } catch (x) { e = x; } return e.stack.split('\\n').map(l => l.trim().replace(/\\(.*\\)/, '(U)').replace(/ http.*$/, ' U')).slice(0, 3); })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "exception-stack-6",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const e = await new Promise(r => { const req = new XMLHttpRequest(); req.open('GET', 'x'); req.send(); try { req.send(); } catch (x) { r(x); } }); return [e.name, e.stack.split('\\n')[0]]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "exception-stack-7",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const e = await fetch('t.txt').then(r => r.text()).then(() => structuredClone(new DOMException('m', 'DataError'))); const f = await (async () => { try { await fetch('t.txt', {signal: AbortSignal.abort()}); } catch (x) { return x; } })(); const g = (() => { try { return structuredClone(() => 1); } catch (x) { return x; } })(); return [e.hasOwnProperty('stack'), f.name, f.hasOwnProperty('stack'), typeof f.stack, g.name, g.hasOwnProperty('stack'), typeof g.stack]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "exception-stack-8",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(() => { const e = Object.assign(new DOMException('m', 'DataError'), {}); Error.captureStackTrace(e); return [typeof e.stack, e.stack.split('\\n')[0]]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "exception-stack-9",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(() => { const old = Error.stackTraceLimit; Error.stackTraceLimit = 0; let e; try { atob('***'); } catch (x) { e = x; } Error.stackTraceLimit = old; return [typeof e.stack, e.stack.split('\\n').length]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "exception-stack-10",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body></body></html>",
+   "measure": [
+    {
+     "js": "(() => { let e; try { atob('***'); } catch (x) { e = x; } e.stack = 'mine'; const a = e.stack; delete e.stack; return [a, e.hasOwnProperty('stack'), typeof e.stack]; })()"
+    }
+   ],
+   "resources": {
+    "t.txt": {
+     "text": "t",
+     "content_type": "text/plain"
+    }
+   },
+   "javascript": true
+  },
+  {
+   "name": "observers-other-documents-1",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f srcdoc='<!DOCTYPE html><body style=margin:0><div id=d style=width:50px;height:30px;background:red></div><div id=e style=width:10px;height:10px;margin-top:400px>x</div></body>' style='width:200px;height:100px;border:0'></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('d'); const got = []; let thrown = 'none'; try { const ro = new ResizeObserver(es => es.forEach(e => got.push([e.target.id, e.contentRect.width, e.contentRect.height, e.borderBoxSize[0].inlineSize, e.target.ownerDocument === f.contentDocument]))); ro.observe(el); } catch (e) { thrown = e.name + ': ' + e.message; } await W(300); return [thrown, got]; })()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "observers-other-documents-2",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f srcdoc='<!DOCTYPE html><body style=margin:0><div id=d style=width:50px;height:30px;background:red></div><div id=e style=width:10px;height:10px;margin-top:400px>x</div></body>' style='width:200px;height:100px;border:0'></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('d'); const got = []; let thrown = 'none'; try { const io = new IntersectionObserver(es => es.forEach(e => got.push([e.target.id, e.isIntersecting, e.intersectionRatio, Math.round(e.boundingClientRect.width), Math.round(e.boundingClientRect.height), Math.round(e.rootBounds.width), Math.round(e.rootBounds.height)])), {}); io.observe(el); } catch (e) { thrown = e.name + ': ' + e.message; } await W(300); return [thrown, got]; })()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "observers-other-documents-3",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f srcdoc='<!DOCTYPE html><body style=margin:0><div id=d style=width:50px;height:30px;background:red></div><div id=e style=width:10px;height:10px;margin-top:400px>x</div></body>' style='width:200px;height:100px;border:0'></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('e'); const got = []; const io = new IntersectionObserver(es => es.forEach(e => got.push([e.target.id, e.isIntersecting, e.intersectionRatio])), {root: f.contentDocument}); io.observe(el); await W(300); return got; })()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "observers-other-documents-4",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f srcdoc='<!DOCTYPE html><body style=margin:0><div id=d style=width:50px;height:30px;background:red></div><div id=e style=width:10px;height:10px;margin-top:400px>x</div></body>' style='width:200px;height:100px;border:0'></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const el = new DOMParser().parseFromString('<!DOCTYPE html><div id=p style=width:5px;height:5px>x</div>', 'text/html').getElementById('p'); const got = []; let thrown = 'none'; try { new ResizeObserver(es => got.push(es.length)).observe(el); } catch (e) { thrown = e.name; } let t2 = 'none'; try { new IntersectionObserver(es => got.push(['io', es.length, es[0].isIntersecting])).observe(el); } catch (e) { t2 = e.name; } await W(300); return [thrown, t2, got]; })()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "observers-other-documents-5",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f srcdoc='<!DOCTYPE html><body style=margin:0><div id=d style=width:50px;height:30px;background:red></div><div id=e style=width:10px;height:10px;margin-top:400px>x</div></body>' style='width:200px;height:100px;border:0'></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const t = document.createElement('template'); t.innerHTML = '<div id=q style=width:5px;height:5px>x</div>'; const el = t.content.firstChild; const got = []; let thrown = 'none'; try { new ResizeObserver(es => got.push(es.length)).observe(el); } catch (e) { thrown = e.name; } let t2 = 'none'; try { new IntersectionObserver(es => got.push(['io', es.length, es[0].isIntersecting])).observe(el); } catch (e) { t2 = e.name; } await W(300); return [thrown, t2, got]; })()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "observers-other-documents-6",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f srcdoc='<!DOCTYPE html><body style=margin:0><div id=d style=width:50px;height:30px;background:red></div><div id=e style=width:10px;height:10px;margin-top:400px>x</div></body>' style='width:200px;height:100px;border:0'></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('d'); const got = []; const ro = new ResizeObserver(es => es.forEach(e => got.push(e.contentRect.width))); ro.observe(el); await W(200); el.style.width = '80px'; await W(200); f.style.display = 'none'; await W(200); f.style.display = ''; await W(200); return got; })()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "observers-other-documents-7",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f srcdoc='<!DOCTYPE html><body style=margin:0><div id=d style=width:50px;height:30px;background:red></div><div id=e style=width:10px;height:10px;margin-top:400px>x</div></body>' style='width:200px;height:100px;border:0'></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('d'); const got = []; const ro = new ResizeObserver(es => es.forEach(e => got.push(e.contentRect.width))); ro.observe(el); await W(200); const adopted = document.adoptNode(el); document.body.append(adopted); await W(200); return got; })()"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "observers-other-documents-8",
+   "html": "<!DOCTYPE html><html><head><script>\nconst W = ms => new Promise(r => setTimeout(r, ms));\nconst O = '$ORIGIN/$FOLDER/', X = '$OTHER/$FOLDER/';\nconst nm = n => n.split(O).join('').split(X).join('X:').replace(/\\d{4,5}/g, 'P');\nconst R = (list) => (list || performance.getEntriesByType('resource')).slice().sort((a, b) => nm(a.name) < nm(b.name) ? -1 : nm(a.name) > nm(b.name) ? 1 : a.initiatorType < b.initiatorType ? -1 : 1);\nconst proto = p => p.replace(/^http\\/1\\.[01]$/, 'http/1.x');\nconst SUM = e => [nm(e.name), e.initiatorType, e.entryType, e.responseStatus, e.transferSize > 0 ? 'T' : e.transferSize, e.encodedBodySize, e.decodedBodySize, proto(e.nextHopProtocol), e.deliveryType, e.renderBlockingStatus, e.contentType, e.contentEncoding].join('|');\nconst TIMES = ['workerStart', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'firstInterimResponseStart', 'finalResponseHeadersStart', 'responseStart', 'responseEnd'];\nconst ZS = e => TIMES.map(k => e[k] === 0 ? '0' : '+').join('');\nconst ORD = e => { const t = ['startTime', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd'].map(k => e[k]).filter(v => v > 0); let ok = true; for (let i = 1; i < t.length; i++) if (t[i] < t[i - 1]) ok = false; return ok && Math.abs(e.duration - (e.responseEnd - e.startTime)) < 0.01 && e.startTime >= 0 ? 'ok' : 'bad'; };\nconst ALL = (list) => R(list).map(e => SUM(e) + ' ' + ZS(e) + ' ' + ORD(e));\nconst IDS = (list) => R(list).map(e => nm(e.name) + '|' + e.initiatorType);\n</script></head><body><iframe id=f srcdoc='<!DOCTYPE html><body style=margin:0><div id=d style=width:50px;height:30px;background:red></div><div id=e style=width:10px;height:10px;margin-top:400px>x</div></body>' style='width:200px;height:100px;border:0'></iframe></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('d'); const got = []; const ro = new ResizeObserver(es => got.push(es.length)); ro.observe(el); ro.unobserve(el); ro.observe(el); ro.disconnect(); const io = new IntersectionObserver(es => got.push('io')); io.observe(el); io.unobserve(el); return [got, io.takeRecords().length]; })()"
+    }
+   ],
+   "javascript": true
+  }
+ ]
+}

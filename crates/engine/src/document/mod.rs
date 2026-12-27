@@ -60,6 +60,7 @@ pub(crate) mod pointer_capture;
 pub(crate) mod pointer_lock;
 mod queries;
 mod resolved;
+mod resource_entries;
 #[cfg(debug_assertions)]
 pub(crate) mod restyle_check;
 mod script_actions;
@@ -173,6 +174,8 @@ pub(crate) struct DocumentInit {
     pub(crate) images: Images,
     /// The page's loader.
     pub(crate) loader: Rc<Loader>,
+    /// The page clock.
+    pub(crate) clock: swb_web::PageClock,
     /// The page's Web Storage.
     pub(crate) storage: swb_web::SharedStorage,
     /// The viewport.
@@ -267,6 +270,10 @@ pub struct DocumentState {
     /// The parser while a parse in steps goes on.
     pub(crate) parser: Option<HtmlParser>,
     pub(crate) loader: Rc<Loader>,
+    /// The page clock, for the start times of the loads.
+    clock: swb_web::PageClock,
+    /// The loads that have no resource timing entry yet.
+    resources: resource_entries::Resources,
     /// The loader client of the document: its requests carry it, and the
     /// page hands their completions to this document.
     pub(crate) client: ClientId,
@@ -600,6 +607,8 @@ impl DocumentState {
             dom: init.dom,
             parser: init.parser,
             loader: init.loader,
+            clock: init.clock,
+            resources: resource_entries::Resources::default(),
             workers: None,
             client: init.client,
             origin_override: init.origin,

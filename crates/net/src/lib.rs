@@ -56,6 +56,7 @@ mod slow;
 pub mod test_server;
 #[cfg(test)]
 mod test_util;
+mod timing;
 
 pub use budget::{ByteBudget, MediaLease, Reservation};
 pub use cookies::{Cookie, CookieJar, SameSite, TimeSource};
@@ -70,7 +71,7 @@ pub use fetch_metadata::SiteDistance;
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
 pub use head_seen::HeadSeen;
 pub use headers::{Headers, is_token};
-pub use incoming::{BodyEnd, BodyWake, Incoming, Taken};
+pub use incoming::{BodyEnd, BodyOutcome, BodyWake, Incoming, Taken};
 pub use loader::{
     API_WORKERS, ClientId, Completion, CompletionSink, Loader, LoaderHandle, NO_CLIENT, RequestId,
     WAKE_CLIENT,
@@ -90,4 +91,5 @@ pub use site::{
     is_downgrade, is_potentially_trustworthy, is_top_level_domain, same_site, site_text,
 };
 pub use slow::{Claim, Late, SlowFetcher, SlowRule, SlowRuleError, SlowRules};
+pub use timing::{BodyInfo, ServerTiming, Timing, TimingDetails};
 pub use url::{Origin, Url};

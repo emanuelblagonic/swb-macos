@@ -67,7 +67,7 @@ const MISSING: &str = "\
     ImageDecoder ImageTrack ImageTrackList Lock LockManager MediaCapabilities \
     MediaSource MediaSourceHandle NavigationPreloadManager NavigatorUAData Notification \
     Observable OffscreenCanvas OffscreenCanvasRenderingContext2D Origin Path2D \
-    PerformanceServerTiming PeriodicSyncManager PermissionStatus Permissions \
+    PeriodicSyncManager PermissionStatus Permissions \
     PressureObserver PressureRecord PushManager PushSubscription PushSubscriptionOptions \
     QuotaExceededError RTCDataChannel RTCEncodedAudioFrame RTCEncodedVideoFrame \
     RTCRtpScriptTransformer RTCTransformEvent ReadableByteStreamController \
@@ -133,12 +133,6 @@ const NO_API: &str = "the API is missing";
 /// Where a value of swb departs from Chromium's: the case, the JSON pointer,
 /// swb's value, and why.
 const DEPARTURES: &[(&str, &str, &str, &str)] = &[
-    (
-        "worker-global-behaviour",
-        "/1/performance/1",
-        r#"["mark","measure"]"#,
-        "swb records no resource entries",
-    ),
     ("worker-global-scope", "/bc", "\"undefined\"", NO_API),
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
     ("worker-global-scope", "/cib", "\"undefined\"", NO_API),

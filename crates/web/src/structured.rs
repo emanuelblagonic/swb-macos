@@ -867,7 +867,7 @@ fn shell(
             rt.create_wrapper(primitive)?
         }
         Item::DomException { name, message } => {
-            dom_exception::create(rt, realm, g::DOM_EXCEPTION, name, message)?
+            dom_exception::create_without_stack(rt, realm, g::DOM_EXCEPTION, name, message)?
         }
         Item::ImageData {
             width,

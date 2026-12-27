@@ -371,7 +371,11 @@ fn a_shared_signal_keeps_no_response_alive() {
     on_page_thread(|| {
         let server = server(vec![("/ok", Route::bytes(vec![b'x'; 2000]))]);
         let mut page = load(&server);
-        answer(&mut page, "window.ac = new AbortController(); 1");
+        // Without the resource timing buffer: its 250 entries are in the heap too.
+        answer(
+            &mut page,
+            "performance.setResourceTimingBufferSize(0); window.ac = new AbortController(); 1",
+        );
         let before = heap_after_collection(&mut page);
         let read = answer(
             &mut page,

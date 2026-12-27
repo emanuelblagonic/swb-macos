@@ -118,6 +118,9 @@ impl DocumentState {
                 let css = decode_css(&response.body, charset.as_deref());
                 let policy = swb_net::ReferrerPolicy::of_response(&response.headers);
                 self.css_sources.note(&css, &response.url, policy);
+                if !super::cssom::origin_clean(&self.url, &response.url) {
+                    self.resources.note_unreadable_sheet();
+                }
                 sheet.set_css(Some(css), false);
                 sheet.base_url = response.url;
                 self.sheet_event(owner, true);
@@ -146,7 +149,7 @@ impl DocumentState {
     pub(super) fn start_plan(&mut self, plan: LoadPlan, full: bool) {
         self.start_stylesheets(plan.sheets);
         for url in plan.posters {
-            self.start_image(url, None);
+            self.start_poster(url);
         }
         if full {
             self.select_image_sources();
@@ -171,7 +174,9 @@ impl DocumentState {
             self.load_log.push(format!("style {url}"));
             let mut request = Request::get(url, Destination::Style);
             request.referrer_policy = crate::referrer::element_policy(&self.dom, owner);
-            let id = self.start_subresource(request);
+            let blocking =
+                self.sheets.of(owner).is_some_and(|s| s.blocks_scripts) && self.is_in_head(owner);
+            let id = self.start_recorded(request, "link", blocking);
             self.requests
                 .pending
                 .insert(id, Pending::Stylesheet { owner, serial });
@@ -309,7 +314,8 @@ impl DocumentState {
     /// the document may not load it (then it fails).
     /// `node` is the element that shows it, if one does.
     pub(crate) fn start_image(&mut self, url: Url, node: Option<NodeId>) {
-        self.start_image_request(url, |state, request| {
+        let initiator = self.image_initiator(node);
+        self.start_image_request(url, initiator, |state, request| {
             if let Some(node) = node {
                 request.referrer_policy = crate::referrer::element_policy(&state.dom, node);
             }
@@ -321,12 +327,20 @@ impl DocumentState {
     /// response, or the document and the default policy for a style of the document itself.
     pub(crate) fn start_css_image(&mut self, url: Url) {
         self.images.blobs.note_style(&url);
-        self.start_image_request(url, |state, request| state.css_sources.apply(request));
+        self.start_image_request(url, "css", |state, request| {
+            state.css_sources.apply(request);
+        });
+    }
+
+    /// The poster of a `video` (the `initiatorType` is `video`).
+    fn start_poster(&mut self, url: Url) {
+        self.start_image_request(url, "video", |_, _| {});
     }
 
     fn start_image_request(
         &mut self,
         url: Url,
+        initiator: &'static str,
         setup: impl FnOnce(&mut DocumentState, &mut Request),
     ) {
         if self.images.by_url.contains_key(&url) {
@@ -344,7 +358,7 @@ impl DocumentState {
         self.images.by_url.insert(url.clone(), ImageState::Loading);
         let mut request = Request::get(url.clone(), Destination::Image);
         setup(self, &mut request);
-        let id = self.start_subresource(request);
+        let id = self.start_recorded(request, initiator, false);
         self.requests.pending.insert(id, Pending::Image { url });
     }
 
@@ -570,7 +584,7 @@ impl DocumentState {
             request.credentials = swb_net::CredentialsMode::SameOrigin;
         }
         self.css_sources.apply(&mut request);
-        let request_id = self.start_subresource(request);
+        let request_id = self.start_recorded(request, "css", false);
         self.requests
             .pending
             .insert(request_id, Pending::Font { url });
