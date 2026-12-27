@@ -21,6 +21,8 @@
 
 use tiny_skia::{Pixmap, PixmapMut};
 
+use super::parallel;
+
 /// Draws `src` over `dst` with its top-left pixel at `at`, with source-over
 /// and opacity 1, inside `limit` (`x0, y0, x1, y1` in px of `dst`; the clip
 /// rectangle of whole pixels, which a mask of 0 and 255 stands for): the
@@ -32,6 +34,30 @@ pub(super) fn blend_over(
     at: (i32, i32),
     src: &Pixmap,
     limit: Option<(i32, i32, i32, i32)>,
+) {
+    for_rows(dst, at, src, limit, blend_row);
+}
+
+/// Copies the pixels of `src` into `dst` where [`blend_over`] would blend
+/// them.
+pub(super) fn copy(
+    dst: &mut PixmapMut<'_>,
+    at: (i32, i32),
+    src: &Pixmap,
+    limit: Option<(i32, i32, i32, i32)>,
+) {
+    for_rows(dst, at, src, limit, |line, out| out.copy_from_slice(line));
+}
+
+/// Calls `row` with each row of `src` that lies inside `dst` and `limit`,
+/// cut to them, and the pixels of `dst` under it (as many), on several
+/// threads for a large `src`.
+fn for_rows(
+    dst: &mut PixmapMut<'_>,
+    at: (i32, i32),
+    src: &Pixmap,
+    limit: Option<(i32, i32, i32, i32)>,
+    row: impl Fn(&[[u8; 4]], &mut [[u8; 4]]) + Sync,
 ) {
     let (sw, sh) = (i64::from(src.width()), i64::from(src.height()));
     let (dw, dh) = (i64::from(dst.width()), i64::from(dst.height()));
@@ -67,16 +93,18 @@ pub(super) fn blend_over(
     };
     let src_pixels = src.data().as_chunks::<4>().0;
     let dst_pixels = dst.data_mut().as_chunks_mut::<4>().0;
-    for row in 0..rows {
-        let from = (sy + row) * src_width + sx;
-        let to = (dy + row) * dst_width + dx;
-        if let (Some(line), Some(out)) = (
+    let Some(lines) = dst_pixels.get_mut(dy * dst_width..(dy + rows) * dst_width) else {
+        return;
+    };
+    parallel::for_rows(lines, dst_width, width * rows, |k, line| {
+        let from = (sy + k) * src_width + sx;
+        if let (Some(from), Some(out)) = (
             src_pixels.get(from..from + width),
-            dst_pixels.get_mut(to..to + width),
+            line.get_mut(dx..dx + width),
         ) {
-            blend_row(line, out);
+            row(from, out);
         }
-    }
+    });
 }
 
 /// Source-over of a row of premultiplied pixels (see [`blend_over`]), four
@@ -291,6 +319,57 @@ mod tests {
                         "case {n} at {at:?} clip {clip:?}"
                     );
                 }
+            }
+        }
+    }
+
+    /// A layer of 192 Ki pixels or more is drawn on several threads (`parallel`):
+    /// the bytes are those of `draw_pixmap`, at odd sizes, at places that cut the
+    /// bands, and in a clip (`copy` has its test with video frames in
+    /// `tests/image_fast.rs`).
+    #[test]
+    fn threads_give_the_bytes_of_one_thread() {
+        use swb_layout::Rect;
+        // Four threads for every case, also the small clip and on one core.
+        parallel::TEST_THREADS.with(|t| t.set(Some(4)));
+        let surface = Rect::new(0.0, 0.0, 701.0, 453.0);
+        let backdrop = noise(701, 453, 31, 0);
+        let src = noise(613, 389, 5, 120);
+        let opaque = noise(613, 389, 6, 0);
+        let clips = [
+            None,
+            Some(Rect::new(30.0, 33.0, 600.0, 421.0)),
+            Some(Rect::new(0.0, 31.0, 701.0, 65.0)),
+        ];
+        for at in [(0, 0), (-13, -29), (97, 61), (60, 100)] {
+            for clip in clips {
+                let mask = clip.and_then(|c| super::super::geometry::clip_mask(c, surface));
+                let limit =
+                    clip.map(|c| (c.x as i32, c.y as i32, c.right() as i32, c.bottom() as i32));
+                let mut want = backdrop.clone();
+                want.draw_pixmap(
+                    at.0,
+                    at.1,
+                    src.as_ref(),
+                    &PixmapPaint::default(),
+                    Transform::identity(),
+                    mask.as_ref(),
+                );
+                let mut got = backdrop.clone();
+                blend_over(&mut got.as_mut(), at, &src, limit);
+                assert!(got.data() == want.data(), "blend at {at:?} clip {clip:?}");
+                let mut want = backdrop.clone();
+                want.draw_pixmap(
+                    at.0,
+                    at.1,
+                    opaque.as_ref(),
+                    &PixmapPaint::default(),
+                    Transform::identity(),
+                    mask.as_ref(),
+                );
+                let mut got = backdrop.clone();
+                blend_over(&mut got.as_mut(), at, &opaque, limit);
+                assert!(got.data() == want.data(), "opaque at {at:?} clip {clip:?}");
             }
         }
     }

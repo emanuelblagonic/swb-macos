@@ -31,7 +31,7 @@ fn raster_over(
     backdrop: &Pixmap,
     items: &[DisplayItem],
     params: RasterParams,
-    image: &OneImage,
+    image: &dyn ImageSource,
 ) -> Pixmap {
     let mut target = backdrop.clone();
     let mut fonts = FontContext::for_tests();
@@ -403,4 +403,73 @@ fn extreme_scales_equal_the_general_path() {
     }
     let (_, scaled) = FAST_DRAWS.with(std::cell::Cell::get);
     assert!(scaled > 15, "{scaled}");
+}
+
+/// The frames of a video (`rounds_size`) replace the pixels under them: at
+/// 1:1 and scaled, inside clips and layers, also in a size that several
+/// threads draw.
+#[test]
+fn video_frames_equal_the_general_path() {
+    let mut dice = Dice(0x71de_0f8a);
+    FAST_DRAWS.with(|n| n.set((0, 0)));
+    for case in 0..200 {
+        let large = case % 40 == 0;
+        let src = if large {
+            (640, 360)
+        } else {
+            (1 + dice.below(60), 1 + dice.below(60))
+        };
+        let pixels = random_pixmap(&mut dice, src, true);
+        let image = VideoFrame(DecodedImage::from_pixmap(pixels));
+        let scale = [1.0, 2.0, 1.5][dice.below(3) as usize];
+        let items = if large {
+            let rect = Rect::new(4.0, 6.0, 840.0 / scale, 472.5 / scale);
+            vec![image_item(rect, rect, false)]
+        } else {
+            random_items(&mut dice, src, scale)
+        };
+        let size = if large { (900, 520) } else { (180, 150) };
+        let backdrop = random_pixmap(&mut dice, size, true);
+        let at = params(scale, Point::default());
+        let (fast, general) = both(|| raster_over(&backdrop, &items, at, &image));
+        assert!(
+            fast.data() == general.data(),
+            "case {case}: {items:?} at {at:?}"
+        );
+    }
+    let (one, scaled) = FAST_DRAWS.with(std::cell::Cell::get);
+    assert!(one > 30 && scaled > 30, "{one} {scaled}");
+}
+
+/// The time of a canvas of 1024 x 1024 pixels that fills a window of 2560 x
+/// 1636 device pixels:
+/// `cargo test --release -p swb-paint --lib image_fast::time -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement"]
+fn time_of_a_scaled_canvas() {
+    let mut dice = Dice(0x7173);
+    let image = OneImage(
+        DecodedImage::from_pixmap(random_pixmap(&mut dice, (1024, 1024), true)),
+        None,
+    );
+    let rect = Rect::new(0.0, 0.0, 1280.0, 818.0);
+    let list = DisplayList {
+        items: vec![image_item(rect, rect, false)],
+    };
+    let mut target = Pixmap::new(2560, 1636).unwrap();
+    let mut fonts = FontContext::for_tests();
+    let mut run = || {
+        let start = std::time::Instant::now();
+        rasterize(
+            &list,
+            &mut target,
+            params(2.0, Point::default()),
+            &mut fonts,
+            &image,
+        );
+        start.elapsed()
+    };
+    for _ in 0..5 {
+        println!("fast path, general path: {:?}", both(&mut run));
+    }
 }

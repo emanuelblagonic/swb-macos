@@ -823,7 +823,7 @@ main):
    `style/src/parse/`), 4e721b24 (the clip of `<img>` in
    `paint/src/display_list/builder.rs`). The fork's
    `tools/probes/css-conic-gradient.json` is measured again.
-5. Works items 6 and 7, with `just check-media`. A timing run of the
+5. Works items 6 and 7 (done, results below), with `just check-media`. A timing run of the
    raster before and after (`just perf`). Fork: ec4716dc
    (`paint/src/raster/parallel.rs`, `composite.rs`, `raster.rs`),
    db458fdc and 6367f900 (the image fast paths on threads;
@@ -989,6 +989,24 @@ and blob images that nothing names (ADR 0065).
   the owner: a page that sets a property of the initial-value table (for
   example `scroll-behavior: smooth`) reads its initial value, not `""` as
   before (ADR 0067; Chromium gives the set value).
+
+### M25 step 5: results (2026-12-27)
+
+- The raster runs the composite of a layer, the copy of an opaque video
+  frame and the fast path of images at whole pixels on up to 6 scoped
+  threads, split by rows, for 192 Ki pixels of work or more (ADR 0044
+  section 23). The pixels are those of one thread; the 418 page snapshots
+  are byte equal. A canvas scaled to 2560 x 1636: 10.4 to 11.0 ms on one
+  core, 3.1 ms on the threads (under load; the exit repeats the timing).
+- Image bands stay off on all platforms: 3.5 to 4.3 times faster for a
+  full-window image, but they change the bbc snapshots by one level
+  (7,123 and 884 px) with the same score; a backlog item asks for bands
+  with the pixels of one pass.
+- A paused video that becomes visible between the decode of a frame and
+  the update that would show it gets its pixels (ADR 0047).
+- Review: no must-fix finding. Fixed: a test hook forces 4 threads, so the
+  tests compare several threads with one also on a machine with one core;
+  one set of timing numbers in the docs.
 
 ## M26: DOM members, XML, the 2D canvas (planned)
 
@@ -5300,6 +5318,13 @@ findings to the area where they belong.
 
 #### Layout, paint and frames
 
+- Image bands that give the bytes of one pass (M25 step 5, ADR 0044
+  section 23): the general path of a large image in bands of 32 rows is
+  3.5 to 4.3 times faster than one pass, but single pixels differ by one
+  level (the sample positions round after a translation by the band's
+  first row), so the constant `IMAGE_BANDS` is off. A band that adds the
+  first row to the pattern's whole transform in an exact way (or samples
+  with the row index of the full image) would allow it on.
 - The voxel game in the GUI after step 8c (NVIDIA GPU): 49.7 frames per
   second at scale 1, 20.9 at scale 2; the GUI thread is busy all the time.
   Per frame at scale 2: the page's own work about 27 ms (scripts, the
@@ -6302,7 +6327,11 @@ findings to the area where they belong.
     `buffered` ends of the default and the `metadata` element differ by two
     cache blocks (0.125 s) when their read-ahead races, and the test asserts
     "within one block". Fix: wait until both elements suspend, or allow two
-    blocks. (M16 step 3a)
+    blocks. (M16 step 3a) M25 step 5, in `just check-media`: the two
+    `metadata` elements ended at 5.06 and 6.19 s (1.1 s apart, not two
+    blocks); alone 1 of 10 fails at step 4 (9a7415f8) and 3 of 10 with
+    step 5, with the same values, so the wider race is older than step 5.
+    A fix needs more than two blocks of tolerance, or the wait.
   - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache` (an
     assertion on the bytes, `crates/net/src/media/tests.rs:862`; failed once
     in the M19 step 5b check; passed alone 3 of 3).

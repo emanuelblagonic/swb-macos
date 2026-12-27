@@ -1377,9 +1377,13 @@ runtime (ADR 0028 section 15).
   `raster/composite.rs`. A single image drawn 1:1 or with bilinear
   scaling, with source-over and opacity 1, into whole pixels takes a fast
   path with the general path's bytes (`raster/image_fast.rs`, M23 step
-  8c): `composite::blend_over` for 1:1, `bilinear_over` (tiny-skia's
+  8c; also instead of the surface's pixels for an opaque video frame):
+  `composite::blend_over` or `composite::copy` for 1:1, `bilinear` (tiny-skia's
   arithmetic in `f32`, measured as a black box, with the samples and
-  weights of each column and row computed once) for scaling. Tests
+  weights of each column and row computed once) for scaling. Large
+  draws (192 Ki pixels or more: layers, copies, bilinear scaling) divide
+  their rows among up to 6 scoped threads (`raster/parallel.rs`, M25
+  step 5, ADR 0044 section 23): the same bytes. Tests
   compare both with the general path; draws on surfaces above 8192 px
   (tiny-skia draws those in parts) and rectangles that are not whole
   pixels take the general path. A frame (ADR 0031 section 4)

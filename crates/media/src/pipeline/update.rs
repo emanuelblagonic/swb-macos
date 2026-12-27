@@ -144,6 +144,7 @@ impl Pipeline {
             // The silent output made room in the ring.
             shared.demux_cv.notify_all();
         }
+        self.refresh_newly_painted();
         out
     }
 

@@ -776,6 +776,44 @@ fn a_paused_video_that_becomes_painted_gets_the_pixels_of_its_frame() {
     assert!(!p.has_pending_work());
 }
 
+/// The same when the video becomes painted after its frame was decoded and
+/// before the owner took it: the first frame, and the frame of a seek.
+#[test]
+fn a_video_that_becomes_painted_before_its_frame_is_taken_gets_the_pixels() {
+    let waker = Arc::new(TestWaker::default());
+    let mut o = common::driver::options(&waker);
+    o.painted = false;
+    let mut p = Pipeline::open(
+        SourceOpener::file(common::fixture("mp4-h264-high-aac.mp4")),
+        o,
+    );
+    let mut reports = Vec::new();
+    // The queue is full: the video thread decodes nothing more.
+    wait_decoded(&p, 6);
+    assert!(p.current_frame().is_none());
+    p.set_painted(true);
+    settle_update(&mut p, &waker, 0, &mut reports);
+    let frame = p.current_frame().expect("a frame");
+    assert_eq!(frame.pts_us, 0);
+    assert!(frame.image.is_some(), "the first frame has its pixels");
+
+    p.set_painted(false);
+    let decoded = p.stats().frames_decoded;
+    p.seek(1_440_000);
+    wait_decoded(&p, decoded + 1);
+    settle(&p, &waker);
+    p.set_painted(true);
+    settle_update(&mut p, &waker, 0, &mut reports);
+    let frame = p.current_frame().expect("a frame");
+    assert_eq!(frame.pts_us, 1_440_000);
+    assert!(
+        frame.image.is_some(),
+        "the frame of the seek has its pixels"
+    );
+    let done = |r: &&Report| matches!(r, Report::SeekDone { .. });
+    assert_eq!(reports.iter().filter(done).count(), 1, "{reports:?}");
+}
+
 #[test]
 fn an_ended_video_that_becomes_painted_stays_ended() {
     let waker = Arc::new(TestWaker::default());

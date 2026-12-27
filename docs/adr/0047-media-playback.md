@@ -4804,3 +4804,17 @@ hostile sets.
 - **Hostile sets** (release builds of the step's tree): default 658 cases, 624 ok, 1 known failure
   (`nest-div-100000`), 33 skipped (media only); media 41 of 41 (the eight live cases: 86 to 97 MiB, 277 MiB for the 40
   streams). `swbtools live-cases` 61 of 61 with the listed departures.
+
+## Implementation notes (M25 step 5)
+
+- A video that becomes painted after a frame was decoded and before the
+  update that makes it current stayed without pixels until it played (on
+  all systems): `Pipeline::set_painted` looked only at a current frame.
+  Now `newly_painted` keeps the wish. `refresh_newly_painted` runs at
+  `set_painted` and at the end of each `update`: once a current frame is
+  known and no seek runs, a frame without pixels gets the quiet seek of
+  section 6, and the wish ends. Test:
+  `a_video_that_becomes_painted_before_its_frame_is_taken_gets_the_pixels`
+  (the first frame, and the frame of a seek, with one `SeekDone`); hostile
+  case `m25-paused-video-shown-and-hidden-in-a-loop`. From the swb-macos
+  fork (6367f900).

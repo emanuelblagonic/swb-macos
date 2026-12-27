@@ -1,20 +1,24 @@
 //! Fast paths of [`Rasterizer::image`] (M23 step 8c) for a single image
-//! drawn with source-over and opacity 1 into a rectangle of whole pixels,
-//! the drawing of a canvas or an image that fills the window in each frame
-//! of a game. Each gives the bytes of the general path (a tiny-skia pattern
-//! fill), measured as a black box (the tests here):
+//! drawn with opacity 1 over a rectangle of whole pixels, or instead of its
+//! pixels (a video frame): the drawing of a canvas, a video or an image that
+//! fills the window in each frame. Each gives the bytes of the general path
+//! (a tiny-skia pattern fill), measured as a black box (the tests here):
 //!
 //! - An image drawn 1:1 at whole pixels (nearest sampling, `sx = sy = 1`):
 //!   [`composite::blend_over`], the integer source-over of a layer; an
-//!   opaque pixel is a copy and a transparent one leaves the surface.
-//! - An image scaled with bilinear sampling ([`bilinear_over`]): the
+//!   opaque pixel is a copy and a transparent one leaves the surface. The
+//!   frame of a video replaces the pixels ([`composite::copy`]).
+//! - An image scaled with bilinear sampling ([`bilinear`]): the
 //!   arithmetic of the general path in `f32`, with the sample positions and
 //!   weights of each column and each row computed once, and each source row
 //!   converted to `f32` once instead of once for each sample.
 //!
+//! Large draws are divided among threads (`raster/parallel.rs`); the rows
+//! are independent, so the bytes are the same.
+//!
 //! Other draws (tiles, nearest sampling at another scale, another blend
-//! mode or opacity, a video frame) take the general path, and so does a
-//! draw whose rectangles are not whole pixels. The tests
+//! mode or opacity) take the general path, and so does a draw whose
+//! rectangles are not whole pixels. The tests
 //! (`raster/tests/image_fast.rs`) compare every combination of a source
 //! channel, a source alpha and a backdrop channel at 1:1, and random draws,
 //! with the general path; they pin the arithmetic to the pinned version of
@@ -23,7 +27,7 @@
 use swb_layout::Rect;
 use tiny_skia::{FilterQuality, Pixmap, PixmapMut};
 
-use super::{REGION_SLACK, Rasterizer, composite, top_pixmap};
+use super::{REGION_SLACK, Rasterizer, composite, parallel, top_pixmap};
 
 #[cfg(test)]
 thread_local! {
@@ -38,7 +42,7 @@ thread_local! {
 const MAX_COORDINATE: f32 = 16_777_216.0;
 
 /// The longest side (px) of a surface that the general path draws in one
-/// part: [`bilinear_over`] gives its bytes only on such surfaces (see
+/// part: [`bilinear`] gives its bytes only on such surfaces (see
 /// [`Rasterizer::draw_fast`]). 8192 is the measured limit; one pixel less
 /// keeps a margin.
 const MAX_UNSPLIT_SIDE: f32 = 8191.0;
@@ -48,7 +52,15 @@ const CHANNEL_SCALE: f32 = 1.0 / 255.0;
 
 /// A fast path that applies to a draw (see the module documentation).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum FastImage {
+pub(super) struct FastImage {
+    sampling: Sampling,
+    /// Source-over; else the image replaces the pixels of the surface.
+    over: bool,
+}
+
+/// How a fast path samples the image.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Sampling {
     /// 1:1 at whole pixels.
     OneToOne,
     /// Bilinear sampling with the scale factors `sx` and `sy` (the general
@@ -59,10 +71,10 @@ pub(super) enum FastImage {
 impl FastImage {
     /// The fast path for a draw of `tile` (device px, snapped to whole
     /// pixels) with `quality` and the scale factors `sx` and `sy`, if one
-    /// applies. `plain`: a single image (no tiles) with source-over and
-    /// opacity 1.
+    /// applies. The draw is one of a single image (no tiles) with opacity
+    /// 1; `over`: with source-over, else instead of the surface's pixels.
     pub(super) fn choose(
-        plain: bool,
+        over: bool,
         tile: Rect,
         quality: FilterQuality,
         (sx, sy): (f32, f32),
@@ -71,16 +83,15 @@ impl FastImage {
         if GENERAL_ONLY.with(std::cell::Cell::get) {
             return None;
         }
-        if !plain || whole(tile).is_none() {
-            return None;
-        }
-        match quality {
-            FilterQuality::Nearest if sx == 1.0 && sy == 1.0 => Some(FastImage::OneToOne),
+        whole(tile)?;
+        let sampling = match quality {
+            FilterQuality::Nearest if sx == 1.0 && sy == 1.0 => Sampling::OneToOne,
             FilterQuality::Bilinear if sx.is_finite() && sy.is_finite() && sx > 0.0 && sy > 0.0 => {
-                Some(FastImage::Bilinear { sx, sy })
+                Sampling::Bilinear { sx, sy }
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        Some(FastImage { sampling, over })
     }
 }
 
@@ -132,18 +143,18 @@ impl Rasterizer<'_> {
         };
         // The area of an image snaps to at least one pixel, which can lie
         // outside its tile: the general path repeats the edge pixels there
-        // (`SpreadMode::Pad`), as `bilinear_over` does; `blend_over` draws
+        // (`SpreadMode::Pad`), as `bilinear` does; `blend_over` draws
         // only the image.
-        if fast == FastImage::OneToOne && (x0 < tx || y0 < ty || x1 > tx1 || y1 > ty1) {
+        if fast.sampling == Sampling::OneToOne && (x0 < tx || y0 < ty || x1 > tx1 || y1 > ty1) {
             return false;
         }
         // tiny-skia draws into a surface wider or higher than 8192 px in
         // parts with their own origin (measured: from 8193 px on, the
         // bilinear samples move by the rounding of other coordinates), which
-        // `bilinear_over` does not repeat. Such surfaces are full-page
+        // `bilinear` does not repeat. Such surfaces are full-page
         // screenshots, not frames. The test is on the surface, where the
         // limit was measured; every piece lies inside its surface.
-        if matches!(fast, FastImage::Bilinear { .. })
+        if matches!(fast.sampling, Sampling::Bilinear { .. })
             && (surface.width > MAX_UNSPLIT_SIDE || surface.height > MAX_UNSPLIT_SIDE)
         {
             return false;
@@ -162,15 +173,18 @@ impl Rasterizer<'_> {
         #[cfg(test)]
         FAST_DRAWS.with(|n| {
             let (one, scaled) = n.get();
-            n.set(match fast {
-                FastImage::OneToOne => (one + 1, scaled),
-                FastImage::Bilinear { .. } => (one, scaled + 1),
+            n.set(match fast.sampling {
+                Sampling::OneToOne => (one + 1, scaled),
+                Sampling::Bilinear { .. } => (one, scaled + 1),
             });
         });
-        match fast {
-            FastImage::OneToOne => composite::blend_over(&mut pixmap, at, src, Some(limit)),
-            FastImage::Bilinear { sx, sy } => {
-                bilinear_over(&mut pixmap, src, (at, (sx, sy)), limit);
+        match fast.sampling {
+            Sampling::OneToOne if fast.over => {
+                composite::blend_over(&mut pixmap, at, src, Some(limit));
+            }
+            Sampling::OneToOne => composite::copy(&mut pixmap, at, src, Some(limit)),
+            Sampling::Bilinear { sx, sy } => {
+                bilinear(&mut pixmap, src, (at, (sx, sy)), limit, fast.over);
             }
         }
         true
@@ -213,20 +227,23 @@ fn taps(start: i32, end: i32, at: i32, scale: f32, len: usize) -> Vec<Taps> {
 }
 
 /// Draws `src` with its top-left corner at `at` (whole px of `dst`) scaled
-/// by `(sx, sy)` with bilinear sampling, clamped at its edges, and
-/// source-over inside `limit` (`x0, y0, x1, y1` in px of `dst`): the pixels
-/// of the general path (a tiny-skia pattern with bilinear filtering and
-/// `SpreadMode::Pad`), bit for bit.
+/// by `(sx, sy)` with bilinear sampling, clamped at its edges, inside
+/// `limit` (`x0, y0, x1, y1` in px of `dst`), with source-over if `over` and
+/// else instead of the pixels of `dst`: the pixels of the general path (a
+/// tiny-skia pattern with bilinear filtering and `SpreadMode::Pad`), bit for
+/// bit.
 ///
 /// For each pixel, in the general path's order: the four samples as `c /
 /// 255` in `f32`, each times the product of its column and row weight,
-/// summed starting at the top-left sample; then `r = s + d / 255 * (1 -
-/// sa)`, clamped to `[0, 1]` and stored as `r * 255` rounded half to even.
-fn bilinear_over(
+/// summed starting at the top-left sample; then, with source-over, `r = s +
+/// d / 255 * (1 - sa)`, clamped to `[0, 1]` and stored as `r * 255` rounded
+/// half to even.
+fn bilinear(
     dst: &mut PixmapMut<'_>,
     src: &Pixmap,
     (at, (sx, sy)): ((i32, i32), (f32, f32)),
     limit: (i32, i32, i32, i32),
+    over: bool,
 ) {
     let (dw, dh) = (dst.width() as i32, dst.height() as i32);
     let (x0, y0) = (limit.0.max(0), limit.1.max(0));
@@ -252,16 +269,29 @@ fn bilinear_over(
     let src_pixels = src.data().as_chunks::<4>().0;
     let dst_width = dw as usize;
     let dst_pixels = dst.data_mut().as_chunks_mut::<4>().0;
-    let mut pair = RowPair::new(first as usize..=last as usize);
-    for (y, row) in (y0..y1).zip(&rows) {
-        pair.load(src_pixels, src_width, [row.near as usize, row.far as usize]);
-        let start = y as usize * dst_width + x0 as usize;
-        let Some(out) = dst_pixels.get_mut(start..start + (x1 - x0) as usize) else {
-            return;
-        };
-        let row_weights = [[row.near_weight; 4], [row.far_weight; 4]];
-        blend_row(out, (&sources, &weights), &pair.pixels, row_weights);
-    }
+    // `x0 < x1 <= dw` and `y0 < y1 <= dh`.
+    let shown = x0 as usize..x1 as usize;
+    let Some(lines) = dst_pixels.get_mut(y0 as usize * dst_width..y1 as usize * dst_width) else {
+        return;
+    };
+    let pixels = shown.len() * rows.len();
+    parallel::for_bands(lines, dst_width, pixels, |band, lines| {
+        let mut pair = RowPair::new(first as usize..=last as usize);
+        let rows = rows.get(band..).unwrap_or_default();
+        for (line, row) in lines.chunks_mut(dst_width).zip(rows) {
+            pair.load(src_pixels, src_width, [row.near as usize, row.far as usize]);
+            let Some(out) = line.get_mut(shown.clone()) else {
+                return;
+            };
+            let row_weights = [[row.near_weight; 4], [row.far_weight; 4]];
+            let samples = (&sources[..], &weights[..]);
+            if over {
+                sample_row::<true>(out, samples, &pair.pixels, row_weights);
+            } else {
+                sample_row::<false>(out, samples, &pair.pixels, row_weights);
+            }
+        }
+    });
 }
 
 /// The two source rows that an output row samples, as `c / 255` in `f32`
@@ -335,15 +365,16 @@ impl RowPair {
     }
 }
 
-/// One output row of [`bilinear_over`]: `out` gets the samples of the
+/// One output row of [`bilinear`]: `out` gets the samples of the
 /// source columns `sources` (near, far; indices into `pair`, which holds
 /// every column that they name) with the column weights `weights` (near,
-/// far) times the row weights (near, far), each in four lanes.
+/// far) times the row weights (near, far), each in four lanes; with `OVER`
+/// drawn over its pixels.
 ///
 /// The surface's share `d / 255 * (1 - sa)` is added to every pixel: for an
 /// opaque sample (`sa = 1`) it is 0 and changes nothing, as in the general
 /// path, and four lanes without a branch cost less than the test.
-fn blend_row(
+fn sample_row<const OVER: bool>(
     out: &mut [[u8; 4]],
     (sources, weights): (&[[u32; 2]], &[[[f32; 4]; 2]]),
     pair: &[[[f32; 4]; 2]],
@@ -362,16 +393,20 @@ fn blend_row(
             ),
             multiply(bottom_right, multiply(*column_far, row_far)),
         );
-        let surface = scale(
-            [
-                f32::from(d[0]),
-                f32::from(d[1]),
-                f32::from(d[2]),
-                f32::from(d[3]),
-            ],
-            CHANNEL_SCALE,
-        );
-        let s = add(s, scale(surface, 1.0 - s[3]));
+        let s = if OVER {
+            let surface = scale(
+                [
+                    f32::from(d[0]),
+                    f32::from(d[1]),
+                    f32::from(d[2]),
+                    f32::from(d[3]),
+                ],
+                CHANNEL_SCALE,
+            );
+            add(s, scale(surface, 1.0 - s[3]))
+        } else {
+            s
+        };
         *d = [
             to_channel(s[0]),
             to_channel(s[1]),

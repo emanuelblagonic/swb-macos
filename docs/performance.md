@@ -3572,3 +3572,26 @@ Observations:
 - The slowest rows (small objects 11x, `forEach` 9.8x, `for` loop 7.9x,
   property update 5.1x) point at M7 work: inline caches for property access,
   the global cache, and callbacks that do not re-enter the interpreter.
+
+## The raster on threads (M25 step 5)
+
+Layers, copies and scaled images of 192 Ki pixels or more divide their
+rows among up to 6 threads (ADR 0044 section 23). Measured on a machine with
+20 cores and a load average of 8 to 80 (other builds and tests ran), so
+the orchestrator repeats them on a quiet machine. Commands, A B A B:
+
+- `cargo test --release -p swb-paint --lib --no-run`, then with the printed
+  binary `taskset -c 0 BINARY time_of_a_scaled_canvas --ignored
+  --nocapture` (one thread: the number of threads follows the cores of the
+  process) and `BINARY time_of_a_scaled_canvas --ignored --nocapture`.
+  A canvas of 1024 x 1024 px scaled to a window of 2560 x 1636 px (the fast
+  path): 10.4 to 11.0 ms on one core, 3.1 ms on all (3.4 times); the
+  general path takes 40 to 42 ms and does not change.
+- `cargo test --release -p swb-paint --lib
+  parallel::tests::time_of_bands -- --ignored --nocapture`: the general path
+  in one pass against bands, 1280 x 818 px: 9.8 ms and 2.8 ms; 2560 x 1636 px:
+  39.8 ms and 9.3 ms. The bands are off (the pixels differ by one level).
+- `just perf`'s raster stage (1280 x 800 px) of bbc, ars-technica,
+  youtube-watch, wikipedia-web-browser and senko-net did not change beyond the
+  noise (load 8 to 50): their layers are below 192 Ki pixels or use the
+  general path. `just snapshot` before and after: byte equal.

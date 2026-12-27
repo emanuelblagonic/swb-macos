@@ -4,6 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M25 step 5, the raster on threads
+
+- Composites of large layers, opaque video frames and image fast paths
+  run on up to 6 threads, from the fork's code (ec4716dc, db458fdc,
+  6367f900); the pixels are those of one thread, the snapshots are byte
+  equal. The paused-video fix is in.
+- Decision for the milestone review: image bands stay off on all
+  platforms (faster, but they change the bbc snapshots by one level);
+  their code stays for the backlog item on bit-exact bands.
+- The implementer's worktree was made in the fork's clone, because the
+  orchestrator's shell had changed into it before the agent started; the
+  agent worked in a clone of main, and the fork's clone is clean again.
+  The orchestrator no longer changes into other directories.
+- Next: the exit of M25.
+
 ## 2026-12-27: M25 step 4, rule lookup, Exif, conic gradients
 
 - Rule lookup by the rarest class, initial values in `getComputedStyle`,

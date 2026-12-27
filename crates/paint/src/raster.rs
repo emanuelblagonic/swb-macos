@@ -34,9 +34,12 @@
 //! - Vector (SVG) images are rendered at the device pixel size of one tile
 //!   and then drawn like raster images. Large raster images are drawn from
 //!   reduced levels (`crate::reduce`) within a work budget per frame. A
-//!   single image drawn 1:1 or with bilinear scaling, with source-over and
-//!   opacity 1, into whole pixels takes a fast path with the general path's
-//!   bytes (`raster/image_fast.rs`, M23 step 8c).
+//!   single image drawn 1:1 or with bilinear scaling, with opacity 1 (over
+//!   the surface, or in place of its pixels for an opaque video frame), into
+//!   whole pixels takes a fast path with the general path's bytes
+//!   (`raster/image_fast.rs`, M23 step 8c). The fast paths and the composite
+//!   of a layer divide a large draw by rows among up to 6 threads
+//!   (`raster/parallel.rs`, M25 step 5): the same bytes.
 //! - Inline SVG (ADR 0023) draws path items (fills and strokes, in
 //!   `raster/path.rs`) with tiny-skia, directly in every frame. Each path
 //!   is charged an estimate of its work (`crate::path_cost`) against the
@@ -104,6 +107,7 @@ mod gradient_layer;
 mod image_fast;
 mod layers;
 mod masks;
+mod parallel;
 mod path;
 mod radial;
 mod ramp;
@@ -1275,6 +1279,18 @@ impl Rasterizer<'_> {
         } else {
             (snap(device_tile), snap(self.to_device(area)))
         };
+        // A large image is drawn in bands, without a mask where the clip is a
+        // rectangle of whole pixels (a mask of 0 and 255).
+        let in_bands = !tiled && parallel::in_bands(tile.width, tile.height);
+        let area = match self.clips.last() {
+            Some(clip) if in_bands && is_whole(*clip) => {
+                let Some(area) = area.intersection(clip) else {
+                    return;
+                };
+                area
+            }
+            _ => area,
+        };
         let pieces = self.pieces(area);
         if pieces.is_empty() {
             return;
@@ -1341,30 +1357,50 @@ impl Rasterizer<'_> {
             anti_alias: false,
             ..Paint::default()
         };
-        // A single image with source-over and opacity 1 (`rounds_size`
-        // draws with `Source`) can take a fast path with the same bytes.
-        let plain = !tiled && !rounds_size && self.image_blend.is_none();
-        let fast = FastImage::choose(plain, tile, quality, (sx, sy));
+        // A single image with opacity 1 that is drawn over the surface, or
+        // instead of its pixels (`rounds_size`), can take a fast path with
+        // the same bytes.
+        let over = match blend_mode {
+            tiny_skia::BlendMode::SourceOver => Some(true),
+            tiny_skia::BlendMode::Source => Some(false),
+            _ => None,
+        };
+        let over = over.filter(|_| !tiled && opacity == 1.0);
+        let fast = over.and_then(|over| FastImage::choose(over, tile, quality, (sx, sy)));
         for piece in pieces {
             if let Some(fast) = fast
                 && self.draw_fast(piece, pixmap, tile, fast)
             {
                 continue;
             }
-            let Some(r) = skia_rect(piece) else {
-                continue;
-            };
-            self.draw(piece, |p, t, m| {
-                if m.is_some() && paint.blend_mode == tiny_skia::BlendMode::Source {
-                    let mut over = paint.clone();
-                    over.blend_mode = tiny_skia::BlendMode::SourceOver;
-                    p.fill_rect(r, &over, t, m);
-                } else {
-                    p.fill_rect(r, &paint, t, m);
-                }
-            });
+            self.image_piece(piece, &paint, in_bands);
         }
     }
+
+    /// Draws `piece` of an image with `paint`: the general path.
+    fn image_piece(&mut self, piece: Rect, paint: &Paint<'_>, in_bands: bool) {
+        let Some(r) = skia_rect(piece) else {
+            return;
+        };
+        self.draw(piece, |p, t, m| {
+            if in_bands && m.is_none() {
+                parallel::fill_in_bands(p, r, paint, t);
+            } else if m.is_some() && paint.blend_mode == tiny_skia::BlendMode::Source {
+                let mut over = paint.clone();
+                over.blend_mode = tiny_skia::BlendMode::SourceOver;
+                p.fill_rect(r, &over, t, m);
+            } else {
+                p.fill_rect(r, paint, t, m);
+            }
+        });
+    }
+}
+
+/// True if the edges of `r` lie between pixels.
+fn is_whole(r: Rect) -> bool {
+    [r.x, r.y, r.right(), r.bottom()]
+        .iter()
+        .all(|v| v.fract() == 0.0)
 }
 
 /// A rendered mask layer.
