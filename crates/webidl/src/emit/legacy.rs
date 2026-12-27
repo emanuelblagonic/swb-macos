@@ -386,6 +386,10 @@ impl Gen<'_> {
         };
         let key_js = self.rust_to_js(key_ty, "key", "realm", true, 0);
         let value_js = self.rust_to_js(&it.value, "value", "realm", true, 0);
+        if it.set {
+            self.set_iterator_glue(iface, &value_js, glue);
+            return;
+        }
         for (function, method, kind) in [
             ("op_entries", "entries", "KeyValue"),
             ("op_keys", "keys", "Key"),
@@ -412,6 +416,44 @@ impl Gen<'_> {
         );
     }
 
+    /// The natives of `setlike<V>`: the iteration works on the elements that
+    /// the set had when `entries`, `keys`, `values` or `forEach` ran (a copy;
+    /// measured in Chromium 148 for `FontFaceSet`: a change during the
+    /// iteration is not seen). `pair_at` of the host reads the live set.
+    fn set_iterator_glue(&self, iface: &Iface, value_js: &str, glue: &mut String) {
+        let name = &iface.name;
+        let lit = literal(name);
+        let class = constant(name);
+        let iterator_class = iterator_constant(name);
+        let this_conv = if self.model.is_node(name) {
+            "let this = b::legacy::node(platform)?;"
+        } else {
+            "let this = platform;"
+        };
+        let collect = format!(
+            "let realm = call.realm();\n        {this_conv}\n        let mut values = Vec::new();\n        let mut index = 0;\n        while let Some((_, value)) = <H as {name}Impl>::pair_at(&mut b::Cx::new(rt, call, super::{class}), this, index)? {{\n            values.push({value_js}?);\n            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error(\"too many elements\"))?;\n        }}\n"
+        );
+        for (function, method, kind) in [
+            ("op_entries", "entries", "KeyValue"),
+            ("op_keys", "keys", "Key"),
+            ("op_values", "values", "Value"),
+        ] {
+            let _ = writeln!(
+                glue,
+                "fn {function}<H: {name}Impl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {{\n    b::glue::run(rt, call, b::Context::Operation({lit}, \"{method}\"), super::DOM_EXCEPTION, |rt| {{\n        let platform = b::glue::this_platform(rt, call, super::{class})?;\n        {collect}        let iterator = b::iterable::new_snapshot_iterator::<H>(rt, realm, super::{iterator_class}, platform.object, b::iterable::Kind::{kind}, values)?;\n        Ok(swb_js::Value::Object(iterator))\n    }})\n}}\n"
+            );
+        }
+        let _ = writeln!(
+            glue,
+            "fn iterator_next<H: {name}Impl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {{\n    b::glue::run(rt, call, b::Context::Operation({iterator_lit}, \"next\"), super::DOM_EXCEPTION, |rt| {{\n        let realm = call.realm();\n        let (state, kind, current) = b::iterable::snapshot_step(rt, call, super::{iterator_class})?;\n        let Some(value) = current else {{\n            return Ok(b::iterable::iterator_result(rt, realm, None)?);\n        }};\n        b::iterable::advance(rt, state)?;\n        let result = match kind {{\n            b::iterable::Kind::Key | b::iterable::Kind::Value => value,\n            b::iterable::Kind::KeyValue => b::iterable::entry(rt, realm, value, value)?,\n        }};\n        Ok(b::iterable::iterator_result(rt, realm, Some(result))?)\n    }})\n}}\n",
+            iterator_lit = literal(&format!("{name} Iterator"))
+        );
+        let _ = writeln!(
+            glue,
+            "fn op_for_each<H: {name}Impl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {{\n    b::glue::run(rt, call, b::Context::Operation({lit}, \"forEach\"), super::DOM_EXCEPTION, |rt| {{\n        let platform = b::glue::this_platform(rt, call, super::{class})?;\n        b::glue::require_arguments(call, 1)?;\n        let callback = b::iterable::callback(rt, rt.arg(call, 0)).map_err(|e| e.argument(0))?;\n        let this_arg = rt.arg(call, 1);\n        {collect}        for value in values {{\n            rt.call(callback, this_arg, &[value, value, swb_js::Value::Object(platform.object)])?;\n        }}\n        Ok(swb_js::Value::Undefined)\n    }})\n}}\n"
+        );
+    }
+
     /// The statements of `define` that create the iteration members (Web
     /// IDL §3.7.9): `first` before the attributes, `last` after the
     /// operations.
@@ -425,11 +467,21 @@ impl Gen<'_> {
                 "    b::iterable::define_value_iterator::<H>(rt, realm, interface.prototype)?;\n",
             );
         }
-        if iterable.is_some_and(|it| it.key.is_some()) {
+        if let Some(it) = iterable.filter(|it| it.key.is_some()) {
+            let default = if it.set { "values" } else { "entries" };
+            let kept = |name: &str| {
+                if name == default {
+                    format!("let {name} = ")
+                } else {
+                    String::new()
+                }
+            };
             let _ = writeln!(
                 last,
-                "    b::iterable::iterator_prototype::<H>(rt, realm, super::{}, iterator_next::<H>)?;\n    let entries = rt.define_method(realm, interface.prototype, \"entries\", 0, op_entries::<H>, swb_js::Attributes::MEMBER)?;\n    rt.define_method(realm, interface.prototype, \"forEach\", 1, op_for_each::<H>, swb_js::Attributes::MEMBER)?;\n    rt.define_method(realm, interface.prototype, \"keys\", 0, op_keys::<H>, swb_js::Attributes::MEMBER)?;\n    rt.define_method(realm, interface.prototype, \"values\", 0, op_values::<H>, swb_js::Attributes::MEMBER)?;\n    b::iterable::define_pair_iterator(rt, interface.prototype, entries)?;",
-                iterator_constant(&iface.name)
+                "    b::iterable::iterator_prototype::<H>(rt, realm, super::{}, iterator_next::<H>)?;\n    {}rt.define_method(realm, interface.prototype, \"entries\", 0, op_entries::<H>, swb_js::Attributes::MEMBER)?;\n    rt.define_method(realm, interface.prototype, \"forEach\", 1, op_for_each::<H>, swb_js::Attributes::MEMBER)?;\n    rt.define_method(realm, interface.prototype, \"keys\", 0, op_keys::<H>, swb_js::Attributes::MEMBER)?;\n    {}rt.define_method(realm, interface.prototype, \"values\", 0, op_values::<H>, swb_js::Attributes::MEMBER)?;\n    b::iterable::define_pair_iterator(rt, interface.prototype, {default})?;",
+                iterator_constant(&iface.name),
+                kept("entries"),
+                kept("values"),
             );
         }
         if value_iterator || self.model.declares_indexed_getter(iface) {

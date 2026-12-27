@@ -849,7 +849,7 @@ main):
    e68bcf2e (only `dom/src/xml/`). The fork's `dom-xml-parser.json`,
    `dom-cdata.json` and `web-xml.json` are measured again.
 3. Works item 4 (done, results below). Fork: 0d6be9d4 (`dom/src/xpath/`, `web/src/xpath.rs`).
-4. Works item 5. Fork: 0d6be9d4 (`web/src/font_loading*`,
+4. Works item 5 (done, results below). Fork: 0d6be9d4 (`web/src/font_loading*`,
    `style/src/font_face/script.rs`, `text/src/web/script.rs`,
    `engine/src/document/script_fonts.rs`, `fonts_api.rs`, the `setlike`
    of `swb-webidl`).
@@ -945,6 +945,28 @@ and measures them in Chromium 148.
 - Review: no must-fix finding. Fixed: every result started the count of
   tree changes (now only iterators); a throwing `lookupNamespaceURI`
   getter escaped `evaluate()` (Chromium reports it; new probe rows).
+
+### M26 step 4: results (2026-12-27)
+
+- Fonts of scripts (ADR 0051 section 13 amendment): `new FontFace()` with
+  a URL or a buffer, the descriptors as Chromium 148 reads them back,
+  `loaded`, `load()`, `status`; `FontFaceSet` is an `EventTarget` and a
+  `setlike` with its events; the faces of scripts take part in text and
+  canvas matching while they are in the set. The IDL generator knows
+  `setlike`.
+- Limits: 4,096 faces and 256 MiB of buffers per document, 32 MiB per
+  buffer, 4,096 waiting `load()` calls.
+- A missing `font-weight` or `font-style` descriptor matches as `normal`,
+  also for the faces of rules (Chromium 148); snapshots byte equal.
+- Probe `font-faces.json` (13 cases). Departures: `FontFaceSet` is a
+  global; `calc()` descriptors read back as written; rule face objects are
+  not made again after a sheet change; foreign faces in frames; `url(`
+  without `)`; the parent of the iterator prototype. Six hostile cases.
+- Review: no must-fix finding. Fixed in a fix round: waiting `load()`
+  calls held a copy of all their faces each and every call settled all of
+  them (4,096 calls: about 25 s of CPU and 260 MB; now 1.8 s and 107 MiB);
+  the length check of a buffer before its copy; stale references to the
+  fork's ADR and Chrome 159; one departure list.
 
 ## M27: editing and sockets (planned)
 
@@ -2043,9 +2065,18 @@ findings to the area where they belong.
   Chromium's `top` baseline of the sans and serif families is 1 or 2 px
   higher (measure the baselines per font with a probe and fit a rule);
   `font` with viewport units or `rem` uses a viewport of 800 x 600 and a
-  root of 16 px. `document.fonts` has no events, no `FontFace` constructor,
-  no `FontFace.loaded` and no `has`, but has `length` and `fonts[i]`, which
-  Chromium does not (the binding generator has no `setlike`). (M18 step 4)
+  root of 16 px. (M18 step 4)
+- Fonts of scripts (M26 step 4, ADR 0051 section 13, departures of
+  `crates/engine/tests/font_faces.rs`): `FontFaceSet` is a global (Chromium has
+  no interface object: the generator has no `[LegacyNoInterfaceObject]`);
+  `calc()` in a `FontFace` descriptor reads back as written, and `oblique
+  1turn`, a `calc()` stretch, `"wght"` without a number and `url(` without
+  `)` as a source (Chromium: an empty URL) do not parse; the parent of the
+  prototype of the set's iterators is `%IteratorPrototype%` (Chromium 148: a
+  different object); the set of a frame takes no face of another
+  document, and a face of a frame that went away has the status `error`; the
+  face objects of the rules stay when the sheets change (Chromium makes new
+  ones); the setters of a rule's face do not change the matching.
 - Canvas 2D (ADR 0051 "Departures"): rotated fills use the exact area as
   coverage, Chromium supersamples (up to 38 levels at an edge pixel); one
   cell of `color-dodge` (Chromium's approximate reciprocal); nearest-pixel
@@ -6321,8 +6352,21 @@ findings to the area where they belong.
     step 1b (2026-12-08). The time-limit tests (`2 x deadline + 50 ms`) can
     fail on a loaded machine. M26 step 1: `costly_number_conversions_in_loops_end_at_the_deadline`
     (`while (true) Number.MIN_VALUE.toString(2)` took 77 ms) in `just check`
-    at load 9 while an agent built, 3 of 3 alone. (M6/M7 found 2026-10-18,
+    at load 9 while an agent built, 3 of 3 alone. M26 step 4:
+    `long_digit_strings_parse_in_bounded_memory_and_time` and
+    `locale_compare_of_long_strings` (3.1 s) in `just check` at load 15 to
+    17 (three agents built), 3 of 3 alone each. (M6/M7 found 2026-10-18,
     also at 788905a)
+  - Script time limits in `swb-web` tests under load (M26 step 4, the full
+    check at load 15 to 17 while three agents built; step 4 changed none of
+    their code): `node_iterator.rs`
+    `a_million_iterators_made_and_dropped_all_work` ("the time limit was
+    exceeded"; 3 of 3 alone), `osm_gaps_limits.rs`
+    `thousands_of_workers_with_large_messages_stay_bounded` (3 of 3 alone)
+    and `an_element_with_many_attributes_reads_as_nodes` (20,000
+    `setAttribute` calls and the spread of `attributes`, quadratic: 2.4 s
+    for the whole test binary at load 8 against the script limit of 5 s;
+    2 of 3 alone at load 10 to 15, then 3 of 3 at load 8).
   - Hostile cases that depend on a quiet machine (the hostile set checks the
     limits in real time): cases of 4 to 5 s are `inactive` beside another
     program with 8 or more busy cores (M22 step 3.5);

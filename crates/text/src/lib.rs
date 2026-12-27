@@ -33,7 +33,7 @@ mod unit_ratios;
 mod web;
 
 pub use context::{FontContext, FontInfo, Synthesis};
-pub use decode::decode_web_font;
+pub use decode::{MAX_FONT_FILE_SIZE, decode_web_font};
 pub use error::TextError;
 pub use itemize::FontRun;
 pub use linebreak::{BreakKind, BreakRules, WordBreak, line_breaks};

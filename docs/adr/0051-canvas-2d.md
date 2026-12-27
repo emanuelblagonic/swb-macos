@@ -816,9 +816,79 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   tells the runtime when a font file arrived or failed (`Page::deliver_font_events`
   after the completions and in `pump`), which polls its waiting calls
   (`ScriptRuntime::fonts_settled`) and, once nothing waits and no file loads,
-  runs `fonts_done`. Departures: no events (`loading`, `loadingdone`,
-  `loadingerror`: the set is no `EventTarget`), no `FontFace` constructor, no
-  `FontFace.loaded`, no `FontFaceSet.has`.
+  runs `fonts_done`. (M26 step 4 removed the departures that this text had:
+  no events, no `FontFace` constructor, no `FontFace.loaded`, no `has`; see
+  the amendment below. The text about `length` and `item` is superseded too.)
+- **Amendment (2026-12-27, M26 step 4): the fonts of scripts.** The code is
+  `web/src/font_loading.rs` (the set), `font_loading/face.rs` (`FontFace`),
+  `font_loading/event.rs` (`FontFaceSetLoadEvent`), `swb_style::FontFace`
+  (`style/src/font_face/script.rs`: the descriptors that a script gives, with
+  the parsers of the `@font-face` rule), `swb_text` (`text/src/web/script.rs`:
+  the faces of scripts next to those of the rules) and the engine
+  (`document/script_fonts.rs`, `web_fonts.rs`). The values are Chromium 148's
+  (`tools/probes/font-faces.json`, `crates/engine/tests/font_faces.rs`).
+  - `new FontFace(family, source, descriptors)` takes a `src` text or an
+    `ArrayBuffer` or view. A descriptor goes through the parser of its
+    `@font-face` descriptor; a value that does not parse, or a source that does
+    not, makes a face with the status `error` and a `loaded` promise that is
+    rejected with a `SyntaxError` and counts as handled (Chromium); the same
+    for a buffer that is no font (`Invalid font data in ArrayBuffer.`). The
+    attributes read back the text of the value as Chromium writes it (keywords
+    in lower case, `unicodeRange` as `U+25-FF, U+400-4FF`, feature and variation
+    settings in the order of the page); setters throw a `SyntaxError` for an
+    invalid value. `variant` takes `normal` and `small-caps` only; `width` does
+    not exist (both measured). A buffer is decoded and parsed in the
+    constructor (the status is `loaded` at once); a `url()` face loads when
+    text needs it or when `load()` or `FontFaceSet.load()` asks: through the
+    loader as the faces of rules, with the CORS rules of M25 step 1.
+  - `FontFaceSet` is an `EventTarget` and `setlike<FontFace>` (the generator
+    writes the iteration; `size`, `has`, `add`, `delete` and `clear` are in the
+    IDL), with `onloading`, `onloadingdone`, `onloadingerror` and
+    `FontFaceSetLoadEvent`; `length` and `item` are gone. The set lists the
+    faces of the rules, then the faces that scripts added in the order of the
+    additions. `add` of a rule's face does nothing, `delete` of it gives false
+    and `clear` leaves it (measured). The iterators and `forEach` work on the
+    elements that the set had when they started (measured: a face added or
+    deleted meanwhile is not seen). `fontfaces` of an event is a new frozen
+    array at each read (measured).
+  - The events: `loading` when the set goes from `loaded` to `loading` (a face
+    of the set starts to load), `loadingdone` with the faces that loaded or
+    failed, `loadingerror` with the failed ones, then `ready` resolves, in the
+    task after the one that settled the promises. A face that is not in the set
+    loads without events; a face that leaves the set while it loads is listed in
+    the next `loadingdone`.
+  - A face of a script takes part in text and canvas `font` matching while it
+    is in the set, after the faces of the rules and in the order of the
+    additions, so a face added later wins over an equal one. A missing
+    descriptor and its initial value (`font-weight: 400`, `font-style: normal`)
+    are the same for the matching, also for two faces of rules: they are one
+    composite font (Chromium 148, probe case `rule-composite`). The faces of
+    scripts stay when the sheets change. A face of the set loads when text needs
+    it (HTML text and canvas), not when it is added.
+  - Limits: a document has at most 4,096 faces of scripts and 256 MiB of
+    decoded buffers (faces that are not in the set and that no object holds go
+    first); over them `new FontFace()` gives a face with the status `error`
+    and the message `The document has too many fonts.`. A buffer is at most 32
+    MiB (the limit of web fonts). The set takes at most 8,192 faces of
+    scripts (`add` ignores more, with a warning). At most 4,096 `load()` calls
+    wait, and the faces that they hold (the arrays that they resolve with) are
+    at most 1,048,576 together; the others reject with a `QuotaExceededError`.
+    Calls that find the same faces share one list. A call settles when the
+    engine reports a font file (not at each new `load()`); a new call looks only
+    at itself and at the faces that it started. `new FontFace()` checks the
+    length of a buffer against the 32 MiB before it copies the bytes.
+  - Setters of the face of a rule check the value and change what the object
+    reads back; the rule and the matching stay (Chromium changes the face).
+  - Departures (the rows of `font_faces.rs`): `FontFaceSet` is a global (Chromium
+    has no interface object); `calc()` in a descriptor reads back as written
+    and `oblique 1turn`, a `calc()` stretch and `"wght"` without a number do not
+    parse; `url(` without `)` as a source is an error (Chromium takes it as an
+    empty URL: status `unloaded`); the prototype of the set's iterators has
+    `%IteratorPrototype%` as its parent (in Chromium 148 it has not: the
+    parent is a different object; not in the probe file); a set takes no face of another document, and a face of a frame
+    that went away has the status `error`; the face objects of the rules stay
+    when the sheets change. `FontFaceSet` is not in workers (`[Exposed=Window]`:
+    swb has no fonts in workers).
 - **`toDataURL(type, quality)`** (`HTMLCanvasElement`): the PNG of the bitmap
   (`png.rs`: the straight pixels of `getImageData`, rows without filter, zlib
   `Compression::fast`), every `type` and `quality` give a PNG (the standard for

@@ -487,9 +487,9 @@ mod item6_pixel_font {
     //! positions (`text-align-baseline-positions` at x 10.25 to 10.75 and `center_frac`,
     //! `text-fill-state-and-edge-cases` `translate_frac` and under a `maxWidth` compression,
     //! `maxwidth_narrow`: swb rounds the half coverage to 127, `FreeType` to 128);
-    //! `text-fill-state-and-edge-cases` `measure` (`measureText` is not in M18);
-    //! `document.fonts` has no events, no `FontFace` constructor and has `length` and `fonts[i]`
-    //! that Chromium does not.
+    //! `text-fill-state-and-edge-cases` `measure` (`measureText` is not in M18).
+    //! (`document.fonts` had no events and no `FontFace` constructor, and had `length` and
+    //! `fonts[i]`; M26 step 4 gave it Chromium's members.)
     //!
     //! What no test checks: text with a font that fails to load in the game's own flow (the game
     //! waits 2.5 s then), other web fonts than Press Start 2P in canvas text beyond the web-font

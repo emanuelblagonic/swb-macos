@@ -4,6 +4,18 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M26 step 4, fonts of scripts
+
+- `FontFace` and `document.fonts` as in Chromium 148 (fork 0d6be9d4, ADR
+  0051 section 13 amendment); the IDL generator knows `setlike`.
+- Review: five should-fix findings in a fix round (the cost of waiting
+  `load()` calls, a copy before a size check, the matching of rule faces
+  with a missing descriptor measured in Chromium, stale references, the
+  departure list).
+- Decision: a missing weight or style descriptor matches as `normal` for
+  all faces, as in Chromium (it changes the composite fonts of rule faces
+  that differ only so; no page snapshot changed).
+
 ## 2026-12-27: M26 step 3, XPath
 
 - XPath 1.0 from the fork (ADR 0070), with Chromium 148's rules measured

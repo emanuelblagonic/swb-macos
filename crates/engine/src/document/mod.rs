@@ -64,6 +64,7 @@ mod resource_entries;
 #[cfg(debug_assertions)]
 pub(crate) mod restyle_check;
 mod script_actions;
+mod script_fonts;
 mod script_forms;
 mod script_validity;
 mod scripts;
@@ -104,6 +105,7 @@ pub(crate) use pipeline::Rendering;
 pub use queries::ElementScroll;
 pub(crate) use queries::{indicated, rendered_test};
 pub(crate) use script_actions::{MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests};
+pub(crate) use script_fonts::ScriptFaces;
 pub(crate) use scripts::{decode_script, script_type_is_refused};
 
 /// What the document knows of its viewport: the page sets it.
@@ -1198,8 +1200,8 @@ impl swb_web::EngineHost for DocumentState {
         DocumentState::font_face_count(self)
     }
 
-    fn font_face_id_at(&mut self, index: usize) -> Option<u32> {
-        DocumentState::font_face_id_at(self, index)
+    fn font_face_ids(&mut self) -> Vec<u32> {
+        DocumentState::font_face_ids(self)
     }
 
     fn font_faces_for(&mut self, font: &swb_canvas::FontSpec, text: &str) -> Vec<u32> {
@@ -1212,6 +1214,22 @@ impl swb_web::EngineHost for DocumentState {
 
     fn font_face_statuses(&mut self, ids: &[u32]) -> Vec<Option<swb_web::FontFaceStatus>> {
         DocumentState::font_face_statuses(self, ids)
+    }
+
+    fn script_font_face(
+        &mut self,
+        face: &swb_style::FontFace,
+        data: Option<&[u8]>,
+    ) -> Result<swb_web::ScriptFontFace, swb_web::FontFaceError> {
+        DocumentState::script_font_face(self, face, data)
+    }
+
+    fn update_script_font_face(&mut self, id: u32, face: &swb_style::FontFace) {
+        DocumentState::update_script_font_face(self, id, face);
+    }
+
+    fn attach_script_font_face(&mut self, id: u32, attach: bool) {
+        DocumentState::attach_script_font_face(self, id, attach);
     }
 
     fn font_set_loading(&mut self) -> bool {

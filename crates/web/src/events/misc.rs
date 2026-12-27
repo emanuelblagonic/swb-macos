@@ -95,6 +95,12 @@ pub(crate) enum Other {
         new_state: String,
         source: Option<Gc<Object>>,
     },
+    /// `FontFaceSetLoadEvent` (`font_loading/event.rs`): the faces. Each
+    /// read of `fontfaces` makes a new frozen array (measured in Chromium
+    /// 148).
+    FontFaces {
+        faces: Vec<Gc<Object>>,
+    },
     /// `TrackEvent` (`text_tracks.rs`): the track that the event is about.
     Track {
         track: Option<Gc<Object>>,
@@ -168,6 +174,11 @@ impl Other {
                 track: Some(object),
             } => tracer.object(*object),
             Other::FormData { form_data } => tracer.object(*form_data),
+            Other::FontFaces { faces } => {
+                for face in faces {
+                    tracer.object(*face);
+                }
+            }
             Other::PopState { state, .. } => tracer.value(*state),
             Other::Message {
                 data,
@@ -207,13 +218,14 @@ impl Other {
                 new_state,
                 ..
             } => old_state.capacity() + new_state.capacity(),
+            Other::FontFaces { faces } => faces.capacity() * size_of::<Gc<Object>>(),
             _ => 0,
         }
     }
 }
 
 /// The state of the event `this`, or `Illegal invocation`.
-fn other<'a>(cx: &'a Cx<'_>, this: Platform) -> b::Result<&'a Other> {
+pub(crate) fn other<'a>(cx: &'a Cx<'_>, this: Platform) -> b::Result<&'a Other> {
     match &this_data(cx, this)?.extra {
         Extra::Other(other) => Ok(other),
         _ => Err(VmError::type_error("Illegal invocation").into()),
@@ -229,7 +241,7 @@ fn other_mut<'a>(cx: &'a mut Cx<'_>, this: Platform) -> b::Result<&'a mut Other>
 }
 
 /// A new event of a constructor.
-fn make(
+pub(crate) fn make(
     cx: &mut Cx<'_>,
     kind: String,
     flags: (bool, bool, bool),

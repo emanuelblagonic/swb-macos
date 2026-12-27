@@ -355,7 +355,16 @@ Rules:
   (`text/src/web.rs`). After layout the engine takes the requests and
   loads the sources (`engine/src/document/loads.rs`; each URL once,
   `engine/src/web_fonts.rs`); `text/src/decode.rs` decodes WOFF and
-  WOFF2 (`wuff`) within size limits. A font that arrives invalidates the
+  WOFF2 (`wuff`) within size limits. Scripts add faces to the same set
+  (M26 step 4, ADR 0051 section 13): `new FontFace()` makes a face in
+  the font context (`text/src/web/script.rs`: not part of the matching
+  until `document.fonts.add()` attaches it, after the faces of the rules),
+  the engine keeps its budgets and its token (`document/script_fonts.rs`),
+  and the bindings keep the objects and the events
+  (`web/src/font_loading.rs`, `font_loading/face.rs`,
+  `font_loading/event.rs`; the descriptors of a script go through
+  `swb_style::FontFace::set_descriptor`, `style/src/font_face/script.rs`).
+  A font that arrives invalidates the
   layout. A font is a face with synthesis flags and variation axis
   values (`FontId`); caches key on it. The axis values are the ones that
   matching sets, then the `@font-face` descriptor, then

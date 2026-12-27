@@ -81,6 +81,7 @@ MODULES = (
     "set_keywords",
     "xml_documents",
     "xpath",
+    "font_faces",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

@@ -359,8 +359,33 @@ pub struct FontFaceInfo {
     pub feature_settings: String,
     /// `display`.
     pub display: &'static str,
+    /// `ascentOverride`, `descentOverride` and `lineGapOverride`.
+    pub overrides: [String; 3],
+    /// `sizeAdjust`.
+    pub size_adjust: String,
+    /// `variationSettings`.
+    pub variation_settings: String,
     /// `status`.
     pub status: FontFaceStatus,
+}
+
+/// A face that a script made (`new FontFace()`, ADR 0051 section 13).
+#[derive(Debug)]
+pub struct ScriptFontFace {
+    /// The face's number in the page.
+    pub id: u32,
+    /// The object of the face holds it: the engine drops a face that is not
+    /// in `document.fonts` when nothing else holds its token.
+    pub token: Arc<()>,
+}
+
+/// Why the engine did not make a face for a script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontFaceError {
+    /// The buffer holds no usable font.
+    InvalidData,
+    /// The document has too many faces or bytes of fonts.
+    TooMany,
 }
 
 /// What an `img` element reports of its image (`complete`, `naturalWidth`,
@@ -1685,16 +1710,39 @@ pub trait EngineHost: Any {
         None
     }
 
-    /// The number of the faces of `document.fonts`. The default has none.
+    /// Makes the face of `new FontFace()`; `data` are the bytes of a face
+    /// that has a buffer as its source: it is loaded after the call. The
+    /// default has no fonts.
+    fn script_font_face(
+        &mut self,
+        face: &swb_style::FontFace,
+        data: Option<&[u8]>,
+    ) -> Result<ScriptFontFace, FontFaceError> {
+        let _ = (face, data);
+        Err(FontFaceError::TooMany)
+    }
+
+    /// A script changed the descriptors of the face `id` that it made.
+    fn update_script_font_face(&mut self, id: u32, face: &swb_style::FontFace) {
+        let _ = (id, face);
+    }
+
+    /// Adds the face `id` of a script to the faces that text can use
+    /// (`document.fonts.add()`), after the others, or takes it out.
+    fn attach_script_font_face(&mut self, id: u32, attach: bool) {
+        let _ = (id, attach);
+    }
+
+    /// The number of the faces of `document.fonts` that are `@font-face`
+    /// rules. The default has none.
     fn font_face_count(&mut self) -> usize {
         0
     }
 
-    /// The number ([`FontFaceInfo::id`]) of the face at `index` in rule
+    /// The numbers ([`FontFaceInfo::id`]) of the faces of the rules, in rule
     /// order. The default has none.
-    fn font_face_id_at(&mut self, index: usize) -> Option<u32> {
-        let _ = index;
-        None
+    fn font_face_ids(&mut self) -> Vec<u32> {
+        Vec::new()
     }
 
     /// The faces that `document.fonts.load()` or `check()` find for `font`

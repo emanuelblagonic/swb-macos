@@ -66,7 +66,6 @@ ImageData:dwc
 CompressionStream:dwc
 DecompressionStream:dwc
 FontFace:dwc
-FontFaceSet:dwc
 Screen:dwc
 CSSStyleDeclaration:dwc
 MediaList:dwc
@@ -538,6 +537,8 @@ XPathResult:dwc
 XPathExpression:dwc
 XPathEvaluator:dwc
 Clipboard:dwc
+FontFaceSet:dwc
+FontFaceSetLoadEvent:dwc
 MediaQueryList:dwc
 MediaQueryListEvent:dwc
 ScreenOrientation:dwc

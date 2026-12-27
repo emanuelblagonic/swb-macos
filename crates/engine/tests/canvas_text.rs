@@ -211,28 +211,32 @@ fn to_data_url_of_a_canvas_without_a_context_is_charged_to_the_budget() {
 }
 
 #[test]
-fn the_font_object_is_not_constructible_and_the_set_takes_only_its_faces() {
+fn the_set_is_a_set_of_faces_without_length_and_item() {
     on_page_thread(|| {
         let (mut page, _site) = open(FONTS);
         assert_eq!(
             answer(
                 &mut page,
-                "[typeof FontFace, typeof FontFaceSet, document.fonts === document.fonts, \
-                 document.fonts[0] === Array.from(document.fonts)[0], \
+                "(() => { const rule = Array.from(document.fonts)[0]; \
+                 return [typeof FontFace, document.fonts === document.fonts, \
+                 document.fonts[0], document.fonts.length, typeof document.fonts.item, \
                  Object.prototype.toString.call(document.fonts), \
                  (() => { try { document.fonts.add({}); } catch (e) { return e.name; } })(), \
-                 document.fonts.add(document.fonts[0]) === document.fonts, \
-                 document.fonts.delete(document.fonts[0])]"
+                 document.fonts.add(rule) === document.fonts, document.fonts.has(rule), \
+                 document.fonts.delete(rule), document.fonts.size]; })()"
             ),
             serde_json::json!([
                 "function",
-                "function",
                 true,
-                true,
+                null,
+                null,
+                "undefined",
                 "[object FontFaceSet]",
                 "TypeError",
                 true,
-                false
+                true,
+                false,
+                3
             ])
         );
     });

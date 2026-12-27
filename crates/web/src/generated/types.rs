@@ -120,6 +120,140 @@ impl ImageDataSettings {
     }
 }
 
+/// The dictionary `FontFaceDescriptors`.
+#[derive(Clone, Debug)]
+pub struct FontFaceDescriptors {
+    /// `ascentOverride`.
+    pub ascent_override: String,
+    /// `descentOverride`.
+    pub descent_override: String,
+    /// `display`.
+    pub display: String,
+    /// `featureSettings`.
+    pub feature_settings: String,
+    /// `lineGapOverride`.
+    pub line_gap_override: String,
+    /// `sizeAdjust`.
+    pub size_adjust: String,
+    /// `stretch`.
+    pub stretch: String,
+    /// `style`.
+    pub style: String,
+    /// `unicodeRange`.
+    pub unicode_range: String,
+    /// `variant`.
+    pub variant: String,
+    /// `variationSettings`.
+    pub variation_settings: String,
+    /// `weight`.
+    pub weight: String,
+}
+
+impl FontFaceDescriptors {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<FontFaceDescriptors> {
+        let object = b::convert::dictionary_object(value, "FontFaceDescriptors")?;
+        let v = b::convert::member(rt, object, "ascentOverride")?;
+        let ascent_override = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("ascentOverride", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "descentOverride")?;
+        let descent_override = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("descentOverride", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "display")?;
+        let display = if v.is_undefined() { String::from("auto") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("display", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "featureSettings")?;
+        let feature_settings = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("featureSettings", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "lineGapOverride")?;
+        let line_gap_override = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("lineGapOverride", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "sizeAdjust")?;
+        let size_adjust = if v.is_undefined() { String::from("100%") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("sizeAdjust", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "stretch")?;
+        let stretch = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("stretch", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "style")?;
+        let style = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("style", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "unicodeRange")?;
+        let unicode_range = if v.is_undefined() { String::from("U+0-10FFFF") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("unicodeRange", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "variant")?;
+        let variant = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("variant", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "variationSettings")?;
+        let variation_settings = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("variationSettings", "FontFaceDescriptors"))? };
+        let v = b::convert::member(rt, object, "weight")?;
+        let weight = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("weight", "FontFaceDescriptors"))? };
+        Ok(FontFaceDescriptors { ascent_override, descent_override, display, feature_settings, line_gap_override, size_adjust, stretch, style, unicode_range, variant, variation_settings, weight })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = b::to_js::string(rt, &self.ascent_override.clone())?;
+        b::to_js::dictionary_member(rt, object, "ascentOverride", value)?;
+        let value = b::to_js::string(rt, &self.descent_override.clone())?;
+        b::to_js::dictionary_member(rt, object, "descentOverride", value)?;
+        let value = b::to_js::string(rt, &self.display.clone())?;
+        b::to_js::dictionary_member(rt, object, "display", value)?;
+        let value = b::to_js::string(rt, &self.feature_settings.clone())?;
+        b::to_js::dictionary_member(rt, object, "featureSettings", value)?;
+        let value = b::to_js::string(rt, &self.line_gap_override.clone())?;
+        b::to_js::dictionary_member(rt, object, "lineGapOverride", value)?;
+        let value = b::to_js::string(rt, &self.size_adjust.clone())?;
+        b::to_js::dictionary_member(rt, object, "sizeAdjust", value)?;
+        let value = b::to_js::string(rt, &self.stretch.clone())?;
+        b::to_js::dictionary_member(rt, object, "stretch", value)?;
+        let value = b::to_js::string(rt, &self.style.clone())?;
+        b::to_js::dictionary_member(rt, object, "style", value)?;
+        let value = b::to_js::string(rt, &self.unicode_range.clone())?;
+        b::to_js::dictionary_member(rt, object, "unicodeRange", value)?;
+        let value = b::to_js::string(rt, &self.variant.clone())?;
+        b::to_js::dictionary_member(rt, object, "variant", value)?;
+        let value = b::to_js::string(rt, &self.variation_settings.clone())?;
+        b::to_js::dictionary_member(rt, object, "variationSettings", value)?;
+        let value = b::to_js::string(rt, &self.weight.clone())?;
+        b::to_js::dictionary_member(rt, object, "weight", value)?;
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `FontFaceSetLoadEventInit`.
+#[derive(Clone, Debug)]
+pub struct FontFaceSetLoadEventInit {
+    /// `bubbles`.
+    pub bubbles: bool,
+    /// `cancelable`.
+    pub cancelable: bool,
+    /// `composed`.
+    pub composed: bool,
+    /// `fontfaces`.
+    pub fontfaces: Vec<b::Platform>,
+}
+
+impl FontFaceSetLoadEventInit {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<FontFaceSetLoadEventInit> {
+        let object = b::convert::dictionary_object(value, "FontFaceSetLoadEventInit")?;
+        let v = b::convert::member(rt, object, "bubbles")?;
+        let bubbles = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("bubbles", "EventInit"))? };
+        let v = b::convert::member(rt, object, "cancelable")?;
+        let cancelable = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("cancelable", "EventInit"))? };
+        let v = b::convert::member(rt, object, "composed")?;
+        let composed = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("composed", "EventInit"))? };
+        let v = b::convert::member(rt, object, "fontfaces")?;
+        let fontfaces = if v.is_undefined() { Vec::new() } else { b::convert::sequence(rt, v, |rt: &mut swb_js::Runtime, item0: swb_js::Value| b::convert::platform(rt, item0, super::FONT_FACE, "FontFace")).map_err(|e| e.member("fontfaces", "FontFaceSetLoadEventInit"))? };
+        Ok(FontFaceSetLoadEventInit { bubbles, cancelable, composed, fontfaces })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.bubbles))?;
+        b::to_js::dictionary_member(rt, object, "bubbles", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.cancelable))?;
+        b::to_js::dictionary_member(rt, object, "cancelable", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.composed))?;
+        b::to_js::dictionary_member(rt, object, "composed", value)?;
+        let value = b::to_js::sequence(rt, realm, &self.fontfaces.clone(), |_rt, item0| swb_js::VmResult::Ok(swb_js::Value::Object((*item0).object)))?;
+        b::to_js::dictionary_member(rt, object, "fontfaces", value)?;
+        Ok(object.into())
+    }
+}
+
 /// The dictionary `ScrollOptions`.
 #[derive(Clone, Debug)]
 pub struct ScrollOptions {
@@ -7455,7 +7589,7 @@ pub enum DomStringOrObject {
 impl DomStringOrObject {
     /// Converts a JavaScript value (Web IDL §3.2.25).
     pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<DomStringOrObject> {
-        if b::convert::is_buffer(rt, value, "ArrayBuffer")? { return Ok(DomStringOrObject::Object(b::convert::buffer(rt, value, "ArrayBuffer")?)); }
+        if b::convert::is_buffer(rt, value, "BufferSource")? { return Ok(DomStringOrObject::Object(b::convert::buffer(rt, value, "BufferSource")?)); }
         Ok(DomStringOrObject::DomString(b::convert::dom_string(rt, value)?))
     }
 

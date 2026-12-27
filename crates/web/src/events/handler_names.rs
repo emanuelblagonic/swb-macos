@@ -171,6 +171,10 @@ pub(super) const NAMES: &[Name] = &[
     h!(Document, "resume"),
     // Media Source Extensions (media-source.idl) and `TextTrackList`
     // (html.idl): IDL attributes of objects only (M15 step 3a).
+    // On `FontFaceSet` only (css-font-loading.idl).
+    h!(Object, "loading"),
+    h!(Object, "loadingdone"),
+    h!(Object, "loadingerror"),
     h!(Object, "sourceopen"),
     h!(Object, "sourceended"),
     h!(Object, "sourceclose"),

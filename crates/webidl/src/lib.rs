@@ -397,6 +397,24 @@ mod tests {
     }
 
     #[test]
+    fn output_of_a_setlike() {
+        let idl = "[Exposed=Window] interface V {};\n[Exposed=Window] interface S { setlike<V>; boolean has(V v); };\n[Exposed=Window] interface P { iterable<V, V>; };";
+        let s = file(idl, "s.rs");
+        // The iteration of a pair iterator, but `@@iterator` is `values`.
+        assert!(s.contains("let values = rt.define_method(realm, interface.prototype, \"values\""));
+        assert!(s.contains("b::iterable::define_pair_iterator(rt, interface.prototype, values)?;"));
+        assert!(!s.contains("let entries"));
+        // The iterators and `forEach` work on a copy of the elements.
+        assert!(s.contains("b::iterable::new_snapshot_iterator::<H>"));
+        assert!(s.contains("b::iterable::snapshot_step"));
+        let p = file(idl, "p.rs");
+        assert!(
+            p.contains("b::iterable::define_pair_iterator(rt, interface.prototype, entries)?;")
+        );
+        assert!(!p.contains("new_snapshot_iterator"));
+    }
+
+    #[test]
     fn output_of_an_async_iterable() {
         let idl = "dictionary O { boolean preventCancel = false; };\n[Exposed=*] interface S { undefined cancel(); async_iterable<any>(optional O options = {}); };\n[Exposed=Window] interface Later {};";
         let s = file(idl, "s.rs");
