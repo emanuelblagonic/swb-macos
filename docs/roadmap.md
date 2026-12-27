@@ -843,7 +843,7 @@ main):
 
 1. Works items 1 and 2 (done, results below). Fork: dc4c69c2 (the table, already in M25),
    4e721b24 (`web/idl/html-obsolete.idl`, `web/idl/aria.idl`).
-2. Works item 3. Fork: 0d6be9d4 (`dom/src/xml.rs`, `xml/serialize.rs`,
+2. Works item 3 (done, results below). Fork: 0d6be9d4 (`dom/src/xml.rs`, `xml/serialize.rs`,
    `web/src/dom/xml.rs`, `implementation.rs`), 39d14ac7
    (`dom/src/xml/parse.rs`, `build.rs`, `web/src/xhr.rs`), cf68aa15 and
    e68bcf2e (only `dom/src/xml/`). The fork's `dom-xml-parser.json`,
@@ -903,6 +903,29 @@ and measures them in Chromium 148.
   declaration of each property; two new probe cases). The full check
   found two departure rows that changed (`image-orientation`, the members
   of `HTMLImageElement`).
+
+### M26 step 2: results (2026-12-27)
+
+- XML documents (ADR 0069): `createDocument()`, `new Document()`,
+  `XMLDocument`, `createProcessingInstruction()`, `CDATASection` nodes;
+  `XMLSerializer`; `DOMParser` for the four XML types with a parser in
+  `swb-dom` (two passes, no recursion, plain-text entities only, nothing
+  read from outside, Chromium's error document); `innerHTML` and its
+  relatives parse XML in an XML document; `responseXML`,
+  `responseType = "document"` and `send(document)`.
+- The fork's 160 parser rows and 38 serializer rows give the same values
+  in Chromium 148 as in Chrome 159; swb matches them but for the
+  departures (internal subset, namespace errors, a depth of 512, libxml2's
+  messages). The HTML serializer now ends a processing instruction with
+  `?>`, as Chromium does (two departures of `vtt_tracks.rs` went).
+- Probes `dom-xml.json`, `dom-xml-documents.json` (43 rows),
+  `web-xhr-xml.json`, `web-xhr-send-document.json`; `web-xml.json` (M12)
+  and `dom-xml-parser.json` run in tests now. Nine hostile cases
+  (`xml_documents.py`) pass.
+- Review: one must-fix, fixed: a partial copy of a `CDATASection` in a
+  range gave a `Text`. Also fixed: a declared `UTF-16` label without a
+  byte order mark decoded 8-bit bytes as UTF-16 (Chromium: UTF-8). New
+  probe rows for both.
 
 ## M27: editing and sockets (planned)
 
@@ -3302,8 +3325,7 @@ findings to the area where they belong.
   Chromium's does not see it. `document.hasStorageAccess` does not exist.
   (M9 feature 14a)
 - Traversal and BBC's consent dialog (feature 15; ADR 0028 "Feature 15a",
-  ADR 0031 "Done (feature 15)"): `createProcessingInstruction` exists only
-  in IDL (a case of `node_iterator`); Tab does not enter a frame that a
+  ADR 0031 "Done (feature 15)"): Tab does not enter a frame that a
   script focused with `iframe.focus()`: the top document's focused element
   is then the `iframe`, and `Page::focused_frame`
   (`crates/engine/src/page/frame_focus.rs`) takes that for a focus in the
@@ -3567,8 +3589,7 @@ findings to the area where they belong.
   completions against the parser. (M22 step 5.3)
 - A CDATA section directly inside `foreignObject` becomes a comment in
   Chromium and text in swb (as the HTML Standard says; no target page has
-  it). `document.createProcessingInstruction()` does not exist. (M20
-  step 2)
+  it). (M20 step 2)
 - Custom parser details: Chromium runs the reactions of the adoption
   agency's first move inside the token, swb after it (html5ever cannot stop
   inside a token); the content that the parser would put into an element
@@ -3627,9 +3648,8 @@ findings to the area where they belong.
 - `web`: `prompt()` does not log its default value with the dialog line
   (compare Chromium's console text first); the `charset=` parameter of XHR
   is split without quote handling, unlike `boundary=` of `fetch` bodies
-  (Chromium not measured); the MIME check before `responseXML` lowercases
-  the whole string and accepts an empty essence (the XML part is in the XML
-  documents item). (M8 maintenance review)
+  (Chromium not measured). (M8 maintenance review; the MIME check before
+  `responseXML` is the standard's since M26 step 2)
 - Engine: the text of `style` and `title` elements is their descendant text;
   HTML uses the child text content. (M8)
 - `link` with the `disabled` attribute still applies (older than M8). (M8)
@@ -3640,15 +3660,23 @@ findings to the area where they belong.
   `link` sheets. (M8 feature 5c)
 - `web`: the `charset` attribute of script elements (HTML uses it when the
   response has no charset). (M8 feature 5c)
-- XML documents are missing. `DOMParser` for `text/xml`, `application/xml`,
-  `application/xhtml+xml` and `image/svg+xml` throws `NotSupportedError`
-  (Chromium returns an `XMLDocument`); `new Document()`,
-  `document.implementation.createDocument`, `XMLSerializer` and
-  `createProcessingInstruction` do not exist; `createCDATASection` always
-  throws (HTML documents only, M20 step 2). `XMLHttpRequest.responseXML` and
-  `responseType` `"document"` are `null` for XML responses, and a `Document`
-  as the body of `send()` is sent as its string. (M8 features 6a, 6b and
-  10b)
+- XML documents (M26 step 2, ADR 0069) differ from Chromium 148 in these
+  cases: the messages of the `parsererror` report are swb's (Chromium's are
+  libxml2's: "Opening and ending tag mismatch: b line 1 and a"); the
+  internal subset of a document type gives no default attributes and no
+  comment or processing instruction nodes, and a reference to an entity with
+  markup is an error; errors of Namespaces in XML end the document; a start
+  tag cut by the end of the text makes no element; elements nest 512 deep
+  (Chromium: 5,000 and more, also in `innerHTML`; the parser, the builder
+  and the serializer do not recurse, so the XML limit can rise apart from
+  the `MAX_TREE_DEPTH` of the HTML parser); each XML `innerHTML` set makes a
+  new fragment node (the HTML path reuses one); the document of
+  `XMLHttpRequest` has the URL of the window (Chromium: that of the response);
+  `XMLSerializer` refuses a node of another document; `setAttributeNS` with
+  many attributes is quadratic (100,000 attributes take 20 s);
+  `scrollingElement` of a document without a window is `null` (Chromium: the
+  document element of an XML document); `domain` of such a document is the
+  host of the window (Chromium: not measured on an http page). (M26 step 2)
 - `web`: `p::-webkit-foo` throws `SyntaxError` (Chromium accepts unknown
   prefixed pseudo-elements); `createHTMLDocument` documents report
   `readyState` `complete` (Chromium: `loading`); `designMode`,
@@ -4479,9 +4507,6 @@ findings to the area where they belong.
 - Named character references in cue text: `webvtt.rs` has the six of
   WebVTT, the Latin-1 set and a few typographic names; Chromium decodes
   every HTML named reference. (M15 step 4a)
-- `innerHTML` of a processing instruction: Chromium writes
-  `<?target data?>`, swb `<?target data>` (the HTML specification). Two
-  rows of `vtt-tracks.json` differ. (M15 step 4a)
 - A `track` element whose `src` or `kind` changes after its load started is
   not loaded again, and one that moves to another document keeps its record
   in the first (Chromium: not measured). (M15 step 4a)

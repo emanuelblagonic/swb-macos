@@ -26,6 +26,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Initial value tests | `crates/engine/tests/computed_initial.rs` (M25 step 4, ADR 0067: 176 properties of `tools/probes/computed-initial.json` against Chromium 148's `tests/data/computed-initial.json`: 103 have the initial value in swb, the rest are listed by prefix in `NO_VALUE`; and the detection (`CSS.supports()`, `@supports`, the `style` attribute and `in`) that still says no); unit tests in `crates/style/src/cssom/resolved/initial.rs` | no |
 | Set value tests | `crates/engine/tests/computed_set_keywords.rs` (M26 step 1, ADR 0067 amendment: the 13 cases of `tools/probes/computed-set-keywords.json` against Chromium 148's `tests/data/computed-set-keywords.json`, three equal runs: 292 pairs of a property and a keyword in a `style` attribute and in a rule in upper case, the inheritance of each property in a parent, a child and a grandchild, the CSS-wide keywords, the cascade (layers, `!important`, specificity, order, `revert`, `revert-layer`, media and supports rules), invalid values after valid ones, `font-synthesis`, `text-emphasis` and the prefixed names (also a color alone), `all` (also against `revert-layer` and `revert` in layers), pseudo-elements, restyles after class, attribute and rule changes, and 52 values that are not one keyword; `DEPARTURES` and `OTHER_VALUES` list the answers that differ); unit tests in `crates/style/src/set_keywords.rs` | no |
 | Obsolete member tests | `crates/engine/tests/obsolete_members.rs` (M26 step 1: the 122 obsolete members of the element interfaces and the 44 string members of `ARIAMixin` of `tools/probes/obsolete-members.json` with 8 to 13 values, the content attribute set, empty and removed, against Chromium 148's `tests/data/obsolete-members.json`, three equal runs; `DEPARTURES` is empty) | no |
+| XML document tests | `crates/engine/tests/dom_xml_parser.rs` (M26 step 2, ADR 0069: the 160 rows of `tools/probes/dom-xml-parser.json` (`trees`, `namespaces`, `errors`, `limits`), the 10 cases of `tools/probes/web-xml.json` and the matrix of MIME types and declared encodings (a UTF-16 label decodes as UTF-8) of `tools/probes/web-xhr-xml.json` against Chromium 148's `tests/data/dom-xml-parser.json`, `web-xml.json` and `web-xhr-xml.json`, three equal runs), `dom_xml_documents.rs` (`tools/probes/dom-xml.json`: the 38 rows of `XMLSerializer`, `createDocument` and `new Document()` of the fork's page `xml.html`, measured again; `dom-xml-documents.json`: 43 rows of the members, the XML setters of `innerHTML` and its relatives, processing instructions, selectors and names in XML and XHTML documents, `CDATASection` operations (also the partial copies of ranges), `adoptNode` and `importNode`, the clone of a document with a declaration), `dom_cdata.rs` (the case `xml-documents` of `tools/probes/dom-cdata.json`, no departure), `xhr_documents.rs` (`send(document)`: the bodies and types of `tools/probes/web-xhr-send-document.json`, measured with the log of the probe server); `DEPARTURES` (`departures()`) lists each difference with its reason; unit tests in `crates/dom/src/xml.rs` (`CDATASection`, the declarations, the fragment parser), `xml/parse_tests.rs` (the parser: events, line ends, namespaces and their errors, entities, about 60 errors with Chromium's positions, the bounds, a loop over every prefix of three sample documents and every one-character change) and `xml/build.rs` (the error document, scripts, templates, the limits, deep and wide documents); hostile cases `dom-parser-xml-*`, `xml-serializer-*`, `xml-inner-html-setter-js-on` and `xml-cdata-sections-js-on` (`hostile_cases/xml_documents.py`) | no |
 | Static position tests | `crates/engine/tests/static_position_align.rs` (M25 step 4, ADR 0067: the 18 cases of `tools/probes/static-position-align.json` against Chromium 148's `tests/data/static-position-align.json`; `DEPARTURES`: a float of the same inline formatting context, `direction: rtl`) and `crates/layout/src/static_position_tests.rs` | no |
 | Image clip tests | `crates/engine/tests/img_radius_clip.rs` (M25 step 4, ADR 0067: the 17 images of `tools/probes/img-radius-clip.json` with the colors of a point every 6 px against Chromium 148's `tests/data/img-radius-clip.json`; at most 12 points of a row may differ at the curve) | no |
 | Rule lookup tests | `crates/style/tests/rule_lookup.rs` (M25 step 4, ADR 0067: the same cascade in standards and quirks mode and for later sheets, and 20,000 rules under one class: 7 ms, 1.27 s without the rarest-class bucket) and `crates/style/src/stylist.rs` (the bucket sizes); hostile case `rules-one-class-20000` | no |
@@ -8862,6 +8863,25 @@ IDL.
 - `tools/swbtools/hostile_cases/set_keywords.py`: `set-keywords-6000-rules` (6,000 rules with
   ten properties each, `all: unset`, `!important`, layers and `revert-layer`, on 6,000
   elements: 0.6 s, 133 MiB) and `set-keywords-deep-chain` (3,000 nested elements).
+
+### XML documents (M26 step 2)
+
+- Probe files (record each with `uv run --project tools swbtools probe --json --compact FILE`
+  three times; the runs are equal): `tools/probes/dom-xml-parser.json` (from the fork; its
+  160 rows are equal in Chrome 159 and Chromium 148), `dom-xml.json` (made from the fork's
+  page `dom_members/xml.html`, whose hand-written `xml.txt` of Chrome 159 is not kept; the
+  38 rows are equal in Chromium 148), `dom-xml-documents.json`, `web-xhr-xml.json` and
+  `web-xhr-send-document.json` (the log of the probe server shows the body and the
+  `Content-Type` of the requests). `web-xml.json` (M12) has its tests now. The answers are
+  in `crates/engine/tests/data/` under the same names (`web-xhr-send-document.json` has none:
+  its values are in `xhr_documents.rs`).
+- The rows that depend on the page's origin or on features of later steps are left out of
+  the probe rows (`domain`, `scrollingElement`, `designMode`, `dir`, `lastModified`).
+- `tools/swbtools/hostile_cases/xml_documents.py`: `dom-parser-xml-huge-js-on`,
+  `dom-parser-xml-node-limit-js-on`, `dom-parser-xml-bounds-js-on`,
+  `dom-parser-xml-entity-bombs-js-on`, `dom-parser-xml-error-at-the-end-js-on`,
+  `xml-serializer-deep-tree-js-on` (200,000 levels), `xml-serializer-namespaces-js-on`,
+  `xml-inner-html-setter-js-on` and `xml-cdata-sections-js-on`.
 
 ## Python tools: development
 

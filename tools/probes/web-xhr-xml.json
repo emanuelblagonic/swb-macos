@@ -1,0 +1,143 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "response-documents",
+   "html": "<!DOCTYPE html><p>x</p>",
+   "resources": {
+    "r0.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "text/xml"
+    },
+    "r1.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "application/xml"
+    },
+    "r2.dat": {
+     "text": "<!DOCTYPE html><p>x</p>",
+     "content_type": "application/xhtml+xml"
+    },
+    "r3.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "image/svg+xml"
+    },
+    "r4.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "application/rss+xml"
+    },
+    "r5.dat": {
+     "text": "<!DOCTYPE html><p>x</p>",
+     "content_type": "text/html"
+    },
+    "r6.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "text/plain"
+    },
+    "r7.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "application/json"
+    },
+    "r8.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "text/xml; charset=iso-8859-1"
+    },
+    "r9.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "TEXT/XML"
+    },
+    "r10.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "application/vnd.foo+xml"
+    },
+    "r11.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "application/x-foo+xml;charset=utf-8"
+    },
+    "r12.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "application/+xml"
+    },
+    "r13.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "text/xml-external-parsed-entity"
+    },
+    "r14.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "application/octet-stream"
+    },
+    "r15.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "text/xmlx"
+    },
+    "r16.dat": {
+     "text": "<a><b/></a>",
+     "content_type": "application/xml-dtd"
+    },
+    "r17.dat": {
+     "text": "<!DOCTYPE html><p>x</p>",
+     "content_type": "text/html;charset=utf-8"
+    },
+    "empty.xml": {
+     "text": "",
+     "content_type": "text/xml"
+    },
+    "bom.xml": {
+     "text": "﻿<?xml version=\"1.0\"?><a/>",
+     "content_type": "text/xml"
+    },
+    "enc.xml": {
+     "text": "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>café</a>",
+     "content_type": "text/xml"
+    },
+    "bad.xml": {
+     "text": "<a><b></a>",
+     "content_type": "text/xml"
+    },
+    "svg.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\"><g/></svg>",
+     "content_type": "image/svg+xml"
+    },
+    "xhtml.xhtml": {
+     "text": "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p id=\"p\">x</p></body></html>",
+     "content_type": "application/xhtml+xml"
+    },
+    "err404.xml": {
+     "text": "<a/>",
+     "content_type": "text/xml",
+     "status": 404
+    },
+    "u16.xml": {
+     "text": "<?xml version=\"1.0\" encoding=\"UTF-16\"?><a>café</a>",
+     "content_type": "text/xml"
+    },
+    "u16le.xml": {
+     "text": "<?xml version=\"1.0\" encoding=\"UTF-16LE\"?><a>café</a>",
+     "content_type": "text/xml"
+    },
+    "u16bom.xml": {
+     "text": "﻿<?xml version=\"1.0\" encoding=\"UTF-16\"?><a>café</a>",
+     "content_type": "text/xml"
+    },
+    "sjis.xml": {
+     "text": "<?xml version=\"1.0\" encoding=\"Shift_JIS\"?><a>café</a>",
+     "content_type": "text/xml"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst types = [\"text/xml\", \"application/xml\", \"application/xhtml+xml\", \"image/svg+xml\", \"application/rss+xml\", \"text/html\", \"text/plain\", \"application/json\", \"text/xml; charset=iso-8859-1\", \"TEXT/XML\", \"application/vnd.foo+xml\", \"application/x-foo+xml;charset=utf-8\", \"application/+xml\", \"text/xml-external-parsed-entity\", \"application/octet-stream\", \"text/xmlx\", \"application/xml-dtd\", \"text/html;charset=utf-8\"];\nconst run = (name, type, mime) => new Promise((r) => { const x = new XMLHttpRequest(); x.open('GET', name); if (type !== undefined) x.responseType = type; if (mime) x.overrideMimeType(mime); x.onloadend = () => { let d; try { d = x.responseXML; } catch (e) { d = e.name; } let resp; try { resp = x.response; } catch (e) { resp = e.name; } const f = v => v === null ? null : typeof v === 'string' ? v : v && v.constructor ? [v.constructor.name, v.contentType, v.documentElement && v.documentElement.nodeName, v.documentElement && v.documentElement.namespaceURI, v.getElementsByTagName('parsererror').length].join('|') : String(v); r([f(d), type === 'document' ? f(resp) : undefined]); }; x.send(); });\nconst out = {};\nfor (let i = 0; i < types.length; i++) { out[types[i]] = [await run('r' + i + '.dat'), await run('r' + i + '.dat', 'document')]; }\nreturn out; })()"
+    },
+    {
+     "js": "(async () => {\nconst run = (name, type, mime) => new Promise((r) => { const x = new XMLHttpRequest(); x.open('GET', name); if (type !== undefined) x.responseType = type; if (mime) x.overrideMimeType(mime); x.onloadend = () => { let d; try { d = x.responseXML; } catch (e) { d = e.name; } let resp; try { resp = x.response; } catch (e) { resp = e.name; } const f = v => v === null ? null : typeof v === 'string' ? v : v && v.constructor ? [v.constructor.name, v.contentType, v.characterSet, v.documentElement && v.documentElement.nodeName, v.documentElement && v.documentElement.textContent, v.getElementsByTagName('parsererror').length, v.xmlEncoding].join('|') : String(v); r([x.status, f(d), type === 'document' ? f(resp) : undefined]); }; x.send(); });\nconst out = {};\nfor (const n of ['empty.xml', 'bom.xml', 'enc.xml', 'bad.xml', 'svg.svg', 'xhtml.xhtml', 'err404.xml']) out[n] = [await run(n), await run(n, 'document')];\nout.override1 = [await run('r6.dat', undefined, 'text/xml'), await run('r6.dat', 'document', 'application/xml'), await run('r0.dat', undefined, 'text/plain'), await run('r0.dat', 'document', 'text/html'), await run('r0.dat', undefined, 'text/html'), await run('r0.dat', undefined, 'image/svg+xml'), await run('r6.dat', undefined, 'bogus')];\nreturn out; })()"
+    },
+    {
+     "js": "(async () => {\nconst run = (name) => new Promise((r) => { const x = new XMLHttpRequest(); x.open('GET', name); x.onloadend = () => { let d; try { d = x.responseXML; } catch (e) { d = e.name; } const f = v => v === null ? null : typeof v === 'string' ? v : [v.constructor.name, v.characterSet, v.documentElement && v.documentElement.nodeName, v.documentElement && v.documentElement.textContent, v.getElementsByTagName('parsererror').length, v.xmlEncoding].join('|'); r([x.status, f(d)]); }; x.send(); });\nconst out = {};\nfor (const n of ['u16.xml', 'u16le.xml', 'u16bom.xml', 'sjis.xml']) out[n] = await run(n);\nreturn out; })()"
+    }
+   ]
+  }
+ ]
+}

@@ -201,6 +201,9 @@ impl g::document::DocumentImpl for WebState {
     }
 
     fn content_type(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        if let Some(kind) = dom(cx.rt)?.xml_document(this) {
+            return Ok(kind.content_type.clone());
+        }
         if !is_main(this) {
             return Ok("text/html".to_owned());
         }
@@ -283,7 +286,7 @@ impl g::document::DocumentImpl for WebState {
                 "HierarchyRequestError",
                 format!(
                     "The new body element is of type '{}'. It must be either a 'BODY' or 'FRAMESET' element.",
-                    super::tag_name(&arena.node(new.node).data)
+                    super::tag_name(arena, new.node)
                 ),
             ));
         }
@@ -363,6 +366,19 @@ impl g::document::DocumentImpl for WebState {
                 format!("The tag name provided ('{local_name}') is not a valid name."),
             ));
         };
+        if let Some(kind) = dom(cx.rt)?.xml_document(this) {
+            // "If this is an HTML document or this's content type is
+            // application/xhtml+xml, then the HTML namespace; the name as
+            // it is, for an XML document (the lowercase is for HTML
+            // documents only)".
+            let ns = if kind.content_type == "application/xhtml+xml" {
+                ns!(html)
+            } else {
+                ns!()
+            };
+            let name = QualName::new(None, ns, swb_dom::LocalName::from(local_name));
+            return create_element(cx, this, name);
+        }
         // The name in ASCII lowercase; most names are, and need no new string.
         let local = if local_name.bytes().any(|b| b.is_ascii_uppercase()) {
             swb_dom::LocalName::from(local_name.to_ascii_lowercase())
@@ -404,14 +420,48 @@ impl g::document::DocumentImpl for WebState {
     }
 
     /// `createCDATASection(data)`: "If this is an HTML document, then throw
-    /// a `NotSupportedError`". Every document of swb is an HTML document
-    /// (there are no XML documents, ADR 0028 section 3), so it always throws.
+    /// a `NotSupportedError`".
     /// <https://dom.spec.whatwg.org/#dom-document-createcdatasection>
-    fn create_cdata_section(_cx: &mut Cx<'_>, _this: NodeId, _data: String) -> b::Result<NodeId> {
-        Err(Exception::dom(
-            "NotSupportedError",
-            "This operation is not supported for HTML documents.",
-        ))
+    fn create_cdata_section(cx: &mut Cx<'_>, this: NodeId, data: String) -> b::Result<NodeId> {
+        super::xml::create_cdata_section(cx, this, data)
+    }
+
+    fn create_processing_instruction(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        target: String,
+        data: String,
+    ) -> b::Result<NodeId> {
+        super::xml::create_processing_instruction(cx, this, target, data)
+    }
+
+    fn constructor(cx: &mut Cx<'_>) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        super::xml::new_document(cx)
+    }
+
+    /// `rootElement` of SVG: the document element if it is an `svg` element.
+    fn root_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
+        Ok(svg_root(dom(cx.rt)?, this))
+    }
+
+    fn xml_encoding(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<String>> {
+        super::xml::xml_encoding(cx, this)
+    }
+
+    fn xml_version(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<String>> {
+        super::xml::xml_version(cx, this)
+    }
+
+    fn set_xml_version(cx: &mut Cx<'_>, this: NodeId, value: Option<String>) -> b::Result<()> {
+        super::xml::set_xml_version(cx, this, value)
+    }
+
+    fn xml_standalone(cx: &mut Cx<'_>, this: NodeId) -> b::Result<bool> {
+        super::xml::xml_standalone(cx, this)
+    }
+
+    fn set_xml_standalone(cx: &mut Cx<'_>, this: NodeId, value: bool) -> b::Result<()> {
+        super::xml::set_xml_standalone(cx, this, value)
     }
 
     fn create_comment(cx: &mut Cx<'_>, this: NodeId, data: String) -> b::Result<NodeId> {

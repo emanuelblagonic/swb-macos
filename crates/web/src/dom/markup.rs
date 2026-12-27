@@ -13,10 +13,17 @@
 //! the style sheets and images of the new nodes in the journal. The
 //! exceptions and their messages are Chromium's (measured in
 //! `tools/probes/web-dom-query.json`).
+//!
+//! In an XML document the getters give the XML serialization
+//! ([`swb_dom::to_xml`]) and the setters parse XML in the namespace scope
+//! of the context element ([`swb_dom::Document::parse_xml_fragment`]; ADR
+//! 0069): markup that is not well-formed is a `SyntaxError`. Both are the
+//! standards' algorithms for XML documents (HTML "fragment serializing
+//! algorithm", DOM Parsing "fragment parsing algorithm").
 
 use swb_dom::{NodeData, NodeId, local_name};
 
-use super::{dom_result, node_name, tree_ops};
+use super::{dom_result, node_name_in, tree_ops};
 use crate::bindings::{self as b, Cx, Exception};
 use crate::state::{dom, dom_mut};
 
@@ -56,19 +63,72 @@ fn no_modification(message: String) -> Exception {
 /// `Element.innerHTML` (getter): the serialized children (of the template
 /// contents for a `template`).
 pub(super) fn inner_html(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-    Ok(swb_dom::inner_html(dom(cx.rt)?, this))
+    let dom = dom(cx.rt)?;
+    if dom.is_in_xml_document(this) {
+        let content = dom.element(this).and_then(|e| e.template_contents);
+        let children = dom.children(content.unwrap_or(this));
+        return Ok(children.map(|child| swb_dom::to_xml(dom, child)).collect());
+    }
+    Ok(swb_dom::inner_html(dom, this))
 }
 
 /// `Element.outerHTML` (getter).
 pub(super) fn outer_html(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-    Ok(swb_dom::outer_html(dom(cx.rt)?, this))
+    let dom = dom(cx.rt)?;
+    if dom.is_in_xml_document(this) {
+        return Ok(swb_dom::to_xml(dom, this));
+    }
+    Ok(swb_dom::outer_html(dom, this))
+}
+
+/// The namespace declarations in the scope of the element `context`: the
+/// `xmlns` attributes of it and its ancestors and, for an element without
+/// one, its own namespace; the nearest binding of a prefix wins, and at most
+/// 256 prefixes are kept (the parser's limit of the declarations in scope),
+/// the nearest ones.
+fn namespace_scope(dom: &swb_dom::Document, context: NodeId) -> Vec<(String, String)> {
+    const MAX_PREFIXES: usize = 256;
+    let mut scope: Vec<(String, String)> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut node = Some(context);
+    while let Some(current) = node.filter(|_| scope.len() < MAX_PREFIXES) {
+        if let Some(element) = dom.element(current) {
+            let mut bound = |prefix: &str, namespace: &str| {
+                if scope.len() < MAX_PREFIXES && seen.insert(prefix.to_owned()) {
+                    scope.push((prefix.to_owned(), namespace.to_owned()));
+                }
+            };
+            for attribute in element.attributes() {
+                if attribute.name.ns == swb_dom::ns!(xmlns) {
+                    let prefix = if &*attribute.name.local == "xmlns" {
+                        ""
+                    } else {
+                        &*attribute.name.local
+                    };
+                    bound(prefix, &attribute.value);
+                }
+            }
+            if !element.name.ns.is_empty() {
+                bound(
+                    element.name.prefix.as_deref().unwrap_or(""),
+                    &element.name.ns,
+                );
+            }
+        }
+        node = dom.parent(current);
+    }
+    scope
 }
 
 /// The fragment that the markup makes in the context of the element
 /// `context`.
 pub(crate) fn parse_in(cx: &mut Cx<'_>, context: NodeId, markup: &str) -> b::Result<NodeId> {
-    let result = swb_dom::parse_fragment(dom_mut(cx.rt)?, context, markup);
-    let fragment = dom_result(cx.rt, result)?;
+    let fragment = if dom(cx.rt)?.is_in_xml_document(context) {
+        parse_xml_in(cx, context, markup)?
+    } else {
+        let result = swb_dom::parse_fragment(dom_mut(cx.rt)?, context, markup);
+        dom_result(cx.rt, result)?
+    };
     // HTML "create an element for the token" for the fragment parser: an
     // upgrade reaction for each element with a defined name, in tree order,
     // before the insertion (measured: `outerHTML`).
@@ -81,6 +141,22 @@ pub(crate) fn parse_in(cx: &mut Cx<'_>, context: NodeId, markup: &str) -> b::Res
         crate::custom_elements::upgrade::enqueue_copies(cx.rt, fragment)?;
     }
     Ok(fragment)
+}
+
+/// The fragment that XML makes in the scope of the element `context` of an
+/// XML document.
+fn parse_xml_in(cx: &mut Cx<'_>, context: NodeId, markup: &str) -> b::Result<NodeId> {
+    let dom_ref = dom(cx.rt)?;
+    let scope = namespace_scope(dom_ref, context);
+    let owner = dom_ref.node_document(context);
+    match dom_mut(cx.rt)?.parse_xml_fragment(markup, owner, &scope) {
+        Ok(fragment) => Ok(fragment),
+        Err(swb_dom::XmlFragmentError::Malformed) => Err(Exception::dom(
+            "SyntaxError",
+            "The provided markup is invalid XML, and therefore cannot be inserted into an XML document.",
+        )),
+        Err(swb_dom::XmlFragmentError::Limit(error)) => dom_result(cx.rt, Err(error)),
+    }
 }
 
 /// `Element.innerHTML` (setter): "replace all" with the parsed fragment,
@@ -131,7 +207,7 @@ pub(super) fn set_outer_html(cx: &mut Cx<'_>, this: NodeId, markup: &str) -> b::
     if !dom_ref.node(parent).is_element() {
         return Err(no_modification(format!(
             "This element's parent is of type '{}', which is not an element node.",
-            node_name(&dom_ref.node(parent).data)
+            node_name_in(dom_ref, parent)
         )));
     }
     let fragment = parse_in(cx, parent, markup)?;
@@ -235,7 +311,10 @@ pub(super) fn insert_adjacent_html(
         }
         Position::AfterBegin | Position::BeforeEnd => this,
     };
-    let is_html_root = dom_ref.is_html_element(context, &local_name!("html"));
+    // "If context is not an Element or context's node document is an HTML
+    // document and its local name is `html`": the stand-in is HTML only.
+    let is_html_root = dom_ref.is_html_element(context, &local_name!("html"))
+        && !dom_ref.is_in_xml_document(context);
     let context = if !dom_ref.node(context).is_element() || is_html_root {
         let document = dom_ref.node_document(this);
         let result = dom_mut(cx.rt)?.scratch_body(document);

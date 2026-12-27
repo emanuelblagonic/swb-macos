@@ -130,10 +130,10 @@ fn comments_and_processing_instructions_are_copied_in_part() {
     let comment = doc.children(r).nth(1).unwrap();
     let part = range(at(comment, 2), at(pi, 2));
     let copy = doc.clone_contents(part).unwrap();
-    assert_eq!(inner_html(&doc, copy.fragment), "<!--mment-->b<?t da>");
+    assert_eq!(inner_html(&doc, copy.fragment), "<!--mment-->b<?t da?>");
     doc.set_live_range(1, part);
     doc.delete_contents(1).unwrap();
-    assert_eq!(inner_html(&doc, r), "a<!--co--><?t ta>");
+    assert_eq!(inner_html(&doc, r), "a<!--co--><?t ta?>");
     assert_eq!(doc.live_range(1), Some(LiveRange::collapsed_at(at(r, 2))));
     // A range inside one comment.
     let inside = range(at(comment, 0), at(comment, 1));

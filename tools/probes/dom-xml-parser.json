@@ -1,0 +1,513 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "trees",
+   "html": "<!DOCTYPE html><html><head><script>\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return (e instanceof DOMException ? 'DOMException ' + e.name : e.constructor.name) + ': ' + e.message; } }\nfunction Q(u) { return u ? '{' + u + '}' : ''; }\nfunction D(n, skip) { const kids = () => Array.from(n.childNodes).filter(c => !(skip && c.nodeType === 3 && c.data === '')).map(c => D(c, skip)).join(','); switch (n.nodeType) {\n case 1: { const a = Array.from(n.attributes).map(a => ' @' + Q(a.namespaceURI) + a.name + '=' + JSON.stringify(a.value)).join(''); return '<' + Q(n.namespaceURI) + n.nodeName + a + '>[' + kids() + ']'; }\n case 3: return 'T' + JSON.stringify(n.data);\n case 4: return 'C' + JSON.stringify(n.data);\n case 7: return 'PI(' + n.target + ',' + JSON.stringify(n.data) + ')';\n case 8: return '#' + JSON.stringify(n.data);\n case 9: return 'DOC[' + kids() + ']';\n case 10: return 'DT(' + n.name + ',' + JSON.stringify(n.publicId) + ',' + JSON.stringify(n.systemId) + ')';\n default: return '?' + n.nodeType; } }\nfunction P(s, t) { return new DOMParser().parseFromString(s, t || 'text/xml'); }\nfunction X(s, t) { return E(() => { const d = P(s, t); return d.getElementsByTagName('parsererror').length ? 'ERROR' : D(d); }); }\nfunction R(s, t) { return E(() => { const d = P(s, t); const e = d.getElementsByTagName('parsererror')[0]; if (!e) return 'no error: ' + D(d); const div = e.childNodes[1]; const m = /^error on line (\\d+) at column (\\d+): /.exec(div ? div.textContent : ''); const p = e.parentNode; const mark = d.createComment('PE'); p.replaceChild(mark, e); const tree = D(d, true); p.replaceChild(e, mark); return [m ? [Number(m[1]), Number(m[2])] : null, tree]; }); }\n</script></head><body><div id=d></div></body></html>",
+   "measure": [
+    {
+     "js": "X('<a/>')"
+    },
+    {
+     "js": "X('<a></a>')"
+    },
+    {
+     "js": "X('<a>text</a>')"
+    },
+    {
+     "js": "X('<a> <b/> <c>x</c>\\n</a>')"
+    },
+    {
+     "js": "X('  \\n<a/>\\n  ')"
+    },
+    {
+     "js": "X('<a b=\"1\" c=\\'2\\' d=\"\"/>')"
+    },
+    {
+     "js": "X('<a   b = \"1\"   />')"
+    },
+    {
+     "js": "X('<a>&lt;&gt;&amp;&quot;&apos;</a>')"
+    },
+    {
+     "js": "X('<a b=\"&lt;&gt;&amp;&quot;&apos;\"/>')"
+    },
+    {
+     "js": "X('<a>&#65;&#x42;&#x1F600;&#x10FFFF;</a>')"
+    },
+    {
+     "js": "X('<a b=\"&#65;&#x42;&#9;&#10;&#13;\"/>')"
+    },
+    {
+     "js": "X('<a b=\" x\\ty\\nz\\r\\nw \"/>')"
+    },
+    {
+     "js": "X('<a>x\\r\\ny\\rz</a>')"
+    },
+    {
+     "js": "X('<a><![CDATA[x<y&amp;]]></a>')"
+    },
+    {
+     "js": "X('<a>one<![CDATA[two]]>three</a>')"
+    },
+    {
+     "js": "X('<a><![CDATA[]]></a>')"
+    },
+    {
+     "js": "X('<a><![CDATA[a]]b]]]]></a>')"
+    },
+    {
+     "js": "X('<a><!-- c --><b/><!----></a>')"
+    },
+    {
+     "js": "X('<!-- before --><a/><!-- after -->')"
+    },
+    {
+     "js": "X('<?pi data?><a><?p2?><?p3   some data ?></a><?p4 x?>')"
+    },
+    {
+     "js": "X('<?xml-stylesheet href=\"a.css\" type=\"text/css\"?><a/>')"
+    },
+    {
+     "js": "X('<?xml version=\"1.0\"?><a/>')"
+    },
+    {
+     "js": "X('<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\\n<a/>')"
+    },
+    {
+     "js": "X('<?xml version=\"1.1\"?><a/>')"
+    },
+    {
+     "js": "X('<!DOCTYPE a><a/>')"
+    },
+    {
+     "js": "X('<!DOCTYPE a SYSTEM \"a.dtd\"><a/>')"
+    },
+    {
+     "js": "X('<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\"/>')"
+    },
+    {
+     "js": "X('<!DOCTYPE a [ <!ELEMENT a (#PCDATA)> <!ATTLIST a b CDATA \"d\"> <!-- c --> <?p d?> ]><a/>')"
+    },
+    {
+     "js": "X('<!DOCTYPE a [<!ENTITY e \"v\">]><a/>')"
+    },
+    {
+     "js": "X('<!DOCTYPE b><a/>')"
+    },
+    {
+     "js": "X('<?xml version=\"1.0\"?><!-- c --><!DOCTYPE a><!-- d --><a/>')"
+    },
+    {
+     "js": "X('<a>\\u00e9\\u4e2d\\ud83d\\ude00</a>')"
+    },
+    {
+     "js": "X('<\\u00e9l\\u00e9ment attribut=\"1\"/>')"
+    },
+    {
+     "js": "X('<a.b-c_d1 e.f-g_h2=\"1\"/>')"
+    },
+    {
+     "js": "X('<_a/>')"
+    },
+    {
+     "js": "X('<A><a/><B b=\"1\" B=\"2\"/></A>')"
+    },
+    {
+     "js": "X('<a>' + 'x'.repeat(70000) + '</a>').length"
+    },
+    {
+     "js": "X('<a>' + '<b/>'.repeat(3000) + '</a>').length"
+    },
+    {
+     "js": "X('\\ufeff<a/>')"
+    },
+    {
+     "js": "X('<a>]]</a>')"
+    },
+    {
+     "js": "X('<a>]>&gt;</a>')"
+    },
+    {
+     "js": "X('<a b=\"x>y\"/>')"
+    },
+    {
+     "js": "X(\"<a b='\\\"' c=\\\"'\\\"/>\")"
+    },
+    {
+     "js": "X('<a>\\t</a>')"
+    },
+    {
+     "js": "X('<a><b><c><d>deep</d></c></b></a>')"
+    },
+    {
+     "js": "E(() => { const d = P('<a>one<b/>two<![CDATA[three]]>four</a>'); const a = d.documentElement; return [a.childNodes.length, a.textContent, a.firstChild.nodeType, a.lastChild.nodeType, a.childNodes[2].nodeName]; })"
+    },
+    {
+     "js": "E(() => { const d = P('<a><b id=\"x\" class=\"k\"/><b xml:id=\"y\"/></a>'); return [d.getElementById('x') && d.getElementById('x').nodeName, d.getElementById('y'), d.getElementsByTagName('b').length, d.getElementsByClassName('k').length, d.querySelector('b.k') !== null, d.querySelector('#x') !== null, d.querySelectorAll('a > b').length]; })"
+    },
+    {
+     "js": "E(() => { const d = P('<html xmlns=\"http://www.w3.org/1999/xhtml\"><template><p id=\"i\">x</p><template>y</template></template><template xmlns=\"urn:x\"><q/></template></html>', 'application/xhtml+xml'); const t = d.documentElement.firstChild; const c = t.content; return [t.constructor.name, t.childNodes.length, c.childNodes.length, c.firstChild.nodeName, c.firstChild.ownerDocument === d, c.ownerDocument === d, c.ownerDocument === c.lastChild.content.ownerDocument, c.lastChild.content.textContent, d.getElementById('i'), d.documentElement.lastChild.childNodes.length, D(d)]; })"
+    },
+    {
+     "js": "E(() => { const d = P('<?xpacket begin=\"\" id=\"W5M0\"?>\\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"XMP Core 5.1.2\">\\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\\n  <rdf:Description rdf:about=\"\" xmlns:hdrgm=\"http://ns.adobe.com/hdr-gain-map/1.0/\" hdrgm:Version=\"1.0\" hdrgm:GainMapMax=\"2.5\">\\n   <Container:Directory xmlns:Container=\"http://ns.google.com/photos/1.0/container/\"><rdf:Seq><rdf:li rdf:parseType=\"Resource\"/></rdf:Seq></Container:Directory>\\n  </rdf:Description>\\n </rdf:RDF>\\n</x:xmpmeta>\\n<?xpacket end=\"w\"?>'); const g = d.getElementsByTagName('rdf:Description'); const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'; return [d.firstChild.nodeType, d.firstChild.target, d.documentElement.nodeName, d.getElementsByTagName('Container:Directory').length, g.length, g[0].getAttribute('hdrgm:Version'), g[0].getAttribute('hdrgm:GainMapMax'), g[0].getAttribute('Version'), g[0].hasAttribute('hdrgm:Version'), g[0].getAttributeNS('http://ns.adobe.com/hdr-gain-map/1.0/', 'Version'), d.getElementsByTagName('Description').length, d.getElementsByTagName('RDF:DESCRIPTION').length, d.getElementsByTagNameNS(RDF, 'Description').length, d.getElementsByTagNameNS('*', 'li').length, d.getElementsByTagName('*').length, g[0].localName, g[0].prefix, g[0].tagName, d.querySelector('Description') !== null, d.lastChild.data]; })"
+    }
+   ]
+  },
+  {
+   "name": "namespaces",
+   "html": "<!DOCTYPE html><html><head><script>\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return (e instanceof DOMException ? 'DOMException ' + e.name : e.constructor.name) + ': ' + e.message; } }\nfunction Q(u) { return u ? '{' + u + '}' : ''; }\nfunction D(n, skip) { const kids = () => Array.from(n.childNodes).filter(c => !(skip && c.nodeType === 3 && c.data === '')).map(c => D(c, skip)).join(','); switch (n.nodeType) {\n case 1: { const a = Array.from(n.attributes).map(a => ' @' + Q(a.namespaceURI) + a.name + '=' + JSON.stringify(a.value)).join(''); return '<' + Q(n.namespaceURI) + n.nodeName + a + '>[' + kids() + ']'; }\n case 3: return 'T' + JSON.stringify(n.data);\n case 4: return 'C' + JSON.stringify(n.data);\n case 7: return 'PI(' + n.target + ',' + JSON.stringify(n.data) + ')';\n case 8: return '#' + JSON.stringify(n.data);\n case 9: return 'DOC[' + kids() + ']';\n case 10: return 'DT(' + n.name + ',' + JSON.stringify(n.publicId) + ',' + JSON.stringify(n.systemId) + ')';\n default: return '?' + n.nodeType; } }\nfunction P(s, t) { return new DOMParser().parseFromString(s, t || 'text/xml'); }\nfunction X(s, t) { return E(() => { const d = P(s, t); return d.getElementsByTagName('parsererror').length ? 'ERROR' : D(d); }); }\nfunction R(s, t) { return E(() => { const d = P(s, t); const e = d.getElementsByTagName('parsererror')[0]; if (!e) return 'no error: ' + D(d); const div = e.childNodes[1]; const m = /^error on line (\\d+) at column (\\d+): /.exec(div ? div.textContent : ''); const p = e.parentNode; const mark = d.createComment('PE'); p.replaceChild(mark, e); const tree = D(d, true); p.replaceChild(e, mark); return [m ? [Number(m[1]), Number(m[2])] : null, tree]; }); }\n</script></head><body><div id=d></div></body></html>",
+   "measure": [
+    {
+     "js": "X('<a xmlns=\"urn:x\"><b/></a>')"
+    },
+    {
+     "js": "X('<p:a xmlns:p=\"urn:p\"><p:b/><c/></p:a>')"
+    },
+    {
+     "js": "X('<a xmlns=\"urn:x\" xmlns:p=\"urn:p\" b=\"1\" p:c=\"2\"/>')"
+    },
+    {
+     "js": "X('<a xmlns=\"urn:x\"><b xmlns=\"urn:y\"><c/></b><d/></a>')"
+    },
+    {
+     "js": "X('<a xmlns=\"urn:x\"><b xmlns=\"\"><c/></b></a>')"
+    },
+    {
+     "js": "X('<a xmlns:p=\"urn:1\"><b xmlns:p=\"urn:2\"><p:c/></b><p:d/></a>')"
+    },
+    {
+     "js": "X('<a xml:lang=\"en\" xml:space=\"preserve\"/>')"
+    },
+    {
+     "js": "X('<a xmlns:p=\"urn:p\" p:b=\"1\" b=\"2\"/>')"
+    },
+    {
+     "js": "X('<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><use xlink:href=\"#a\"/></svg>')"
+    },
+    {
+     "js": "X('<a xmlns:p=\"urn:p\"><p:b xmlns:p=\"urn:q\"/></a>')"
+    },
+    {
+     "js": "X('<a xmlns:xml=\"http://www.w3.org/XML/1998/namespace\"/>')"
+    },
+    {
+     "js": "X('<a xmlns:p=\"urn:p\" xmlns:q=\"urn:p\" p:b=\"1\" q:c=\"2\"/>')"
+    },
+    {
+     "js": "X('<a xmlns=\"urn:x\" xmlns=\"urn:y\"/>')"
+    },
+    {
+     "js": "X('<a xmlns:p=\"urn:p\" xmlns:q=\"urn:p\" p:b=\"1\" q:b=\"2\"/>')"
+    },
+    {
+     "js": "X('<a xmlns:p=\"\"/>')"
+    },
+    {
+     "js": "X('<p:a xmlns:q=\"urn:q\"/>')"
+    },
+    {
+     "js": "X('<a xmlns:p=\"urn:p\"><p:b></p:c></a>')"
+    },
+    {
+     "js": "X('<a:b:c xmlns:a=\"urn:a\"/>')"
+    },
+    {
+     "js": "X('<:a/>')"
+    },
+    {
+     "js": "X('<a:/>')"
+    },
+    {
+     "js": "X('<a xmlns:xmlns=\"urn:x\"/>')"
+    },
+    {
+     "js": "X('<a xmlns:p=\"http://www.w3.org/XML/1998/namespace\"/>')"
+    },
+    {
+     "js": "X('<a xmlns=\"http://www.w3.org/2000/xmlns/\"/>')"
+    },
+    {
+     "js": "X('<xml:a/>')"
+    },
+    {
+     "js": "X('<xmlns:a/>')"
+    },
+    {
+     "js": "X('<a xmlns:p=\"urn:p\" p:xmlns=\"1\"/>')"
+    },
+    {
+     "js": "E(() => { const d = P('<a xmlns=\"urn:x\" xmlns:p=\"urn:p\"><p:b c=\"1\" p:d=\"2\"/></a>'); const b = d.documentElement.firstChild; return [b.prefix, b.localName, b.namespaceURI, b.tagName, b.getAttribute('c'), b.getAttributeNS('urn:p', 'd'), b.getAttributeNS(null, 'c'), b.attributes[1].prefix, b.attributes[1].localName, b.lookupNamespaceURI('p'), b.lookupNamespaceURI(null), b.lookupPrefix('urn:p'), b.isDefaultNamespace('urn:x'), d.documentElement.attributes[0].namespaceURI, d.documentElement.attributes[1].name, d.documentElement.getAttributeNS('http://www.w3.org/2000/xmlns/', 'p')]; })"
+    },
+    {
+     "js": "E(() => { const d = P('<a xmlns=\"urn:x\" xmlns:p=\"urn:p\"><p:b c=\"1\"/></a>'); return new XMLSerializer().serializeToString(d); })"
+    },
+    {
+     "js": "E(() => { const d = P('<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>t</title></head><body><P id=\"p\">x</P><p>y</p><svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"1\"/></svg></body></html>', 'application/xhtml+xml'); const b = d.body; return [d.title, b.constructor.name, b.firstChild.constructor.name, b.firstChild.tagName, b.childNodes[1].constructor.name, b.lastChild.constructor.name, b.lastChild.firstChild.constructor.name, d.getElementById('p').tagName, d.documentElement.tagName, d.createElement('DIV').tagName, d.createElement('DIV').namespaceURI, d.getElementsByTagName('p').length, d.getElementsByTagName('P').length]; })"
+    },
+    {
+     "js": "E(() => { const d = P('<a><b/></a>'); return [d.createElement('DIV').tagName, d.createElement('DIV').namespaceURI, d.documentElement.tagName, d.body, d.head, d.title, d.documentElement.constructor.name, d.documentElement.innerHTML, d.documentElement.outerHTML]; })"
+    }
+   ]
+  },
+  {
+   "name": "errors",
+   "html": "<!DOCTYPE html><html><head><script>\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return (e instanceof DOMException ? 'DOMException ' + e.name : e.constructor.name) + ': ' + e.message; } }\nfunction Q(u) { return u ? '{' + u + '}' : ''; }\nfunction D(n, skip) { const kids = () => Array.from(n.childNodes).filter(c => !(skip && c.nodeType === 3 && c.data === '')).map(c => D(c, skip)).join(','); switch (n.nodeType) {\n case 1: { const a = Array.from(n.attributes).map(a => ' @' + Q(a.namespaceURI) + a.name + '=' + JSON.stringify(a.value)).join(''); return '<' + Q(n.namespaceURI) + n.nodeName + a + '>[' + kids() + ']'; }\n case 3: return 'T' + JSON.stringify(n.data);\n case 4: return 'C' + JSON.stringify(n.data);\n case 7: return 'PI(' + n.target + ',' + JSON.stringify(n.data) + ')';\n case 8: return '#' + JSON.stringify(n.data);\n case 9: return 'DOC[' + kids() + ']';\n case 10: return 'DT(' + n.name + ',' + JSON.stringify(n.publicId) + ',' + JSON.stringify(n.systemId) + ')';\n default: return '?' + n.nodeType; } }\nfunction P(s, t) { return new DOMParser().parseFromString(s, t || 'text/xml'); }\nfunction X(s, t) { return E(() => { const d = P(s, t); return d.getElementsByTagName('parsererror').length ? 'ERROR' : D(d); }); }\nfunction R(s, t) { return E(() => { const d = P(s, t); const e = d.getElementsByTagName('parsererror')[0]; if (!e) return 'no error: ' + D(d); const div = e.childNodes[1]; const m = /^error on line (\\d+) at column (\\d+): /.exec(div ? div.textContent : ''); const p = e.parentNode; const mark = d.createComment('PE'); p.replaceChild(mark, e); const tree = D(d, true); p.replaceChild(e, mark); return [m ? [Number(m[1]), Number(m[2])] : null, tree]; }); }\n</script></head><body><div id=d></div></body></html>",
+   "measure": [
+    {
+     "js": "R('')"
+    },
+    {
+     "js": "R('   ')"
+    },
+    {
+     "js": "R('text')"
+    },
+    {
+     "js": "R('<a>')"
+    },
+    {
+     "js": "R('<a><b></a>')"
+    },
+    {
+     "js": "R('<a></b>')"
+    },
+    {
+     "js": "R('<a/><b/>')"
+    },
+    {
+     "js": "R('<a/>text')"
+    },
+    {
+     "js": "R('text<a/>')"
+    },
+    {
+     "js": "R('<a>one<b>two</b>three<c></a>')"
+    },
+    {
+     "js": "R('<a>text<b></a>')"
+    },
+    {
+     "js": "R('<a>x&bad;y</a>')"
+    },
+    {
+     "js": "R('<a>x&#0;y</a>')"
+    },
+    {
+     "js": "R('<a>x&#xD800;y</a>')"
+    },
+    {
+     "js": "R('<a>x&#x110000;y</a>')"
+    },
+    {
+     "js": "R('<a>x&lt y</a>')"
+    },
+    {
+     "js": "R('<a>x & y</a>')"
+    },
+    {
+     "js": "R('<a>x<!-- a -- b -->y</a>')"
+    },
+    {
+     "js": "R('<a>x]]>y</a>')"
+    },
+    {
+     "js": "R('<a>x<![CDATA[y</a>')"
+    },
+    {
+     "js": "R('<a>x<!-- y</a>')"
+    },
+    {
+     "js": "R('<a>x<?p y</a>')"
+    },
+    {
+     "js": "R('<a b=c/>')"
+    },
+    {
+     "js": "R('<a b/>')"
+    },
+    {
+     "js": "R('<a b=\"1\" b=\"2\"/>')"
+    },
+    {
+     "js": "R('<a b=\"x<y\"/>')"
+    },
+    {
+     "js": "R('<a b=\"1\"c=\"2\"/>')"
+    },
+    {
+     "js": "R('<a b=\"1/>')"
+    },
+    {
+     "js": "R('<1a/>')"
+    },
+    {
+     "js": "R('<a><1b/></a>')"
+    },
+    {
+     "js": "R('< a/>')"
+    },
+    {
+     "js": "R('<a></a >')"
+    },
+    {
+     "js": "R('<a></ a>')"
+    },
+    {
+     "js": "R('<a></1>')"
+    },
+    {
+     "js": "R('<a></>')"
+    },
+    {
+     "js": "R('<a></ >')"
+    },
+    {
+     "js": "R('<a></')"
+    },
+    {
+     "js": "R('<a/')"
+    },
+    {
+     "js": "R('<a')"
+    },
+    {
+     "js": "R('<A></a>')"
+    },
+    {
+     "js": "R('<a>\\u0001</a>')"
+    },
+    {
+     "js": "R('<a>\\ufffe</a>')"
+    },
+    {
+     "js": "R('<a b=\"\\u0001\"/>')"
+    },
+    {
+     "js": "R(' <?xml version=\"1.0\"?><a/>')"
+    },
+    {
+     "js": "R('<?xml version=\"1.0\"?>')"
+    },
+    {
+     "js": "R('<a><?xml version=\"1.0\"?></a>')"
+    },
+    {
+     "js": "R('<?xml?><a/>')"
+    },
+    {
+     "js": "R('<?xml version=\"2.0\"?><a/>')"
+    },
+    {
+     "js": "R('<?xml encoding=\"UTF-8\"?><a/>')"
+    },
+    {
+     "js": "R('<a><?XML x?></a>')"
+    },
+    {
+     "js": "R('<!DOCTYPE><a/>')"
+    },
+    {
+     "js": "R('<!DOCTYPE a')"
+    },
+    {
+     "js": "R('<a/><!DOCTYPE a>')"
+    },
+    {
+     "js": "R('<!DOCTYPE a><!DOCTYPE a><a/>')"
+    },
+    {
+     "js": "R('<a><!DOCTYPE a></a>')"
+    },
+    {
+     "js": "R('<!DOCTYPE a [<!ENTITY e \"x<b/>y\">]><a>&e;</a>')"
+    },
+    {
+     "js": "R('<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\"><body>a&nbsp;b&eacute;</body></html>', 'application/xhtml+xml')"
+    },
+    {
+     "js": "R('<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>a&nbsp;b</body></html>', 'application/xhtml+xml')"
+    },
+    {
+     "js": "R('<a>\\n <b>\\n  <c>\\n </b>\\n</a>')"
+    },
+    {
+     "js": "R('<a>\\r\\n<b>\\r\\n</a>')"
+    },
+    {
+     "js": "R('<a>\\n\\n\\n   &x;</a>')"
+    },
+    {
+     "js": "R('<p:a/>')"
+    },
+    {
+     "js": "R('<a p:b=\"1\"/>')"
+    },
+    {
+     "js": "R('<a><p:b/>after</a>')"
+    },
+    {
+     "js": "R('<a xmlns:p=\"urn:p\" xmlns:q=\"urn:p\" p:b=\"1\" q:b=\"2\"/>')"
+    },
+    {
+     "js": "R('<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>t</title></head><body><p>x<br></p></body></html>', 'application/xhtml+xml')"
+    },
+    {
+     "js": "R('<svg xmlns=\"http://www.w3.org/2000/svg\"><g><rect></g></svg>', 'image/svg+xml')"
+    },
+    {
+     "js": "R('<a>\\ud800</a>')"
+    },
+    {
+     "js": "E(() => { const d = P('<a><b></a>'); const e = d.getElementsByTagName('parsererror')[0]; return [e.namespaceURI, e.constructor.name, e.parentNode === d.documentElement, e === d.documentElement.firstChild, D(e).replace(/error on line[^<]*/, 'MSG'), Array.from(e.childNodes).map(c => c.constructor.name), /^error on line 1 at column 11: .+\\n$/.test(e.childNodes[1].textContent), d.querySelector('parsererror') === e, d.documentElement.nodeName, e.attributes.length, e.hasAttribute('xmlns')]; })"
+    },
+    {
+     "js": "E(() => { const d = P(''); const e = d.getElementsByTagName('parsererror')[0]; return [D(d).replace(/error on line[^<]*/, 'MSG'), d.documentElement.constructor.name, d.body && d.body.constructor.name, e.constructor.name, e.namespaceURI, /^error on line 1 at column 1: .+\\n$/.test(e.childNodes[1].textContent)]; })"
+    },
+    {
+     "js": "E(() => { try { new DOMParser().parseFromString('<a/>', 'text/plain'); return 'no error'; } catch (e) { return e.constructor.name; } })"
+    },
+    {
+     "js": "E(() => { try { new DOMParser().parseFromString('<a/>'); return 'no error'; } catch (e) { return e.constructor.name; } })"
+    },
+    {
+     "js": "E(() => { const d = P('<?xml version=\"1.0\" encoding=\"ISO-8859-1\" standalone=\"yes\"?><a/>'); return [d.xmlVersion, d.xmlEncoding, d.xmlStandalone, d.characterSet, d.inputEncoding]; })"
+    },
+    {
+     "js": "E(() => { const d = P('<a/>'); return [d.constructor.name, d.contentType, d.URL === location.href, d.documentURI === location.href, d.compatMode, d.characterSet, d.xmlVersion, d.xmlEncoding, d.xmlStandalone, d.doctype, d.defaultView, d.readyState, String(d.location), d.documentElement.baseURI === location.href, d.implementation !== document.implementation, d.nodeName, d.documentElement.ownerDocument === d, d.documentElement.isConnected]; })"
+    },
+    {
+     "js": "E(() => ['text/xml', 'application/xml', 'application/xhtml+xml', 'image/svg+xml'].map(t => { const d = P('<svg xmlns=\"http://www.w3.org/2000/svg\"><g/><div xmlns=\"http://www.w3.org/1999/xhtml\"/><x/></svg>', t); const r = d.documentElement; return [d.constructor.name, d.contentType, r.constructor.name, r.firstChild.constructor.name, r.childNodes[1].constructor.name, r.lastChild.constructor.name, d instanceof Document, d instanceof XMLDocument, Object.prototype.toString.call(d)]; }))"
+    }
+   ]
+  },
+  {
+   "name": "limits",
+   "html": "<!DOCTYPE html><html><head><script>\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return (e instanceof DOMException ? 'DOMException ' + e.name : e.constructor.name) + ': ' + e.message; } }\nfunction Q(u) { return u ? '{' + u + '}' : ''; }\nfunction D(n, skip) { const kids = () => Array.from(n.childNodes).filter(c => !(skip && c.nodeType === 3 && c.data === '')).map(c => D(c, skip)).join(','); switch (n.nodeType) {\n case 1: { const a = Array.from(n.attributes).map(a => ' @' + Q(a.namespaceURI) + a.name + '=' + JSON.stringify(a.value)).join(''); return '<' + Q(n.namespaceURI) + n.nodeName + a + '>[' + kids() + ']'; }\n case 3: return 'T' + JSON.stringify(n.data);\n case 4: return 'C' + JSON.stringify(n.data);\n case 7: return 'PI(' + n.target + ',' + JSON.stringify(n.data) + ')';\n case 8: return '#' + JSON.stringify(n.data);\n case 9: return 'DOC[' + kids() + ']';\n case 10: return 'DT(' + n.name + ',' + JSON.stringify(n.publicId) + ',' + JSON.stringify(n.systemId) + ')';\n default: return '?' + n.nodeType; } }\nfunction P(s, t) { return new DOMParser().parseFromString(s, t || 'text/xml'); }\nfunction X(s, t) { return E(() => { const d = P(s, t); return d.getElementsByTagName('parsererror').length ? 'ERROR' : D(d); }); }\nfunction R(s, t) { return E(() => { const d = P(s, t); const e = d.getElementsByTagName('parsererror')[0]; if (!e) return 'no error: ' + D(d); const div = e.childNodes[1]; const m = /^error on line (\\d+) at column (\\d+): /.exec(div ? div.textContent : ''); const p = e.parentNode; const mark = d.createComment('PE'); p.replaceChild(mark, e); const tree = D(d, true); p.replaceChild(e, mark); return [m ? [Number(m[1]), Number(m[2])] : null, tree]; }); }\n</script></head><body><div id=d></div></body></html>",
+   "measure": [
+    {
+     "js": "R('<!DOCTYPE a [<!ENTITY e SYSTEM \"http://example.invalid/e.xml\">]><a>&e;</a>')"
+    },
+    {
+     "js": "R('<!DOCTYPE a [<!ENTITY % p SYSTEM \"http://example.invalid/p.dtd\"> %p;]><a/>')"
+    },
+    {
+     "js": "R('<!DOCTYPE a SYSTEM \"http://example.invalid/a.dtd\"><a>&e;</a>')"
+    },
+    {
+     "js": "E(() => { const d = P('<a>' + '<b>'.repeat(6000) + '</b>'.repeat(6000) + '</a>'); const e = d.getElementsByTagName('parsererror')[0]; let depth = 0; for (let n = d.documentElement; n; n = n.lastChild) depth++; return [e ? e.childNodes[1].textContent : null, depth]; })"
+    },
+    {
+     "js": "E(() => { const d = P('<a>' + '<b>'.repeat(600) + '</b>'.repeat(600) + '</a>'); const e = d.getElementsByTagName('parsererror')[0]; let depth = 0; for (let n = d.documentElement; n; n = n.lastChild) depth++; return [e ? e.childNodes[1].textContent : null, depth]; })"
+    },
+    {
+     "js": "E(() => { window.ran = 0; const d = P('<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><script>window.ran = 1;<' + '/script><img src=\"x\" onerror=\"window.ran = 2\"/></body></html>', 'application/xhtml+xml'); const s = d.querySelector('script'); const before = window.ran; document.body.appendChild(document.adoptNode(s)); const after = window.ran; const c = document.importNode(d.querySelector('img') ? d.querySelector('img') : s, true); return [before, after, s.ownerDocument === document, s.textContent]; })"
+    }
+   ]
+  }
+ ]
+}

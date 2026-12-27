@@ -36,6 +36,21 @@ pub trait DocumentImpl: b::Host {
     /// `readonly attribute Element? documentElement`.
     fn document_element(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<b::NodeId>>;
 
+    /// `readonly attribute DOMString? xmlEncoding`.
+    fn xml_encoding(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<String>>;
+
+    /// `attribute DOMString? xmlVersion`.
+    fn xml_version(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<String>>;
+
+    /// The setter of `attribute DOMString? xmlVersion`.
+    fn set_xml_version(cx: &mut b::Cx<'_>, this: b::NodeId, value: Option<String>) -> b::Result<()>;
+
+    /// `attribute boolean xmlStandalone`.
+    fn xml_standalone(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<bool>;
+
+    /// The setter of `attribute boolean xmlStandalone`.
+    fn set_xml_standalone(cx: &mut b::Cx<'_>, this: b::NodeId, value: bool) -> b::Result<()>;
+
     /// `readonly attribute DOMImplementation implementation`.
     fn implementation(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -153,6 +168,9 @@ pub trait DocumentImpl: b::Host {
     /// `readonly attribute Element? pointerLockElement`.
     fn pointer_lock_element(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<b::NodeId>>;
 
+    /// `readonly attribute SVGSVGElement? rootElement`.
+    fn root_element(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<b::NodeId>>;
+
     /// `readonly attribute DocumentTimeline timeline`.
     fn timeline(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -167,6 +185,9 @@ pub trait DocumentImpl: b::Host {
 
     /// `readonly attribute unsigned long childElementCount`.
     fn child_element_count(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<u32>;
+
+    /// `constructor()`.
+    fn constructor(cx: &mut b::Cx<'_>) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
     /// `Element createElement(DOMString localName, optional (DOMString or ElementCreationOptions) options)`.
     fn create_element(cx: &mut b::Cx<'_>, this: b::NodeId, local_name: String, options: super::types::DomStringOrElementCreationOptions) -> b::Result<b::NodeId>;
@@ -185,6 +206,9 @@ pub trait DocumentImpl: b::Host {
 
     /// `Comment createComment(DOMString data)`.
     fn create_comment(cx: &mut b::Cx<'_>, this: b::NodeId, data: String) -> b::Result<b::NodeId>;
+
+    /// `ProcessingInstruction createProcessingInstruction(DOMString target, DOMString data)`.
+    fn create_processing_instruction(cx: &mut b::Cx<'_>, this: b::NodeId, target: String, data: String) -> b::Result<b::NodeId>;
 
     /// `Node importNode(Node node, optional boolean subtree)`.
     fn import_node(cx: &mut b::Cx<'_>, this: b::NodeId, node: b::NodeRef, subtree: bool) -> b::Result<b::NodeId>;
@@ -353,6 +377,50 @@ fn get_document_element<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js
         let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
         let result = <H as DocumentImpl>::document_element(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
         Ok((match result { Some(x0) => b::to_js::node::<H>(rt, call.realm(), x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn get_xml_encoding<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "xmlEncoding"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::xml_encoding(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok((match result { Some(x0) => b::to_js::string(rt, &x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn get_xml_version<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "xmlVersion"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::xml_version(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok((match result { Some(x0) => b::to_js::string(rt, &x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn set_xml_version<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Document", "xmlVersion"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let v = rt.arg(call, 0);
+        let value = (if v.is_nullish() { Ok(None) } else { b::convert::dom_string(rt, v).map(Some) }).map_err(b::Exception::nested)?;
+        <H as DocumentImpl>::set_xml_version(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_xml_standalone<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "xmlStandalone"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::xml_standalone(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Bool(result))?)
+    })
+}
+
+fn set_xml_standalone<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Document", "xmlStandalone"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::boolean(rt, v).map_err(b::Exception::nested)?;
+        <H as DocumentImpl>::set_xml_standalone(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value)?;
+        Ok(swb_js::Value::Undefined)
     })
 }
 
@@ -843,6 +911,14 @@ fn get_pointer_lock_element<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &sw
     b::glue::run(rt, call, b::Context::Getter("Document", "pointerLockElement"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
         let result = <H as DocumentImpl>::pointer_lock_element(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok((match result { Some(x0) => b::to_js::node::<H>(rt, call.realm(), x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn get_root_element<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "rootElement"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::root_element(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
         Ok((match result { Some(x0) => b::to_js::node::<H>(rt, call.realm(), x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
     })
 }
@@ -2439,6 +2515,13 @@ fn set_onpaste<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeC
     })
 }
 
+pub(super) fn construct<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Constructor("Document"), super::DOM_EXCEPTION, |rt| {
+        let result = <H as DocumentImpl>::constructor(&mut b::Cx::new(rt, call, super::DOCUMENT))?;
+        Ok(swb_js::Value::Object(result))
+    })
+}
+
 fn op_create_element<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Document", "createElement"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
@@ -2504,6 +2587,19 @@ fn op_create_comment<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::N
         let v = rt.arg(call, 0);
         let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
         let result = <H as DocumentImpl>::create_comment(&mut b::Cx::new(rt, call, super::DOCUMENT), this, a0)?;
+        Ok(b::to_js::node::<H>(rt, call.realm(), result)?)
+    })
+}
+
+fn op_create_processing_instruction<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Document", "createProcessingInstruction"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        b::glue::require_arguments(call, 2)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = b::convert::dom_string(rt, v).map_err(|e| e.argument(1))?;
+        let result = <H as DocumentImpl>::create_processing_instruction(&mut b::Cx::new(rt, call, super::DOCUMENT), this, a0, a1)?;
         Ok(b::to_js::node::<H>(rt, call.realm(), result)?)
     })
 }
@@ -2880,6 +2976,9 @@ pub fn define<H: DocumentImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::
     rt.define_accessor(realm, target, "contentType", (Some(get_content_type::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "doctype", (Some(get_doctype::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "documentElement", (Some(get_document_element::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "xmlEncoding", (Some(get_xml_encoding::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "xmlVersion", (Some(get_xml_version::<H> as swb_js::NativeFn), Some(set_xml_version::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "xmlStandalone", (Some(get_xml_standalone::<H> as swb_js::NativeFn), Some(set_xml_standalone::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "implementation", (Some(get_implementation::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "fonts", (Some(get_fonts::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "scrollingElement", (Some(get_scrolling_element::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
@@ -2924,6 +3023,7 @@ pub fn define<H: DocumentImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::
     rt.define_accessor(realm, target, "hidden", (Some(get_hidden::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "visibilityState", (Some(get_visibility_state::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "pointerLockElement", (Some(get_pointer_lock_element::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "rootElement", (Some(get_root_element::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "timeline", (Some(get_timeline::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "children", (Some(get_children::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "firstElementChild", (Some(get_first_element_child::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
@@ -3039,6 +3139,7 @@ pub fn define<H: DocumentImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::
     rt.define_method(realm, target, "createElementNS", 2, op_create_element_ns::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "createEvent", 1, op_create_event::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "createNodeIterator", 1, op_create_node_iterator::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "createProcessingInstruction", 2, op_create_processing_instruction::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "createRange", 0, op_create_range::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "createTextNode", 1, op_create_text_node::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "createTreeWalker", 1, op_create_tree_walker::<H>, swb_js::Attributes::MEMBER)?;

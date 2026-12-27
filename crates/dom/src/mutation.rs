@@ -81,7 +81,7 @@ pub(crate) fn element_bytes(e: &ElementData) -> usize {
 
 /// The bytes of an attribute: its name, its value and the size of its
 /// record, so that many short attributes also reach the limit.
-fn attribute_bytes(attr: &Attribute) -> usize {
+pub(crate) fn attribute_bytes(attr: &Attribute) -> usize {
     attribute_size(&attr.name, &attr.value)
 }
 
@@ -187,6 +187,15 @@ impl Document {
             return inert;
         }
         let inert = self.push_node(NodeData::Document, doc);
+        // "If doc is an HTML document, mark new doc as an HTML document
+        // also": the inert document of an XML document is an XML document.
+        if self.xml_documents.contains_key(&doc) {
+            let kind = crate::XmlDocument {
+                content_type: "application/xml".to_owned(),
+                plain: true,
+            };
+            self.xml_documents.insert(inert, kind);
+        }
         self.template_owners.insert(doc, inert);
         self.template_owners.insert(inert, inert);
         inert
@@ -1128,6 +1137,10 @@ impl Document {
         let length = text.len();
         let document = self.node_document(node);
         let new_node = self.create_node_in(document, NodeData::Text(tail))?;
+        // Chromium splits a `CDATASection` into two (measured).
+        if self.is_cdata_section(node) {
+            self.mark_cdata_section(new_node);
+        }
         // Without a parent the standard moves no boundary point: the truncation
         // clamps them.
         if self.parent(node).is_some() {

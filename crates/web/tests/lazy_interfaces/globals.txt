@@ -88,6 +88,7 @@ CSSFontFaceRule:dwc
 CSSKeyframesRule:dwc
 CSSPropertyRule:dwc
 DOMParser:dwc
+XMLSerializer:dwc
 Event:dwc
 CustomEvent:dwc
 EventTarget:dwc
@@ -95,6 +96,7 @@ AbortController:dwc
 AbortSignal:dwc
 Node:dwc
 Document:dwc
+XMLDocument:dwc
 DOMImplementation:dwc
 DocumentType:dwc
 DocumentFragment:dwc

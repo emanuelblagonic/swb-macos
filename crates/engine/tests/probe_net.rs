@@ -424,12 +424,6 @@ const XHR_DEPARTURES: &[Departure] = &[
     ),
     (
         "response-types",
-        6,
-        r#"["readystatechange:1:0:undefined/undefined!Event","loadstart:1:0:0/0","readystatechange:2:200:undefined/undefined!Event","readystatechange:3:200:undefined/undefined!Event","progress:3:200:21/21c","readystatechange:4:200:undefined/undefined!Event","load:4:200:21/21c",["[object Null]",null,null],"loadend:4:200:21/21c"]"#,
-        "swb has no XML parser: `responseXML` of an XML response is `null`",
-    ),
-    (
-        "response-types",
         10,
         r#"["readystatechange:1:0:undefined/undefined!Event","loadstart:1:0:0/0","readystatechange:2:200:undefined/undefined!Event","readystatechange:3:200:undefined/undefined!Event","progress:3:200:5/5c","readystatechange:4:200:undefined/undefined!Event","load:4:200:5/5c",[3],"loadend:4:200:5/5c"]"#,
         "an odd trailing byte of a UTF-16 text is a replacement character in swb (`encoding_rs`); Chromium drops it",

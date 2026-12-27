@@ -705,16 +705,22 @@ pub(crate) fn dom_mut(rt: &mut Runtime) -> VmResult<&mut Document> {
 /// The interface of a node's wrapper: its most derived interface among
 /// those that swb has (HTML and SVG elements: a table by tag name,
 /// `html::classes` and `svg`; elements of other namespaces `Element`; every
-/// document `HTMLDocument`).
+/// document `HTMLDocument`, but the XML documents: `XMLDocument`, and
+/// `Document` for the document of `new Document()`).
 fn class_of(dom: &Document, node: NodeId) -> ClassId {
     match &dom.node(node).data {
-        NodeData::Document => g::HTML_DOCUMENT,
+        NodeData::Document => match dom.xml_document(node) {
+            Some(kind) if kind.plain => g::DOCUMENT,
+            Some(_) => g::XML_DOCUMENT,
+            None => g::HTML_DOCUMENT,
+        },
         NodeData::DocumentFragment => g::DOCUMENT_FRAGMENT,
         NodeData::ShadowRoot(_) => g::SHADOW_ROOT,
         NodeData::Doctype { .. } => g::DOCUMENT_TYPE,
         NodeData::Element(e) if e.name.ns == ns!(html) => crate::html::class_of_html(&e.name.local),
         NodeData::Element(e) if e.name.ns == ns!(svg) => crate::svg::class_of_svg(&e.name.local),
         NodeData::Element(_) => g::ELEMENT,
+        NodeData::Text(_) if dom.is_cdata_section(node) => g::CDATA_SECTION,
         NodeData::Text(_) => g::TEXT,
         NodeData::Comment(_) => g::COMMENT,
         NodeData::ProcessingInstruction { .. } => g::PROCESSING_INSTRUCTION,

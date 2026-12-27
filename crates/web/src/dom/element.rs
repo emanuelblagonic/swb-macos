@@ -102,7 +102,7 @@ impl g::element::ElementImpl for WebState {
     }
 
     fn tag_name(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-        Ok(tag_name(&dom(cx.rt)?.node(this).data))
+        Ok(tag_name(dom(cx.rt)?, this))
     }
 
     /// `classList`: the one token list of the `class` attribute.

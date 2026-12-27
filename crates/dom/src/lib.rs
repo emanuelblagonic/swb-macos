@@ -30,6 +30,7 @@ mod top_layer;
 mod transplant;
 mod tree;
 mod work;
+mod xml;
 
 pub use activation::{
     ClickRole, ClickTarget, LabelMemo, click_target, swallows_invoker_click, with_invoker,
@@ -77,3 +78,4 @@ pub use tree::{
     is_html_whitespace, is_svg_animation_element,
 };
 pub use work::{ArenaWork, DeadIds, WORK_PER_CHECK};
+pub use xml::{XmlDeclaration, XmlDocument, XmlFragmentError, is_xml_name, to_xml};

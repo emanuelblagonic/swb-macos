@@ -7,10 +7,8 @@
 //! the constructor errors and `createCDATASection` in HTML documents (it throws
 //! `NotSupportedError`). `html-parser`: the CDATA sections of the HTML parser, which
 //! make `Text` nodes in SVG and `MathML` content and comments elsewhere, never a
-//! `CDATASection`. `xml-documents`: the nodes that an XML document has; swb has no XML
-//! documents (ADR 0028 section 3), so no `CDATASection` node exists there and every row
-//! of the case departs ([`departures`]): the page's scripts (`ShadyDOM`) only need the
-//! interface object.
+//! `CDATASection`. `xml-documents`: the nodes that an XML document has, made by `DOMParser`
+//! and `createCDATASection` (M26 step 2, ADR 0069): every row is Chromium's.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -23,59 +21,26 @@ use serde_json::json;
 const PROBE: &str = "tools/probes/dom-cdata.json";
 const ANSWERS: &str = include_str!("data/dom-cdata.json");
 
-/// The rows of `xml-documents` that call `parseFromString` with an XML type: swb
-/// refuses it with a `NotSupportedError` (`crates/web/src/dom/implementation.rs`).
-const XML_REFUSED: &str = "DOMException NotSupportedError: Failed to execute 'parseFromString' on 'DOMParser': swb does not parse XML documents.";
-
 /// What swb answers where it departs from Chromium's row, each with its reason.
 fn departures() -> Vec<Departure> {
-    let mut out = Vec::new();
     // A CDATA section directly in `foreignObject` (an HTML integration point): the HTML
     // Standard switches to the CDATA section state when the adjusted current node is not
     // in the HTML namespace, and `foreignObject` is in the SVG namespace, so swb's parser
     // makes text. Chromium 148 makes a bogus comment there, as in HTML content (probe row
     // 3). Backlog: a rare case, no page of the targets has it; the standard's text is
     // followed here.
-    out.push(Departure::new(
-        "html-parser",
-        3,
-        "",
-        json!("3:#text:Text:\"fo\""),
-    ));
-    out.push(Departure::new(
-        "html-parser",
-        6,
-        "",
-        json!("<svg id=\"s\">a&lt;bt<text>in text</text><foreignObject>fo</foreignObject></svg>"),
-    ));
-    out.push(Departure::new(
-        "html-parser",
-        8,
-        "",
-        json!("a<btin textfo|a<btin textfo"),
-    ));
-    // `DOMParser` refuses the XML types, so the nodes of an XML document cannot be
-    // made by parsing; there is no `XMLSerializer`.
-    for row in [0, 1, 2, 3, 5] {
-        out.push(Departure::new("xml-documents", row, "", json!(XML_REFUSED)));
-    }
-    out.push(Departure::new(
-        "xml-documents",
-        4,
-        "",
-        json!("ReferenceError: XMLSerializer is not defined"),
-    ));
-    // `DOMImplementation` has no `createDocument` and swb has no `XMLDocument`, so
-    // there is no document whose `createCDATASection` works.
-    for row in 6..14 {
-        out.push(Departure::new(
-            "xml-documents",
-            row,
+    vec![
+        Departure::new("html-parser", 3, "", json!("3:#text:Text:\"fo\"")),
+        Departure::new(
+            "html-parser",
+            6,
             "",
-            json!("TypeError: document.implementation.createDocument is not a function"),
-        ));
-    }
-    out
+            json!(
+                "<svg id=\"s\">a&lt;bt<text>in text</text><foreignObject>fo</foreignObject></svg>"
+            ),
+        ),
+        Departure::new("html-parser", 8, "", json!("a<btin textfo|a<btin textfo")),
+    ]
 }
 
 /// The failures of the case `name`.
@@ -102,7 +67,7 @@ fn the_html_parser_makes_text_nodes_and_comments_of_cdata_sections() {
 }
 
 #[test]
-fn xml_documents_are_not_supported_so_no_cdata_section_node_exists() {
+fn the_nodes_of_xml_documents_include_cdata_sections() {
     let failures = failures("xml-documents");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

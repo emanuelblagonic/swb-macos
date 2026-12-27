@@ -38,6 +38,8 @@ struct Entry {
     data: NodeData,
     /// The parent, in that arena; `None` for a root.
     parent: Option<NodeId>,
+    /// True for a `CDATASection` node.
+    cdata: bool,
     /// For template contents and shadow roots: their element.
     attached: Attached,
 }
@@ -189,7 +191,11 @@ impl Document {
             node.element_child_count = 0;
             let data = std::mem::replace(&mut node.data, NodeData::Comment(String::new()));
             self.text_bytes = self.text_bytes.saturating_sub(data_bytes(&data));
+            let cdata = self.cdata_sections.remove(&old);
             subtree.push(old, data, parent, attached);
+            if let Some(entry) = subtree.nodes.last_mut() {
+                entry.cdata = cdata;
+            }
             if matches!(attached, Attached::Contents(_)) {
                 self.template_hosts.remove(&old);
             }
@@ -217,6 +223,9 @@ impl Document {
         for &(old, attached) in &found {
             let parent = if old == root { None } else { self.parent(old) };
             subtree.push(old, self.node(old).data.clone(), parent, attached);
+            if let Some(entry) = subtree.nodes.last_mut() {
+                entry.cdata = self.cdata_sections.contains(&old);
+            }
         }
         subtree
     }
@@ -265,6 +274,9 @@ impl Document {
                     let parent = entry.parent.and_then(|p| map.get(&p).copied());
                     let own = parent.map_or(owner, |p| self.node_document(p));
                     let id = self.push_node(entry.data, own);
+                    if entry.cdata {
+                        self.cdata_sections.insert(id);
+                    }
                     if let Some(parent) = parent {
                         self.link_raw(parent, id, None);
                     }
@@ -317,6 +329,7 @@ impl Subtree {
             old,
             data,
             parent,
+            cdata: false,
             attached,
         });
     }

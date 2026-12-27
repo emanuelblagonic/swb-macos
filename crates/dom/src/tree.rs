@@ -601,6 +601,12 @@ pub struct Document {
     /// The quirks mode of the other documents that are not no-quirks
     /// (`DOMParser` documents without a doctype).
     other_quirks: HashMap<NodeId, QuirksMode>,
+    /// The XML documents of the arena (`xml.rs`).
+    pub(crate) xml_documents: HashMap<NodeId, crate::xml::XmlDocument>,
+    /// The text nodes that are `CDATASection` nodes (`xml.rs`).
+    pub(crate) cdata_sections: std::collections::HashSet<NodeId>,
+    /// The XML declarations that differ from the default (`xml.rs`).
+    pub(crate) xml_declarations: HashMap<NodeId, crate::xml::XmlDeclaration>,
     /// An empty detached fragment that the markup setters give back for the
     /// next fragment parse, and the stand-in `body` context of
     /// `insertAdjacentHTML`: nodes are never freed, so a loop of `innerHTML`
@@ -696,6 +702,9 @@ impl Document {
             template_owners: HashMap::new(),
             template_hosts: HashMap::new(),
             other_quirks: HashMap::new(),
+            xml_documents: HashMap::new(),
+            cdata_sections: std::collections::HashSet::new(),
+            xml_declarations: HashMap::new(),
             scratch_fragment: None,
             scratch_body: None,
             iterators: crate::iterator::NodeIterators::default(),

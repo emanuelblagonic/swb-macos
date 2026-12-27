@@ -29,28 +29,10 @@ use swb_engine::{Page, Size};
 const PROBE: &str = "tools/probes/vtt-tracks.json";
 
 /// What swb answers where it departs from Chromium's row, each with its
-/// reason.
+/// reason: none (the serializer of a processing instruction writes `?>`
+/// as Chromium does since ADR 0069).
 fn departures() -> Vec<Departure> {
-    // The serialization of a processing instruction: swb's `innerHTML`
-    // writes `<?target data>` as the HTML specification says; Chromium
-    // writes `<?target data?>`. The timestamp node of a cue is a
-    // processing instruction with the data `00:00:01.000`; the DOM is the
-    // same, only the serializer differs (backlog: the serializer of every
-    // processing instruction).
-    vec![
-        Departure::new(
-            "parser-cue-html",
-            0,
-            "/timestamp-tag/0/1",
-            json!("one <?timestamp 00:00:01.000>two <?timestamp 00:00:02.000>three"),
-        ),
-        Departure::new(
-            "add-text-track-and-vttcue",
-            0,
-            "/cueHtml",
-            json!("a <b>b</b> &amp; <span class=\"x\">c</span> <?timestamp 00:00:00.500>d"),
-        ),
-    ]
+    Vec::new()
 }
 
 /// Runs the cases named `only` of the probe `PROBE`.

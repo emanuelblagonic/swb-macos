@@ -12,6 +12,9 @@ pub trait ProcessingInstructionImpl: b::Host {
     /// `readonly attribute DOMString target`.
     fn target(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
 
+    /// `readonly attribute object? sheet`.
+    fn sheet(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
+
 }
 
 fn get_target<H: ProcessingInstructionImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
@@ -22,6 +25,14 @@ fn get_target<H: ProcessingInstructionImpl>(rt: &mut swb_js::Runtime, call: &swb
     })
 }
 
+fn get_sheet<H: ProcessingInstructionImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("ProcessingInstruction", "sheet"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::PROCESSING_INSTRUCTION)?;
+        let result = <H as ProcessingInstructionImpl>::sheet(&mut b::Cx::new(rt, call, super::PROCESSING_INSTRUCTION), this)?;
+        Ok((match result { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::Object(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
 /// Creates the interface object and the prototype of `ProcessingInstruction` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: ProcessingInstructionImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
@@ -29,6 +40,7 @@ pub fn define<H: ProcessingInstructionImpl>(rt: &mut swb_js::Runtime, realm: u32
     let target = interface.prototype;
     let _ = target;
     rt.define_accessor(realm, target, "target", (Some(get_target::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "sheet", (Some(get_sheet::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

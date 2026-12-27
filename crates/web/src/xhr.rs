@@ -45,9 +45,12 @@
 //!   server.
 //! - One `progress` event; Chromium fires one per chunk of a large body and
 //!   a last one with `readyState` 4.
-//! - `responseXML` and `responseType` `"document"` are `null` for an XML
-//!   response (swb has no XML parser); a `Document` as the body of `send()`
-//!   is sent as its string.
+//! - The documents of `responseXML` and `responseType` `"document"` have the
+//!   URL of the window's document (Chromium: the URL of the response), and an
+//!   XML document of a response with another encoding than UTF-8 is decoded
+//!   with the `charset` of the `Content-Type` or the `encoding` of its XML
+//!   declaration, as Chromium does, but `characterSet` says `UTF-8` (as
+//!   Chromium does).
 //! - `statusText` is the standard reason phrase of the status.
 //! - The credentials in the URL and the `user` and `password` arguments of
 //!   `open()` are ignored.
@@ -621,7 +624,48 @@ fn send_body(rt: &mut Runtime, method: &str, value: Value) -> b::Result<Option<b
     if matches!(value, Value::Null | Value::Undefined) || matches!(method, "GET" | "HEAD") {
         return Ok(None);
     }
-    Ok(Some(body::extract(rt, value)?))
+    match document_body(rt, value)? {
+        DocumentBody::NotADocument => Ok(Some(body::extract(rt, value)?)),
+        DocumentBody::Empty => Ok(None),
+        DocumentBody::Bytes(extracted) => Ok(Some(extracted)),
+    }
+}
+
+/// What `send(value)` makes of a `Document`.
+enum DocumentBody {
+    /// `value` is no document of this window.
+    NotADocument,
+    /// The serialization is empty: Chromium sends no body (measured).
+    Empty,
+    /// The serialization in UTF-8, with its type.
+    Bytes(body::Extracted),
+}
+
+/// The body of `send(document)`: the serialization of the document in UTF-8,
+/// with the type `text/html` for an HTML document and `application/xml`
+/// for an XML document (XHR "send", step "If body is a Document").
+/// <https://xhr.spec.whatwg.org/#dom-xmlhttprequest-send>
+fn document_body(rt: &mut Runtime, value: Value) -> b::Result<DocumentBody> {
+    if !rt.implements(value, g::DOCUMENT) {
+        return Ok(DocumentBody::NotADocument);
+    }
+    let Ok(node) = b::convert::node(rt, value, g::DOCUMENT, "Document") else {
+        return Ok(DocumentBody::NotADocument);
+    };
+    let dom = crate::state::dom(rt)?;
+    let (text, mime) = if dom.xml_document(node).is_some() {
+        (swb_dom::to_xml(dom, node), "application/xml")
+    } else {
+        (swb_dom::outer_html(dom, node), "text/html")
+    };
+    if text.is_empty() {
+        return Ok(DocumentBody::Empty);
+    }
+    Ok(DocumentBody::Bytes(body::Extracted {
+        bytes: text.into_bytes(),
+        content_type: Some(format!("{mime};charset=UTF-8")),
+        from_blob: false,
+    }))
 }
 
 /// The listeners at `upload` that force a preflight (XHR "send", step 11).
@@ -877,18 +921,109 @@ fn type_name(kind: ResponseType) -> &'static str {
     }
 }
 
-/// The document of an HTML response, or `None` (XML is not parsed).
-fn html_document(rt: &mut Runtime, realm: u32, text: &str, mime: &str) -> b::Result<Option<Value>> {
-    let essence = crate::mime::essence(mime);
-    if !(essence == "text/html" || essence.is_empty()) {
-        return Ok(None);
+/// The kind of document that a response MIME type gives.
+#[derive(Debug, PartialEq, Eq)]
+enum DocumentKind {
+    /// `text/html`.
+    Html,
+    /// An XML MIME type: the content type of the document (the essence as
+    /// the server wrote it).
+    Xml(String),
+}
+
+/// The longest essence of a MIME type that makes an XML document: a longer
+/// one is no type that a server sends.
+const MAX_ESSENCE: usize = 256;
+
+/// The kind of the document of a response with the final MIME type `mime`
+/// (XHR "response object", steps of a document response), or `None`.
+/// An empty type is `text/xml` (XHR "final MIME type"). An XML MIME type is
+/// `text/xml`, `application/xml` or a subtype that ends in `+xml` after a
+/// name; `image/svg+xml` and `application/xhtml+xml` are such types.
+/// <https://xhr.spec.whatwg.org/#document-response>
+fn document_kind(mime: &str) -> Option<DocumentKind> {
+    let written = mime.split(';').next().unwrap_or("").trim();
+    let essence = if written.is_empty() {
+        "text/xml"
+    } else {
+        written
+    };
+    let lower = essence.to_ascii_lowercase();
+    if lower == "text/html" {
+        return Some(DocumentKind::Html);
     }
-    let result = swb_dom::parse_document(dom_mut(rt)?, text);
-    let node = crate::dom::dom_result(rt, result)?;
+    let (kind, subtype) = lower.split_once('/')?;
+    let xml = lower == "text/xml"
+        || lower == "application/xml"
+        || (!kind.is_empty() && subtype.len() > "+xml".len() && subtype.ends_with("+xml"));
+    (xml && essence.len() <= MAX_ESSENCE).then(|| DocumentKind::Xml(essence.to_owned()))
+}
+
+/// The encoding that the XML declaration at the start of `bytes` names.
+/// <https://www.w3.org/TR/xml/#NT-EncodingDecl>
+fn declared_encoding(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
+    let head = bytes.get(..bytes.len().min(256))?;
+    let text = String::from_utf8_lossy(head);
+    let declaration = text.trim_start_matches('\u{feff}').strip_prefix("<?xml")?;
+    let declaration = declaration.get(..declaration.find("?>")?)?;
+    let after = declaration.get(declaration.find("encoding")? + "encoding".len()..)?;
+    let value = after.trim_start().strip_prefix('=')?.trim_start();
+    let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let name = value.get(1..)?.split(quote).next()?;
+    encoding_rs::Encoding::for_label(name.as_bytes())
+}
+
+/// The text that an XML response parses: the `charset` of its MIME type,
+/// else the `encoding` of its XML declaration, else UTF-8 (measured: a
+/// declared `ISO-8859-1` decodes as Latin-1, a declared `UTF-16` as UTF-8).
+fn decode_xml(state: &XhrState) -> String {
+    let mime = state.mime();
+    if charset_of(&mime).is_none()
+        && let Some(encoding) = declared_encoding(&state.bytes)
+    {
+        // A UTF-16 label in a declaration that reads as ASCII cannot be
+        // true: such a label decodes as UTF-8, as in Chromium 148
+        // (measured; `output_encoding` maps UTF-16BE and LE to UTF-8). A
+        // byte order mark still wins in `decode`.
+        return encoding
+            .output_encoding()
+            .decode(&state.bytes)
+            .0
+            .into_owned();
+    }
+    decode(state)
+}
+
+/// The document of the response of `state`, as `responseXML` and the
+/// response of type `"document"` give it: `null` unless the final MIME
+/// type is an HTML type (only for the response type `"document"`) or an XML
+/// type and the text is well-formed XML (XHR "document response").
+fn response_document(rt: &mut Runtime, realm: u32, object: Gc<Object>) -> b::Result<Value> {
+    let (kind, html_allowed) = {
+        let s = xhr_mut(rt, object)?;
+        (
+            document_kind(&s.mime()),
+            s.response_type == ResponseType::Document,
+        )
+    };
+    let node = match kind {
+        Some(DocumentKind::Html) if html_allowed => {
+            let text = decode(xhr_mut(rt, object)?);
+            let result = swb_dom::parse_document(dom_mut(rt)?, &text);
+            Some(crate::dom::dom_result(rt, result)?)
+        }
+        Some(DocumentKind::Xml(content_type)) => {
+            let text = decode_xml(xhr_mut(rt, object)?);
+            let result = dom_mut(rt)?.parse_xml_response(&text, &content_type);
+            crate::dom::dom_result(rt, result)?
+        }
+        _ => None,
+    };
+    let Some(node) = node else {
+        return Ok(Value::Null);
+    };
     state_mut(rt)?.doc.parsed_documents.insert(node);
-    Ok(Some(
-        <WebState as b::Host>::wrap_node(rt, realm, node)?.into(),
-    ))
+    Ok(<WebState as b::Host>::wrap_node(rt, realm, node)?.into())
 }
 
 impl g::xml_http_request::XMLHttpRequestImpl for WebState {
@@ -1017,13 +1152,7 @@ impl g::xml_http_request::XMLHttpRequestImpl for WebState {
                 let text = body::utf8_text(&xhr_mut(cx.rt, this.object)?.bytes);
                 body::parse_json_or_null(cx.rt, &text)
             }
-            ResponseType::Document => {
-                let (text, mime) = {
-                    let s = xhr_mut(cx.rt, this.object)?;
-                    (decode(s), s.mime())
-                };
-                html_document(cx.rt, realm, &text, &mime)?.unwrap_or(Value::Null)
-            }
+            ResponseType::Document => response_document(cx.rt, realm, this.object)?,
             ResponseType::Empty | ResponseType::Text => Value::Null,
         };
         xhr_mut(cx.rt, this.object)?.object = Some(value);
@@ -1064,12 +1193,19 @@ impl g::xml_http_request::XMLHttpRequestImpl for WebState {
                 ),
             ));
         }
-        if state != 4 || kind == ResponseType::Empty {
-            // A `""` response is a document only for an XML type, which
-            // swb does not parse.
+        if state != 4 {
             return Ok(None);
         }
-        let value = Self::response(cx, this)?;
+        let realm = cx.realm();
+        let cached = xhr_mut(cx.rt, this.object)?.object;
+        let value = if let Some(value) = cached {
+            value
+        } else {
+            cx.rt.check_time()?;
+            let value = response_document(cx.rt, realm, this.object)?;
+            xhr_mut(cx.rt, this.object)?.object = Some(value);
+            value
+        };
         Ok(b::node_here(
             cx.rt,
             cx.rt

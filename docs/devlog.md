@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M26 step 2, XML documents
+
+- XML documents of scripts, `CDATASection` nodes, `XMLSerializer`, the
+  XML parser of `DOMParser` and the XML documents of `XMLHttpRequest`
+  (ADR 0069, fork 0d6be9d4, 39d14ac7, cf68aa15, e68bcf2e). `innerHTML`
+  parses XML in an XML document (the fork parsed HTML there; Chromium 148
+  parses XML).
+- The fork's probe rows (Chrome 159) give the same values in Chromium 148.
+- Review fixes: the type of a partly copied `CDATASection`; a declared
+  UTF-16 label decodes as UTF-8.
+- Decisions: the depth limit stays 512, the same as for HTML (Chromium:
+  5,000; backlog); the error messages stay swb's (Chromium's come from
+  libxml2).
+
 ## 2026-12-27: M26 step 1, set values and reflected members
 
 - `getComputedStyle` gives the keyword that a page sets to a property of

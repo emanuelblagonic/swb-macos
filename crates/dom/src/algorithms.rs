@@ -164,6 +164,12 @@ impl Document {
             _ => (false, false),
         };
         let copy = self.push_node(data, owner);
+        if let Some(kind) = self.xml_document(src).cloned() {
+            self.xml_documents.insert(copy, kind);
+        }
+        if self.cdata_sections.contains(&src) {
+            self.cdata_sections.insert(copy);
+        }
         if is_script {
             pairs.scripts.push((src, copy));
         }
@@ -235,8 +241,10 @@ impl Document {
                         })
                     })
             }
-            (NodeData::Text(a), NodeData::Text(b))
-            | (NodeData::Comment(a), NodeData::Comment(b)) => a == b,
+            (NodeData::Text(a), NodeData::Text(b)) => {
+                a == b && first.cdata_sections.contains(&x) == second.cdata_sections.contains(&y)
+            }
+            (NodeData::Comment(a), NodeData::Comment(b)) => a == b,
             (
                 NodeData::ProcessingInstruction { target, data },
                 NodeData::ProcessingInstruction {
@@ -281,12 +289,17 @@ impl Document {
     }
 
     /// DOM `normalize`: removes the empty text nodes under `node` and merges
-    /// each run of adjacent text nodes into its first.
+    /// each run of adjacent text nodes into its first. A `CDATASection` is
+    /// not an "exclusive Text node": it stays and ends a run.
     /// <https://dom.spec.whatwg.org/#dom-node-normalize>
     pub fn normalize(&mut self, node: NodeId) -> Result<(), DomError> {
         let texts: Vec<NodeId> = self
             .descendants(node)
-            .filter(|&n| n != node && matches!(self.node(n).data, NodeData::Text(_)))
+            .filter(|&n| {
+                n != node
+                    && matches!(self.node(n).data, NodeData::Text(_))
+                    && !self.is_cdata_section(n)
+            })
             .collect();
         // The live range steps are collected while the tree changes and run
         // at the end, also after a failing append (`ranges/normalize.rs`).
@@ -331,6 +344,9 @@ impl Document {
                 let NodeData::Text(data) = &self.node(n).data else {
                     break;
                 };
+                if self.is_cdata_section(n) {
+                    break;
+                }
                 let data = data.clone();
                 next = self.node(n).next_sibling;
                 let length = self.char_data(text).map_or(0, str::len);

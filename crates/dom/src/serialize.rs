@@ -8,7 +8,8 @@
 //! usual. Departure from the algorithm, as in Chromium (measured in
 //! `tools/probes/web-dom-query.json`): the tag name of every element is its
 //! qualified name (the algorithm uses the local name in the HTML, SVG and
-//! `MathML` namespaces), and a `pre` gets no extra line feed. The walk is
+//! `MathML` namespaces), a `pre` gets no extra line feed, and a processing
+//! instruction ends with `?>` (the algorithm has `>`). The walk is
 //! iterative, so a tree of any depth serializes.
 
 use html5ever::{local_name, ns};
@@ -88,7 +89,9 @@ fn serialize(doc: &Document, mut stack: Vec<Step>) -> String {
                 out.push_str(target);
                 out.push(' ');
                 out.push_str(data);
-                out.push('>');
+                // The standard has ">"; Chromium 148 writes "?>" (measured,
+                // `tools/probes/dom-xml-documents.json`).
+                out.push_str("?>");
             }
             NodeData::Doctype { name, .. } => {
                 out.push_str("<!DOCTYPE ");
@@ -140,7 +143,7 @@ fn start_tag(element: &ElementData, name: &str, out: &mut String) {
 }
 
 /// True for void elements, which have no end tag.
-fn is_void(element: &ElementData) -> bool {
+pub(crate) fn is_void(element: &ElementData) -> bool {
     element.is_html()
         && matches!(
             *element.local_name(),
