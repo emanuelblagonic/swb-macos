@@ -317,6 +317,34 @@ impl g::element::ElementImpl for WebState {
         markup::set_inner_html(cx, this, &value)
     }
 
+    fn set_html_unsafe(cx: &mut Cx<'_>, this: NodeId, html: String) -> b::Result<()> {
+        super::unsafe_html::set_html(cx, this, this, &html)
+    }
+
+    fn get_html(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        options: g::types::GetHTMLOptions,
+    ) -> b::Result<String> {
+        super::unsafe_html::get_html(cx, this, options)
+    }
+
+    fn check_visibility(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        options: g::types::CheckVisibilityOptions,
+    ) -> b::Result<bool> {
+        crate::cssom_view::check_visibility(cx.rt, this, &options)
+    }
+
+    fn scroll_into_view_if_needed(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        center_if_needed: bool,
+    ) -> b::Result<()> {
+        crate::cssom_view::scroll_into_view_if_needed(cx.rt, this, center_if_needed)
+    }
+
     fn outer_html(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
         markup::outer_html(cx, this)
     }

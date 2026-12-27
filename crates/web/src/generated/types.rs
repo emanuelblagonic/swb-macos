@@ -369,6 +369,80 @@ impl MediaQueryListEventInit {
     }
 }
 
+/// The dictionary `CaretPositionFromPointOptions`.
+#[derive(Clone, Debug)]
+pub struct CaretPositionFromPointOptions {
+    /// `shadowRoots`.
+    pub shadow_roots: Vec<b::NodeId>,
+}
+
+impl CaretPositionFromPointOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<CaretPositionFromPointOptions> {
+        let object = b::convert::dictionary_object(value, "CaretPositionFromPointOptions")?;
+        let v = b::convert::member(rt, object, "shadowRoots")?;
+        let shadow_roots = if v.is_undefined() { Vec::new() } else { b::convert::sequence(rt, v, |rt: &mut swb_js::Runtime, item0: swb_js::Value| b::convert::node(rt, item0, super::SHADOW_ROOT, "ShadowRoot")).map_err(|e| e.member("shadowRoots", "CaretPositionFromPointOptions"))? };
+        Ok(CaretPositionFromPointOptions { shadow_roots })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = b::to_js::sequence(rt, realm, &self.shadow_roots.clone(), |rt, item0| b::to_js::node::<H>(rt, realm, *item0))?;
+        b::to_js::dictionary_member(rt, object, "shadowRoots", value)?;
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `CheckVisibilityOptions`.
+#[derive(Clone, Debug)]
+pub struct CheckVisibilityOptions {
+    /// `checkOpacity`.
+    pub check_opacity: bool,
+    /// `checkVisibilityCSS`.
+    pub check_visibility_css: bool,
+    /// `contentVisibilityAuto`.
+    pub content_visibility_auto: bool,
+    /// `opacityProperty`.
+    pub opacity_property: bool,
+    /// `visibilityProperty`.
+    pub visibility_property: bool,
+}
+
+impl CheckVisibilityOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<CheckVisibilityOptions> {
+        let object = b::convert::dictionary_object(value, "CheckVisibilityOptions")?;
+        let v = b::convert::member(rt, object, "checkOpacity")?;
+        let check_opacity = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("checkOpacity", "CheckVisibilityOptions"))? };
+        let v = b::convert::member(rt, object, "checkVisibilityCSS")?;
+        let check_visibility_css = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("checkVisibilityCSS", "CheckVisibilityOptions"))? };
+        let v = b::convert::member(rt, object, "contentVisibilityAuto")?;
+        let content_visibility_auto = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("contentVisibilityAuto", "CheckVisibilityOptions"))? };
+        let v = b::convert::member(rt, object, "opacityProperty")?;
+        let opacity_property = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("opacityProperty", "CheckVisibilityOptions"))? };
+        let v = b::convert::member(rt, object, "visibilityProperty")?;
+        let visibility_property = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("visibilityProperty", "CheckVisibilityOptions"))? };
+        Ok(CheckVisibilityOptions { check_opacity, check_visibility_css, content_visibility_auto, opacity_property, visibility_property })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.check_opacity))?;
+        b::to_js::dictionary_member(rt, object, "checkOpacity", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.check_visibility_css))?;
+        b::to_js::dictionary_member(rt, object, "checkVisibilityCSS", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.content_visibility_auto))?;
+        b::to_js::dictionary_member(rt, object, "contentVisibilityAuto", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.opacity_property))?;
+        b::to_js::dictionary_member(rt, object, "opacityProperty", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.visibility_property))?;
+        b::to_js::dictionary_member(rt, object, "visibilityProperty", value)?;
+        Ok(object.into())
+    }
+}
+
 /// The dictionary `ScrollIntoViewOptions`.
 #[derive(Clone, Debug)]
 pub struct ScrollIntoViewOptions {
@@ -670,6 +744,37 @@ impl ElementCreationOptions {
             let value = b::to_js::string(rt, &x.clone())?;
             b::to_js::dictionary_member(rt, object, "is", value)?;
         }
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `GetHTMLOptions`.
+#[derive(Clone, Debug)]
+pub struct GetHTMLOptions {
+    /// `serializableShadowRoots`.
+    pub serializable_shadow_roots: bool,
+    /// `shadowRoots`.
+    pub shadow_roots: Vec<b::NodeId>,
+}
+
+impl GetHTMLOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<GetHTMLOptions> {
+        let object = b::convert::dictionary_object(value, "GetHTMLOptions")?;
+        let v = b::convert::member(rt, object, "serializableShadowRoots")?;
+        let serializable_shadow_roots = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("serializableShadowRoots", "GetHTMLOptions"))? };
+        let v = b::convert::member(rt, object, "shadowRoots")?;
+        let shadow_roots = if v.is_undefined() { Vec::new() } else { b::convert::sequence(rt, v, |rt: &mut swb_js::Runtime, item0: swb_js::Value| b::convert::node(rt, item0, super::SHADOW_ROOT, "ShadowRoot")).map_err(|e| e.member("shadowRoots", "GetHTMLOptions"))? };
+        Ok(GetHTMLOptions { serializable_shadow_roots, shadow_roots })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.serializable_shadow_roots))?;
+        b::to_js::dictionary_member(rt, object, "serializableShadowRoots", value)?;
+        let value = b::to_js::sequence(rt, realm, &self.shadow_roots.clone(), |rt, item0| b::to_js::node::<H>(rt, realm, *item0))?;
+        b::to_js::dictionary_member(rt, object, "shadowRoots", value)?;
         Ok(object.into())
     }
 }

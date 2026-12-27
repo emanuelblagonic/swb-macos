@@ -12,35 +12,99 @@
 //! instruction ends with `?>` (the algorithm has `>`). The walk is
 //! iterative, so a tree of any depth serializes.
 
+use std::collections::HashSet;
+
 use html5ever::{LocalName, local_name, ns};
 
-use crate::tree::{Document, ElementData, NodeData, NodeId};
+use crate::tree::{Document, ElementData, NodeData, NodeId, ShadowRootData, ShadowRootMode};
 
 /// Serializes `node` and its subtree as HTML (the value of `outerHTML`).
 pub fn outer_html(doc: &Document, node: NodeId) -> String {
-    serialize(doc, vec![Step::Node(node)])
+    serialize(doc, vec![Step::Node(node)], None)
 }
 
 /// Serializes the children of `node` as HTML (the value of `innerHTML`);
 /// for a `template` element the children of its template contents.
 pub fn inner_html(doc: &Document, node: NodeId) -> String {
-    let content = doc
-        .element(node)
-        .and_then(|e| e.template_contents)
-        .unwrap_or(node);
-    let mut stack: Vec<Step> = doc.children(content).map(Step::Node).collect();
-    stack.reverse();
-    serialize(doc, stack)
+    serialize(doc, children_steps(doc, node, None), None)
+}
+
+/// Which shadow roots `getHTML()` writes, as `<template shadowrootmode>`.
+#[derive(Clone, Debug, Default)]
+pub struct ShadowOptions {
+    /// The roots with the serializable flag.
+    pub serializable: bool,
+    /// These roots too, serializable or not.
+    pub roots: HashSet<NodeId>,
+}
+
+/// The value of `getHTML()` for an element or a shadow root: the children of
+/// `node` as HTML, with the shadow roots that `options` name; the root of
+/// `node` itself comes first. A void element gives "".
+/// <https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-element-gethtml>
+pub fn html_with_roots(doc: &Document, node: NodeId, options: &ShadowOptions) -> String {
+    if doc.element(node).is_some_and(is_void) {
+        return String::new();
+    }
+    serialize(doc, children_steps(doc, node, Some(options)), Some(options))
 }
 
 /// A step of the serialization walk.
 enum Step {
     Node(NodeId),
     EndTag(String),
+    /// The start tag of the `template` of a shadow root.
+    Root(ShadowRootData),
+}
+
+/// The steps for the shadow root of `node` (if `options` names it) and for
+/// its children, the first step last. A `template` has its contents as
+/// children.
+fn children_steps(doc: &Document, node: NodeId, options: Option<&ShadowOptions>) -> Vec<Step> {
+    let content = doc
+        .element(node)
+        .and_then(|e| e.template_contents)
+        .unwrap_or(node);
+    let mut steps = Vec::new();
+    let root = options.and_then(|options| {
+        let root = doc.shadow_root(node)?;
+        let data = *doc.shadow_root_data(root)?;
+        let named = options.serializable && data.serializable || options.roots.contains(&root);
+        named.then_some((root, data))
+    });
+    if let Some((root, data)) = root {
+        steps.push(Step::Root(data));
+        steps.extend(doc.children(root).map(Step::Node));
+        steps.push(Step::EndTag("template".to_owned()));
+    }
+    steps.extend(doc.children(content).map(Step::Node));
+    steps.reverse();
+    steps
+}
+
+/// The start tag of a shadow root (the order of the attributes is
+/// Chromium's, measured in `tools/probes/dom-view-members.json`).
+fn root_tag(data: &ShadowRootData, out: &mut String) {
+    out.push_str(match data.mode {
+        ShadowRootMode::Open => "<template shadowrootmode=\"open\"",
+        ShadowRootMode::Closed => "<template shadowrootmode=\"closed\"",
+    });
+    for (flag, name) in [
+        (data.delegates_focus, "delegatesfocus"),
+        (data.serializable, "serializable"),
+        (data.clonable, "clonable"),
+    ] {
+        if flag {
+            out.push_str(" shadowroot");
+            out.push_str(name);
+            out.push_str("=\"\"");
+        }
+    }
+    out.push('>');
 }
 
 /// Runs the steps on a stack (the next step is the last).
-fn serialize(doc: &Document, mut stack: Vec<Step>) -> String {
+fn serialize(doc: &Document, mut stack: Vec<Step>, options: Option<&ShadowOptions>) -> String {
     let mut out = String::new();
     while let Some(step) = stack.pop() {
         let id = match step {
@@ -48,6 +112,10 @@ fn serialize(doc: &Document, mut stack: Vec<Step>) -> String {
                 out.push_str("</");
                 out.push_str(&name);
                 out.push('>');
+                continue;
+            }
+            Step::Root(data) => {
+                root_tag(&data, &mut out);
                 continue;
             }
             Step::Node(id) => id,
@@ -63,10 +131,7 @@ fn serialize(doc: &Document, mut stack: Vec<Step>) -> String {
                     continue;
                 }
                 stack.push(Step::EndTag(name));
-                let content = element.template_contents.unwrap_or(id);
-                let first = stack.len();
-                stack.extend(doc.children(content).map(Step::Node));
-                stack[first..].reverse();
+                stack.append(&mut children_steps(doc, id, options));
             }
             NodeData::Text(text) => {
                 let raw = doc.parent(id).is_some_and(|parent| {

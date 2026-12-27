@@ -19,7 +19,7 @@ use swb_dom::{
 
 use super::attrs::{self, validate_and_extract};
 use super::lists::{self, DocCollection};
-use super::{dom_result, string_replace_all};
+use super::{document_members as members, dom_result, string_replace_all};
 use crate::bindings::{self as b, Cx, Exception};
 use crate::generated as g;
 use crate::generated::types::DomStringOrElementCreationOptions;
@@ -44,6 +44,15 @@ fn body_element(dom: &Document, doc: NodeId) -> Option<NodeId> {
         dom.is_html_element(c, &local_name!("body"))
             || dom.is_html_element(c, &local_name!("frameset"))
     })
+}
+
+/// The `body` element of the document (not a `frameset`): the element that
+/// the obsolete color members of `Document` use (Chromium 148: a document
+/// with a `frameset` has none).
+fn plain_body(dom: &Document, doc: NodeId) -> Option<NodeId> {
+    let html = html_element(dom, doc)?;
+    dom.element_children(html)
+        .find(|&c| dom.is_html_element(c, &local_name!("body")))
 }
 
 /// The first `head` child of the html element ("the head element").
@@ -838,6 +847,93 @@ impl g::document::DocumentImpl for WebState {
     }
 
     parent_node_methods!("Document");
+
+    fn parse_html_unsafe(cx: &mut Cx<'_>, html: String) -> b::Result<NodeId> {
+        super::unsafe_html::parse_document(cx, &html)
+    }
+
+    fn last_modified(cx: &mut Cx<'_>, _this: NodeId) -> b::Result<String> {
+        members::last_modified(cx)
+    }
+
+    fn dir(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let html = html_element(dom(cx.rt)?, this);
+        Ok(members::dir(cx, html))
+    }
+
+    fn set_dir(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let html = html_element(dom(cx.rt)?, this);
+        members::set_attribute(cx, html, "dir", &value)
+    }
+
+    fn fg_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let body = plain_body(dom(cx.rt)?, this);
+        Ok(members::attribute(cx, body, "text"))
+    }
+
+    fn set_fg_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let body = plain_body(dom(cx.rt)?, this);
+        members::set_attribute(cx, body, "text", &value)
+    }
+
+    fn link_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let body = plain_body(dom(cx.rt)?, this);
+        Ok(members::attribute(cx, body, "link"))
+    }
+
+    fn set_link_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let body = plain_body(dom(cx.rt)?, this);
+        members::set_attribute(cx, body, "link", &value)
+    }
+
+    fn vlink_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let body = plain_body(dom(cx.rt)?, this);
+        Ok(members::attribute(cx, body, "vlink"))
+    }
+
+    fn set_vlink_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let body = plain_body(dom(cx.rt)?, this);
+        members::set_attribute(cx, body, "vlink", &value)
+    }
+
+    fn alink_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let body = plain_body(dom(cx.rt)?, this);
+        Ok(members::attribute(cx, body, "alink"))
+    }
+
+    fn set_alink_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let body = plain_body(dom(cx.rt)?, this);
+        members::set_attribute(cx, body, "alink", &value)
+    }
+
+    fn bg_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let body = plain_body(dom(cx.rt)?, this);
+        Ok(members::attribute(cx, body, "bgcolor"))
+    }
+
+    fn set_bg_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let body = plain_body(dom(cx.rt)?, this);
+        members::set_attribute(cx, body, "bgcolor", &value)
+    }
+
+    fn caret_range_from_point(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        x: i32,
+        y: i32,
+    ) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
+        crate::caret::range_from_point(cx, this, x, y)
+    }
+
+    fn caret_position_from_point(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        x: f64,
+        y: f64,
+        options: g::types::CaretPositionFromPointOptions,
+    ) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
+        crate::caret::position_from_point(cx, this, x, y, options)
+    }
 
     fn scrolling_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
         crate::cssom_view::scrolling_element(cx.rt, this)

@@ -176,14 +176,9 @@ const LATER: &[(&str, &[usize], &str)] = &[
         "`CSS.registerProperty` (backlog)",
     ),
     (
-        "cv-hidden-interaction",
-        &[8],
-        "`Element.checkVisibility` is not implemented (backlog)",
-    ),
-    (
         "cv-auto-state",
         &[1],
-        "`Element.checkVisibility` is not implemented (backlog)",
+        "`checkVisibility({contentVisibilityAuto: true})` is true for the content of an off-screen `content-visibility: auto` box: swb lays it out and paints it (the departure of `cv-auto-offscreen`, M26 step 6)",
     ),
     (
         "cv-details-content",

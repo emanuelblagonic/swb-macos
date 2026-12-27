@@ -178,6 +178,13 @@ partial interface Document {
   // user interaction
   boolean hasFocus();
 };
+
+// `lastModified` is always the current time: swb does not read the
+// `Last-Modified` header (M26 step 6; copied on 2026-12-27).
+partial interface Document {
+  readonly attribute DOMString lastModified;
+  [CEReactions] attribute DOMString dir;
+};
 Document includes GlobalEventHandlers;
 Document includes DocumentAndElementEventHandlers;
 
@@ -587,6 +594,9 @@ interface HTMLImageElement : HTMLElement {
   readonly attribute unsigned long naturalHeight;
   readonly attribute boolean complete;
   readonly attribute USVString currentSrc;
+  // CSSOM View (https://drafts.csswg.org/cssom-view/#extensions-to-the-htmlimageelement-interface).
+  readonly attribute long x;
+  readonly attribute long y;
   [CEReactions, Reflect, SwbKeywords="no-referrer no-referrer-when-downgrade same-origin origin strict-origin origin-when-cross-origin strict-origin-when-cross-origin unsafe-url"] attribute DOMString referrerPolicy;
   [CEReactions, Reflect, SwbKeywords="sync async auto", SwbMissing="auto", SwbInvalid="auto"] attribute DOMString decoding;
   [CEReactions, Reflect, SwbKeywords="lazy eager", SwbMissing="auto", SwbInvalid="auto"] attribute DOMString loading;

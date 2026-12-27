@@ -11,8 +11,10 @@
 // All of them reflect a content attribute. swb took the file from the
 // swb-macos fork (4e721b24) and added the members of `HTMLFrameElement` and
 // the plain ones of `HTMLMarqueeElement` (Chromium 148 has them; measured
-// in `tools/probes/obsolete-members.json`). Left out: the members of
-// `document`; `contentDocument` and `contentWindow` of frames; of the
+// in `tools/probes/obsolete-members.json`). M26 step 6 added the colors of
+// `Document` (copied on 2026-12-27; measured in
+// `tools/probes/dom-view-members.json`). Left out: `Document.clear()`,
+// `captureEvents()`, `releaseEvents()`; `contentDocument` and `contentWindow` of frames; of the
 // marquee `behavior`, `direction`, `loop`, `scrollAmount`, `scrollDelay`,
 // `start()` and `stop()`, which have their own rules; and the members of
 // `ARIAMixin` that reference elements.
@@ -245,4 +247,16 @@ partial interface HTMLMarqueeElement {
   [CEReactions, Reflect] attribute unsigned long hspace;
   [CEReactions, Reflect] attribute unsigned long vspace;
   [CEReactions, Reflect] attribute boolean trueSpeed;
+};
+
+// https://html.spec.whatwg.org/multipage/obsolete.html#Document-partial
+// They reflect the attributes `text`, `link`, `vlink`, `alink` and `bgcolor`
+// of the `body` element ("" without one, and nothing to set; a `frameset`
+// is no body element for them: measured).
+partial interface Document {
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString fgColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString linkColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString vlinkColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString alinkColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString bgColor;
 };

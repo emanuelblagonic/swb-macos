@@ -397,7 +397,8 @@ pub struct ShadowRootData {
     pub clonable: bool,
     /// The serializable flag.
     pub serializable: bool,
-    /// The declarative flag (always false in swb: no declarative roots).
+    /// The declarative flag: the root came from a `template` of
+    /// `setHTMLUnsafe()` and no `attachShadow()` has used it yet.
     pub declarative: bool,
     /// How many times the root moved to another document (wrapping), but
     /// for moves between a document and its template contents owner. The

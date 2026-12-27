@@ -205,6 +205,30 @@ pub enum ScrollAlign {
     End,
     /// `"nearest"`.
     Nearest,
+    /// `scrollIntoViewIfNeeded()`: no scroll for a visible box, the nearest
+    /// edge for a box that is partly visible, else the center.
+    CenterIfNeeded,
+}
+
+/// What `checkVisibility()` asks about an element.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ElementVisibility {
+    /// It has a box (neither it nor an ancestor has `display: none`, and no
+    /// `content-visibility: hidden` ancestor or closed `details` hides it).
+    pub rendered: bool,
+    /// Its `visibility` is `visible`.
+    pub visible: bool,
+    /// Neither it nor an ancestor has `opacity: 0`.
+    pub opaque: bool,
+}
+
+/// The caret position nearest to a point (`caretPositionFromPoint()`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaretHit {
+    /// The position in the text; for a text control its place in its parent.
+    pub boundary: swb_dom::Boundary,
+    /// The text control at the point with the UTF-16 offset in its value.
+    pub control: Option<(NodeId, u32)>,
 }
 
 /// A script scroll: each coordinate is a position or, with `by`, a delta;
@@ -2286,6 +2310,36 @@ pub trait EngineHost: Any {
 
     /// `document.scrollingElement`.
     fn scrolling_element(&mut self) -> Option<NodeId> {
+        None
+    }
+
+    /// What `checkVisibility()` asks about `element`, after a layout flush;
+    /// nothing is true for an element that is not in the document.
+    fn visibility(&mut self, element: NodeId) -> ElementVisibility {
+        let _ = element;
+        ElementVisibility::default()
+    }
+
+    /// The caret position nearest to the point (`x`, `y`) of the viewport,
+    /// after a layout flush; `None` without layout or text.
+    fn caret_at(&mut self, x: f64, y: f64) -> Option<CaretHit> {
+        let _ = (x, y);
+        None
+    }
+
+    /// The rectangle of the caret at the UTF-16 `offset` of the value of the
+    /// text control `control`, in viewport coordinates, after a flush.
+    fn control_caret_rect(&mut self, control: NodeId, offset: u32) -> Option<DomRect> {
+        let _ = (control, offset);
+        None
+    }
+
+    /// The place of the first border box of `element` in the viewport (the
+    /// `x` and `y` of an image): its layout position with the scroll offsets
+    /// and sticky offsets, without transforms, in whole px; `None` without a
+    /// box.
+    fn layout_origin(&mut self, element: NodeId) -> Option<(i32, i32)> {
+        let _ = element;
         None
     }
 

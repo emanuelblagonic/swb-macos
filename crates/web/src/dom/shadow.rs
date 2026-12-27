@@ -55,6 +55,10 @@ pub(super) fn attach_shadow(
             "NotSupportedError",
             "Shadow root cannot be created on a host which already hosts a shadow tree.",
         )),
+        Err(AttachError::Mode) => Err(Exception::dom(
+            "NotSupportedError",
+            "The requested mode does not match the existing declarative shadow root's mode",
+        )),
         Err(AttachError::Limit(error)) => super::dom_result(cx.rt, Err(error)),
     }
 }
@@ -160,6 +164,19 @@ impl g::shadow_root::ShadowRootImpl for WebState {
     fn set_inner_html(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
         let host = data(cx, this)?.host;
         super::markup::set_root_inner_html(cx, this, host, &value)
+    }
+
+    fn set_html_unsafe(cx: &mut Cx<'_>, this: NodeId, html: String) -> b::Result<()> {
+        let host = data(cx, this)?.host;
+        super::unsafe_html::set_html(cx, this, host, &html)
+    }
+
+    fn get_html(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        options: g::types::GetHTMLOptions,
+    ) -> b::Result<String> {
+        super::unsafe_html::get_html(cx, this, options)
     }
 
     fn style_sheets(cx: &mut Cx<'_>, this: NodeId) -> b::Result<swb_js::Gc<swb_js::Object>> {

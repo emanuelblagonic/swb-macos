@@ -67,6 +67,7 @@ CompressionStream:dwc
 DecompressionStream:dwc
 FontFace:dwc
 Screen:dwc
+CaretPosition:dwc
 CSSStyleDeclaration:dwc
 MediaList:dwc
 StyleSheet:dwc

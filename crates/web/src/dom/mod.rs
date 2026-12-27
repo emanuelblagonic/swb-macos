@@ -20,6 +20,7 @@ pub(crate) mod attr_node;
 pub(crate) mod attrs;
 mod character_data;
 mod document;
+mod document_members;
 mod element;
 pub(crate) mod element_lists;
 mod implementation;
@@ -30,6 +31,7 @@ pub(crate) mod shadow;
 pub(crate) mod string_map;
 pub(crate) mod token_list;
 pub(crate) mod tree_ops;
+mod unsafe_html;
 mod xml;
 
 use swb_dom::{DomError, NodeData, NodeId, ns};

@@ -441,8 +441,8 @@ const IMAGE_DEPARTURES: &[Departure] = &[
     (
         "new-image",
         10,
-        r#"["alt,src,srcset,sizes,crossOrigin,useMap,isMap,width,height,naturalWidth,naturalHeight,complete,currentSrc,referrerPolicy,decoding,loading,fetchPriority,name,lowsrc,align,hspace,vspace,longDesc,border,decode,constructor"]"#,
-        "the generator sorts the members of the IDL and lacks the non-standard members of Chromium; no `x` and `y` (M26 step 6); the obsolete members since M26 step 1",
+        r#"["alt,src,srcset,sizes,crossOrigin,useMap,isMap,width,height,naturalWidth,naturalHeight,complete,currentSrc,x,y,referrerPolicy,decoding,loading,fetchPriority,name,lowsrc,align,hspace,vspace,longDesc,border,decode,constructor"]"#,
+        "the generator keeps the order of the IDL files and lacks the non-standard members of Chromium (`browsingTopics`, `attributionSrc`, `sharedStorageWritable`); the obsolete members since M26 step 1, `x` and `y` since step 6",
     ),
     (
         "stylesheets",
@@ -706,8 +706,8 @@ const PARSER_PAUSE: &str = "the parser pauses for custom element reactions only 
      token (ADR 0035 \"4c implementation notes\")";
 
 const STEPS: &str = "the case has input steps: it runs in `crates/automation/tests/real_input.rs`";
-const DECLARATIVE: &str = "backlog (ADR 0036 section 10): declarative shadow roots and the \
-     serialization of roots (`getHTML`, `setHTMLUnsafe`, `parseHTMLUnsafe`)";
+const DECLARATIVE: &str = "backlog (ADR 0036 section 10): the parser of the page makes no \
+     declarative shadow roots (`setHTMLUnsafe` and `parseHTMLUnsafe` do, M26 step 6)";
 
 const LAYER_HISTORY: &str = "Chromium keeps the cascade layer order of the previous style \
      update while no layer with style rules appears that the update before did not have, also \
@@ -722,25 +722,18 @@ const SHADOW_DEPARTURES: &[Departure] = &[
     (
         "api-surface",
         1,
-        r#""activeElement,adoptedStyleSheets,clonable,constructor,delegatesFocus,elementFromPoint,elementsFromPoint,fullscreenElement,getAnimations,host,innerHTML,mode,onslotchange,pointerLockElement,serializable,slotAssignment,styleSheets""#,
+        r#""activeElement,adoptedStyleSheets,clonable,constructor,delegatesFocus,elementFromPoint,elementsFromPoint,fullscreenElement,getAnimations,getHTML,host,innerHTML,mode,onslotchange,pointerLockElement,serializable,setHTMLUnsafe,slotAssignment,styleSheets""#,
         "`ShadowRoot` lacks the members that ADR \
-         0036 section 9 leaves out of M10 \
-         (`getHTML`, `setHTML`, `setHTMLUnsafe`, `getSelection`, \
+         0036 section 9 leaves out (`setHTML`, `getSelection`, \
          `pictureInPictureElement`, \
-         `customElementRegistry`)",
+         `customElementRegistry`); `getHTML` and `setHTMLUnsafe` came with M26 step 6",
     ),
     (
         "api-surface",
         3,
-        r#""attachShadow:true,shadowRoot:true,slot:true,assignedSlot:true,part:false,getHTML:false,setHTMLUnsafe:false,customElementRegistry:false""#,
-        "`Element.part`, `getHTML`, `setHTMLUnsafe` and scoped registries \
-         (`customElementRegistry`) are backlog (roadmap; ADR 0036 sections 9 and 10)",
-    ),
-    (
-        "api-surface",
-        4,
-        r#""true,true,undefined,function,0,true,true,1,0,0""#,
-        "`Document.parseHTMLUnsafe` is backlog (ADR 0036 section 10)",
+        r#""attachShadow:true,shadowRoot:true,slot:true,assignedSlot:true,part:false,getHTML:true,setHTMLUnsafe:true,customElementRegistry:false""#,
+        "`Element.part` and scoped registries (`customElementRegistry`) are \
+         backlog (roadmap; ADR 0036 sections 9 and 10)",
     ),
     (
         "root-properties",

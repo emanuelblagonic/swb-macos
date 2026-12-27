@@ -379,6 +379,14 @@ impl g::html_image_element::HTMLImageElementImpl for WebState {
         image_size(cx, this, "height", false)
     }
 
+    fn x(cx: &mut Cx<'_>, this: NodeId) -> b::Result<i32> {
+        Ok(crate::cssom_view::image_place(cx.rt, this)?.0)
+    }
+
+    fn y(cx: &mut Cx<'_>, this: NodeId) -> b::Result<i32> {
+        Ok(crate::cssom_view::image_place(cx.rt, this)?.1)
+    }
+
     fn natural_width(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {
         Ok(engine_mut(cx.rt)?.image_info(this).natural_width)
     }

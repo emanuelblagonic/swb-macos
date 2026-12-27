@@ -21,9 +21,11 @@
 //   Orientation; `ScreenOrientation` has `type` and `angle` only (no
 //   `lock`, `unlock`, `onchange`). The enums `OrientationType` is
 //   `DOMString` here.
-// - Document: no `caretPositionFromPoint`. Element: no `getBoxQuads`,
-//   `checkVisibility`, `currentCSSZoom`. The `MouseEvent` part is in
-//   pointer-events.idl.
+// - Element: no `getBoxQuads`, `currentCSSZoom`. The `MouseEvent` part is in
+//   pointer-events.idl. M26 step 6 added `caretPositionFromPoint` (with the
+//   `shadowRoots` option of Chromium 148), `CaretPosition`, the non-standard
+//   `caretRangeFromPoint` and `scrollIntoViewIfNeeded` (both Chromium's,
+//   measured), `checkVisibility` and `x` and `y` of `HTMLImageElement`.
 // - The specification's scroll methods return `Promise<ScrollResult>`.
 //   Chromium 148 returns `undefined`, and a rejected promise instead of an
 //   exception when an argument does not convert (`scrollTo(5)`,
@@ -116,6 +118,29 @@ partial interface Document {
   Element? elementFromPoint(double x, double y);
   sequence<Element> elementsFromPoint(double x, double y);
   readonly attribute Element? scrollingElement;
+
+  CaretPosition? caretPositionFromPoint(double x, double y, optional CaretPositionFromPointOptions options = {});
+  // Not in the specification; Chromium has it (measured, version 148).
+  [NewObject] Range? caretRangeFromPoint(optional long x = 0, optional long y = 0);
+};
+
+dictionary CaretPositionFromPointOptions {
+  sequence<ShadowRoot> shadowRoots = [];
+};
+
+[Exposed=Window]
+interface CaretPosition {
+  readonly attribute Node offsetNode;
+  readonly attribute unsigned long offset;
+  [NewObject] DOMRect? getClientRect();
+};
+
+dictionary CheckVisibilityOptions {
+  boolean checkOpacity = false;
+  boolean checkVisibilityCSS = false;
+  boolean contentVisibilityAuto = false;
+  boolean opacityProperty = false;
+  boolean visibilityProperty = false;
 };
 
 // The `DocumentOrShadowRoot` members of CSSOM View for shadow roots (as
@@ -151,6 +176,10 @@ partial interface Element {
   readonly attribute long clientLeft;
   readonly attribute long clientWidth;
   readonly attribute long clientHeight;
+
+  boolean checkVisibility(optional CheckVisibilityOptions options = {});
+  // Not in the specification; Chromium has it (measured, version 148).
+  undefined scrollIntoViewIfNeeded(optional boolean centerIfNeeded = true);
 };
 
 partial interface HTMLElement {

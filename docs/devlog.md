@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M26 step 6, declarative roots and view members
+
+- Declarative shadow roots of scripts, the view members and small
+  `Document` members from the fork (0d6be9d4, ADR 0036 amendment),
+  measured again in Chromium 148: `shadowrootslotassignment` is ignored,
+  `attachShadow()` on a declarative root keeps the template's flags, the
+  caret follows the element at the point (the fork took the nearest text).
+- Decision: `lastModified` stays the current time (swb does not keep the
+  `Last-Modified` header of a document; a listed departure).
+- The full check: fmt, clippy and cargo-deny passed; `just tools-check`
+  had 4 failures because Playwright's Chromium 148 (build 1223) was gone
+  from `~/.cache/ms-playwright` (another project's Playwright removed it at
+  17:53; none of the 4 tests reads step 6's code); `just test` then found
+  one departure row of `small_gaps.rs` that step 6 changed (`ShadowRoot`
+  has `getHTML` and `setHTMLUnsafe`), fixed and its test binary run again.
+
 ## 2026-12-27: M26 step 5b, control members and button commands
 
 - `valueAsNumber`, `valueAsDate`, `stepUp()`, `stepDown()` and button

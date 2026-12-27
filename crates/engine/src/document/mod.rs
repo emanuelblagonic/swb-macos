@@ -67,6 +67,7 @@ mod script_actions;
 mod script_fonts;
 mod script_forms;
 mod script_validity;
+mod script_view;
 mod scripts;
 mod shadow_styles;
 mod smil;
@@ -1546,6 +1547,22 @@ impl swb_web::EngineHost for DocumentState {
 
     fn scrolling_element(&mut self) -> Option<NodeId> {
         self.script_scrolling_element()
+    }
+
+    fn visibility(&mut self, element: NodeId) -> swb_web::ElementVisibility {
+        self.script_visibility(element)
+    }
+
+    fn caret_at(&mut self, x: f64, y: f64) -> Option<swb_web::CaretHit> {
+        self.script_caret_at(x, y)
+    }
+
+    fn control_caret_rect(&mut self, control: NodeId, offset: u32) -> Option<swb_web::DomRect> {
+        self.script_control_caret_rect(control, offset)
+    }
+
+    fn layout_origin(&mut self, element: NodeId) -> Option<(i32, i32)> {
+        self.script_layout_origin(element)
     }
 
     fn viewport(&self) -> swb_web::Viewport {

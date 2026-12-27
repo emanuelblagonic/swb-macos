@@ -51,6 +51,12 @@ pub trait ShadowRootImpl: b::Host {
     /// `readonly attribute Element? pointerLockElement`.
     fn pointer_lock_element(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<b::NodeId>>;
 
+    /// `undefined setHTMLUnsafe(DOMString html)`.
+    fn set_html_unsafe(cx: &mut b::Cx<'_>, this: b::NodeId, html: String) -> b::Result<()>;
+
+    /// `DOMString getHTML(optional GetHTMLOptions options)`.
+    fn get_html(cx: &mut b::Cx<'_>, this: b::NodeId, options: super::types::GetHTMLOptions) -> b::Result<String>;
+
     /// `Element? elementFromPoint(double x, double y)`.
     fn element_from_point(cx: &mut b::Cx<'_>, this: b::NodeId, x: f64, y: f64) -> b::Result<Option<b::NodeId>>;
 
@@ -194,6 +200,27 @@ fn get_pointer_lock_element<H: ShadowRootImpl>(rt: &mut swb_js::Runtime, call: &
     })
 }
 
+fn op_set_html_unsafe<H: ShadowRootImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("ShadowRoot", "setHTMLUnsafe"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SHADOW_ROOT)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
+        b::ce::scope(rt, |rt| <H as ShadowRootImpl>::set_html_unsafe(&mut b::Cx::new(rt, call, super::SHADOW_ROOT), this, a0))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_get_html<H: ShadowRootImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("ShadowRoot", "getHTML"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::SHADOW_ROOT)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { super::types::GetHTMLOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::GetHTMLOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(0))? };
+        let result = <H as ShadowRootImpl>::get_html(&mut b::Cx::new(rt, call, super::SHADOW_ROOT), this, a0)?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
 fn op_element_from_point<H: ShadowRootImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("ShadowRoot", "elementFromPoint"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::SHADOW_ROOT)?;
@@ -250,6 +277,8 @@ pub fn define<H: ShadowRootImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js
     rt.define_method(realm, target, "elementFromPoint", 2, op_element_from_point::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "elementsFromPoint", 2, op_elements_from_point::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getAnimations", 0, op_get_animations::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "getHTML", 0, op_get_html::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "setHTMLUnsafe", 1, op_set_html_unsafe::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

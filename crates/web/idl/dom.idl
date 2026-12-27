@@ -29,7 +29,8 @@
 // DOMImplementation has `createDocument` and XMLDocument exists (ADR 0069);
 // Document lacks the other members that the roadmap backlog lists;
 // Element has `slot`, `attachShadow`, `shadowRoot` and `assignedSlot` since
-// M10 sub-feature 5a (ADR 0036; not `getHTML`, `setHTMLUnsafe` and `part`);
+// M10 sub-feature 5a (ADR 0036), `getHTML` and `setHTMLUnsafe` (HTML §8.5,
+// copied on 2026-12-27, M26 step 6; not `setHTML` and `part`);
 // the members of InnerHTML and
 // insertAdjacentHTML come from the DOM Parsing specification and sit on
 // Element (Chromium: Element has them, DocumentFragment does not);
@@ -308,6 +309,21 @@ interface ShadowRoot : DocumentFragment {
   attribute EventHandler onslotchange;
 
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString innerHTML;
+
+  // HTML §8.5 "DOM parsing and serialization APIs" (copied on 2026-12-27,
+  // https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html).
+  // `(TrustedHTML or DOMString)` is `DOMString`: swb has no Trusted Types.
+  [CEReactions] undefined setHTMLUnsafe(DOMString html);
+  DOMString getHTML(optional GetHTMLOptions options = {});
+};
+
+dictionary GetHTMLOptions {
+  boolean serializableShadowRoots = false;
+  sequence<ShadowRoot> shadowRoots = [];
+};
+
+partial interface Document {
+  static Document parseHTMLUnsafe(DOMString html);
 };
 
 enum ShadowRootMode { "open", "closed" };
@@ -425,6 +441,8 @@ interface Element : Node {
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString innerHTML;
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString outerHTML;
   [CEReactions] undefined insertAdjacentHTML(DOMString position, DOMString text);
+  [CEReactions] undefined setHTMLUnsafe(DOMString html);
+  DOMString getHTML(optional GetHTMLOptions options = {});
 };
 
 // `[SwbNullIsInvalid]`: Chromium's `attachShadow(null)` throws "The provided

@@ -40,7 +40,48 @@ use swb_web::{
 };
 
 use super::DocumentState;
+use crate::forms::{ControlType, InputType, display_offset};
 use crate::scrollers::Align;
+
+/// How many children of a node the search for the caret position at a point
+/// looks at, and how many levels it descends
+/// ([`DocumentState::script_caret_below`]).
+const CARET_CHILDREN: usize = 4096;
+const CARET_LEVELS: usize = 64;
+
+/// The vertical and the horizontal distance from `point` to `rect` (0 inside
+/// it), in this order, so that comparisons find the nearest line first.
+fn distance(point: Point, rect: Rect) -> (f32, f32) {
+    let along = |v: f32, start: f32, end: f32| {
+        if v < start {
+            start - v
+        } else if v > end {
+            v - end
+        } else {
+            0.0
+        }
+    };
+    (
+        along(point.y, rect.y, rect.bottom()),
+        along(point.x, rect.x, rect.right()),
+    )
+}
+
+/// The child that [`DocumentState::script_caret_below`] has found nearest:
+/// its distance, the child, and the text piece for a text node.
+type Nearest<'a> = ((f32, f32), NodeId, Option<&'a TextPiece>);
+
+/// Makes `child` the nearest one if `key` is shorter than the distance so far.
+fn nearer<'a>(
+    best: &mut Option<Nearest<'a>>,
+    key: (f32, f32),
+    child: NodeId,
+    piece: Option<&'a TextPiece>,
+) {
+    if best.is_none_or(|(k, ..)| key < k) {
+        *best = Some((key, child, piece));
+    }
+}
 
 /// The first box fragment of an element in the fragment tree: the children
 /// list that holds it and its index (`None` for the root fragment).
@@ -173,7 +214,7 @@ fn finite(value: f64) -> f32 {
 impl DocumentState {
     /// The layout flush of a geometry query; false if there is no layout
     /// or `node` is not in the document.
-    fn geometry_flush(&mut self, node: NodeId) -> bool {
+    pub(super) fn geometry_flush(&mut self, node: NodeId) -> bool {
         self.geometry_layout() && self.dom.is_connected(node)
     }
 
@@ -273,6 +314,203 @@ impl DocumentState {
                 height: f64::from(r.height),
             })
             .collect()
+    }
+
+    /// The place of the first border box of `node` in the viewport for the
+    /// `x` and `y` of an image (CSSOM View "x" of `HTMLImageElement`;
+    /// Chromium 148, measured in `tools/probes/dom-view-members.json`): the
+    /// border box as painted, with the scroll offsets of the scroll
+    /// containers, the scroll of the viewport (not for a fixed box) and
+    /// sticky positioning, but not moved by transforms, cut to whole px
+    /// toward zero. Where a transform applies (the box or an ancestor has
+    /// one), the box is the one that layout placed, and the sticky offsets
+    /// of its ancestors do not count (departure; the two do not occur
+    /// together in practice).
+    pub(crate) fn script_layout_origin(&mut self, node: NodeId) -> Option<(i32, i32)> {
+        if !self.geometry_flush(node) {
+            return None;
+        }
+        let transformed = {
+            let styles = self.styles.as_ref()?;
+            std::iter::once(node)
+                .chain(self.dom.flat_ancestors(node))
+                .any(|n| styles.get(n).is_some_and(|s| s.has_transform()))
+        };
+        let (x, y) = if transformed {
+            let first = self.box_geometry(node)?.first;
+            let moved = first.origin() + self.sticky_shift(node, first);
+            let styles = self.styles.as_ref()?;
+            let (chain, fixed) = self
+                .scrollers
+                .chain_and_fixed(&self.dom, styles, node, false);
+            let scrolled = chain
+                .into_iter()
+                .fold(Point::default(), |sum, s| sum + self.scrollers.offset(s));
+            let viewport = if fixed { Point::default() } else { self.scroll };
+            let scale = self.view.scale;
+            (
+                unit(moved.x - scrolled.x - viewport.x, scale),
+                unit(moved.y - scrolled.y - viewport.y, scale),
+            )
+        } else {
+            let painted = *self.painted_rects(node).first()?;
+            (painted.x - self.scroll.x, painted.y - self.scroll.y)
+        };
+        let cut = |v: f32| f64::from(v).trunc() as i32;
+        Some((cut(x), cut(y)))
+    }
+
+    /// The caret position at `point` (viewport coordinates) below `start`, the
+    /// element that the point hits, as Chromium 148 finds it (measured): from
+    /// `start` down, the child with the nearest box (the vertical distance
+    /// first, then the horizontal one; boxes that are not visible are
+    /// skipped, as are floats and out-of-flow positioned ones) takes the
+    /// point; at a text node, the nearest caret stop of
+    /// the nearest line; at an element without children the start of the
+    /// element; at an image, a frame or a control the place before it, or
+    /// after it for a point in its right half. Each level looks at the first
+    /// [`CARET_CHILDREN`] children, and the descent has [`CARET_LEVELS`]
+    /// levels at most, so a page cannot make a call expensive.
+    pub(crate) fn script_caret_below(
+        &mut self,
+        start: NodeId,
+        point: Point,
+    ) -> Option<swb_dom::Boundary> {
+        self.update_rect_index();
+        {
+            let (index, tree) = (self.client_rects.as_mut()?, self.fragments.as_ref()?);
+            index
+                .texts
+                .get_or_insert_with(|| index_texts(tree, &index.offsets, index.scroll));
+        }
+        let index = self.client_rects.as_ref()?;
+        let texts = index.texts.as_ref()?;
+        let styles = self.styles.as_ref()?;
+        let at = Point::new(point.x + self.scroll.x, point.y + self.scroll.y);
+        let mut node = start;
+        for _ in 0..CARET_LEVELS {
+            if self.caret_is_atomic(node) {
+                let rect = index.rects.get(&node).and_then(|r| r.first())?;
+                let after = 2.0 * (at.x - rect.x) > rect.width;
+                let parent = self.dom.parent(node)?;
+                let place = self.dom.children(parent).position(|n| n == node)?;
+                let at = u32::try_from(place + usize::from(after)).ok()?;
+                return Some(swb_dom::Boundary::new(parent, at));
+            }
+            let visible = styles
+                .get(node)
+                .is_none_or(|s| s.visibility == swb_style::Visibility::Visible);
+            // The nearest child: its distance and the text piece of a text.
+            let mut best: Option<Nearest<'_>> = None;
+            for child in self.dom.children(node).take(CARET_CHILDREN) {
+                if self.dom.node(child).as_text().is_some() {
+                    if !visible {
+                        continue;
+                    }
+                    for piece in texts.get(&child).into_iter().flatten() {
+                        nearer(&mut best, distance(at, piece.rect), child, Some(piece));
+                    }
+                } else if styles.get(child).is_some_and(|s| {
+                    s.visibility == swb_style::Visibility::Visible
+                        && !matches!(s.position, Position::Absolute | Position::Fixed)
+                        && s.float == swb_style::Float::None
+                }) {
+                    for rect in index.rects.get(&child).into_iter().flatten() {
+                        nearer(&mut best, distance(at, *rect), child, None);
+                    }
+                }
+            }
+            let Some((_, child, piece)) = best else {
+                return Some(swb_dom::Boundary::new(node, 0));
+            };
+            if let Some(piece) = piece {
+                let x = at.x - piece.rect.x;
+                let stop = piece
+                    .carets
+                    .iter()
+                    .min_by(|a, b| (a.x - x).abs().total_cmp(&(b.x - x).abs()))?;
+                return Some(swb_dom::Boundary::new(child, stop.offset));
+            }
+            node = child;
+        }
+        Some(swb_dom::Boundary::new(node, 0))
+    }
+
+    /// Where `point` (viewport coordinates) lies against the lines of the
+    /// text control `control`: `Less` above the first line, `Greater` below
+    /// the last one, `None` between them or without text. The caret there
+    /// is at the start or the end of the text (Chromium 148, measured).
+    pub(crate) fn script_control_caret_side(
+        &mut self,
+        control: NodeId,
+        point: Point,
+    ) -> Option<std::cmp::Ordering> {
+        self.update_rect_index();
+        let (index, tree) = (self.client_rects.as_mut()?, self.fragments.as_ref()?);
+        let texts = index
+            .texts
+            .get_or_insert_with(|| index_texts(tree, &index.offsets, index.scroll));
+        let pieces = texts.get(&control)?;
+        let y = point.y + self.scroll.y;
+        let top = pieces.iter().map(|p| p.rect.y).fold(f32::MAX, f32::min);
+        let bottom = pieces
+            .iter()
+            .map(|p| p.rect.bottom())
+            .fold(f32::MIN, f32::max);
+        if y < top {
+            Some(std::cmp::Ordering::Less)
+        } else if y >= bottom {
+            Some(std::cmp::Ordering::Greater)
+        } else {
+            None
+        }
+    }
+
+    /// The rectangle of the caret at the UTF-16 `offset` of the value of the
+    /// text control `control`, in viewport coordinates: the last caret stop
+    /// of the control's text at or before the offset, `None` for a control
+    /// without text or an offset outside the value.
+    pub(crate) fn script_control_caret_rect(
+        &mut self,
+        control: NodeId,
+        offset: u32,
+    ) -> Option<DomRect> {
+        if !self.geometry_flush(control) {
+            return None;
+        }
+        let state = self.forms.value().get(control)?;
+        let value = state.edit.text();
+        let password = state.ty == ControlType::Input(InputType::Password);
+        let byte = byte_of_utf16(value, offset)?;
+        let shown = u32::try_from(display_offset(value, byte, password)).ok()?;
+        self.update_rect_index();
+        let (index, tree) = (self.client_rects.as_mut()?, self.fragments.as_ref()?);
+        let texts = index
+            .texts
+            .get_or_insert_with(|| index_texts(tree, &index.offsets, index.scroll));
+        let Some(pieces) = texts.get(&control) else {
+            // A control without text: an empty rectangle (Chromium).
+            return Some(DomRect::default());
+        };
+        let mut best: Option<(u32, usize, f32)> = None;
+        for (i, piece) in pieces.iter().enumerate() {
+            for stop in piece.carets.iter().filter(|c| c.offset <= shown) {
+                if best.is_none_or(|(at, ..)| stop.offset >= at) {
+                    best = Some((stop.offset, i, stop.x));
+                }
+            }
+        }
+        let Some((_, i, x)) = best else {
+            return Some(DomRect::default());
+        };
+        let rect = mapped(pieces, (piece_box(pieces.get(i)?, (x, x)), i));
+        let scroll = self.scroll;
+        Some(DomRect {
+            x: f64::from(rect.x) - f64::from(scroll.x),
+            y: f64::from(rect.y) - f64::from(scroll.y),
+            width: f64::from(rect.width),
+            height: f64::from(rect.height),
+        })
     }
 
     /// `getClientRects()` of `node`, in viewport coordinates.
@@ -908,6 +1146,7 @@ fn align(position: ScrollAlign) -> Align {
         ScrollAlign::Center => Align::Center,
         ScrollAlign::End => Align::End,
         ScrollAlign::Nearest => Align::Nearest,
+        ScrollAlign::CenterIfNeeded => Align::CenterIfNeeded(None),
     }
 }
 
@@ -1195,4 +1434,17 @@ fn mapped(pieces: &[TextPiece], (rect, piece): Line) -> Rect {
 fn clamp(rect: Rect) -> Rect {
     let c = swb_style::Length::clamp_px;
     Rect::new(c(rect.x), c(rect.y), c(rect.width), c(rect.height))
+}
+
+/// The byte offset in `text` of the UTF-16 offset `offset` (rounded up to
+/// the end of a character that it falls inside); `None` past the end.
+fn byte_of_utf16(text: &str, offset: u32) -> Option<usize> {
+    let mut units = 0u32;
+    for (byte, c) in text.char_indices() {
+        if units >= offset {
+            return Some(byte);
+        }
+        units += u32::try_from(c.len_utf16()).ok()?;
+    }
+    (units >= offset).then_some(text.len())
 }

@@ -859,7 +859,7 @@ main):
    `dom/src/internals.rs`, `dom/src/custom.rs`, `dom/src/microsyntax.rs`,
    `web/src/html/numbers.rs`, `command.rs`, `engine/src/forms/numbers.rs`,
    `custom.rs`).
-6. Works item 7. Fork: 0d6be9d4 (`dom/src/shadow/declarative.rs`,
+6. Works item 7 (done, results below). Fork: 0d6be9d4 (`dom/src/shadow/declarative.rs`,
    `web/src/dom/unsafe_html.rs`, `document_members.rs`,
    `web/src/caret.rs`, `engine/src/document/script_view.rs`).
 7. Works item 8. Fork: 3c61292c (`canvas/src/text.rs`,
@@ -1003,6 +1003,20 @@ and measures them in Chromium 148.
 - Probe `dom-control-members.json` (10 cases, Chromium 148). Departures:
   the type of a button after a script removes its command (9 rows);
   decimal steps of large numbers (2 rows). Four hostile cases.
+- Review: no must-fix or should-fix finding; the nits fixed.
+
+### M26 step 6: results (2026-12-27)
+
+- `setHTMLUnsafe()`, `Document.parseHTMLUnsafe()` and `getHTML()` with
+  declarative shadow roots (ADR 0036 amendment); `checkVisibility()`,
+  `scrollIntoViewIfNeeded()`, `caretRangeFromPoint()`,
+  `caretPositionFromPoint()`, `CaretPosition`, `x` and `y` of images;
+  `Document.lastModified`, `dir` and the body colors.
+- Probe `dom-view-members.json` (8 cases, 363 rows, Chromium 148).
+  Departures: `lastModified` ignores the header; the carets only in the
+  window's document, with a cap of 4,096 children per level; an `area` in
+  `checkVisibility()`; `setHTMLUnsafe()` in XML documents; and others in
+  ADR 0036. Four hostile cases.
 - Review: no must-fix or should-fix finding; the nits fixed.
 
 ## M27: editing and sockets (planned)
@@ -1319,7 +1333,8 @@ findings to the area where they belong.
 - `content-visibility: auto`: does not skip off-screen boxes (no relevance,
   no remembered `contain-intrinsic-size: auto`, no
   `contentvisibilityautostatechange`). Chromium computes relevance after the
-  first frame, so a JS-off page has two states. No `checkVisibility()`, no
+  first frame, so a JS-off page has two states. `checkVisibility()` takes the
+  content as visible (M26 step 6), no
   find in page for `hidden=until-found`; the `scrollHeight` of a box with
   skipped contents is 0 (Chromium gives the content's overflow). (M10 7b)
 
@@ -3202,8 +3217,7 @@ findings to the area where they belong.
   (M10 feature 9)
 - Range and Selection, found in 9b-1 (ADR 0039): `Selection.modify`,
   `Range.expand` and `ShadowRoot.getSelection` (Chromium has them, no
-  fixture uses them); `caretRangeFromPoint` and `caretPositionFromPoint`
-  (GitHub's code view tests for them); the probe step format has no triple
+  fixture uses them); the probe step format has no triple
   click (`clickCount` 3); a `StaticRange` with an `Attr` container gives a
   TypeError (Chromium: InvalidNodeTypeError); the index of a node is a
   sibling walk (no index cache), so the range steps of one change near the
@@ -3568,10 +3582,11 @@ findings to the area where they belong.
 
 #### Shadow DOM, custom elements and the top layer
 
-- Shadow DOM, missing APIs: declarative shadow roots (`<template
-  shadowrootmode>`, html5ever's `attach_declarative_shadow`) with `getHTML`,
-  `setHTMLUnsafe`, `parseHTMLUnsafe` (probe cases `declarative-js-on`,
-  layout `declarative-js-off`; no fixture has them); `exportparts`; the
+- Shadow DOM, missing APIs: declarative shadow roots made by the parser of the
+  page (`<template shadowrootmode>`, html5ever's `attach_declarative_shadow`;
+  probe cases `declarative-js-on`, layout `declarative-js-off`; no fixture has
+  them; `setHTMLUnsafe`, `parseHTMLUnsafe` and `getHTML` make and write
+  them since M26 step 6); `exportparts`; the
   engine's selection and copy in flat tree order (shadow text is not
   selected). (M10, ADR 0036)
 - Shadow DOM, found in 5b: `selectstart` goes to the shadow hit node and
@@ -3778,8 +3793,8 @@ findings to the area where they belong.
   host of the window (Chromium: not measured on an http page). (M26 step 2)
 - `web`: `p::-webkit-foo` throws `SyntaxError` (Chromium accepts unknown
   prefixed pseudo-elements); `createHTMLDocument` documents report
-  `readyState` `complete` (Chromium: `loading`); `designMode`,
-  `setHTMLUnsafe` and `getHTML` are missing. Not in the probe. (M8 feature
+  `readyState` `complete` (Chromium: `loading`); `designMode` is missing
+  (M27 plans it). Not in the probe. (M8 feature
   6b)
 - DOM: html5ever, fragment case with a `table` context: after a `thead`
   start tag, later `tbody`, `tfoot` and `thead` start tags are ignored
@@ -3803,8 +3818,23 @@ findings to the area where they belong.
 - Obsolete members and ARIA (M26 step 1): `HTMLMarqueeElement` has only its plain
   members (not `behavior`, `direction`, `loop`, `scrollAmount`, `scrollDelay`,
   `start()`, `stop()`), `HTMLFrameElement` not `contentDocument` and `contentWindow`,
-  `Document` none of its obsolete members (`bgColor`, `fgColor`, `linkColor`, ...), and
+  `Document` not `clear()`, `captureEvents()` and `releaseEvents()` (its colors since M26 step 6), and
   `Element` none of the element-reference ARIA members (`ariaControlsElements`, ...); the ARIA reflection is the string one.
+- Declarative roots and view members (M26 step 6, ADR 0036 amendment): `Document.lastModified`
+  ignores the `Last-Modified` header; `checkVisibility()` is true for an
+  `area` in Chromium and for the content of off-screen `content-visibility:
+  auto` boxes with `contentVisibilityAuto` (false in Chromium), and a frame
+  with `display: none` has boxes; the carets are only those of the window's
+  document and the descent ignores transforms and `display: contents`;
+  `setHTMLUnsafe()` in an XML document parses XML (Chromium: HTML);
+  `Document.linkColor` restyles existing links (Chromium does not); the
+  fragment parser stops at 511 levels (Chromium 512); `disabledFeatures:
+  ['shadow']` does not stop a declarative root; no `Element.setHTML()`,
+  `Element.part`, `shadowrootcustomelementregistry` and `Document.parseHTML`
+  (Sanitizer API); the `x` and `y` of `SVGImageElement` are missing; swb's
+  layout did not match Chromium's for `dir=rtl` set by a script on the `html`
+  element and for `writing-mode: vertical-rl` in the `x` rows of a dropped
+  probe case (separate backlog items of layout, not measured further).
 - `document.all`, not copied from Chromium: an element with an empty `id`
   attribute answers `document.all['']`; the same `HTMLCollection` for
   repeated `namedItem` calls with one name (also for the other collections,
@@ -3934,9 +3964,7 @@ findings to the area where they belong.
 - `web`: no `window.visualViewport` (Chromium has it; a zoom step fires
   its `resize`, and the probe cases of M24 read `width`, `height` and
   `scale`; `crates/automation/tests/zoom.rs` gives the pages a stand-in). `behavior: 'smooth'`
-  is instant (Chromium animates). There is no `scrollIntoViewIfNeeded`
-  (Chromium only, used by some sites), `caretPositionFromPoint` or
-  `caretRangeFromPoint`; `Screen` has no `onchange` or `isExtended`;
+  is instant (Chromium animates). `Screen` has no `onchange` or `isExtended`;
   `screen` is the viewport times the zoom (M24 step 3), also in the GUI. The table's `clientWidth` and
   `clientHeight` are not the wrapper box's (Chromium includes the caption).
   (M8 feature 7b1 and its review) `screen.orientation.lock` is missing too

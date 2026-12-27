@@ -27,6 +27,12 @@ pub trait HTMLImageElementImpl: b::Host {
     /// `readonly attribute USVString currentSrc`.
     fn current_src(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
 
+    /// `readonly attribute long x`.
+    fn x(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<i32>;
+
+    /// `readonly attribute long y`.
+    fn y(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<i32>;
+
     /// `Promise<undefined> decode()`.
     fn decode(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -226,6 +232,22 @@ fn get_current_src<H: HTMLImageElementImpl>(rt: &mut swb_js::Runtime, call: &swb
         let this = b::glue::this_node(rt, call, super::HTML_IMAGE_ELEMENT)?;
         let result = <H as HTMLImageElementImpl>::current_src(&mut b::Cx::new(rt, call, super::HTML_IMAGE_ELEMENT), this)?;
         Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn get_x<H: HTMLImageElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLImageElement", "x"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_IMAGE_ELEMENT)?;
+        let result = <H as HTMLImageElementImpl>::x(&mut b::Cx::new(rt, call, super::HTML_IMAGE_ELEMENT), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
+    })
+}
+
+fn get_y<H: HTMLImageElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLImageElement", "y"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_IMAGE_ELEMENT)?;
+        let result = <H as HTMLImageElementImpl>::y(&mut b::Cx::new(rt, call, super::HTML_IMAGE_ELEMENT), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
     })
 }
 
@@ -477,6 +499,8 @@ pub fn define<H: HTMLImageElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> 
     rt.define_accessor(realm, target, "naturalHeight", (Some(get_natural_height::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "complete", (Some(get_complete::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "currentSrc", (Some(get_current_src::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "x", (Some(get_x::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "y", (Some(get_y::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "referrerPolicy", (Some(get_referrer_policy::<H> as swb_js::NativeFn), Some(set_referrer_policy::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "decoding", (Some(get_decoding::<H> as swb_js::NativeFn), Some(set_decoding::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "loading", (Some(get_loading::<H> as swb_js::NativeFn), Some(set_loading::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;

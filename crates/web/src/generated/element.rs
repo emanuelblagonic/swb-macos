@@ -174,6 +174,12 @@ pub trait ElementImpl: b::Host {
     /// `undefined insertAdjacentHTML(DOMString position, DOMString text)`.
     fn insert_adjacent_html(cx: &mut b::Cx<'_>, this: b::NodeId, position: String, text: String) -> b::Result<()>;
 
+    /// `undefined setHTMLUnsafe(DOMString html)`.
+    fn set_html_unsafe(cx: &mut b::Cx<'_>, this: b::NodeId, html: String) -> b::Result<()>;
+
+    /// `DOMString getHTML(optional GetHTMLOptions options)`.
+    fn get_html(cx: &mut b::Cx<'_>, this: b::NodeId, options: super::types::GetHTMLOptions) -> b::Result<String>;
+
     /// `DOMRectList getClientRects()`.
     fn get_client_rects(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -200,6 +206,12 @@ pub trait ElementImpl: b::Host {
 
     /// `undefined scrollBy(unrestricted double x, unrestricted double y)`.
     fn scroll_by_2(cx: &mut b::Cx<'_>, this: b::NodeId, x: f64, y: f64) -> b::Result<()>;
+
+    /// `boolean checkVisibility(optional CheckVisibilityOptions options)`.
+    fn check_visibility(cx: &mut b::Cx<'_>, this: b::NodeId, options: super::types::CheckVisibilityOptions) -> b::Result<bool>;
+
+    /// `undefined scrollIntoViewIfNeeded(optional boolean centerIfNeeded)`.
+    fn scroll_into_view_if_needed(cx: &mut b::Cx<'_>, this: b::NodeId, center_if_needed: bool) -> b::Result<()>;
 
     /// `Promise<undefined> requestFullscreen(optional FullscreenOptions options)`.
     fn request_fullscreen(cx: &mut b::Cx<'_>, this: b::NodeId, options: super::types::FullscreenOptions) -> b::Result<swb_js::Gc<swb_js::Object>>;
@@ -1722,6 +1734,27 @@ fn op_insert_adjacent_html<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_
     })
 }
 
+fn op_set_html_unsafe<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Element", "setHTMLUnsafe"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::ELEMENT)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
+        b::ce::scope(rt, |rt| <H as ElementImpl>::set_html_unsafe(&mut b::Cx::new(rt, call, super::ELEMENT), this, a0))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_get_html<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Element", "getHTML"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { super::types::GetHTMLOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::GetHTMLOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(0))? };
+        let result = <H as ElementImpl>::get_html(&mut b::Cx::new(rt, call, super::ELEMENT), this, a0)?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
 fn op_get_client_rects<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Element", "getClientRects"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::ELEMENT)?;
@@ -1829,6 +1862,26 @@ fn op_scroll_by<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeC
         Ok(swb_js::Value::Undefined)
             }
         }
+    })
+}
+
+fn op_check_visibility<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Element", "checkVisibility"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { super::types::CheckVisibilityOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::CheckVisibilityOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(0))? };
+        let result = <H as ElementImpl>::check_visibility(&mut b::Cx::new(rt, call, super::ELEMENT), this, a0)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Bool(result))?)
+    })
+}
+
+fn op_scroll_into_view_if_needed<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Element", "scrollIntoViewIfNeeded"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { true } else { b::convert::boolean(rt, v).map_err(|e| e.argument(0))? };
+        <H as ElementImpl>::scroll_into_view_if_needed(&mut b::Cx::new(rt, call, super::ELEMENT), this, a0)?;
+        Ok(swb_js::Value::Undefined)
     })
 }
 
@@ -2105,6 +2158,7 @@ pub fn define<H: ElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::V
     rt.define_method(realm, target, "ariaNotify", 1, op_aria_notify::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "attachShadow", 1, op_attach_shadow::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "before", 0, op_before::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "checkVisibility", 0, op_check_visibility::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "closest", 1, op_closest::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getAnimations", 0, op_get_animations::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getAttribute", 1, op_get_attribute::<H>, swb_js::Attributes::MEMBER)?;
@@ -2117,6 +2171,7 @@ pub fn define<H: ElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::V
     rt.define_method(realm, target, "getElementsByClassName", 1, op_get_elements_by_class_name::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getElementsByTagName", 1, op_get_elements_by_tag_name::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getElementsByTagNameNS", 2, op_get_elements_by_tag_name_ns::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "getHTML", 0, op_get_html::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "hasAttribute", 1, op_has_attribute::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "hasAttributeNS", 2, op_has_attribute_ns::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "hasAttributes", 0, op_has_attributes::<H>, swb_js::Attributes::MEMBER)?;
@@ -2140,11 +2195,13 @@ pub fn define<H: ElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::V
     rt.define_method(realm, target, "scroll", 0, op_scroll::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "scrollBy", 0, op_scroll_by::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "scrollIntoView", 0, op_scroll_into_view::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "scrollIntoViewIfNeeded", 0, op_scroll_into_view_if_needed::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "scrollTo", 0, op_scroll_to::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setAttribute", 2, op_set_attribute::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setAttributeNS", 3, op_set_attribute_ns::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setAttributeNode", 1, op_set_attribute_node::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setAttributeNodeNS", 1, op_set_attribute_node_ns::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "setHTMLUnsafe", 1, op_set_html_unsafe::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setPointerCapture", 1, op_set_pointer_capture::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "toggleAttribute", 1, op_toggle_attribute::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "webkitMatchesSelector", 1, op_webkit_matches_selector::<H>, swb_js::Attributes::MEMBER)?;

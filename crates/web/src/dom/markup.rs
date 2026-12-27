@@ -65,11 +65,17 @@ fn no_modification(message: String) -> Exception {
 pub(super) fn inner_html(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
     let dom = dom(cx.rt)?;
     if dom.is_in_xml_document(this) {
-        let content = dom.element(this).and_then(|e| e.template_contents);
-        let children = dom.children(content.unwrap_or(this));
-        return Ok(children.map(|child| swb_dom::to_xml(dom, child)).collect());
+        return Ok(xml_children(dom, this));
     }
     Ok(swb_dom::inner_html(dom, this))
+}
+
+/// The XML serialization of the children of `this` (of the template
+/// contents for a `template`), the value of `innerHTML` in an XML document.
+pub(super) fn xml_children(dom: &swb_dom::Document, this: NodeId) -> String {
+    let content = dom.element(this).and_then(|e| e.template_contents);
+    let children = dom.children(content.unwrap_or(this));
+    children.map(|child| swb_dom::to_xml(dom, child)).collect()
 }
 
 /// `Element.outerHTML` (getter).
@@ -164,10 +170,16 @@ fn parse_xml_in(cx: &mut Cx<'_>, context: NodeId, markup: &str) -> b::Result<Nod
 /// <https://w3c.github.io/DOM-Parsing/#dom-innerhtml-innerhtml>
 pub(super) fn set_inner_html(cx: &mut Cx<'_>, this: NodeId, markup: &str) -> b::Result<()> {
     let fragment = parse_in(cx, this, markup)?;
+    replace_with(cx, this, fragment)
+}
+
+/// Replaces the children of `target` (of the template contents for a
+/// `template`) with the parsed `fragment`.
+pub(super) fn replace_with(cx: &mut Cx<'_>, target: NodeId, fragment: NodeId) -> b::Result<()> {
     let target = dom(cx.rt)?
-        .element(this)
+        .element(target)
         .and_then(|e| e.template_contents)
-        .unwrap_or(this);
+        .unwrap_or(target);
     let result = tree_ops::replace_all(cx, target, fragment, true);
     recycle(cx, fragment)?;
     result
