@@ -42,6 +42,18 @@ pub trait HTMLInputElementImpl: b::Host {
     /// The setter of `attribute DOMString value`.
     fn set_value(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
 
+    /// `attribute object? valueAsDate`.
+    fn value_as_date(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
+
+    /// The setter of `attribute object? valueAsDate`.
+    fn set_value_as_date(cx: &mut b::Cx<'_>, this: b::NodeId, value: Option<swb_js::Gc<swb_js::Object>>) -> b::Result<()>;
+
+    /// `attribute unrestricted double valueAsNumber`.
+    fn value_as_number(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<f64>;
+
+    /// The setter of `attribute unrestricted double valueAsNumber`.
+    fn set_value_as_number(cx: &mut b::Cx<'_>, this: b::NodeId, value: f64) -> b::Result<()>;
+
     /// `attribute unsigned long width`.
     fn width(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<u32>;
 
@@ -80,6 +92,12 @@ pub trait HTMLInputElementImpl: b::Host {
 
     /// The setter of `attribute Element? popoverTargetElement`.
     fn set_popover_target_element(cx: &mut b::Cx<'_>, this: b::NodeId, value: Option<b::NodeRef>) -> b::Result<()>;
+
+    /// `undefined stepUp(optional long n)`.
+    fn step_up(cx: &mut b::Cx<'_>, this: b::NodeId, n: i32) -> b::Result<()>;
+
+    /// `undefined stepDown(optional long n)`.
+    fn step_down(cx: &mut b::Cx<'_>, this: b::NodeId, n: i32) -> b::Result<()>;
 
     /// `boolean checkValidity()`.
     fn check_validity(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<bool>;
@@ -660,6 +678,42 @@ fn set_value<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::N
     })
 }
 
+fn get_value_as_date<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLInputElement", "valueAsDate"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
+        let result = <H as HTMLInputElementImpl>::value_as_date(&mut b::Cx::new(rt, call, super::HTML_INPUT_ELEMENT), this)?;
+        Ok((match result { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::Object(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn set_value_as_date<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("HTMLInputElement", "valueAsDate"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = (if v.is_nullish() { Ok(None) } else { b::convert::object(v).map(Some) }).map_err(b::Exception::nested)?;
+        <H as HTMLInputElementImpl>::set_value_as_date(&mut b::Cx::new(rt, call, super::HTML_INPUT_ELEMENT), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_value_as_number<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLInputElement", "valueAsNumber"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
+        let result = <H as HTMLInputElementImpl>::value_as_number(&mut b::Cx::new(rt, call, super::HTML_INPUT_ELEMENT), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
+    })
+}
+
+fn set_value_as_number<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("HTMLInputElement", "valueAsNumber"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
+        <H as HTMLInputElementImpl>::set_value_as_number(&mut b::Cx::new(rt, call, super::HTML_INPUT_ELEMENT), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn get_width<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Getter("HTMLInputElement", "width"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
@@ -845,6 +899,26 @@ pub(super) fn construct<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call:
     })
 }
 
+fn op_step_up<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("HTMLInputElement", "stepUp"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { 1 } else { b::convert::long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(0))? };
+        <H as HTMLInputElementImpl>::step_up(&mut b::Cx::new(rt, call, super::HTML_INPUT_ELEMENT), this, a0)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_step_down<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("HTMLInputElement", "stepDown"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { 1 } else { b::convert::long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(0))? };
+        <H as HTMLInputElementImpl>::step_down(&mut b::Cx::new(rt, call, super::HTML_INPUT_ELEMENT), this, a0)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn op_check_validity<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("HTMLInputElement", "checkValidity"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
@@ -973,6 +1047,8 @@ pub fn define<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> 
     rt.define_accessor(realm, target, "type", (Some(get_type::<H> as swb_js::NativeFn), Some(set_type::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "defaultValue", (Some(get_default_value::<H> as swb_js::NativeFn), Some(set_default_value::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "value", (Some(get_value::<H> as swb_js::NativeFn), Some(set_value::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "valueAsDate", (Some(get_value_as_date::<H> as swb_js::NativeFn), Some(set_value_as_date::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "valueAsNumber", (Some(get_value_as_number::<H> as swb_js::NativeFn), Some(set_value_as_number::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "width", (Some(get_width::<H> as swb_js::NativeFn), Some(set_width::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "willValidate", (Some(get_will_validate::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "validity", (Some(get_validity::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
@@ -991,6 +1067,8 @@ pub fn define<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> 
     rt.define_method(realm, target, "setCustomValidity", 1, op_set_custom_validity::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setRangeText", 1, op_set_range_text::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setSelectionRange", 2, op_set_selection_range::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "stepDown", 0, op_step_down::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "stepUp", 0, op_step_up::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

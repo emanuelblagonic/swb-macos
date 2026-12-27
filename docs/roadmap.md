@@ -854,8 +854,8 @@ main):
    `engine/src/document/script_fonts.rs`, `fonts_api.rs`, the `setlike`
    of `swb-webidl`).
 5. Works item 6, in two steps: 5a (done, results below; customized
-   built-ins, `ElementInternals`, `:state()`) and 5b (the control members
-   and commands). Fork: 0d6be9d4 (`web/src/custom_elements/`,
+   built-ins, `ElementInternals`, `:state()`) and 5b (done, results below;
+   the control members and commands). Fork: 0d6be9d4 (`web/src/custom_elements/`,
    `dom/src/internals.rs`, `dom/src/custom.rs`, `dom/src/microsyntax.rs`,
    `web/src/html/numbers.rs`, `command.rs`, `engine/src/forms/numbers.rs`,
    `custom.rs`).
@@ -989,6 +989,21 @@ and measures them in Chromium 148.
   a FormData value copied before the size check; a copy of the internals
   per change. Backlog: an own invalidation key for `:state()` (each change
   restyles the document).
+
+### M26 step 5b: results (2026-12-27)
+
+- `valueAsNumber`, `valueAsDate`, `stepUp()` and `stepDown()` on `input`
+  for number, range, date, month, week, time and datetime-local, as
+  Chromium 148 rounds and bounds them (ADR 0013 amendment).
+- `command`, `commandfor`, `commandForElement` and `CommandEvent` with
+  the six built-in commands and custom `--x` commands (ADR 0037
+  amendment); a button with a command and without a valid type is a
+  `button`. GitHub's `command` polyfill no longer runs (the GitHub tests
+  pass).
+- Probe `dom-control-members.json` (10 cases, Chromium 148). Departures:
+  the type of a button after a script removes its command (9 rows);
+  decimal steps of large numbers (2 rows). Four hostile cases.
+- Review: no must-fix or should-fix finding; the nits fixed.
 
 ## M27: editing and sockets (planned)
 
@@ -3293,7 +3308,7 @@ findings to the area where they belong.
   walk the options again after each DOM change; the form's control list is
   rebuilt after each change, so a loop that alternates `appendChild` and
   `f.elements[name]` is quadratic (also why `form` has no
-  `[LegacyOverrideBuiltIns]`). Missing: `files`, `valueAsNumber`; color names in a color input
+  `[LegacyOverrideBuiltIns]`). Missing: `files`; color names in a color input
   are not converted; `form.img` is not a named property. (M8 feature 6c1)
 - `engine`/`web`: the up and down arrow keys do not step a `number` input;
   Chromium fires `beforeinput` for a typed character in a read-only input,
@@ -3305,8 +3320,7 @@ findings to the area where they belong.
   `checked` (`script_copy_control_state` copies it only for checkable
   types); `WebState::output_defaults` keeps the entries of removed `output`
   elements (bounded by their number). (M8 feature 9b1 and its review)
-- `engine`/`web`: `valueAsNumber`, `valueAsDate`, `stepUp()` and
-  `stepDown()`; `:in-range` and `:out-of-range`; no validation bubble for
+- `engine`/`web`: `:in-range` and `:out-of-range`; no validation bubble for
   `reportValidity()` and blocked submissions; whether a checkbox or select
   change counts as interaction for `:user-valid` (not measured). Departures:
   a URL host with a space or `%20` is valid in Chromium and invalid in swb
@@ -3559,8 +3573,7 @@ findings to the area where they belong.
   `setHTMLUnsafe`, `parseHTMLUnsafe` (probe cases `declarative-js-on`,
   layout `declarative-js-off`; no fixture has them); `exportparts`; the
   engine's selection and copy in flat tree order (shadow text is not
-  selected); `CommandEvent` and `commandfor` (without them GitHub's
-  `command` polyfill runs in swb and wraps `attachShadow`). (M10, ADR 0036)
+  selected). (M10, ADR 0036)
 - Shadow DOM, found in 5b: `selectstart` goes to the shadow hit node and
   stops at its root; layout dumps (`boxes.rs`) list light elements only;
   1,000 nested hosts exceed `MAX_BOX_DEPTH` (256), so the deepest content
@@ -3593,8 +3606,7 @@ findings to the area where they belong.
   `target` of a held event after its frame's document is gone throws a
   `TypeError`. GitHub: input events raise page-script errors from
   `createTreeWalker` and `getSelection`. (M10 5d)
-- Top layer, unimplemented: `command`, `commandfor` and `CommandEvent`
-  (GitHub's `command` polyfill keeps running); `interestfor`; the
+- Top layer, unimplemented: `interestfor`; the
   `CloseWatcher` interface (the watchers stay internal); `@starting-style`,
   `transition-behavior: allow-discrete` and the `overlay` transition (swb
   now has CSS transitions since M13, but not these); the `interactivity`
@@ -6287,7 +6299,8 @@ findings to the area where they belong.
     check-media`, and then once in 3 runs alone on a quiet machine; the M23
     closing commit in `just check` (`slow_replay.rs:450`), 3 of 3 alone; the
     M24 step 6 commit and the M24 maintenance in `just check`
-    (`slow_replay.rs:450`), 3 of 3 alone each; a test that waits for the
+    (`slow_replay.rs:450`), 3 of 3 alone each; M26 step 5b in a run of
+    `swb-engine` beside a clippy run, 3 of 3 alone; a test that waits for the
     abort's rejection instead of 30 ms of quiet would close it) and
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
@@ -6300,7 +6313,8 @@ findings to the area where they belong.
     it fails 5 of 5 at step 1 (816c3a1e) as well as with step 2, so the
     cause is older than step 2: a real-time wait of the stalled network
     threads; M26 step 1 in `just check` at load 9 while an agent built, 3
-    of 3 alone).
+    of 3 alone; M26 step 5b in `just check` while an agent built, 3 of 3
+    alone).
   - `youtube_watch.rs` `the_comments_load_and_match_chromium_through_the_scroll`
     ("description close: comments" at y 244, Chromium 298; the first
     failure of this test, in the M25 step 3b check at load 9.5 on 20 cores;

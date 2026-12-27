@@ -68,6 +68,10 @@ pub struct Attribute {
     pub value: String,
 }
 
+/// The keywords of the `type` attribute of a `button`.
+/// <https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-type>
+pub const BUTTON_TYPES: [&str; 3] = ["submit", "reset", "button"];
+
 /// Data of an element node.
 #[derive(Clone, Debug)]
 pub struct ElementData {
@@ -301,6 +305,23 @@ impl ElementData {
     /// True if the attribute exists (with no namespace).
     pub fn has_attr(&self, local: &str) -> bool {
         self.attr(local).is_some()
+    }
+
+    /// The keyword of the `type` attribute of a `button` if it is one of
+    /// [`BUTTON_TYPES`] (ASCII case-insensitive).
+    pub fn button_type_keyword(&self) -> Option<&'static str> {
+        let value = self.attr("type")?;
+        BUTTON_TYPES
+            .into_iter()
+            .find(|k| value.eq_ignore_ascii_case(k))
+    }
+
+    /// True for a `button` with `command` or `commandfor` and without a
+    /// valid `type`: its type is `button`, not `submit` (HTML `command`,
+    /// measured in Chromium 148).
+    pub fn is_command_button(&self) -> bool {
+        (self.has_attr("command") || self.has_attr("commandfor"))
+            && self.button_type_keyword().is_none()
     }
 
     /// The index of the attribute with this namespace and local name.

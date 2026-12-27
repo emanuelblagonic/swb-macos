@@ -11,6 +11,7 @@ use swb_js::{Gc, Object};
 
 use super::attribute;
 use super::element::{action_url, child_text_content};
+use super::popover::Association;
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::dom::ElementList;
 use crate::dom::lists;
@@ -213,7 +214,7 @@ impl g::html_button_element::HTMLButtonElementImpl for WebState {
     }
 
     fn popover_target_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
-        super::popover::target_element(cx, this)
+        super::popover::target_element(cx, this, Association::Popover)
     }
 
     fn set_popover_target_element(
@@ -221,11 +222,31 @@ impl g::html_button_element::HTMLButtonElementImpl for WebState {
         this: NodeId,
         value: Option<b::NodeRef>,
     ) -> b::Result<()> {
-        super::popover::set_target_element(cx, this, value)
+        super::popover::set_target_element(cx, this, Association::Popover, value)
     }
 
     fn form_action(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
         action_url(cx, this, "formaction")
+    }
+
+    fn type_(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        super::command::button_type(cx, this)
+    }
+
+    fn command(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        super::command::command(cx, this)
+    }
+
+    fn command_for_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
+        super::popover::target_element(cx, this, Association::Command)
+    }
+
+    fn set_command_for_element(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        value: Option<b::NodeRef>,
+    ) -> b::Result<()> {
+        super::popover::set_target_element(cx, this, Association::Command, value)
     }
 
     super::validation::constraint_validation_members!();

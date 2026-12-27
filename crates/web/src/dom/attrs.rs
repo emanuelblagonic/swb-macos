@@ -273,7 +273,16 @@ fn popover_attribute_changed(rt: &mut Runtime, element: NodeId, name: &QualName)
     }
     match &*name.local {
         "popover" => crate::html::popover::attribute_changed(rt),
-        "popovertarget" => Ok(crate::html::popover::target_attribute_changed(rt, element)?),
+        "popovertarget" => Ok(crate::html::popover::target_attribute_changed(
+            rt,
+            element,
+            crate::html::popover::Association::Popover,
+        )?),
+        "commandfor" => Ok(crate::html::popover::target_attribute_changed(
+            rt,
+            element,
+            crate::html::popover::Association::Command,
+        )?),
         _ => Ok(()),
     }
 }

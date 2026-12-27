@@ -652,6 +652,8 @@ Out (backlog), with reasons:
   polyfill keeps running in swb and keeps wrapping `attachShadow`, as
   ADR 0036 recorded. Its `commandfor` handling calls `showPopover`, which
   then works.
+  (M26 step 5b added them: see "Amendment: M26 step 5b" at the end; the
+  polyfill no longer runs.)
 - `interestfor` and `interestForElement` (Chromium 148 has them on
   buttons): no target.
 - The `CloseWatcher` interface: no target; the watchers stay internal.
@@ -1722,3 +1724,49 @@ backdrop rule is `:fullscreen:not(:root)::backdrop`. Before, the root became an 
 box of width 0 with `overflow: hidden`: the page was empty. The rule covers every root in
 the top layer: a root that is a popover (`<html popover>`, `showPopover()`) keeps its
 `position` too, as in Chromium (measured in the review: `position: relative` stays).
+
+## Amendment: M26 step 5b (2026-12-27): `command`, `commandfor` and `CommandEvent`
+
+Section 11 left these out because no target page used them. The fork swb-macos (ADR 0173
+there) had them; swb took its code (`html/command.rs`, the `Association` of `html/popover.rs`)
+and measured every behaviour again in Chromium 148 (`tools/probes/dom-control-members.json`,
+`crates/engine/tests/dom_control_members.rs`: the cases `command-members`, `button-type`,
+`command-activation`, `command-events`, `command-trees`). GitHub's `command` polyfill tests for
+`command` in `HTMLButtonElement.prototype` and `source` in `CommandEvent.prototype`, so it no
+longer runs in swb. The bullet of section 11 about `command` is replaced by this amendment;
+`interestfor` and `interestForElement` stay out.
+
+- **IDL.** `HTMLButtonElement.command` (a string: the known command in lower case, the custom
+  command as written, else `""`), `commandForElement` (`Element?` of any document), and
+  `CommandEvent` with `command` and `source` (retargeted against the current target as
+  `ToggleEvent.source`; `new CommandEvent(type, {command, source})`; no `initCommandEvent`).
+  `oncommand` existed already. `HTMLInputElement` has none of them.
+- **`commandForElement`** is the "attr-associated element" of `commandfor`, the same code as
+  `popoverTargetElement`: `Association::{Popover, Command}` of `html/popover.rs` names the
+  attribute, and the table of explicit elements of a document is keyed by (invoker,
+  association). It follows the same rules for another tree, another document, a move and a
+  change of the attribute (probe `command-trees`).
+- **Activation** (`html/command.rs`, called from `html/activation.rs` where the popover invoker
+  was): a `button` that is not disabled, has `commandfor` that names an element, and does not
+  act on a form (its `type` attribute is `button`, or it has no form owner; a button in a form
+  without a `type` attribute runs nothing, as in Chromium 148) runs its command. A command
+  that is not valid for the target (`show-modal`, `close`, `request-close` need a `dialog`; the
+  popover commands any HTML element) does nothing and fires no event. Else the `command` event
+  fires at the target (not bubbling, cancelable, not composed; Chrome 159 had it composed), and
+  if no listener canceled it and the target is still connected, the built-in command runs:
+  `show-modal` (nothing for an open dialog), `close` and `request-close` (the `value` of the
+  button is the return value), `show-popover`, `hide-popover`, `toggle-popover` (nothing for an
+  element that is not a popover). The `source` of the `beforetoggle` and `toggle` events is the
+  button, also for `close` and `request-close` (`swb_dom::close_dialog_from` and
+  `request_close_dialog_from`; the source of a `request-close` waits in the dialog's data for the
+  close that follows the `cancel` event). A custom command (`--x`) only fires the event.
+  A `popovertarget` does nothing when the button has a command target.
+- **`type`.** A button with `command` or `commandfor` and without a valid `type` has the type
+  `button` (`button.type`, the form submission and the default button). Departure: Chromium keeps
+  that type after a script removes the attribute; swb reads the attributes (the `sticky` rows of
+  `button-type`).
+
+Tests: `dom_control_members.rs` (the cases above, with the `DEPARTURES` list), the unit tests of
+`swb-dom` (`close_dialog_from`), and the hostile cases `control_commands_*` of
+`hostile_cases/control_members.py`. The rows of `TOP_LAYER_DEPARTURES` for `api-surface` #3 and
+#4 name what is left (`interestForElement`, `CloseWatcher`).

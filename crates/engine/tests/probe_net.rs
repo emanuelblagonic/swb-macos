@@ -898,16 +898,16 @@ const TOP_LAYER_DEPARTURES: &[Departure] = &[
     (
         "api-surface",
         3,
-        r#""HTMLButtonElement:popoverTargetElement/popoverTargetAction HTMLInputElement:popoverTargetElement/popoverTargetAction""#,
-        "`command`, `commandForElement` and `interestForElement` are backlog (ADR 0037 \
-         section 11: no target uses them)",
+        r#""HTMLButtonElement:popoverTargetElement/popoverTargetAction/command/commandForElement HTMLInputElement:popoverTargetElement/popoverTargetAction""#,
+        "`interestForElement` is backlog (ADR 0037 section 11: no target uses it; M26 step 5b \
+         added `command` and `commandForElement`)",
     ),
     (
         "api-surface",
         4,
-        r#""function,undefined,undefined,constructor/newState/oldState/source,0,0,0,0,0,0,1""#,
-        "`CommandEvent` and the `CloseWatcher` interface are backlog (ADR 0037 section 11: no \
-         target uses them)",
+        r#""function,function,undefined,constructor/newState/oldState/source,0,0,0,0,0,0,1""#,
+        "the `CloseWatcher` interface is backlog (ADR 0037 section 11: no target uses it; \
+         M26 step 5b added `CommandEvent`)",
     ),
     (
         "api-surface",

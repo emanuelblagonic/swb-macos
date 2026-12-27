@@ -18,6 +18,15 @@ use swb_style::{ComputedStyle, ElementStates};
 
 use crate::storage::SharedStorage;
 
+/// Why an `input` has no steps ([`EngineHost::control_step`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepError {
+    /// The type has no steps.
+    NotSteppable,
+    /// `step=any`.
+    NoStep,
+}
+
 /// The result of a script write to the value of a control.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlWrite {
@@ -1256,6 +1265,45 @@ pub trait EngineHost: Any {
     fn set_control_value(&mut self, node: NodeId, value: &str) -> ControlWrite {
         let _ = (node, value);
         ControlWrite::NotControl
+    }
+
+    /// `valueAsNumber` of an `input` (NaN for a value that is no number);
+    /// `None` for a type without numbers.
+    fn control_number(&mut self, node: NodeId) -> Option<f64> {
+        let _ = node;
+        None
+    }
+
+    /// `valueAsDate` of an `input` in milliseconds since 1970 (NaN for a
+    /// value that is no date); `None` for a type without dates.
+    fn control_date(&mut self, node: NodeId) -> Option<f64> {
+        let _ = node;
+        None
+    }
+
+    /// The value string for the number `x` that a script sets with
+    /// `valueAsNumber`; `None` for a type without numbers.
+    fn control_number_text(&mut self, node: NodeId, x: f64) -> Option<String> {
+        let _ = (node, x);
+        None
+    }
+
+    /// The value string for the date `ms` that a script sets with
+    /// `valueAsDate`; `None` for a type without dates.
+    fn control_date_text(&mut self, node: NodeId, ms: f64) -> Option<String> {
+        let _ = (node, ms);
+        None
+    }
+
+    /// The value after `stepUp(count)` (`stepDown` with a negative count);
+    /// `None` if it stays.
+    ///
+    /// # Errors
+    ///
+    /// The type or the `step` attribute allows no steps.
+    fn control_step(&mut self, node: NodeId, count: f64) -> Result<Option<String>, StepError> {
+        let _ = (node, count);
+        Err(StepError::NotSteppable)
     }
 
     /// The validity states of an element (`validity`, `willValidate`):

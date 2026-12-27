@@ -1,6 +1,7 @@
 //! `input`: the members that depend on the type and on the state of the
 //! control: `value` (HTML "value" IDL attribute modes), `checked`,
-//! `indeterminate`, `form`, `formAction` and `list`.
+//! `indeterminate`, `form`, `formAction` and `list`, and (in `numbers.rs`)
+//! `valueAsNumber`, `valueAsDate`, `stepUp()` and `stepDown()`.
 //!
 //! The value of a text field, the checkedness of a checkbox or radio
 //! button and the selectedness of options are the engine's form state
@@ -9,8 +10,10 @@
 //! <https://html.spec.whatwg.org/multipage/input.html#dom-input-value>
 
 use swb_dom::NodeId;
+use swb_js::{Gc, Object};
 
 use super::element::action_url;
+use super::popover::Association;
 use super::{attribute, set_attribute};
 use crate::bindings::{self as b, Cx, Exception};
 use crate::generated as g;
@@ -121,10 +124,38 @@ fn image_size(cx: &mut Cx<'_>, this: NodeId, name: &str) -> b::Result<u32> {
 }
 
 impl g::html_input_element::HTMLInputElementImpl for WebState {
+    fn value_as_number(cx: &mut Cx<'_>, this: NodeId) -> b::Result<f64> {
+        super::numbers::value_as_number(cx, this)
+    }
+
+    fn set_value_as_number(cx: &mut Cx<'_>, this: NodeId, value: f64) -> b::Result<()> {
+        super::numbers::set_value_as_number(cx, this, value)
+    }
+
+    fn value_as_date(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<Gc<Object>>> {
+        super::numbers::value_as_date(cx, this)
+    }
+
+    fn set_value_as_date(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        value: Option<Gc<Object>>,
+    ) -> b::Result<()> {
+        super::numbers::set_value_as_date(cx, this, value)
+    }
+
+    fn step_up(cx: &mut Cx<'_>, this: NodeId, n: i32) -> b::Result<()> {
+        super::numbers::step(cx, this, f64::from(n))
+    }
+
+    fn step_down(cx: &mut Cx<'_>, this: NodeId, n: i32) -> b::Result<()> {
+        super::numbers::step(cx, this, -f64::from(n))
+    }
+
     super::validation::constraint_validation_members!();
 
     fn popover_target_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
-        super::popover::target_element(cx, this)
+        super::popover::target_element(cx, this, Association::Popover)
     }
 
     fn set_popover_target_element(
@@ -132,10 +163,10 @@ impl g::html_input_element::HTMLInputElementImpl for WebState {
         this: NodeId,
         value: Option<b::NodeRef>,
     ) -> b::Result<()> {
-        super::popover::set_target_element(cx, this, value)
+        super::popover::set_target_element(cx, this, Association::Popover, value)
     }
 
-    fn labels(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
+    fn labels(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<Gc<Object>>> {
         super::validation::labels(cx, this)
     }
 

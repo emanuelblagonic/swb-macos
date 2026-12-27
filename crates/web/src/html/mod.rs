@@ -40,6 +40,7 @@
 pub(crate) mod activation;
 mod canvas;
 mod classes;
+mod command;
 pub(crate) mod dialog;
 pub(crate) mod element;
 pub(crate) mod factories;
@@ -48,6 +49,7 @@ mod form_controls;
 mod forms;
 mod hyperlink;
 mod inner_text;
+mod numbers;
 mod owner;
 pub(crate) mod popover;
 pub(crate) mod selection_events;
@@ -114,6 +116,11 @@ pub(crate) fn remove_attribute(cx: &mut Cx<'_>, element: NodeId, name: &str) -> 
     let name = QualName::new(None, ns!(), LocalName::from(name));
     crate::dom::remove_attribute(cx.rt, element, &name)?;
     Ok(())
+}
+
+/// True for an HTML `button` element.
+pub(crate) fn is_button(e: &swb_dom::ElementData) -> bool {
+    e.is_html() && &**e.local_name() == "button"
 }
 
 /// True if `element` is an HTML element with the local name `local`.

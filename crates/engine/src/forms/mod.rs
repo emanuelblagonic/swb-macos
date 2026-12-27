@@ -20,6 +20,7 @@
 
 mod custom;
 pub(crate) mod encode;
+pub(crate) mod numbers;
 mod script;
 mod select;
 mod submit;
@@ -188,13 +189,14 @@ impl ControlType {
             "input" => ControlType::Input(InputType::of(e)),
             "textarea" => ControlType::TextArea,
             "select" => ControlType::Select,
-            "button" => ControlType::Button(
-                match e.attr("type").map(str::to_ascii_lowercase).as_deref() {
-                    Some("reset") => ButtonType::Reset,
-                    Some("button") => ButtonType::Button,
-                    _ => ButtonType::Submit,
-                },
-            ),
+            "button" => ControlType::Button(match e.button_type_keyword() {
+                Some("reset") => ButtonType::Reset,
+                Some("button") => ButtonType::Button,
+                // A button with a command is no submit button unless its
+                // `type` says so (HTML `command`, measured in Chromium 148).
+                None if e.is_command_button() => ButtonType::Button,
+                _ => ButtonType::Submit,
+            }),
             _ => return None,
         })
     }
@@ -1420,10 +1422,11 @@ mod tests {
         let doc = parse_html(
             "<input id=a type=range value=500><input id=b type=range min=20 value=3>\
              <input id=c type=range min=1 max=10 step=3>\
-             <input id=d type=range max=1 step=0.25 value=0.6>\
+             <input id=d type=range min=0 max=1 step=0.25 value=0.6>\
              <input id=e type=range max=1 step=any value=0.3333>\
              <input id=f type=range min=10 max=5 value=1>\
-             <input id=g type=range value=10.0><input id=h type=range value=1e1>",
+             <input id=g type=range value=10.0><input id=h type=range value=1e1>\
+             <input id=i type=range max=1 step=0.25 value=0.6>",
         );
         let forms = Forms::new(&doc);
         let value = |name: &str| forms.value(&doc, id(&doc, name)).expect("a control");
@@ -1437,6 +1440,9 @@ mod tests {
         assert_eq!(value("f"), "10");
         assert_eq!(value("g"), "10");
         assert_eq!(value("h"), "10");
+        // Without `min` the step base is the `value` attribute, so it is on a step (measured in
+        // Chromium 148, probe `dom-control-members`, case `step-more`).
+        assert_eq!(value("i"), "0.6");
     }
 
     #[test]

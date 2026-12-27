@@ -337,10 +337,31 @@ pub fn close_dialog<H: TopLayerHost + ?Sized>(
     dialog: NodeId,
     result: Option<String>,
 ) -> Result<(), PopoverError> {
+    close_dialog_from(host, dialog, result, None)
+}
+
+/// [`close_dialog`] for the `close` command of the button `source`: the
+/// toggle events name it as their `source` (Chromium, measured).
+///
+/// # Errors
+///
+/// A stop of the host.
+pub fn close_dialog_from<H: TopLayerHost + ?Sized>(
+    host: &mut H,
+    dialog: NodeId,
+    result: Option<String>,
+    source: Option<NodeId>,
+) -> Result<(), PopoverError> {
     if !has_open(host.doc(), dialog) {
         return Ok(());
     }
-    let fired = host.fire_beforetoggle(dialog, ToggleState::Open, ToggleState::Closed, false, None);
+    let fired = host.fire_beforetoggle(
+        dialog,
+        ToggleState::Open,
+        ToggleState::Closed,
+        false,
+        source,
+    );
     if fired.is_none() {
         return Err(error(PopoverErrorKind::Stopped));
     }
@@ -349,7 +370,7 @@ pub fn close_dialog<H: TopLayerHost + ?Sized>(
     }
     let serial =
         host.doc()
-            .queue_dialog_toggle(dialog, ToggleState::Open, ToggleState::Closed, None);
+            .queue_dialog_toggle(dialog, ToggleState::Open, ToggleState::Closed, source);
     host.queue_dialog_toggle_task(dialog, serial);
     if !host.set_dialog_open(dialog, false) {
         return Err(error(PopoverErrorKind::Stopped));
@@ -376,6 +397,7 @@ pub fn close_dialog<H: TopLayerHost + ?Sized>(
         data.return_value = result;
     }
     data.request_close_return_value = None;
+    data.request_close_source = None;
     let previous = data.previously_focused.take();
     doc.tidy_dialog(dialog);
     if let Some(previous) = previous {
@@ -402,6 +424,21 @@ pub fn request_close_dialog<H: TopLayerHost + ?Sized>(
     dialog: NodeId,
     result: Option<String>,
 ) -> Result<(), PopoverError> {
+    request_close_dialog_from(host, dialog, result, None)
+}
+
+/// [`request_close_dialog`] for the `request-close` command of the button
+/// `source`: the toggle events of the close name it as their `source`.
+///
+/// # Errors
+///
+/// A stop of the host.
+pub fn request_close_dialog_from<H: TopLayerHost + ?Sized>(
+    host: &mut H,
+    dialog: NodeId,
+    result: Option<String>,
+    source: Option<NodeId>,
+) -> Result<(), PopoverError> {
     let doc = host.doc();
     if !has_open(doc, dialog)
         || !doc.is_connected(dialog)
@@ -412,10 +449,13 @@ pub fn request_close_dialog<H: TopLayerHost + ?Sized>(
     let data = doc.dialog_data_mut(dialog);
     data.close_watcher_for_request_close = true;
     data.request_close_return_value = result;
+    data.request_close_source = source;
     let outcome = request_close(host, dialog, WatcherKind::Dialog, false);
     let doc = host.doc();
     if doc.dialog_data(dialog).is_some() {
-        doc.dialog_data_mut(dialog).close_watcher_for_request_close = false;
+        let data = doc.dialog_data_mut(dialog);
+        data.close_watcher_for_request_close = false;
+        data.request_close_source = None;
         doc.tidy_dialog(dialog);
     }
     outcome.map(|_| ())
@@ -461,12 +501,18 @@ pub(super) fn close_action<H: TopLayerHost + ?Sized>(
     dialog: NodeId,
 ) -> Result<(), PopoverError> {
     let doc = host.doc();
-    let result = doc
+    let data = doc
         .top_layer
         .as_deref_mut()
-        .and_then(|s| s.dialogs.get_mut(&dialog))
-        .and_then(|d| d.request_close_return_value.take());
-    close_dialog(host, dialog, result)
+        .and_then(|s| s.dialogs.get_mut(&dialog));
+    let (result, source) = match data {
+        Some(d) => (
+            d.request_close_return_value.take(),
+            d.request_close_source.take(),
+        ),
+        None => (None, None),
+    };
+    close_dialog_from(host, dialog, result, source)
 }
 
 /// The most nodes that the dialog focusing steps visit.

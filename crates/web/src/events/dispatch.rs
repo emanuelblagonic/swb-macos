@@ -117,6 +117,13 @@ pub enum EventInterface {
         /// with such a `source`: Chromium accepts it): the wrapper.
         foreign: Option<Gc<Object>>,
     },
+    /// `CommandEvent` (`command`; M26 step 5b).
+    Command {
+        /// `command`.
+        command: String,
+        /// `source`, a node of the current document.
+        source: NodeId,
+    },
 }
 
 /// An event that the engine fires (DOM "fire an event"): `isTrusted` is
@@ -257,6 +264,7 @@ pub(crate) fn dispatch_trusted(
             };
             (g::TOGGLE_EVENT, Extra::Other(Box::new(other)))
         }
+        EventInterface::Command { command, source } => command_parts(rt, realm, command, *source)?,
         EventInterface::User(user) => {
             // Chromium makes a `wheel` event cancelable only when a
             // listener on its path can cancel it.
@@ -277,6 +285,20 @@ pub(crate) fn dispatch_trusted(
         None
     };
     dispatch(rt, realm, target_object, object, target_override)
+}
+
+/// The interface and the data of a trusted `CommandEvent`.
+fn command_parts(
+    rt: &mut Runtime,
+    realm: u32,
+    command: &str,
+    source: NodeId,
+) -> VmResult<(ClassId, Extra)> {
+    let other = super::misc::Other::Command {
+        command: command.to_owned(),
+        source: Some(WebState::wrap_node(rt, realm, source)?),
+    };
+    Ok((g::COMMAND_EVENT, Extra::Other(Box::new(other))))
 }
 
 /// The interface and the data of a trusted `HashChangeEvent`,

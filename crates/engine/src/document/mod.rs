@@ -937,6 +937,30 @@ impl swb_web::EngineHost for DocumentState {
         }
     }
 
+    fn control_number(&mut self, node: NodeId) -> Option<f64> {
+        self.script_control_number(node)
+    }
+
+    fn control_date(&mut self, node: NodeId) -> Option<f64> {
+        self.script_control_date(node)
+    }
+
+    fn control_number_text(&mut self, node: NodeId, x: f64) -> Option<String> {
+        self.script_number_text(node, x)
+    }
+
+    fn control_date_text(&mut self, node: NodeId, ms: f64) -> Option<String> {
+        self.script_date_text(node, ms)
+    }
+
+    fn control_step(
+        &mut self,
+        node: NodeId,
+        count: f64,
+    ) -> Result<Option<String>, swb_web::StepError> {
+        self.script_control_step(node, count)
+    }
+
     fn set_control_value(&mut self, node: NodeId, value: &str) -> swb_web::ControlWrite {
         self.script_set_control_value(node, value)
     }

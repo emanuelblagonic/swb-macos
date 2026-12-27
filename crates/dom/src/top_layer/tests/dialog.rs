@@ -596,3 +596,32 @@ fn closedby_any_light_dismiss() {
     assert!(is_open(&h, "dc"));
     invariants(&h.doc);
 }
+
+/// The `close` and `request-close` commands of a button name it as the `source` of the
+/// `toggle` event of the close (M26 step 5b); an Escape or `close()` names none.
+#[test]
+fn close_from_a_button_names_it_as_the_toggle_source() {
+    let mut h = Rec::new(DIALOGS);
+    let (d, button) = (h.id("d"), h.id("ob"));
+    let toggle_source = |h: &mut Rec| {
+        let (dialog, serial) = h.dialog_tasks.pop().expect("a toggle task is queued");
+        h.dialog_tasks.clear();
+        assert_eq!(dialog, d);
+        h.doc.take_dialog_toggle(dialog, serial).unwrap().source
+    };
+    modal(&mut h, "d").unwrap();
+    let _ = h.take_log();
+    close_dialog_from(&mut h, d, None, Some(button)).unwrap();
+    assert_eq!(toggle_source(&mut h), Some(button));
+    modal(&mut h, "d").unwrap();
+    let _ = h.take_log();
+    request_close_dialog_from(&mut h, d, None, Some(button)).unwrap();
+    assert!(!is_open(&h, "d"));
+    assert_eq!(toggle_source(&mut h), Some(button));
+    // The source does not stay for the next close.
+    modal(&mut h, "d").unwrap();
+    let _ = h.take_log();
+    request_close_dialog(&mut h, d, None).unwrap();
+    assert_eq!(toggle_source(&mut h), None);
+    invariants(&h.doc);
+}

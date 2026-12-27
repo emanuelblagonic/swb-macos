@@ -4,6 +4,16 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M26 step 5b, control members and button commands
+
+- `valueAsNumber`, `valueAsDate`, `stepUp()`, `stepDown()` and button
+  commands from the fork (0d6be9d4), measured again in Chromium 148:
+  `CommandEvent` is not composed, `close` names the button as the source
+  of the toggle events, steps of dates take whole units (Chrome 159
+  differed in each).
+- Decision: swb keeps stepping numbers as doubles (Chromium steps in
+  decimal; a listed departure).
+
 ## 2026-12-27: M26 step 5a, customized built-ins and ElementInternals
 
 - Step 5 did not fit one session: 5a (customized built-ins,

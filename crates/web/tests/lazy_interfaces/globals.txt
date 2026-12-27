@@ -424,6 +424,7 @@ PopStateEvent:dwc
 Storage:dwc
 SubmitEvent:dwc
 ToggleEvent:dwc
+CommandEvent:dwc
 HashChangeEvent:dwc
 MessagePort:dwc
 MessageEvent:dwc

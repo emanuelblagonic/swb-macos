@@ -2210,6 +2210,55 @@ impl ToggleEventInit {
     }
 }
 
+/// The dictionary `CommandEventInit`.
+#[derive(Clone, Debug)]
+pub struct CommandEventInit {
+    /// `bubbles`.
+    pub bubbles: bool,
+    /// `cancelable`.
+    pub cancelable: bool,
+    /// `composed`.
+    pub composed: bool,
+    /// `command`.
+    pub command: String,
+    /// `source`.
+    pub source: Option<b::NodeRef>,
+}
+
+impl CommandEventInit {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<CommandEventInit> {
+        let object = b::convert::dictionary_object(value, "CommandEventInit")?;
+        let v = b::convert::member(rt, object, "bubbles")?;
+        let bubbles = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("bubbles", "EventInit"))? };
+        let v = b::convert::member(rt, object, "cancelable")?;
+        let cancelable = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("cancelable", "EventInit"))? };
+        let v = b::convert::member(rt, object, "composed")?;
+        let composed = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("composed", "EventInit"))? };
+        let v = b::convert::member(rt, object, "command")?;
+        let command = if v.is_undefined() { String::new() } else { b::convert::dom_string(rt, v).map_err(|e| e.member("command", "CommandEventInit"))? };
+        let v = b::convert::member(rt, object, "source")?;
+        let source = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::node_ref(rt, v, super::ELEMENT, "Element").map(Some) }).map_err(|e| e.member("source", "CommandEventInit"))? };
+        Ok(CommandEventInit { bubbles, cancelable, composed, command, source })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.bubbles))?;
+        b::to_js::dictionary_member(rt, object, "bubbles", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.cancelable))?;
+        b::to_js::dictionary_member(rt, object, "cancelable", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.composed))?;
+        b::to_js::dictionary_member(rt, object, "composed", value)?;
+        let value = b::to_js::string(rt, &self.command.clone())?;
+        b::to_js::dictionary_member(rt, object, "command", value)?;
+        let value = (match self.source { Some(x0) => swb_js::VmResult::Ok(b::to_js::node_ref(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
+        b::to_js::dictionary_member(rt, object, "source", value)?;
+        Ok(object.into())
+    }
+}
+
 /// The dictionary `HashChangeEventInit`.
 #[derive(Clone, Debug)]
 pub struct HashChangeEventInit {

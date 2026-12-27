@@ -19,9 +19,9 @@ use super::{Extra, base, construct, this_data, this_data_mut};
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{
-    AnimationEventInit, DeviceMotionEventInit, DeviceOrientationEventInit, FormDataEventInit,
-    HashChangeEventInit, MessageEventInit, PopStateEventInit, ProgressEventInit, StorageEventInit,
-    SubmitEventInit, ToggleEventInit, TrackEventInit, TransitionEventInit,
+    AnimationEventInit, CommandEventInit, DeviceMotionEventInit, DeviceOrientationEventInit,
+    FormDataEventInit, HashChangeEventInit, MessageEventInit, PopStateEventInit, ProgressEventInit,
+    StorageEventInit, SubmitEventInit, ToggleEventInit, TrackEventInit, TransitionEventInit,
 };
 use crate::state::WebState;
 
@@ -93,6 +93,11 @@ pub(crate) enum Other {
     Toggle {
         old_state: String,
         new_state: String,
+        source: Option<Gc<Object>>,
+    },
+    /// `CommandEvent` (HTML `command`; `html/command.rs`).
+    Command {
+        command: String,
         source: Option<Gc<Object>>,
     },
     /// `FontFaceSetLoadEvent` (`font_loading/event.rs`): the faces. Each
@@ -170,6 +175,10 @@ impl Other {
                 source: Some(object),
                 ..
             }
+            | Other::Command {
+                source: Some(object),
+                ..
+            }
             | Other::Track {
                 track: Some(object),
             } => tracer.object(*object),
@@ -218,6 +227,7 @@ impl Other {
                 new_state,
                 ..
             } => old_state.capacity() + new_state.capacity(),
+            Other::Command { command, .. } => command.capacity(),
             Other::FontFaces { faces } => faces.capacity() * size_of::<Gc<Object>>(),
             _ => 0,
         }
@@ -655,6 +665,40 @@ impl g::toggle_event::ToggleEventImpl for WebState {
     fn source(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
         let source = match other(cx, this)? {
             Other::Toggle { source, .. } => *source,
+            _ => None,
+        };
+        let Some(source) = source else {
+            return Ok(None);
+        };
+        let current = this_data(cx, this)?.current_target;
+        Ok(Some(super::retarget_object(cx.rt, source, current)?))
+    }
+}
+
+/// <https://html.spec.whatwg.org/multipage/interaction.html#the-commandevent-interface>
+impl g::command_event::CommandEventImpl for WebState {
+    fn constructor(cx: &mut Cx<'_>, kind: String, init: CommandEventInit) -> b::Result<Gc<Object>> {
+        let flags = (init.bubbles, init.cancelable, init.composed);
+        let other = Other::Command {
+            command: init.command,
+            source: init.source.map(|node| node.object),
+        };
+        make(cx, kind, flags, other)
+    }
+
+    fn command(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        match other(cx, this)? {
+            Other::Command { command, .. } => Ok(command.clone()),
+            _ => Ok(String::new()),
+        }
+    }
+
+    /// `source`: the source retargeted against the current target (HTML:
+    /// "retargeting source against this's currentTarget"), as
+    /// `ToggleEvent.source`.
+    fn source(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
+        let source = match other(cx, this)? {
+            Other::Command { source, .. } => *source,
             _ => None,
         };
         let Some(source) = source else {

@@ -34,14 +34,14 @@
 // `isContentEditable` since 12b, without editing behavior; the popover
 // members `popover`, `showPopover`, `hidePopover` and `togglePopover` since
 // M10 6a, ADR 0037); `attachInternals` is in `element-internals.idl`. HTMLButtonElement and
-// HTMLInputElement have PopoverTargetAttributes (M10 6a) but not the
-// `command`, `commandForElement` and `interestForElement` of Chromium (ADR
-// 0037 section 11: no target uses them). The obsolete members are in
+// HTMLInputElement have PopoverTargetAttributes (M10 6a); HTMLButtonElement
+// has `command` and `commandForElement` (M26 step 5b, ADR 0037 section 11)
+// but not the `interestForElement` of Chromium (no target uses it). The obsolete members are in
 // `html-obsolete.idl` (M26 step 1; `HTMLStyleElement.type`, which scripts set
 // to stop a sheet, is here, with `HTMLStyleElement.disabled`, M9 feature 6;
-// `sheet` is `LinkStyle` of `cssom.idl`). It lacks `files`, `valueAsNumber`,
-// `valueAsDate`, `stepUp()`, `stepDown()`, `showPicker()`,
-// `canvas.getContext`, the media playback members, `meter` and
+// `sheet` is `LinkStyle` of `cssom.idl`). `valueAsNumber`, `valueAsDate`,
+// `stepUp()` and `stepDown()` of `input` came with M26 step 5b. It lacks
+// `files`, `showPicker()`, `canvas.getContext`, the media playback members, `meter` and
 // `progress` values, and the factory function `Audio`. The dialog
 // methods came with M10 6d (ADR 0037). The form methods `submit()`,
 // `reset()` and `requestSubmit()` came with feature 6d of M8; the selection members of
@@ -986,7 +986,12 @@ interface HTMLInputElement : HTMLElement {
   [CEReactions, Reflect, SwbKeywords="hidden text search tel url email password date month week time datetime-local number range color checkbox radio file submit image reset button", SwbMissing="text", SwbInvalid="text"] attribute DOMString type;
   [CEReactions, Reflect="value"] attribute DOMString defaultValue;
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString value;
+  attribute object? valueAsDate;
+  attribute unrestricted double valueAsNumber;
   [CEReactions, ReflectSetter] attribute unsigned long width;
+
+  undefined stepUp(optional long n = 1);
+  undefined stepDown(optional long n = 1);
 
   readonly attribute boolean willValidate;
   [SameObject] readonly attribute ValidityState validity;
@@ -1017,7 +1022,9 @@ interface HTMLButtonElement : HTMLElement {
   [CEReactions, Reflect] attribute boolean formNoValidate;
   [CEReactions, Reflect] attribute DOMString formTarget;
   [CEReactions, Reflect] attribute DOMString name;
-  [CEReactions, Reflect, SwbKeywords="submit reset button", SwbMissing="submit", SwbInvalid="submit"] attribute DOMString type;
+  // The getter is by hand (html/command.rs): a button with a command and
+  // without a valid `type` is of the type `button`.
+  [CEReactions, ReflectSetter] attribute DOMString type;
   [CEReactions, Reflect] attribute DOMString value;
 
   readonly attribute boolean willValidate;
@@ -1028,6 +1035,11 @@ interface HTMLButtonElement : HTMLElement {
   undefined setCustomValidity(DOMString error);
 
   readonly attribute NodeList labels;
+
+  // https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-command
+  // (M26 step 5b; html/command.rs)
+  [CEReactions, ReflectSetter] attribute DOMString command;
+  [CEReactions] attribute [SwbAnyDocument] Element? commandForElement;
 };
 
 [Exposed=Window]
@@ -1772,6 +1784,20 @@ dictionary ToggleEventInit : EventInit {
   DOMString oldState = "";
   DOMString newState = "";
   [SwbAnyDocument] Element? source = null;
+};
+
+// https://html.spec.whatwg.org/multipage/interaction.html#the-commandevent-interface
+// (copied on 2026-12-27, M26 step 5b), with `source` as `ToggleEvent.source`.
+[Exposed=Window]
+interface CommandEvent : Event {
+  constructor(DOMString type, optional CommandEventInit eventInitDict = {});
+  readonly attribute object? source;
+  readonly attribute DOMString command;
+};
+
+dictionary CommandEventInit : EventInit {
+  [SwbAnyDocument] Element? source = null;
+  DOMString command = "";
 };
 
 [Exposed=Window]

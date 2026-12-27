@@ -67,18 +67,18 @@ pub use top_layer::{
     ClosedBy, DialogData, FullscreenEvent, FullscreenEventKind, HideOptions,
     MAX_EVENTS as MAX_FULLSCREEN_EVENTS, MAX_STACK as MAX_FULLSCREEN_STACK, PendingToggle,
     PopoverError, PopoverErrorKind, PopoverState, TargetAction, ToggleState, TopLayerHost,
-    TopLayerState, WatcherKind, can_invoke, close_dialog, dialog_form_target,
+    TopLayerState, WatcherKind, can_invoke, close_dialog, close_dialog_from, dialog_form_target,
     hide_all_popovers_until, hide_popover, invoker_acts_on_form, light_dismiss_dialogs_down,
     light_dismiss_dialogs_up, light_dismiss_down, light_dismiss_up, popover_target_activation,
-    popover_target_by_id, process_close_watchers, request_close_dialog,
+    popover_target_by_id, process_close_watchers, request_close_dialog, request_close_dialog_from,
     run_popover_attribute_steps, show_dialog, show_modal, show_popover, toggle_popover,
     topmost_clicked_popover, topmost_popover_ancestor,
 };
 pub use transplant::{Placed, Subtree, SubtreeSize};
 pub use tree::{
-    Attribute, Children, Descendants, Document, ElementData, Limits, MAX_NODES, MAX_TEXT_BYTES,
-    Node, NodeData, NodeId, QuirksMode, ShadowRootData, ShadowRootMode, SlotAssignment,
-    is_html_whitespace, is_svg_animation_element,
+    Attribute, BUTTON_TYPES, Children, Descendants, Document, ElementData, Limits, MAX_NODES,
+    MAX_TEXT_BYTES, Node, NodeData, NodeId, QuirksMode, ShadowRootData, ShadowRootMode,
+    SlotAssignment, is_html_whitespace, is_svg_animation_element,
 };
 pub use work::{ArenaWork, DeadIds, WORK_PER_CHECK};
 pub use xml::{XmlDeclaration, XmlDocument, XmlFragmentError, is_xml_name, to_xml};

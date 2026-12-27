@@ -44,7 +44,8 @@ mod popover;
 mod watchers;
 
 pub use dialog::{
-    ClosedBy, close_dialog, dialog_form_target, request_close_dialog, show_dialog, show_modal,
+    ClosedBy, close_dialog, close_dialog_from, dialog_form_target, request_close_dialog,
+    request_close_dialog_from, show_dialog, show_modal,
 };
 pub use dismiss::{
     light_dismiss_dialogs_down, light_dismiss_dialogs_up, light_dismiss_down, light_dismiss_up,
@@ -378,6 +379,9 @@ pub struct DialogData {
     pub previously_focused: Option<NodeId>,
     /// HTML "request close return value".
     pub request_close_return_value: Option<String>,
+    /// The invoker of a `request-close` command, the `source` of the toggle
+    /// events of the close that follows.
+    pub request_close_source: Option<NodeId>,
     /// HTML "enable close watcher for request close".
     pub close_watcher_for_request_close: bool,
     /// `returnValue` (initially the empty string).
@@ -393,6 +397,7 @@ impl DialogData {
     fn is_empty(&self) -> bool {
         self.previously_focused.is_none()
             && self.request_close_return_value.is_none()
+            && self.request_close_source.is_none()
             && !self.close_watcher_for_request_close
             && self.return_value.is_empty()
             && self.toggle.is_none()
