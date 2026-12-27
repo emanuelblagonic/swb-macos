@@ -335,13 +335,13 @@ pub(crate) fn remove_attribute(
 // ----- Attr objects -----
 
 /// The data of an `Attr` object.
-pub(super) struct AttrData {
+pub(crate) struct AttrData {
     /// The key of the document of the owner; without an owner, of the last one.
     pub(super) document: u32,
     /// The element that has the attribute, or none.
-    pub(super) owner: Option<NodeId>,
+    pub(crate) owner: Option<NodeId>,
     /// The name, with its prefix.
-    pub(super) name: QualName,
+    pub(crate) name: QualName,
     /// The value while there is no owner.
     pub(super) value: String,
     /// The node document of an `Attr` without an owner: the `Document`
@@ -396,7 +396,7 @@ pub(super) fn attr_value(rt: &Runtime, this: Platform) -> b::Result<String> {
 }
 
 /// The data of the `Attr` that a call received as an argument or `this`.
-pub(super) fn data_of(rt: &Runtime, this: Platform) -> b::Result<&AttrData> {
+pub(crate) fn data_of(rt: &Runtime, this: Platform) -> b::Result<&AttrData> {
     match this.data {
         HostData::Generic(handle) => Ok(rt
             .heap()
@@ -437,7 +437,7 @@ pub(super) fn new_attr(
 
 /// The `Attr` object of the attribute `name` of `element`: the same object
 /// at each call.
-pub(super) fn attr_object(
+pub(crate) fn attr_object(
     rt: &mut Runtime,
     realm: u32,
     element: NodeId,

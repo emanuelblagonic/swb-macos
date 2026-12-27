@@ -513,6 +513,14 @@ fn locate_namespace(dom: &swb_dom::Document, node: NodeId, prefix: Option<&str>)
     let mut current = context_element(dom, node);
     while let Some(el) = current {
         let data = dom.element(el)?;
+        // "If prefix is "xml", then return the XML namespace. If prefix is
+        // "xmlns", then return the XMLNS namespace." The test sits in the
+        // loop, so it holds for every node type that reaches an element.
+        match prefix {
+            Some("xml") => return Some("http://www.w3.org/XML/1998/namespace".to_owned()),
+            Some("xmlns") => return Some(XMLNS_NS.to_owned()),
+            _ => {}
+        }
         if !data.name.ns.is_empty() && data.name.prefix.as_deref() == prefix {
             return Some(data.name.ns.to_string());
         }

@@ -848,7 +848,7 @@ main):
    (`dom/src/xml/parse.rs`, `build.rs`, `web/src/xhr.rs`), cf68aa15 and
    e68bcf2e (only `dom/src/xml/`). The fork's `dom-xml-parser.json`,
    `dom-cdata.json` and `web-xml.json` are measured again.
-3. Works item 4. Fork: 0d6be9d4 (`dom/src/xpath/`, `web/src/xpath.rs`).
+3. Works item 4 (done, results below). Fork: 0d6be9d4 (`dom/src/xpath/`, `web/src/xpath.rs`).
 4. Works item 5. Fork: 0d6be9d4 (`web/src/font_loading*`,
    `style/src/font_face/script.rs`, `text/src/web/script.rs`,
    `engine/src/document/script_fonts.rs`, `fonts_api.rs`, the `setlike`
@@ -926,6 +926,25 @@ and measures them in Chromium 148.
   range gave a `Text`. Also fixed: a declared `UTF-16` label without a
   byte order mark decoded 8-bit bytes as UTF-16 (Chromium: UTF-8). New
   probe rows for both.
+
+### M26 step 3: results (2026-12-27)
+
+- XPath 1.0 (ADR 0070): `document.evaluate()`, `XPathEvaluator`,
+  `XPathExpression`, `XPathResult` over the fork's parser and evaluator in
+  `swb_dom::xpath`. Limits: 1 MiB of text, a nesting of 128, a tree height
+  of 256, about a second of work and 64 MiB held per evaluation.
+- Chromium 148's rules where they differ from XPath 1.0 (probe
+  `dom-xpath.json`, 14 cases, 2,415 rows): names in HTML and XML documents,
+  the order of `//name`, `number()` white space, `round(-0)`, the order of
+  errors and resolver calls, `id()` and `lang()`; an iterator is invalid
+  after a change of the tree of its document.
+- Departures: `namespace-uri()` of a node without a namespace (Chromium:
+  a null string); lone surrogates; an `Attr` without an owner as context;
+  iterators after clones and control writes; the limits (Chromium has
+  none and crashes at 100,000 operators). Seven hostile cases pass.
+- Review: no must-fix finding. Fixed: every result started the count of
+  tree changes (now only iterators); a throwing `lookupNamespaceURI`
+  getter escaped `evaluate()` (Chromium reports it; new probe rows).
 
 ## M27: editing and sockets (planned)
 

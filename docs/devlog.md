@@ -4,6 +4,18 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M26 step 3, XPath
+
+- XPath 1.0 from the fork (ADR 0070), with Chromium 148's rules measured
+  in 2,415 probe rows; iterators become invalid after a change of their
+  document's tree (a version per document, counted only after the first
+  iterator).
+- Review fixes: the version count starts only for iterators; a throwing
+  resolver getter is reported, as in Chromium.
+- Decisions: swb keeps limits on expressions (nesting 128, height 256)
+  where Chromium has none; `namespace-uri()` keeps the empty string of
+  XPath 1.0.
+
 ## 2026-12-27: M26 step 2, XML documents
 
 - XML documents of scripts, `CDATASection` nodes, `XMLSerializer`, the

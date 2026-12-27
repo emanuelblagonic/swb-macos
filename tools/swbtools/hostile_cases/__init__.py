@@ -80,6 +80,7 @@ MODULES = (
     "referrer",
     "set_keywords",
     "xml_documents",
+    "xpath",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

@@ -218,7 +218,7 @@ Each is a row of `departures()` in `crates/engine/tests/dom_xml_parser.rs` or
 - The messages of the report are swb's (Chromium's are those of libxml2).
 - The document of `XMLHttpRequest` has the URL of the window's document (Chromium: the URL of
   the response), as the HTML documents of `responseType` `"document"` had.
-- `document.evaluate()` is missing until step 3 of M26 (XPath).
+- `document.evaluate()` was missing until step 3 of M26 (XPath, ADR 0070).
 - `XMLSerializer` refuses a node of another document (an iframe's) with a `TypeError`.
 
 ## Consequences

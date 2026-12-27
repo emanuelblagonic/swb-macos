@@ -655,6 +655,9 @@ pub struct Document {
     /// The names of the attributes that begin with `on` that an element of
     /// the arena ever had (`handler_attrs.rs`); `None` until the first.
     pub(crate) on_attrs: Option<std::collections::HashSet<Box<str>>>,
+    /// The versions of the documents for the iterators of `XPath` results
+    /// (`xpath/version.rs`).
+    pub(crate) tree_versions: crate::xpath::TreeVersions,
     arena_id: u64,
 }
 
@@ -718,6 +721,7 @@ impl Document {
             top_layer: None,
             early_activation: false,
             on_attrs: None,
+            tree_versions: crate::xpath::TreeVersions::default(),
             arena_id: NEXT_ARENA_ID.fetch_add(1, Ordering::Relaxed),
         }
     }

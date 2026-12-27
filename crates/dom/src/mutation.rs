@@ -386,6 +386,9 @@ impl Document {
     #[inline]
     pub(crate) fn record(&mut self, change: &Change<'_>) {
         self.generation += 1;
+        if self.tree_versions.is_watching() {
+            self.note_tree_version(change);
+        }
         if matches!(change, Change::Children { .. }) {
             self.structure_generation += 1;
         }
@@ -1168,6 +1171,12 @@ impl Document {
         text.push_str(data);
         self.text_bytes += data.len();
         self.generation += 1;
+        if self.tree_versions.is_watching() {
+            self.note_tree_version(&Change::Text {
+                node,
+                old_value: None,
+            });
+        }
         if self.journaling {
             self.journal.record(&Change::Text {
                 node,

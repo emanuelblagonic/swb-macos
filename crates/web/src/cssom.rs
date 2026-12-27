@@ -49,7 +49,7 @@ use swb_style::cssom::{self, StyleDeclarations, WriteBudget, resolved};
 use crate::bindings::{self as b, Context, Cx, Platform};
 use crate::dom::set_attribute;
 use crate::generated as g;
-use crate::state::{Slot, WebState, dom, same_object, state, state_mut};
+use crate::state::{Slot, WebState, dom, dom_mut, same_object, state, state_mut};
 
 /// The block of an element's `style` attribute, with what it was built
 /// from.
@@ -418,7 +418,12 @@ fn write_attribute(rt: &mut Runtime, element: NodeId) -> b::Result<()> {
         .map(|c| c.block.css_text())
         .unwrap_or_default();
     let name = QualName::new(None, ns!(), LocalName::from("style"));
-    set_attribute(rt, element, &name, &text)?;
+    // The write is no change of the tree for the iterators of XPath results
+    // (measured in Chromium).
+    dom_mut(rt)?.quiet_tree_versions(true);
+    let written = set_attribute(rt, element, &name, &text);
+    dom_mut(rt)?.quiet_tree_versions(false);
+    written?;
     let generation = dom(rt)?.generation();
     if let Some(cache) = state_mut(rt)?.doc.style_blocks.map.get_mut(&element) {
         cache.generation = generation;

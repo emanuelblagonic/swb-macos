@@ -534,6 +534,9 @@ XMLHttpRequest:dwc
 ProgressEvent:dwc
 FormData:dwc
 FormDataEvent:dwc
+XPathResult:dwc
+XPathExpression:dwc
+XPathEvaluator:dwc
 Clipboard:dwc
 MediaQueryList:dwc
 MediaQueryListEvent:dwc

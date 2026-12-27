@@ -452,6 +452,35 @@ impl g::document::DocumentImpl for WebState {
         super::xml::xml_version(cx, this)
     }
 
+    fn create_expression(
+        cx: &mut Cx<'_>,
+        _this: NodeId,
+        expression: String,
+        resolver: Option<g::types::XPathNSResolver>,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::xpath::create_expression(cx, &expression, resolver)
+    }
+
+    fn create_ns_resolver(
+        cx: &mut Cx<'_>,
+        _this: NodeId,
+        node_resolver: swb_js::Value,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::xpath::create_ns_resolver(cx, node_resolver)
+    }
+
+    fn evaluate(
+        cx: &mut Cx<'_>,
+        _this: NodeId,
+        expression: String,
+        context_node: swb_js::Value,
+        resolver: Option<g::types::XPathNSResolver>,
+        type_: u16,
+        _result: Option<swb_js::Gc<swb_js::Object>>,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::xpath::evaluate_text(cx, &expression, context_node, resolver, type_)
+    }
+
     fn set_xml_version(cx: &mut Cx<'_>, this: NodeId, value: Option<String>) -> b::Result<()> {
         super::xml::set_xml_version(cx, this, value)
     }

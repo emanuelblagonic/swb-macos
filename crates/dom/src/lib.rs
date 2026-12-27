@@ -31,6 +31,7 @@ mod transplant;
 mod tree;
 mod work;
 mod xml;
+pub mod xpath;
 
 pub use activation::{
     ClickRole, ClickTarget, LabelMemo, click_target, swallows_invoker_click, with_invoker,

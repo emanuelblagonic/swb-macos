@@ -144,19 +144,6 @@ fn departures() -> Vec<Departure> {
         "/deep",
         json!(["a", 1]),
     ));
-    // XPath is step 3 of M26 (`document.evaluate`).
-    out.push(Departure::new(
-        "xml-document-case-and-api",
-        0,
-        "/evalFn",
-        json!("undefined"),
-    ));
-    out.push(Departure::new(
-        "xml-document-case-and-api",
-        0,
-        "/xp",
-        json!("TypeError: d.evaluate is not a function"),
-    ));
     out
 }
 

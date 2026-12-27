@@ -76,3 +76,4 @@ whole file before you rely on a section.
 | 0067 | [Rule lookup by the rarest class, initial values, Exif orientation, conic gradients, static positions](0067-rule-lookup-exif-conic-gradients-initial-values.md) | 2026-12-26 | accepted |
 | 0068 | [The raster on threads](0068-the-raster-on-threads.md) | 2026-12-27 | accepted |
 | 0069 | [XML documents, `CDATASection`, `XMLSerializer` and an XML parser](0069-xml-documents-serializer-and-parser.md) | 2026-12-27 | accepted |
+| 0070 | [XPath 1.0 (`document.evaluate()`)](0070-xpath-1-0.md) | 2026-12-27 | accepted |

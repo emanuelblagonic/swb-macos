@@ -183,6 +183,7 @@ mod window_proxy;
 mod worker_global;
 mod workers;
 mod xhr;
+mod xpath;
 
 pub use clock::{ClockMode, ClockSeed, PageClock};
 pub use cssom_view::inner_height;
