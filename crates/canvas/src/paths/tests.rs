@@ -32,6 +32,7 @@ fn gradient_style(g: &std::rc::Rc<Gradient>) -> FillStyle {
         color: [0, 0, 0, 255],
         text: None,
         gradient: Some(GradientRef(std::rc::Rc::clone(g))),
+        pattern: None,
     }
 }
 
@@ -522,4 +523,32 @@ fn nested_clips_ten_thousand_deep_end() {
         c.restore();
     }
     assert_eq!(c.save_depth(), 0);
+}
+
+#[test]
+fn a_path_without_area_contains_only_its_vertices() {
+    let mut c = canvas(20, 20);
+    c.move_to(2.0, 2.0);
+    c.line_to(18.0, 18.0);
+    // Chromium (measured): the end of a line is inside, the middle is not.
+    assert!(c.is_point_in_path(2.0, 2.0, FillRule::NonZero));
+    assert!(c.is_point_in_path(18.0, 18.0, FillRule::NonZero));
+    assert!(!c.is_point_in_path(10.0, 10.0, FillRule::NonZero));
+    c.close_path();
+    assert!(!c.is_point_in_path(10.0, 10.0, FillRule::EvenOdd));
+    // A point of one place is not inside, a rectangle without width is a
+    // line.
+    c.begin_path();
+    c.move_to(2.0, 2.0);
+    c.line_to(2.0, 2.0);
+    assert!(!c.is_point_in_path(2.0, 2.0, FillRule::NonZero));
+    c.begin_path();
+    c.rect(2.0, 2.0, 0.0, 10.0);
+    assert!(c.is_point_in_path(2.0, 2.0, FillRule::NonZero));
+    assert!(!c.is_point_in_path(2.0, 5.0, FillRule::NonZero));
+    // A path with area keeps its boundary.
+    c.begin_path();
+    c.rect(2.0, 2.0, 10.0, 10.0);
+    assert!(c.is_point_in_path(2.0, 5.0, FillRule::NonZero));
+    assert!(c.is_point_in_path(12.0, 12.0, FillRule::NonZero));
 }

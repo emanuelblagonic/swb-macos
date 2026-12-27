@@ -47,7 +47,7 @@ const CHROMIUM: &str = include_str!("data/worker-global.json");
 const MISSING: &str = "\
     AsyncDisposableStack AudioData AudioDecoder AudioEncoder BackgroundFetchManager \
     BackgroundFetchRecord BackgroundFetchRegistration BroadcastChannel \
-    CSSSkewX CSSSkewY Cache CacheStorage CanvasPattern \
+    CSSSkewX CSSSkewY Cache CacheStorage \
     CloseEvent CreateMonitor CropTarget \
     DOMQuad DOMStringList DisposableStack EncodedAudioChunk \
     EncodedVideoChunk EventSource FileList FileReaderSync FileSystemDirectoryHandle \
@@ -66,7 +66,7 @@ const MISSING: &str = "\
     IDBVersionChangeEvent IdleDetector ImageBitmap ImageBitmapRenderingContext \
     ImageDecoder ImageTrack ImageTrackList Lock LockManager MediaCapabilities \
     MediaSource MediaSourceHandle NavigationPreloadManager NavigatorUAData Notification \
-    Observable OffscreenCanvas OffscreenCanvasRenderingContext2D Origin Path2D \
+    Observable OffscreenCanvas OffscreenCanvasRenderingContext2D Origin \
     PeriodicSyncManager PermissionStatus Permissions \
     PressureObserver PressureRecord PushManager PushSubscription PushSubscriptionOptions \
     QuotaExceededError RTCDataChannel RTCEncodedAudioFrame RTCEncodedVideoFrame \
@@ -77,7 +77,7 @@ const MISSING: &str = "\
     SerialPort ServiceWorkerRegistration SourceBuffer SourceBufferList StorageBucket \
     StorageBucketManager StorageManager Subscriber SuppressedError \
     SyncManager TaskController TaskPriorityChangeEvent TaskSignal Temporal \
-    TextMetrics TrustedHTML TrustedScript TrustedScriptURL \
+    TrustedHTML TrustedScript TrustedScriptURL \
     TrustedTypePolicy TrustedTypePolicyFactory URLPattern USB USBAlternateInterface \
     USBConfiguration USBConnectionEvent USBDevice USBEndpoint USBInTransferResult \
     USBInterface USBIsochronousInTransferPacket USBIsochronousInTransferResult \

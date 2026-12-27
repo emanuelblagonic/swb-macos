@@ -351,7 +351,8 @@ mod item3_strokes {
         ),
         (
             "crates/engine/tests/canvas_text.rs",
-            "stroke_text_draws_nothing_and_stroke_draws",
+            // Renamed in M26 step 7: `strokeText` draws since then.
+            "stroke_text_and_stroke_draw",
         ),
         (
             "crates/canvas/src/stroke/tests.rs",

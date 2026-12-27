@@ -24,7 +24,10 @@
     reason = "the names of the standard: a to f of a matrix, x, y, w, h"
 )]
 
+mod path_members;
+mod pattern;
 mod styles;
+mod text_members;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -32,8 +35,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use swb_canvas::{
-    Canvas, Composite, Family, FillRule, FontSpec, Gradient, LineCap, LineJoin, Matrix, Quality,
-    Slant, TextAlign, TextBaseline, TextDirection,
+    Canvas, Composite, Family, FontCaps, FontKerning, FontSpec, FontStretch, Gradient, Length,
+    LineCap, LineJoin, Matrix, Quality, Slant, TextAlign, TextBaseline, TextDirection,
+    TextRendering,
 };
 use swb_dom::{NodeId, QualName, ns};
 use swb_js::{Gc, GenericData, NativeCall, NativeReturn, Object, Runtime, Tracer, Value, VmResult};
@@ -42,10 +46,10 @@ use swb_style::Color;
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{
-    CanvasColorType, CanvasDirection, CanvasFillRule, CanvasLineCap, CanvasLineJoin,
-    CanvasRenderingContext2DSettings, CanvasTextAlign, CanvasTextBaseline, CanvasToneMapping,
-    CanvasToneMappingMode, DOMMatrix2DInit, ImageDataSettings, ImageSmoothingQuality,
-    PredefinedColorSpace,
+    CanvasColorType, CanvasDirection, CanvasFontKerning, CanvasFontStretch, CanvasFontVariantCaps,
+    CanvasLineCap, CanvasLineJoin, CanvasRenderingContext2DSettings, CanvasTextAlign,
+    CanvasTextBaseline, CanvasTextRendering, CanvasToneMapping, CanvasToneMappingMode,
+    DOMMatrix2DInit, ImageDataSettings, ImageSmoothingQuality, PredefinedColorSpace,
 };
 use crate::state::{Slot, WebState, dom, engine_mut, set_side_object, side_object};
 use styles::{Which, get_style, new_gradient, set_style};
@@ -78,6 +82,11 @@ pub(crate) struct ContextData {
     gradients: HashMap<usize, Gc<Object>>,
     /// The size at which the table of gradients is pruned next.
     gradients_limit: usize,
+    /// The `CanvasPattern` objects that `fillStyle` was set to, as
+    /// `gradients` (`styles::remember_pattern`).
+    patterns: HashMap<usize, Gc<Object>>,
+    /// The size at which the table of patterns is pruned next.
+    patterns_limit: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -90,7 +99,7 @@ struct Settings {
 
 impl GenericData for ContextData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
-        for object in self.gradients.values() {
+        for object in self.gradients.values().chain(self.patterns.values()) {
             tracer.object(*object);
         }
     }
@@ -98,7 +107,7 @@ impl GenericData for ContextData {
     /// The bitmap's memory counts against the document's canvas budget, not
     /// the script heap.
     fn heap_size(&self) -> usize {
-        self.colors.len() * 32 + self.gradients.len() * 24
+        self.colors.len() * 32 + (self.gradients.len() + self.patterns.len()) * 24
     }
 }
 
@@ -157,6 +166,8 @@ pub(crate) fn get_context(
         relative_font: None,
         gradients: HashMap::new(),
         gradients_limit: GRADIENTS_PRUNE,
+        patterns: HashMap::new(),
+        patterns_limit: GRADIENTS_PRUNE,
     };
     let data = cx.rt.alloc_host_data(data)?;
     let context = cx
@@ -197,14 +208,6 @@ pub(crate) fn size_attribute_changed(
     Ok(())
 }
 
-/// The canvas crate's fill rule.
-fn rule_of(rule: CanvasFillRule) -> FillRule {
-    match rule {
-        CanvasFillRule::Nonzero => FillRule::NonZero,
-        CanvasFillRule::Evenodd => FillRule::EvenOdd,
-    }
-}
-
 /// The `IndexSizeError` of a negative radius.
 fn negative_radius(what: &str, radius: f64) -> Exception {
     Exception::dom(
@@ -217,7 +220,37 @@ fn negative_radius(what: &str, radius: f64) -> Exception {
 
 /// The type that Chromium names in the `TypeError` of a `drawImage` source
 /// that is no image source.
+const PATTERN_SOURCE_TYPE: &str = "(CSSImageValue or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or OffscreenCanvas or SVGImageElement or VideoFrame)";
+
+/// The type that Chromium names in the `TypeError` of a `drawImage` source
+/// that is no image source.
 const IMAGE_SOURCE_TYPE: &str = "(CSSImageValue or HTMLImageElement or SVGImageElement or HTMLVideoElement or HTMLCanvasElement or ImageBitmap or OffscreenCanvas or VideoFrame)";
+
+/// The member that takes the image: Chromium's messages differ by it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SourceUse {
+    DrawImage,
+    CreatePattern,
+}
+
+impl SourceUse {
+    /// The type that the `TypeError` of a source that is no image source
+    /// names (the order of the names is Chromium's, measured).
+    fn source_type(self) -> &'static str {
+        match self {
+            SourceUse::DrawImage => IMAGE_SOURCE_TYPE,
+            SourceUse::CreatePattern => PATTERN_SOURCE_TYPE,
+        }
+    }
+
+    /// The `InvalidStateError` message of an image in the broken state.
+    fn broken_message(self) -> &'static str {
+        match self {
+            SourceUse::DrawImage => "The HTMLImageElement provided is in the 'broken' state.",
+            SourceUse::CreatePattern => "Source image is in the 'broken' state.",
+        }
+    }
+}
 
 /// What the first argument of `drawImage` is.
 enum DrawSource {
@@ -231,7 +264,7 @@ enum DrawSource {
 }
 
 /// The kind of source of the value, or the `TypeError` for any other value.
-fn draw_source(rt: &Runtime, value: Value) -> b::Result<DrawSource> {
+fn draw_source(rt: &Runtime, value: Value, usage: SourceUse) -> b::Result<DrawSource> {
     if rt.implements(value, g::HTML_CANVAS_ELEMENT) {
         let node = b::convert::node(rt, value, g::HTML_CANVAS_ELEMENT, "HTMLCanvasElement")?;
         return Ok(DrawSource::Canvas(node));
@@ -243,7 +276,7 @@ fn draw_source(rt: &Runtime, value: Value) -> b::Result<DrawSource> {
     if rt.implements(value, g::HTML_VIDEO_ELEMENT) {
         return Ok(DrawSource::Nothing);
     }
-    Err(Exception::NotOfType(IMAGE_SOURCE_TYPE.into()))
+    Err(Exception::NotOfType(usage.source_type().into()))
 }
 
 /// The canvas of a context object.
@@ -279,7 +312,12 @@ enum ResolvedPixels {
 
 /// Finds the pixels of the source. A canvas of width or height 0 is an
 /// `InvalidStateError`.
-fn resolve_source(rt: &mut Runtime, this: Platform, source: &DrawSource) -> b::Result<Resolved> {
+fn resolve_source(
+    rt: &mut Runtime,
+    this: Platform,
+    source: &DrawSource,
+    usage: SourceUse,
+) -> b::Result<Resolved> {
     let nothing = |natural: (f64, f64)| Resolved {
         natural,
         scale: (1.0, 1.0),
@@ -348,10 +386,7 @@ fn resolve_source(rt: &mut Runtime, this: Platform, source: &DrawSource) -> b::R
                 // HTML: an image in the "broken" state is an
                 // `InvalidStateError` (Chromium, measured).
                 crate::ImageDraw::Broken => {
-                    return Err(Exception::dom(
-                        "InvalidStateError",
-                        "The HTMLImageElement provided is in the 'broken' state.",
-                    ));
+                    return Err(Exception::dom("InvalidStateError", usage.broken_message()));
                 }
             };
             let clean = image.origin_clean;
@@ -394,7 +429,7 @@ fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
                 )));
             }
             let first = rt.arg(call, 0);
-            let source = draw_source(rt, first)?;
+            let source = draw_source(rt, first, SourceUse::DrawImage)?;
             // The numbers: the extra arguments of a call with more than 9
             // are ignored (Chromium).
             let mut n = [0.0f64; 8];
@@ -402,7 +437,7 @@ fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
                 let value = rt.arg(call, i + 1);
                 *slot = b::convert::unrestricted_double(rt, value)?;
             }
-            let resolved = resolve_source(rt, this, &source)?;
+            let resolved = resolve_source(rt, this, &source, SourceUse::DrawImage)?;
             draw_resolved(rt, this, &resolved, count, n)?;
             Ok(Value::Undefined)
         },
@@ -572,76 +607,12 @@ fn set_font(rt: &mut Runtime, this: Platform, value: &str) -> b::Result<()> {
         parsed
     };
     if let Some(spec) = spec {
-        with_canvas(rt, this, |c| c.state_mut().text.font = spec)?;
+        with_canvas(rt, this, |c| c.state_mut().text.set_font(spec))?;
     }
     Ok(())
 }
 
-/// `fillText(text, x, y, maxWidth)`: the text drawn with the page's fonts
-/// (ADR 0051 section 13). `direction = 'inherit'` reads the element's
-/// `direction`.
-fn fill_text(
-    rt: &mut Runtime,
-    this: Platform,
-    text: &str,
-    (x, y): (f64, f64),
-    max_width: Option<f64>,
-) -> b::Result<()> {
-    let data = data_of(rt, this)?;
-    let (canvas, element) = (Rc::clone(&data.canvas), data.element);
-    let inherit = canvas
-        .try_borrow()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?
-        .state()
-        .text
-        .direction
-        == TextDirection::Inherit;
-    let rtl = inherit
-        && engine_mut(rt)?
-            .computed_style(element, None)
-            .is_some_and(|style| style.direction == swb_style::Direction::Rtl);
-    let mut canvas = canvas
-        .try_borrow_mut()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?;
-    engine_mut(rt)?.with_canvas_fonts(&mut |fonts| {
-        canvas.fill_text(fonts, text, x, y, max_width, rtl);
-    });
-    Ok(())
-}
-
-// ----- strokes and toDataURL -----
-
-/// `strokeText()` draws nothing: swb strokes paths only (ADR 0052), and a script (the AWS WAF fingerprint of Ars Technica) that
-/// calls it must not fail. One warning per process.
-fn warn_no_stroke_text() {
-    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        log::warn!("canvas strokeText(): swb strokes no text; it draws nothing");
-    }
-}
-
-/// `stroke()`: the current path in the stroke style (ADR 0052). A call with
-/// an argument is the standard's `stroke(Path2D)`, whose argument swb cannot
-/// convert (no `Path2D`): the `TypeError` of that conversion, as Chromium
-/// gives it for `stroke(null)`.
-fn stroke(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
-    b::glue::run(
-        rt,
-        call,
-        Context::Operation("CanvasRenderingContext2D", "stroke"),
-        g::DOM_EXCEPTION,
-        |rt| {
-            let this = b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D)?;
-            if call.argc() > 0 {
-                return Err(Exception::type_error(
-                    "parameter 1 is not of type 'Path2D'.",
-                ));
-            }
-            with_canvas(rt, this, Canvas::stroke)?;
-            Ok(Value::Undefined)
-        },
-    )
-}
+// ----- toDataURL -----
 
 /// `toDataURL()` of the canvas element `node`: `data:,` for a canvas of size
 /// 0 (HTML), a `SecurityError` for a canvas that is not origin-clean, else
@@ -1060,30 +1031,10 @@ impl g::canvas_rendering_context2_d::CanvasRenderingContext2DImpl for WebState {
         with_canvas(cx.rt, this, Canvas::begin_path)
     }
 
-    fn fill(cx: &mut Cx<'_>, this: Platform, fill_rule: CanvasFillRule) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.fill(rule_of(fill_rule)))
-    }
-
-    fn clip(cx: &mut Cx<'_>, this: Platform, fill_rule: CanvasFillRule) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.clip(rule_of(fill_rule)))
-    }
-
-    fn is_point_in_path(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        x: f64,
-        y: f64,
-        fill_rule: CanvasFillRule,
-    ) -> b::Result<bool> {
-        with_canvas(cx.rt, this, |c| {
-            c.is_point_in_path(x, y, rule_of(fill_rule))
-        })
-    }
-
     // ----- text -----
 
     fn font(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
-        with_canvas(cx.rt, this, |c| c.state().text.font.text.clone())
+        with_canvas(cx.rt, this, |c| c.state().text.font_text())
     }
 
     fn set_font(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
@@ -1138,11 +1089,23 @@ impl g::canvas_rendering_context2_d::CanvasRenderingContext2DImpl for WebState {
         with_canvas(cx.rt, this, |c| c.state_mut().text.baseline = baseline)
     }
 
+    /// Chromium (measured): `inherit` reads back as the element's direction.
     fn direction(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasDirection> {
-        with_canvas(cx.rt, this, |c| match c.state().text.direction {
+        let value = with_canvas(cx.rt, this, |c| c.state().text.direction)?;
+        Ok(match value {
             TextDirection::Ltr => CanvasDirection::Ltr,
             TextDirection::Rtl => CanvasDirection::Rtl,
-            TextDirection::Inherit => CanvasDirection::Inherit,
+            TextDirection::Inherit => {
+                let element = data_of(cx.rt, this)?.element;
+                let rtl = engine_mut(cx.rt)?
+                    .computed_style(element, None)
+                    .is_some_and(|style| style.direction == swb_style::Direction::Rtl);
+                if rtl {
+                    CanvasDirection::Rtl
+                } else {
+                    CanvasDirection::Ltr
+                }
+            }
         })
     }
 
@@ -1163,7 +1126,7 @@ impl g::canvas_rendering_context2_d::CanvasRenderingContext2DImpl for WebState {
         y: f64,
         max_width: Option<f64>,
     ) -> b::Result<()> {
-        fill_text(cx.rt, this, &text, (x, y), max_width)
+        text_members::fill_text(cx.rt, this, &text, (x, y), max_width)
     }
 
     fn stroke_text(
@@ -1174,13 +1137,179 @@ impl g::canvas_rendering_context2_d::CanvasRenderingContext2DImpl for WebState {
         y: f64,
         max_width: Option<f64>,
     ) -> b::Result<()> {
-        let _ = (cx, this, text, x, y, max_width);
-        warn_no_stroke_text();
+        text_members::stroke_text(cx.rt, this, &text, (x, y), max_width)
+    }
+
+    fn measure_text(cx: &mut Cx<'_>, this: Platform, text: String) -> b::Result<Gc<Object>> {
+        text_members::measure_text(cx, this, &text)
+    }
+
+    fn lang(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        with_canvas(cx.rt, this, |c| {
+            c.state()
+                .text
+                .style
+                .lang
+                .as_deref()
+                .map_or_else(|| "inherit".to_owned(), str::to_owned)
+        })
+    }
+
+    /// Chromium (measured): setting `lang` builds the font again from the
+    /// string of `font`, so `fontStretch` and a `fontVariantCaps` other than
+    /// `small-caps` are lost.
+    fn set_lang(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
+        let lang = (value != "inherit").then(|| Rc::from(value.as_str()));
+        with_canvas(cx.rt, this, |c| {
+            let style = &mut c.state_mut().text.style;
+            style.lang = lang;
+            style.stretch = FontStretch::Normal;
+            if style.caps != FontCaps::SmallCaps {
+                style.caps = FontCaps::Normal;
+            }
+        })
+    }
+
+    fn letter_spacing(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        with_canvas(cx.rt, this, |c| c.state().text.style.letter_spacing.text())
+    }
+
+    fn set_letter_spacing(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
+        if let Some(length) = Length::parse(&value) {
+            with_canvas(cx.rt, this, |c| {
+                c.state_mut().text.style.letter_spacing = length;
+            })?;
+        }
         Ok(())
     }
 
+    fn word_spacing(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        with_canvas(cx.rt, this, |c| c.state().text.style.word_spacing.text())
+    }
+
+    fn set_word_spacing(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
+        if let Some(length) = Length::parse(&value) {
+            with_canvas(cx.rt, this, |c| {
+                c.state_mut().text.style.word_spacing = length;
+            })?;
+        }
+        Ok(())
+    }
+
+    fn font_kerning(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasFontKerning> {
+        let value = with_canvas(cx.rt, this, |c| c.state().text.style.kerning)?;
+        Ok(match value {
+            FontKerning::Auto => CanvasFontKerning::Auto,
+            FontKerning::Normal => CanvasFontKerning::Normal,
+            FontKerning::None => CanvasFontKerning::None,
+        })
+    }
+
+    fn set_font_kerning(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        value: CanvasFontKerning,
+    ) -> b::Result<()> {
+        let kerning = match value {
+            CanvasFontKerning::Auto => FontKerning::Auto,
+            CanvasFontKerning::Normal => FontKerning::Normal,
+            CanvasFontKerning::None => FontKerning::None,
+        };
+        with_canvas(cx.rt, this, |c| c.state_mut().text.style.kerning = kerning)
+    }
+
+    fn font_stretch(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasFontStretch> {
+        let value = with_canvas(cx.rt, this, |c| c.state().text.style.stretch)?;
+        Ok(text_members::stretch_of(value))
+    }
+
+    fn set_font_stretch(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        value: CanvasFontStretch,
+    ) -> b::Result<()> {
+        let stretch = text_members::stretch_value(value);
+        with_canvas(cx.rt, this, |c| c.state_mut().text.style.stretch = stretch)
+    }
+
+    fn font_variant_caps(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasFontVariantCaps> {
+        let value = with_canvas(cx.rt, this, |c| c.state().text.style.caps)?;
+        Ok(text_members::caps_of(value))
+    }
+
+    fn set_font_variant_caps(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        value: CanvasFontVariantCaps,
+    ) -> b::Result<()> {
+        let caps = text_members::caps_value(value);
+        with_canvas(cx.rt, this, |c| c.state_mut().text.style.caps = caps)
+    }
+
+    fn text_rendering(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasTextRendering> {
+        let value = with_canvas(cx.rt, this, |c| c.state().text.style.rendering)?;
+        Ok(match value {
+            TextRendering::Auto => CanvasTextRendering::Auto,
+            TextRendering::OptimizeSpeed => CanvasTextRendering::OptimizeSpeed,
+            TextRendering::OptimizeLegibility => CanvasTextRendering::OptimizeLegibility,
+            TextRendering::GeometricPrecision => CanvasTextRendering::GeometricPrecision,
+        })
+    }
+
+    fn set_text_rendering(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        value: CanvasTextRendering,
+    ) -> b::Result<()> {
+        let rendering = match value {
+            CanvasTextRendering::Auto => TextRendering::Auto,
+            CanvasTextRendering::OptimizeSpeed => TextRendering::OptimizeSpeed,
+            CanvasTextRendering::OptimizeLegibility => TextRendering::OptimizeLegibility,
+            CanvasTextRendering::GeometricPrecision => TextRendering::GeometricPrecision,
+        };
+        with_canvas(cx.rt, this, |c| {
+            c.state_mut().text.style.rendering = rendering;
+        })
+    }
+
+    fn create_pattern(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+        pattern::create_pattern(rt, call)
+    }
+
+    fn fill(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+        path_members::fill(rt, call)
+    }
+
     fn stroke(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
-        stroke(rt, call)
+        path_members::stroke(rt, call)
+    }
+
+    fn clip(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+        path_members::clip(rt, call)
+    }
+
+    fn is_point_in_path(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+        path_members::is_point_in_path(rt, call)
+    }
+
+    fn is_point_in_stroke(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+        path_members::is_point_in_stroke(rt, call)
+    }
+
+    fn round_rect(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        radii: Value,
+    ) -> b::Result<()> {
+        let radii = crate::canvas_path2d::read_radii(cx.rt, radii, [x, y, w, h])?;
+        if let Some(radii) = radii {
+            with_canvas(cx.rt, this, |c| c.round_rect((x, y, w, h), radii))?;
+        }
+        Ok(())
     }
 
     fn close_path(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {

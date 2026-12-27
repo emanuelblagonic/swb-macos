@@ -2,6 +2,10 @@
 
 - Status: accepted (2026-12-08)
 - Date: 2026-12-08
+- Amended by ADR 0071 (M26 step 7): `strokeText`, `measureText`, the text drawing
+  styles, the baselines `top`, `middle` and `bottom` of every font, `Path2D`,
+  `roundRect`, `isPointInStroke` and patterns exist; the parts of this ADR that say
+  they do not are marked below.
 
 ## Context
 
@@ -749,15 +753,13 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   singular matrix draw nothing. `maxWidth` narrower than the text compresses it
   horizontally. The alignment moves the origin by 0, half or all of the width
   (`start` and `end` follow `direction`; `direction = 'inherit'` reads the
-  element's). The baseline: the em box of the font (the rounded ascent `A` and
-  descent `D` of the first available font, size `S`) has its top
-  `(A - D + S) / 2` above the baseline; `top` puts the em top at `y`,
-  `middle` the middle, `bottom` and `ideographic` the em bottom, `hanging` is 0.8 of
-  `top`. Measured: this is Chromium's row for the pixel font at 8 px (`A` 8,
-  `D` 0) and for 16 px and 8 px `monospace`; for the sans and serif system
-  families Chromium's `top` baseline is 1 or 2 px higher than this rule (not
-  explained by metrics: the rule was fitted to the families that matter for the
-  game). The baseline is rounded half up in device space, x is not rounded:
+  element's). The baseline (replaced by ADR 0071 section 1; the first rule of
+  step 4, `(A - D + S) / 2` for the top of the em box, fitted the pixel font and
+  the monospace family and was 1 or 2 px off for the sans and serif families):
+  the em box of the font takes its proportions from the OS/2 typographic ascent
+  and descent. `top` puts its top at `y`, `middle` its middle, `bottom` its
+  bottom; `hanging` is 0.8 of the rounded ascent and `ideographic` the rounded
+  descent above `y`. The baseline is rounded half up in device space, x is not rounded:
   each glyph's mask is placed on the quarter pixel nearest to its position
   (as HTML text is, `text-align-baseline-positions`: 10.4, 10.5 and 10.6 give
   the same pixels, 10.25 and 10.75 others).
@@ -916,7 +918,8 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   that Chromium does not have. M18 has no stroker; a real one is the work of
   M19 (the backlog). `measureText` is not in M18 (the game does not use it).
   Since M19 step 2, `stroke()`, `strokeRect`, `strokeStyle` and the line styles
-  draw (ADR 0052); `strokeText()` still draws nothing.
+  draw (ADR 0052); since M26 step 7 `strokeText()` and `measureText()` too (ADR 0071
+  sections 1 and 2).
 - **Hostile cases** (module `canvas`): `canvas-text-megabyte` (a text of
   1,000,000 characters, 3 alignments, a rotation: 0.65 s), `canvas-text-huge-font`
   (sizes of 1e6 and 1e300 px, huge scales, 5,000 calls: 0.3 s),
@@ -1037,8 +1040,8 @@ did not cause it; the case's limit is 1,100 MiB now.
   are scaled by `c + 1`); the tests compare within 1 (`LIST_TOLERANCES`);
   `small-caps` is parsed and not drawn; no `measureText`, `letterSpacing`,
   `fontKerning`, `textRendering`, `wordSpacing`, `fontStretch`,
-  `fontVariantCaps`, `lang`; `strokeText()` draws nothing (`stroke()` draws
-  since M19 step 2, ADR 0052);
+  `fontVariantCaps`, `lang` (all of them exist since M26 step 7, ADR 0071);
+  `strokeText()` draws since M26 step 7 (`stroke()` since M19 step 2, ADR 0052);
   `toDataURL` gives PNG for every type; `document.fonts` has no events and no
   `FontFace` constructor; `document.fonts.length` and `document.fonts[i]` exist
   (Chromium has neither; the value iterator needs the indexed getter); a

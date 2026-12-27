@@ -649,8 +649,9 @@ mod item8_canvas_2d {
         ),
         (
             "crates/engine/tests/canvas_text.rs",
-            // Renamed in M19 step 2: `stroke` draws since then.
-            "stroke_text_draws_nothing_and_stroke_draws",
+            // Renamed in M19 step 2 (`stroke` draws since then) and in M26 step 7
+            // (`strokeText` too).
+            "stroke_text_and_stroke_draw",
         ),
         (
             "crates/engine/tests/canvas_text.rs",

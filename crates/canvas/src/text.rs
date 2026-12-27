@@ -1,7 +1,9 @@
-//! Text of the 2D context (ADR 0051 section 13; HTML "text styles" and
-//! "drawing text to the bitmap",
+//! Text of the 2D context (ADR 0051 section 13, ADR 0071; HTML "text styles"
+//! and "drawing text to the bitmap",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#text-styles>): the
-//! state (`font`, `textAlign`, `textBaseline`, `direction`) and `fillText`.
+//! state (`font`, `textAlign`, `textBaseline`, `direction` and the styles of
+//! ADR 0071: spacing, kerning, stretch, caps, rendering, language),
+//! `fillText` and `strokeText`.
 //!
 //! The text is shaped with swb's text stack ([`swb_text::FontContext`]:
 //! font matching with the document's web faces and the system fallback,
@@ -17,17 +19,19 @@
 //! Under a transform that only translates or scales evenly the glyphs are
 //! the masks of the font at the device size (crisp for a bitmap font); under
 //! any other transform, a compression by `maxWidth` or a huge size, they are
-//! the outlines of the glyphs filled as a path.
+//! the outlines of the glyphs filled as a path. `strokeText` strokes the
+//! same outlines with the stroke style and the line styles.
 
 use std::rc::Rc;
 use std::sync::Arc;
 
 use swb_text::{
-    FamilyName, FontContext, FontId, FontQuery, FontStyle, GenericFamily, GlyphId, GlyphMask,
-    OutlineSegment, ShapeOptions,
+    FamilyName, Feature, FontContext, FontId, FontQuery, FontStyle, GenericFamily, GlyphId,
+    GlyphMask, OutlineSegment, ShapeOptions, UnitRatios,
 };
 
 use crate::Canvas;
+use crate::Matrix;
 use crate::coverage::{Coverage, Shape};
 use crate::path::{Path, Pt};
 use crate::raster::FillRule;
@@ -209,25 +213,63 @@ impl TextBaseline {
         }
     }
 
-    /// The distance from the alignment point at `y` down to the baseline of
-    /// the text (the y of the baseline is `y` plus this), from the em box of
-    /// the font: its top is `(ascent - descent + size) / 2` above the
-    /// baseline (the ascent and descent rounded as the page's line boxes
-    /// round them), its middle `(ascent - descent) / 2`, its bottom
-    /// `(descent - ascent + size) / 2` below the baseline minus the size.
-    /// `hanging` is 0.8 of the top. Measured: this gives Chromium's rows
-    /// for 8 px Press Start 2P (ascent 8, descent 0: `top` 8, `hanging`
-    /// 6.4, `middle` 4, the others 0) and for the 16 px and 8 px
-    /// `monospace` (`top` 12 and 6); the other system fonts differ by 1 or
-    /// 2 px (ADR 0051 section 13).
-    fn offset(self, ascent: f64, descent: f64, size: f64) -> f64 {
-        let top = f64::midpoint(ascent - descent, size);
+    /// The distance from the alignment point at `y` down to the alphabetic
+    /// baseline of the text (the y of the baseline is `y` plus this).
+    /// Measured in Chromium 148 (the cases `tm-baselines` of
+    /// `tools/probes/canvas-2d-text-paths.json`): `top` is the top of the em
+    /// box, `bottom` its bottom (`size` lower), `middle` its middle; the em
+    /// box takes the OS/2 typographic ascent and descent as its proportions
+    /// (`em_top` = `size * typoAscent / (typoAscent + typoDescent)`, in
+    /// 1/64 px); `hanging` is 0.8 of the font's ascent and `ideographic` the
+    /// font's descent above the point (the ascent and descent rounded as the
+    /// page's line boxes round them).
+    fn offset(self, metrics: &BoxMetrics, size: f64) -> f64 {
         match self {
-            TextBaseline::Top => top,
-            TextBaseline::Hanging => top * 0.8,
-            TextBaseline::Middle => (ascent - descent) / 2.0,
+            TextBaseline::Top => metrics.em_top,
+            TextBaseline::Hanging => metrics.hanging(),
+            TextBaseline::Middle => metrics.em_top - size / 2.0,
             TextBaseline::Alphabetic => 0.0,
-            TextBaseline::Ideographic | TextBaseline::Bottom => top - size,
+            TextBaseline::Ideographic => -metrics.descent,
+            TextBaseline::Bottom => metrics.em_top - size,
+        }
+    }
+}
+
+/// The vertical metrics of the primary font that the baselines and
+/// `measureText` use.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct BoxMetrics {
+    /// The ascent in whole px.
+    pub(crate) ascent: f64,
+    /// The descent in whole px.
+    pub(crate) descent: f64,
+    /// The distance from the alphabetic baseline up to the top of the em
+    /// box.
+    pub(crate) em_top: f64,
+}
+
+impl BoxMetrics {
+    /// The distance from the alphabetic baseline up to the hanging baseline:
+    /// 0.8 of the ascent, in `f32` as measured in Chromium 148.
+    pub(crate) fn hanging(&self) -> f64 {
+        f64::from((self.ascent * 0.8) as f32)
+    }
+
+    /// The metrics of a font at `size`.
+    fn new(metrics: &swb_text::FontMetrics, size: f32) -> BoxMetrics {
+        let (ascent, descent) = (metrics.ascent.round(), metrics.descent.round());
+        let (typo_a, typo_d) = (metrics.typo_ascent, metrics.typo_descent);
+        let total = typo_a + typo_d;
+        let em_top = if total > 0.0 && typo_a >= 0.0 && typo_d >= 0.0 {
+            // Chromium keeps the em box in 1/64 px.
+            (f64::from(size) * f64::from(typo_a / total) * 64.0).round() / 64.0
+        } else {
+            f64::from(size) * f64::from(ascent / (ascent + descent).max(1.0))
+        };
+        BoxMetrics {
+            ascent: f64::from(ascent),
+            descent: f64::from(descent),
+            em_top,
         }
     }
 }
@@ -235,12 +277,13 @@ impl TextBaseline {
 /// `direction`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TextDirection {
-    /// `ltr` (the default).
-    #[default]
+    /// `ltr`.
     Ltr,
     /// `rtl`.
     Rtl,
-    /// `inherit`: the canvas element's `direction`.
+    /// `inherit`: the canvas element's `direction` (the default; the getter
+    /// reads back the element's direction, measured in Chromium 148).
+    #[default]
     Inherit,
 }
 
@@ -265,6 +308,328 @@ impl TextDirection {
     }
 }
 
+/// A unit of `letterSpacing` and `wordSpacing`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LengthUnit {
+    /// `px` (the default).
+    #[default]
+    Px,
+    /// `pt`.
+    Pt,
+    /// `pc`.
+    Pc,
+    /// `in`.
+    In,
+    /// `cm`.
+    Cm,
+    /// `mm`.
+    Mm,
+    /// `q`.
+    Q,
+    /// `em`: of the context's font.
+    Em,
+    /// `ex`: half of the font size (an approximation).
+    Ex,
+    /// `ch`: half of the font size (an approximation).
+    Ch,
+    /// `rem`: 16 px.
+    Rem,
+    /// A unit that Chromium accepts and that swb cannot resolve (`vw`,
+    /// `lh`, `cqw` and the other viewport, container and font-relative
+    /// units): kept for the getter, 0 px when used. Index into
+    /// [`OTHER_UNITS`].
+    Other(u8),
+}
+
+/// The units and their names and sizes in px (`em`, `ex`, `ch` and the
+/// units of [`OTHER_UNITS`] are relative).
+const UNITS: [(&str, LengthUnit, f64); 11] = [
+    ("px", LengthUnit::Px, 1.0),
+    ("pt", LengthUnit::Pt, 96.0 / 72.0),
+    ("pc", LengthUnit::Pc, 16.0),
+    ("in", LengthUnit::In, 96.0),
+    ("cm", LengthUnit::Cm, 96.0 / 2.54),
+    ("mm", LengthUnit::Mm, 96.0 / 25.4),
+    ("q", LengthUnit::Q, 96.0 / 101.6),
+    ("em", LengthUnit::Em, 0.0),
+    ("ex", LengthUnit::Ex, 0.0),
+    ("ch", LengthUnit::Ch, 0.0),
+    ("rem", LengthUnit::Rem, 16.0),
+];
+
+/// The units that Chromium 148 accepts for `letterSpacing` and that need the
+/// viewport, a container or the line height (measured; see
+/// [`LengthUnit::Other`]).
+const OTHER_UNITS: [&str; 38] = [
+    "vw", "vh", "vi", "vb", "vmin", "vmax", "svw", "svh", "svi", "svb", "svmin", "svmax", "lvw",
+    "lvh", "lvi", "lvb", "lvmin", "lvmax", "dvw", "dvh", "dvi", "dvb", "dvmin", "dvmax", "cqw",
+    "cqh", "cqi", "cqb", "cqmin", "cqmax", "lh", "rlh", "cap", "ic", "rex", "rch", "rcap", "ric",
+];
+
+/// A CSS length (no `calc()`), as `letterSpacing` and `wordSpacing` take it:
+/// a number with a unit (a `0` without one is not valid).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Length {
+    /// The number.
+    pub value: f64,
+    /// The unit.
+    pub unit: LengthUnit,
+}
+
+impl Length {
+    /// The length of the string, or `None` for a string that is not one
+    /// (measured: no space around it, no unit-less number, no `calc()`; the
+    /// number is a CSS number with an optional exponent; a unit in any
+    /// case; the value is clamped to the range of `f32`).
+    pub fn parse(text: &str) -> Option<Length> {
+        let text = strip_comments(text);
+        let number_end = number_end(text)?;
+        let (number, unit) = text.split_at(number_end);
+        let value = number.parse::<f64>().ok()?;
+        let unit = if let Some(u) = UNITS.iter().find(|u| u.0.eq_ignore_ascii_case(unit)) {
+            u.1
+        } else {
+            let index = OTHER_UNITS
+                .iter()
+                .position(|name| name.eq_ignore_ascii_case(unit))?;
+            LengthUnit::Other(u8::try_from(index).ok()?)
+        };
+        let max = f64::from(f32::MAX);
+        Some(Length {
+            value: value.clamp(-max, max),
+            unit,
+        })
+    }
+
+    /// The string that the getter returns: the number with at most 6
+    /// significant digits and the unit.
+    pub fn text(self) -> String {
+        let name = match self.unit {
+            LengthUnit::Other(i) => OTHER_UNITS.get(usize::from(i)).copied().unwrap_or("px"),
+            unit => UNITS.iter().find(|u| u.1 == unit).map_or("px", |u| u.0),
+        };
+        format!("{}{name}", format_number(self.value))
+    }
+
+    /// The length in canvas pixels for a font of `size` px; `ratios` are the
+    /// x-height and the advance of "0" of the font (the units `ex` and `ch`).
+    pub(crate) fn to_px(self, size: f64, ratios: UnitRatios) -> f32 {
+        let factor = match self.unit {
+            LengthUnit::Em => size,
+            LengthUnit::Ex => size * f64::from(ratios.ex),
+            LengthUnit::Ch => size * f64::from(ratios.ch),
+            LengthUnit::Other(_) => 0.0,
+            unit => UNITS.iter().find(|u| u.1 == unit).map_or(1.0, |u| u.2),
+        };
+        ((self.value * factor) as f32).clamp(-1e6, 1e6)
+    }
+}
+
+/// `text` without a CSS comment at its start or end.
+fn strip_comments(mut text: &str) -> &str {
+    while let Some(rest) = text.strip_prefix("/*") {
+        match rest.find("*/") {
+            Some(end) => text = &rest[end + 2..],
+            None => return text,
+        }
+    }
+    while text.ends_with("*/") {
+        match text[..text.len() - 2].rfind("/*") {
+            Some(start) => text = &text[..start],
+            None => break,
+        }
+    }
+    text
+}
+
+/// The end of the number at the start of `text` (CSS number: sign, digits
+/// with an optional fraction, optional exponent); `None` if it has no
+/// digits, ends in a dot or starts with another character.
+fn number_end(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut i = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let digits = |i: &mut usize| {
+        let start = *i;
+        while bytes.get(*i).is_some_and(u8::is_ascii_digit) {
+            *i += 1;
+        }
+        *i > start
+    };
+    let whole = digits(&mut i);
+    if bytes.get(i) == Some(&b'.') {
+        i += 1;
+        if !digits(&mut i) {
+            return None;
+        }
+    } else if !whole {
+        return None;
+    }
+    // An exponent only if digits follow (`1em` is not `1e` and `m`).
+    if matches!(bytes.get(i), Some(b'e' | b'E')) {
+        let mut j = i + 1;
+        if matches!(bytes.get(j), Some(b'+' | b'-')) {
+            j += 1;
+        }
+        if bytes.get(j).is_some_and(u8::is_ascii_digit) {
+            i = j;
+            digits(&mut i);
+        }
+    }
+    Some(i)
+}
+
+/// A number as Chromium serializes a CSS number: 6 significant digits
+/// without trailing zeros, `1.00000e+8` for 1e6 and above and `1.00000e-7`
+/// below 1e-6.
+fn format_number(value: f64) -> String {
+    if value == 0.0 {
+        return "0".to_owned();
+    }
+    if value.abs() >= 1e6 || value.abs() < 1e-6 {
+        let text = format!("{value:.5e}");
+        // Rust writes `1.00000e8`; CSS writes `1.00000e+8`.
+        return match text.split_once('e') {
+            Some((mantissa, exponent)) if !exponent.starts_with('-') => {
+                format!("{mantissa}e+{exponent}")
+            }
+            _ => text,
+        };
+    }
+    let digits = 5 - value.abs().log10().floor().clamp(-20.0, 5.0) as i32;
+    let text = format!("{:.*}", digits.clamp(0, 25) as usize, value);
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        text
+    }
+}
+
+/// A list of keywords of an attribute.
+macro_rules! keywords {
+    ($(#[$doc:meta])* $name:ident { $first:ident = $first_name:literal, $($variant:ident = $text:literal),* }) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        pub enum $name {
+            #[default]
+            #[doc = $first_name]
+            $first,
+            $(#[doc = $text] $variant),*
+        }
+
+        impl $name {
+            /// The value of a name; `None` for other strings (case matters).
+            pub fn from_name(name: &str) -> Option<$name> {
+                Some(match name {
+                    $first_name => $name::$first,
+                    $($text => $name::$variant,)*
+                    _ => return None,
+                })
+            }
+
+            /// The name.
+            pub fn name(self) -> &'static str {
+                match self {
+                    $name::$first => $first_name,
+                    $($name::$variant => $text),*
+                }
+            }
+        }
+    };
+}
+
+keywords!(
+    /// `fontKerning`.
+    FontKerning { Auto = "auto", Normal = "normal", None = "none" }
+);
+keywords!(
+    /// `fontVariantCaps`.
+    FontCaps {
+        Normal = "normal",
+        SmallCaps = "small-caps",
+        AllSmallCaps = "all-small-caps",
+        PetiteCaps = "petite-caps",
+        AllPetiteCaps = "all-petite-caps",
+        Unicase = "unicase",
+        TitlingCaps = "titling-caps"
+    }
+);
+keywords!(
+    /// `textRendering`.
+    TextRendering {
+        Auto = "auto",
+        OptimizeSpeed = "optimizeSpeed",
+        OptimizeLegibility = "optimizeLegibility",
+        GeometricPrecision = "geometricPrecision"
+    }
+);
+keywords!(
+    /// `fontStretch`.
+    FontStretch {
+        Normal = "normal",
+        UltraCondensed = "ultra-condensed",
+        ExtraCondensed = "extra-condensed",
+        Condensed = "condensed",
+        SemiCondensed = "semi-condensed",
+        SemiExpanded = "semi-expanded",
+        Expanded = "expanded",
+        ExtraExpanded = "extra-expanded",
+        UltraExpanded = "ultra-expanded"
+    }
+);
+
+impl FontStretch {
+    /// The `font-stretch` percent of the keyword.
+    pub fn percent(self) -> f32 {
+        match self {
+            FontStretch::UltraCondensed => 50.0,
+            FontStretch::ExtraCondensed => 62.5,
+            FontStretch::Condensed => 75.0,
+            FontStretch::SemiCondensed => 87.5,
+            FontStretch::Normal => 100.0,
+            FontStretch::SemiExpanded => 112.5,
+            FontStretch::Expanded => 125.0,
+            FontStretch::ExtraExpanded => 150.0,
+            FontStretch::UltraExpanded => 200.0,
+        }
+    }
+
+    /// The keyword of a percent that a keyword gives, `Normal` for another.
+    pub fn from_percent(percent: f32) -> FontStretch {
+        [
+            FontStretch::UltraCondensed,
+            FontStretch::ExtraCondensed,
+            FontStretch::Condensed,
+            FontStretch::SemiCondensed,
+            FontStretch::SemiExpanded,
+            FontStretch::Expanded,
+            FontStretch::ExtraExpanded,
+            FontStretch::UltraExpanded,
+        ]
+        .into_iter()
+        .find(|s| (s.percent() - percent).abs() < 0.01)
+        .unwrap_or(FontStretch::Normal)
+    }
+}
+
+/// The text styles beyond `font`, alignment and baseline.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextStyle {
+    /// `letterSpacing`.
+    pub letter_spacing: Length,
+    /// `wordSpacing`.
+    pub word_spacing: Length,
+    /// `fontKerning`.
+    pub kerning: FontKerning,
+    /// `fontStretch` (the `font` setter sets it from its value).
+    pub stretch: FontStretch,
+    /// `fontVariantCaps` (the `font` setter sets it from its value).
+    pub caps: FontCaps,
+    /// `textRendering`.
+    pub rendering: TextRendering,
+    /// `lang`; `None` is `inherit`.
+    pub lang: Option<Rc<str>>,
+}
+
 /// The text part of the drawing state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextState {
@@ -276,6 +641,8 @@ pub struct TextState {
     pub baseline: TextBaseline,
     /// `direction`.
     pub direction: TextDirection,
+    /// The other text styles.
+    pub style: TextStyle,
 }
 
 impl Default for TextState {
@@ -284,70 +651,280 @@ impl Default for TextState {
             font: Rc::new(FontSpec::initial()),
             align: TextAlign::Start,
             baseline: TextBaseline::Alphabetic,
-            direction: TextDirection::Ltr,
+            direction: TextDirection::Inherit,
+            style: TextStyle::default(),
         }
     }
 }
 
-/// One positioned glyph, relative to the pen at the start of the text on the
-/// baseline (y down).
-struct Glyph {
-    id: GlyphId,
-    x: f32,
-    y: f32,
+impl TextState {
+    /// Sets `font`. HTML: the `font` attribute also sets `fontStretch` and
+    /// `fontVariantCaps` to the values of the shorthand (measured).
+    pub fn set_font(&mut self, font: Rc<FontSpec>) {
+        self.style.stretch = FontStretch::from_percent(font.stretch);
+        self.style.caps = if font.small_caps {
+            FontCaps::SmallCaps
+        } else {
+            FontCaps::Normal
+        };
+        self.font = font;
+    }
+
+    /// The value of the `font` attribute: the font's text with `small-caps`
+    /// as `fontVariantCaps` says (measured: no other caps value and no
+    /// stretch appear in it).
+    pub fn font_text(&self) -> String {
+        let wanted = self.style.caps == FontCaps::SmallCaps;
+        if wanted == self.font.small_caps {
+            return self.font.text.clone();
+        }
+        // The serialization is `[italic] [weight] [small-caps] size
+        // family`: find the place of `small-caps` after the first two.
+        let text = &self.font.text;
+        let mut at = 0;
+        let mut rest = text.as_str();
+        let skip = |rest: &mut &str, at: &mut usize, is_token: &dyn Fn(&str) -> bool| {
+            if let Some((token, tail)) = rest.split_once(' ')
+                && is_token(token)
+            {
+                *at += token.len() + 1;
+                *rest = tail;
+            }
+        };
+        skip(&mut rest, &mut at, &|t| t == "italic");
+        skip(&mut rest, &mut at, &|t| {
+            t == "bold" || (!t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))
+        });
+        let (head, tail) = text.split_at(at);
+        let tail = tail.strip_prefix("small-caps ").unwrap_or(tail);
+        if wanted {
+            format!("{head}small-caps {tail}")
+        } else {
+            format!("{head}{tail}")
+        }
+    }
 }
 
-/// The glyphs of one font.
-struct Run {
-    font: FontId,
-    glyphs: Vec<Glyph>,
+/// The size of synthesized small capitals relative to the font size
+/// (Chromium, measured: the small size is the font size times 0.7, rounded
+/// to whole px: `abc` in small caps of 24 px Liberation Serif is as wide as
+/// `ABC` at 17 px).
+const SMALL_CAPS_SCALE: f32 = 0.7;
+
+/// One positioned glyph, relative to the pen at the start of the text on the
+/// baseline (y down).
+pub(crate) struct Glyph {
+    pub(crate) id: GlyphId,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+}
+
+/// The glyphs of one font at one size.
+pub(crate) struct Run {
+    pub(crate) font: FontId,
+    pub(crate) size: f32,
+    pub(crate) glyphs: Vec<Glyph>,
 }
 
 /// Shaped text.
-struct Laid {
-    advance: f32,
-    ascent: f32,
-    descent: f32,
-    runs: Vec<Run>,
+pub(crate) struct Laid {
+    pub(crate) advance: f32,
+    pub(crate) metrics: BoxMetrics,
+    pub(crate) runs: Vec<Run>,
 }
 
-/// Shapes `text` in the font of `spec`: itemized by font (which asks the
-/// font context for the web faces that the text needs), shaped run by run.
-/// The ascent and descent are those of the primary font, rounded as the
-/// page's line boxes round them.
-fn lay_out(fonts: &mut FontContext, spec: &FontSpec, text: &str) -> Laid {
+/// How a font without the OpenType feature of a caps value gets its look
+/// (Chromium, measured): `small-caps` and `petite-caps` draw the lower case
+/// as upper case of the small size; `all-small-caps` and `all-petite-caps`
+/// draw every character so (spaces too); `unicase` draws everything that is
+/// not lower case in the small size, in its own case.
+fn is_small(c: char, caps: FontCaps) -> bool {
+    match caps {
+        FontCaps::SmallCaps | FontCaps::PetiteCaps => c.is_lowercase(),
+        FontCaps::AllSmallCaps | FontCaps::AllPetiteCaps => true,
+        FontCaps::Unicase => !c.is_lowercase(),
+        FontCaps::Normal | FontCaps::TitlingCaps => false,
+    }
+}
+
+/// The parts of `text` that are shaped on their own, with the font size
+/// factor of each: the text as it is, or for synthesized caps the runs of
+/// characters that [`is_small`] says in upper case (`unicase` keeps their
+/// case) at the small size.
+fn case_parts(text: &str, caps: FontCaps, synthesize: bool, size: f32) -> Vec<(String, f32)> {
+    if !synthesize {
+        return vec![(text.to_owned(), size)];
+    }
+    let small_size = (size * SMALL_CAPS_SCALE).round().max(1.0);
+    let mut parts: Vec<(String, f32)> = Vec::new();
+    for c in text.chars() {
+        let small = is_small(c, caps);
+        let run_size = if small { small_size } else { size };
+        match parts.last() {
+            Some((_, s)) if *s == run_size => {}
+            _ => parts.push((String::new(), run_size)),
+        }
+        if let Some((part, _)) = parts.last_mut() {
+            if small && caps != FontCaps::Unicase {
+                part.extend(c.to_uppercase());
+            } else {
+                part.push(c);
+            }
+        }
+    }
+    parts
+}
+
+/// The OpenType features that a caps value turns on; the first tells
+/// whether the font has the look.
+fn caps_features(caps: FontCaps) -> &'static [[u8; 4]] {
+    const SMALL: &[[u8; 4]] = &[*b"smcp"];
+    const ALL_SMALL: &[[u8; 4]] = &[*b"smcp", *b"c2sc"];
+    const PETITE: &[[u8; 4]] = &[*b"pcap"];
+    const ALL_PETITE: &[[u8; 4]] = &[*b"pcap", *b"c2pc"];
+    const UNICASE: &[[u8; 4]] = &[*b"unic"];
+    const TITLING: &[[u8; 4]] = &[*b"titl"];
+    match caps {
+        FontCaps::Normal => &[],
+        FontCaps::SmallCaps => SMALL,
+        FontCaps::AllSmallCaps => ALL_SMALL,
+        FontCaps::PetiteCaps => PETITE,
+        FontCaps::AllPetiteCaps => ALL_PETITE,
+        FontCaps::Unicase => UNICASE,
+        FontCaps::TitlingCaps => TITLING,
+    }
+}
+
+/// The OpenType features of the styles.
+fn features(style: &TextStyle, caps: FontCaps) -> Vec<Feature> {
+    let mut features = Vec::new();
+    let mut set = |tag: &[u8; 4], value: u32| features.push(Feature { tag: *tag, value });
+    if style.kerning == FontKerning::None {
+        set(b"kern", 0);
+    }
+    // Spacing between letters turns off the common ligatures (CSS Text 3).
+    if style.letter_spacing.value != 0.0 {
+        set(b"liga", 0);
+        set(b"clig", 0);
+    }
+    for tag in caps_features(caps) {
+        set(tag, 1);
+    }
+    features
+}
+
+/// True for the characters that `wordSpacing` widens (CSS Text 3 "word
+/// separator": space, no-break space and a few script-specific ones).
+fn is_word_separator(c: char) -> bool {
+    matches!(
+        c,
+        '\u{20}' | '\u{a0}' | '\u{1361}' | '\u{10100}' | '\u{10101}' | '\u{1039f}' | '\u{1091f}'
+    )
+}
+
+/// The pieces that the text is shaped in: each space alone and the stretches
+/// between them, for the text of the default settings (Chromium shapes word
+/// by word then, so that kerning never involves a space; measured:
+/// `fontKerning = 'normal'` and `textRendering = 'optimizeLegibility'` shape
+/// the whole text); the text as one piece otherwise.
+fn pieces(text: &str, whole: bool) -> Vec<&str> {
+    if whole || !text.contains(' ') {
+        return vec![text];
+    }
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    for (i, c) in text.char_indices() {
+        if c == ' ' {
+            if start < i {
+                pieces.push(&text[start..i]);
+            }
+            pieces.push(&text[i..=i]);
+            start = i + 1;
+        }
+    }
+    if start < text.len() {
+        pieces.push(&text[start..]);
+    }
+    pieces
+}
+
+/// Shapes `text` in the font and styles of `state`: itemized by font (which
+/// asks the font context for the web faces that the text needs), shaped run
+/// by run. The ascent and descent are those of the primary font, rounded to
+/// whole px as the page's line boxes round them.
+pub(crate) fn lay_out(fonts: &mut FontContext, state: &TextState, text: &str) -> Laid {
+    let style = &state.style;
+    let mut spec = (*state.font).clone();
+    spec.stretch = style.stretch.percent();
+    let caps = style.caps;
+    let size = spec.size;
+    let whole = style.kerning == FontKerning::Normal
+        || matches!(
+            style.rendering,
+            TextRendering::OptimizeLegibility | TextRendering::GeometricPrecision
+        );
     spec.with_query(|query| {
         let items = fonts.itemize(text, query);
         let primary = fonts.select(query);
-        let metrics = fonts.metrics(primary, spec.size);
-        let options = ShapeOptions::default();
+        let ratios = fonts.unit_ratios(query);
+        let letter = style.letter_spacing.to_px(f64::from(size), ratios);
+        let word = style.word_spacing.to_px(f64::from(size), ratios);
+        let metrics = BoxMetrics::new(&fonts.metrics(primary, size), size);
+        let synthesize = caps_features(caps)
+            .first()
+            .is_some_and(|tag| !fonts.has_feature(primary, *tag));
+        let features = features(style, if synthesize { FontCaps::Normal } else { caps });
+        let options = ShapeOptions {
+            language: style.lang.as_deref(),
+            features: &features,
+            ..ShapeOptions::default()
+        };
         let mut pen = 0.0f32;
         let mut runs = Vec::with_capacity(items.len());
         for item in items {
-            let Some(part) = text.get(item.range.clone()) else {
+            let Some(item_text) = text.get(item.range.clone()) else {
                 continue;
             };
-            let shaped = fonts.shape(item.font, spec.size, part, &options);
-            let mut x = pen;
-            let mut glyphs = Vec::with_capacity(shaped.glyphs.len());
-            for g in &shaped.glyphs {
-                glyphs.push(Glyph {
-                    id: g.glyph,
-                    x: x + g.x_offset,
-                    y: -g.y_offset,
+            for (part, run_size) in case_parts(item_text, caps, synthesize, size) {
+                let mut glyphs = Vec::new();
+                for piece in pieces(&part, whole) {
+                    let shaped = fonts.shape(item.font, run_size, piece, &options);
+                    let mut x = pen;
+                    for (i, g) in shaped.glyphs.iter().enumerate() {
+                        glyphs.push(Glyph {
+                            id: g.glyph,
+                            x: x + g.x_offset,
+                            y: -g.y_offset,
+                        });
+                        x += g.x_advance;
+                        // The spacing follows the last glyph of a cluster.
+                        let last = shaped
+                            .glyphs
+                            .get(i + 1)
+                            .is_none_or(|n| n.cluster != g.cluster);
+                        if last {
+                            x += letter;
+                            if piece
+                                .get(g.cluster as usize..)
+                                .and_then(|s| s.chars().next())
+                                .is_some_and(is_word_separator)
+                            {
+                                x += word;
+                            }
+                        }
+                    }
+                    pen = x;
+                }
+                runs.push(Run {
+                    font: item.font,
+                    size: run_size,
+                    glyphs,
                 });
-                x += g.x_advance;
             }
-            pen += shaped.advance;
-            runs.push(Run {
-                font: item.font,
-                glyphs,
-            });
         }
         Laid {
             advance: pen,
-            ascent: metrics.ascent.round(),
-            descent: metrics.descent.round(),
+            metrics,
             runs,
         }
     })
@@ -355,10 +932,10 @@ fn lay_out(fonts: &mut FontContext, spec: &FontSpec, text: &str) -> Laid {
 
 /// Where the glyphs go: the origin of the pen in user space after the
 /// alignment and the baseline, and the horizontal compression.
-struct Placement {
-    x: f64,
-    baseline: f64,
-    scale_x: f64,
+pub(crate) struct Placement {
+    pub(crate) x: f64,
+    pub(crate) baseline: f64,
+    pub(crate) scale_x: f64,
 }
 
 /// `value` rounded half up.
@@ -403,81 +980,123 @@ impl Canvas {
         max_width: Option<f64>,
         inherited_rtl: bool,
     ) {
-        if !(x.is_finite() && y.is_finite()) {
+        let Some((laid, placement)) =
+            self.place_text(fonts, text, (x, y), max_width, inherited_rtl)
+        else {
             return;
+        };
+        let size = f64::from(self.state.text.font.size);
+        let m = self.state.transform;
+        let uniform = m.b == 0.0 && m.c == 0.0 && m.a == m.d && m.a > 0.0;
+        if uniform && placement.scale_x == 1.0 && size * m.a <= MAX_MASK_SIZE {
+            self.draw_glyph_masks(fonts, &laid, &placement);
+        } else {
+            self.draw_glyph_outlines(fonts, &laid, &placement);
+        }
+    }
+
+    /// `strokeText(text, x, y, maxWidth)`: the outlines of the glyphs
+    /// stroked with the stroke style and the line styles. Positions, the
+    /// compression by `maxWidth` and the checks are those of
+    /// [`Canvas::fill_text`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn stroke_text(
+        &mut self,
+        fonts: &mut FontContext,
+        text: &str,
+        x: f64,
+        y: f64,
+        max_width: Option<f64>,
+        inherited_rtl: bool,
+    ) {
+        let Some((laid, placement)) =
+            self.place_text(fonts, text, (x, y), max_width, inherited_rtl)
+        else {
+            return;
+        };
+        // The compression by `maxWidth` is a scale of the drawing (Chromium,
+        // measured): the pen is compressed with the text.
+        let saved = self.state.transform;
+        let compress = Matrix::new(
+            placement.scale_x,
+            0.0,
+            0.0,
+            1.0,
+            placement.x * (1.0 - placement.scale_x),
+            0.0,
+        );
+        self.state.transform = saved.then_before(&compress);
+        let placement = Placement {
+            scale_x: 1.0,
+            ..placement
+        };
+        if let Some(path) = self.outline_path(fonts, &laid, &placement)
+            && path.len() > 0
+        {
+            // A width of 1 is no hairline (as in `strokeRect`, measured).
+            self.stroke_path(&path, true);
+        }
+        self.state.transform = saved;
+    }
+
+    /// Where the glyphs of `text` go, or `None` if nothing is drawn.
+    fn place_text(
+        &mut self,
+        fonts: &mut FontContext,
+        text: &str,
+        (x, y): (f64, f64),
+        max_width: Option<f64>,
+        inherited_rtl: bool,
+    ) -> Option<(Laid, Placement)> {
+        if !(x.is_finite() && y.is_finite()) {
+            return None;
         }
         if max_width.is_some_and(|w| !(w.is_finite() && w > 0.0)) {
-            return;
+            return None;
         }
         let m = self.state.transform;
         if m.is_singular() || self.bitmap.is_none() || self.budget.exhausted() {
-            return;
+            return None;
         }
-        // HTML: ASCII whitespace is replaced by U+0020.
-        let text: String = text
-            .chars()
-            .map(|c| if c.is_ascii_whitespace() { ' ' } else { c })
-            .collect();
-        if text.is_empty() {
-            return;
-        }
-        let cost = (text.len() as u64).saturating_mul(CHAR_WORK);
-        if cost > self.budget.work_left() {
-            self.budget.note_skipped("a fillText");
-            return;
-        }
-        if !self.budget.spend_work(cost) {
-            return;
+        let text = prepare(text);
+        if text.is_empty() || !self.charge_text(&text) {
+            return None;
         }
         let state = self.state.text.clone();
-        let laid = lay_out(fonts, &state.font, &text);
+        let laid = lay_out(fonts, &state, &text);
         if laid.runs.is_empty() {
-            return;
+            return None;
         }
-        let rtl = match state.direction {
-            TextDirection::Ltr => false,
-            TextDirection::Rtl => true,
-            TextDirection::Inherit => inherited_rtl,
-        };
+        let rtl = is_rtl(state.direction, inherited_rtl);
         let advance = f64::from(laid.advance);
         let scale_x = match max_width {
             Some(w) if advance > w => w / advance,
             _ => 1.0,
         };
         let width = advance * scale_x;
-        let fraction = match (state.align, rtl) {
-            (TextAlign::Left, _) | (TextAlign::Start, false) | (TextAlign::End, true) => 0.0,
-            (TextAlign::Right, _) | (TextAlign::End, false) | (TextAlign::Start, true) => 1.0,
-            (TextAlign::Center, _) => 0.5,
-        };
-        let baseline = y + state.baseline.offset(
-            f64::from(laid.ascent),
-            f64::from(laid.descent),
-            f64::from(state.font.size),
-        );
+        let fraction = align_fraction(state.align, rtl);
+        let baseline = y + baseline_offset(&state, &laid.metrics);
         let placement = Placement {
             x: x - width * fraction,
             baseline,
             scale_x,
         };
-        let size = f64::from(state.font.size);
-        let uniform = m.b == 0.0 && m.c == 0.0 && m.a == m.d && m.a > 0.0;
-        if uniform && scale_x == 1.0 && size * m.a <= MAX_MASK_SIZE {
-            self.draw_glyph_masks(fonts, &laid, &placement, size);
-        } else {
-            self.draw_glyph_outlines(fonts, &laid, &placement, size);
+        Some((laid, placement))
+    }
+
+    /// Counts the work of shaping `text`; false if it does not fit.
+    pub(crate) fn charge_text(&mut self, text: &str) -> bool {
+        let cost = (text.len() as u64).saturating_mul(CHAR_WORK);
+        if cost > self.budget.work_left() {
+            self.budget.note_skipped("a text call");
+            return false;
         }
+        self.budget.spend_work(cost)
     }
 
     /// Draws the glyphs as the masks of the font at the device size: the
     /// matrix is a translation and an even scale.
-    fn draw_glyph_masks(
-        &mut self,
-        fonts: &mut FontContext,
-        laid: &Laid,
-        placement: &Placement,
-        size: f64,
-    ) {
+    fn draw_glyph_masks(&mut self, fonts: &mut FontContext, laid: &Laid, placement: &Placement) {
         let m = self.state.transform;
         let (origin_x, origin_y) = m.apply(placement.x, placement.baseline);
         if !(origin_x.is_finite() && origin_y.is_finite()) {
@@ -485,9 +1104,8 @@ impl Canvas {
         }
         let origin_y = half_up(origin_y);
         let scale = m.a;
-        let device_size = (size * scale) as f32;
         let (width, height) = (f64::from(self.width), f64::from(self.height));
-        let reach = f64::from(device_size);
+        let reach = f64::from(self.state.text.font.size) * scale;
         // The baseline is far from the bitmap: no glyph reaches it.
         if origin_y - 3.0 * reach > height || origin_y + 2.0 * reach < 0.0 {
             return;
@@ -501,7 +1119,8 @@ impl Canvas {
                     continue;
                 }
                 let (pixel_x, subpixel) = quarter_pixel(x as f32);
-                let Some(mask) = fonts.glyph_mask(run.font, g.id, device_size, subpixel) else {
+                let run_size = (f64::from(run.size) * scale) as f32;
+                let Some(mask) = fonts.glyph_mask(run.font, g.id, run_size, subpixel) else {
                     continue;
                 };
                 placed.push(Placed {
@@ -571,19 +1190,18 @@ impl Canvas {
         ))
     }
 
-    /// Draws the glyphs as outlines filled as one path (non-zero), under any
-    /// matrix.
-    fn draw_glyph_outlines(
+    /// The outlines of the glyphs as one path in device space, or `None`
+    /// if nothing of them can reach the bitmap or the work does not fit.
+    fn outline_path(
         &mut self,
         fonts: &mut FontContext,
         laid: &Laid,
         placement: &Placement,
-        size: f64,
-    ) {
+    ) -> Option<Path> {
         let m = self.state.transform;
         let (ox, oy) = m.apply(placement.x, placement.baseline);
         if !(ox.is_finite() && oy.is_finite()) {
-            return;
+            return None;
         }
         // Without rotation or shear the baseline is a device pixel row.
         let shift = if m.b == 0.0 && m.c == 0.0 {
@@ -591,7 +1209,11 @@ impl Canvas {
         } else {
             0.0
         };
+        let size = f64::from(self.state.text.font.size);
         let reach = size * m.a.abs().max(m.b.abs()).max(m.c.abs()).max(m.d.abs());
+        // A wide stroke reaches farther than the glyph.
+        let reach =
+            reach + self.state.line.width().abs() * 4.0 * m.a.hypot(m.b).max(m.c.hypot(m.d));
         let (width, height) = (f64::from(self.width), f64::from(self.height));
         let mut path = Path::default();
         for run in &laid.runs {
@@ -611,7 +1233,7 @@ impl Canvas {
                 {
                     continue;
                 }
-                let Some(outline) = fonts.glyph_outline(run.font, g.id, size as f32) else {
+                let Some(outline) = fonts.glyph_outline(run.font, g.id, run.size) else {
                     continue;
                 };
                 let before = path.len();
@@ -628,10 +1250,19 @@ impl Canvas {
                     .budget
                     .spend_work(added.saturating_mul(OUTLINE_POINT_WORK))
                 {
-                    return;
+                    return None;
                 }
             }
         }
+        Some(path)
+    }
+
+    /// Draws the glyphs as outlines filled as one path (non-zero), under any
+    /// matrix.
+    fn draw_glyph_outlines(&mut self, fonts: &mut FontContext, laid: &Laid, placement: &Placement) {
+        let Some(path) = self.outline_path(fonts, laid, placement) else {
+            return;
+        };
         if path.len() == 0 {
             return;
         }
@@ -643,6 +1274,37 @@ impl Canvas {
         };
         self.fill_shape(&Shape::Map(coverage));
     }
+}
+
+/// The part of the advance left of the alignment point.
+pub(crate) fn align_fraction(align: TextAlign, rtl: bool) -> f64 {
+    match (align, rtl) {
+        (TextAlign::Left, _) | (TextAlign::Start, false) | (TextAlign::End, true) => 0.0,
+        (TextAlign::Right, _) | (TextAlign::End, false) | (TextAlign::Start, true) => 1.0,
+        (TextAlign::Center, _) => 0.5,
+    }
+}
+
+/// True if the text runs right to left: `direction` of the state, or the
+/// element's for `inherit`.
+pub(crate) fn is_rtl(direction: TextDirection, inherited_rtl: bool) -> bool {
+    match direction {
+        TextDirection::Ltr => false,
+        TextDirection::Rtl => true,
+        TextDirection::Inherit => inherited_rtl,
+    }
+}
+
+/// The distance from the alignment point down to the alphabetic baseline.
+pub(crate) fn baseline_offset(state: &TextState, metrics: &BoxMetrics) -> f64 {
+    state.baseline.offset(metrics, f64::from(state.font.size))
+}
+
+/// HTML: ASCII whitespace is replaced by U+0020.
+pub(crate) fn prepare(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_ascii_whitespace() { ' ' } else { c })
+        .collect()
 }
 
 #[cfg(test)]

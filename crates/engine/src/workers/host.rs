@@ -126,6 +126,10 @@ impl EngineHost for WorkerHost {
         "UTF-8"
     }
 
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        crate::document::canvas_hooks::svg_path(data)
+    }
+
     fn content_type(&self) -> &'static str {
         "text/javascript"
     }

@@ -63,7 +63,7 @@ impl Canvas {
     /// style of the state. `rect`: the stroke of `strokeRect`, which is a
     /// hairline only below a device width of 1 (measured: a width of 1 fills
     /// the outline there, and is a hairline in `stroke()`).
-    fn stroke_path(&mut self, path: &Path, rect: bool) {
+    pub(crate) fn stroke_path(&mut self, path: &Path, rect: bool) {
         if self.bitmap.is_none() || self.budget.exhausted() {
             return;
         }

@@ -77,3 +77,4 @@ whole file before you rely on a section.
 | 0068 | [The raster on threads](0068-the-raster-on-threads.md) | 2026-12-27 | accepted |
 | 0069 | [XML documents, `CDATASection`, `XMLSerializer` and an XML parser](0069-xml-documents-serializer-and-parser.md) | 2026-12-27 | accepted |
 | 0070 | [XPath 1.0 (`document.evaluate()`)](0070-xpath-1-0.md) | 2026-12-27 | accepted |
+| 0071 | [The rest of the 2D canvas](0071-the-rest-of-the-2d-canvas.md) | 2026-12-27 | accepted |

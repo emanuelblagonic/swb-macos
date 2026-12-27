@@ -1796,6 +1796,21 @@ pub trait EngineHost: Any {
         None
     }
 
+    /// The budgets that the canvases of this document share (memory and the
+    /// work of a task): a pattern charges the pixels that it holds to them.
+    /// `None` in the default, which has no canvases.
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        None
+    }
+
+    /// The commands of SVG path data for `new Path2D(data)`: the segments up
+    /// to the first error, at most [`swb_canvas::MAX_PATH_COMMANDS`]. The
+    /// default has none.
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        let _ = data;
+        Vec::new()
+    }
+
     /// The PNG of a transparent image of `size`, for `toDataURL()` of a
     /// canvas without a context; its work is charged to the document's
     /// canvas budget. `None` past the budget or the size limits (and in the

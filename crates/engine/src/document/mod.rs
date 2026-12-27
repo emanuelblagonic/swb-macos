@@ -34,6 +34,7 @@ mod adopted_sheets;
 mod animations;
 mod api_fetches;
 mod blobs;
+pub(crate) mod canvas_hooks;
 mod canvases;
 mod changes;
 mod cssom;
@@ -1217,6 +1218,14 @@ impl swb_web::EngineHost for DocumentState {
         opaque: bool,
     ) -> Option<Rc<RefCell<swb_canvas::Canvas>>> {
         Some(self.canvases.create(node, size, opaque))
+    }
+
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        Some(self.canvases.budget())
+    }
+
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        canvas_hooks::svg_path(data)
     }
 
     fn blank_canvas_png(&mut self, (width, height): (u32, u32)) -> Option<Vec<u8>> {

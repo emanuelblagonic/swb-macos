@@ -110,22 +110,22 @@ pub fn parse_canvas_font(text: &str, parent: &ComputedStyle) -> Option<CanvasFon
     })
 }
 
-/// The serialization of a font: `[italic|oblique] [small-caps] [weight]
-/// size family, ...`.
+/// The serialization of a font: `[italic] [weight] [small-caps] size
+/// family, ...`. Measured in Chromium 148: the order is style, weight, then
+/// `small-caps`, and `oblique` is written `italic`.
 fn serialize(font: &CanvasFont) -> String {
     let mut parts: Vec<String> = Vec::new();
     match font.style {
         FontStyle::Normal => {}
-        FontStyle::Italic => parts.push("italic".to_owned()),
-        FontStyle::Oblique => parts.push("oblique".to_owned()),
-    }
-    if font.small_caps {
-        parts.push("small-caps".to_owned());
+        FontStyle::Italic | FontStyle::Oblique => parts.push("italic".to_owned()),
     }
     if font.weight == 700.0 {
         parts.push("bold".to_owned());
     } else if font.weight != 400.0 {
         parts.push(super::value::format_number(f64::from(font.weight)));
+    }
+    if font.small_caps {
+        parts.push("small-caps".to_owned());
     }
     parts.push(format!(
         "{}px",
@@ -173,6 +173,11 @@ mod tests {
             ("italic 12px serif", Some("italic 12px serif")),
             ("12px/20px serif", Some("12px serif")),
             ("small-caps 12px serif", Some("small-caps 12px serif")),
+            ("oblique 12px serif", Some("italic 12px serif")),
+            (
+                "italic small-caps bold 12px serif",
+                Some("italic bold small-caps 12px serif"),
+            ),
             ("1em serif", Some("16px serif")),
             ("12pt serif", Some("16px serif")),
             ("larger serif", Some("19.2px serif")),

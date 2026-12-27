@@ -76,6 +76,17 @@ impl Canvas {
             .collect()
     }
 
+    /// The patterns that the drawing state and the saved states hold
+    /// ([`crate::PatternRef::id`]).
+    pub fn pattern_ids(&self) -> HashSet<usize> {
+        self.stack
+            .iter()
+            .chain(std::iter::once(&self.state))
+            .flat_map(|s| [&s.fill.pattern, &s.stroke.pattern])
+            .filter_map(|p| p.as_ref().map(crate::PatternRef::id))
+            .collect()
+    }
+
     /// Counts the work of the points that a curve call added to the path
     /// (see [`CURVE_POINT_WORK`]).
     fn charge_points(&self, before: usize) {

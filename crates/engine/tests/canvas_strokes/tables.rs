@@ -227,11 +227,6 @@ const HASH: &str = "the hash of a canvas with anti-aliased edges";
 /// The parts of `R` that differ from Chromium in another way, with the
 /// reason (by key, or by the path of a part).
 pub(crate) const DEPARTURES: &[(&str, &str, &str)] = &[
-    (
-        "stroke-state-defaults",
-        "methods",
-        "isPointInStroke does not exist (not in M19 step 2)",
-    ),
     // Whether Chromium's stroke equals its fill of the same outline: swb
     // fills both with one rasterizer.
     (

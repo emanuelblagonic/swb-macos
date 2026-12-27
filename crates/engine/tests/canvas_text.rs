@@ -2,8 +2,8 @@
 //! `canvas_2d.rs` (M18 step 4, ADR 0051 section 13): a face whose file is
 //! missing rejects `load()` and ends in `error`, the status and `ready`,
 //! text that needs a face starts its load, the faces of a frame document,
-//! `toDataURL` (the PNG, `data:,`, the taint check), and `strokeText`, which
-//! draws nothing (`stroke` draws since M19 step 2).
+//! `toDataURL` (the PNG, `data:,`, the taint check), and `strokeText` and
+//! `stroke`.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -309,11 +309,11 @@ fn a_tainted_canvas_cannot_be_exported() {
     });
 }
 
-/// `strokeText` draws nothing (no text strokes, ADR 0051 section 13);
-/// `stroke()` draws since M19 step 2 (ADR 0052; its pixels are checked in
-/// `canvas_strokes.rs`).
+/// `strokeText` draws since M26 step 7 (ADR 0071; its pixels are checked in
+/// `canvas_text_paths.rs`) and leaves the current path alone; `stroke()`
+/// draws since M19 step 2 (ADR 0052; `canvas_strokes.rs`).
 #[test]
-fn stroke_text_draws_nothing_and_stroke_draws() {
+fn stroke_text_and_stroke_draw() {
     on_page_thread(|| {
         let (mut page, _site) = open("<!DOCTYPE html><canvas id=c width=32 height=16></canvas>");
         assert_eq!(
@@ -322,10 +322,11 @@ fn stroke_text_draws_nothing_and_stroke_draws() {
                 "(() => { const x = document.getElementById('c').getContext('2d'); \
                  x.font = '12px monospace'; x.strokeText('A', 2, 12); \
                  const none = Array.from(x.getImageData(0, 0, 32, 16).data).every(v => v === 0); \
+                 x.clearRect(0, 0, 32, 16); \
                  x.beginPath(); x.rect(2.5, 2.5, 10, 10); x.stroke(); \
                  return [none, x.getImageData(5, 2, 1, 1).data[3]]; })()"
             ),
-            serde_json::json!([true, 255])
+            serde_json::json!([false, 255])
         );
     });
 }

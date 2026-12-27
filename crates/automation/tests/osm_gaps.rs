@@ -40,9 +40,9 @@ const SWB_VALUES: &[(&str, usize, &str, &str, &str)] = &[
     (
         "canvas-2d-context",
         0,
-        "",
-        r#""error: TypeError: x.measureText is not a function""#,
-        "the query calls measureText first, which swb does not have (ADR 0051: not in M18; M19 needs it); toDataURL exists since M18 step 4, captureStream, toBlob and transferControlToOffscreen do not; the 2D context itself is tested in crates/engine/tests/canvas_2d.rs",
+        "names",
+        r#""constructor,getContext,height,toDataURL,width""#,
+        "`HTMLCanvasElement` lacks `toBlob` (M26 step 8a), `captureStream` and `transferControlToOffscreen` (not planned); the rest of the query (`measureText` since M26 step 7) matches; the 2D context itself is tested in crates/engine/tests/canvas_2d.rs",
     ),
     (
         "offscreen-canvas-and-image-bitmap",

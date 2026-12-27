@@ -5445,6 +5445,190 @@ impl CanvasLineJoin {
     }
 }
 
+/// The enumeration `CanvasFontKerning`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CanvasFontKerning {
+    /// `"auto"`.
+    Auto,
+    /// `"normal"`.
+    Normal,
+    /// `"none"`.
+    None,
+}
+
+impl CanvasFontKerning {
+    /// The values in order.
+    pub const VALUES: [&'static str; 3] = ["auto", "normal", "none"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CanvasFontKerning::Auto => "auto",
+            CanvasFontKerning::Normal => "normal",
+            CanvasFontKerning::None => "none",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<CanvasFontKerning> {
+        let index = b::convert::enumeration(rt, value, &CanvasFontKerning::VALUES, "CanvasFontKerning")?;
+        Ok(match index {
+            0 => CanvasFontKerning::Auto,
+            1 => CanvasFontKerning::Normal,
+            _ => CanvasFontKerning::None,
+        })
+    }
+}
+
+/// The enumeration `CanvasFontStretch`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CanvasFontStretch {
+    /// `"ultra-condensed"`.
+    UltraCondensed,
+    /// `"extra-condensed"`.
+    ExtraCondensed,
+    /// `"condensed"`.
+    Condensed,
+    /// `"semi-condensed"`.
+    SemiCondensed,
+    /// `"normal"`.
+    Normal,
+    /// `"semi-expanded"`.
+    SemiExpanded,
+    /// `"expanded"`.
+    Expanded,
+    /// `"extra-expanded"`.
+    ExtraExpanded,
+    /// `"ultra-expanded"`.
+    UltraExpanded,
+}
+
+impl CanvasFontStretch {
+    /// The values in order.
+    pub const VALUES: [&'static str; 9] = ["ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "normal", "semi-expanded", "expanded", "extra-expanded", "ultra-expanded"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CanvasFontStretch::UltraCondensed => "ultra-condensed",
+            CanvasFontStretch::ExtraCondensed => "extra-condensed",
+            CanvasFontStretch::Condensed => "condensed",
+            CanvasFontStretch::SemiCondensed => "semi-condensed",
+            CanvasFontStretch::Normal => "normal",
+            CanvasFontStretch::SemiExpanded => "semi-expanded",
+            CanvasFontStretch::Expanded => "expanded",
+            CanvasFontStretch::ExtraExpanded => "extra-expanded",
+            CanvasFontStretch::UltraExpanded => "ultra-expanded",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<CanvasFontStretch> {
+        let index = b::convert::enumeration(rt, value, &CanvasFontStretch::VALUES, "CanvasFontStretch")?;
+        Ok(match index {
+            0 => CanvasFontStretch::UltraCondensed,
+            1 => CanvasFontStretch::ExtraCondensed,
+            2 => CanvasFontStretch::Condensed,
+            3 => CanvasFontStretch::SemiCondensed,
+            4 => CanvasFontStretch::Normal,
+            5 => CanvasFontStretch::SemiExpanded,
+            6 => CanvasFontStretch::Expanded,
+            7 => CanvasFontStretch::ExtraExpanded,
+            _ => CanvasFontStretch::UltraExpanded,
+        })
+    }
+}
+
+/// The enumeration `CanvasFontVariantCaps`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CanvasFontVariantCaps {
+    /// `"normal"`.
+    Normal,
+    /// `"small-caps"`.
+    SmallCaps,
+    /// `"all-small-caps"`.
+    AllSmallCaps,
+    /// `"petite-caps"`.
+    PetiteCaps,
+    /// `"all-petite-caps"`.
+    AllPetiteCaps,
+    /// `"unicase"`.
+    Unicase,
+    /// `"titling-caps"`.
+    TitlingCaps,
+}
+
+impl CanvasFontVariantCaps {
+    /// The values in order.
+    pub const VALUES: [&'static str; 7] = ["normal", "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CanvasFontVariantCaps::Normal => "normal",
+            CanvasFontVariantCaps::SmallCaps => "small-caps",
+            CanvasFontVariantCaps::AllSmallCaps => "all-small-caps",
+            CanvasFontVariantCaps::PetiteCaps => "petite-caps",
+            CanvasFontVariantCaps::AllPetiteCaps => "all-petite-caps",
+            CanvasFontVariantCaps::Unicase => "unicase",
+            CanvasFontVariantCaps::TitlingCaps => "titling-caps",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<CanvasFontVariantCaps> {
+        let index = b::convert::enumeration(rt, value, &CanvasFontVariantCaps::VALUES, "CanvasFontVariantCaps")?;
+        Ok(match index {
+            0 => CanvasFontVariantCaps::Normal,
+            1 => CanvasFontVariantCaps::SmallCaps,
+            2 => CanvasFontVariantCaps::AllSmallCaps,
+            3 => CanvasFontVariantCaps::PetiteCaps,
+            4 => CanvasFontVariantCaps::AllPetiteCaps,
+            5 => CanvasFontVariantCaps::Unicase,
+            _ => CanvasFontVariantCaps::TitlingCaps,
+        })
+    }
+}
+
+/// The enumeration `CanvasTextRendering`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CanvasTextRendering {
+    /// `"auto"`.
+    Auto,
+    /// `"optimizeSpeed"`.
+    OptimizeSpeed,
+    /// `"optimizeLegibility"`.
+    OptimizeLegibility,
+    /// `"geometricPrecision"`.
+    GeometricPrecision,
+}
+
+impl CanvasTextRendering {
+    /// The values in order.
+    pub const VALUES: [&'static str; 4] = ["auto", "optimizeSpeed", "optimizeLegibility", "geometricPrecision"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CanvasTextRendering::Auto => "auto",
+            CanvasTextRendering::OptimizeSpeed => "optimizeSpeed",
+            CanvasTextRendering::OptimizeLegibility => "optimizeLegibility",
+            CanvasTextRendering::GeometricPrecision => "geometricPrecision",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<CanvasTextRendering> {
+        let index = b::convert::enumeration(rt, value, &CanvasTextRendering::VALUES, "CanvasTextRendering")?;
+        Ok(match index {
+            0 => CanvasTextRendering::Auto,
+            1 => CanvasTextRendering::OptimizeSpeed,
+            2 => CanvasTextRendering::OptimizeLegibility,
+            _ => CanvasTextRendering::GeometricPrecision,
+        })
+    }
+}
+
 /// The enumeration `CanvasTextAlign`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CanvasTextAlign {
@@ -7703,29 +7887,33 @@ impl BooleanOrUnrestrictedDoubleOrDomString {
     }
 }
 
-/// The union type `(CanvasGradient or DOMString)`.
+/// The union type `(CanvasGradient or CanvasPattern or DOMString)`.
 #[derive(Clone, Debug)]
-pub enum DomStringOrCanvasGradient {
+pub enum DomStringOrCanvasGradientOrCanvasPattern {
     /// `DOMString`.
     DomString(String),
     /// `CanvasGradient`.
     CanvasGradient(b::Platform),
+    /// `CanvasPattern`.
+    CanvasPattern(b::Platform),
 }
 
-impl DomStringOrCanvasGradient {
+impl DomStringOrCanvasGradientOrCanvasPattern {
     /// Converts a JavaScript value (Web IDL §3.2.25).
-    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<DomStringOrCanvasGradient> {
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<DomStringOrCanvasGradientOrCanvasPattern> {
         if b::convert::is_platform_object(rt, value) {
-            if rt.implements(value, super::CANVAS_GRADIENT) { return Ok(DomStringOrCanvasGradient::CanvasGradient(b::convert::platform(rt, value, super::CANVAS_GRADIENT, "CanvasGradient")?)); }
+            if rt.implements(value, super::CANVAS_GRADIENT) { return Ok(DomStringOrCanvasGradientOrCanvasPattern::CanvasGradient(b::convert::platform(rt, value, super::CANVAS_GRADIENT, "CanvasGradient")?)); }
+            if rt.implements(value, super::CANVAS_PATTERN) { return Ok(DomStringOrCanvasGradientOrCanvasPattern::CanvasPattern(b::convert::platform(rt, value, super::CANVAS_PATTERN, "CanvasPattern")?)); }
         }
-        Ok(DomStringOrCanvasGradient::DomString(b::convert::dom_string(rt, value)?))
+        Ok(DomStringOrCanvasGradientOrCanvasPattern::DomString(b::convert::dom_string(rt, value)?))
     }
 
     /// Converts to a JavaScript value.
     pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, _realm: u32) -> swb_js::VmResult<swb_js::Value> {
         match self {
-            DomStringOrCanvasGradient::DomString(x) => b::to_js::string(rt, &x.clone()),
-            DomStringOrCanvasGradient::CanvasGradient(x) => swb_js::VmResult::Ok(swb_js::Value::Object((*x).object)),
+            DomStringOrCanvasGradientOrCanvasPattern::DomString(x) => b::to_js::string(rt, &x.clone()),
+            DomStringOrCanvasGradientOrCanvasPattern::CanvasGradient(x) => swb_js::VmResult::Ok(swb_js::Value::Object((*x).object)),
+            DomStringOrCanvasGradientOrCanvasPattern::CanvasPattern(x) => swb_js::VmResult::Ok(swb_js::Value::Object((*x).object)),
         }
     }
 }

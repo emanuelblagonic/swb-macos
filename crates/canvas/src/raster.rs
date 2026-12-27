@@ -367,6 +367,21 @@ fn add_span(acc: &mut [f32], diff: &mut [f32], a: f64, b: f64, left: f64, right:
     true
 }
 
+/// True if all `points` lie on one line.
+fn is_flat(points: &[Pt]) -> bool {
+    let Some(&a) = points.first() else {
+        return true;
+    };
+    let Some(&b) = points.iter().find(|p| **p != a) else {
+        return true;
+    };
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let scale = dx.abs().max(dy.abs());
+    points
+        .iter()
+        .all(|p| ((p.0 - a.0) * dy - (p.1 - a.1) * dx).abs() <= 1e-9 * scale * scale.max(1.0))
+}
+
 /// True if the point `(x, y)` is inside the path under `rule`, or on its
 /// boundary (HTML `isPointInPath`: "points on the boundary are inside").
 /// Subpaths are closed implicitly.
@@ -375,6 +390,16 @@ pub(crate) fn contains(path: &Path, (x, y): Pt, rule: FillRule) -> bool {
     for sub in path.subpaths() {
         let points = &sub.points;
         if points.len() < 2 {
+            continue;
+        }
+        // A subpath without area (a line, a point) contains only its
+        // vertices (Chromium, measured: the end of a line is inside, the
+        // middle of the line is not, and a point of one place is not).
+        if is_flat(points) {
+            let moves = points.iter().any(|p| *p != points[0]);
+            if moves && points.contains(&(x, y)) {
+                return true;
+            }
             continue;
         }
         let Some(&last) = points.last() else {

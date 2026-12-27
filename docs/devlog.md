@@ -4,6 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M26 step 7, canvas text and paths
+
+- The fork's canvas text, `Path2D` and patterns (3c61292c, ADR 0071),
+  measured again in Chromium 148: Chromium shapes word by word unless
+  kerning or legibility is asked for, synthesizes small caps at 0.7 of the
+  size, and places `top`, `middle` and `bottom` by the OS/2 typographic
+  em box; swb follows all three.
+- The probe tool's Chromium 148 was missing during this step (another
+  project's Playwright removed build 1223 from the shared cache); the
+  implementer installed the same build privately in its worktree for its
+  probes. The owner is asked to restore the shared copy.
+- Decision: stroke coverage keeps swb's area sum where two half-covered
+  edges share a pixel (Chromium combines them as 1-(1-a)(1-b)); a listed
+  departure with its tolerance.
+
 ## 2026-12-27: M26 step 6, declarative roots and view members
 
 - Declarative shadow roots of scripts, the view members and small

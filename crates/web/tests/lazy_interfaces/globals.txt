@@ -61,6 +61,9 @@ JSON:dwc
 console:dwc
 Promise:dwc
 CanvasRenderingContext2D:dwc
+TextMetrics:dwc
+CanvasPattern:dwc
+Path2D:dwc
 CanvasGradient:dwc
 ImageData:dwc
 CompressionStream:dwc

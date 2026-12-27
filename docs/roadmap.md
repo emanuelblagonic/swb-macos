@@ -862,7 +862,7 @@ main):
 6. Works item 7 (done, results below). Fork: 0d6be9d4 (`dom/src/shadow/declarative.rs`,
    `web/src/dom/unsafe_html.rs`, `document_members.rs`,
    `web/src/caret.rs`, `engine/src/document/script_view.rs`).
-7. Works item 8. Fork: 3c61292c (`canvas/src/text.rs`,
+7. Works item 8 (done, results below). Fork: 3c61292c (`canvas/src/text.rs`,
    `web/src/canvas_2d/`, `canvas_path2d.rs`, `layout/src/svg/path.rs`).
 8. Works item 9, in two steps: 8a (shadows, `filter`, the exports) and
    8b (`ImageBitmap`, `OffscreenCanvas`, SVG images). Fork: 3c61292c
@@ -1018,6 +1018,23 @@ and measures them in Chromium 148.
   `checkVisibility()`; `setHTMLUnsafe()` in XML documents; and others in
   ADR 0036. Four hostile cases.
 - Review: no must-fix or should-fix finding; the nits fixed.
+
+### M26 step 7: results (2026-12-27)
+
+- 2D canvas text and paths (ADR 0071): `measureText` and `TextMetrics`,
+  `strokeText`, the text drawing styles and `lang`, `roundRect`,
+  `Path2D` (SVG path data, `addPath`, at most 2^20 commands) in the path
+  members, `isPointInStroke`, `createPattern` and `CanvasPattern` with the
+  taint of other origins' images.
+- The `top`, `middle` and `bottom` baselines use the OS/2 typographic em
+  box, as Chromium's do (sans and serif `top` were 1 to 2 px off).
+- Probe `canvas-2d-text-paths.json` (26 cases, Chromium 148) with a
+  tolerance file; departures in ADR 0071. Seven hostile cases.
+- Review: no must-fix finding. Fixed in a fix round: `addPath` of a full
+  path to itself copied it (109 MB per call); `ex` and `ch` spacing were
+  half the font size; the measured cause of the stroke coverage tolerance
+  (Chromium rounds coverage up and combines overlapping half-covered
+  edges); the spacing clamp of 1e6 px listed.
 
 ## M27: editing and sockets (planned)
 
@@ -2106,18 +2123,24 @@ findings to the area where they belong.
   (M18 step 3) Radius below 10: the outline keeps the path's 16-sided
   polygon; data between radius 10 and 12 would place the bound better. (M19
   step 2)
-- Canvas 2D not implemented: `isPointInStroke`, `strokeText` (draws
-  nothing, a stub for Ars Technica's WAF fingerprint), `Path2D`,
-  `roundRect`, `createPattern`, shadows, `measureText`, `letterSpacing`,
-  `fontKerning`, `textRendering`, `fontStretch`, `fontVariantCaps`, `lang`,
-  `toBlob`, `captureStream`, `transferControlToOffscreen`. `small-caps`
-  parses and does not draw. `toDataURL` gives PNG for every type (Chromium
-  has JPEG and WebP). (M19 step 2, M18 steps 3 and 4)
-- Canvas 2D text: the system fonts are not hinted as in Chromium, and
-  Chromium's `top` baseline of the sans and serif families is 1 or 2 px
-  higher (measure the baselines per font with a probe and fit a rule);
+- Canvas 2D not implemented: shadows, `filter`, `toBlob`, `captureStream`,
+  `transferControlToOffscreen` (M26 steps 8a and 8b). `toDataURL` gives PNG
+  for every type (Chromium has JPEG and WebP). (M19 step 2, M18 steps 3 and 4;
+  the text and path members came in M26 step 7)
+- Canvas 2D text: the system fonts are not hinted as in Chromium;
   `font` with viewport units or `rem` uses a viewport of 800 x 600 and a
-  root of 16 px. (M18 step 4)
+  root of 16 px. (M18 step 4) Text with right-to-left runs is not reordered
+  (an Arabic word is shaped left to right and its ink box differs from
+  Chromium's by up to 2 px; `measureText` and `fillText` of mixed text), and
+  the units of `letterSpacing` that need the viewport, a container or the
+  line height (`vw`, `cqw`, `lh`, `cap`) are accepted and count as 0. The
+  font getter writes `oblique 10deg` as `italic`; Chromium writes nothing.
+  (M26 step 7) Data needed (no Chromium on the machine in the fix round,
+  so not measured): `letterSpacing` and `wordSpacing` of 1e7 px and above
+  (swb clamps each to +-1e6 px; Chromium's limit is unknown), and
+  `ex`/`ch` spacing in a font whose x-height or "0" differs much from the
+  common one (the unit ratios of the font are used; one case would confirm
+  them). (M26 step 7 fix round)
 - Fonts of scripts (M26 step 4, ADR 0051 section 13, departures of
   `crates/engine/tests/font_faces.rs`): `FontFaceSet` is a global (Chromium has
   no interface object: the generator has no `[LegacyNoInterfaceObject]`);
@@ -3974,7 +3997,7 @@ findings to the area where they belong.
   `ClipboardItem` (also no `onclipboardchange`), `DOMError`,
   `GeolocationPositionError`,
   `IDBKeyRange`, `MediaMetadata`, `Notification`, `OfflineAudioContext`,
-  `OffscreenCanvas`, `Path2D`, `PressureObserver`, `Profiler`,
+  `OffscreenCanvas`, `PressureObserver`, `Profiler`,
   `ReadableStreamBYOBReader`, `SharedWorker`, `SuppressedError`,
   `WebAssembly`, `WebGL2RenderingContext` (M23 adds the last one).
   (M20 step 1; M22 step 4 for `ClipboardItem`; M25 step 3a for
@@ -6328,7 +6351,8 @@ findings to the area where they belong.
     closing commit in `just check` (`slow_replay.rs:450`), 3 of 3 alone; the
     M24 step 6 commit and the M24 maintenance in `just check`
     (`slow_replay.rs:450`), 3 of 3 alone each; M26 step 5b in a run of
-    `swb-engine` beside a clippy run, 3 of 3 alone; a test that waits for the
+    `swb-engine` beside a clippy run, 3 of 3 alone; M26 step 7 in a run of
+    `swb-engine`, 2 of 3 alone; a test that waits for the
     abort's rejection instead of 30 ms of quiet would close it) and
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a

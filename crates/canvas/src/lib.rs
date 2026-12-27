@@ -22,7 +22,10 @@
 //! - `gradient`: `CanvasGradient`.
 //! - `image`: `drawImage`, `getImageData` and `putImageData`; the row copy
 //!   of an unscaled draw and the per-line samplers of a scaled one.
-//! - `text`: `fillText` with the page's fonts.
+//! - `text`: `fillText` and `strokeText` with the page's fonts; `measure`:
+//!   `measureText` (ADR 0071).
+//! - `pattern`: `CanvasPattern`; `path2d`: `Path2D` and `roundRect` (ADR
+//!   0071).
 //! - `png`: the PNG encoder of `toDataURL`.
 //! - `frame`: a bitmap filled by a frame source (a WebGL context, ADR 0060).
 //! - `matrix`: the transform.
@@ -48,8 +51,11 @@ mod gradient;
 mod hairline;
 mod image;
 mod matrix;
+mod measure;
 mod path;
+mod path2d;
 mod paths;
+mod pattern;
 mod png;
 mod raster;
 mod stroke;
@@ -61,20 +67,29 @@ use std::sync::Arc;
 
 pub use color::premultiply;
 pub use composite::Composite;
-pub use document::{DOCUMENT_BYTES, DocumentCanvasState, TASK_PIXELS};
+pub use document::{ByteCharge, DOCUMENT_BYTES, DocumentCanvasState, TASK_PIXELS};
 pub use frame::{FrameSource, pixmap_from_rgba, premultiply_frame};
 pub use gradient::{Gradient, GradientRef, MAX_STOPS};
 pub use image::ImageSource;
 pub use matrix::Matrix;
+pub use measure::TextMetrics;
+pub use path2d::{MAX_PATH_COMMANDS, Path2d, PathCommand, Radii, corner_radii};
 pub use paths::NegativeRadius;
+pub use pattern::{Pattern, PatternRef};
 pub use raster::FillRule;
 pub use stroke::{LineCap, LineJoin, LineStyle};
-pub use text::{Family, FontSpec, Slant, TextAlign, TextBaseline, TextDirection, TextState};
+pub use text::{
+    Family, FontCaps, FontKerning, FontSpec, FontStretch, Length, LengthUnit, Slant, TextAlign,
+    TextBaseline, TextDirection, TextRendering, TextState, TextStyle,
+};
 pub use tiny_skia::Pixmap;
 
 use clip::ClipRef;
 use composite::Source;
 use coverage::Shape;
+
+/// The work of one pixel of a pattern, in solid pixels.
+const PATTERN_WEIGHT: u64 = 4;
 
 /// The largest side of a bitmap, in pixels (Chromium's limit).
 pub const MAX_SIDE: u32 = 32_767;
@@ -121,7 +136,7 @@ impl Quality {
     }
 }
 
-/// The fill style: a color or a gradient (patterns are not in M18).
+/// The fill style: a color, a gradient or a pattern.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FillStyle {
     /// Straight 8-bit sRGB RGBA; the color that a gradient replaced stays
@@ -133,6 +148,8 @@ pub struct FillStyle {
     pub text: Option<Rc<str>>,
     /// The gradient, if `fillStyle` holds one.
     pub gradient: Option<GradientRef>,
+    /// The pattern, if `fillStyle` holds one.
+    pub pattern: Option<PatternRef>,
 }
 
 impl Eq for GradientRef {}
@@ -143,6 +160,7 @@ impl Default for FillStyle {
             color: [0, 0, 0, 255],
             text: None,
             gradient: None,
+            pattern: None,
         }
     }
 }
@@ -218,6 +236,8 @@ pub struct Canvas {
     origin_clean: bool,
     /// What fills the bitmap: the frames of a WebGL context (`frame.rs`).
     frame_source: Option<Rc<dyn FrameSource>>,
+    /// The boxes of the glyphs that `measureText` measured.
+    glyph_bounds: measure::BoundsCache,
 }
 
 impl Drop for Canvas {
@@ -244,6 +264,7 @@ impl Canvas {
             changed: true,
             origin_clean: true,
             frame_source: None,
+            glyph_bounds: measure::BoundsCache::default(),
         };
         canvas.set_size(width, height);
         canvas
@@ -319,6 +340,12 @@ impl Canvas {
     /// origin-clean; the pixels may not be read then.
     pub fn origin_clean(&self) -> bool {
         self.origin_clean
+    }
+
+    /// Makes the canvas not origin-clean (a pattern of another origin's
+    /// image became a style).
+    pub fn taint(&mut self) {
+        self.origin_clean = false;
     }
 
     /// True if the canvas has a bitmap (not empty, within the limits).
@@ -456,6 +483,10 @@ impl Canvas {
     fn paint_shape(&mut self, shape: &Shape, style: &FillStyle, alpha_scale: u32) {
         let op = self.state.composite;
         let ga = self.state.global_alpha;
+        if let Some(pattern) = style.pattern.clone() {
+            self.paint_pattern(shape, &pattern, alpha_scale);
+            return;
+        }
         if let Some(gradient) = style.gradient.clone() {
             let Some(inverse) = self.state.transform.inverse() else {
                 return;
@@ -564,6 +595,25 @@ impl Canvas {
         }
         self.note_change();
         true
+    }
+
+    /// [`Canvas::paint_shape`] with a pattern.
+    fn paint_pattern(&mut self, shape: &Shape, pattern: &PatternRef, alpha_scale: u32) {
+        let op = self.state.composite;
+        let transform = self.state.transform;
+        let paint = pattern.0.paint(&transform, self.state.smoothing);
+        let Some(paint) = paint else {
+            if op.unbounded() {
+                self.draw(shape, op, 1, 255, |_, _| Source::TRANSPARENT);
+            }
+            return;
+        };
+        let alpha = self.state.global_alpha as f32;
+        let float = op.uses_float();
+        let mask = u8::try_from((alpha_scale * 255) >> 8).unwrap_or(u8::MAX);
+        self.draw(shape, op, PATTERN_WEIGHT, mask, |x, y| {
+            paint.at(x, y, alpha, float)
+        });
     }
 
     /// `clearRect()`: the pixels of the rectangle with its edges rounded to

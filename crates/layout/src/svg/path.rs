@@ -484,6 +484,15 @@ pub fn path_from_data(data: &str) -> Option<SvgPath> {
     builder.finish()
 }
 
+/// The segments of path data up to the first error, at most `max` (the
+/// `Path2D` of a canvas, which also keeps a lone move).
+pub fn path_segments(data: &str, max: usize) -> Vec<PathSegment> {
+    let mut budget = max;
+    let mut builder = PathBuilder::new(&mut budget);
+    parse_path_data(data, &mut builder);
+    builder.segments
+}
+
 /// Parses path data into `builder`, up to the first error.
 pub(crate) fn parse_path_data(data: &str, builder: &mut PathBuilder<'_>) {
     let mut state = PathState::default();

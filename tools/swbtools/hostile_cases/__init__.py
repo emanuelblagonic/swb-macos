@@ -62,6 +62,7 @@ MODULES = (
     "fullscreen",
     "pointer_lock",
     "canvas",
+    "canvas_paths",
     "virtual_time",
     "avif",
     "animated",

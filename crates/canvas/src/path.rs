@@ -329,6 +329,31 @@ impl Path {
         self.overflowed = false;
     }
 
+    /// Adds the subpaths of `other` (a path that `addPath` adds) after its
+    /// own; the points past the limit are dropped. The subpaths move, so
+    /// that no point is copied, and an empty path takes all of `other` at
+    /// once. Returns the number of subpaths moved one by one.
+    pub(crate) fn append(&mut self, other: Path) -> usize {
+        if self.subpaths.is_empty() {
+            let overflowed = self.overflowed || other.overflowed;
+            *self = other;
+            self.overflowed = overflowed;
+            return 0;
+        }
+        let mut moved = 0;
+        for sub in other.subpaths {
+            let spans = sub.curves.len().saturating_mul(SPAN_POINTS);
+            if !self.room(sub.points.len().saturating_add(spans)) {
+                break;
+            }
+            self.count += sub.points.len();
+            self.span_cost += spans;
+            self.subpaths.push(sub);
+            moved += 1;
+        }
+        moved
+    }
+
     /// The subpaths.
     pub(crate) fn subpaths(&self) -> &[Subpath] {
         &self.subpaths

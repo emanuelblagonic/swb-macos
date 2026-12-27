@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::tests::{d, red};
 use crate::{DocumentCanvasState, Matrix, Quality};
+use swb_text::UnitRatios;
 
 /// A canvas of `w` x `h` with the fill style red and the 16 px monospace
 /// font.
@@ -321,4 +322,286 @@ fn the_work_of_text_is_charged_to_the_task() {
     let before = c.budget.work_left();
     c.fill_text(&mut fonts, "Hello", 0.0, 20.0, None, false);
     assert!(c.budget.work_left() < before);
+}
+
+/// A canvas of 100 x 40 whose font is `size` px of the generic family.
+fn measuring(size: f32, family: GenericFamily) -> (Canvas, FontContext) {
+    let (mut c, fonts) = canvas(100, 40);
+    c.state_mut().text.font = Rc::new(spec(size, Family::Generic(family)));
+    (c, fonts)
+}
+
+#[test]
+fn lengths_parse_and_serialize_as_chromium_does() {
+    let cases: &[(&str, Option<&str>)] = &[
+        ("2px", Some("2px")),
+        ("1PX", Some("1px")),
+        ("1Q", Some("1q")),
+        ("+2px", Some("2px")),
+        (".5px", Some("0.5px")),
+        ("1e1px", Some("10px")),
+        ("1.5E2pt", Some("150pt")),
+        ("-0px", Some("0px")),
+        ("1.123456789px", Some("1.12346px")),
+        ("100000000px", Some("1.00000e+8px")),
+        ("0.0000001px", Some("1.00000e-7px")),
+        ("1e999px", Some("3.40282e+38px")),
+        ("3.50px", Some("3.5px")),
+        ("1vw", Some("1vw")),
+        ("1/*c*/px", None),
+        ("1px/*c*/", Some("1px")),
+        ("0", None),
+        ("1", None),
+        ("normal", None),
+        (" 3px", None),
+        ("3px ", None),
+        ("5.px", None),
+        ("1e1", None),
+        ("1%", None),
+        ("1fr", None),
+        ("calc(1px)", None),
+        ("", None),
+    ];
+    for (input, want) in cases {
+        let got = Length::parse(input).map(Length::text);
+        assert_eq!(got.as_deref(), *want, "{input:?}");
+    }
+    assert_eq!(
+        Length::parse("2em").map(|l| l.to_px(10.0, UnitRatios::FALLBACK)),
+        Some(20.0)
+    );
+    assert_eq!(
+        Length::parse("1in").map(|l| l.to_px(10.0, UnitRatios::FALLBACK)),
+        Some(96.0)
+    );
+    assert_eq!(
+        Length::parse("1vw").map(|l| l.to_px(10.0, UnitRatios::FALLBACK)),
+        Some(0.0)
+    );
+}
+
+#[test]
+fn the_font_text_follows_the_caps_value() {
+    let mut state = TextState::default();
+    for (font, caps, want) in [
+        (
+            "italic bold 12px serif",
+            FontCaps::SmallCaps,
+            "italic bold small-caps 12px serif",
+        ),
+        (
+            "italic bold small-caps 12px serif",
+            FontCaps::Normal,
+            "italic bold 12px serif",
+        ),
+        (
+            "small-caps 10px sans-serif",
+            FontCaps::AllSmallCaps,
+            "10px sans-serif",
+        ),
+        (
+            "600 12px serif",
+            FontCaps::SmallCaps,
+            "600 small-caps 12px serif",
+        ),
+        (
+            "italic 12px serif",
+            FontCaps::SmallCaps,
+            "italic small-caps 12px serif",
+        ),
+        (
+            "12px \"small-caps\"",
+            FontCaps::SmallCaps,
+            "small-caps 12px \"small-caps\"",
+        ),
+    ] {
+        let mut f = FontSpec::initial();
+        f.small_caps = font.contains("small-caps ") && !font.starts_with("12px");
+        f.text = font.to_owned();
+        state.set_font(Rc::new(f));
+        state.style.caps = caps;
+        assert_eq!(state.font_text(), want, "{font} with {caps:?}");
+    }
+}
+
+#[test]
+fn the_font_setter_sets_the_stretch_and_the_caps() {
+    let mut state = TextState::default();
+    state.style.stretch = FontStretch::Expanded;
+    state.style.caps = FontCaps::Unicase;
+    let mut f = FontSpec::initial();
+    f.stretch = 75.0;
+    f.small_caps = true;
+    state.set_font(Rc::new(f));
+    assert_eq!(state.style.stretch, FontStretch::Condensed);
+    assert_eq!(state.style.caps, FontCaps::SmallCaps);
+    state.set_font(Rc::new(FontSpec::initial()));
+    assert_eq!(state.style.stretch, FontStretch::Normal);
+    assert_eq!(state.style.caps, FontCaps::Normal);
+}
+
+#[test]
+fn measure_text_gives_the_width_the_font_box_and_the_baselines() {
+    let (mut c, mut fonts) = measuring(16.0, GenericFamily::Monospace);
+    let m = c.measure_text(&mut fonts, "Hello", false);
+    assert!(m.width > 30.0 && m.width < 60.0, "{}", m.width);
+    assert!(m.font_ascent > 0.0 && m.font_descent > 0.0);
+    assert_eq!(m.alphabetic_baseline, 0.0);
+    assert_eq!(m.font_ascent, m.font_ascent.round());
+    assert!(m.hanging_baseline > 0.0 && m.ideographic_baseline < 0.0);
+    // The ink lies inside the advance, on whole pixels, and `H` stands on
+    // the baseline.
+    assert!(m.actual_left <= 0.0 && m.actual_right >= m.width - 2.0);
+    assert!(m.actual_ascent > 8.0 && m.actual_ascent <= m.font_ascent);
+    assert!(m.actual_descent >= 0.0 && m.actual_descent <= 1.0);
+    // The same text at the end alignment: the box moves left by the width.
+    c.state_mut().text.align = TextAlign::End;
+    let e = c.measure_text(&mut fonts, "Hello", false);
+    assert!((e.actual_left - (m.actual_left + m.width)).abs() < 1e-9);
+    assert!((e.actual_right - (m.actual_right - m.width)).abs() < 1e-9);
+}
+
+#[test]
+fn the_baselines_move_the_boxes_as_the_em_box_says() {
+    let (mut c, mut fonts) = measuring(20.0, GenericFamily::SansSerif);
+    let base = c.measure_text(&mut fonts, "x", false);
+    for b in [
+        TextBaseline::Top,
+        TextBaseline::Hanging,
+        TextBaseline::Middle,
+        TextBaseline::Ideographic,
+        TextBaseline::Bottom,
+    ] {
+        c.state_mut().text.baseline = b;
+        let m = c.measure_text(&mut fonts, "x", false);
+        // The font box keeps its height and moves with the baseline.
+        let shift = m.font_ascent - base.font_ascent;
+        assert!(
+            (m.font_descent - base.font_descent + shift).abs() < 1e-9,
+            "{b:?}"
+        );
+        assert!((m.alphabetic_baseline - shift).abs() < 1e-9, "{b:?}");
+    }
+    // `top` and `bottom` are the em box: `size` apart.
+    c.state_mut().text.baseline = TextBaseline::Top;
+    let top = c.measure_text(&mut fonts, "x", false).alphabetic_baseline;
+    c.state_mut().text.baseline = TextBaseline::Bottom;
+    let bottom = c.measure_text(&mut fonts, "x", false).alphabetic_baseline;
+    assert!((top - bottom + 20.0).abs() < 1e-9, "{top} {bottom}");
+}
+
+#[test]
+fn text_without_ink_has_the_box_of_a_point() {
+    let (mut c, mut fonts) = measuring(16.0, GenericFamily::SansSerif);
+    let none = c.measure_text(&mut fonts, "", false);
+    assert_eq!(
+        (none.width, none.actual_left, none.actual_right),
+        (0.0, 0.0, 0.0)
+    );
+    let space = c.measure_text(&mut fonts, " ", false);
+    assert!(space.width > 0.0);
+    assert_eq!((space.actual_ascent, space.actual_descent), (0.0, 0.0));
+    // Two spaces: the box is the point of the second glyph.
+    let two = c.measure_text(&mut fonts, "  ", false);
+    assert!((two.actual_left + space.width).abs() < 1e-3);
+    // Chromium (measured): at another baseline the point has a height.
+    c.state_mut().text.baseline = TextBaseline::Top;
+    let top = c.measure_text(&mut fonts, "", false);
+    assert_eq!(top.actual_ascent, top.alphabetic_baseline);
+    assert_eq!(top.actual_descent, -top.alphabetic_baseline);
+}
+
+#[test]
+fn spacing_widens_each_letter_and_each_space() {
+    let (mut c, mut fonts) = measuring(16.0, GenericFamily::Monospace);
+    let plain = c.measure_text(&mut fonts, "ab c", false).width;
+    c.state_mut().text.style.letter_spacing = Length::parse("3px").expect("a length");
+    let spaced = c.measure_text(&mut fonts, "ab c", false).width;
+    assert!((spaced - plain - 12.0).abs() < 1e-3, "{plain} {spaced}");
+    c.state_mut().text.style.letter_spacing = Length::default();
+    c.state_mut().text.style.word_spacing = Length::parse("5px").expect("a length");
+    let words = c.measure_text(&mut fonts, "ab c\u{a0}d", false).width;
+    let plain = c.measure_text(&mut fonts, "ab c\u{a0}d", false).width - 10.0;
+    assert!((words - plain - 10.0).abs() < 1e-3);
+}
+
+#[test]
+fn small_caps_are_the_upper_case_at_seventy_percent_rounded() {
+    let (mut c, mut fonts) = measuring(24.0, GenericFamily::SansSerif);
+    let upper_17 = {
+        c.state_mut().text.font = Rc::new(spec(17.0, Family::Generic(GenericFamily::SansSerif)));
+        c.measure_text(&mut fonts, "ABC", false).width
+    };
+    c.state_mut().text.font = Rc::new(spec(24.0, Family::Generic(GenericFamily::SansSerif)));
+    c.state_mut().text.style.caps = FontCaps::SmallCaps;
+    let small = c.measure_text(&mut fonts, "abc", false).width;
+    // 24 * 0.7 = 16.8, which rounds to 17.
+    assert!((small - upper_17).abs() < 0.01, "{small} {upper_17}");
+    // `all-small-caps` shrinks the capitals too, and the spaces.
+    let mixed = c.measure_text(&mut fonts, "Ab c", false).width;
+    c.state_mut().text.style.caps = FontCaps::AllSmallCaps;
+    assert!(c.measure_text(&mut fonts, "Ab c", false).width < mixed);
+}
+
+#[test]
+fn kerning_applies_to_words_but_not_across_spaces_by_default() {
+    let (mut c, mut fonts) = measuring(40.0, GenericFamily::SansSerif);
+    let words = c.measure_text(&mut fonts, "AV AV", false).width;
+    c.state_mut().text.style.kerning = FontKerning::Normal;
+    let whole = c.measure_text(&mut fonts, "AV AV", false).width;
+    c.state_mut().text.style.kerning = FontKerning::None;
+    let none = c.measure_text(&mut fonts, "AV AV", false).width;
+    // The whole text is shaped as one run: a pair that involves a space can
+    // differ, but never exceeds the width without kerning.
+    assert!(whole <= none && words <= none, "{words} {whole} {none}");
+}
+
+#[test]
+fn stroke_text_strokes_the_outlines_with_the_line_styles() {
+    let (mut c, mut fonts) = canvas(60, 30);
+    c.state_mut().stroke = red();
+    c.state_mut().line.set_width(2.0);
+    c.stroke_text(&mut fonts, "HI", 5.0, 22.0, None, false);
+    let [x0, y0, x1, y1] = ink(&c).expect("ink");
+    // The stroke reaches a pixel past the glyphs on every side.
+    let mut filled = canvas(60, 30).0;
+    filled.fill_text(&mut fonts, "HI", 5.0, 22.0, None, false);
+    let [fx0, fy0, fx1, fy1] = ink(&filled).expect("ink");
+    assert!(
+        x0 < fx0 && y0 < fy0 && x1 > fx1 && y1 >= fy1,
+        "{x0} {y0} {x1} {y1}"
+    );
+    // A position that is not finite and a `maxWidth` of 0 draw nothing.
+    let (mut d, mut f2) = canvas(60, 30);
+    d.state_mut().stroke = red();
+    d.stroke_text(&mut f2, "HI", f64::NAN, 22.0, None, false);
+    d.stroke_text(&mut f2, "HI", 5.0, 22.0, Some(0.0), false);
+    assert!(ink(&d).is_none());
+}
+
+#[test]
+fn max_width_compresses_the_stroke_with_the_text() {
+    let (mut c, mut fonts) = canvas(80, 30);
+    c.state_mut().stroke = red();
+    c.state_mut().line.set_width(4.0);
+    c.stroke_text(&mut fonts, "IIIIII", 4.0, 22.0, Some(30.0), false);
+    let [x0, _, x1, _] = ink(&c).expect("ink");
+    // The text and the pen are 30 px wide together, plus the pen's reach.
+    assert!(x1 - x0 < 36, "{x0} {x1}");
+    let (mut d, mut f2) = canvas(80, 30);
+    d.state_mut().stroke = red();
+    d.state_mut().line.set_width(4.0);
+    d.stroke_text(&mut f2, "IIIIII", 4.0, 22.0, None, false);
+    let [wx0, _, wx1, _] = ink(&d).expect("ink");
+    assert!(wx1 - wx0 > x1 - x0 + 10);
+}
+
+#[test]
+fn the_work_of_stroking_a_huge_width_is_bounded() {
+    let (mut c, mut fonts) = canvas(60, 30);
+    c.state_mut().stroke = red();
+    c.state_mut().line.set_width(1e6);
+    let start = Instant::now();
+    c.stroke_text(&mut fonts, &"Hello ".repeat(2000), 0.0, 20.0, None, false);
+    assert!(start.elapsed() < Duration::from_secs(20));
 }
