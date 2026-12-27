@@ -92,6 +92,7 @@ mod border;
 mod cache;
 mod composite;
 mod composited;
+mod conic;
 mod coverage;
 mod cull;
 mod filter_cache;
@@ -105,7 +106,9 @@ mod layers;
 mod masks;
 mod path;
 mod radial;
+mod ramp;
 mod region;
+mod shaded;
 mod strips;
 mod svg_clip;
 mod transform_layer;
@@ -591,6 +594,19 @@ impl Rasterizer<'_> {
                 *tile,
                 *clip,
                 GradientRef::Radial(gradient),
+                *current_color,
+            ),
+            DisplayItem::ConicGradient {
+                rect,
+                tile,
+                clip,
+                gradient,
+                current_color,
+            } => self.gradient_layer(
+                *rect,
+                *tile,
+                *clip,
+                GradientRef::Conic(gradient),
                 *current_color,
             ),
             DisplayItem::PushClip(rect) => self.push_rect_clip(*rect),

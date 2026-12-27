@@ -822,7 +822,16 @@ impl Builder<'_> {
         }
         let content = b.content_rect().translate(origin);
         match &b.content {
-            BoxContent::Image(node) => self.replaced_image(*node, style, content),
+            BoxContent::Image(node) => {
+                let rounded = content_radii(b, origin, content);
+                if rounded.is_some() {
+                    self.list.push(clip_item(content, rounded));
+                }
+                self.replaced_image(*node, style, content);
+                if rounded.is_some() {
+                    self.list.push(unclip_item(rounded));
+                }
+            }
             BoxContent::Media(m) => self.media_content(b, origin, m, content),
             BoxContent::Svg(svg) => {
                 crate::inline_svg::paint(&mut self.list, svg, style, content, self.scale);
@@ -1196,6 +1205,16 @@ impl Builder<'_> {
                 }
                 Image::RadialGradient(gradient) => {
                     let item = |rect: Rect, tile: Rect| DisplayItem::RadialGradient {
+                        rect,
+                        tile,
+                        clip: clip_area,
+                        gradient: Arc::clone(gradient),
+                        current_color: style.color,
+                    };
+                    Self::gradient_layer(style, areas, i, item, positioning, clip_area)
+                }
+                Image::ConicGradient(gradient) => {
+                    let item = |rect: Rect, tile: Rect| DisplayItem::ConicGradient {
                         rect,
                         tile,
                         clip: clip_area,
@@ -1623,6 +1642,23 @@ fn clip_item(rect: Rect, radii: Option<Radii>) -> DisplayItem {
     radii
         .and_then(|radii| rounded_clip(rect, &radii))
         .unwrap_or(DisplayItem::PushClip(rect))
+}
+
+/// The corner radii of the content edge of an image, which clip it
+/// (<https://www.w3.org/TR/css-backgrounds-3/#corner-clipping>). `None` without
+/// round corners there, and with `overflow: visible`. Measured in Chromium 148
+/// (`tools/probes/img-radius-clip.json`): the radii shrink by the border and the
+/// padding, and the picture, also with `object-fit`, stays inside them.
+fn content_radii(b: &BoxFragment, origin: Point, content: Rect) -> Option<Radii> {
+    let border = b.border_rect.translate(origin);
+    let padding = padding_radii(b, origin)?;
+    let padding_box = b.padding_rect().translate(origin);
+    let radii = if padding_box == content {
+        padding
+    } else {
+        background::inner_radii(resolve_radii(&b.style, border), border, content)
+    };
+    Some(radii).filter(|r| rounded_clip(content, r).is_some())
 }
 
 /// The item that ends the clip that [`clip_item`] started.

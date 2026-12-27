@@ -699,7 +699,7 @@ mod tests {
     fn mask_images() {
         let v = parse(
             "mask-image",
-            "none, url(#m), url(''), conic-gradient(red, blue)",
+            "none, url(#m), url(''), -webkit-radial-gradient(red, blue)",
         )
         .unwrap();
         assert_eq!(

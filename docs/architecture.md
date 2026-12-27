@@ -187,12 +187,14 @@ Rules:
   blurred copies in filter groups, `-webkit-text-stroke` is a
   `TextStroke` item, and a box with `corner-shape` fills a polyline
   outline (`paint/src/corner_shape.rs`). A gradient layer paints one
-  `LinearGradient` or `RadialGradient` item per layer, with the tile of
+  `LinearGradient`, `RadialGradient` or `ConicGradient` item per layer, with the tile of
   `background-size`, `-position` and `-repeat` (`paint/src/background.rs`,
   `gradient_tiling`); the rasterizer repeats the tile. A linear gradient is
   a tiny-skia shader; a radial gradient computes the color of each device
   pixel itself (`paint/src/raster/radial.rs`: the ending shape of CSS Images
-  3, the stop fixup, hints, premultiplied interpolation; M19 step 3a). The
+  3; `conic.rs`: the angle around the center; `ramp.rs`, shared by both: the
+  stop fixup, hints, premultiplied interpolation; `shaded.rs`: one type for
+  the drawing code; M19 step 3a, M25 step 4, ADR 0067). The
   rasterizer consumes it. The rasterizer can be replaced without changes
   to layout. The list also
   contains hit regions, so hit testing finds what is painted on top.

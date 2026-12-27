@@ -10,7 +10,7 @@ use tiny_skia::{
     GradientStop, IntSize, LinearGradient, Paint, Pixmap, Shader, SpreadMode, Transform,
 };
 
-use super::radial::radial_tile;
+use super::shaded::PointShader;
 use super::{solid_paint, to_skia_color};
 
 /// A gradient to draw: the shared drawing code (tiles, clips, masks) takes
@@ -21,6 +21,8 @@ pub(super) enum GradientRef<'a> {
     Linear(&'a swb_style::LinearGradient),
     /// `radial-gradient()`: the pixels of `radial.rs`.
     Radial(&'a swb_style::RadialGradient),
+    /// `conic-gradient()`: the pixels of `conic.rs`.
+    Conic(&'a swb_style::ConicGradient),
 }
 
 impl GradientRef<'_> {
@@ -29,7 +31,14 @@ impl GradientRef<'_> {
     pub(super) fn tile(self, current: Rgba, tile: Rect, size: IntSize) -> Option<Pixmap> {
         match self {
             GradientRef::Linear(g) => gradient_tile(g, current, tile, size),
-            GradientRef::Radial(g) => radial_tile(g, current, tile, size),
+            GradientRef::Radial(_) | GradientRef::Conic(_) => {
+                let shader = PointShader::new(self, current, tile.width, tile.height)?;
+                let step = (
+                    f64::from(tile.width) / f64::from(size.width()),
+                    f64::from(tile.height) / f64::from(size.height()),
+                );
+                shader.render((size.width(), size.height()), (0.0, 0.0), step)
+            }
         }
     }
 }

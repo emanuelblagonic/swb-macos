@@ -5,6 +5,7 @@ mod color;
 pub(crate) mod color_mix;
 mod effects;
 pub use color_mix::{ColorId, reset_color_table_warnings};
+mod conic;
 mod filter;
 mod font_variant;
 mod grid;
@@ -20,6 +21,7 @@ use std::sync::Arc;
 
 pub use color::{Color, Rgba};
 pub(crate) use color::{named_color, system_color};
+pub use conic::{ConicGradient, ConicItem, ConicPosition};
 pub use effects::{BoxShadow, CornerShape, Rotate, Scale, TextShadow, Translate};
 pub use filter::{DropShadow, Filter, FilterFunction, MAX_FILTER_BLUR, MAX_FILTER_FUNCTIONS};
 pub use font_variant::{FeatureSetting, FontVariantLigatures, FontVariantNumeric};
@@ -167,6 +169,8 @@ pub enum Image {
     LinearGradient(Arc<LinearGradient>),
     /// A radial gradient.
     RadialGradient(Arc<RadialGradient>),
+    /// A conic gradient.
+    ConicGradient(Arc<ConicGradient>),
 }
 
 /// A computed `linear-gradient()`.

@@ -395,7 +395,7 @@ fn luminance_unsupported_images_and_opacity() {
         &site,
         "<div class=b style='display: inline-block; mask: url(grey.svg) luminance'></div>\
          <div class=b style='display: inline-block; mask: url(grey.svg)'></div>\
-         <div class=b style='display: inline-block; mask: conic-gradient(white, white) luminance'></div>\
+         <div class=b style='display: inline-block; mask: -webkit-radial-gradient(white, white) luminance'></div>\
          <div class=b style='opacity: 0.5; mask: url(square.svg) no-repeat'></div>",
     );
     let (_, p) = screenshot(url, 1.0);

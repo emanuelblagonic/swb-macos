@@ -250,9 +250,61 @@ fn write_function(f: &Function, style: Style, out: &mut String) {
     } else if lower == "rect" {
         write_rect_arguments(&f.arguments, out);
     } else {
-        write_list(trim_whitespace(&f.arguments), inner, out);
+        let arguments = trim_whitespace(&f.arguments);
+        if lower.ends_with("-gradient") {
+            write_gradient_arguments(&lower, arguments, inner, out);
+        } else {
+            write_list(arguments, inner, out);
+        }
     }
     out.push(')');
+}
+
+/// The arguments of a gradient. The first part can hold zeros of another
+/// kind than the rest: the angle of a linear gradient, and the position
+/// after `at` of a conic gradient, so that the text parses again.
+fn write_gradient_arguments(
+    function: &str,
+    args: &[ComponentValue],
+    style: Style,
+    out: &mut String,
+) {
+    let comma = args
+        .iter()
+        .position(|v| matches!(v, ComponentValue::Comma))
+        .unwrap_or(args.len());
+    let (first, rest) = args.split_at(comma);
+    let at = first
+        .iter()
+        .position(|v| matches!(v, ComponentValue::Ident(name) if name.eq_ignore_ascii_case("at")));
+    match (style.zero, at) {
+        (Zero::Angle, Some(at)) => {
+            let (angle, position) = first.split_at(at);
+            write_list(angle, style, out);
+            if !angle.is_empty() {
+                out.push(' ');
+            }
+            let lengths = Style {
+                zero: Zero::Length,
+                ..style
+            };
+            write_list(position, lengths, out);
+        }
+        // `linear-gradient(0, …)`: a lone zero is the angle. In a radial
+        // gradient it is the radius, a length.
+        (Zero::Length, _)
+            if function.ends_with("linear-gradient")
+                && matches!(trim_whitespace(first), [ComponentValue::Number(n)] if n.value == 0.0) =>
+        {
+            let angle = Style {
+                zero: Zero::Angle,
+                ..style
+            };
+            write_list(first, angle, out);
+        }
+        _ => write_list(first, style, out),
+    }
+    write_list(rest, style, out);
 }
 
 /// What a bare `0` is among the arguments of the function `name`.
@@ -272,16 +324,24 @@ fn function_zero(name: &str, outer: Zero) -> Zero {
         | "polygon"
         | "linear-gradient"
         | "radial-gradient"
-        | "conic-gradient"
         | "repeating-linear-gradient"
         | "repeating-radial-gradient"
-        | "repeating-conic-gradient"
         | "minmax"
         | "fit-content"
         | "repeat"
         | "rect" => Zero::Length,
-        "rotate" | "rotatex" | "rotatey" | "rotatez" | "skew" | "skewx" | "skewy"
-        | "hue-rotate" => Zero::Angle,
+        // A bare 0 is a stop, a hint or the `from` angle; the zeros of a
+        // position are lengths (`write_gradient_arguments`).
+        "rotate"
+        | "rotatex"
+        | "rotatey"
+        | "rotatez"
+        | "skew"
+        | "skewx"
+        | "skewy"
+        | "hue-rotate"
+        | "conic-gradient"
+        | "repeating-conic-gradient" => Zero::Angle,
         "matrix" | "matrix3d" | "scale" | "scalex" | "scaley" | "scalez" | "scale3d"
         | "rotate3d" | "cubic-bezier" | "steps" => Zero::Number,
         _ => outer,
@@ -540,7 +600,16 @@ fn write_math(f: &Function, lower: &str, style: Style, out: &mut String) {
         }
         match parse_sum(part) {
             Some(sum) if !sum.terms.is_empty() => sum.write(out),
-            _ => write_list(part, style, out),
+            // A sum that swb keeps (a division by zero): its numbers are
+            // numbers, whatever a bare 0 is around the function.
+            _ => {
+                let numbers = Style {
+                    zero: Zero::Number,
+                    quirky_lengths: false,
+                    ..style
+                };
+                write_list(part, numbers, out);
+            }
         }
     }
     out.push(')');

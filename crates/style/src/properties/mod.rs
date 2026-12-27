@@ -972,7 +972,8 @@ mod tests {
             )
         );
         assert_eq!(s.background_clip[0], BackgroundBox::Text);
-        let s = style("background-image: conic-gradient(red, blue), image-set('a.png' 1x)");
+        let s =
+            style("background-image: -webkit-radial-gradient(red, blue), image-set('a.png' 1x)");
         assert_eq!(s.background_image[0], None);
         assert_eq!(s.background_image[1], Some(Image::Url("a.png".into())));
     }

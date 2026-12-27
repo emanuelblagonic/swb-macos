@@ -76,6 +76,7 @@ MODULES = (
     "webgl",
     "blob_sync",
     "resource_timing",
+    "rules_exif_conic",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

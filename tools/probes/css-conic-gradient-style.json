@@ -1,0 +1,17 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "cases": [
+  {
+   "name": "cgs-computed-style",
+   "html": "<!DOCTYPE html><meta charset=utf-8><div id=a></div>",
+   "measure": [
+    {
+     "js": "(() => { const forms = [\"conic-gradient(from 0deg, red, blue)\", \"conic-gradient(from 45deg at 10% 20%, red 0, blue 180deg)\", \"conic-gradient(at top left, red, blue)\", \"conic-gradient(at center, red, blue)\", \"conic-gradient(at 0 0, red, blue)\", \"conic-gradient(at 10px 20px, red, blue)\", \"conic-gradient(from 1turn, red 10%, 30%, blue 50% 75%)\", \"repeating-conic-gradient(red 0 10deg, blue 10deg 20deg)\", \"conic-gradient(red calc(10% + 5%), blue calc(90deg * 2))\", \"conic-gradient(red calc(10% + 5deg), blue)\", \"conic-gradient(red -90deg, blue 0.5turn, green 7rad, black 400grad)\", \"conic-gradient(red 10px, blue)\", \"conic-gradient(from 10%, red, blue)\", \"conic-gradient(red, 10deg, 20deg, blue)\", \"conic-gradient(at 10px 20px from 10deg, red, blue)\", \"conic-gradient(red calc(10px + 1%), blue)\", \"conic-gradient(red calc(0deg/0), blue)\", \"conic-gradient(red, calc(0deg/0), blue)\", \"conic-gradient(circle, red, blue)\", \"conic-gradient(red)\", \"conic-gradient(currentcolor, transparent)\", \"conic-gradient(from 0.25turn, rgba(0,0,0,.5), #fff 50%)\", \"conic-gradient(in oklab, red, blue)\", \"conic-gradient(red 0, blue 0)\", \"repeating-conic-gradient(from 90deg at 25% 75%, red, blue 25%)\"]; const d = document.getElementById('a'); return forms.map(f => { d.style.backgroundImage = ''; d.style.backgroundImage = f; return f + ' => ' + getComputedStyle(d).backgroundImage; }); })()"
+    }
+   ]
+  }
+ ]
+}

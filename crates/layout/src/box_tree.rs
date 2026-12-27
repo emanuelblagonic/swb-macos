@@ -1160,7 +1160,11 @@ impl ContainerBuilder {
             // fragments (it needs no `in_positioned_inline` mark). After a
             // float it stays inline too: it keeps its place in tree order,
             // and its static position is next to the float.
-            if self.inline.has_content()
+            // A box that was inline-level is on the line of the text after it;
+            // `flush_inline` takes it out again if there is no text.
+            let on_line = style.original_display.is_inline_level();
+            if on_line
+                || self.inline.has_content()
                 || self.inline.has_float()
                 || !self.open_inline_boxes.is_empty()
             {

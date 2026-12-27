@@ -119,12 +119,13 @@ impl LineBuilder<'_, '_> {
                 self.in_flow_floats.height = self.in_flow_floats.height.max(end.height);
             }
         }
-        let left = match flow.y {
+        let (left, right) = match flow.y {
             FlowY::Resolved(y) => {
                 let cx1 = self.flow_x + self.width;
-                self.ctx.bfc().exclusions.range_at(y, self.flow_x, cx1).0 - self.flow_x
+                let range = self.ctx.bfc().exclusions.range_at(y, self.flow_x, cx1);
+                (range.0 - self.flow_x, range.1 - self.flow_x)
             }
-            FlowY::Pending { .. } => 0.0,
+            FlowY::Pending { .. } => (0.0, self.width),
         };
         // The floats go among the fragments of the lines in tree order.
         let floats: Vec<FloatAt> = self
@@ -141,11 +142,13 @@ impl LineBuilder<'_, '_> {
             .collect();
         let line_start = self.fragments.len();
         let mut pieces = Vec::new();
+        let mut line_indent = indent;
         for line in break_lines(groups, self.width, indent) {
             let open = std::mem::take(&mut self.open);
-            let (state, open) = self.build_line(groups, &line, 0.0, &[], &open);
+            let (state, open) = self.build_line(groups, &line, line_indent, &[], &open);
+            line_indent = 0.0;
             self.open = open;
-            pieces.extend(self.finish_empty_line(state, left));
+            pieces.extend(self.finish_empty_line(state, left, right - left));
         }
         let waiting = matches!(flow.y, FlowY::Pending { .. });
         self.insert_line_floats(line_start, &pieces, floats, waiting);
@@ -632,7 +635,7 @@ impl LineBuilder<'_, '_> {
         }
         let line_start = self.fragments.len();
         let pieces = if empty {
-            self.finish_empty_line(state, left - self.flow_x)
+            self.finish_empty_line(state, left - self.flow_x, right - left)
         } else {
             markers.clear();
             self.y = top - content_y;
@@ -1086,8 +1089,17 @@ impl LineBuilder<'_, '_> {
 
     /// Appends the fragments of an empty line: zero height at the current
     /// position, `left` px from the content box's left edge (Chromium gives
-    /// its inline boxes zero-height fragments).
-    pub(super) fn finish_empty_line(&mut self, mut state: LineState, left: f32) -> Vec<usize> {
+    /// its inline boxes zero-height fragments). `text-align` moves them in the
+    /// free range of `width` px: the static position of a box that was
+    /// inline-level is where the line would start (Chromium 148, measured:
+    /// `tools/probes/static-position-align.json`).
+    pub(super) fn finish_empty_line(
+        &mut self,
+        mut state: LineState,
+        left: f32,
+        width: f32,
+    ) -> Vec<usize> {
+        let left = left + text_align_offset(self.container_style, width);
         for fragment in &mut state.top_level {
             collapse_to_line_top(fragment);
             fragment.move_by(left, self.y);
@@ -1274,13 +1286,19 @@ impl LineBuilder<'_, '_> {
     /// supported and aligns to the start.
     pub(super) fn align_offset(&self, line_width: f32, width: f32) -> f32 {
         let free = width - line_width;
-        if free <= 0.0 {
-            return 0.0;
-        }
-        match self.container_style.text_align {
-            TextAlign::Center | TextAlign::WebkitCenter => free / 2.0,
-            TextAlign::Right | TextAlign::WebkitRight | TextAlign::End => free,
-            _ => 0.0,
-        }
+        text_align_offset(self.container_style, free)
+    }
+}
+
+/// The offset of a line that has `free` px of its range left, for the
+/// `text-align` of its container.
+pub(crate) fn text_align_offset(style: &ComputedStyle, free: f32) -> f32 {
+    if free <= 0.0 {
+        return 0.0;
+    }
+    match style.text_align {
+        TextAlign::Center | TextAlign::WebkitCenter => free / 2.0,
+        TextAlign::Right | TextAlign::WebkitRight | TextAlign::End => free,
+        _ => 0.0,
     }
 }

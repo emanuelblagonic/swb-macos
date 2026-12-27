@@ -815,7 +815,7 @@ main):
    (`web/src/performance/`, `net/src/timing.rs`, the `DOMException`
    stack), ac85ce0d (the observers), 6367f900
    (`js/src/object/element_access.rs`, `ops.rs`, `vm/interp.rs`).
-4. Works item 5. Fork: ac85ce0d (`style/src/stylist.rs`; the static
+4. Works item 5 (done, results below). Fork: ac85ce0d (`style/src/stylist.rs`; the static
    positions in `layout/src/block.rs`, `inline/lines.rs`,
    `positioned.rs`), dc4c69c2 (`style/src/cssom/resolved/initial.rs`),
    5bab7c2f (`paint/src/image.rs`, `image_animation.rs`), 6dba543a (the
@@ -951,6 +951,45 @@ and blob images that nothing names (ADR 0065).
   entry). Also fixed: the heap size of entries counts `serverTiming`; the
   comments that named Chrome 159 for values of Chromium 148.
 
+### M25 step 4: results (2026-12-27)
+
+- Rule lookup (ADR 0067): a rule is filed under the rarest class of its
+  subject once its first class has 16 rules. 20,000 rules `.dir.xN` on
+  2,000 elements: 1.27 s to 7 ms. The cascade does not change (the
+  matched rules are sorted by their cascade key).
+- `getComputedStyle` gives Chromium 148's initial value of 103 properties
+  that swb does not parse; `CSS.supports`, `@supports` and the `style`
+  attribute still say no.
+- JPEG and PNG images (also APNG frames) turn by their Exif orientation;
+  WebP does not turn, as in Chromium 148. Test images from
+  `tools/make_exif_cases.py`.
+- `conic-gradient()` and `repeating-conic-gradient()` paint as
+  backgrounds and masks; radial and conic share `raster/ramp.rs`; mask
+  layers clip to rounded `mask-clip` areas. Transition hints use the
+  fork's nine-point curve: the radial probe has 27,460 equal points
+  (27,318 before).
+- Measured first, then on for all platforms: rounded corners clip the
+  content of an `<img>` (Chromium 148 clips; 16 of 17 probe rows
+  differed before), and `text-align`, `text-indent` and floats move the
+  static position of an absolutely positioned box (16 of 18 cases equal).
+- Probes `computed-initial.json`, `exif-orientation.json`,
+  `css-conic-gradient.json`, `css-conic-gradient-style.json`,
+  `img-radius-clip.json`, `static-position-align.json` (three equal runs
+  each). Departures: two Exif segments; `image-orientation: none`; conic
+  pixels on the start-angle line, tiles of 33.3 px, curve edges,
+  `in oklab`, `currentcolor` in the computed value; static positions next
+  to a float and in `rtl`.
+- Snapshots: the `<img>` clip changes the screenshots of `github-swb`
+  (round avatars), `videojs`, `ars-technica` and `senko-net`; the layout
+  dumps of three pages lose an anonymous block box (an inline-level
+  absolutely positioned box stays on its line); nothing else moves.
+- Review: no must-fix finding. Fixed: a transition hint computed its curve
+  for each pixel (6.5 times the time of a radial gradient without hints;
+  now once per gradient: 173 to 38 ms for 1600 x 1000 px). Decision for
+  the owner: a page that sets a property of the initial-value table (for
+  example `scroll-behavior: smooth`) reads its initial value, not `""` as
+  before (ADR 0067; Chromium gives the set value).
+
 ## M26: DOM members, XML, the 2D canvas (planned)
 
 From the fork: `FontFace` and `document.fonts`, customized built-in
@@ -995,6 +1034,14 @@ owner picks the milestone. Remove an item when it is done, and add new
 findings to the area where they belong.
 
 ### Layout
+
+- Static positions (M25 step 4, ADR 0067): a box next to a float of the same
+  inline formatting context centers in the whole line, not in the free range
+  (Chromium 148: the free range); `direction: rtl` with `text-align: start`
+  aligns to the left. Found in the review: an inline-level absolutely
+  positioned child on an empty line of a `list-style-position: inside` item
+  starts at x 400, Chromium at 411 (after the marker; measured once in the
+  review, not in a probe file).
 
 #### Block layout, sizing and quirks
 
@@ -1175,8 +1222,9 @@ findings to the area where they belong.
   paint in the container's float phase. Limits: more than 10,000 floats in
   one BFC, or a spent float work budget, put floats and boxes below all
   floats. (M3)
-- Positioning: an abspos box directly before inline content is block-level
-  in the box tree (aligned as in block flow); abspos children of table rows
+- Positioning: an abspos box directly before inline content that was
+  block-level in the source is block-level in the box tree (aligned as in
+  block flow; since M25 step 4 one that was inline-level is on the line); abspos children of table rows
   get the static position of an anonymous cell; `unsafe` alignment is
   ignored; block-level `justify-self` and `justify-items` for in-flow blocks
   (Chromium aligns them, which moves static positions); swb accepts
@@ -1300,6 +1348,10 @@ findings to the area where they belong.
   lists, 8 boxes). (M3)
 
 ### CSS and style
+
+- Initial values (M25 step 4, ADR 0067): a property of `resolved/initial.rs` that a
+  page sets reads as its initial value, not the set one (`style` and `@supports`
+  ignore it as well); the step that adds a property removes its row.
 
 #### Selectors, parsing and the cascade
 
@@ -1426,9 +1478,10 @@ findings to the area where they belong.
 - Gradients: the linear gradient ignores transition hints, and its computed
   value keeps no specified direction (`90deg` prints as `to right`);
   `currentcolor` in a gradient stays `currentcolor` in `getComputedStyle`;
-  `in <color space>` (CSS Images 4) for linear and radial gradients;
-  `-webkit-radial-gradient()` and `conic-gradient()` are valid and paint
-  nothing (Chromium paints both). (M19 step 3)
+  `in <color space>` (CSS Images 4) for linear, radial and conic gradients
+  (a conic gradient with it is dropped, Chromium 148 keeps it);
+  `-webkit-radial-gradient()` is valid and paints nothing (Chromium paints
+  it). (M19 step 3, M25 step 4)
 - `ch` and `ex`: media and container queries keep 0.5 em; `font-size-adjust`
   and `zoom` are not supported; a script that reads `getComputedStyle`
   before the first layout sees 0.5 em for a font that is not measured yet;
@@ -1779,6 +1832,13 @@ findings to the area where they belong.
 
 ### Paint, images, SVG and Canvas
 
+- Exif (M25 step 4, ADR 0067): a JPEG with two Exif segments uses the last one
+  (Chromium 148: the first); `createImageBitmap()` does not exist, so no bitmap
+  follows an Exif orientation; the `image-orientation` property is not parsed
+  (Chromium 148 ignores `none` for `<img>` and backgrounds, so the output is the
+  same; `getComputedStyle` says `from-image`); AVIF `irot` and `imir` were not
+  measured. `border-image` paints nothing (M26 takes the fork's version).
+
 #### Borders, outlines and shadows
 
 - Under a page scale: interpolated border widths and `outline-offset`
@@ -1869,8 +1929,11 @@ findings to the area where they belong.
   parse without `Wide` colors); Chromium interpolates it in Oklab (CSS Color
   4 section 12). Not checked which gradients of the target pages this
   changes. (M13 feature 2b, ADR 0046)
-- Paint: `conic-gradient()` (also repeating) is accepted but paints nothing.
-  (M8 feature 12c)
+- Conic gradients (M25 step 4, ADR 0067): a pixel center exactly on a hard stop
+  at the start angle gets the color after it (Chromium: the color before, 9 to 17
+  points of a box); the fork's transition hints of linear gradients (fork commit
+  6dba543a, `raster/gradient.rs`) are not taken: the linear gradient still ignores
+  hints.
 - `style`/paint: `clip-path: shape()`; `clip-path` in transitions and
   animations. A wrapped inline box with `clip-path` is clipped per fragment;
   the reference box should be the union of the fragments. `rect()` and
@@ -1882,8 +1945,7 @@ findings to the area where they belong.
   transparent link box can make the rasterizer allocate a layer that paints
   nothing (bounded by the extent; output unchanged). (M8 feature 12b)
 - Masks: SVG `<mask>` references (they hide the box, as a missing target
-  does in Chromium); radial and conic gradients as masks (shown unmasked);
-  `-webkit-mask-box-image`; `mask-clip: text` (painted as `border-box`);
+  does in Chromium); `-webkit-mask-box-image`; `mask-clip: text` (painted as `border-box`);
   masks of inline boxes split over lines (each fragment uses its own
   positioning area); CORS mode for mask images; `mask-repeat: space | round`
   (painted as `repeat`). (M3)

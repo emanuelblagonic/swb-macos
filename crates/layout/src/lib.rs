@@ -64,6 +64,8 @@ mod small_features_tests;
 mod source_map;
 #[cfg(test)]
 mod static_css_tests;
+#[cfg(test)]
+mod static_position_tests;
 pub mod svg;
 mod table;
 #[cfg(test)]

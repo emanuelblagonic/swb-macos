@@ -22,6 +22,7 @@ use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
+use image::metadata::Orientation;
 use image::{AnimationDecoder, ImageDecoder};
 use tiny_skia::{IntSize, Pixmap};
 
@@ -139,6 +140,16 @@ impl Timing {
     }
 }
 
+/// The orientation in the Exif data of `data` (an APNG file; Chromium 148
+/// turns no other animated format).
+fn orientation_of(data: &[u8]) -> Orientation {
+    crate::image::raster_decoder(data)
+        .ok()
+        .map_or(Orientation::NoTransforms, |(format, mut decoder)| {
+            crate::image::orientation_of(format, &mut decoder)
+        })
+}
+
 /// The format of an animated file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Format {
@@ -153,6 +164,8 @@ pub struct Animation {
     format: Format,
     width: u32,
     height: u32,
+    /// How the Exif data turns each frame, as it turns a still image.
+    orientation: Orientation,
     timing: Timing,
     /// The decoder, after it produced `next` frames; `None` before the first and after an end.
     frames: Option<image::Frames<'static>>,
@@ -209,6 +222,7 @@ impl Animation {
             format,
             width: scan.width,
             height: scan.height,
+            orientation: orientation_of(data),
             timing,
             frames: None,
             next: 0,
@@ -217,9 +231,14 @@ impl Animation {
         })
     }
 
-    /// The canvas size in px.
+    /// The size of the frames in px: the canvas of the file, turned as its
+    /// Exif data says.
     pub fn size(&self) -> (u32, u32) {
-        (self.width, self.height)
+        if crate::image::swaps_axes(self.orientation) {
+            (self.height, self.width)
+        } else {
+            (self.width, self.height)
+        }
     }
 
     /// The frame delays and the loop count.
@@ -235,6 +254,8 @@ impl Animation {
             Format::Webp => WEBP_BUFFERS,
             Format::Apng => APNG_BUFFERS,
         };
+        // A turned frame is a copy.
+        let buffers = buffers + usize::from(self.orientation != Orientation::NoTransforms);
         (self.width as usize) * (self.height as usize) * 4 * buffers
     }
 
@@ -318,8 +339,11 @@ impl Animation {
             }
         }
         if let Some((at, buffer)) = last {
-            let size = IntSize::from_wh(self.width, self.height)?;
-            let mut data = buffer.into_raw();
+            let mut picture = image::DynamicImage::ImageRgba8(buffer);
+            picture.apply_orientation(self.orientation);
+            let (width, height) = self.size();
+            let size = IntSize::from_wh(width, height)?;
+            let mut data = picture.into_rgba8().into_raw();
             premultiply(&mut data);
             let pixmap = Arc::new(Pixmap::from_vec(data, size)?);
             self.current = Some((at, Arc::clone(&pixmap)));

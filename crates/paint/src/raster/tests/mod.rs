@@ -569,6 +569,7 @@ fn mask_layer(image: MaskLayerImage) -> MaskLayer {
         image,
         luminance: false,
         composite: swb_style::CompositeOperator::SourceOver,
+        clip: None,
     }
 }
 

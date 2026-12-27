@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use image::ImageDecoder;
+use image::metadata::Orientation;
 use swb_layout::NaturalSize;
 use thiserror::Error;
 use tiny_skia::{IntSize, Pixmap};
@@ -210,10 +211,18 @@ pub fn decode(data: &[u8]) -> Result<DecodedImage, ImageError> {
     })
 }
 
-/// [`decode`] for data that the decoder accepts as it is.
+/// [`decode`] for data that the decoder accepts as it is. The orientation in
+/// the Exif data of a JPEG or PNG file turns and mirrors the pixels
+/// (`image-orientation: from-image`,
+/// <https://www.w3.org/TR/css-images-3/#the-image-orientation>): phones save
+/// every photo as the sensor lies. Chromium 148 does so for those two formats
+/// only, and the natural size, backgrounds and `drawImage()` take the turned
+/// image (`tools/probes/exif-orientation.json`).
 fn decode_raster(data: &[u8]) -> Result<DecodedImage, ImageError> {
-    let (_, decoder) = raster_decoder(data)?;
-    let decoded = image::DynamicImage::from_decoder(decoder).map_err(|e| decode_error(&e))?;
+    let (format, mut decoder) = raster_decoder(data)?;
+    let orientation = orientation_of(format, &mut decoder);
+    let mut decoded = image::DynamicImage::from_decoder(decoder).map_err(|e| decode_error(&e))?;
+    decoded.apply_orientation(orientation);
     let rgba = decoded.into_rgba8();
     let (w, h) = rgba.dimensions();
     let mut data = rgba.into_raw();
@@ -225,6 +234,31 @@ fn decode_raster(data: &[u8]) -> Result<DecodedImage, ImageError> {
         None => Pixmap::new(1, 1).ok_or(ImageError::TooLarge(w, h))?,
     };
     Ok(DecodedImage::new(ImageKind::Raster(Arc::new(pixmap))))
+}
+
+/// How the Exif data of a still image turns it: `NoTransforms` for formats
+/// that Chromium does not turn (WebP, GIF, BMP, ICO) and for Exif data that
+/// cannot be read. The decoder reads only the first Exif directory and
+/// ignores values other than 1 to 8.
+pub(crate) fn orientation_of(
+    format: image::ImageFormat,
+    decoder: &mut impl ImageDecoder,
+) -> Orientation {
+    if !matches!(format, image::ImageFormat::Jpeg | image::ImageFormat::Png) {
+        return Orientation::NoTransforms;
+    }
+    decoder.orientation().unwrap_or(Orientation::NoTransforms)
+}
+
+/// True if `orientation` swaps the width and the height.
+pub(crate) fn swaps_axes(orientation: Orientation) -> bool {
+    matches!(
+        orientation,
+        Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH
+    )
 }
 
 /// [`decode`] for an AVIF file (ADR 0055).
@@ -327,7 +361,9 @@ pub(crate) fn check_raster(data: &[u8]) -> Result<(image::ImageFormat, u32, u32)
 
 /// The format of raster image data and a decoder for it, after the size in
 /// its header has been checked against the limits.
-fn raster_decoder(data: &[u8]) -> Result<(image::ImageFormat, impl ImageDecoder + '_), ImageError> {
+pub(crate) fn raster_decoder(
+    data: &[u8],
+) -> Result<(image::ImageFormat, impl ImageDecoder + '_), ImageError> {
     let format = image::guess_format(data).map_err(|_| ImageError::Unsupported)?;
     let mut reader = image::ImageReader::with_format(std::io::Cursor::new(data), format);
     let mut limits = image::Limits::default();
@@ -384,6 +420,145 @@ pub(crate) mod tests {
                 assert_eq!(mul_255(u32::from(a), u32::from(b)), u32::from(expected));
             }
         }
+    }
+
+    /// The files of `tests/data/exif/` (`tools/make_exif_cases.py`): 64 x 32
+    /// px, green at the top left (16 px), a blue bar at the top (x 24 to 40,
+    /// 8 px), red elsewhere.
+    fn exif_file(name: &str) -> Vec<u8> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data/exif")
+            .join(name);
+        std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    /// Where the pixel (`x`, `y`) of a 64 x 32 picture goes under the Exif
+    /// orientation `value` (1 to 8), and the size of the result
+    /// (<https://www.cipa.jp/std/documents/e/DC-008-2012_E.pdf>, tag 0x0112).
+    fn oriented(value: u8, x: u32, y: u32) -> ((u32, u32), (u32, u32)) {
+        let (width, height) = (64, 32);
+        let (to_x, to_y) = (width - 1 - x, height - 1 - y);
+        match value {
+            1 => ((x, y), (width, height)),
+            2 => ((to_x, y), (width, height)),
+            3 => ((to_x, to_y), (width, height)),
+            4 => ((x, to_y), (width, height)),
+            5 => ((y, x), (height, width)),
+            6 => ((to_y, x), (height, width)),
+            7 => ((to_y, to_x), (height, width)),
+            _ => ((y, to_x), (height, width)),
+        }
+    }
+
+    /// The size of the decoded image and whether the marks are where
+    /// orientation `o` puts them (`o` 1 is the picture as it is stored).
+    fn marks_follow(name: &str, o: u8) -> ((u32, u32), bool) {
+        let image = decode(&exif_file(name)).unwrap();
+        let raster = image.raster().unwrap();
+        let size = (raster.width(), raster.height());
+        let is = |at: (u32, u32), rgb: [u8; 3]| {
+            let p = raster.pixel(at.0, at.1).unwrap().demultiply();
+            [p.red(), p.green(), p.blue()]
+                .iter()
+                .zip(rgb)
+                .all(|(a, b)| a.abs_diff(b) < 40)
+        };
+        let ok = [
+            ((8, 8), [0, 255, 0]),
+            ((32, 4), [0, 0, 255]),
+            ((50, 20), [255, 0, 0]),
+            ((8, 24), [255, 0, 0]),
+        ]
+        .iter()
+        .all(|&((x, y), rgb)| is(oriented(o, x, y).0, rgb));
+        (size, ok)
+    }
+
+    /// Chromium 148 turns JPEG and PNG files by all eight values of the Exif
+    /// orientation (`tools/probes/exif-orientation.json`).
+    #[test]
+    fn the_exif_orientation_turns_and_mirrors_the_pixels() {
+        for o in 1..=8 {
+            let expected_size = oriented(o, 0, 0).1;
+            for name in [format!("jpeg-o{o}.jpg"), format!("png-o{o}.png")] {
+                assert_eq!(marks_follow(&name, o), (expected_size, true), "{name}");
+            }
+        }
+    }
+
+    /// Unusual and damaged Exif data: the values 0 and 9, an orientation of
+    /// the type LONG, and an entry that is cut turn nothing (Chromium 148);
+    /// both byte orders, an entry after another one, and an Exif segment
+    /// after another APP1 segment turn.
+    #[test]
+    fn unusual_exif_data_turns_as_chromium_does() {
+        for name in [
+            "jpeg-none.jpg",
+            "jpeg-o0.jpg",
+            "jpeg-o9.jpg",
+            "jpeg-long-o6.jpg",
+            "jpeg-cut-o6.jpg",
+        ] {
+            assert_eq!(marks_follow(name, 1), ((64, 32), true), "{name}");
+        }
+        for name in ["jpeg-le-o6.jpg", "jpeg-after-o6.jpg", "jpeg-second-o6.jpg"] {
+            assert_eq!(marks_follow(name, 6), ((32, 64), true), "{name}");
+        }
+    }
+
+    /// Chromium 148 turns no WebP file, whatever its Exif data says.
+    #[test]
+    fn a_webp_file_is_not_turned() {
+        assert_eq!(marks_follow("webp-o6.webp", 1), ((64, 32), true));
+    }
+
+    /// Damaged Exif data does not stop the decoder: every file that cuts the
+    /// Exif segment of an orientation file at a byte, or sets one byte of it
+    /// to a value that makes a length, a count or an offset large, decodes or
+    /// fails without a panic, quickly. The size is that of the picture, turned
+    /// or not.
+    #[test]
+    fn hostile_exif_data_is_bounded() {
+        let start = std::time::Instant::now();
+        let file = exif_file("jpeg-after-o6.jpg");
+        // The segment: FF E1, the length, "Exif\0\0", the TIFF structure.
+        let end = 4 + usize::from(u16::from_be_bytes([file[4], file[5]]));
+        assert_eq!(&file[2..4], b"\xff\xe1");
+        let mut variants = 0;
+        for at in 6..end {
+            for value in [0x00, 0x7f, 0xff] {
+                let mut data = file.clone();
+                data[at] = value;
+                let size = decode(&data).map(|i| i.natural_size());
+                assert!(size.is_ok(), "byte {at} = {value:#x}");
+                variants += 1;
+            }
+        }
+        // Cut inside the segment: the file is damaged and may fail.
+        for cut in 2..end {
+            let _ = decode(&file[..cut]);
+            variants += 1;
+        }
+        // An IFD that points to itself, a count over the end, an offset over
+        // the end.
+        let tiff = b"MM\0*\0\0\0\x08\xff\xff\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\x08";
+        for tiff in [
+            &tiff[..],
+            b"MM\0*\xff\xff\xff\xff",
+            b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\x08\0\0\0",
+        ] {
+            let mut segment = b"\xff\xe1".to_vec();
+            segment.extend(((tiff.len() + 8) as u16).to_be_bytes());
+            segment.extend(b"Exif\0\0");
+            segment.extend(tiff);
+            let mut data = file[..2].to_vec();
+            data.extend(segment);
+            data.extend(&file[end..]);
+            assert!(decode(&data).is_ok());
+            variants += 1;
+        }
+        assert!(variants > 100);
+        assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
     }
 
     #[test]

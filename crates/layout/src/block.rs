@@ -30,7 +30,8 @@ use crate::floats::{
     EPSILON, FloatBox, Opportunity, PendingFloat, PlacedFloat, Side, move_fragment,
 };
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
-use crate::geom::{Edges, Point, Rect};
+use crate::geom::{Edges, Point, Rect, clamp_length};
+use crate::inline::text_align_offset;
 use crate::intrinsic::keyword_width;
 use crate::list_marker::{PendingMarker, markers_at_baseline, shift_markers};
 use crate::positioned::{StaticParent, placeholder};
@@ -806,10 +807,19 @@ fn layout_block_children<'a>(
                 continue;
             }
             BlockLevelBox::AbsolutelyPositioned(ib) => {
-                // The static-position rectangle: the content box's width.
-                let at = Point::new(0.0, c.y + c.pending.solve());
-                let extent = crate::geom::Size::new(cb.width, 0.0);
-                fragments.push(placeholder(ctx, ib, at, StaticParent::Flow, extent));
+                // The static-position rectangle: the content box's width. A
+                // box that was inline-level is on an empty line: where the
+                // line would start, with `text-align` and `text-indent`.
+                let y = c.y + c.pending.solve();
+                let on_line = ib.base.style.original_display.is_inline_level();
+                let (x, width, parent) = if on_line {
+                    let x = empty_line_start(ctx, container, &c, y);
+                    (x, 0.0, StaticParent::Inline)
+                } else {
+                    (0.0, cb.width, StaticParent::Flow)
+                };
+                let extent = crate::geom::Size::new(width, 0.0);
+                fragments.push(placeholder(ctx, ib, Point::new(x, y), parent, extent));
                 continue;
             }
             // Box construction never nests these.
@@ -1078,6 +1088,28 @@ fn place_block_level_float(
         }),
     }
     fragment
+}
+
+/// The place on an empty line at `y` where content would start, with the
+/// `text-align` and the `text-indent` of the container. The line is the first
+/// of an anonymous block box, also after a block-level child (measured in
+/// Chromium 148: the indent applies there too).
+fn empty_line_start(
+    ctx: &mut LayoutContext<'_>,
+    container: Container<'_>,
+    c: &ChildCursor,
+    y: f32,
+) -> f32 {
+    let (start, width) = (container.flow.x, container.cb.width);
+    let (left, right) = match c.content_y {
+        Some(content_y) => ctx
+            .bfc()
+            .exclusions
+            .range_at(content_y + y, start, start + width),
+        None => (start, start + width),
+    };
+    let indent = clamp_length(container.style.text_indent.resolve(width));
+    left - start + indent + text_align_offset(container.style, right - left)
 }
 
 /// Places pending markers that found no line box in a line box at the top

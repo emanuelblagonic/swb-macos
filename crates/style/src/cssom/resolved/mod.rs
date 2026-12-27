@@ -26,6 +26,7 @@
 //! items are `0px`.
 
 mod effects;
+pub(crate) mod initial;
 mod longhand;
 pub(crate) use longhand::lp as length_percentage_text;
 mod shape;
@@ -144,6 +145,9 @@ pub fn resolved_value(property: &str, resolver: &Resolver<'_>) -> String {
     match canonical(&name) {
         Some(Canonical::Longhand(name)) => longhand::value(name, resolver),
         Some(Canonical::Shorthand(name)) => shorthand::value(name, resolver),
+        None if initial::knows(&name) => {
+            initial::value(&name, &longhand::value("color", resolver)).unwrap_or_default()
+        }
         None => String::new(),
     }
 }
@@ -218,6 +222,14 @@ static NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
 enum Canonical {
     Longhand(&'static str),
     Shorthand(&'static str),
+}
+
+/// The canonical name of the property `name` (lower case): that of an alias
+/// (`-webkit-transform`) is another one.
+pub(crate) fn canonical_name(name: &str) -> Option<&'static str> {
+    match canonical(name)? {
+        Canonical::Longhand(name) | Canonical::Shorthand(name) => Some(name),
+    }
 }
 
 fn canonical(name: &str) -> Option<Canonical> {

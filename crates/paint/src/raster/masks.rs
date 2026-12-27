@@ -2,15 +2,16 @@
 //! a mask, and the multiplication of a group's layer by the mask layers. The
 //! name differs from `crate::mask`, which has the mask layers themselves.
 
-use swb_layout::Rect;
+use swb_layout::{Point, Rect, has_rounded_corner};
 use swb_text::FontContext;
 
-use crate::display_list::DisplayItem;
+use crate::display_list::{DisplayItem, Radii};
 
+use super::geometry::{rounded_rect_path, scale_radii};
 use super::gradient::GradientRef;
 use super::{
     ImageSource, IntSize, Layer, LayerKind, LayerPixels, Mask, MaskLayer, MaskLayerImage, Pixmap,
-    ROW_COST_PIXELS, Rasterizer, Rgba, mask,
+    ROW_COST_PIXELS, Rasterizer, Rgba, Transform, mask,
 };
 
 impl Rasterizer<'_> {
@@ -115,6 +116,12 @@ impl Rasterizer<'_> {
                 area,
                 tile,
             } => self.gradient_tiles(GradientRef::Radial(gradient), *current_color, *area, *tile),
+            MaskLayerImage::ConicGradient {
+                gradient,
+                current_color,
+                area,
+                tile,
+            } => self.gradient_tiles(GradientRef::Conic(gradient), *current_color, *area, *tile),
             MaskLayerImage::Content { items, .. } => {
                 for item in items.iter() {
                     self.item(item, fonts, images);
@@ -122,11 +129,44 @@ impl Rasterizer<'_> {
             }
         }
         self.mask = None;
-        let Some(pixmap) = self.layers.pop().and_then(|l| l.pixmap) else {
+        // A square painting area already clips the images; a rounded one
+        // (the inner radii of the box) clips them to its curves.
+        let rounded = layer.clip.filter(|(_, radii)| has_rounded_corner(radii));
+        let coverage =
+            rounded.and_then(|(rect, radii)| self.clip_coverage(rect, radii, origin, size));
+        let Some(mut pixmap) = self.layers.pop().and_then(|l| l.pixmap) else {
             return LayerPixels::OverBudget;
         };
         self.release(&pixmap);
+        if let Some(coverage) = &coverage {
+            pixmap.apply_mask(coverage);
+        }
         LayerPixels::Pixels(pixmap)
+    }
+
+    /// The coverage of the rounded rectangle `rect` (list coordinates) in a
+    /// layer of `size` at `origin`; `None` if it cannot be made.
+    fn clip_coverage(
+        &self,
+        rect: Rect,
+        radii: Radii,
+        origin: (i32, i32),
+        size: IntSize,
+    ) -> Option<Mask> {
+        let device = self
+            .to_device(rect)
+            .translate(Point::new(-origin.0 as f32, -origin.1 as f32));
+        let mut coverage = Mask::new(size.width(), size.height())?;
+        // An empty area has no path: it covers nothing.
+        if let Some(path) = rounded_rect_path(device, &scale_radii(&radii, self.params.scale)) {
+            coverage.fill_path(
+                &path,
+                tiny_skia::FillRule::Winding,
+                true,
+                Transform::identity(),
+            );
+        }
+        Some(coverage)
     }
 
     /// Adds `pixels` to the mask work of this strip (see
@@ -155,6 +195,11 @@ impl Rasterizer<'_> {
                         area: layer_area,
                         tile,
                         ..
+                    }
+                    | MaskLayerImage::ConicGradient {
+                        area: layer_area,
+                        tile,
+                        ..
                     } => area
                         .intersection(&self.to_device(*layer_area))
                         .map_or(0, |visible| {
@@ -163,7 +208,15 @@ impl Rasterizer<'_> {
                     MaskLayerImage::Content { items, .. } => content_work(items),
                     _ => 0,
                 };
-                pixels.saturating_add(rows).saturating_add(tiles)
+                // The coverage of a rounded painting area is one more layer.
+                let clip = match layer.clip {
+                    Some((_, radii)) if has_rounded_corner(&radii) => pixels,
+                    _ => 0,
+                };
+                pixels
+                    .saturating_add(rows)
+                    .saturating_add(tiles)
+                    .saturating_add(clip)
             })
             .fold(0, u64::saturating_add)
     }

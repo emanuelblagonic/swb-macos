@@ -30,13 +30,14 @@ use std::sync::Arc;
 
 use swb_layout::{BoxFragment, Matrix, NaturalSize, Point, Rect, StickyCache};
 use swb_style::{
-    BackgroundBox, BorderStyle, CompositeOperator, ComputedStyle, Image, LinearGradient,
-    MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode, RadialGradient, Rgba,
+    BackgroundBox, BorderStyle, CompositeOperator, ComputedStyle, ConicGradient, Image,
+    LinearGradient, MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode, RadialGradient, Rgba,
 };
 
 use crate::background;
 use crate::display_list::{
-    DisplayItem, ImageRef, ImageSizes, UNBOUNDED, layer_value, with_descendants,
+    DisplayItem, ImageRef, ImageSizes, Radii, UNBOUNDED, layer_value, resolve_radii,
+    with_descendants,
 };
 use crate::group_bounds::union_areas;
 use crate::image::mul_255;
@@ -53,6 +54,10 @@ pub struct MaskLayer {
     /// How the layer combines with the layers below it (ignored for the
     /// bottom layer).
     pub composite: CompositeOperator,
+    /// The mask painting area that `mask-clip` selects, with its corner
+    /// radii (the inner radii, as for backgrounds). The layer draws only
+    /// inside it. `None` for `no-clip`.
+    pub clip: Option<(Rect, Radii)>,
 }
 
 /// The image of a mask layer.
@@ -94,6 +99,17 @@ pub enum MaskLayerImage {
         /// The size and origin of one tile.
         tile: Rect,
     },
+    /// A conic gradient; each tile contains the whole gradient.
+    ConicGradient {
+        /// The gradient.
+        gradient: Arc<ConicGradient>,
+        /// The current color for `currentColor` stops.
+        current_color: Rgba,
+        /// The area the tiles cover, inside the mask painting area.
+        area: Rect,
+        /// The size and origin of one tile.
+        tile: Rect,
+    },
     /// Shapes that the rasterizer draws in opaque white, for
     /// `background-clip: text` (ADR 0046): the glyphs of the box's text,
     /// their strokes and decoration lines, as `Text`, `TextStroke` and
@@ -117,6 +133,7 @@ impl MaskLayer {
             | MaskLayerImage::Image { area, .. }
             | MaskLayerImage::Gradient { area, .. }
             | MaskLayerImage::RadialGradient { area, .. }
+            | MaskLayerImage::ConicGradient { area, .. }
             | MaskLayerImage::Content { area, .. } => *area,
         };
         (area.width > 0.0 && area.height > 0.0).then_some(area)
@@ -132,6 +149,8 @@ pub(crate) struct MaskBoxes {
     /// The mask painting area of `no-clip`: the border box, the outline
     /// and the descendants with their own layer.
     ink: Rect,
+    /// The corner radii of the border box.
+    radii: Radii,
 }
 
 impl MaskBoxes {
@@ -152,6 +171,7 @@ impl MaskBoxes {
         };
         MaskBoxes {
             border,
+            radii: resolve_radii(style, border),
             padding: b.padding_rect().translate(origin),
             content: b.content_rect().translate(origin),
             ink: [outline, layered]
@@ -167,6 +187,15 @@ impl MaskBoxes {
             BackgroundBox::PaddingBox => self.padding,
             BackgroundBox::ContentBox => self.content,
         }
+    }
+
+    /// The painting area that `clip` selects with its corner radii, or
+    /// `None` for `no-clip`.
+    fn clip_area(&self, clip: MaskClip) -> Option<(Rect, Radii)> {
+        (clip != MaskClip::NoClip).then(|| {
+            let area = self.painting_area(clip);
+            (area, background::inner_radii(self.radii, self.border, area))
+        })
     }
 
     fn painting_area(&self, clip: MaskClip) -> Rect {
@@ -341,6 +370,7 @@ pub(crate) fn layers(
             composite: layer_value(&style.mask_composite, i)
                 .copied()
                 .unwrap_or_default(),
+            clip: layer_value(&style.mask_clip, i).and_then(|&clip| boxes.clip_area(clip)),
         })
         .collect()
 }
@@ -398,6 +428,16 @@ fn layer_image(
             let (tile, area) =
                 background::tile(&layer, positioning, painting, &NaturalSize::default());
             MaskLayerImage::RadialGradient {
+                gradient: Arc::clone(gradient),
+                current_color: style.color,
+                area,
+                tile,
+            }
+        }
+        MaskImage::Image(Image::ConicGradient(gradient)) => {
+            let (tile, area) =
+                background::tile(&layer, positioning, painting, &NaturalSize::default());
+            MaskLayerImage::ConicGradient {
                 gradient: Arc::clone(gradient),
                 current_color: style.color,
                 area,

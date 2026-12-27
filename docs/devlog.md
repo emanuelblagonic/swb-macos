@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-27: M25 step 4, rule lookup, Exif, conic gradients
+
+- Rule lookup by the rarest class, initial values in `getComputedStyle`,
+  Exif orientation, conic gradients and gradient masks, the `<img>` clip
+  and static positions with `text-align`, from the fork's code
+  (ac85ce0d, dc4c69c2, 5bab7c2f, 6dba543a, 4e721b24) measured again in
+  Chromium 148. ADR 0067.
+- The two measure-first items: Chromium 148 on Linux clips `<img>`
+  content to rounded corners and moves static positions as the fork's
+  macOS code did, so both are on for all platforms (one difference: the
+  indent also applies after a block child).
+- Decisions for the milestone review: the initial-value table hides the
+  value that a page sets for a property that swb does not parse (it read
+  `""` before; Chromium reads the set value); the fork's linear-gradient
+  hints are not taken; WebP keeps its stored orientation (Chromium 148).
+- The review found no must-fix item. The hint curve is now made once per
+  gradient (it cost 6.5 times the time of a gradient without hints).
+- Next: step 5 (raster threads, image bands, the paused video).
+
 ## 2026-12-26: M25 step 3b, Resource Timing
 
 - Resource Timing with the buffer, `PerformanceObserver`,
