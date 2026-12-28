@@ -1698,6 +1698,18 @@ impl swb_web::EngineHost for DocumentState {
         self.set_editing_settings(settings);
     }
 
+    fn select_everything(&mut self) {
+        self.process_changes();
+        if self.select_all_in_control() {
+            return;
+        }
+        self.with_lent_fonts(DocumentState::select_all);
+    }
+
+    fn unselect_everything(&mut self) {
+        self.unselect();
+    }
+
     fn enter_editing_host(&mut self, node: NodeId) {
         self.enter_host(node);
     }

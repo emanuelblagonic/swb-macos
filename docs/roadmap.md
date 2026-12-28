@@ -925,7 +925,7 @@ main):
    fork's cases (`engine/tests/editing/*.json`, measured in Chrome 159 on
    macOS) become probe cases with key steps, measured in Chromium 148 on
    Linux.
-5. Works item 5. Fork: 7fc3005c (`editing/commands.rs`, `style.rs`,
+5. Works item 5 (done, results below). Fork: 7fc3005c (`editing/commands.rs`, `style.rs`,
    `web/src/editing/commands.rs`), e03fbc72 (`commands.rs`).
 6. Works item 6. Fork: 7fc3005c (`editing/motion.rs`, `html.rs`,
    `clean.rs`, `web/src/editing/data_transfer.rs`, `idl/clipboard.idl`,
@@ -1018,6 +1018,24 @@ main):
   element matches `:read-write`, also under `contenteditable=false`), the
   departure reasons, the fork's numbers in comments, macOS key names in
   the cases.
+
+### M27 step 5: results (2026-12-28)
+
+- `execCommand` (ADR 0073 sections 7 to 9): the formatting, block, link
+  and insert commands, `selectAll` and `unselect`, the five
+  `queryCommand*` methods, Ctrl+B/I/U. `insertHTML` came with this step
+  (the fork's `html.rs`); `copy` and `cut` wait for step 6.
+- Probe files measured in Chromium 148: `editing-commands.json` (644
+  cases; the fork's 204 have the same value as in Chrome 159),
+  `-queries` (129), `-format-events` (29), `-html` (37). Measured and
+  different from the fork: a command that changes nothing still fires
+  `input`; a mixed selection is indeterminate and toggling it applies
+  the style; `insertHTML` drops `style`, `link`, `meta`, `title`, `base`.
+- Review: two must-fix (the stale checks of two departure tables, reasons
+  without values). Fixed with them: a node leak per `insertImage` or
+  `insertHorizontalRule` call, `outdent` (quadratic), the cost of
+  `indent` stated (linear per call in the depth; the time limit stops a
+  loop).
 
 ## M28: CSS and rendering (planned)
 
@@ -1369,6 +1387,10 @@ findings to the area where they belong.
   drops the declaration), `CSS.supports()` and `@supports` still say that the property is
   unknown; `-webkit-line-break` is not linked with `line-break`. The step that adds a property removes its row (and its row in
   `set_keywords.rs`).
+
+- `align=right` on a block computes `text-align: right` in swb and `-webkit-right` in Chromium
+  148 (`getComputedStyle`). Found by `queryCommandValue`
+  (`justifyRight`, the row `query-066` of `query_departures.json`, M27 step 5).
 
 #### Selectors, parsing and the cascade
 
@@ -3239,9 +3261,8 @@ findings to the area where they belong.
   before a `focus()` later in the same task, so its focusability check sees
   the old styles. Chromium sees the new ones. (M8 7a1 review, also before
   7a1)
-- GitHub, found in 9 and 9a: `document.execCommand` has the core
-  commands only (M27 step 4; step 5 adds the others, `copy` for GitHub's
-  clipboard fallback); the tooltip
+- GitHub, found in 9 and 9a: `document.execCommand("copy")` is false until
+  M27 step 6 (GitHub's clipboard fallback); the tooltip
   "success" that Chromium opens after Escape closes the check-status dialog
   does not open in swb; camelCase members of `getComputedStyle` for
   properties without a computed value (`boxShadow`) are `undefined`; the
@@ -3840,6 +3861,18 @@ findings to the area where they belong.
   Backspace at the start of a paragraph after a table joins it to the last
   cell (Chromium 148 leaves it after the table); in plain text hosts
   Chromium makes a text node for each typed line break and swb keeps one.
+- Editing (M27 step 5): `findString`, `print`, `transpose` and
+  `pasteAndMatchStyle` are not supported (Chromium supports them);
+  `insertHTML` joins a block that it inserts into the text around it only
+  where the fork's cases did (Chromium also takes the content of a lone
+  nested block, `<center>`, `<details>` or `<pre>` into the paragraph), and
+  does not split the formatting elements around the caret; after a list
+  command the caret stays at its character (Chromium: at the start of the
+  item); `selectAll` does not give the focus to the host. The lists of
+  these departures are `departures.json`, `query_departures.json` and
+  `html_departures.json` in `crates/engine/tests/editing/`. A text control
+  restores the selection from before the edit on undo, as Chromium 148 does
+  (the fork selected the text that came back).
 - `web`: `p::-webkit-foo` throws `SyntaxError` (Chromium accepts unknown
   prefixed pseudo-elements); `createHTMLDocument` documents report
   `readyState` `complete` (Chromium: `loading`). Not in the probe. (M8 feature
@@ -6393,7 +6426,9 @@ findings to the area where they belong.
     M24 step 6 commit and the M24 maintenance in `just check`
     (`slow_replay.rs:450`), 3 of 3 alone each; M26 step 5b in a run of
     `swb-engine` beside a clippy run, 3 of 3 alone; M26 step 7 in a run of
-    `swb-engine`, 2 of 3 alone; a test that waits for the
+    `swb-engine`, 2 of 3 alone; M27 step 5 in `just check` while an agent
+    built, then 1 of 3 and 8 of 10 alone, and 4 of 10 at the step 4 commit
+    (the base) under the same load; a test that waits for the
     abort's rejection instead of 30 ms of quiet would close it) and
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
@@ -6460,7 +6495,8 @@ findings to the area where they belong.
     assertion on the bytes, `crates/net/src/media/tests.rs:862`; failed once
     in the M19 step 5b check; passed alone 3 of 3; M27 step 2 in `just
     check` while two agents built, 3 of 3 alone; M27 step 3 the same, 10 of
-    10 alone: it fails only beside the other test binaries).
+    10 alone: it fails only beside the other test binaries; M27 step 5 the
+    same, 3 of 3 alone).
   - `race_frames.rs` (3 of 5 tests failed in the full check of M19 step 4b:
     the race never started, `Game.screen.race` undefined; passed alone 3 of
     3; four copies at once fail the same 3 tests in about 14 s, also at

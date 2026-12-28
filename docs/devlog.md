@@ -4,6 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M27 step 5, execCommand
+
+- The formatting, block, link and insert commands and the
+  `queryCommand*` methods (ADR 0073 sections 7 to 9); 839 cases measured
+  in Chromium 148. The fork's 204 cases with these commands agree with
+  Chromium 148.
+- Learned: a command that changes nothing still fires `input` and makes
+  an undo step in Chromium 148. `outdent` on 20,000 paragraphs used 24
+  GB (quadratic); it now works from the last paragraph. Each
+  `insertImage` left its parsed fragment in the arena, which has no
+  collection (review).
+- Decision: one `indent` costs time linear in the nesting depth, so a
+  loop that nests 10,000 levels takes 14 s; the script time limit stops
+  such a loop between two calls.
+
 ## 2026-12-28: M27 step 4, editable content
 
 - The fork's editor (7fc3005c, ADR 0073) for `contenteditable` and

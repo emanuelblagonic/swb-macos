@@ -2549,6 +2549,14 @@ pub trait EngineHost: Any {
         let _ = settings;
     }
 
+    /// Selects everything: the text of the focused control, the content of
+    /// the editing host that has the selection, or the page.
+    fn select_everything(&mut self) {}
+
+    /// Removes the selection (`unselect`); in a text control the caret goes
+    /// to the start of the value.
+    fn unselect_everything(&mut self) {}
+
     /// The editing host `node` got the focus: the caret goes to its start,
     /// unless the selection is in it.
     fn enter_editing_host(&mut self, node: NodeId) {

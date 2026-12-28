@@ -1,9 +1,9 @@
 //! Editable content (ADR 0073): the caret, typing, `execCommand`, the order
 //! of the events and undo, in pages with JavaScript on.
 //!
-//! `editing/cases.json`, `hosts.json` and `events.json` hold the cases of the
-//! probe files `tools/probes/editing-typing.json`, `editing-hosts.json` and
-//! `editing-events.json` with the values that Chromium 148 gave: the markup
+//! `editing/cases.json`, `commands.json`, `hosts.json` and `events.json` hold the
+//! cases of the probe files `tools/probes/editing-typing.json`,
+//! `editing-commands.json`, `editing-hosts.json` and `editing-events.json` with the values that Chromium 148 gave: the markup
 //! with the selection, the keys and commands, the markup afterwards, the
 //! events. `editing/departures.json` has swb's markup where it differs on
 //! purpose, with the reason. `editing/page.html` is the page of the probe
@@ -79,6 +79,7 @@ fn press(page: &mut Page, spec: &str) {
         match part {
             "Shift" => modifiers.shift = true,
             "Control" | "Ctrl" => modifiers.ctrl = true,
+            "Alt" => modifiers.alt = true,
             other => panic!("{other}"),
         }
     }
@@ -113,6 +114,10 @@ fn step(page: &mut Page, step: &Value) {
                 );
             }
         }
+        // A script of the case (a listener).
+        script if script.get("eval").is_some() => {
+            run(page, &format!("{};0", script["eval"].as_str().unwrap()));
+        }
         command if command.get("key").is_some() => {
             let shift = if command["cmd"] == "redo" {
                 "Shift+"
@@ -126,7 +131,15 @@ fn step(page: &mut Page, step: &Value) {
         }
         command => {
             let empty = Value::from("");
-            let value = command.get("v").filter(|v| !v.is_null()).unwrap_or(&empty);
+            // `js` is the value as script (`null`).
+            let value = match command.get("js") {
+                Some(js) => js.as_str().unwrap().to_owned(),
+                None => command
+                    .get("v")
+                    .filter(|v| !v.is_null())
+                    .unwrap_or(&empty)
+                    .to_string(),
+            };
             let source = format!("document.execCommand({}, false, {value})", command["c"]);
             run(page, &source);
         }
@@ -157,21 +170,48 @@ fn plain(text: &str) -> String {
 /// not stop the others).
 #[test]
 fn measured_cases() {
-    let cases: Vec<(String, Vec<Value>, String)> =
+    let mut cases: Vec<(String, Vec<Value>, String)> =
         serde_json::from_str(include_str!("editing/cases.json")).unwrap();
+    // The commands of step 5 (`tools/probes/editing-commands.json`).
+    cases.extend(
+        serde_json::from_str::<Vec<(String, Vec<Value>, String)>>(include_str!(
+            "editing/commands.json"
+        ))
+        .unwrap(),
+    );
     let departures: Vec<(String, Vec<Value>, String, String)> =
         serde_json::from_str(include_str!("editing/departures.json")).unwrap();
     on_page_thread(move || {
         let site = Site::new("editing-cases");
         let mut page = open(&site, "<div id=h contenteditable></div>");
         let mut failures = Vec::new();
+        let mut used = vec![false; departures.len()];
         for (html, steps, chromium) in &cases {
-            let departure = departures.iter().find(|d| d.0 == *html && d.1 == *steps);
+            let found = departures
+                .iter()
+                .position(|d| d.0 == *html && d.1 == *steps);
+            if let Some(at) = found {
+                used[at] = true;
+            }
+            let departure = found.map(|at| &departures[at]);
             // A departure that equals Chromium's value is stale.
             if departure.is_some_and(|d| d.2 == *chromium) {
                 failures.push(format!("{html}\t{steps:?}\n  stale departure"));
             }
             let want = departure.map_or(chromium, |d| &d.2);
+            // The probes ran each case in a page of its own: the history of
+            // the page and the settings of the commands start empty.
+            if steps.iter().any(|s| {
+                let text = s.to_string();
+                text.contains("\"undo\"") || text.contains("\"redo\"") || text.contains("Control+z")
+            }) {
+                page = open(&site, "<div id=h contenteditable></div>");
+            }
+            run(
+                &mut page,
+                "document.execCommand('styleWithCSS',false,false);\
+                 document.execCommand('defaultParagraphSeparator',false,'div');0",
+            );
             run(&mut page, &format!("put({});0", Value::from(html.as_str())));
             // What a deletion must not touch needs no measurement. A selection
             // of collapsed white space is a caret (as in Chromium).
@@ -196,6 +236,9 @@ fn measured_cases() {
                 ));
             }
         }
+        unused_departures(&mut failures, &departures, &used, |d| {
+            format!("{}\t{:?}", d.0, d.1)
+        });
         assert!(
             failures.is_empty(),
             "{} of {} cases:\n{}",
@@ -204,6 +247,29 @@ fn measured_cases() {
             failures.join("\n")
         );
     });
+}
+
+/// Compares two serializations of a document, with the caret that follows an
+/// element (`<br>|"b"`) taken as the start of the next text (`<br>"|b"`): the
+/// same place, and Chromium and swb differ in which they name.
+fn same_caret(a: &str, b: &str) -> bool {
+    // The value of a case is JSON, so the quotes of the text nodes are
+    // escaped in it.
+    let norm = |s: &str| s.replace(">|\\\"", ">\\\"|").replace(">|\"", ">\"|");
+    norm(a) == norm(b)
+}
+
+/// Adds a failure for each departure row that no case used (a renamed case
+/// leaves a dead row that nothing would report).
+fn unused_departures<T>(
+    failures: &mut Vec<String>,
+    departures: &[T],
+    used: &[bool],
+    name: impl Fn(&T) -> String,
+) {
+    for (row, _) in departures.iter().zip(used).filter(|(_, used)| !**used) {
+        failures.push(format!("{}\n  unused departure", name(row)));
+    }
 }
 
 /// Cases measured in hosts for plain text, as chat inputs have them: the host
@@ -310,14 +376,26 @@ fn the_order_of_events() {
     // The attribute's value, the markup, the steps, the markup afterwards,
     // the events.
     type Case = (String, String, Vec<Value>, String, Vec<String>);
-    let cases: Vec<Case> = serde_json::from_str(include_str!("editing/events.json")).unwrap();
+    let mut cases: Vec<Case> = serde_json::from_str(include_str!("editing/events.json")).unwrap();
+    // The formatting keys and commands (`tools/probes/editing-format-events.json`).
+    cases.extend(
+        serde_json::from_str::<Vec<Case>>(include_str!("editing/format_events.json")).unwrap(),
+    );
     on_page_thread(move || {
         let site = Site::new("editing-events");
         let mut failures = Vec::new();
         for attr in ["", "=plaintext-only"] {
-            let mut page = open_host(&site, &format!("contenteditable{attr}"), "");
-            run(&mut page, "logev(document);0");
+            let open_logging = || {
+                let mut page = open_host(&site, &format!("contenteditable{attr}"), "");
+                run(&mut page, "logev(document);0");
+                page
+            };
+            let mut page = open_logging();
             for (_, html, steps, show, events) in cases.iter().filter(|c| c.0 == attr) {
+                // The listeners that a case adds stay in the page.
+                if steps.iter().any(|s| s.get("eval").is_some()) {
+                    page = open_logging();
+                }
                 run(&mut page, &format!("put({});0", Value::from(html.as_str())));
                 settle(&mut page);
                 run(&mut page, "LOG.length=0;0");
@@ -804,39 +882,246 @@ fn keys_in_large_documents() {
 }
 
 /// A command on a large selection takes time in the size of the selection, not
-/// in the square of it. The limit is wide, for a loaded machine.
+/// in the square of it. The limit is wide, for a loaded machine. Each line is
+/// a sequence on a new document of 20,000 parts, all selected.
 #[test]
 fn commands_on_large_selections() {
     on_page_thread(|| {
         let site = Site::new("editing-large-commands");
-        let mut page = open(&site, "<div id=h contenteditable></div>");
-        let commands = [
-            "delete",
-            "undo",
-            "redo",
-            "insertParagraph",
-            "undo",
-            "insertText",
+        let sequences = [
+            "delete undo redo",
+            "insertParagraph undo",
+            "insertText:x",
+            "bold bold",
+            "italic underline strikeThrough subscript",
+            "foreColor:red backColor:#00ff00 fontName:serif fontSize:5",
+            "createLink:http://x/ unlink removeFormat",
+            "justifyCenter justifyNone indent outdent",
+            "insertOrderedList insertUnorderedList",
+            "formatBlock:h1 formatBlock:p",
+            "insertHTML:<b>x</b> undo",
+            "styleWithCSS:true bold foreColor:blue styleWithCSS:false",
+            "selectAll unselect",
         ];
         let island = "<div contenteditable=false>a</div>";
         for part in ["<span>a </span>", "a<br>", "<p>a</p>", "<li>a</li>", island] {
-            run(
-                &mut page,
-                &format!("h.innerHTML='{part}'.repeat(20000);h.focus();0"),
-            );
-            for command in commands {
-                run(&mut page, "getSelection().selectAllChildren(h);0");
-                let start = Instant::now();
+            for sequence in sequences {
+                // A page for each sequence: the history keeps the nodes.
+                let mut page = open(&site, "<div id=h contenteditable></div>");
                 run(
                     &mut page,
-                    &format!("document.execCommand('{command}', false, 'x');0"),
+                    &format!("h.innerHTML='{part}'.repeat(20000);h.focus();0"),
                 );
-                let took = start.elapsed();
-                assert!(
-                    took < Duration::from_secs(4),
-                    "{command} on {part}: {took:?}"
-                );
+                run(&mut page, "getSelection().selectAllChildren(h);0");
+                for command in sequence.split(' ') {
+                    let (name, value) = command.split_once(':').unwrap_or((command, ""));
+                    let start = Instant::now();
+                    run(
+                        &mut page,
+                        &format!("document.execCommand('{name}', false, '{value}');0"),
+                    );
+                    let took = start.elapsed();
+                    println!("{command} on {part}: {took:?}");
+                    assert!(
+                        took < Duration::from_secs(4),
+                        "{command} on {part}: {took:?}"
+                    );
+                }
+            }
+            // The queries of the same selection.
+            let mut page = open(&site, "<div id=h contenteditable></div>");
+            run(
+                &mut page,
+                &format!(
+                    "h.innerHTML='{part}'.repeat(20000);getSelection().selectAllChildren(h);0"
+                ),
+            );
+            let start = Instant::now();
+            let queries = "['bold','italic','foreColor','fontSize','formatBlock','justifyLeft',\
+                           'insertOrderedList'].map(query).join()";
+            text(&mut page, queries);
+            let took = start.elapsed();
+            assert!(took < Duration::from_secs(4), "queries on {part}: {took:?}");
+        }
+    });
+}
+
+/// `insertHTML` with markup that does harm (`editing/html.json`, the cases of
+/// `tools/probes/editing-html.json`): a script that it inserts does not run,
+/// and `style`, `link`, `meta`, `title` and `base` are not kept; handlers of
+/// events work as in any markup that a script inserts. The value is the result
+/// of the command, whether a handler ran, the scripts and style sheets of
+/// the document, the frames, a `base`, and the markup. `html_departures.json`
+/// has swb's value where it differs, with the reason.
+#[test]
+fn insert_html_with_scripts() {
+    // The markup, the steps, the script, Chromium's value.
+    type Case = (String, Vec<String>, String, String);
+    let cases: Vec<Case> = serde_json::from_str(include_str!("editing/html.json")).unwrap();
+    let departures: Vec<(String, String, String)> =
+        serde_json::from_str(include_str!("editing/html_departures.json")).unwrap();
+    on_page_thread(move || {
+        let site = Site::new("editing-html");
+        let mut failures = Vec::new();
+        let mut used = vec![false; departures.len()];
+        for (markup, steps, js, chromium) in &cases {
+            let mut page = open(&site, "<div id=h contenteditable></div>");
+            for s in steps {
+                run(&mut page, &format!("{s};0"));
+            }
+            settle(&mut page);
+            let got = text(&mut page, js);
+            let found = departures.iter().position(|d| d.0 == *markup);
+            if let Some(at) = found {
+                used[at] = true;
+                if same_caret(&departures[at].1, chromium) {
+                    failures.push(format!("{markup}\n  stale departure"));
+                }
+            }
+            let want = found.map_or(chromium, |at| &departures[at].1);
+            if !same_caret(&got, want) {
+                failures.push(format!("{markup}\n  expected {want}\n  got      {got}"));
             }
         }
+        unused_departures(&mut failures, &departures, &used, |d| d.0.clone());
+        assert!(
+            failures.is_empty(),
+            "{} of {} cases:\n{}",
+            failures.len(),
+            cases.len(),
+            failures.join("\n")
+        );
+    });
+}
+
+/// The queries and the odd calls of `execCommand` (`editing/queries.json`,
+/// the cases of `tools/probes/editing-queries.json`): each case opens a page
+/// of its own, runs its steps and compares the script's value with
+/// Chromium 148's. The cases `matrix-*` and `fires-*` give a line for each
+/// command, and `query_departures.json` lists the lines where swb differs,
+/// with the reason.
+#[test]
+fn query_commands() {
+    // Commands that Chromium supports and no standard names: swb says they
+    // are not supported (the line starts with `command false`).
+    const UNSUPPORTED: [&str; 4] = ["findString", "pasteAndMatchStyle", "print", "transpose"];
+    // The clipboard commands are step 6 of M27: until then they are supported
+    // and not enabled (the departure rows have the single queries).
+    const CLIPBOARD: [&str; 2] = ["copy", "cut"];
+    // The name, the page, the steps, the script, Chromium's value.
+    type Case = (String, String, Vec<String>, String, String);
+    let cases: Vec<Case> = serde_json::from_str(include_str!("editing/queries.json")).unwrap();
+    // The name of the case, the command (empty: the whole value), swb's value,
+    // the reason.
+    let departures: Vec<(String, String, String, String)> =
+        serde_json::from_str(include_str!("editing/query_departures.json")).unwrap();
+    on_page_thread(move || {
+        let site = Site::new("editing-queries");
+        let mut failures = Vec::new();
+        let mut used = vec![false; departures.len()];
+        for (name, body, steps, js, chromium) in &cases {
+            let mut page = open(&site, body);
+            for s in steps {
+                run(&mut page, &format!("{s};0"));
+            }
+            let got = text(&mut page, js);
+            // The cases `matrix-*` and `fires-*` have a line for each command.
+            let by_line = name.starts_with("matrix-") || name.starts_with("fires-");
+            let key = |line: &str| {
+                let words = if name.starts_with("fires-") { 2 } else { 1 };
+                line.splitn(words + 1, ' ')
+                    .take(words)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            let lines = |value: &str| -> Vec<(String, String)> {
+                if by_line {
+                    value.lines().map(|l| (key(l), l.to_owned())).collect()
+                } else {
+                    vec![(String::new(), value.to_owned())]
+                }
+            };
+            let got_lines = lines(&got);
+            let want_lines = lines(chromium);
+            if got_lines.len() != want_lines.len() {
+                failures.push(format!(
+                    "{name}: {} lines for {}",
+                    got_lines.len(),
+                    want_lines.len()
+                ));
+                continue;
+            }
+            for ((command, got), (_, want)) in got_lines.iter().zip(&want_lines) {
+                let unsupported = UNSUPPORTED.contains(&command.as_str())
+                    && got.starts_with(&format!("{command} false "));
+                let clipboard = CLIPBOARD.contains(&command.as_str())
+                    && got.starts_with(&format!("{command} true "));
+                if name.starts_with("matrix-") && (unsupported || clipboard) {
+                    continue;
+                }
+                let found = departures
+                    .iter()
+                    .position(|d| d.0 == *name && d.1 == *command);
+                if let Some(at) = found {
+                    used[at] = true;
+                    // A departure that equals Chromium's value is stale.
+                    if departures[at].2 == *want {
+                        failures.push(format!("{name} {command}\n  stale departure"));
+                    }
+                }
+                let want = found.map_or(want.as_str(), |at| departures[at].2.as_str());
+                if got != want {
+                    failures.push(format!(
+                        "{name} {command}\n  expected {want}\n  got      {got}"
+                    ));
+                }
+            }
+        }
+        unused_departures(&mut failures, &departures, &used, |d| {
+            format!("{} {}", d.0, d.1)
+        });
+        assert!(
+            failures.is_empty(),
+            "{} of {} cases:\n{}",
+            failures.len(),
+            cases.len(),
+            failures.join("\n")
+        );
+    });
+}
+
+/// The fragment that a command parses for its markup goes back to the DOM:
+/// the arena has no collection, so each call may add the nodes that it
+/// inserts and no node more (the fragment node, the head elements of the
+/// markup that it drops and the early returns used to leave one each).
+#[test]
+fn commands_give_back_their_fragments() {
+    on_page_thread(|| {
+        let site = Site::new("editing-recycle");
+        let mut page = open(&site, "<div id=h contenteditable></div>");
+        // The nodes of the document after `calls` rounds of the script.
+        let mut grow = |command: &str, calls: u32| -> usize {
+            let script =
+                format!("for (let i = 0; i < {calls}; i++) {{ put('<p>a|b</p>'); {command} }} 0");
+            let before = page.document().map_or(0, swb_dom::Document::len);
+            run(&mut page, &script);
+            page.document().map_or(0, swb_dom::Document::len) - before
+        };
+        let calls = 200;
+        let base = grow("", calls);
+        // `hr` splits the paragraph: the rule and the second paragraph with
+        // its text. The image splits the text: the image and the text.
+        let rule = grow("document.execCommand('insertHorizontalRule')", calls);
+        let image = grow("document.execCommand('insertImage', false, 'x')", calls);
+        // `<style>` is dropped from the markup, and the text is inserted.
+        let html = grow(
+            "document.execCommand('insertHTML', false, '<style></style><b>x</b>')",
+            calls,
+        );
+        // At most these nodes for each call (a few more for the script).
+        let within = |total: usize, nodes: usize| total <= base + calls as usize * nodes + 10;
+        assert!(within(rule, 3), "insertHorizontalRule: {rule} for {base}");
+        assert!(within(image, 2), "insertImage: {image} for {base}");
+        assert!(within(html, 4), "insertHTML: {html} for {base}");
     });
 }

@@ -91,6 +91,7 @@ MODULES = (
     "sockets",
     "event_streams",
     "editing",
+    "editing_commands",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

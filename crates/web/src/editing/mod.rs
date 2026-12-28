@@ -29,6 +29,7 @@ pub enum EditUnit {
 #[allow(missing_docs, reason = "the names are those of the commands")]
 pub enum EditKind {
     InsertText,
+    InsertHtml,
     InsertParagraph,
     InsertLineBreak,
     Delete {
@@ -59,6 +60,10 @@ pub enum EditKind {
     JustifyCenter,
     JustifyRight,
     JustifyFull,
+    /// `justifyNone`: the same as `justifyLeft`, but never the state.
+    JustifyNone,
+    HorizontalRule,
+    Image,
     Undo,
     Redo,
 }
@@ -89,18 +94,21 @@ impl EditKind {
             EditKind::UnorderedList => "insertUnorderedList",
             EditKind::Indent => "formatIndent",
             EditKind::Outdent => "formatOutdent",
-            EditKind::JustifyLeft => "formatJustifyLeft",
+            EditKind::JustifyLeft | EditKind::JustifyNone => "formatJustifyLeft",
             EditKind::JustifyCenter => "formatJustifyCenter",
             EditKind::JustifyRight => "formatJustifyRight",
             EditKind::JustifyFull => "formatJustifyFull",
             EditKind::Undo => "historyUndo",
             EditKind::Redo => "historyRedo",
-            EditKind::ForeColor
+            EditKind::InsertHtml
+            | EditKind::ForeColor
             | EditKind::BackColor
             | EditKind::FontName
             | EditKind::FontSize
             | EditKind::Unlink
-            | EditKind::FormatBlock => "",
+            | EditKind::FormatBlock
+            | EditKind::HorizontalRule
+            | EditKind::Image => "",
         }
     }
 
@@ -135,8 +143,11 @@ pub struct EditOutcome {
 /// The answer to `queryCommandState` and `queryCommandValue`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EditState {
-    /// The state.
+    /// The state: all of the selection has the style.
     pub on: bool,
+    /// Some of the selection has the style, not all of it
+    /// (`queryCommandIndeterm`).
+    pub mixed: bool,
     /// The value.
     pub value: String,
 }

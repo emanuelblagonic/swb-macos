@@ -17,6 +17,11 @@ impl Cx<'_> {
         self.replacing = !text.is_empty();
         let replaces = self.delete_selection();
         self.replacing = false;
+        if text.is_empty() {
+            // No text: the style of the next text is gone (measured).
+            self.typing = Typing::default();
+            return;
+        }
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let mut lines = text.split('\n');
         if let Some(first) = lines.next() {

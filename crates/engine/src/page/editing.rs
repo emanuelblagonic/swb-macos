@@ -38,6 +38,9 @@ fn action(key: &Key, modifiers: Modifiers) -> Option<(EditKind, String)> {
         Key::Character(c) => match (c.to_ascii_lowercase().as_str(), shift) {
             ("z", false) => edit(EditKind::Undo),
             ("z", true) | ("y", false) => edit(EditKind::Redo),
+            ("b", false) => edit(EditKind::Bold),
+            ("i", false) => edit(EditKind::Italic),
+            ("u", false) => edit(EditKind::Underline),
             _ => None,
         },
         Key::Enter if ctrl => None,

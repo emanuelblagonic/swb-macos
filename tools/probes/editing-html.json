@@ -1,0 +1,820 @@
+{
+ "javascript": true,
+ "html_file": "crates/engine/tests/editing/page.html",
+ "cases": [
+  {
+   "name": "html-00",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<script>window.RAN=1</script>x\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-01",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<script>window.RAN=1</script>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-02",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<img src=x onerror='window.RAN=1'>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-03",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<img src='data:image/gif;base64,R0lGODlhAQABAAAAACw=' onload='window.RAN=1'>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-04",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<svg onload='window.RAN=1'></svg>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-05",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<svg><script>window.RAN=1</script></svg>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-06",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<a href='javascript:window.RAN=1'>x</a>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-07",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<iframe srcdoc='<script>parent.RAN=1</script>'></iframe>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-08",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<iframe src='javascript:parent.RAN=1'></iframe>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-09",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<style>p{color:red}</style><p>y</p>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-10",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<link rel=stylesheet href=x>y\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-11",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<script src='data:text/javascript,window.RAN=1'></script>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-12",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<object data=x onerror='window.RAN=1'></object>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-13",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<input autofocus onfocus='window.RAN=1'>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-14",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<details open ontoggle='window.RAN=1'>x</details>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-15",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<video><source src=x onerror='window.RAN=1'></video>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-16",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<body onload='window.RAN=1'>x\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-17",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<div onclick='window.RAN=1' id=d>x</div>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-18",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<template><script>window.RAN=1</script></template>t\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-19",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<noscript><script>window.RAN=1</script></noscript>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-20",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<p style='background:url(javascript:1)'>x</p>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-21",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<meta http-equiv=refresh content='0;url=about:blank'>x\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-22",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<base href='http://evil/'><a href=r>x</a>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-23",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<form action='javascript:window.RAN=1'><input type=submit></form>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-24",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<custom-el>x</custom-el>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-25",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"<h1 id=h>duplicate id</h1>\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-26",
+   "steps": [
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "eval": "window.RAN = 0"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"&lt;script&gt;window.RAN=1&lt;/script&gt;\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, window.RAN, document.scripts.length, document.styleSheets.length, document.querySelectorAll('iframe').length, document.querySelector('base') !== null, show()])"
+    }
+   ]
+  },
+  {
+   "name": "html-27",
+   "steps": [
+    {
+     "eval": "document.body.insertAdjacentHTML('beforeend', '<input id=i value=abc><textarea id=t>abc</textarea>')"
+    },
+    {
+     "eval": "window.C = document.getElementById('t'); C.focus(); C.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"a<script>x</script>b\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, C.value, C.selectionStart, C.selectionEnd])"
+    }
+   ]
+  },
+  {
+   "name": "html-28",
+   "steps": [
+    {
+     "eval": "document.body.insertAdjacentHTML('beforeend', '<input id=i value=abc><textarea id=t>abc</textarea>')"
+    },
+    {
+     "eval": "window.C = document.getElementById('i'); C.focus(); C.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"a<script>x</script>b\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, C.value, C.selectionStart, C.selectionEnd])"
+    }
+   ]
+  },
+  {
+   "name": "html-29",
+   "steps": [
+    {
+     "eval": "document.body.insertAdjacentHTML('beforeend', '<input id=i value=abc><textarea id=t>abc</textarea>')"
+    },
+    {
+     "eval": "window.C = document.getElementById('t'); C.focus(); C.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"a<style>x</style>b\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, C.value, C.selectionStart, C.selectionEnd])"
+    }
+   ]
+  },
+  {
+   "name": "html-30",
+   "steps": [
+    {
+     "eval": "document.body.insertAdjacentHTML('beforeend', '<input id=i value=abc><textarea id=t>abc</textarea>')"
+    },
+    {
+     "eval": "window.C = document.getElementById('i'); C.focus(); C.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"a<style>x</style>b\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, C.value, C.selectionStart, C.selectionEnd])"
+    }
+   ]
+  },
+  {
+   "name": "html-31",
+   "steps": [
+    {
+     "eval": "document.body.insertAdjacentHTML('beforeend', '<input id=i value=abc><textarea id=t>abc</textarea>')"
+    },
+    {
+     "eval": "window.C = document.getElementById('t'); C.focus(); C.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"a<title>x</title>b\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, C.value, C.selectionStart, C.selectionEnd])"
+    }
+   ]
+  },
+  {
+   "name": "html-32",
+   "steps": [
+    {
+     "eval": "document.body.insertAdjacentHTML('beforeend', '<input id=i value=abc><textarea id=t>abc</textarea>')"
+    },
+    {
+     "eval": "window.C = document.getElementById('i'); C.focus(); C.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"a<title>x</title>b\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, C.value, C.selectionStart, C.selectionEnd])"
+    }
+   ]
+  },
+  {
+   "name": "html-33",
+   "steps": [
+    {
+     "eval": "document.body.insertAdjacentHTML('beforeend', '<input id=i value=abc><textarea id=t>abc</textarea>')"
+    },
+    {
+     "eval": "window.C = document.getElementById('t'); C.focus(); C.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"a<template>x</template>b\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, C.value, C.selectionStart, C.selectionEnd])"
+    }
+   ]
+  },
+  {
+   "name": "html-34",
+   "steps": [
+    {
+     "eval": "document.body.insertAdjacentHTML('beforeend', '<input id=i value=abc><textarea id=t>abc</textarea>')"
+    },
+    {
+     "eval": "window.C = document.getElementById('i'); C.focus(); C.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"a<template>x</template>b\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, C.value, C.selectionStart, C.selectionEnd])"
+    }
+   ]
+  },
+  {
+   "name": "html-35",
+   "steps": [
+    {
+     "eval": "document.body.insertAdjacentHTML('beforeend', '<input id=i value=abc><textarea id=t>abc</textarea>')"
+    },
+    {
+     "eval": "window.C = document.getElementById('t'); C.focus(); C.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"a<noscript>x</noscript>b\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, C.value, C.selectionStart, C.selectionEnd])"
+    }
+   ]
+  },
+  {
+   "name": "html-36",
+   "steps": [
+    {
+     "eval": "document.body.insertAdjacentHTML('beforeend', '<input id=i value=abc><textarea id=t>abc</textarea>')"
+    },
+    {
+     "eval": "window.C = document.getElementById('i'); C.focus(); C.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.R = document.execCommand('insertHTML', false, \"a<noscript>x</noscript>b\")"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([R, C.value, C.selectionStart, C.selectionEnd])"
+    }
+   ]
+  }
+ ]
+}

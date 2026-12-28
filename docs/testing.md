@@ -9065,3 +9065,31 @@ Sub-agents that implement a feature work in their own worktrees
   `editing-enter-and-backspace-in-a-deep-tree-js-on`,
   `editing-listeners-that-change-the-document-js-on`,
   `editing-design-mode-toggled-while-typing-js-on`, `editing-history-limits-js-on`.
+
+### Editable content: the commands (M27 step 5)
+
+- `tools/probes/editing-commands.json` (644 cases: 204 of the fork's cases with the formatting,
+  block, link and insert commands, 440 more: `styleWithCSS`, the names of `formatBlock`,
+  `justifyNone`, URLs of links and images, 100 `insertHTML` cases, Ctrl+B, Ctrl+I and
+  Ctrl+U with typing, `selectAll`, `unselect`), `editing-queries.json` (129 cases: 98 query
+  rows, a table of 69 command names in 16 states (`matrix-*`), `fires-*`: the result, markup
+  and `input` events of 35 commands in 9 states, the commands in text controls, the input
+  types, the settings, odd arguments), `editing-format-events.json` (29: the events of
+  Ctrl+B, Ctrl+I, Ctrl+U and of commands, in hosts and in `plaintext-only`) and
+  `editing-html.json` (37: `insertHTML` of scripts, handlers, frames and head elements, with
+  the result after 300 ms; the last 10 in a `textarea` and an `input`). Chromium 148, three equal runs for each file. 204 of the first 204
+  cases have the same value as the fork's Chrome 159.
+- `crates/engine/tests/editing.rs` runs them: `measured_cases` (with `editing/commands.json`;
+  it opens a new page for the cases with undo and resets `styleWithCSS`), `query_commands`
+  (`queries.json`, `query_departures.json`; the commands that Chromium has and no standard
+  names, and `copy` and `cut` until step 6, are in the test), `the_order_of_events` (with
+  `format_events.json`), `insert_html_with_scripts` (`html.json`, `html_departures.json`) and
+  `commands_on_large_selections` (every command on 20,000 parts of 5 kinds, and the queries)
+  and `commands_give_back_their_fragments` (the arena grows by the inserted nodes of a call and
+  no more). The three departure tables fail on a row that equals Chromium's value and on a row
+  that no case uses; each row has a reason that says what Chromium and swb do.
+- `tools/swbtools/hostile_cases/editing_commands.py`: `editing-every-command-on-20000-elements-js-on`,
+  `editing-insert-html-of-10-mb-and-50000-nested-js-on`, `editing-indent-10000-times-js-on`,
+  `editing-format-block-in-a-deep-tree-js-on`, `editing-command-from-an-input-listener-js-on`,
+  `editing-query-command-state-in-a-loop-js-on`, `editing-rule-and-image-100000-times-js-on`,
+  `editing-endless-indent-loop-in-a-deep-tree-js-on`.

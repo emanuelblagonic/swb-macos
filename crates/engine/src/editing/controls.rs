@@ -59,6 +59,32 @@ impl DocumentState {
         }
     }
 
+    /// Selects the whole value of the text control that has the focus. False
+    /// without one.
+    pub(crate) fn select_all_in_control(&mut self) -> bool {
+        let Some(node) = self.edited_control() else {
+            return false;
+        };
+        if let Some(state) = self.forms.value_mut().get_mut(node) {
+            state.edit.select_all();
+            self.controls_changed();
+        }
+        true
+    }
+
+    /// `unselect`: removes the selection; in a text control the caret goes to
+    /// the start of the value (measured).
+    pub(crate) fn unselect(&mut self) {
+        if let Some(node) = self.edited_control() {
+            if let Some(state) = self.forms.value_mut().get_mut(node) {
+                state.edit.text_start(false);
+                self.controls_changed();
+            }
+            return;
+        }
+        self.set_selection(None);
+    }
+
     /// Runs an edit in the text control `node`.
     pub(crate) fn edit_control(
         &mut self,
@@ -69,7 +95,16 @@ impl DocumentState {
         if !is_text_edit(kind) || !self.is_editable_control(node) {
             return EditOutcome::default();
         }
-        let value = value.to_owned();
+        let value = if kind == EditKind::InsertHtml {
+            let textarea = self
+                .forms
+                .value_mut()
+                .get_mut(node)
+                .is_some_and(|state| state.ty == ControlType::TextArea);
+            self.plain_text(value, textarea)
+        } else {
+            value.to_owned()
+        };
         self.note_user_edit(node);
         let Some(state) = self.forms.value_mut().get_mut(node) else {
             return EditOutcome::default();
@@ -105,10 +140,39 @@ impl DocumentState {
             self.controls_changed();
         }
         EditOutcome {
-            handled: true,
+            // Undo and redo without a step answer false (measured).
+            handled: changed || !matches!(kind, EditKind::Undo | EditKind::Redo),
             changed,
-            text: None,
+            text: (kind == EditKind::InsertHtml).then_some(value),
         }
+    }
+
+    /// The text of markup. A `textarea` leaves out the text of `script`,
+    /// `style`, `title` and `noscript`; an `input` keeps it. Both leave out a
+    /// `template` (measured in Chromium 148, `tools/probes/editing-html.json`).
+    fn plain_text(&mut self, markup: &str, textarea: bool) -> String {
+        let Some(context) = self.dom.body() else {
+            return String::new();
+        };
+        let Ok(fragment) = swb_dom::parse_fragment(&mut self.dom, context, markup) else {
+            return String::new();
+        };
+        let hidden = |dom: &swb_dom::Document, text: NodeId| {
+            textarea
+                && dom.ancestors(text).take_while(|&n| n != fragment).any(|n| {
+                    dom.element(n).is_some_and(|e| {
+                        matches!(&**e.local_name(), "script" | "style" | "title" | "noscript")
+                    })
+                })
+        };
+        let text = self
+            .dom
+            .descendants(fragment)
+            .filter(|&n| !hidden(&self.dom, n))
+            .filter_map(|n| self.dom.node(n).as_text())
+            .collect();
+        self.recycle_parsed(Some(fragment));
+        text
     }
 }
 
@@ -117,6 +181,7 @@ fn is_text_edit(kind: EditKind) -> bool {
     matches!(
         kind,
         EditKind::InsertText
+            | EditKind::InsertHtml
             | EditKind::InsertParagraph
             | EditKind::InsertLineBreak
             | EditKind::Delete { .. }

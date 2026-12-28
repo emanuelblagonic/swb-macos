@@ -11,8 +11,19 @@
 //
 // Changes by swb (ADR 0073):
 // - `showUI` of `execCommand` is ignored.
-// - Only the core commands are supported (M27 step 4): the others make
-//   `execCommand` return false.
+// - The commands are those of Chromium 148 that a standard names: `bold`,
+//   `italic`, `underline`, `strikeThrough`, `subscript`, `superscript`,
+//   `foreColor`, `backColor`, `hiliteColor`, `fontName`, `fontSize`,
+//   `removeFormat`, `createLink`, `unlink`, `formatBlock`, `insertOrderedList`,
+//   `insertUnorderedList`, `indent`, `outdent`, `justifyLeft`, `justifyCenter`,
+//   `justifyRight`, `justifyFull`, `justifyNone`, `insertHorizontalRule`,
+//   `insertImage`, `insertHTML`, `insertText`, `insertParagraph`,
+//   `insertLineBreak`, `delete`, `forwardDelete`, `selectAll`, `unselect`,
+//   `undo`, `redo`, `styleWithCSS`, `useCSS` and `defaultParagraphSeparator`.
+//   The others (`findString`, `print`, `transpose`, `pasteAndMatchStyle`, and
+//   those that Chromium does not support either) make `execCommand` return
+//   false and `queryCommandSupported` false. `copy`, `cut` and `paste` are
+//   step 6 of M27.
 
 partial interface Document {
   [CEReactions] attribute DOMString designMode;

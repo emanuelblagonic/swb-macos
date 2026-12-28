@@ -5,7 +5,8 @@
 //! up to date, reads the paragraphs around the selection from the DOM and the
 //! styles ([`flow`]), changes the DOM through the change functions of
 //! `swb_dom` with a record for undo ([`edits`], [`undo`]), and sets the
-//! selection. The edits are in [`insert`], [`delete`], [`style`] and [`block`],
+//! selection. The edits are in [`insert`], [`delete`], [`style`], [`block`] and
+//! [`html`] (markup that a command inserts),
 //! on the context [`cx::Cx`]. The caret in the layout is in [`lines`].
 //!
 //! The behavior follows the draft
@@ -21,6 +22,7 @@ mod cx;
 mod delete;
 mod edits;
 mod flow;
+mod html;
 mod insert;
 mod lines;
 mod style;
@@ -37,6 +39,9 @@ pub(crate) struct Editor {
     history: History,
     /// The style of the next typed text, while the caret is at the point.
     typing: Option<(Boundary, Typing)>,
+    /// The generation of the DOM when `typing` was set: a change of the
+    /// document (by a script) ends the style of the next text.
+    typing_at: u64,
     /// `styleWithCSS`.
     css: bool,
     /// `defaultParagraphSeparator` is `p`.

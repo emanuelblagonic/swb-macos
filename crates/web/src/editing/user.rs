@@ -123,6 +123,16 @@ pub(crate) fn user_edit(rt: &mut Runtime, edit: &UserEdit) -> VmResult<bool> {
     };
     let text = &edit.text;
     let rich = !target.control && !target.plain;
+    // Ctrl+B, Ctrl+I and Ctrl+U do nothing in plain text, and fire nothing
+    // (measured).
+    if !rich
+        && matches!(
+            edit.kind,
+            EditKind::Bold | EditKind::Italic | EditKind::Underline
+        )
+    {
+        return Ok(false);
+    }
     let kind = match edit.kind {
         // Enter in plain text makes a line break (measured).
         EditKind::InsertParagraph if !rich => EditKind::InsertLineBreak,

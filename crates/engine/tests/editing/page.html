@@ -270,4 +270,101 @@ window.fuzz = function (seed) {
   if (root.innerHTML !== last) fail.push('redo: ' + show());
   return fail.length ? [seed + ' ' + command, marked, after, ...fail].join('\n  ') : '';
 };
+// `queryCommandState`, `queryCommandValue`, `queryCommandIndeterm` and
+// `queryCommandEnabled` of a command, as JSON.
+window.query = (c) => JSON.stringify([document.queryCommandState(c), document.queryCommandValue(c),
+  document.queryCommandIndeterm(c), document.queryCommandEnabled(c)]);
+window.NAMES = ('2d-position absolutePosition backColor bold contentReadOnly copy createLink cut ' +
+  'decreaseFontSize defaultParagraphSeparator delete enableAbsolutePositionEditor ' +
+  'enableInlineTableEditing enableObjectResizing fontName fontSize foreColor formatBlock ' +
+  'forwardDelete heading hiliteColor increaseFontSize indent insertBrOnReturn ' +
+  'insertHorizontalRule insertHTML insertImage insertLineBreak insertOrderedList insertParagraph ' +
+  'insertText insertUnorderedList italic justifyCenter justifyFull justifyLeft justifyNone ' +
+  'justifyRight outdent paste pasteAndMatchStyle print redo removeFormat selectAll strikeThrough ' +
+  'styleWithCSS subscript superscript transpose underline undo unlink unselect useCSS findString ' +
+  'ignoreSpelling insertNewline moveToBeginningOfDocument nope BOLD').split(' ');
+// One line for each command: supported, and the query.
+window.matrix = () => NAMES.map((c) => c + ' ' + document.queryCommandSupported(c) + ' ' + query(c)).join('\n');
+
+// `execCommand` in text controls, and where nothing is editable.
+window.controlsRun = () => {
+  const i = document.getElementById('i');
+  const t = document.getElementById('t');
+  logev(document);
+  i.focus();
+  i.setSelectionRange(1, 2);
+  const state = () => JSON.stringify([i.value, i.selectionStart, i.selectionEnd,
+    LOG.filter((l) => l.startsWith('input')).map((l) => l.split(' [')[0]).join()]);
+  const out = [];
+  for (const [c, v] of [['undo', ''], ['redo', ''], ['insertText', 'xy'], ['delete', ''], ['forwardDelete', ''], ['undo', ''],
+    ['undo', ''], ['redo', ''], ['bold', ''], ['insertHTML', '<b>q</b>'], ['insertHTML', '<p>a&amp;b</p>'],
+    ['selectAll', ''], ['insertParagraph', ''], ['insertLineBreak', ''], ['insertHorizontalRule', ''],
+    ['insertImage', 'x'], ['createLink', 'x:'], ['formatBlock', 'h1'], ['insertOrderedList', ''],
+    ['indent', ''], ['foreColor', 'red'], ['removeFormat', ''], ['unlink', ''], ['justifyCenter', ''],
+    ['styleWithCSS', 'true'], ['defaultParagraphSeparator', 'p'], ['unselect', '']]) {
+    LOG.length = 0;
+    out.push(c + ' ' + document.execCommand(c, false, v) + ' ' + state());
+  }
+  t.focus();
+  t.setSelectionRange(1, 2);
+  out.push(JSON.stringify([document.execCommand('insertText', false, 'x\ny'), t.value,
+    document.execCommand('insertParagraph'), t.value, document.execCommand('insertHTML', false, '<i>m</i>\n<b>n</b>'),
+    t.value, document.execCommand('selectAll'), t.selectionStart, t.selectionEnd]));
+  i.readOnly = true;
+  i.focus();
+  out.push(JSON.stringify([document.execCommand('insertText', false, 'x'), i.value,
+    document.queryCommandEnabled('insertText'), document.queryCommandEnabled('selectAll'),
+    document.queryCommandEnabled('bold')]));
+  i.blur();
+  getSelection().removeAllRanges();
+  out.push(JSON.stringify([document.execCommand('insertText', false, 'x'), document.execCommand('nope'),
+    document.execCommand('undo'), document.execCommand('selectAll'), getSelection().rangeCount,
+    document.execCommand('unselect')]));
+  return out.join('\n');
+};
+
+// The `input` events of the commands, from a selection in a link.
+window.inputTypes = () => {
+  const out = [];
+  logev(document);
+  for (const [c, v] of [['bold', ''], ['italic', ''], ['underline', ''], ['strikeThrough', ''],
+    ['subscript', ''], ['superscript', ''], ['removeFormat', ''], ['foreColor', 'red'],
+    ['backColor', 'red'], ['hiliteColor', 'red'], ['fontName', 'serif'], ['fontSize', '5'],
+    ['createLink', 'x:'], ['unlink', ''], ['insertOrderedList', ''], ['insertUnorderedList', ''],
+    ['indent', ''], ['outdent', ''], ['formatBlock', 'h1'], ['justifyLeft', ''], ['justifyCenter', ''],
+    ['justifyRight', ''], ['justifyFull', ''], ['insertHorizontalRule', ''], ['insertParagraph', ''],
+    ['insertLineBreak', ''], ['insertImage', 'x'], ['insertText', 'x'], ['insertHTML', '<i>x</i>'],
+    ['insertHTML', 'x'], ['delete', ''], ['forwardDelete', ''], ['selectAll', ''], ['styleWithCSS', 'true'],
+    ['defaultParagraphSeparator', 'p']]) {
+    put('<p><a href=y>a[b]c</a></p>');
+    LOG.length = 0;
+    const r = document.execCommand(c, false, v);
+    out.push(c + ' ' + r + ' ' + LOG.map((l) => l.split(' [')[0]).join());
+  }
+  // A caret without text: only the style of the next text changes.
+  put('<p>a|c</p>');
+  LOG.length = 0;
+  out.push([document.execCommand('bold'), LOG.length, document.queryCommandState('bold')].join());
+  return out.join('\n');
+};
+// Every command from a state, one line each: the result, the markup and the
+// input events (`setup` puts the state).
+window.COMMANDS = [['bold', ''], ['italic', ''], ['underline', ''], ['strikeThrough', ''], ['subscript', ''],
+  ['superscript', ''], ['removeFormat', ''], ['foreColor', 'red'], ['backColor', 'red'], ['hiliteColor', 'red'],
+  ['fontName', 'serif'], ['fontSize', '5'], ['createLink', 'x:'], ['unlink', ''], ['insertOrderedList', ''],
+  ['insertUnorderedList', ''], ['indent', ''], ['outdent', ''], ['formatBlock', 'p'], ['formatBlock', 'h1'],
+  ['justifyLeft', ''], ['justifyCenter', ''], ['justifyRight', ''], ['justifyFull', ''], ['justifyNone', ''],
+  ['insertHorizontalRule', ''], ['insertImage', 'x'], ['insertHTML', '<b>x</b>'], ['insertText', ''],
+  ['insertText', 'x'], ['selectAll', ''], ['unselect', ''], ['styleWithCSS', 'true'], ['undo', ''], ['redo', '']];
+window.firesAll = (setup) => {
+  logev(document);
+  return COMMANDS.map(([c, v]) => {
+    setup();
+    LOG.length = 0;
+    const r = document.execCommand(c, false, v);
+    const events = LOG.filter((l) => !l.startsWith('selectionchange') && !l.startsWith('MO'))
+      .map((l) => l.split(' [')[0]).join(';');
+    return c + ' ' + v + ' ' + r + ' ' + (document.getElementById('h').contains(getSelection().anchorNode) ? show() : document.getElementById('q').contains(getSelection().anchorNode) ? 'q:' + document.getElementById('q').innerHTML : '-') + ' ' + events;
+  }).join('\n');
+};
 </script>

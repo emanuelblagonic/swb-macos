@@ -354,14 +354,9 @@ impl TextEdit {
         };
         let done = self.exchange(change.at, &change.new, &change.old);
         if done {
-            // Deleted text comes back selected, and typed text leaves the
-            // caret where it began.
-            let end = change.at + change.old.len();
-            let (anchor, cursor) = if change.new.is_empty() && change.before.0 == change.before.1 {
-                (change.at, end)
-            } else {
-                change.before
-            };
+            // The selection comes back as it was before the edit (measured
+            // in Chromium 148: also after a deletion).
+            let (anchor, cursor) = change.before;
             (self.anchor, self.cursor) = (self.boundary(anchor), self.boundary(cursor));
             std::rc::Rc::make_mut(&mut self.history.0).redo.push(change);
         }
@@ -608,7 +603,9 @@ mod tests {
         edit.backspace();
         assert_eq!(edit.text(), "a");
         assert!(edit.undo());
-        assert_eq!((edit.text(), edit.selection()), ("abc", 1..3));
+        // The caret is where it was before the deletions (Chromium 148: the
+        // deleted text is not selected).
+        assert_eq!((edit.text(), edit.selection()), ("abc", 3..3));
         assert!(edit.undo());
         assert_eq!((edit.text(), edit.can_undo()), ("", false));
         assert!(edit.redo() && edit.redo());

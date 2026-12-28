@@ -138,17 +138,16 @@ impl g::document::DocumentImpl for WebState {
         crate::editing::commands::enabled(cx, this, &name)
     }
 
-    /// False for every command, as in Chrome (measured).
-    fn query_command_indeterm(_cx: &mut Cx<'_>, _this: NodeId, _name: String) -> b::Result<bool> {
-        Ok(false)
+    fn query_command_indeterm(cx: &mut Cx<'_>, this: NodeId, name: String) -> b::Result<bool> {
+        crate::editing::commands::command_indeterm(cx, this, &name)
     }
 
     fn query_command_state(cx: &mut Cx<'_>, this: NodeId, name: String) -> b::Result<bool> {
         crate::editing::commands::command_state(cx, this, &name)
     }
 
-    fn query_command_supported(_cx: &mut Cx<'_>, _this: NodeId, name: String) -> b::Result<bool> {
-        Ok(crate::editing::commands::supported(&name))
+    fn query_command_supported(_cx: &mut Cx<'_>, this: NodeId, name: String) -> b::Result<bool> {
+        Ok(crate::editing::commands::supported(this, &name))
     }
 
     fn query_command_value(cx: &mut Cx<'_>, this: NodeId, name: String) -> b::Result<String> {

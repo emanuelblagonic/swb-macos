@@ -584,10 +584,13 @@ impl DocumentState {
     }
 
     /// Selects all text of the document, with Chromium's boundary points
-    /// ([`selection::select_all_range`]). Returns true if the selection
-    /// changed.
+    /// ([`selection::select_all_range`]); in an editing host, its content.
+    /// Returns true if the selection changed.
     pub(crate) fn select_all(&mut self, fonts: &mut FontContext) -> bool {
         self.update_layout(fonts);
+        if let Some(range) = self.select_all_edited() {
+            return self.set_selection(Some(range));
+        }
         let Some(tree) = &self.fragments else {
             return false;
         };

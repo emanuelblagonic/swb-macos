@@ -2,12 +2,14 @@
 //! `document.designMode` (<https://w3c.github.io/editing/docs/execCommand/>,
 //! <https://html.spec.whatwg.org/multipage/interaction.html#making-entire-documents-editable:-the-designmode-idl-attribute>).
 //!
-//! The commands and their answers are those of Chromium (measured). A
-//! command fires `input` if it changed something, and no `beforeinput`; a
-//! command from a listener of the events of another command does nothing (as
-//! in Chromium). Only the core commands are here (`insertText`, `delete`,
-//! `forwardDelete`, `insertParagraph`, `insertLineBreak`, `undo`, `redo`); the
-//! others are not supported yet, and `queryCommandSupported` is false for
+//! The commands and their answers are those of Chromium 148 (measured). A
+//! command fires `input` if it ran and changed something, or ran on a
+//! selection (a command that finds nothing to change fires too), and no
+//! `beforeinput`; a command from a listener of the events of another command
+//! does nothing (as in Chromium). The clipboard commands `copy` and `cut` are
+//! step 6 of M27: they do nothing until then. swb lacks the commands of
+//! Chromium that no standard names (`findString`, `transpose`, `print`,
+//! `pasteAndMatchStyle` and others): `queryCommandSupported` is false for
 //! them.
 
 use swb_dom::NodeId;
@@ -19,12 +21,21 @@ use crate::bindings::{self as b, Cx};
 use crate::events::{
     DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, fire_trusted,
 };
-use crate::state::{dom, dom_mut, engine_mut, state, state_mut};
+use crate::html::selection_events::note_document_change;
+use crate::state::{dom, dom_mut, engine, engine_mut, state, state_mut};
 
 /// A command of `execCommand`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Command {
     Edit(EditKind),
+    SelectAll,
+    Unselect,
+    Copy,
+    Cut,
+    StyleWithCss,
+    /// The old, inverted name of `styleWithCSS`.
+    UseCss,
+    ParagraphSeparator,
 }
 
 /// The command of a name, in any case.
@@ -35,12 +46,45 @@ fn command(name: &str) -> Option<Command> {
     };
     Some(match name.to_ascii_lowercase().as_str() {
         "inserttext" => Command::Edit(EditKind::InsertText),
+        "inserthtml" => Command::Edit(EditKind::InsertHtml),
         "insertparagraph" => Command::Edit(EditKind::InsertParagraph),
         "insertlinebreak" => Command::Edit(EditKind::InsertLineBreak),
         "delete" => delete(false),
         "forwarddelete" => delete(true),
+        "bold" => Command::Edit(EditKind::Bold),
+        "italic" => Command::Edit(EditKind::Italic),
+        "underline" => Command::Edit(EditKind::Underline),
+        "strikethrough" => Command::Edit(EditKind::StrikeThrough),
+        "subscript" => Command::Edit(EditKind::Subscript),
+        "superscript" => Command::Edit(EditKind::Superscript),
+        "forecolor" => Command::Edit(EditKind::ForeColor),
+        "backcolor" | "hilitecolor" => Command::Edit(EditKind::BackColor),
+        "fontname" => Command::Edit(EditKind::FontName),
+        "fontsize" => Command::Edit(EditKind::FontSize),
+        "createlink" => Command::Edit(EditKind::CreateLink),
+        "unlink" => Command::Edit(EditKind::Unlink),
+        "removeformat" => Command::Edit(EditKind::RemoveFormat),
+        "formatblock" => Command::Edit(EditKind::FormatBlock),
+        "insertorderedlist" => Command::Edit(EditKind::OrderedList),
+        "insertunorderedlist" => Command::Edit(EditKind::UnorderedList),
+        "indent" => Command::Edit(EditKind::Indent),
+        "outdent" => Command::Edit(EditKind::Outdent),
+        "justifyleft" => Command::Edit(EditKind::JustifyLeft),
+        "justifycenter" => Command::Edit(EditKind::JustifyCenter),
+        "justifyright" => Command::Edit(EditKind::JustifyRight),
+        "justifyfull" => Command::Edit(EditKind::JustifyFull),
+        "justifynone" => Command::Edit(EditKind::JustifyNone),
+        "inserthorizontalrule" => Command::Edit(EditKind::HorizontalRule),
+        "insertimage" => Command::Edit(EditKind::Image),
         "undo" => Command::Edit(EditKind::Undo),
         "redo" => Command::Edit(EditKind::Redo),
+        "selectall" => Command::SelectAll,
+        "unselect" => Command::Unselect,
+        "copy" => Command::Copy,
+        "cut" => Command::Cut,
+        "stylewithcss" => Command::StyleWithCss,
+        "usecss" => Command::UseCss,
+        "defaultparagraphseparator" => Command::ParagraphSeparator,
         _ => return None,
     })
 }
@@ -64,10 +108,43 @@ pub(crate) fn exec(cx: &mut Cx<'_>, document: NodeId, name: &str, value: &str) -
 }
 
 fn perform(rt: &mut Runtime, command: Command, value: &str) -> b::Result<bool> {
-    let Command::Edit(kind) = command;
-    // Undo and redo without a history do nothing and answer true.
-    let history = matches!(kind, EditKind::Undo | EditKind::Redo);
-    Ok(edit(rt, kind, value)? || history)
+    match command {
+        Command::Edit(kind) => {
+            // Undo and redo where nothing is editable answer true (measured).
+            let outside = engine_mut(rt)?.edit_target().is_none();
+            Ok(edit(rt, kind, value)?
+                || (outside && matches!(kind, EditKind::Undo | EditKind::Redo)))
+        }
+        Command::SelectAll => {
+            engine_mut(rt)?.select_everything();
+            note_document_change(rt)?;
+            Ok(true)
+        }
+        Command::Unselect => {
+            engine_mut(rt)?.unselect_everything();
+            note_document_change(rt)?;
+            Ok(true)
+        }
+        // The clipboard is step 6 of M27: until then the commands do nothing.
+        Command::Copy | Command::Cut => Ok(false),
+        Command::StyleWithCss | Command::UseCss => {
+            let mut settings = engine(rt)?.edit_settings();
+            let off = value.eq_ignore_ascii_case("false");
+            settings.css = off == (command == Command::UseCss);
+            engine_mut(rt)?.set_edit_settings(settings);
+            Ok(true)
+        }
+        Command::ParagraphSeparator => {
+            let mut settings = engine(rt)?.edit_settings();
+            settings.separator = match value.to_ascii_lowercase().as_str() {
+                "div" => "div",
+                "p" => "p",
+                _ => settings.separator,
+            };
+            engine_mut(rt)?.set_edit_settings(settings);
+            Ok(true)
+        }
+    }
 }
 
 /// Runs an edit and fires `input` if it changed something. Returns whether
@@ -78,10 +155,15 @@ fn edit(rt: &mut Runtime, kind: EditKind, value: &str) -> b::Result<bool> {
     };
     let outcome = run(rt, kind, value)?;
     if outcome.changed && dom(rt)?.is_connected(target.node) {
+        // Markup into an `<input>` counts as text (measured).
+        let text =
+            target.control && kind == EditKind::InsertHtml && !is_text_area(rt, target.node)?;
+        let shown = if text { EditKind::InsertText } else { kind };
+        let has_data = shown.has_data();
         let user = UserEvent {
             kind: UserKind::Input,
-            input_type: kind.input_type().to_owned(),
-            data: kind.has_data().then(|| value.to_owned()),
+            input_type: shown.input_type().to_owned(),
+            data: has_data.then(|| outcome.text.unwrap_or_else(|| value.to_owned())),
             ..UserEvent::default()
         };
         let mut event = TrustedEvent::new("input");
@@ -93,33 +175,75 @@ fn edit(rt: &mut Runtime, kind: EditKind, value: &str) -> b::Result<bool> {
     Ok(outcome.handled)
 }
 
+fn is_text_area(rt: &Runtime, node: NodeId) -> b::Result<bool> {
+    let element = dom(rt)?.element(node);
+    Ok(element.is_some_and(|e| &*e.name.local == "textarea"))
+}
+
 /// `queryCommandEnabled`.
 pub(crate) fn enabled(cx: &mut Cx<'_>, document: NodeId, name: &str) -> b::Result<bool> {
-    let Some(Command::Edit(kind)) = command(name).filter(|_| is_current(document)) else {
+    let Some(command) = command(name).filter(|_| is_current(document)) else {
         return Ok(false);
     };
-    Ok(engine_mut(cx.rt)?.edit_enabled(kind))
+    Ok(match command {
+        Command::Edit(kind) => engine_mut(cx.rt)?.edit_enabled(kind),
+        // Step 6 of M27 makes the clipboard commands.
+        Command::Copy | Command::Cut => false,
+        Command::SelectAll => {
+            // Not in an empty editing host.
+            match engine_mut(cx.rt)?.edit_target() {
+                Some(target) if !target.control => {
+                    dom(cx.rt)?.node(target.node).first_child().is_some()
+                }
+                _ => true,
+            }
+        }
+        Command::Unselect => {
+            let target = engine_mut(cx.rt)?.edit_target();
+            let selection = dom(cx.rt)?.selection();
+            // A caret outside editable content has nothing to remove.
+            selection.is_some_and(|s| target.is_some() || !s.range.is_collapsed())
+        }
+        _ => true,
+    })
 }
 
 /// `queryCommandState`.
 pub(crate) fn command_state(cx: &mut Cx<'_>, document: NodeId, name: &str) -> b::Result<bool> {
     match command(name).filter(|_| is_current(document)) {
         Some(Command::Edit(kind)) => Ok(engine_mut(cx.rt)?.edit_state(kind).on),
-        None => Ok(false),
+        Some(Command::StyleWithCss) => Ok(engine(cx.rt)?.edit_settings().css),
+        _ => Ok(false),
+    }
+}
+
+/// `queryCommandIndeterm`: some of the selection has the style, not all of
+/// it.
+pub(crate) fn command_indeterm(cx: &mut Cx<'_>, document: NodeId, name: &str) -> b::Result<bool> {
+    match command(name).filter(|_| is_current(document)) {
+        Some(Command::Edit(kind)) => Ok(engine_mut(cx.rt)?.edit_state(kind).mixed),
+        _ => Ok(false),
     }
 }
 
 /// `queryCommandValue`.
 pub(crate) fn command_value(cx: &mut Cx<'_>, document: NodeId, name: &str) -> b::Result<String> {
     match command(name).filter(|_| is_current(document)) {
+        // The highlight of text alone has no value (measured).
+        Some(Command::Edit(EditKind::BackColor)) if name.eq_ignore_ascii_case("hiliteColor") => {
+            Ok(String::new())
+        }
         Some(Command::Edit(kind)) => Ok(engine_mut(cx.rt)?.edit_state(kind).value),
-        None => Ok(String::new()),
+        Some(Command::ParagraphSeparator) => {
+            Ok(engine(cx.rt)?.edit_settings().separator.to_owned())
+        }
+        _ => Ok(String::new()),
     }
 }
 
-/// `queryCommandSupported`.
-pub(crate) fn supported(name: &str) -> bool {
-    command(name).is_some()
+/// `queryCommandSupported`: false for a document that has no window.
+pub(crate) fn supported(document: NodeId, name: &str) -> bool {
+    is_current(document) && command(name).is_some()
 }
 
 /// `designMode`.
@@ -148,10 +272,8 @@ mod tests {
 
     #[test]
     fn names_in_any_case() {
-        assert_eq!(
-            command("INSERTTEXT"),
-            Some(Command::Edit(EditKind::InsertText))
-        );
+        assert_eq!(command("BOLD"), Some(Command::Edit(EditKind::Bold)));
+        assert_eq!(command("selectAll"), Some(Command::SelectAll));
         assert_eq!(command("paste"), None);
         assert_eq!(command("heading"), None);
     }

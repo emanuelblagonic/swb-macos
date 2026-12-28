@@ -1,0 +1,1025 @@
+{
+ "javascript": true,
+ "html_file": "crates/engine/tests/editing/page.html",
+ "cases": [
+  {
+   "name": "format-events-00",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-01",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+i"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-02",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+u"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-03",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-04",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "key": "x"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (false || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-05",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+i"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "key": "Control+u"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "key": "x"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (false || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-06",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p><b>a[b]c</b></p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-07",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b</p><p>c]d</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-08",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+B"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-09",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+Shift+b"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-10",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+Alt+b"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-11",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (false || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-12",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "h.addEventListener('beforeinput', (e) => e.preventDefault())"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (false || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-13",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "h.addEventListener('keydown', (e) => e.preventDefault())"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (false || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-14",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "h.addEventListener('input', () => document.execCommand('italic'))"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (false || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-15",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-16",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-17",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-18",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-19",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"x\")"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-20",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-21",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"x:\")"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-22",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-23",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=plaintext-only>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"ab[c]\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-24",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=plaintext-only>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"ab|c\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+i"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-25",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=plaintext-only>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"ab[c]\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-26",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=plaintext-only>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"ab[c]\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-27",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=plaintext-only>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"ab[c]\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "format-events-28",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=plaintext-only>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"ab[c]\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  }
+ ]
+}

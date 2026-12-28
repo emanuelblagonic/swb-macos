@@ -1,13 +1,15 @@
 # ADR 0073: Editable content
 
-- Status: accepted (M27 step 4: sections 1 to 6, the core; steps 5 and 6 add sections)
+- Status: accepted (M27 step 4: sections 1 to 6, the core; step 5: sections 7 to 9, the commands and
+  the queries; step 6 adds sections)
 - Date: 2026-12-28
 - Applies to: `crates/engine/src/editing/`, `crates/engine/src/page/editing.rs`,
   `crates/engine/src/edit.rs` (the history of text controls), `crates/web/src/editing/`,
   `swb_dom::Document::editing_host`, `swb_web::EngineHost` (the methods of edits),
   `swb_paint::CaretRect`
-- Source of the design: the swb-macos fork (CONTRIBUTORS.md), commit `7fc3005c` (its ADR 0168,
-  sections 1 to 5), as at `71049cec`. The values are those of Chromium 148 on Linux.
+- Source of the design: the swb-macos fork (CONTRIBUTORS.md), commits `7fc3005c` and `e03fbc72`
+  (its ADR 0168, sections 1 to 5), as at `71049cec`. The values are those of Chromium 148 on
+  Linux.
 
 ## Context
 
@@ -21,8 +23,10 @@ browser follows; [Input Events 2](https://w3c.github.io/input-events/) gives the
 changes. Editors are tested in Chromium and correct what it does. So swb follows Chromium,
 measured from outside: markup with a selection, keys and commands, the markup afterwards, the
 events with their ranges. The probe files `tools/probes/editing-typing.json`,
-`editing-hosts.json`, `editing-events.json` and `editing-focus.json` hold the cases; the values
-of Chromium 148 are in `crates/engine/tests/editing/`.
+`editing-hosts.json`, `editing-events.json` and `editing-focus.json` (step 4) and
+`editing-commands.json`, `editing-queries.json`, `editing-format-events.json` and
+`editing-html.json` (step 5) hold the cases; the values of Chromium 148 are in
+`crates/engine/tests/editing/`.
 
 ## Decision
 
@@ -36,7 +40,7 @@ computed styles and, for lines, the layout. It does not know scripts, keys or wi
 | `flow` | The *view* of editable content: paragraphs, their visible text, the place of the caret in it. |
 | `lines` | The lines of a paragraph in the layout, the mark of the caret. |
 | `cx`, `edits` | The context of one edit; the only place that changes the DOM. |
-| `insert`, `delete`, `block`, `style` | The edits (`style`: the formatting that typing carries; the formatting commands are M27 step 5). |
+| `insert`, `delete`, `block`, `style`, `html` | The edits (`style`: the formatting commands and the formatting that typing carries; `block`: paragraphs, lists, quotes, alignment; `html`: markup that a command inserts). |
 | `undo` | The history of hosts. |
 | `commands`, `controls` | The entry points: `DocumentState::edit` for hosts and for text controls. |
 
@@ -94,10 +98,11 @@ selection out of it, nothing happens. Without scripts the page calls the engine 
 `execCommand` fires only `input`, synchronously. A command from a listener of another command
 returns false. It returns false where nothing is editable. The core commands are `insertText`,
 `delete`, `forwardDelete`, `insertParagraph`, `insertLineBreak`, `undo` and `redo`; the others
-are not supported yet (M27 step 5), and the `queryCommand*` methods answer for the core only.
+are section 7.
 
 The keys are those of Linux: characters, Enter, Shift+Enter, Backspace, Delete, Ctrl+Backspace
-and Ctrl+Delete (by words), Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y. Chromium sends `keydown` for the
+and Ctrl+Delete (by words), Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y, and Ctrl+B, Ctrl+I and Ctrl+U
+(section 7). Chromium sends `keydown` for the
 modifier before the key; a page of swb gets the key only. The arrows and Home and End keep the
 behavior of the page (M27 step 6).
 
@@ -111,6 +116,101 @@ two edits: an inverse change that no longer fits is left out, the others are mad
 keeps at most 1000 units and 8 MiB, the oldest go first. Text controls have their own history
 (`TextEdit`: 200 units, 1 MiB), with Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y and the input types
 `historyUndo` and `historyRedo`.
+
+### 7. The commands
+
+`document.execCommand` runs them on the selection of the editing host. They are the commands of
+Chromium 148 that a standard names; the table of the names is in `crates/web/src/editing/
+commands.rs`, the IDL comment of `crates/web/idl/editing.idl` lists them.
+
+- *Formatting*: `bold`, `italic`, `underline`, `strikeThrough`, `subscript`, `superscript`,
+  `foreColor`, `backColor`, `hiliteColor`, `fontName`, `fontSize`, `removeFormat`, `createLink`,
+  `unlink`. A command that toggles styles all the selected text unless all of it has the style
+  (then it removes the style); Chromium 148 does the same, the fork's Chrome 159 looked at the
+  first text. The elements are `<b>`, `<i>`, `<u>`, `<strike>`, `<sub>`, `<sup>`, and `<font
+  color face size>` for the colors and the font; `backColor` and `hiliteColor` make a `<span>`
+  with `background-color`. With `styleWithCSS` they make `style` instead, on the inline element
+  that has only the selected text in it, else on a new `<span>`. A caret changes only the style
+  of the next text (`Typing`): a change of the document, `insertText` without text and `createLink`
+  end it. `unlink` also removes an anchor without `href`.
+- *Blocks*: `formatBlock` (`p`, `h1` to `h6`, `blockquote`, `pre`, `address`, `div`, in any case,
+  with or without `<>`), `insertOrderedList`, `insertUnorderedList`, `indent` (a `blockquote`
+  with a margin of 40 px), `outdent`, `justifyLeft`, `justifyCenter`, `justifyRight`,
+  `justifyFull`, `justifyNone` (the same as `justifyLeft`), `defaultParagraphSeparator`
+  (`div` or `p`, for new paragraphs and for text with no block), `styleWithCSS` and `useCSS`.
+- *Inserts*: `insertHTML` parses the markup in the context of the selection (`parse_fragment`, as
+  `innerHTML`), takes out `style`, `link`, `meta`, `title` and `base`, and inserts it like a
+  paste of one fragment: the first text joins the text at the caret, a block ends the paragraph.
+  A script that it inserts stays in the document and does not run (Chromium 148: the same; a
+  handler of an event, such as `onerror`, works as in other markup). `insertImage` and
+  `insertHorizontalRule` make an element from the value (`src` or `id`; an empty value makes
+  none). In a text control `insertHTML` inserts the text of the markup; the other formatting
+  commands answer false there and in `plaintext-only` hosts, which also take no Ctrl+B.
+  `selectAll` selects the content of the host or the text of the control that has the focus, else
+  the page; `unselect` removes the selection (in a text control it puts the caret at the start of
+  the value). `copy` and `cut` are step 6; until then they answer false.
+- *Events*: the type of `input` is `formatBold`, `formatItalic`, `formatUnderline`,
+  `formatStrikeThrough`, `formatSubscript`, `formatSuperscript`, `formatRemove`, `insertLink`
+  (with the URL as `data`), `insertOrderedList`, `insertUnorderedList`, `formatIndent`,
+  `formatOutdent`, `formatJustifyLeft` (also `justifyNone`), `formatJustifyCenter`,
+  `formatJustifyRight`, `formatJustifyFull`; the other commands (`foreColor`, `backColor`,
+  `hiliteColor`, `fontName`, `fontSize`, `unlink`, `formatBlock`, `insertHTML`,
+  `insertImage`, `insertHorizontalRule`) have an empty type. (In an `<input>` `insertHTML` has
+  the type `insertText`.) `input` fires when the command ran, also when it changed nothing: the
+  command is a step of the history then (`undo` takes it), as in Chromium 148. A command at a
+  caret that only changes the style of the next text fires nothing. There is no `beforeinput`
+  for `execCommand`. Ctrl+B, Ctrl+I and Ctrl+U are user edits (section 5): `beforeinput`
+  (cancelable, with the ranges), then `input` if something changed; at a caret only
+  `beforeinput` fires.
+- `undo` and `redo` answer false where the host has no step (and in a text control); where
+  nothing is editable they answer true.
+
+### 8. The queries
+
+`queryCommandState`, `queryCommandValue`, `queryCommandIndeterm`, `queryCommandEnabled` and
+`queryCommandSupported`. In a host: the *state* of a style is true if all selected text has it;
+if some of it has it, the state is false and `queryCommandIndeterm` is true (alignments the
+same, with the paragraphs). The value is that of the first selected text (or the text before the
+caret, with the style that the next text gets): colors as `rgb()`, the font as the computed
+family, the size as 1 to 7, the block as its name, the alignment as `left`, `center`, `right` or
+`justify`. Where nothing is editable and in text controls the queries answer from the computed
+style of the element at the start of the selection (or of the control), also for a selection of
+a text that is not editable; with no selection the toggles and the lists answer `false`.
+`queryCommandSupported` is true for the commands of section 7 and false for others, and for a
+document without a window. `queryCommandEnabled` follows the measured table (a formatting
+command is not enabled in `plaintext-only` hosts and in controls; `selectAll` is not enabled in
+an empty host; `unselect` needs a selection that is a range or in editable content).
+
+### 9. The cost of a command
+
+A command on a whole document is one call of a native function. The countdown of the time
+limit sees each call but not the work inside it, so a loop of calls ends at the limit of the task
+between two calls (measured: an endless loop of `indent` in a tree 20,000 levels deep ends after
+5.0 s, the limit of a task; the hostile case `editing-endless-indent-loop-in-a-deep-tree-js-on`),
+but one call must not take long in itself. So no step may look up a node index or move siblings
+for each selected paragraph. Only `outdent` works from the last selected paragraph to the first:
+a split of a quote or a list from the first paragraph moved all the later siblings each time
+(20,000 paragraphs took more than 24 GB). The list commands, `unlink` and `removeFormat` work
+from the first paragraph to the last and move no later sibling; the tests below measure them.
+The tests `commands_on_large_selections` (20,000 parts, every command, a limit of 4 s each on a
+loaded machine) and the hostile cases `editing-every-command-on-20000-elements-js-on`,
+`editing-insert-html-of-10-mb-and-50000-nested-js-on`, `editing-indent-10000-times-js-on`,
+`editing-endless-indent-loop-in-a-deep-tree-js-on`, `editing-rule-and-image-100000-times-js-on`,
+`editing-format-block-in-a-deep-tree-js-on`, `editing-command-from-an-input-listener-js-on` and
+`editing-query-command-state-in-a-loop-js-on` check it. The markup of `insertHTML` and the text
+of an edit are limited to 16 MiB.
+
+The exception is the depth of the tree. A command finds the block of the caret by walking
+outwards, so one `indent` costs time in proportion to the depth of the caret (measured in
+release: 1.6 ms at depth 1,000, 7 ms at 10,000, 24 ms at 30,000: linear, 0.8 us for each
+level; nothing is cached between two commands). A loop of `indent` calls nests the paragraph
+one level deeper with each call, so n calls cost time in proportion to n squared: 10,000
+calls take 14 s, 30,000 would take about 130 s. The time limit of the task ends such a loop;
+swb sets no cap on the nesting, as Chromium sets none (the arena limit of the document, 1,048,576
+nodes, is the last bound). The arena has no collection: each call of `insertHTML`,
+`insertImage` and `insertHorizontalRule` leaves the nodes that it inserted in the arena
+when they are deleted again, but not its parsed fragment (`recycle_parsed`): the arena grows by the
+inserted nodes of a call and by no node more (test `commands_give_back_their_fragments`).
 
 ## Departures from Chromium
 
@@ -128,7 +228,11 @@ keeps at most 1000 units and 8 MiB, the oldest go first. Text controls have thei
 - In plain text hosts Chromium makes a text node for each typed line break; swb keeps one node,
   so the paths of the selection differ.
 - The empty `<span>` and some `font-family` values differ as listed.
-- `execCommand` supports the core commands only; `queryCommandSupported` is false for the others.
+- `findString`, `print`, `transpose` and `pasteAndMatchStyle` are not supported (Chromium has
+  them; no standard names them). The other departures of the commands are in
+  `departures.json`, `query_departures.json` and `html_departures.json`: where an inserted block
+  joins the text around it, where the caret stands after a list command or an inserted object,
+  and the elements of formatting that Chromium leaves around a removed style.
 
 ## Consequences
 
