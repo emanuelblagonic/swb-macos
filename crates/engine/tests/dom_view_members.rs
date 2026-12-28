@@ -132,3 +132,9 @@ fn document_members_are_chromiums() {
 fn last_modified_of_a_response_is_chromiums() {
     passes("last-modified-header");
 }
+
+/// The departures are complete: `m26_exit.rs` pins this number to the map of its item.
+#[test]
+fn the_departures_have_the_size_of_the_map() {
+    assert_eq!(departures().len(), 13, "the rows of `departures()`");
+}

@@ -172,3 +172,9 @@ fn faces_of_rules_with_an_initial_descriptor_are_one_composite_font() {
 fn descriptor_rows_are_chromiums() {
     passes("descriptor-rows");
 }
+
+/// The departures are complete: `m26_exit.rs` pins this number to the map of its item.
+#[test]
+fn the_departures_have_the_size_of_the_map() {
+    assert_eq!(departures().len(), 13, "the rows of `departures()`");
+}

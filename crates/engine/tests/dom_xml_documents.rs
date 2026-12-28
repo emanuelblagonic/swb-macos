@@ -59,3 +59,9 @@ fn the_serializer_and_the_documents_of_scripts_are_chromiums() {
 fn the_members_markup_and_nodes_of_xml_documents_are_chromiums() {
     passes(DOCUMENTS, DOCUMENTS_ANSWERS, "documents");
 }
+
+/// The departures are complete: `m26_exit.rs` pins this number to the map of its item.
+#[test]
+fn the_departures_have_the_size_of_the_map() {
+    assert_eq!(departures().len(), 1, "the rows of `departures()`");
+}

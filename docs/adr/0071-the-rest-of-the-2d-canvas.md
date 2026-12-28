@@ -324,7 +324,7 @@ offscreen context and `createPattern`, `createImageBitmap`: measured, `bm-source
 
 **`createImageBitmap(image, options)` and `(image, sx, sy, sw, sh, options)`** are on `Window`
 and `WorkerGlobalScope` (the mixin `WindowOrWorkerGlobalScope`, `[SwbCustom]`). Measured in
-Chromium 148 (probe `canvas-2d-bitmaps.json`, 15 cases, three byte-identical runs):
+Chromium 148 (probe `canvas-2d-bitmaps.json`, 16 cases with the `svg-bitmap-size` case of the fix round, three byte-identical runs):
 
 - Every error is a rejection. No argument: `TypeError` "1 argument required"; three or four
   arguments: `TypeError` "Overload resolution failed."; two arguments with a number as the
@@ -529,7 +529,7 @@ Step 8a (probe `tools/probes/canvas-2d-effects.json`, 11 cases, answers in
 - The order of the callback of `toBlob` is by a delay of 2 ms (section 6); Chromium's depends on
   its encoder thread.
 
-Step 8b (probe `tools/probes/canvas-2d-bitmaps.json`, 15 cases, answers in
+Step 8b (probe `tools/probes/canvas-2d-bitmaps.json`, 16 cases, answers in
 `crates/engine/tests/data/canvas-2d-bitmaps.json`, three byte-identical runs;
 `crates/engine/tests/canvas_bitmaps.rs`, the tables in `canvas_bitmaps/tables.rs`):
 

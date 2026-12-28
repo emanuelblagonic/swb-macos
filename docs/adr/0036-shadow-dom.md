@@ -1867,7 +1867,7 @@ ask the layout of the page: `checkVisibility()`, `scrollIntoViewIfNeeded()`,
 the carets at a point, the `x` and `y` of images, and three small members
 of `Document`. The fork's code (swb-macos, commit 0d6be9d4) was the start;
 every value was measured again in Chromium 148 with
-`tools/probes/dom-view-members.json` (8 cases, 363 rows, three equal
+`tools/probes/dom-view-members.json` (8 cases, 364 rows, three equal
 runs; `crates/engine/tests/dom_view_members.rs` compares swb with it).
 
 **Declarative shadow roots of scripts.** `Element.setHTMLUnsafe()`,

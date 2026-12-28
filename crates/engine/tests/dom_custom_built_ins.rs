@@ -91,3 +91,9 @@ fn is_values_are_chromiums() {
 fn internals_move_with_their_element_between_documents() {
     passes("moved-internals");
 }
+
+/// The departures are complete: `m26_exit.rs` pins this number to the map of its item.
+#[test]
+fn the_departures_have_the_size_of_the_map() {
+    assert_eq!(departures().len(), 2, "the rows of `departures()`");
+}

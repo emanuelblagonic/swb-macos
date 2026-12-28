@@ -145,3 +145,9 @@ fn command_events_are_ordered_as_in_chromium() {
 fn commands_across_trees_are_chromiums() {
     passes("command-trees");
 }
+
+/// The departures are complete: `m26_exit.rs` pins this number to the map of its item.
+#[test]
+fn the_departures_have_the_size_of_the_map() {
+    assert_eq!(departures().len(), 11, "the rows of `departures()`");
+}

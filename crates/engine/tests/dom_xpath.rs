@@ -248,3 +248,9 @@ fn xml_documents_are_chromiums() {
 fn limits_are_chromiums_where_chromium_answers() {
     passes("limits");
 }
+
+/// The departures are complete: `m26_exit.rs` pins this number to the map of its item.
+#[test]
+fn the_departures_have_the_size_of_the_map() {
+    assert_eq!(departures().len(), 45, "the rows of `departures()`");
+}

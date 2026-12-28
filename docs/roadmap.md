@@ -872,7 +872,7 @@ main):
    `engine/src/document/canvas_hooks.rs`, `engine/src/workers/host.rs`),
    a273dbfe (the SVG images, not the WebGL parts); of the later commits
    of these files only the 2D parts.
-9. Exit: the scores against the base, the hostile set,
+9. Exit (done, results below): the scores against the base, the hostile set,
    `crates/automation/tests/m26_exit.rs`, the maintenance (CLAUDE.md),
    then the owner's review.
 
@@ -936,7 +936,7 @@ and measures them in Chromium 148.
   `swb_dom::xpath`. Limits: 1 MiB of text, a nesting of 128, a tree height
   of 256, about a second of work and 64 MiB held per evaluation.
 - Chromium 148's rules where they differ from XPath 1.0 (probe
-  `dom-xpath.json`, 14 cases, 2,415 rows): names in HTML and XML documents,
+  `dom-xpath.json`, 14 cases, 2,416 rows): names in HTML and XML documents,
   the order of `//name`, `number()` white space, `round(-0)`, the order of
   errors and resolver calls, `id()` and `lang()`; an iterator is invalid
   after a change of the tree of its document.
@@ -1012,7 +1012,7 @@ and measures them in Chromium 148.
   `scrollIntoViewIfNeeded()`, `caretRangeFromPoint()`,
   `caretPositionFromPoint()`, `CaretPosition`, `x` and `y` of images;
   `Document.lastModified`, `dir` and the body colors.
-- Probe `dom-view-members.json` (8 cases, 363 rows, Chromium 148).
+- Probe `dom-view-members.json` (8 cases, 364 rows, Chromium 148).
   Departures: `lastModified` ignores the header; the carets only in the
   window's document, with a cap of 4,096 children per level; an `area` in
   `checkVisibility()`; `setHTMLUnsafe()` in XML documents; and others in
@@ -1076,6 +1076,23 @@ and measures them in Chromium 148.
   canvas budget (12 workers reached 6.3 GB; now 0.6 GB). Also fixed: the
   bitmap of a whole SVG image had the capped size of its render. Backlog:
   each worker that draws text loads its own system fonts (about 6 MiB).
+
+### M26 exit: results (2026-12-28)
+
+- Measured at 76f0820a (`out/m26/exit/`): the 14 page fixtures equal the
+  base (the M25 exit); the 17 JavaScript fixtures equal or higher; the
+  hostile set passes in the default (945 cases: 900 ok, the known failure
+  `nest-div-100000`, 43 skipped; `pointer-lock-motion` failed once under
+  load, 3 of 3 alone), media (42) and WebGL (10) builds.
+- Maintenance (9d6e45a8): two read-only reviews, 20 cleanups that change
+  no behaviour, `just snapshot` byte equal; the rest in the backlog ("M26
+  maintenance, not applied" and four behaviour items).
+- The exit test `crates/automation/tests/m26_exit.rs` records the verdicts
+  of the 10 works items: items 2 and 10 met, the others met with listed
+  departures. It pins the 15 probe files of M26 (128 cases), the departure
+  tables (the seven tests whose departures are code assert their row
+  counts), the 57 hostile cases of the 10 new hostile files, and the
+  scores.
 
 ## M27: editing and sockets (planned)
 
@@ -5963,6 +5980,11 @@ findings to the area where they belong.
   scale would make the scores comparable. (M24 step 1c) Since step 4b swb
   asks for Chromium's candidates at the boundary: `compare bbc --scale
   1.5` pixels 0.9347 to 0.8764 from the missing files. (M24 step 4b)
+- Tests: the exit-test helpers `claims`, `cover_problems`, `check_probe`,
+  `Files` and `backlog_items` exist in three copies (`m24_exit.rs`,
+  `m25_exit.rs`, `m26_exit.rs`). Move them into
+  `crates/engine/tests/common/exit_guards.rs` before the M27 exit test.
+  (M26 step 9)
 - The probe tool has no `url` key for a case: a case on a live page
   navigates from a local page with an `eval` step. (M20 step 1)
 - Tests: `common/probe_rows.rs` `pixels_row` rounds the corner of an area

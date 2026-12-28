@@ -219,3 +219,9 @@ fn response_xml_and_fetch_of_m12() {
 fn a_response_is_a_document_by_its_mime_type() {
     passes(XHR_XML, XHR_XML_ANSWERS, "response-documents");
 }
+
+/// The departures are complete: `m26_exit.rs` pins this number to the map of its item.
+#[test]
+fn the_departures_have_the_size_of_the_map() {
+    assert_eq!(departures().len(), 20, "the rows of `departures()`");
+}

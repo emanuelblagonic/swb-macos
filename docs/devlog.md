@@ -4,6 +4,32 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M26 exit test; M26 done
+
+- `m26_exit.rs`: the verdicts of the 10 works items with their maps (tests,
+  probe files and cases, departures, hostile cases, backlog lines) and seven
+  guards. Its review found that departures built in code were counted by
+  call sites (rows in loops escaped): the seven tests now assert their row
+  counts. The probe row counts of `dom-xpath.json` (2,416) and
+  `dom-view-members.json` (364) were one too low in the docs.
+- Decisions for the owner's review of M26:
+  1. The canvas departures: lossless WebP (Chromium is lossy below quality
+     1), JPEG without chroma subsampling (pixels up to 172 levels off at
+     sharp color edges), the blur of thin shapes (cause unknown), no taint
+     for `drop-shadow(currentcolor)`, SVG bitmaps past swb's bitmap limits
+     refused (Chromium makes 100000 x 100).
+  2. Each worker that draws text loads its own system fonts (about 6 MiB;
+     128 workers about 0.8 GiB): a thread-safe `FontContext` is a larger
+     change, in the backlog.
+  3. The set values of the initial-value table: only keywords (46 of 52
+     measured other values still read the initial value).
+  4. GitHub's polyfill of `command` no longer runs, because swb has the
+     native members (the GitHub tests pass).
+  5. Before the M27 exit test: move the helpers that the M24 to M26 exit
+     tests copy into the shared exit guards (backlog).
+- Next: the owner's review of M26. After it: the M26 plan and results move
+  to the milestone records, then the M27 plan (editing and sockets).
+
 ## 2026-12-28: M26 maintenance and the exit measurements
 
 - Exit measurements at 76f0820a (`out/m26/exit/`): the 14 page fixtures
@@ -129,7 +155,7 @@ in commit messages, ADRs and other docs.
 ## 2026-12-27: M26 step 3, XPath
 
 - XPath 1.0 from the fork (ADR 0070), with Chromium 148's rules measured
-  in 2,415 probe rows; iterators become invalid after a change of their
+  in 2,416 probe rows; iterators become invalid after a change of their
   document's tree (a version per document, counted only after the first
   iterator).
 - Review fixes: the version count starts only for iterators; a throwing
