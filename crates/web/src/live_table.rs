@@ -1,5 +1,5 @@
-//! The objects of a runtime that hold a connection: `WebSocket`
-//! (`web_socket.rs`); ADR 0072 section 4. (M27 step 3 adds `EventSource`.)
+//! The objects of a runtime that hold a connection: `WebSocket` (`web_socket.rs`) and
+//! `EventSource` (`event_source.rs`); ADR 0072 section 4.
 //!
 //! A task and the network know such an object by an id, and the table is the only way
 //! from the id to the object. It does not hold the object: the collector keeps the object
@@ -125,6 +125,11 @@ impl LiveTable {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.borrow().is_empty()
+    }
+
+    /// The number of objects in the table.
+    pub(crate) fn len(&self) -> usize {
+        self.entries.borrow().len()
     }
 
     /// True if an object waits for an answer ([`Live::busy`]).

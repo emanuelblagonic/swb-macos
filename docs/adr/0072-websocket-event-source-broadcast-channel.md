@@ -1,12 +1,14 @@
 # ADR 0072: `WebSocket`, `EventSource` and `BroadcastChannel`
 
-- Status: accepted (M27 step 2: sections 1 to 7, `WebSocket`; step 3 adds `EventSource` and
-  `BroadcastChannel`)
+- Status: accepted (M27 step 2: sections 1 to 7, `WebSocket`; M27 step 3: sections 8 to 10,
+  `EventSource` and `BroadcastChannel`)
 - Date: 2026-12-28
 - Applies to: `crates/net/src/websocket/` (`mod.rs`, `dial.rs`, `head.rs`, `pump.rs`,
   `shared.rs`), `swb_net::Loader::open_socket`, `swb_net::Fetcher::socket_dialer`,
-  `crates/web/src/web_socket.rs`, `crates/web/src/live_table.rs`, `CloseEvent` in
-  `crates/web/src/events/misc.rs`, `crates/web/idl/html.idl`
+  `crates/web/src/web_socket.rs`, `crates/web/src/event_source.rs`,
+  `crates/web/src/broadcast_channel.rs`, `crates/web/src/message_port/channels.rs`,
+  `crates/web/src/live_table.rs`, `CloseEvent` in `crates/web/src/events/misc.rs`,
+  `swb_net::Request::event_stream`, `crates/web/idl/html.idl`
 - Source of the design: the swb-macos fork (CONTRIBUTORS.md), commit `9c082ed4` (its ADR
   0165). The code is adapted; every value is measured again in Chromium 148 on Linux with
   the probe tool (`tools/probes/websocket.json`, step 1). The fork's values are Chrome 159 on
@@ -171,6 +173,101 @@ pages are all `https:`.
 - **A worker in virtual time** has no wake-up from the network between its turns, so its
   sockets of a live network fail at once.
 
+### 8. `EventSource`
+
+`crates/web/src/event_source.rs`; the parser follows HTML §9.2
+(<https://html.spec.whatwg.org/multipage/server-sent-events.html>).
+
+- **The stream is the body of a `fetch()` in parts** (ADR 0058 section 5): the same loader,
+  cookies, CORS check, memory budget and back pressure, with `Accept: text/event-stream`,
+  `Cache-Control: no-cache` and `Last-Event-ID`, and `mode: cors`, `credentials: same-origin`
+  (`include` with `withCredentials`). The request has `Request::event_stream`: the browser
+  sets its `Cache-Control` and `Last-Event-ID`, not a script, so they ask for no CORS preflight
+  (measured, `es-cross-origin-reconnect`: none in Chromium 148). The page's task for an object
+  takes at most 16 parts of 64 KiB and fires one event, then queues the next task.
+- **The answer** opens the object only for the status 200 and the type `text/event-stream`
+  (case does not matter; a parameter does not matter, except `charset`, which must be UTF-8:
+  `charset=iso-8859-1` ends the object in Chromium 148, a measured rule that the standard does
+  not have). Another status or type ends it (`readyState` 2, one `error`), and so does a CORS
+  failure (the console says why, as Chromium's does). A redirect is followed. A network error
+  and the end of the stream fire `error`, set `readyState` to 0 and connect again after the
+  reconnection time: 3 s, or the last `retry` of the stream clamped to 100 ms .. one day (`retry:
+  0` must not make a loop without a pause).
+- **The parser** reads lines ended by CR, LF or CRLF in parts of any size, a byte order mark at
+  the start of the stream only, the fields `data`, `event`, `id` and `retry` (digits only), and
+  comments. An `id` with NUL is ignored. The text is decoded as UTF-8 with U+FFFD for bad
+  bytes. `Last-Event-ID` is the id of the last complete block, so an event that did not end is
+  lost with its id. A `MessageEvent` has `data`, `origin` (that of the stream's last URL) and
+  `lastEventId`; an event with another name than `message` goes to the listeners of that name.
+- **Limits.** 256 objects that are not closed in a runtime (the next one fails at once, with a
+  warning that appears 20 times in a process); 32 streams in a page (ADR 0058: bodies in stream
+  mode; a response past it is cancelled and the object connects again later); 64 MiB for one
+  event or one line that has not ended (the object fails); the events of one id share its
+  string (the fork's review found gigabytes for short events after a long `id`); at most 16
+  parts of 64 KiB per task.
+- **Life.** The collector keeps an object that is not closed and has any listener or handler
+  (the names of the events are the server's, so any listener can hear one). An object that
+  nothing keeps is freed, and its body is cancelled. A closed object, a document that goes
+  (a removed frame, a navigation), a worker that ends and a page that is dropped end the
+  object without an event. Chromium fires one `error` at the object of a removed frame (a
+  listener in another window hears it); swb does not (departure of `es-in-a-removed-frame`).
+  When the user stops the loading of a page, the objects whose request is in flight close
+  without an event (`drop_requests`); Chromium's behaviour there is not measured.
+- **Replays** (a fetcher without a network): a recorded stream arrives whole (the body of a
+  request in virtual time or without a live network) and its end is the end of the stream, so
+  the object reconnects as for a real end; a URL without a record ends the object (the error
+  of the fixture is final). **Virtual time**: the request is work of the page like a `fetch()`;
+  once the head is there, the stream is not (`open_alone` reads outside the table of bodies).
+  A worker in virtual time has no wake-up for parts, so its streams of a live network fail at
+  once.
+- **Tests**: `swb-automation`'s `event_source_probe.rs` runs the 18 cases of
+  `tools/probes/event-source.json` in swb against the simulated probe server (`answers`,
+  `parts`, `hold_ms` and `cut` through `Fetcher::fetch_stream`) and compares them with the
+  values of Chromium 148 (`crates/engine/tests/data/event-source.json`); `crates/engine/tests/
+  sockets.rs` has the real network path (reconnection with `Last-Event-ID`, failures, the
+  collector, documents, workers, limits, replays, virtual time); the hostile cases are in
+  `tools/swbtools/hostile_cases/event_streams.py`.
+
+### 9. `BroadcastChannel`
+
+`crates/web/src/broadcast_channel.rs` and `crates/web/src/message_port/channels.rs`
+(<https://html.spec.whatwg.org/multipage/web-messaging.html#broadcasting-to-other-browsing-contexts>).
+
+- **A channel is an entry of the port hub** (ADR 0031, ADR 0057) without a partner: it has the
+  queue, the tasks, the byte budget and the mails between threads of a `MessagePort`. The hub
+  finds the channels of a name by the storage key of the document: its origin, and for a
+  third-party frame the top-level site too (the key of `localStorage`). A document with an
+  opaque origin and a worker with a `data:` URL have a key of their own, so a sandboxed frame
+  reaches nobody (measured: `bc-sandboxed-frame`). A worker has the key of its owner.
+- **`postMessage()`** serializes the value at the call (`DataCloneError` for a value that cannot
+  be cloned; the transfer list is ignored: the method has one argument) and delivers one task
+  to every other open channel of the same key and name in the documents and workers of the
+  page, frames included, in the order of the posts. The sender gets nothing. The receivers are
+  those that are open at the call; a channel opened later does not get the message. `origin` is
+  that of the sender. A message counts in the budget of the sender once per receiver (each
+  deserializes it); if the budget cannot hold a copy for every receiver, none gets the message
+  (Chromium has no such budget and delivers to all; a departure that only a hostile page sees). A closed channel throws `InvalidStateError` before it serializes.
+- **Life.** `close()`, and the collector freeing the object, remove the entry and the messages
+  that wait. The collector keeps a channel that has a `message` or `messageerror` listener and is
+  not closed, because another document can always reach it.
+- **Limits**: a channel is one place of the 65,536 ports of a runtime's budget
+  (`RangeError: Too many message ports`); the messages are those of a `MessagePort`
+  (ADR 0057 section 6).
+- **No tabs.** The fork's `BroadcastGroup` (`Page::set_broadcast_group`) reached other tabs of
+  one process. swb has one page per window and no plan for messages between pages, so a
+  channel reaches the documents and workers of its page only.
+- **Tests**: `broadcast_probe.rs` runs the 19 cases of `tools/probes/broadcast-channel.json`
+  against Chromium 148's values (departures: the geometry interfaces are not cloned, a lone
+  surrogate in the name); `crates/engine/tests/sockets.rs` has frames, workers, a sandbox,
+  the collector and separate pages; the hostile cases have 100,000 channels and a storm with 8
+  workers.
+
+### 10. Closes the backlog items
+
+The `EventSource` and `BroadcastChannel` rows of the roadmap backlog (the ADR 0031 section 13
+departure "no `BroadcastChannel`" and the `/bc` row of `worker_global.rs`) are gone: the
+`message_channel.rs` and `frames/messages.rs` tables have no row for them.
+
 ## Consequences
 
 - `rustix` (`poll`) and `tungstenite` are direct dependencies of `swb-net`.
@@ -182,4 +279,7 @@ pages are all `https:`.
   ancestor of an `https:` frame.
 - The IDL was written from the known interfaces and compared with Chromium 148, not with the
   text of the standard.
-- Sections 8 and following (`EventSource`, `BroadcastChannel`) come with M27 step 3.
+- A closed `EventSource` ends its connection when its server sends or closes (ADR 0058
+  section 5: a loader thread in a blocking read cannot be woken). A server that sends nothing
+  for an hour keeps the socket for an hour; at most 32 streams of a page and 32 detached ones
+  hold threads.

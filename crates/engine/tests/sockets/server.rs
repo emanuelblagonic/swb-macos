@@ -1,5 +1,5 @@
-//! A server on 127.0.0.1 for the tests of `WebSocket`: each connection has a thread and
-//! answers one request. The path says what it does.
+//! A server on 127.0.0.1 for the tests of `WebSocket` and `EventSource`: each connection has
+//! a thread and answers one request. The path says what it does.
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -114,14 +114,15 @@ fn serve(mut stream: TcpStream, shared: &Shared) {
     };
     let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
     shared.note(format!(
-        "{path} origin={} cookie={}",
+        "{path} origin={} cookie={} id={}",
         header(&head, "origin").unwrap_or("-"),
         header(&head, "cookie").unwrap_or("-"),
+        header(&head, "last-event-id").unwrap_or("-"),
     ));
     // A test that ended closes the connections: errors of the streams say nothing.
     match header(&head, "sec-websocket-key") {
         Some(key) => drop(socket(stream, &path, key, &head, shared)),
-        None => drop(http(stream, &path)),
+        None => drop(http(stream, &path, &head, shared)),
     }
 }
 
@@ -183,16 +184,50 @@ fn socket(
 
 // ----- HTTP -----
 
-fn http(mut stream: TcpStream, path: &str) -> std::io::Result<()> {
-    let (status, extra, body) = match path {
-        "/page.html" | "/frame.html" => {
-            (200, "Set-Cookie: page=1\r\n", "<!DOCTYPE html><p>page</p>")
+fn http(mut stream: TcpStream, path: &str, head: &str, shared: &Shared) -> std::io::Result<()> {
+    let origin = header(head, "origin").unwrap_or("*");
+    let cors = format!(
+        "Access-Control-Allow-Origin: {origin}\r\nAccess-Control-Allow-Credentials: true\r\n"
+    );
+    let (status, kind, extra, body, stays) = match path {
+        "/page.html" | "/frame.html" => (
+            200,
+            "text/html",
+            "Set-Cookie: page=1\r\n",
+            "<!DOCTYPE html><p>page</p>",
+            false,
+        ),
+        // The first connection ends, the next one knows the id and stays.
+        "/events" | "/shared-events" => {
+            let extra = if path == "/events" { "" } else { cors.as_str() };
+            let body = match header(head, "last-event-id") {
+                None => {
+                    "\u{feff}retry: 120\nid: 7\ndata: one\n\n: comment\nevent: add\ndata: two\ndata: lines\n\ndata: lost"
+                }
+                Some(_) => "data: again\n\n",
+            };
+            let stays = header(head, "last-event-id").is_some();
+            (200, "text/event-stream; charset=utf-8", extra, body, stays)
         }
-        _ => (404, "", "not found"),
+        // A stream that stays open, as an event stream of a chat does.
+        "/hold" => (200, "text/event-stream", "", ": hold\n\n", true),
+        "/no-cors" => (200, "text/event-stream", "", "data: secret\n\n", false),
+        "/not-events" => (200, "text/plain", "", "data: x\n\n", false),
+        _ => (404, "text/event-stream", "", "data: x\n\n", false),
     };
     write!(
         stream,
-        "HTTP/1.1 {status} X\r\nContent-Type: text/html\r\nConnection: close\r\n{extra}\r\n{body}"
+        "HTTP/1.1 {status} X\r\nContent-Type: {kind}\r\nConnection: close\r\n{extra}\r\n{body}"
     )?;
-    stream.flush()
+    stream.flush()?;
+    if stays {
+        // Until the client is gone. A stream that the page closed ends when the server sends
+        // (the loader's thread waits in a read, ADR 0058 section 5), so the server sends a
+        // comment line now and then, as the servers of event streams do.
+        while stream.write_all(b": ping\n\n").is_ok() && stream.flush().is_ok() {
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        shared.note(format!("eof {path}"));
+    }
+    Ok(())
 }

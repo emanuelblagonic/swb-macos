@@ -1206,6 +1206,13 @@ pub trait EngineHost: Any {
         None
     }
 
+    /// True if requests go to servers, whose answer can last for ever (the
+    /// stream of an `EventSource`, ADR 0072). The default is a host without a
+    /// network.
+    fn is_live(&self) -> bool {
+        false
+    }
+
     /// Drops the call `id` of [`EngineHost::start_api_fetch`] (its signal
     /// aborted): a queued request is not sent, and the result of one in
     /// flight is ignored.

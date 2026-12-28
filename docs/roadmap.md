@@ -912,7 +912,7 @@ main):
    `net/src/loader.rs`, `network/http.rs`, `web/src/runtime.rs`,
    `engine/src/page/agents.rs`, `engine/src/workers/`), 6dba543a and
    86acd459 (only these files).
-3. Works item 3. Fork: 9c082ed4 (`web/src/event_source.rs`,
+3. Works item 3 (done, results below). Fork: 9c082ed4 (`web/src/event_source.rs`,
    `broadcast_channel.rs`, `message_port/channels.rs`, `hub.rs`).
 4. Works item 4, in two steps if the implementer hands back a part:
    4a (typing, Enter, deletion, the events) and 4b (undo, text controls).
@@ -980,6 +980,26 @@ main):
   bound of a turn too; the Rust test server got the step 1 review fixes;
   the 1.fm test ignores only the two known console lines; ADR 0072 states
   the resolver look-up that cannot be stopped.
+
+### M27 step 3: results (2026-12-28)
+
+- `EventSource` (ADR 0072 section 8): the stream is the body of a
+  `fetch()` in parts; the parser of HTML §9.2, reconnection with `retry`
+  and `Last-Event-ID` (no preflight), the end on another status, type or
+  charset and on a CORS failure; limits of 256 objects, 32 streams of a
+  page, 64 MiB for an event.
+- `BroadcastChannel` (section 9): an entry of the port hub by storage key
+  and name, between the documents, frames and workers of a page; not
+  between pages.
+- The 18 cases of `event-source.json` and the 19 of
+  `broadcast-channel.json` match Chromium 148 but for three departures
+  (an `error` at the object of a removed frame, the geometry interfaces
+  in the clone, a lone surrogate in a name). Measured and not in the
+  fork: a charset other than UTF-8 ends the stream. Six hostile cases.
+- Review: one must-fix (the build: step 2's review had removed a method
+  that this step calls). Fixed: a broadcast reaches all receivers or
+  none when the budget cannot hold a copy for each. Known gap (backlog):
+  a closed stream keeps its connection until the server sends or closes.
 
 ## M28: CSS and rendering (planned)
 
@@ -4013,8 +4033,8 @@ findings to the area where they belong.
 - `navigator.plugins` and `mimeTypes` are empty, as in Chromium's headless
   shell; headful Chrome lists five PDF plugins. Pages that check
   `plugins.length` can take swb for a headless browser. (M9)
-- Message ports, found in feature 9: no `BroadcastChannel` and no
-  `MessageEvent.userActivation`; the port registry is per runtime (the
+- Message ports, found in feature 9: no `MessageEvent.userActivation`
+  (`BroadcastChannel` exists since M27 step 3); the port registry is per runtime (the
   frames work makes it page-level, with `Task::PortMessage` going to the
   owner's runtime); `initMessageEvent` with a `source` that is another kind
   of `EventTarget` is not measured; a hanging task count keeps a port alive
@@ -4985,6 +5005,17 @@ findings to the area where they belong.
   or 999 (`tungstenite` answers first) and for invalid UTF-8 in a close frame; `new
   WebSocket('ws://a b/')` (the URL parser; Chromium escapes the space); Chromium 148 sends no
   `Accept-Language` in the handshake and swb follows it (a normal Chrome may send one).
+- `EventSource` and `BroadcastChannel` (M27 step 3, ADR 0072 sections 8 to 10) leftovers: a
+  closed `EventSource` ends its TCP connection only when its server sends or closes (a loader
+  thread in a blocking read, ADR 0058 section 5; at most 32 detached streams hold threads);
+  Chromium fires one `error` at the `EventSource` of a removed frame (swb fires none);
+  Chromium ends an event stream with a `charset` other than UTF-8 (measured for
+  `iso-8859-1`; the spelling `utf8` and other labels are not measured); a Chromium page can
+  have more than 32 open streams (HTTP/2 shares one connection; swb has a thread per stream);
+  `BroadcastChannel` does not reach other pages (no group of pages, the fork's
+  `BroadcastGroup`); the structured clone has no `DOMRect`, `DOMPoint` and `DOMMatrix`
+  (`bc-clone`), and a `DOMString` name with a lone surrogate becomes U+FFFD
+  (`bc-names`); the `EventSource` of a worker in virtual time fails at once.
 - A document in a sandbox that comes from http(s) makes Blob URLs
   `blob:http://...` instead of `blob:null/...`, so it cannot make a worker
   of its own Blob (`SecurityError`). A `srcdoc` document is right. Older
@@ -5061,7 +5092,7 @@ findings to the area where they belong.
   `no-cors`, no CORS check); `object` and `embed` load nothing; image maps do
   not work (a click on an `area`); the track of a `video` with
   `preload=none` is not requested; the requests of a style sheet's `@import`
-  do not exist; `EventSource` does not exist; a frame has no session-history
+  do not exist; a frame has no session-history
   entries of its own, so a refresh in a frame never adds one. A `data:` URL in
   a top-level refresh is refused (as Chromium), but a script's navigation to one
   is still allowed (the item about `is_loadable`).
@@ -6406,7 +6437,8 @@ findings to the area where they belong.
   - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache` (an
     assertion on the bytes, `crates/net/src/media/tests.rs:862`; failed once
     in the M19 step 5b check; passed alone 3 of 3; M27 step 2 in `just
-    check` while two agents built, 3 of 3 alone).
+    check` while two agents built, 3 of 3 alone; M27 step 3 the same, 10 of
+    10 alone: it fails only beside the other test binaries).
   - `race_frames.rs` (3 of 5 tests failed in the full check of M19 step 4b:
     the race never started, `Game.screen.race` undefined; passed alone 3 of
     3; four copies at once fail the same 3 tests in about 14 s, also at

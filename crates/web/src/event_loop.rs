@@ -77,6 +77,9 @@ pub(crate) enum Task {
     /// A step of a read of a whole body (`text()`, `json()` and the others of
     /// the Body mixin, `fetch/consume.rs`): the id of the read.
     BodyRead(u64),
+    /// The next event of an `EventSource`, or the end of the time before its
+    /// next connection (`event_source.rs`): its place in the table.
+    EventSource { id: u64, reconnect: bool },
     /// The next part of a `fetch()` body arrived, or the virtual clock shows
     /// the next part of a staged body (the networking task source,
     /// `fetch/network.rs`): the tag of the body.

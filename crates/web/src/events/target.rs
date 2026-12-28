@@ -60,6 +60,10 @@ pub(crate) struct TargetData {
     pub(crate) offscreen: Option<Box<crate::canvas_offscreen::OffscreenData>>,
     /// The connection of a `WebSocket` (`web_socket.rs`).
     pub(crate) socket: Option<Box<crate::web_socket::SocketState>>,
+    /// The stream of an `EventSource` (`event_source.rs`).
+    pub(crate) event_source: Option<Box<crate::event_source::SourceState>>,
+    /// The state of a `BroadcastChannel` (`broadcast_channel.rs`).
+    pub(crate) channel: Option<Box<crate::broadcast_channel::ChannelState>>,
 }
 
 impl TargetData {
@@ -67,6 +71,11 @@ impl TargetData {
     /// the objects that something outside the heap can wake.
     pub(crate) fn hears(&self, kinds: &[&str]) -> bool {
         kinds.iter().any(|kind| self.listeners.has_kind(kind))
+    }
+
+    /// True if there is a listener or a handler for any event.
+    pub(crate) fn hears_anything(&self) -> bool {
+        self.listeners.count() > 0
     }
 }
 
@@ -111,6 +120,8 @@ impl GenericData for TargetData {
             + self.xhr.as_ref().map_or(0, |x| x.heap_size())
             + self.reader.as_ref().map_or(0, |r| r.heap_size())
             + self.offscreen.as_ref().map_or(0, |o| o.heap_size())
+            + self.event_source.as_ref().map_or(0, |s| s.heap_size())
+            + self.channel.as_ref().map_or(0, |c| c.heap_size())
     }
 }
 

@@ -89,6 +89,7 @@ MODULES = (
     "control_members",
     "declarative_roots",
     "sockets",
+    "event_streams",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

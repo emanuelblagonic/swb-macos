@@ -2570,6 +2570,31 @@ impl MessageEventInit {
     }
 }
 
+/// The dictionary `EventSourceInit`.
+#[derive(Clone, Debug)]
+pub struct EventSourceInit {
+    /// `withCredentials`.
+    pub with_credentials: bool,
+}
+
+impl EventSourceInit {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<EventSourceInit> {
+        let object = b::convert::dictionary_object(value, "EventSourceInit")?;
+        let v = b::convert::member(rt, object, "withCredentials")?;
+        let with_credentials = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("withCredentials", "EventSourceInit"))? };
+        Ok(EventSourceInit { with_credentials })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.with_credentials))?;
+        b::to_js::dictionary_member(rt, object, "withCredentials", value)?;
+        Ok(object.into())
+    }
+}
+
 /// The dictionary `CloseEventInit`.
 #[derive(Clone, Debug)]
 pub struct CloseEventInit {

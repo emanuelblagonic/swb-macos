@@ -302,6 +302,11 @@ impl Network {
         self.loader.open_socket(request, wake)
     }
 
+    /// True if the requests go to servers.
+    pub(super) fn is_live(&self) -> bool {
+        self.loader.is_live()
+    }
+
     /// [`Network::start`] for the fetch `module` of the module map. False if the queue does
     /// not take it.
     pub(super) fn start_module(&mut self, request: Request, now: f64, module: u64) -> bool {

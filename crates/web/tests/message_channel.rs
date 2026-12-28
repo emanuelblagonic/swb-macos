@@ -27,12 +27,6 @@ use swb_web::{ClockMode, ScriptRuntime};
 /// index, swb's value, why).
 const SWB_VALUES: &[Departure] = &[
     (
-        "api",
-        7,
-        r#""undefined""#,
-        "swb has no BroadcastChannel (ADR 0031 section 13); the query asks for this one value, so the other answers stay compared",
-    ),
-    (
         "order",
         14,
         r#"["qm", "p1", "p2", "m"]"#,
@@ -49,12 +43,6 @@ const SWB_VALUES: &[Departure] = &[
         6,
         r#""data,origin,lastEventId,source,ports,initMessageEvent,constructor""#,
         "MessageEvent has no `userActivation` (no UserActivation interface); the query asks for the property names only, so the other answers stay compared",
-    ),
-    (
-        "from-frames",
-        5,
-        r#""undefined""#,
-        "swb has no BroadcastChannel (ADR 0031 section 13); the query is in the probe file for this value only",
     ),
     (
         "from-frames",

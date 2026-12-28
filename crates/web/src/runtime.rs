@@ -162,6 +162,8 @@ struct ThreadParts {
     /// Whether the owner is a secure context, which the worker is too (HTML "run a worker",
     /// the Secure Contexts "is a secure context" of a worker global).
     secure: bool,
+    /// The key of the `BroadcastChannel`s.
+    broadcast_key: Arc<str>,
 }
 
 impl Surroundings {
@@ -196,6 +198,7 @@ impl Surroundings {
                 url: surroundings.url,
                 stop,
                 secure: surroundings.secure,
+                broadcast_key: surroundings.broadcast_key,
             }),
             shared: AgentShared {
                 page: surroundings.page,
@@ -411,10 +414,12 @@ impl ScriptRuntime {
     }
 
     /// True if something outside the runtime can still wake a script, or a script can
-    /// reach something outside: an open `MessagePort`, or a `WebSocket` that is not closed.
+    /// reach something outside: an open `MessagePort` or `BroadcastChannel`, a `WebSocket` or
+    /// an `EventSource` that is not closed.
     pub fn has_open_port(&self) -> bool {
         self.ports.has_open_port()
-            || crate::state::state(&self.rt).is_ok_and(|app| !app.sockets.is_empty())
+            || crate::state::state(&self.rt)
+                .is_ok_and(|app| !app.sockets.is_empty() || !app.event_sources.is_empty())
     }
 
     fn build(
@@ -496,6 +501,7 @@ impl ScriptRuntime {
             if let Some(budgets) = &budgets {
                 state.doc.timers.join_page(budgets);
             }
+            state.doc.broadcast_key = Some(thread.broadcast_key);
             worker = Some(thread.url);
             state.console_worker.clone_from(&worker);
             rt.set_termination_handle(thread.stop);
@@ -1116,6 +1122,11 @@ impl ScriptRuntime {
                     crate::web_socket::run_task(rt, id).map_err(task_error)
                 })
             }),
+            Task::EventSource { id, reconnect } => self.task("an EventSource", |rt| {
+                with_listener_checkpoints(rt, |rt| {
+                    crate::event_source::run_task(rt, id, reconnect).map_err(task_error)
+                })
+            }),
             Task::FileReader {
                 id,
                 generation,
@@ -1395,9 +1406,10 @@ impl ScriptRuntime {
         }
     }
 
-    /// Closes the connections of the `WebSocket` objects.
+    /// Closes the connections of the `WebSocket` and `EventSource` objects.
     fn end_connections(&mut self) {
         crate::web_socket::end(&mut self.rt, None);
+        crate::event_source::end(&mut self.rt, None);
     }
 
     /// Stops the document's scripts: no task, job or callback runs again. So what waits

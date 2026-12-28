@@ -1872,6 +1872,47 @@ interface MessageChannel {
   readonly attribute MessagePort port2;
 };
 
+// BroadcastChannel (HTML §9.5.2) and EventSource (HTML §9.2): ADR 0072. The blocks were
+// written down without the pages of the standard at hand; the members and their types
+// were compared with Chromium 148, whose order they have.
+[Exposed=(Window,Worker)]
+interface BroadcastChannel : EventTarget {
+  constructor(DOMString name);
+
+  readonly attribute DOMString name;
+  attribute EventHandler onmessage;
+  attribute EventHandler onmessageerror;
+
+  undefined close();
+  undefined postMessage(any message);
+};
+
+[Exposed=(Window,Worker)]
+interface EventSource : EventTarget {
+  constructor(USVString url, optional EventSourceInit eventSourceInitDict = {});
+
+  readonly attribute USVString url;
+  readonly attribute boolean withCredentials;
+
+  // ready state
+  readonly attribute unsigned short readyState;
+
+  // networking
+  attribute EventHandler onopen;
+  attribute EventHandler onmessage;
+  attribute EventHandler onerror;
+
+  const unsigned short CONNECTING = 0;
+  const unsigned short OPEN = 1;
+  const unsigned short CLOSED = 2;
+
+  undefined close();
+};
+
+dictionary EventSourceInit {
+  boolean withCredentials = false;
+};
+
 // WebSocket and CloseEvent of the WebSockets Standard
 // (https://websockets.spec.whatwg.org/, with the same licence): ADR 0072. The blocks
 // were written down without the pages of the standard at hand; the members and their

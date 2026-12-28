@@ -309,7 +309,7 @@ pub(crate) fn unsafe_request_header_names(headers: &Headers) -> Vec<String> {
 pub(crate) fn needs_preflight(request: &Request) -> bool {
     request.use_cors_preflight
         || !request.method.is_cors_safelisted()
-        || !unsafe_request_header_names(&request.headers).is_empty()
+        || (!request.event_stream && !unsafe_request_header_names(&request.headers).is_empty())
 }
 
 /// The preflight request for `request`: `OPTIONS`, no credentials, and the
@@ -777,6 +777,8 @@ mod tests {
         let mut r = request(Method::Get, CredentialsMode::Omit);
         r.headers.append("X-Token", "1");
         assert!(needs_preflight(&r));
+        r.event_stream = true;
+        assert!(!needs_preflight(&r));
     }
 
     #[test]

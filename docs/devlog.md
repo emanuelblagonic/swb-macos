@@ -4,6 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M27 step 3, EventSource and BroadcastChannel
+
+- `EventSource` on the streaming bodies of `fetch()` and
+  `BroadcastChannel` on the port hub, from the fork's 9c082ed4 (ADR 0072
+  sections 8 to 10), measured again in Chromium 148. The simulated probe
+  server of the Rust tests got per-request answers, timed parts and held
+  bodies.
+- Decision: no messages between pages (the fork's `BroadcastGroup` for
+  tabs stays out); a broadcast that the budget cannot copy to every
+  receiver goes to none.
+- Learned: the step was built on step 2 before its review fixes, and one
+  fix removed a method as unused that this step calls; the stacked base
+  did not compile until the method came back. A review fix that removes
+  code must check the next step's patch.
+
 ## 2026-12-28: M27 step 2, WebSocket
 
 - `WebSocket` and `CloseEvent` from the fork's 9c082ed4 (ADR 0072),

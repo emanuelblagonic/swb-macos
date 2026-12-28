@@ -46,11 +46,11 @@ const CHROMIUM: &str = include_str!("data/worker-global.json");
 /// that swb gets leaves the list.
 const MISSING: &str = "\
     AsyncDisposableStack AudioData AudioDecoder AudioEncoder BackgroundFetchManager \
-    BackgroundFetchRecord BackgroundFetchRegistration BroadcastChannel \
+    BackgroundFetchRecord BackgroundFetchRegistration \
     CSSSkewX CSSSkewY Cache CacheStorage \
     CreateMonitor CropTarget \
     DOMQuad DOMStringList DisposableStack EncodedAudioChunk \
-    EncodedVideoChunk EventSource FileList FileReaderSync FileSystemDirectoryHandle \
+    EncodedVideoChunk FileList FileReaderSync FileSystemDirectoryHandle \
     FileSystemFileHandle FileSystemHandle FileSystemObserver FileSystemSyncAccessHandle \
     FileSystemWritableFileStream FontFace GPU GPUAdapter GPUAdapterInfo GPUBindGroup \
     GPUBindGroupLayout GPUBuffer GPUBufferUsage GPUCanvasContext GPUColorWrite \
@@ -132,7 +132,6 @@ const NO_API: &str = "the API is missing";
 /// Where a value of swb departs from Chromium's: the case, the JSON pointer,
 /// swb's value, and why.
 const DEPARTURES: &[(&str, &str, &str, &str)] = &[
-    ("worker-global-scope", "/bc", "\"undefined\"", NO_API),
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
     ("worker-global-scope", "/idb", "\"undefined\"", NO_API),
     ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),

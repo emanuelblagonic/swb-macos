@@ -75,8 +75,10 @@
 //! - Network APIs: `fetch` (`fetch()`, `Headers`, `Request`,
 //!   `Response`), `xhr` (`XMLHttpRequest`) and `file_api` (`Blob`, `File`,
 //!   `FormData`, `FileReader`, Blob URLs).
-//! - Connections that stay (ADR 0072): `web_socket` (`WebSocket`, `CloseEvent`), with
-//!   `live_table` (the objects by id, and which of them the collector keeps).
+//! - Connections that stay (ADR 0072): `web_socket` (`WebSocket`, `CloseEvent`) and
+//!   `event_source` (`EventSource`), with `live_table` (the objects by id, and which of
+//!   them the collector keeps); `broadcast_channel` (`BroadcastChannel`, over the hub of
+//!   the message ports).
 //! - Streams (ADR 0058): `streams` (`ReadableStream` with its default reader
 //!   and controller, `tee`, async iteration, the queuing strategies).
 //! - Other services: `clipboard` (`navigator.clipboard`) and
@@ -109,6 +111,7 @@ mod animation_frames;
 mod animations;
 mod base64;
 pub mod bindings;
+mod broadcast_channel;
 mod canvas_2d;
 mod canvas_bitmap;
 mod canvas_blob;
@@ -133,6 +136,7 @@ mod dom_matrix;
 mod domain;
 mod errors;
 mod event_loop;
+mod event_source;
 mod events;
 mod fetch;
 mod file_api;

@@ -135,6 +135,11 @@ impl StorageKey {
         }
     }
 
+    /// The key as text: `BroadcastChannel`s with equal keys and names reach each other.
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
     /// The bytes of the key.
     fn len(&self) -> usize {
         self.text.len()

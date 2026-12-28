@@ -674,12 +674,12 @@ impl Incoming {
     /// The first read of `body`: the body goes to stream mode, unless it is
     /// pinned to collect mode. The thread's stream hook runs (the loader
     /// moves the thread out of its pool, M22 step 6 review); if it fails,
-    /// the body is pinned to collect mode.
-    pub fn want_stream(&self) {
+    /// the body is pinned to collect mode. True if the body is in stream mode.
+    pub fn want_stream(&self) -> bool {
         let hook = {
             let mut inner = self.lock();
             if inner.mode != Mode::Collect {
-                return;
+                return inner.mode == Mode::Stream;
             }
             inner.mode = Mode::Stream;
             inner.on_stream.take()
@@ -690,7 +690,9 @@ impl Incoming {
             && !hook()
         {
             self.pin_collect();
+            return false;
         }
+        true
     }
 
     /// True if the thread waits for room (stream mode with a full buffer).

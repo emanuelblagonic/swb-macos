@@ -862,6 +862,12 @@ impl Loader {
         self.shared.open_socket(request, &self.body_wake)
     }
 
+    /// True if the fetcher talks to servers: a connection can then stay open
+    /// for ever. A replay has none.
+    pub fn is_live(&self) -> bool {
+        self.shared.fetcher.socket_dialer().is_some()
+    }
+
     /// The budget that all media resources of this loader share (512 MiB,
     /// [`PAGE_BUDGET_BYTES`]).
     pub fn media_budget(&self) -> &Arc<ByteBudget> {
@@ -953,6 +959,11 @@ impl LoaderHandle {
     /// the limits.
     pub fn open_socket(&self, request: SocketRequest, wake: &Arc<BodyWake>) -> Option<Socket> {
         self.shared.open_socket(request, wake)
+    }
+
+    /// [`Loader::is_live`].
+    pub fn is_live(&self) -> bool {
+        self.shared.fetcher.socket_dialer().is_some()
     }
 
     /// Another handle of the same loader, for a thread that this one starts.

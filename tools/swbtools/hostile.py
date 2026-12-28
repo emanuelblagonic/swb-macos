@@ -26,6 +26,7 @@ from pathlib import Path
 
 from swbtools import hostile_live, paths, swb, webgl
 from swbtools.hostile_cases import CASES, Case
+from swbtools.hostile_cases.event_streams import serve_event_stream
 from swbtools.hostile_cases.referrer import serve_refresh
 from swbtools.hostile_cases.sockets import serve_socket
 from swbtools.procfs import status_kib
@@ -260,8 +261,10 @@ class StallServer:
     MiB, `/endless...` a body without an end (M22 step 6), any other path a
     short script at once. In mode `refresh` (M25 step 1) the path decides, see
     `serve_refresh`. In mode `sockets` (M27 step 2) the path decides, see `serve_socket`: WebSocket
-    handshakes that never answer, sockets that stay open, flood or close at once. The page finds
-    its port in the text `__PORT__`.
+    handshakes that never answer, sockets that stay open, flood or close at once. In mode
+    `event_streams` (M27 step 3) see `serve_event_stream`: streams that hold, end at once, send
+    one long `id` and short events, or one endless line. The page finds its port in the text
+    `__PORT__`.
 
     The media modes (M14 feature 10a) serve the file of the request's path
     from the case's directory: `endless` answers 200 without a length, sends
@@ -336,6 +339,8 @@ class StallServer:
                         serve_refresh(self, request)
                     elif mode == "sockets":
                         serve_socket(self, request)
+                    elif mode == "event_streams":
+                        serve_event_stream(self, request)
                     elif mode == "mixed":
                         path = request[0].split(" ")[1] if request else ""
                         if path.startswith("/never"):

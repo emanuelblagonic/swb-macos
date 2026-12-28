@@ -892,6 +892,10 @@ impl swb_web::EngineHost for DocumentState {
         self.loader.open_socket(request)
     }
 
+    fn is_live(&self) -> bool {
+        self.loader.is_live()
+    }
+
     fn cancel_api_fetch(&mut self, id: u64) {
         self.cancel_api_fetch(id);
     }

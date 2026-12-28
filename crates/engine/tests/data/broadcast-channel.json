@@ -1,0 +1,583 @@
+{
+  "cases": [
+    {
+      "name": "bc-basic",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const log = [];\n  const a = new BroadcastChannel('x'), b = hear('b', new BroadcastChannel('x'), log), c = hear('c', new BroadcastChannel('y'), log);\n  hear('a', a, log);\n  const seen = [];\n  b.addEventListener('message', e => seen.push([e.type, e.constructor.name, e.target === b, e.currentTarget === b, e.bubbles, e.cancelable, e.isTrusted, e.eventPhase, e.origin === location.origin, e.lastEventId, e.source, e.ports.length, Array.isArray(e.ports), Object.isFrozen(e.ports), e.data]));\n  const r = a.postMessage({n: 1});\n  log.push('sync-after-post:' + r);\n  await sleep(100);\n  return {log, seen, names: [a.name, b.name, c.name], handlers: [new BroadcastChannel('z').onmessage, new BroadcastChannel('z').onmessageerror]};\n})()",
+          "value": {
+            "log": [
+              "sync-after-post:undefined",
+              "b:{\"n\":1}"
+            ],
+            "seen": [
+              [
+                "message",
+                "MessageEvent",
+                true,
+                true,
+                false,
+                false,
+                true,
+                2,
+                true,
+                "",
+                null,
+                0,
+                true,
+                true,
+                {
+                  "n": 1
+                }
+              ]
+            ],
+            "names": [
+              "x",
+              "x",
+              "y"
+            ],
+            "handlers": [
+              null,
+              null
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-names",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const [k, v] of [['undefined', undefined], ['null', null], ['number', 1], ['object', {}], ['empty', ''], ['true', true], ['array', [1, 2]], ['toString', {toString() { return 'ts'; }}], ['long', 'n'.repeat(10000)], ['lone', '\\ud800'], ['unicode', 'é€😀']]) {\n    out[k] = T(() => { const c = new BroadcastChannel(v); const n = c.name; c.close(); return JSON.stringify(n.length > 20 ? n.length : n); });\n  }\n  out.noArgs = T(() => new BroadcastChannel());\n  out.noNew = T(() => BroadcastChannel('x'));\n  out.symbol = T(() => new BroadcastChannel(Symbol('s')));\n  out.readonly = T(() => { const c = new BroadcastChannel('q'); c.name = 'other'; return c.name; });\n  const log = [];\n  const l = hear('lower', new BroadcastChannel('x'), log), u = hear('upper', new BroadcastChannel('X'), log), e1 = hear('empty', new BroadcastChannel(''), log), e2 = new BroadcastChannel(''), n1 = hear('null', new BroadcastChannel(null), log), n2 = new BroadcastChannel('null'), s1 = hear('1', new BroadcastChannel(1), log), s2 = new BroadcastChannel('1');\n  new BroadcastChannel('x').postMessage('to x'); e2.postMessage('to empty'); n2.postMessage('to null'); s2.postMessage('to 1');\n  await sleep(100);\n  out.log = log.sort();\n  return out;\n})()",
+          "value": {
+            "undefined": "\"undefined\"",
+            "null": "\"null\"",
+            "number": "\"1\"",
+            "object": "\"[object Object]\"",
+            "empty": "\"\"",
+            "true": "\"true\"",
+            "array": "\"1,2\"",
+            "toString": "\"ts\"",
+            "long": "10000",
+            "lone": "\"\\ud800\"",
+            "unicode": "\"é€😀\"",
+            "noArgs": "TypeError: Failed to construct 'BroadcastChannel': 1 argument required, but only 0 present.",
+            "noNew": "TypeError: Failed to construct 'BroadcastChannel': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
+            "symbol": "TypeError: Failed to construct 'BroadcastChannel': Cannot convert a Symbol value to a string",
+            "readonly": "q",
+            "log": [
+              "1:\"to 1\"",
+              "empty:\"to empty\"",
+              "lower:\"to x\"",
+              "null:\"to null\""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-delivery-order",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const log = [];\n  const a = new BroadcastChannel('x'), b = hear('b', new BroadcastChannel('x'), log), c = hear('c', new BroadcastChannel('x'), log), d = hear('d', new BroadcastChannel('x'), log);\n  hear('a', a, log);\n  a.postMessage(1); a.postMessage(2); a.postMessage(3);\n  b.postMessage('from b');\n  await sleep(150);\n  const second = [];\n  const e = hear('e', new BroadcastChannel('y'), second), f = hear('f', new BroadcastChannel('y'), second), g = hear('g', new BroadcastChannel('y'), second);\n  f.postMessage('f1'); g.postMessage('g1'); e.postMessage('e1'); f.postMessage('f2');\n  await sleep(150);\n  return {log, second};\n})()",
+          "value": {
+            "log": [
+              "b:1",
+              "c:1",
+              "d:1",
+              "b:2",
+              "c:2",
+              "d:2",
+              "b:3",
+              "c:3",
+              "d:3",
+              "a:\"from b\"",
+              "c:\"from b\"",
+              "d:\"from b\""
+            ],
+            "second": [
+              "e:\"f1\"",
+              "g:\"f1\"",
+              "e:\"g1\"",
+              "f:\"g1\"",
+              "f:\"e1\"",
+              "g:\"e1\"",
+              "e:\"f2\"",
+              "g:\"f2\""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-message-is-a-task",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const log = [];\n  const a = new BroadcastChannel('x'), b = new BroadcastChannel('x');\n  b.onmessage = () => { log.push('bc'); Promise.resolve().then(() => log.push('bc-microtask')); };\n  a.postMessage(1);\n  log.push('after-post');\n  queueMicrotask(() => log.push('microtask'));\n  await Promise.resolve();\n  log.push('await-continues');\n  await sleep(100);\n  return log;\n})()",
+          "value": [
+            "after-post",
+            "microtask",
+            "await-continues",
+            "bc",
+            "bc-microtask"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bc-close",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  {  // the sender closes right after posting: the message is still sent\n    const log = []; const a = new BroadcastChannel('x'), b = hear('b', new BroadcastChannel('x'), log);\n    a.postMessage('sent'); a.close(); await sleep(100); out.senderClosesAfterPost = log; b.close();\n  }\n  {  // the receiver closes before the message arrives\n    const log = []; const a = new BroadcastChannel('x'), b = hear('b', new BroadcastChannel('x'), log), c = hear('c', new BroadcastChannel('x'), log);\n    a.postMessage('m'); b.close(); await sleep(100); out.receiverClosesBeforeArrival = log; a.close(); c.close();\n  }\n  {  // a closed channel: post throws, nothing arrives, close() twice is fine\n    const log = []; const a = new BroadcastChannel('x'), b = hear('b', new BroadcastChannel('x'), log);\n    a.close(); out.closeTwice = T(() => { a.close(); return 'ok'; });\n    out.postClosed = T(() => a.postMessage('late'));\n    a.onmessage = e => log.push('a-heard'); b.postMessage('to-a'); await sleep(100); out.closedReceives = log; b.close();\n  }\n  {  // close inside a handler: later messages of the same burst are dropped\n    const log = []; const a = new BroadcastChannel('x'), b = new BroadcastChannel('x');\n    b.onmessage = e => { log.push(e.data); b.close(); };\n    a.postMessage(1); a.postMessage(2); a.postMessage(3); await sleep(100); out.closeInHandler = log; a.close();\n  }\n  {  // a channel that is closed gets no event, and a new one with the same name works\n    const log = []; const a = new BroadcastChannel('x'); a.close();\n    const b = hear('b', new BroadcastChannel('x'), log), c = new BroadcastChannel('x'); c.postMessage('again'); await sleep(100); out.sameNameAfterClose = log; b.close(); c.close();\n  }\n  return out;\n})()",
+          "value": {
+            "senderClosesAfterPost": [
+              "b:\"sent\""
+            ],
+            "receiverClosesBeforeArrival": [
+              "c:\"m\""
+            ],
+            "closeTwice": "ok",
+            "postClosed": "InvalidStateError: Failed to execute 'postMessage' on 'BroadcastChannel': Channel is closed",
+            "closedReceives": [],
+            "closeInHandler": [
+              1
+            ],
+            "sameNameAfterClose": [
+              "b:\"again\""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-late-joiner",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const log = [];\n  const a = new BroadcastChannel('x'), b = hear('b', new BroadcastChannel('x'), log), c = hear('c', new BroadcastChannel('x'), log);\n  a.postMessage('first');\n  const late = hear('late', new BroadcastChannel('x'), log);\n  b.close();\n  c.postMessage('second');\n  await sleep(120);\n  return log;\n})()",
+          "value": [
+            "c:\"first\"",
+            "late:\"second\""
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bc-clone",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const show = v => {\n    if (v === undefined) return 'undefined';\n    if (typeof v === 'bigint') return 'bigint:' + v;\n    if (typeof v === 'number') return Object.is(v, -0) ? 'num:-0' : 'num:' + v;\n    if (v === null || typeof v !== 'object') return typeof v + ':' + String(v);\n    const tag = Object.prototype.toString.call(v);\n    const rep = (k, x) => x instanceof Set ? ['Set', ...x] : x instanceof Map ? ['Map', ...x] : x;\n    if (v instanceof Map) return 'Map' + JSON.stringify(v, rep);\n    if (v instanceof Set) return 'Set' + JSON.stringify(v, rep);\n    if (v instanceof ImageData) return 'ImageData:' + v.width + 'x' + v.height + ':' + [...v.data].join(',');\n    if (typeof v.toJSON === 'function' && !(v instanceof Date)) return tag + JSON.stringify(v);\n    if (v instanceof Date) return 'Date:' + v.getTime();\n    if (v instanceof RegExp) return 'RegExp:' + v.source + '/' + v.flags + ':' + v.lastIndex;\n    if (v instanceof ArrayBuffer) return 'AB:' + [...new Uint8Array(v)].join(',');\n    if (ArrayBuffer.isView(v)) return tag + ':' + v.byteOffset + ':' + v.byteLength + ':' + v.buffer.byteLength + ':' + [...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)].join(',');\n    if (v instanceof Blob) return 'Blob:' + v.size + ':' + v.type + (v instanceof File ? ':File:' + v.name : '');\n    if (v instanceof Error) return v.constructor.name + ':' + v.name + ':' + v.message + ':' + (typeof v.stack) + ':' + ('cause' in v ? show(v.cause) : 'nocause');\n    if (v instanceof Boolean || v instanceof Number || v instanceof String) return 'wrapper:' + tag + ':' + String(v.valueOf());\n    if (Array.isArray(v)) return 'Array(' + v.length + '):' + Object.keys(v).join(',') + ':' + JSON.stringify(v);\n    return tag + ':' + Object.getPrototypeOf(v)?.constructor?.name + ':' + Object.keys(v).join(',') + ':' + Object.getOwnPropertyNames(v).length + ':' + Object.getOwnPropertySymbols(v).length;\n  };\n  const cyc = {name: 'cyc'}; cyc.self = cyc;\n  const shared = {s: 1};\n  class K { constructor() { this.x = 1; } get g() { return 2; } }\n  const withGetter = {get g() { return 'got'; }};\n  const nonEnum = {a: 1}; Object.defineProperty(nonEnum, 'hidden', {value: 2, enumerable: false});\n  const sym = {a: 1, [Symbol('s')]: 2};\n  const holes = [1, , 3];\n  const buf = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer;\n  const re = /ab+c/gi; re.lastIndex = 2;\n  const values = {\n    number: 42, negzero: -0, nan: NaN, inf: -Infinity, big: 123456789012345678901234567890n, string: 'é€😀\\0', lone: '\\ud800', empty: '', bool: true, null: null, undefined: undefined,\n    obj: {a: 1, b: [1, 'x', null, undefined], c: {d: {e: 5}}}, holes, cyc, sharedTwice: [shared, shared], klass: new K(), getter: withGetter, nonEnum, sym, nullProto: Object.assign(Object.create(null), {a: 1}),\n    map: new Map([[1, {x: 2}], ['k', new Set([1])]]), set: new Set([1, 'a', {z: 1}]), date: new Date(86400000), invalidDate: new Date(NaN), re,\n    ab: buf, u8: new Uint8Array(buf, 2, 4), f64: new Float64Array([1.5, -2]), dv: new DataView(buf, 1, 3), bu64: new BigInt64Array([5n]),\n    blob: new Blob(['abc'], {type: 'text/x'}), file: new File(['f'], 'n.txt', {type: 'text/y'}),\n    error: new Error('boom'), typeError: new TypeError('te'), cause: new Error('outer', {cause: new Error('inner')}), domex: new DOMException('dm', 'AbortError'),\n    boolObj: new Boolean(false), numObj: new Number(7), strObj: new String('so'),\n    imageData: new ImageData(new Uint8ClampedArray([1, 2, 3, 4]), 1, 1), domRect: new DOMRect(1, 2, 3, 4), point: new DOMPoint(1, 2, 3, 4), matrix: new DOMMatrix([1, 2, 3, 4, 5, 6]),\n  };\n  const out = {};\n  const a = new BroadcastChannel('x'), b = new BroadcastChannel('x');\n  const got = new Map(); b.onmessage = e => got.set(e.data.key, e.data.value);\n  for (const [key, value] of Object.entries(values)) { try { a.postMessage({key, value}); } catch (e) { got.set(key, 'THROWS ' + e.name); } }\n  await until(() => got.size >= Object.keys(values).length, 3000); await sleep(50);\n  for (const key of Object.keys(values)) { const v = got.get(key); out[key] = typeof v === 'string' && v.startsWith('THROWS') ? v : N(show(v)); }\n  out.sharedIdentity = got.get('sharedTwice')[0] === got.get('sharedTwice')[1];\n  out.cycIdentity = got.get('cyc').self === got.get('cyc');\n  out.notSameObject = got.get('obj') !== values.obj;\n  out.bufferNotShared = got.get('ab') !== buf && got.get('ab').byteLength === 8;\n  out.u8SharesBufferWithDv = got.get('u8').buffer === got.get('dv').buffer;\n  return out;\n})()",
+          "value": {
+            "number": "num:42",
+            "negzero": "num:-0",
+            "nan": "num:NaN",
+            "inf": "num:-Infinity",
+            "big": "bigint:123456789012345678901234567890",
+            "string": "string:é€😀\u0000",
+            "lone": "string:�",
+            "empty": "string:",
+            "bool": "boolean:true",
+            "null": "object:null",
+            "undefined": "undefined",
+            "obj": "[object Object]:Object:a,b,c:3:0",
+            "holes": "Array(3):0,2:[1,null,3]",
+            "cyc": "[object Object]:Object:name,self:2:0",
+            "sharedTwice": "Array(2):0,1:[{\"s\":1},{\"s\":1}]",
+            "klass": "[object Object]:Object:x:1:0",
+            "getter": "[object Object]:Object:g:1:0",
+            "nonEnum": "[object Object]:Object:a:1:0",
+            "sym": "[object Object]:Object:a:1:0",
+            "nullProto": "[object Object]:Object:a:1:0",
+            "map": "Map[\"Map\",[1,{\"x\":2}],[\"k\",[\"Set\",1]]]",
+            "set": "Set[\"Set\",1,\"a\",{\"z\":1}]",
+            "date": "Date:86400000",
+            "invalidDate": "Date:NaN",
+            "re": "RegExp:ab+c/gi:0",
+            "ab": "AB:1,2,3,4,5,6,7,8",
+            "u8": "[object Uint8Array]:2:4:8:3,4,5,6",
+            "f64": "[object Float64Array]:0:16:16:0,0,0,0,0,0,248,63,0,0,0,0,0,0,0,192",
+            "dv": "[object DataView]:1:3:8:2,3,4",
+            "bu64": "[object BigInt64Array]:0:8:8:5,0,0,0,0,0,0,0",
+            "blob": "Blob:3:text/x",
+            "file": "Blob:1:text/y:File:n.txt",
+            "error": "Error:Error:boom:string:nocause",
+            "typeError": "TypeError:TypeError:te:string:nocause",
+            "cause": "Error:Error:outer:string:Error:Error:inner:string:nocause",
+            "domex": "DOMException:AbortError:dm:undefined:nocause",
+            "boolObj": "wrapper:[object Boolean]:false",
+            "numObj": "wrapper:[object Number]:7",
+            "strObj": "wrapper:[object String]:so",
+            "imageData": "ImageData:1x1:1,2,3,4",
+            "domRect": "[object DOMRect]{\"x\":1,\"y\":2,\"width\":3,\"height\":4,\"top\":2,\"right\":4,\"bottom\":6,\"left\":1}",
+            "point": "[object DOMPoint]{\"x\":1,\"y\":2,\"z\":3,\"w\":4}",
+            "matrix": "[object DOMMatrix]{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"m11\":1,\"m12\":2,\"m13\":0,\"m14\":0,\"m21\":3,\"m22\":4,\"m23\":0,\"m24\":0,\"m31\":0,\"m32\":0,\"m33\":1,\"m34\":0,\"m41\":5,\"m42\":6,\"m43\":0,\"m44\":1,\"is2D\":true,\"isIdentity\":false}",
+            "sharedIdentity": true,
+            "cycIdentity": true,
+            "notSameObject": true,
+            "bufferNotShared": true,
+            "u8SharesBufferWithDv": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-clone-at-post-time",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const a = new BroadcastChannel('x'), b = new BroadcastChannel('x'); const got = [];\n  b.onmessage = e => got.push(JSON.stringify(e.data));\n  const o = {n: 1, list: [1]}; const buf = new ArrayBuffer(4); new Uint8Array(buf)[0] = 1;\n  a.postMessage(o); a.postMessage(buf); o.n = 2; o.list.push(2); new Uint8Array(buf)[0] = 9;\n  const afterPost = buf.byteLength;\n  await sleep(100);\n  const ctx = [];\n  const withGetter = {get g() { ctx.push('getter'); return 1; }};\n  a.postMessage(withGetter); ctx.push('after-post');\n  await sleep(50);\n  return {got: got.map(g => g.length > 60 ? g.slice(0, 60) : g), afterPost, ctx};\n})()",
+          "value": {
+            "got": [
+              "{\"n\":1,\"list\":[1]}",
+              "{}",
+              "{\"g\":1}"
+            ],
+            "afterPost": 4,
+            "ctx": [
+              "getter",
+              "after-post"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-transfer-and-errors",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  const a = new BroadcastChannel('x'), b = new BroadcastChannel('x');\n  const got = []; b.onmessage = e => got.push(e.data);\n  const buf = new ArrayBuffer(8);\n  out.extraArgument = T(() => { a.postMessage(buf, [buf]); return 'ok ' + buf.byteLength; });\n  out.options = T(() => { a.postMessage(buf, {transfer: [buf]}); return 'ok ' + buf.byteLength; });\n  out.noArgs = T(() => a.postMessage());\n  out.undefinedMessage = T(() => { a.postMessage(undefined); return 'ok'; });\n  const bad = {\n    function: () => 1, method: {f() {}}, symbol: Symbol('s'), symbolProp: {s: Symbol('s')}, node: document.body, window, proxy: new Proxy({}, {}), weakMap: new WeakMap(), weakRef: typeof WeakRef === 'function' ? new WeakRef({}) : 0,\n    promise: Promise.resolve(1), generator: (function* () {})(), event: new Event('x'), url: new URL('http://a/'), params: new URLSearchParams('a=1'), mc: new MessageChannel().port1, canvas: document.createElement('canvas'),\n    throwingGetter: {get g() { throw new Error('getter threw'); }}, response: new Response('x'), headers: new Headers(), typedArrayOfDetached: (() => { const x = new ArrayBuffer(1); structuredClone(x, {transfer: [x]}); return x; })(),\n  };\n  for (const [k, v] of Object.entries(bad)) out[k] = T(() => { a.postMessage(v); return 'ok'; });\n  out.sab = typeof SharedArrayBuffer;\n  await sleep(100);\n  out.delivered = got.length;\n  return out;\n})()",
+          "value": {
+            "extraArgument": "ok 8",
+            "options": "ok 8",
+            "noArgs": "TypeError: Failed to execute 'postMessage' on 'BroadcastChannel': 1 argument required, but only 0 present.",
+            "undefinedMessage": "ok",
+            "function": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': () => 1 could not be cloned.",
+            "method": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': f() {} could not be cloned.",
+            "symbol": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': Symbol(s) could not be cloned.",
+            "symbolProp": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': Symbol(s) could not be cloned.",
+            "node": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': HTMLBodyElement object could not be cloned.",
+            "window": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': #<Window> could not be cloned.",
+            "proxy": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': #<Object> could not be cloned.",
+            "weakMap": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': #<WeakMap> could not be cloned.",
+            "weakRef": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': #<WeakRef> could not be cloned.",
+            "promise": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': #<Promise> could not be cloned.",
+            "generator": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': [object Generator] could not be cloned.",
+            "event": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': Event object could not be cloned.",
+            "url": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': URL object could not be cloned.",
+            "params": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': URLSearchParams object could not be cloned.",
+            "mc": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': A MessagePort could not be cloned because it was not transferred.",
+            "canvas": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': HTMLCanvasElement object could not be cloned.",
+            "throwingGetter": "Error: getter threw",
+            "response": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': Response object could not be cloned.",
+            "headers": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': Headers object could not be cloned.",
+            "typedArrayOfDetached": "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': An ArrayBuffer is detached and could not be cloned.",
+            "sab": "undefined",
+            "delivered": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-event-handlers",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const a = new BroadcastChannel('x'), b = new BroadcastChannel('x'); const log = [];\n  const out = {};\n  out.proto = Object.getOwnPropertyNames(BroadcastChannel.prototype).sort();\n  out.parent = Object.getPrototypeOf(BroadcastChannel.prototype) === EventTarget.prototype;\n  out.tag = Object.prototype.toString.call(a);\n  out.length = BroadcastChannel.length;\n  out.own = Object.getOwnPropertyNames(a);\n  b.addEventListener('message', () => log.push('listener1'));\n  b.onmessage = () => log.push('onmessage');\n  b.addEventListener('message', () => log.push('listener2'), {once: true});\n  const removed = () => log.push('removed'); b.addEventListener('message', removed); b.removeEventListener('message', removed);\n  b.onmessage = () => log.push('onmessage-replaced');\n  b.onmessage = 5; out.nonFunction = typeof b.onmessage;\n  b.onmessage = () => log.push('onmessage-final');\n  a.postMessage(1); await sleep(80); a.postMessage(2); await sleep(80);\n  out.log = log;\n  out.dispatch = T(() => { const l = []; const c = new BroadcastChannel('local'); c.onmessage = e => l.push(e.data); c.dispatchEvent(new MessageEvent('message', {data: 'manual'})); return JSON.stringify(l); });\n  out.onmessageerror = T(() => { const c = new BroadcastChannel('q'); c.onmessageerror = () => {}; return typeof c.onmessageerror; });\n  return out;\n})()",
+          "value": {
+            "proto": [
+              "close",
+              "constructor",
+              "name",
+              "onmessage",
+              "onmessageerror",
+              "postMessage"
+            ],
+            "parent": true,
+            "tag": "[object BroadcastChannel]",
+            "length": 1,
+            "own": [],
+            "nonFunction": "object",
+            "log": [
+              "listener1",
+              "listener2",
+              "onmessage-final",
+              "listener1",
+              "onmessage-final"
+            ],
+            "dispatch": "[\"manual\"]",
+            "onmessageerror": "function"
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-many-receivers",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const log = []; const chans = Array.from({length: 10}, (_, i) => hear('c' + i, new BroadcastChannel('x'), log));\n  chans[3].postMessage('m');\n  await sleep(150);\n  return {count: log.length, log, sender: log.some(l => l.startsWith('c3:'))};\n})()",
+          "value": {
+            "count": 9,
+            "log": [
+              "c0:\"m\"",
+              "c1:\"m\"",
+              "c2:\"m\"",
+              "c4:\"m\"",
+              "c5:\"m\"",
+              "c6:\"m\"",
+              "c7:\"m\"",
+              "c8:\"m\"",
+              "c9:\"m\""
+            ],
+            "sender": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-large",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const a = new BroadcastChannel('x'), b = new BroadcastChannel('x'); const got = [];\n  b.onmessage = e => got.push(e.data);\n  a.postMessage('x'.repeat(5 << 20)); a.postMessage(new Uint8Array(10 << 20)); a.postMessage({list: Array.from({length: 100000}, (_, i) => i)});\n  await until(() => got.length >= 3, 5000);\n  return got.map(g => typeof g === 'string' ? ['string', g.length] : g instanceof Uint8Array ? ['u8', g.length] : ['object', g.list.length, g.list[99999]]);\n})()",
+          "value": [
+            [
+              "string",
+              5242880
+            ],
+            [
+              "u8",
+              10485760
+            ],
+            [
+              "object",
+              100000,
+              99999
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bc-same-origin-frame",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const f = await frame('f.htm');\n  const log = []; const c = hear('doc', new BroadcastChannel('x'), log);\n  c.postMessage('ping1'); await sleep(150);\n  c.postMessage('ping2'); await sleep(150);\n  const inFrame = await report(f);\n  const direct = new f.contentWindow.BroadcastChannel('x'); const log2 = [];\n  direct.onmessage = e => log2.push(e.data); c.postMessage('after-direct'); await sleep(100);\n  const sameOrigin = [f.contentWindow.BroadcastChannel === BroadcastChannel, direct instanceof BroadcastChannel, direct instanceof f.contentWindow.BroadcastChannel];\n  const evt = []; direct.addEventListener('message', e => evt.push([e.origin === location.origin, e.source, e.target === direct, e.data.constructor === f.contentWindow.String])); c.postMessage('x'); await sleep(100);\n  return {log, inFrame, log2, sameOrigin, evt};\n})()",
+          "value": {
+            "log": [
+              "doc:\"pong:ping1\"",
+              "doc:\"pong:ping2\""
+            ],
+            "inFrame": [
+              "ping1",
+              "ping2"
+            ],
+            "log2": [
+              "after-direct",
+              "x"
+            ],
+            "sameOrigin": [
+              false,
+              false,
+              true
+            ],
+            "evt": [
+              [
+                true,
+                null,
+                true,
+                false
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-removed-frame",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const f = await frame('f.htm'); const W = f.contentWindow; const FB = W.BroadcastChannel;\n  const log = []; const c = hear('doc', new BroadcastChannel('x'), log);\n  const inFrame = new FB('x'); const flog = []; inFrame.onmessage = e => flog.push(e.data);\n  f.remove(); await sleep(50);\n  const out = {};\n  out.afterRemoval = [W.document === null || typeof W.document, typeof W.BroadcastChannel];\n  out.construct = T(() => { const n = new FB('x'); n.onmessage = e => flog.push('new:' + e.data); return 'ok ' + n.name; });\n  out.postFromRemoved = T(() => { inFrame.postMessage('from-removed'); return 'ok'; });\n  c.postMessage('to-frames'); await sleep(200);\n  out.docHeard = log; out.removedHeard = flog;\n  return out;\n})()",
+          "value": {
+            "afterRemoval": [
+              "object",
+              "function"
+            ],
+            "construct": "ok x",
+            "postFromRemoved": "ok",
+            "docHeard": [],
+            "removedHeard": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-cross-origin-frame",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const f = await frame(OTHER + D + 'f.htm');\n  const log = []; const c = hear('doc', new BroadcastChannel('x'), log);\n  c.postMessage('ping-cross'); await sleep(250);\n  const inFrame = await report(f);\n  return {log, inFrame};\n})()",
+          "value": {
+            "log": [],
+            "inFrame": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-sandboxed-frame",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const f = await frame('', {sandbox: 'allow-scripts', srcdoc: '<script>const log = []; const c = new BroadcastChannel(\"x\"); c.onmessage = e => { log.push(e.data); c.postMessage(\"sandbox-reply\"); }; addEventListener(\"message\", e => { if (e.data === \"report\") parent.postMessage(JSON.stringify(log), \"*\"); }); c.postMessage(\"sandbox-hello\"); parent.postMessage(\"ready\", \"*\");</scr' + 'ipt>'});\n  const log = []; const c = hear('doc', new BroadcastChannel('x'), log);\n  await sleep(100);\n  c.postMessage('ping-sandbox'); await sleep(250);\n  const inFrame = await report(f);\n  return {log, inFrame};\n})()",
+          "value": {
+            "log": [],
+            "inFrame": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-same-origin-sandboxed-frame",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const f = await frame('f.htm', {sandbox: 'allow-scripts allow-same-origin'});\n  const log = []; const c = hear('doc', new BroadcastChannel('x'), log);\n  c.postMessage('ping-same-origin-sandbox'); await sleep(250);\n  return {log, inFrame: await report(f)};\n})()",
+          "value": {
+            "log": [
+              "doc:\"pong:ping-same-origin-sandbox\""
+            ],
+            "inFrame": [
+              "ping-same-origin-sandbox"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-worker",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const log = []; const c = hear('doc', new BroadcastChannel('x'), log);\n  const w = new Worker('w.js'); const first = await new Promise(r => { w.onmessage = e => r(e.data); setTimeout(() => r('no worker'), 2000); });\n  await sleep(200);\n  c.postMessage('to-worker'); await sleep(200); c.postMessage({o: 1}); await sleep(200);\n  const inWorker = await new Promise(r => { w.onmessage = e => r(JSON.parse(e.data)); w.postMessage('report'); setTimeout(() => r('no report'), 2000); });\n  w.terminate();\n  return {first, log, inWorker};\n})()",
+          "value": {
+            "first": [
+              "ctor",
+              "function",
+              "x"
+            ],
+            "log": [
+              "doc:\"worker-ready\"",
+              "doc:\"worker-heard:to-worker:http://N.N.N.N:N:true:0\"",
+              "doc:\"worker-heard:[object Object]:http://N.N.N.N:N:true:0\""
+            ],
+            "inWorker": [
+              "to-worker",
+              {
+                "o": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "bc-two-workers",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const log = []; const c = hear('doc', new BroadcastChannel('x'), log);\n  const make = () => { const w = new Worker('w2.js'); return new Promise(r => { w.onmessage = e => r(w); }); };\n  const [w1, w2] = [await make(), await make()]; await sleep(300);\n  c.postMessage('hello'); await sleep(300);\n  w1.terminate(); w2.terminate();\n  return log.sort();\n})()",
+          "value": [
+            "doc:\"echo:hello\"",
+            "doc:\"echo:hello\""
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1283 @@
+{
+  "cases": [
+    {
+      "name": "es-parsing",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const [key, names] of [['crlf', ['add', 'other', 'ADD', 'é']], ['bom', ['add', 'other', 'ADD', 'é']], ['bom-only-first-line', ['add', 'other', 'ADD', 'é']], ['fields', ['add', 'other', 'ADD', 'é']], ['multiline', ['add', 'other', 'ADD', 'é']], ['event-names', ['add', 'other', 'ADD', 'é']], ['ids', ['add', 'other', 'ADD', 'é']], ['unterminated', ['add', 'other', 'ADD', 'é']], ['unterminated-field', ['add', 'other', 'ADD', 'é']], ['colons', ['add', 'other', 'ADD', 'é']], ['utf8', ['add', 'other', 'ADD', 'é']], ['empty-lines', ['add', 'other', 'ADD', 'é']], ['retry-and-data', ['add', 'other', 'ADD', 'é']], ['long-line', ['add', 'other', 'ADD', 'é']], ['many', ['add', 'other', 'ADD', 'é']], ['nul', ['add', 'other', 'ADD', 'é']], ['lone-cr-end', ['add', 'other', 'ADD', 'é']], ['cr-then-lf-split', ['add', 'other', 'ADD', 'é']]]) {\n    const log = await read('p-' + key, names);\n    const short = log.map(l => l.length > 120 ? l.slice(0, 60) + '...(' + l.length + ')' : l);\n    out[key] = short.length > 20 ? [short.length, short.slice(0, 3), short.slice(-3)] : short;\n  }\n  return out;\n})()",
+          "value": {
+            "crlf": [
+              "open:1:Event",
+              "message:\"1\":\"\"",
+              "message:\"2\":\"\"",
+              "message:\"3\":\"\"",
+              "message:\"4\":\"\"",
+              "message:\"5\\n6\":\"\"",
+              "error:0:Event"
+            ],
+            "bom": [
+              "open:1:Event",
+              "message:\"first\":\"\"",
+              "message:\"third\":\"\"",
+              "error:0:Event"
+            ],
+            "bom-only-first-line": [
+              "open:1:Event",
+              "message:\"after\":\"\"",
+              "error:0:Event"
+            ],
+            "fields": [
+              "open:1:Event",
+              "message:\"no-space\":\"\"",
+              "message:\" two-spaces\":\"\"",
+              "message:\"\":\"\"",
+              "message:\"\":\"\"",
+              "message:\"\\ttab\":\"\"",
+              "error:0:Event"
+            ],
+            "multiline": [
+              "open:1:Event",
+              "message:\"a\\nb\\n\\nc\":\"\"",
+              "message:\"\\n\":\"\"",
+              "message:\"x\\ny\":\"\"",
+              "error:0:Event"
+            ],
+            "event-names": [
+              "open:1:Event",
+              "add:\"1\":\"\"",
+              "message:\"2\":\"\"",
+              "message:\"3\":\"\"",
+              "message:\"5\":\"\"",
+              "other:\"6\":\"\"",
+              "ADD:\"7\":\"\"",
+              "error:0:Event"
+            ],
+            "ids": [
+              "open:1:Event",
+              "message:\"a\":\"1\"",
+              "message:\"b\":\"2\"",
+              "message:\"c\":\"\"",
+              "message:\"d\":\"3\"",
+              "message:\"e\":\"3\"",
+              "message:\"f\":\"\"",
+              "message:\"g\":\"6\"",
+              "message:\"h\":\" 7\"",
+              "error:0:Event"
+            ],
+            "unterminated": [
+              "open:1:Event",
+              "message:\"sent\":\"\"",
+              "error:0:Event"
+            ],
+            "unterminated-field": [
+              "open:1:Event",
+              "message:\"sent\":\"\"",
+              "error:0:Event"
+            ],
+            "colons": [
+              "open:1:Event",
+              "message:\":x\":\"\"",
+              "message:\":y\":\"\"",
+              "message:\"a:b\":\"\"",
+              "message:\"::\":\"\"",
+              "error:0:Event"
+            ],
+            "utf8": [
+              "open:1:Event",
+              "message:\"é€😀\":\"\"",
+              "é:\"x\":\"\"",
+              "error:0:Event"
+            ],
+            "empty-lines": [
+              "open:1:Event",
+              "message:\"a\":\"\"",
+              "message:\"b\":\"\"",
+              "error:0:Event"
+            ],
+            "retry-and-data": [
+              "open:1:Event",
+              "message:\"r\":\"\"",
+              "error:0:Event"
+            ],
+            "long-line": [
+              "open:1:Event",
+              "message:\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...(100013)",
+              "message:\"abababababababababababababababababababababababababa...(100025)",
+              "error:0:Event"
+            ],
+            "many": [
+              302,
+              [
+                "open:1:Event",
+                "message:\"0\":\"\"",
+                "message:\"1\":\"\""
+              ],
+              [
+                "message:\"298\":\"\"",
+                "message:\"299\":\"\"",
+                "error:0:Event"
+              ]
+            ],
+            "nul": [
+              "open:1:Event",
+              "message:\"a\\u0000b\":\"\"",
+              "error:0:Event"
+            ],
+            "lone-cr-end": [
+              "open:1:Event",
+              "message:\"a\":\"\"",
+              "error:0:Event"
+            ],
+            "cr-then-lf-split": [
+              "open:1:Event",
+              "error:0:Event"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-stream-in-parts",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const key of ['split-line', 'split-blank', 'split-crlf', 'split-bom']) {\n    const t0 = performance.now(); const es = new EventSource(key); const times = [];\n    const log = watch(es, []);\n    es.addEventListener('message', () => times.push(Math.round((performance.now() - t0) / 100)));\n    await until(() => log.some(l => l.startsWith('error:')), 3000);\n    out[key] = [log, times.length];\n    es.close();\n  }\n  return out;\n})()",
+          "value": {
+            "split-line": [
+              [
+                "open:1:Event",
+                "message:\"abc\":\"\"",
+                "message:\"second\":\"\"",
+                "error:0:Event"
+              ],
+              2
+            ],
+            "split-blank": [
+              [
+                "open:1:Event",
+                "message:\"one\":\"\"",
+                "message:\"two\":\"\"",
+                "error:0:Event"
+              ],
+              2
+            ],
+            "split-crlf": [
+              [
+                "open:1:Event",
+                "message:\"one\":\"\"",
+                "message:\"two\":\"\"",
+                "error:0:Event"
+              ],
+              2
+            ],
+            "split-bom": [
+              [
+                "open:1:Event",
+                "message:\"bom\":\"\"",
+                "error:0:Event"
+              ],
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-held-stream",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const t0 = performance.now(); const es = new EventSource('held'); const log = [];\n  es.onopen = () => log.push('open:' + es.readyState);\n  es.onmessage = e => log.push('message:' + e.data + ':' + es.readyState);\n  es.onerror = () => log.push('error:' + es.readyState);\n  await until(() => log.length >= 3, 3000);\n  await sleep(300);\n  const states = [es.readyState];\n  es.close(); states.push(es.readyState);\n  await sleep(300);\n  return {log, states};\n})()",
+          "value": {
+            "log": [
+              "open:1",
+              "message:a:1",
+              "message:b:1"
+            ],
+            "states": [
+              1,
+              2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-reconnect",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const es = new EventSource('events'); const log = watch(es, [], ['add']);\n  await until(() => log.filter(l => l.startsWith('message')).length >= 3, 4000);\n  const states = [es.readyState];\n  es.close(); await sleep(100);\n  return {log, states, requests: await EL('events')};\n})()",
+          "value": {
+            "log": [
+              "open:1:Event",
+              "message:\"one\":\"7\"",
+              "add:\"two\\nlines\":\"7\"",
+              "error:0:Event",
+              "open:1:Event",
+              "message:\"again\":\"7\"",
+              "error:0:Event",
+              "open:1:Event",
+              "message:\"third\":\"7\""
+            ],
+            "states": [
+              1
+            ],
+            "requests": [
+              {
+                "path": "events",
+                "server": "main",
+                "method": "GET",
+                "answer": 0,
+                "origin": null,
+                "cookie": null,
+                "id": null,
+                "accept": "text/event-stream",
+                "dest": "empty",
+                "mode": "cors",
+                "site": "same-origin"
+              },
+              {
+                "path": "events",
+                "server": "main",
+                "method": "GET",
+                "answer": 1,
+                "origin": null,
+                "cookie": null,
+                "id": "7",
+                "accept": "text/event-stream",
+                "dest": "empty",
+                "mode": "cors",
+                "site": "same-origin"
+              },
+              {
+                "path": "events",
+                "server": "main",
+                "method": "GET",
+                "answer": 2,
+                "origin": null,
+                "cookie": null,
+                "id": "7",
+                "accept": "text/event-stream",
+                "dest": "empty",
+                "mode": "cors",
+                "site": "same-origin"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-reconnect-ids",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const es = new EventSource('ids'); const log = watch(es);\n  await until(() => log.filter(l => l.startsWith('message')).length >= 5, 4000);\n  es.close(); await sleep(100);\n  return {log, requests: (await EL('ids')).map(r => [r.answer, r.id])};\n})()",
+          "value": {
+            "log": [
+              "open:1:Event",
+              "message:\"a\":\"5\"",
+              "error:0:Event",
+              "open:1:Event",
+              "message:\"b\":\"5\"",
+              "error:0:Event",
+              "open:1:Event",
+              "message:\"c\":\"\"",
+              "error:0:Event",
+              "open:1:Event",
+              "message:\"d\":\"9\"",
+              "error:0:Event",
+              "open:1:Event",
+              "message:\"e\":\"9\""
+            ],
+            "requests": [
+              [
+                0,
+                null
+              ],
+              [
+                1,
+                "5"
+              ],
+              [
+                2,
+                "5"
+              ],
+              [
+                3,
+                null
+              ],
+              [
+                4,
+                "9"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-retry-values",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const es = new EventSource('retry'); const gaps = []; let last = 0; let opens = 0;\n  es.onerror = () => { last = performance.now(); };\n  es.onopen = () => { if (last) gaps.push(performance.now() - last); opens++; };\n  await until(() => opens >= 5, 5000);\n  es.close();\n  const g = gaps.map(Math.round);\n  return {opens, gapOkFor200: [g[0] >= 180 && g[0] < 700, g[1] >= 180 && g[1] < 700], gapFor0: [g[2] < 150, g[3] < 150], count: g.length};\n})()",
+          "value": {
+            "opens": 5,
+            "gapOkFor200": [
+              true,
+              true
+            ],
+            "gapFor0": [
+              true,
+              true
+            ],
+            "count": 4
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-default-retry",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const es = new EventSource('d'); let last = 0; let gap = 0; let opens = 0;\n  es.onerror = () => { last = performance.now(); };\n  es.onopen = () => { if (last) gap = performance.now() - last; opens++; };\n  await until(() => opens >= 2, 5000);\n  es.close();\n  return {opens, between2and4s: gap >= 2000 && gap < 4500};\n})()",
+          "value": {
+            "opens": 2,
+            "between2and4s": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-network-error",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const es = new EventSource('cut'); const log = watch(es);\n  await until(() => log.filter(l => l.startsWith('message')).length >= 2, 4000);\n  es.close(); await sleep(50);\n  return {log, requests: (await EL('cut')).map(r => [r.answer, r.id])};\n})()",
+          "value": {
+            "log": [
+              "open:1:Event",
+              "message:\"a\":\"1\"",
+              "error:0:Event",
+              "open:1:Event",
+              "message:\"b\":\"1\""
+            ],
+            "requests": [
+              [
+                0,
+                null
+              ],
+              [
+                1,
+                "1"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-failed-reconnect",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const key of ['then-500', 'then-404', 'then-204', 'then-text']) {\n    const es = new EventSource(key); const log = watch(es);\n    await until(() => es.readyState === 2, 2000); await sleep(100);\n    out[key] = [log, es.readyState, (await EL(key)).length];\n    es.close();\n  }\n  return out;\n})()",
+          "value": {
+            "then-500": [
+              [
+                "open:1:Event",
+                "message:\"a\":\"\"",
+                "error:0:Event",
+                "error:2:Event"
+              ],
+              2,
+              2
+            ],
+            "then-404": [
+              [
+                "open:1:Event",
+                "message:\"a\":\"\"",
+                "error:0:Event",
+                "error:2:Event"
+              ],
+              2,
+              2
+            ],
+            "then-204": [
+              [
+                "open:1:Event",
+                "message:\"a\":\"\"",
+                "error:0:Event",
+                "error:2:Event"
+              ],
+              2,
+              2
+            ],
+            "then-text": [
+              [
+                "open:1:Event",
+                "message:\"a\":\"\"",
+                "error:0:Event",
+                "error:2:Event"
+              ],
+              2,
+              2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-failures",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const key of ['s-204', 's-205', 's-404', 's-500', 's-502', 's-503', 's-301', 's-307', 's-redirect-cors', 's-text', 's-html', 's-charset', 's-upper', 's-latin1', 's-param', 's-event-stream-x', 's-json', 's-nosniff']) {\n    const es = new EventSource(key); const log = watch(es);\n    await until(() => es.readyState === 2 || log.some(l => l.startsWith('message')), 1200); await sleep(150);\n    out[key] = [log, es.readyState, (await EL(key)).length];\n    es.close();\n  }\n  return out;\n})()",
+          "value": {
+            "s-204": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-205": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-404": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-500": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-502": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-503": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-301": [
+              [
+                "open:1:Event",
+                "message:\"ok\":\"\""
+              ],
+              1,
+              1
+            ],
+            "s-307": [
+              [
+                "open:1:Event",
+                "message:\"ok\":\"\""
+              ],
+              1,
+              1
+            ],
+            "s-redirect-cors": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-text": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-html": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-charset": [
+              [
+                "open:1:Event",
+                "message:\"x\":\"\""
+              ],
+              1,
+              1
+            ],
+            "s-upper": [
+              [
+                "open:1:Event",
+                "message:\"x\":\"\""
+              ],
+              1,
+              1
+            ],
+            "s-latin1": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-param": [
+              [
+                "open:1:Event",
+                "message:\"x\":\"\""
+              ],
+              1,
+              1
+            ],
+            "s-event-stream-x": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-json": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ],
+            "s-nosniff": [
+              [
+                "error:2:Event"
+              ],
+              2,
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-cors-and-cookies",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  document.cookie = 'c=1; path=' + D;\n  const tries = [['same', false], ['same', true], ['ok', false], ['ok', true], ['no-credentials-header', false], ['no-credentials-header', true], ['star', false], ['star', true], ['none', false], ['wrong-origin', false]];\n  const out = {};\n  for (const [name, credentials] of tries) {\n    const url = (name === 'same' ? '' : OTHER + D) + name;\n    const es = new EventSource(url, {withCredentials: credentials}); const log = watch(es);\n    const props = [es.withCredentials, N(es.url)];\n    await until(() => es.readyState === 2 || log.some(l => l.startsWith('message')), 1500); await sleep(100);\n    out[name + ':' + credentials] = [props, log, es.readyState];\n    es.close();\n  }\n  await sleep(100);\n  const all = (await EL()).filter(r => r.method === 'GET');\n  out.requests = all.map(r => [r.path, r.server, r.origin, r.cookie, r.accept, r.dest, r.mode, r.site]);\n  out.methods = [...new Set((await EL()).map(r => r.method))];\n  document.cookie = 'c=; path=' + D + '; expires=Thu, 01 Jan 1970 00:00:00 GMT';\n  return out;\n})()",
+          "value": {
+            "same:false": [
+              [
+                false,
+                "http://HOST/case-N/same"
+              ],
+              [
+                "open:1:Event",
+                "message:\"same\":\"\""
+              ],
+              1
+            ],
+            "same:true": [
+              [
+                true,
+                "http://HOST/case-N/same"
+              ],
+              [
+                "open:1:Event",
+                "message:\"same\":\"\""
+              ],
+              1
+            ],
+            "ok:false": [
+              [
+                false,
+                "http://OTHER/case-N/ok"
+              ],
+              [
+                "open:1:Event",
+                "message:\"ok\":\"\""
+              ],
+              1
+            ],
+            "ok:true": [
+              [
+                true,
+                "http://OTHER/case-N/ok"
+              ],
+              [
+                "open:1:Event",
+                "message:\"ok\":\"\""
+              ],
+              1
+            ],
+            "no-credentials-header:false": [
+              [
+                false,
+                "http://OTHER/case-N/no-credentials-header"
+              ],
+              [
+                "open:1:Event",
+                "message:\"nc\":\"\""
+              ],
+              1
+            ],
+            "no-credentials-header:true": [
+              [
+                true,
+                "http://OTHER/case-N/no-credentials-header"
+              ],
+              [
+                "error:2:Event"
+              ],
+              2
+            ],
+            "star:false": [
+              [
+                false,
+                "http://OTHER/case-N/star"
+              ],
+              [
+                "open:1:Event",
+                "message:\"star\":\"\""
+              ],
+              1
+            ],
+            "star:true": [
+              [
+                true,
+                "http://OTHER/case-N/star"
+              ],
+              [
+                "error:2:Event"
+              ],
+              2
+            ],
+            "none:false": [
+              [
+                false,
+                "http://OTHER/case-N/none"
+              ],
+              [
+                "error:2:Event"
+              ],
+              2
+            ],
+            "wrong-origin:false": [
+              [
+                false,
+                "http://OTHER/case-N/wrong-origin"
+              ],
+              [
+                "error:2:Event"
+              ],
+              2
+            ],
+            "requests": [
+              [
+                "same",
+                "main",
+                null,
+                "c=1",
+                "text/event-stream",
+                "empty",
+                "cors",
+                "same-origin"
+              ],
+              [
+                "same",
+                "main",
+                null,
+                "c=1",
+                "text/event-stream",
+                "empty",
+                "cors",
+                "same-origin"
+              ],
+              [
+                "ok",
+                "other",
+                "http://HOST",
+                null,
+                "text/event-stream",
+                "empty",
+                "cors",
+                "same-site"
+              ],
+              [
+                "ok",
+                "other",
+                "http://HOST",
+                "c=1",
+                "text/event-stream",
+                "empty",
+                "cors",
+                "same-site"
+              ],
+              [
+                "no-credentials-header",
+                "other",
+                "http://HOST",
+                null,
+                "text/event-stream",
+                "empty",
+                "cors",
+                "same-site"
+              ],
+              [
+                "no-credentials-header",
+                "other",
+                "http://HOST",
+                "c=1",
+                "text/event-stream",
+                "empty",
+                "cors",
+                "same-site"
+              ],
+              [
+                "star",
+                "other",
+                "http://HOST",
+                null,
+                "text/event-stream",
+                "empty",
+                "cors",
+                "same-site"
+              ],
+              [
+                "star",
+                "other",
+                "http://HOST",
+                "c=1",
+                "text/event-stream",
+                "empty",
+                "cors",
+                "same-site"
+              ],
+              [
+                "none",
+                "other",
+                "http://HOST",
+                null,
+                "text/event-stream",
+                "empty",
+                "cors",
+                "same-site"
+              ],
+              [
+                "wrong-origin",
+                "other",
+                "http://HOST",
+                null,
+                "text/event-stream",
+                "empty",
+                "cors",
+                "same-site"
+              ]
+            ],
+            "methods": [
+              "GET"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-cross-origin-reconnect",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const es = new EventSource(OTHER + D + 'x'); const log = watch(es);\n  await until(() => log.filter(l => l.startsWith('message')).length >= 2, 4000);\n  es.close(); await sleep(100);\n  const r = await EL('x');\n  return {log, methods: r.map(e => e.method), ids: r.map(e => e.id), servers: r.map(e => e.server)};\n})()",
+          "value": {
+            "log": [
+              "open:1:Event",
+              "message:\"a\":\"9\"",
+              "error:0:Event",
+              "open:1:Event",
+              "message:\"b\":\"9\""
+            ],
+            "methods": [
+              "GET",
+              "GET"
+            ],
+            "ids": [
+              null,
+              "9"
+            ],
+            "servers": [
+              "other",
+              "other"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-request-headers",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const es = new EventSource('h'); const log = watch(es);\n  await until(() => log.filter(l => l.startsWith('message')).length >= 2, 4000);\n  es.close(); await sleep(50);\n  const raw = (await (await fetch('__log')).json()).filter(e => e.path === 'h');\n  return raw.map(e => ({method: e.method, headers: Object.fromEntries(Object.entries(e.headers).map(([k, v]) => [k, N(v)])), cookie: e.cookie, origin: e.origin, body: e.body}));\n})()",
+          "value": [
+            {
+              "method": "GET",
+              "headers": {
+                "accept": "text/event-stream",
+                "referer": "http://HOST/case-N/case-N.html",
+                "sec-fetch-dest": "empty",
+                "sec-fetch-mode": "cors",
+                "sec-fetch-site": "same-origin"
+              },
+              "cookie": null,
+              "origin": null,
+              "body": null
+            },
+            {
+              "method": "GET",
+              "headers": {
+                "accept": "text/event-stream",
+                "last-event-id": "abc",
+                "referer": "http://HOST/case-N/case-N.html",
+                "sec-fetch-dest": "empty",
+                "sec-fetch-mode": "cors",
+                "sec-fetch-site": "same-origin"
+              },
+              "cookie": null,
+              "origin": null,
+              "body": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "es-close",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  {  // close() in the first of three messages of one chunk\n    const es = new EventSource('three'); const log = [];\n    es.onmessage = e => { log.push(e.data); if (log.length === 1) { es.close(); log.push('state:' + es.readyState); } };\n    es.onerror = () => log.push('error');\n    await sleep(500);\n    out.closeInMessage = [log, es.readyState];\n  }\n  {  // close() before the connection opens\n    const es = new EventSource('three'); const log = watch(es);\n    es.close(); const state = es.readyState;\n    await sleep(500);\n    out.closeAtOnce = [state, log];\n  }\n  {  // close() twice, and at the end of the stream\n    const es = new EventSource('three'); const log = watch(es);\n    await until(() => log.some(l => l.startsWith('error')), 3000);\n    es.close(); es.close();\n    out.afterEnd = [log, es.readyState];\n  }\n  {  // onopen close\n    const es = new EventSource('three'); const log = [];\n    es.onopen = () => { es.close(); log.push('open'); }; es.onmessage = e => log.push('message'); es.onerror = () => log.push('error');\n    await sleep(400);\n    out.closeInOpen = [log, es.readyState];\n  }\n  return out;\n})()",
+          "value": {
+            "closeInMessage": [
+              [
+                "1",
+                "state:2"
+              ],
+              2
+            ],
+            "closeAtOnce": [
+              2,
+              []
+            ],
+            "afterEnd": [
+              [
+                "open:1:Event",
+                "message:\"1\":\"\"",
+                "message:\"2\":\"\"",
+                "message:\"3\":\"\"",
+                "error:0:Event"
+              ],
+              2
+            ],
+            "closeInOpen": [
+              [
+                "open"
+              ],
+              2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-constructor",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  const urls = ['three', '/' + D.split('/')[1] + '/three', 'three#frag', 'three?a=1', '', 'ftp://x.test/', 'data:text/event-stream,data:%20hi%0A%0A', 'http://[bad', 'blob:http://x/y', 'javascript:1', 'about:blank', 'file:///x', ' three ', 'ws://127.0.0.1:1/'];\n  const made = [];\n  for (const u of urls) {\n    let r;\n    try { const es = new EventSource(u); made.push(es); const log = watch(es); r = [N(es.url), es.readyState, es.withCredentials, log]; es._log = log; }\n    catch (e) { r = e.name + ': ' + N(e.message); }\n    out[u.replace(/\\d+/g, 'N')] = r;\n  }\n  await sleep(700);\n  for (const es of made) es.close();\n  for (const k of Object.keys(out)) if (Array.isArray(out[k])) out[k] = [out[k][0], out[k][1], out[k][2], out[k][3].slice(), 'after:' + made.find(m => N(m.url) === out[k][0])?.readyState];\n  const inits = [undefined, null, {}, {withCredentials: true}, {withCredentials: 1}, {withCredentials: 'false'}, {withCredentials: 0}, {withCredentials: undefined}, 'x', 5, true, () => 1];\n  out.inits = inits.map(init => { try { const es = new EventSource('three', init); const w = es.withCredentials; es.close(); return w; } catch (e) { return e.name + ': ' + N(e.message); } });\n  out.noNew = T(() => EventSource('three'));\n  out.noArgs = T(() => new EventSource());\n  out.undefinedUrl = T(() => { const es = new EventSource(undefined); es.close(); return es.url; });\n  out.consts = [EventSource.CONNECTING, EventSource.OPEN, EventSource.CLOSED];\n  return out;\n})()",
+          "value": {
+            "three": [
+              "http://HOST/case-N/three",
+              0,
+              false,
+              [
+                "open:1:Event",
+                "message:\"1\":\"\""
+              ],
+              "after:2"
+            ],
+            "/case-N/three": [
+              "http://HOST/case-N/three",
+              0,
+              false,
+              [
+                "open:1:Event",
+                "message:\"1\":\"\""
+              ],
+              "after:2"
+            ],
+            "three#frag": [
+              "http://HOST/case-N/three#frag",
+              0,
+              false,
+              [
+                "open:1:Event",
+                "message:\"1\":\"\""
+              ],
+              "after:2"
+            ],
+            "three?a=N": [
+              "http://HOST/case-N/three?a=1",
+              0,
+              false,
+              [
+                "open:1:Event",
+                "message:\"1\":\"\""
+              ],
+              "after:2"
+            ],
+            "": [
+              "http://HOST/case-N/case-N.html",
+              0,
+              false,
+              [
+                "error:2:Event"
+              ],
+              "after:2"
+            ],
+            "ftp://x.test/": [
+              "ftp://x.test/",
+              0,
+              false,
+              [
+                "error:2:Event"
+              ],
+              "after:2"
+            ],
+            "data:text/event-stream,data:%Nhi%NA%NA": [
+              "data:text/event-stream,data:%20hi%0A%0A",
+              0,
+              false,
+              [
+                "open:1:Event",
+                "message:\"hi\":\"\"",
+                "error:0:Event"
+              ],
+              "after:2"
+            ],
+            "http://[bad": "SyntaxError: Failed to construct 'EventSource': Cannot open an EventSource to 'http://[bad'. The URL is invalid.",
+            "blob:http://x/y": [
+              "blob:http://x/y",
+              0,
+              false,
+              [
+                "error:2:Event"
+              ],
+              "after:2"
+            ],
+            "javascript:N": [
+              "javascript:1",
+              0,
+              false,
+              [
+                "error:2:Event"
+              ],
+              "after:2"
+            ],
+            "about:blank": [
+              "about:blank",
+              0,
+              false,
+              [
+                "error:2:Event"
+              ],
+              "after:2"
+            ],
+            "file:///x": [
+              "file:///x",
+              0,
+              false,
+              [
+                "error:2:Event"
+              ],
+              "after:2"
+            ],
+            " three ": [
+              "http://HOST/case-N/three",
+              0,
+              false,
+              [
+                "open:1:Event",
+                "message:\"1\":\"\""
+              ],
+              "after:2"
+            ],
+            "ws://N.N.N.N:N/": [
+              "ws://127.0.0.1:1/",
+              0,
+              false,
+              [
+                "error:2:Event"
+              ],
+              "after:2"
+            ],
+            "inits": [
+              false,
+              false,
+              false,
+              true,
+              true,
+              true,
+              false,
+              false,
+              "TypeError: Failed to construct 'EventSource': The provided value is not of type 'EventSourceInit'.",
+              "TypeError: Failed to construct 'EventSource': The provided value is not of type 'EventSourceInit'.",
+              "TypeError: Failed to construct 'EventSource': The provided value is not of type 'EventSourceInit'.",
+              false
+            ],
+            "noNew": "TypeError: Failed to construct 'EventSource': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
+            "noArgs": "TypeError: Failed to construct 'EventSource': 1 argument required, but only 0 present.",
+            "undefinedUrl": "http://HOST/case-N/undefined",
+            "consts": [
+              0,
+              1,
+              2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-event-objects",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const es = new EventSource('ev'); const seen = [];\n  const note = e => seen.push([e.type, e.constructor.name, e.target === es, e.currentTarget === es, e.bubbles, e.cancelable, e.isTrusted, e.eventPhase]);\n  es.addEventListener('open', note);\n  es.addEventListener('message', e => { note(e); seen.push([e.data, e.origin === location.origin, e.lastEventId, e.source, e.ports.length]); });\n  es.addEventListener('named', e => { note(e); seen.push([e.data, e.origin === location.origin, e.lastEventId, e.source, e.ports.length]); });\n  es.addEventListener('error', e => { note(e); });\n  const handlers = [es.onopen, es.onmessage, es.onerror, es.onnamed];\n  await until(() => seen.length >= 6, 3000); es.close();\n  const proto = Object.getOwnPropertyNames(EventSource.prototype).sort();\n  return {handlers, seen, proto, consts: [EventSource.CONNECTING, EventSource.OPEN, EventSource.CLOSED, es.CONNECTING, es.CLOSED], tag: Object.prototype.toString.call(es), parent: Object.getPrototypeOf(EventSource.prototype) === EventTarget.prototype, own: Object.getOwnPropertyNames(es)};\n})()",
+          "value": {
+            "handlers": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "seen": [
+              [
+                "open",
+                "Event",
+                true,
+                true,
+                false,
+                false,
+                true,
+                2
+              ],
+              [
+                "message",
+                "MessageEvent",
+                true,
+                true,
+                false,
+                false,
+                true,
+                2
+              ],
+              [
+                "m",
+                true,
+                "3",
+                null,
+                0
+              ],
+              [
+                "named",
+                "MessageEvent",
+                true,
+                true,
+                false,
+                false,
+                true,
+                2
+              ],
+              [
+                "n",
+                true,
+                "3",
+                null,
+                0
+              ],
+              [
+                "error",
+                "Event",
+                true,
+                true,
+                false,
+                false,
+                true,
+                2
+              ]
+            ],
+            "proto": [
+              "CLOSED",
+              "CONNECTING",
+              "OPEN",
+              "close",
+              "constructor",
+              "onerror",
+              "onmessage",
+              "onopen",
+              "readyState",
+              "url",
+              "withCredentials"
+            ],
+            "consts": [
+              0,
+              1,
+              2,
+              0,
+              2
+            ],
+            "tag": "[object EventSource]",
+            "parent": true,
+            "own": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-in-a-worker",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const w = new Worker('w.js'); const got = new Promise(r => { w.onmessage = e => r(e.data); w.onerror = e => r('error: ' + e.message); });\n  const log = await Promise.race([got, sleep(4000).then(() => 'timeout')]);\n  w.terminate();\n  return {log, requests: (await EL('wstream')).map(r => [r.method, r.origin, r.accept])};\n})()",
+          "value": {
+            "log": [
+              [
+                "ctor",
+                "function",
+                0,
+                "http://N.N.N.N:N/case-N/wstream"
+              ],
+              [
+                "open",
+                1
+              ],
+              [
+                "message",
+                "w",
+                "4",
+                "http://N.N.N.N:N"
+              ]
+            ],
+            "requests": [
+              [
+                "GET",
+                null,
+                "text/event-stream"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "es-in-a-removed-frame",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const f = document.createElement('iframe'); f.src = 'f.htm'; document.body.append(f);\n  await new Promise(r => f.onload = r);\n  const es = f.contentWindow.es;\n  await until(() => f.contentWindow.log.length >= 2);\n  const log = []; es.onmessage = () => log.push('message'); es.onerror = () => log.push('error');\n  f.remove(); await sleep(400);\n  return {state: es.readyState, log, inFrame: 'done'};\n})()",
+          "value": {
+            "state": 2,
+            "log": [
+              "error"
+            ],
+            "inFrame": "done"
+          }
+        }
+      ]
+    }
+  ]
+}

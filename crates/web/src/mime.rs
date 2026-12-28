@@ -14,9 +14,31 @@ pub(crate) fn essence(mime: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// The value of the `charset` parameter of a MIME type string, without quotes; `None` if it
+/// has none.
+pub(crate) fn charset(mime: &str) -> Option<&str> {
+    mime.split(';').skip(1).find_map(|parameter| {
+        let (name, value) = parameter.split_once('=')?;
+        name.trim()
+            .eq_ignore_ascii_case("charset")
+            .then(|| value.trim().trim_matches('"'))
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::essence;
+    use super::{charset, essence};
+
+    #[test]
+    fn the_charset_parameter() {
+        assert_eq!(
+            charset("text/event-stream;charset=iso-8859-1"),
+            Some("iso-8859-1")
+        );
+        assert_eq!(charset("a/b; foo=bar; Charset=\"UTF-8\""), Some("UTF-8"));
+        assert_eq!(charset("a/b; foo=bar"), None);
+        assert_eq!(charset("a/b"), None);
+    }
 
     #[test]
     fn the_essence_is_lower_case_and_has_no_parameters() {

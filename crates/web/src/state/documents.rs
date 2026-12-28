@@ -599,6 +599,7 @@ pub(crate) fn retire_document(
     if let Some(realm) = ended {
         state.workers.end_realm(realm);
         crate::web_socket::end(rt, Some(realm));
+        crate::event_source::end(rt, Some(realm));
     }
     Ok(())
 }

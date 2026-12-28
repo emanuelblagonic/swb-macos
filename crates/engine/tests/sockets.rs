@@ -1,9 +1,11 @@
-//! `WebSocket` in pages and workers (ADR 0072) on the real network path: in real time and in
-//! virtual time against a server on 127.0.0.1, and in pages without a network. The probe
-//! cases of `tools/probes/websocket.json` (values of Chromium 148, `swb-automation`'s
-//! `websocket_probe.rs`) cover the protocol, the errors of the calls and the events; this file
-//! covers what a probe cannot: the life of a socket (documents, the collector, workers), the
-//! limits, a page that does not read, replays and virtual time.
+//! `WebSocket`, `EventSource` and `BroadcastChannel` in pages and workers (ADR 0072) on the
+//! real network path: in real time and in virtual time against a server on 127.0.0.1, and in
+//! pages without a network. The probe cases of `tools/probes/websocket.json`, `event-source.json`
+//! and `broadcast-channel.json` (values of Chromium 148, `swb-automation`'s
+//! `websocket_probe.rs`, `event_source_probe.rs` and `broadcast_probe.rs`) cover the protocol,
+//! the errors of the calls and the events; this file covers what a probe cannot: the life of an
+//! object (documents, the collector, workers), the limits, a page that does not read, replays
+//! and virtual time.
 
 #![allow(clippy::unwrap_used, reason = "a test program")]
 
@@ -291,12 +293,23 @@ fn a_replay_gets_a_failed_connection_at_once() {
     on_page_thread(|| {
         let html = format!(
             "<!DOCTYPE html><script>{NOTE}; note(new WebSocket('/live')); log.push('sync'); setTimeout(() => log.push('timer'), 0); \
+             var es = new EventSource('/recorded'); es.onopen = () => log.push('es open'); \
+             es.onmessage = (e) => log.push(e.data); es.onerror = () => {{ log.push('es error', es.readyState); es.close(); }}; \
              var w = new Worker(URL.createObjectURL(new Blob([`try {{ var ws = new WebSocket('ws://a.test/'); \
              ws.onerror = () => postMessage('error'); ws.onclose = (e) => postMessage(e.code) }} catch (e) {{ postMessage(e.message) }}`]))); \
              var worker = []; w.onmessage = (e) => worker.push(e.data);</script>"
         );
         let run = || {
-            let (mut page, site) = open_site(&html, |_| None);
+            let (mut page, site) = open_site(&html, |request| {
+                (request.url.path() == "/recorded").then(|| {
+                    let mut response =
+                        common::html_response(request, 200, b"data: a\n\ndata: b\n\n".to_vec());
+                    response.headers = [("content-type", "text/event-stream")]
+                        .into_iter()
+                        .collect();
+                    response
+                })
+            });
             page.run_event_loop(Duration::from_secs(10), PATIENCE);
             assert!(page.wait_until_idle(Duration::from_millis(100), PATIENCE));
             let requests = site.requests.lock().unwrap().clone();
@@ -316,6 +329,14 @@ fn a_replay_gets_a_failed_connection_at_once() {
             list[failed + 1],
             json!(["close", 3, 1006, "", false, "CloseEvent"])
         );
+        // A recorded stream arrives whole and its end is the end of the stream: the object
+        // reconnects (`error`, state 0); the replay has no second answer, so it ends.
+        let events: Vec<&Json> = list
+            .iter()
+            .skip_while(|e| **e != json!("es open"))
+            .collect();
+        assert_eq!(json!(events[..3]), json!(["es open", "a", "b"]), "{list:?}");
+        assert_eq!(json!(list[list.len() - 2..]), json!(["es error", 0]));
         assert_eq!(first.1, json!(["error", 1006]));
         for _ in 0..3 {
             assert_eq!(run(), first);
@@ -329,11 +350,16 @@ fn an_open_connection_does_not_stop_the_virtual_clock() {
         let server = Server::start();
         let mut page = page_at(&server, ClockMode::Virtual);
         run(&mut page, NOTE);
-        run(&mut page, "var ws = note(new WebSocket('/hello'))");
-        // The clock stands while the connection opens, and goes on after that.
+        run(
+            &mut page,
+            "var ws = note(new WebSocket('/hello')); var es = new EventSource('/events'); \
+             es.onopen = () => log.push('es'); es.addEventListener('add', () => es.close())",
+        );
+        // The clock stands while the connections open, and goes on after that.
         page.run_event_loop(Duration::from_millis(50), PATIENCE);
         assert!(page.wait_until_idle(Duration::from_millis(50), PATIENCE));
         assert_eq!(evaluate_json(&mut page, "ws.readyState"), json!(1));
+        assert_eq!(evaluate_json(&mut page, "log.includes('es')"), json!(true));
         // An hour of page time passes with the open socket.
         let started = Instant::now();
         run(
@@ -374,6 +400,356 @@ fn many_connections_stop_at_the_limits() {
         );
         until(&mut page, "log.length === 2");
         assert_eq!(log(&mut page), json!(["error", 1006]));
+        run(
+            &mut page,
+            "log = []; for (let i = 0; i < 1000; i++) new EventSource('/none').onerror = () => log.push(1)",
+        );
+        until(&mut page, "log.length === 1000");
+    });
+}
+
+// ----- EventSource -----
+
+#[test]
+fn an_event_source_reads_and_connects_again() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var es = new EventSource('/events#f'); \
+             log.push([es.url.split('/').pop(), es.readyState, es.withCredentials]); \
+             es.onopen = (e) => log.push(['open', es.readyState, e.constructor.name]); \
+             es.onerror = () => log.push(['error', es.readyState]); \
+             es.onmessage = (e) => log.push([e.type, e.data, e.lastEventId, e.origin === location.origin, e.constructor.name]); \
+             es.addEventListener('add', (e) => log.push([e.type, e.data, e.lastEventId]))",
+        );
+        until(&mut page, "log.length === 7");
+        assert_eq!(
+            log(&mut page),
+            json!([
+                ["events#f", 0, false],
+                ["open", 1, "Event"],
+                ["message", "one", "7", true, "MessageEvent"],
+                ["add", "two\nlines", "7"],
+                ["error", 0],
+                ["open", 1, "Event"],
+                ["message", "again", "7", true, "MessageEvent"],
+            ])
+        );
+        assert_eq!(server.count("/events origin=- cookie=page=1 id=-"), 1);
+        assert_eq!(server.count("/events origin=- cookie=page=1 id=7"), 1);
+        run(&mut page, "es.close(); log = [es.readyState]");
+        // A stream that was closed does not come back.
+        common::pump_for(&mut page, Duration::from_millis(300));
+        assert_eq!(log(&mut page), json!([2]));
+        assert_eq!(server.count("/events"), 2);
+        wait_for("the end of the open stream", || {
+            server.count("eof /events") == 1
+        });
+    });
+}
+
+#[test]
+fn an_event_source_that_fails_stays_closed() {
+    on_page_thread(|| {
+        let (server, other) = (Server::start(), Server::start());
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; function source(name, url, init) { const es = new EventSource(url, init); \
+             es.onopen = () => log.push(name + ' open'); es.onmessage = (e) => { log.push(name + ' ' + e.data); es.close(); }; \
+             es.onerror = () => log.push(name + ' error ' + es.readyState); }",
+        );
+        run(
+            &mut page,
+            &format!(
+                "source('404', '/none'); source('type', '/not-events'); source('scheme', 'ftp://a/'); \
+                 source('cors', 'http://{0}/no-cors'); source('plain', 'http://{0}/shared-events'); \
+                 source('credentials', 'http://{0}/shared-events', {{withCredentials: true}})",
+                other.host()
+            ),
+        );
+        until(&mut page, "log.length === 8");
+        run(&mut page, "log.sort()");
+        assert_eq!(
+            log(&mut page),
+            json!([
+                "404 error 2",
+                "cors error 2",
+                "credentials one",
+                "credentials open",
+                "plain one",
+                "plain open",
+                "scheme error 2",
+                "type error 2"
+            ])
+        );
+        let origin = format!("http://{}", server.host());
+        // The jar has one entry per host, whatever the port is.
+        assert_eq!(
+            other.count(&format!("/shared-events origin={origin} cookie=page=1")),
+            1,
+            "{:?}",
+            other.log()
+        );
+        assert_eq!(
+            other.count(&format!("/shared-events origin={origin} cookie=-")),
+            1
+        );
+        assert_eq!(other.count("/no-cors"), 1);
+    });
+}
+
+#[test]
+fn the_collector_keeps_an_event_source_with_a_listener() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var kept; (() => { new EventSource('/hold'); new EventSource('/hold'); \
+             kept = new EventSource('/hold'); kept.onopen = () => log.push(1); \
+             const a = new EventSource('/hold'); a.onopen = () => { a.onopen = null; log.push(2); } })()",
+        );
+        until(&mut page, "log.length === 2");
+        wait_for("the four requests", || server.count("/hold") == 4);
+        // Without a listener nothing keeps an object; one that has a listener (also an
+        // `onopen` that stays) is kept, and one that lost its listener goes.
+        page.collect_all_runtimes();
+        wait_for("the end of the collected streams", || {
+            server.count("eof /hold") == 3
+        });
+        common::pump_for(&mut page, Duration::from_millis(200));
+        assert_eq!(server.count("eof /hold"), 3);
+        run(&mut page, "kept.close()");
+        wait_for("the end of the closed stream", || {
+            server.count("eof /hold") == 4
+        });
+    });
+}
+
+#[test]
+fn the_streams_of_a_document_end_with_it() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var f = document.body.appendChild(document.createElement('iframe')); \
+             var es = new f.contentWindow.EventSource('/hold'); es.onopen = () => log.push('open'); \
+             es.onerror = () => log.push('error')",
+        );
+        until(&mut page, "log.length === 1");
+        run(&mut page, "f.remove()");
+        wait_for("the end of the stream of the frame", || {
+            server.count("eof /hold") == 1
+        });
+        assert_eq!(evaluate_json(&mut page, "es.readyState"), json!(2));
+        // A navigation, then the drop of the page.
+        run(
+            &mut page,
+            "var es = new EventSource('/hold'); es.onopen = () => {}",
+        );
+        wait_for("the open stream", || server.count("/hold") == 2);
+        page.navigate(server.url("/frame.html"));
+        finish_loading(&mut page, PATIENCE);
+        wait_for("the end at the navigation", || {
+            server.count("eof /hold") == 2
+        });
+        run(
+            &mut page,
+            "var es = new EventSource('/hold'); es.onopen = () => {}",
+        );
+        wait_for("the stream of the last document", || {
+            server.count("/hold") == 3
+        });
+        drop(page);
+        wait_for("the end at the drop of the page", || {
+            server.count("eof /hold") == 3
+        });
+    });
+}
+
+#[test]
+fn an_event_source_in_a_worker() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var w = new Worker(URL.createObjectURL(new Blob([`const es = new EventSource(location.origin + '/events'); \
+             es.onmessage = (e) => { postMessage([e.data, e.lastEventId, e.origin]); if (e.data === 'again') es.close(); }`]))); \
+             w.onmessage = (e) => log.push(e.data)",
+        );
+        until(&mut page, "log.length === 2");
+        let origin = format!("http://{}", server.host());
+        assert_eq!(
+            log(&mut page),
+            json!([["one", "7", origin], ["again", "7", origin]])
+        );
+        wait_for("the end of the stream", || server.count("eof /events") == 1);
+        run(
+            &mut page,
+            "var e = new Worker(URL.createObjectURL(new Blob([`new EventSource(location.origin + '/hold').onopen = () => postMessage('open')`]))); \
+             e.onmessage = () => log.push('hold')",
+        );
+        until(&mut page, "log.includes('hold')");
+        run(&mut page, "e.terminate()");
+        wait_for("the end of the stream of the worker", || {
+            server.count("eof /hold") == 1
+        });
+    });
+}
+
+/// More streams than the page may have open: the others fail, and the page goes on.
+#[test]
+fn many_streams_stop_at_the_limit() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = [], opened = 0, failed = 0; var all = Array.from({length: 40}, () => { const es = new EventSource('/hold'); \
+             es.onopen = () => opened++; es.onerror = () => failed++; return es; })",
+        );
+        until(&mut page, "opened + failed >= 40");
+        assert_eq!(evaluate_json(&mut page, "opened"), json!(32));
+        run(&mut page, "all.forEach((es) => es.close())");
+        // The streams that failed for lack of a place connected again as well.
+        wait_for("the end of the open streams", || {
+            server.count("eof /hold") >= 32
+        });
+        // The page works, and a place is free.
+        run(
+            &mut page,
+            "var again = new EventSource('/hold'); again.onopen = () => log.push('open')",
+        );
+        until(&mut page, "log.length === 1");
+    });
+}
+
+// ----- BroadcastChannel -----
+
+#[test]
+fn a_channel_reaches_the_documents_and_workers_of_the_page() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var f = document.body.appendChild(document.createElement('iframe')); f.src = '/frame.html'; \
+             var hear = (name, channel) => { channel.onmessage = (e) => log.push([name, e.data.a ?? e.data, e.origin === location.origin, e.source, e.ports.length, e.target === channel]); return channel; }",
+        );
+        until(
+            &mut page,
+            "f.contentDocument?.readyState === 'complete' && f.contentWindow.location.pathname === '/frame.html'",
+        );
+        run(
+            &mut page,
+            "var a = hear('a', new BroadcastChannel('x')), b = hear('b', new BroadcastChannel('x')), c = hear('c', new f.contentWindow.BroadcastChannel('x')), \
+             d = hear('d', new BroadcastChannel('y')); \
+             a.postMessage({a: 1}); var late = hear('late', new BroadcastChannel('x')); b.close(); c.postMessage('back'); log.push('sync')",
+        );
+        until(&mut page, "log.length === 4");
+        let entry = |name: &str, data: Json| json!([name, data, true, null, 0, true]);
+        assert_eq!(
+            log(&mut page),
+            json!([
+                "sync",
+                entry("c", json!(1)),
+                entry("a", json!("back")),
+                entry("late", json!("back")),
+            ])
+        );
+        // A worker, in both directions; a frame that goes; a sandbox is alone.
+        run(
+            &mut page,
+            "log = []; late.close(); c = null; f.remove(); \
+             var g = document.body.appendChild(document.createElement('iframe')); g.sandbox = 'allow-scripts'; \
+             g.srcdoc = `<script>const c = new BroadcastChannel('x'); c.onmessage = () => c.postMessage('sandbox'); c.postMessage('sandbox')</scr` + `ipt>`; \
+             var w = new Worker(URL.createObjectURL(new Blob([`const c = new BroadcastChannel('x'); c.onmessage = (e) => c.postMessage('worker ' + e.data + e.origin); c.postMessage('ready')`])))",
+        );
+        until(&mut page, "log.length === 1");
+        run(&mut page, "a.postMessage('q')");
+        until(&mut page, "log.length === 2");
+        common::pump_for(&mut page, Duration::from_millis(200));
+        let origin = format!("worker qhttp://{}", server.host());
+        assert_eq!(
+            log(&mut page),
+            json!([entry("a", json!("ready")), entry("a", json!(origin))])
+        );
+    });
+}
+
+#[test]
+fn a_channel_of_another_page_is_not_reached() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut one = load(&server);
+        let mut two = load(&server);
+        let hear = "var log = []; var c = new BroadcastChannel('x'); c.onmessage = (e) => log.push(e.data)";
+        run(&mut one, hear);
+        run(&mut two, hear);
+        run(
+            &mut one,
+            "c.postMessage('hello'); new BroadcastChannel('x').postMessage('own')",
+        );
+        until(&mut one, "log.length === 1");
+        common::pump_for(&mut two, Duration::from_millis(100));
+        assert_eq!(log(&mut one), json!(["own"]));
+        assert_eq!(log(&mut two), json!([]));
+    });
+}
+
+#[test]
+fn a_channel_that_nobody_keeps_goes() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var a = new BroadcastChannel('x'); var listener = new BroadcastChannel('x'); \
+             listener.onmessage = (e) => log.push(e.data); \
+             for (let i = 0; i < 20000; i++) new BroadcastChannel('x'); \
+             a.postMessage(1)",
+        );
+        until(&mut page, "log.length === 1");
+        // The 20,000 channels without a listener are garbage: the place of the budget returns.
+        page.collect_all_runtimes();
+        run(
+            &mut page,
+            "for (let i = 0; i < 20000; i++) new BroadcastChannel('y')",
+        );
+        // A collected channel receives nothing and a closed one throws.
+        run(
+            &mut page,
+            "a.close(); var thrown; try { a.postMessage(2) } catch (e) { thrown = e.name }",
+        );
+        assert_eq!(
+            evaluate_json(&mut page, "thrown"),
+            json!("InvalidStateError")
+        );
+    });
+}
+
+#[test]
+fn a_window_without_a_document_gets_nothing() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var f = document.body.appendChild(document.createElement('iframe')); var W = f.contentWindow; \
+             var {WebSocket: S, EventSource: E, BroadcastChannel: B} = W; f.remove(); \
+             var s = new S('ws://' + location.host + '/hello'), e = new E(location.origin + '/events'), b = new B('x'); \
+             var c = new BroadcastChannel('x'); \
+             for (const o of [s, e, b, c]) for (const t of ['open', 'error', 'message', 'close']) o.addEventListener(t, () => log.push(t)); \
+             b.postMessage(1); c.postMessage(1); b.close(); e.close(); s.close()",
+        );
+        common::pump_for(&mut page, Duration::from_millis(200));
+        assert_eq!(log(&mut page), json!([]));
+        assert_eq!(server.log().len(), 1, "{:?}", server.log());
     });
 }
 
