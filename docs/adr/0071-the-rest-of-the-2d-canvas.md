@@ -32,7 +32,7 @@ M18 and M19 left out: `measureText` (to lay out a label), `strokeText` (outlined
 tests of lines) and `createPattern` (backgrounds, hatching). Until step 7 a script that called
 one of them threw a `TypeError`, or, for `strokeText`, drew nothing.
 
-Step 7 measured Chromium 148: `tools/probes/canvas-2d-text-paths.json` (25 cases, 680 keys;
+Step 7 measured Chromium 148: `tools/probes/canvas-2d-text-paths.json` (26 cases, 688 keys;
 answers in `crates/engine/tests/data/canvas-2d-text-paths.json`, three byte-identical runs).
 `crates/engine/tests/canvas_text_paths.rs` runs it in swb (bounds of pixel lists in
 `data/canvas-2d-text-paths-tolerances.tsv`, departures in

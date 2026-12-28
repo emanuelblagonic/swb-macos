@@ -36,9 +36,7 @@ impl CanvasSource {
         let Some(canvas) = &self.canvas else {
             return Ok(vec![0; bytes]);
         };
-        let canvas = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
+        let canvas = crate::canvas_source::borrow(canvas)?;
         if !premultiplied {
             let mut out = vec![0; bytes];
             canvas.read_pixels(i64::from(x0), i64::from(y0), w, h, &mut out);
@@ -73,9 +71,7 @@ pub(crate) fn crop_rgba(data: &[u8], width: u32, window: [u32; 4]) -> Vec<u8> {
 /// The canvas element `node` as a texture source. A canvas that is not
 /// origin-clean is a `SecurityError` (WebGL 1 §5.14.8).
 pub(crate) fn canvas_source(rt: &mut Runtime, node: NodeId) -> b::Result<CanvasSource> {
-    let (w, h) = dom(rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
+    let (w, h) = dom(rt)?.canvas_size_of(node);
     let canvas = side_object(rt, node, Slot::Canvas2d)?
         .and_then(|c| crate::canvas_2d::canvas_of_context(rt, c));
     let Some(canvas) = canvas else {
@@ -86,9 +82,7 @@ pub(crate) fn canvas_source(rt: &mut Runtime, node: NodeId) -> b::Result<CanvasS
         });
     };
     let (width, height) = {
-        let c = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
+        let c = crate::canvas_source::borrow(&canvas)?;
         if !c.origin_clean() {
             return Err(Exception::security(
                 "The canvas has been tainted by cross-origin data.",

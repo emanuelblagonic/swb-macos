@@ -73,9 +73,7 @@ fn quality_of(value: Value) -> Option<f64> {
 
 /// The subject of the canvas element `node`, `None` for a size of 0.
 fn element_subject(rt: &mut Runtime, node: NodeId) -> b::Result<Option<Subject>> {
-    let size = dom(rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
+    let size = dom(rt)?.canvas_size_of(node);
     if size.0 == 0 || size.1 == 0 {
         return Ok(None);
     }
@@ -94,10 +92,7 @@ fn element_subject(rt: &mut Runtime, node: NodeId) -> b::Result<Option<Subject>>
 /// The `SecurityError` of a canvas that is not origin-clean.
 fn check_clean(subject: &Subject, message: &'static str) -> b::Result<()> {
     if let Subject::Canvas(canvas) = subject
-        && !canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?
-            .origin_clean()
+        && !crate::canvas_source::borrow(canvas)?.origin_clean()
     {
         return Err(Exception::dom("SecurityError", message));
     }
@@ -119,9 +114,7 @@ fn encode_lossy(
         WEBP_BYTES_PER_PIXEL
     };
     let (pixels, _charge) = {
-        let canvas = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
+        let canvas = crate::canvas_source::borrow(canvas)?;
         let Some(pixels) = drawing.cloned().or_else(|| canvas.snapshot()) else {
             return Ok(None);
         };
@@ -167,15 +160,9 @@ fn encode(
         };
     }
     let png = match subject {
-        Subject::Canvas(canvas) => canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?
-            .to_png(),
+        Subject::Canvas(canvas) => crate::canvas_source::borrow(canvas)?.to_png(),
         #[cfg(feature = "webgl")]
-        Subject::Drawing(pixels, canvas) => canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?
-            .png_of(pixels),
+        Subject::Drawing(pixels, canvas) => crate::canvas_source::borrow(canvas)?.png_of(pixels),
         Subject::Blank(size) => engine_mut(rt)?.blank_canvas_png(*size),
     };
     Ok(png.map(|bytes| Encoded {
@@ -307,9 +294,7 @@ pub(crate) fn convert_to_blob(
     options: &ImageEncodeOptions,
 ) -> b::Result<Gc<Object>> {
     {
-        let canvas = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
+        let canvas = crate::canvas_source::borrow(canvas)?;
         if canvas.width() == 0 || canvas.height() == 0 {
             return Err(Exception::dom(
                 "IndexSizeError",

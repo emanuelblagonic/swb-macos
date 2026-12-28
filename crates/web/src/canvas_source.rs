@@ -12,7 +12,7 @@
 //! sees a share of it, so that a loop that makes them collects the dead ones;
 //! a full budget runs a collection once ([`collect_for_canvases`]).
 
-use std::cell::RefCell;
+use std::cell::{Ref, RefCell, RefMut};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -192,6 +192,21 @@ fn empty_canvas(what: &str) -> Exception {
     )
 }
 
+/// The canvas `canvas`, borrowed: a `TypeError` while a draw of it runs a
+/// script that reaches it again.
+pub(crate) fn borrow(canvas: &RefCell<Canvas>) -> b::Result<Ref<'_, Canvas>> {
+    canvas
+        .try_borrow()
+        .map_err(|_| Exception::type_error("the canvas is in use"))
+}
+
+/// [`borrow`] for a change of the canvas.
+pub(crate) fn borrow_mut(canvas: &RefCell<Canvas>) -> b::Result<RefMut<'_, Canvas>> {
+    canvas
+        .try_borrow_mut()
+        .map_err(|_| Exception::type_error("the canvas is in use"))
+}
+
 /// The pixels of a canvas, `Own` if it is `own`.
 fn of_canvas(
     canvas: &Rc<RefCell<Canvas>>,
@@ -199,9 +214,7 @@ fn of_canvas(
     what: &str,
 ) -> b::Result<Resolved> {
     let is_own = own.is_some_and(|own| Rc::ptr_eq(own, canvas));
-    let canvas = canvas
-        .try_borrow()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?;
+    let canvas = borrow(canvas)?;
     let (w, h) = (canvas.width(), canvas.height());
     if w == 0 || h == 0 {
         return Err(empty_canvas(what));
@@ -270,9 +283,7 @@ fn of_element(
     node: NodeId,
     own: Option<&Rc<RefCell<Canvas>>>,
 ) -> b::Result<Resolved> {
-    let (w, h) = dom(rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
+    let (w, h) = dom(rt)?.canvas_size_of(node);
     if w == 0 || h == 0 {
         return Err(empty_canvas("a canvas"));
     }

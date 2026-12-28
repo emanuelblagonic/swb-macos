@@ -1919,7 +1919,7 @@ findings to the area where they belong.
   follows the Exif orientation (M26 step 8b, probe case `bm-exif`); the `image-orientation` property is not parsed
   (Chromium 148 ignores `none` for `<img>` and backgrounds, so the output is the
   same; since M26 step 1 `getComputedStyle` gives the set keyword); AVIF `irot` and `imir` were not
-  measured. `border-image` paints nothing (M26 takes the fork's version).
+  measured. `border-image` paints nothing (M28 takes the fork's version).
 
 #### Borders, outlines and shadows
 
@@ -2230,6 +2230,13 @@ findings to the area where they belong.
   the canvas (Chromium does not when the server allows it); a canvas drawn
   into itself copies the whole bitmap (the source rectangle and 2 px
   would do). (M18 step 2b)
+- Canvas 2D exports (M26 maintenance): the skip warning of a PNG export
+  that the budget refuses names `toDataURL` also for `toBlob`
+  (`canvas/src/png.rs`); a JPEG or WebP export whose memory does not fit
+  gives `data:,` or `null` without the collection and retry that bitmaps,
+  patterns and canvases make (`canvas_blob.rs` `encode_lossy`; measure
+  what a page that frees canvases only by garbage collection gets in
+  Chromium before a change).
 - Canvas 2D bitmaps and SVG images (M26 step 8b, ADR 0071 sections 8 to 10): an SVG image
   without a `viewBox` and without both a width and a height draws the percentages of its
   content against 100 px (usvg) instead of the size at which it draws (the fix is a root
@@ -3135,6 +3142,14 @@ findings to the area where they belong.
   `is_actually_disabled` of its controls without `formDisabledCallback`
   (`form_scan` recomputes the added and removed subtree only). Not measured
   against Chromium.
+- The control members (M26 step 5b; maintenance review): the snap of
+  `stepUp()` on a `range` writes the value with Rust's `Display`
+  (`forms/values.rs` `format_range`, no exponent: `1e21` gives 22 digits),
+  the `valueAsNumber` setters with `swb_dom::float_text` (`1e+21`); a range
+  with an extreme `max` or `step` gives two texts. `forms/numbers.rs` parses
+  a `range` value with `str::parse` without the check of a valid float
+  (probably unreachable: the value is sanitized). Measure both in Chromium,
+  then use one writer and one parser.
 
 #### Events and error reporting
 
@@ -4068,7 +4083,7 @@ findings to the area where they belong.
   `ClipboardItem` (also no `onclipboardchange`), `DOMError`,
   `GeolocationPositionError`,
   `IDBKeyRange`, `MediaMetadata`, `Notification`, `OfflineAudioContext`,
-  `OffscreenCanvas`, `PressureObserver`, `Profiler`,
+  `PressureObserver`, `Profiler`,
   `ReadableStreamBYOBReader`, `SharedWorker`, `SuppressedError`,
   `WebAssembly`, `WebGL2RenderingContext` (M23 adds the last one).
   (M20 step 1; M22 step 4 for `ClipboardItem`; M25 step 3a for
@@ -4344,7 +4359,8 @@ findings to the area where they belong.
   one compressed texture suite; Chromium lists 29 to 32 extensions
   (`WEBGL_lose_context`, `EXT_color_buffer_float`, the compressed
   formats). (M23 step 3)
-- `OffscreenCanvas`, and WebGL in workers. (M23 step 3)
+- WebGL on an `OffscreenCanvas` and in workers. (M23 step 3; `OffscreenCanvas` with a 2D
+  context came in M26 step 8b)
 - An asynchronous present in the GUI: show the previous image when the
   GPU process is late. Now a shader that does not end freezes the window
   for up to the 5 s deadline (ADR 0060 section 4). (M23 step 3)
@@ -6443,6 +6459,11 @@ findings to the area where they belong.
     failure of this test, in the M25 step 3b check at load 9.5 on 20 cores;
     then 13 of 13 pass: 3 alone, 3 pinned to one CPU, 3 pinned to two, 4
     runs of the whole binary; cause not found).
+  - The hostile case `pointer-lock-motion` (`moves` 1000 of the 2,500:
+    the page exits and asks for the lock again at the 1,000th motion, and
+    the steps send the later motions while the new lock is pending, so they
+    are not motions of a lock; the case sends them without a wait for the
+    lock; M26 exit in `just hostile` at load 5 to 7, 3 of 3 alone).
   - `webgl_voxel.rs` `the_voxel_page_loads_and_draws_a_frame` (`just
     check-webgl`; the first animation frame drew nothing: `passes[..2]` on
     a list of 1; the test ran 6.6 s, and its setup runs the page's tasks for
@@ -6460,7 +6481,8 @@ findings to the area where they belong.
     symptom, 1 of 24 tiles loaded and the map's content off place (845
     problems); 3 of 3 alone. M24 maintenance, the first in `just check`
     (markers `#1` and `#2` swapped, one sample pixel on a marker), 3 of 3
-    alone.
+    alone. M26 maintenance, the second in `just check-media`
+    (markers `#1` and `#2` swapped), 3 of 3 alone.
   - `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` (case
     `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
     against a server that sleeps 30 ms or more per request).
@@ -6850,6 +6872,17 @@ findings to the area where they belong.
   parses; a test of the memory estimate of a turned APNG; the three
   gradient variants of the mask layer and of the display list could be
   one `Gradient` with a value enum. (M25 maintenance, reviews A and B)
+- M26 maintenance, not applied (no behaviour change, low value now): one
+  helper for the seven `if self.has_effects() { ... with_effects ... }`
+  draw calls of `swb-canvas`; a split of `canvas/src/text.rs` (1,400
+  lines) into the text styles and the drawing; a `resize_canvas` helper
+  for the collection and retry of `OffscreenCanvas` sizes; the literal
+  `(300, 150)` of `canvas_bitmap.rs` and `texture_bindings.rs` for
+  `swb_layout::DEFAULT_OBJECT_SIZE`, which `swb-web` cannot import;
+  `BoxMetrics` and `PatternPaint` stay `pub(crate)` (crate signatures use
+  them); two files named `numbers.rs` (`engine/src/forms/` and
+  `web/src/html/`), and `canvas_size` in `dom/src/microsyntax.rs`, which
+  is a rule of the `canvas` element. (M26 maintenance, reviews A and B)
 
 #### JS engine, tools and dependencies
 

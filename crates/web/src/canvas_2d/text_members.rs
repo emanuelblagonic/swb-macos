@@ -10,7 +10,7 @@ use swb_js::{Gc, GenericData, Object, Runtime, Tracer};
 use swb_text::FontContext;
 
 use super::data_of;
-use crate::bindings::{self as b, Cx, Exception, Platform};
+use crate::bindings::{self as b, Cx, Platform};
 use crate::generated as g;
 use crate::generated::types::{CanvasFontStretch, CanvasFontVariantCaps};
 use crate::state::{WebState, engine_mut};
@@ -25,9 +25,7 @@ fn with_text(
 ) -> b::Result<()> {
     let data = data_of(rt, this)?;
     let (canvas, element) = (Rc::clone(&data.canvas), data.element);
-    let inherit = canvas
-        .try_borrow()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?
+    let inherit = crate::canvas_source::borrow(&canvas)?
         .state()
         .text
         .direction
@@ -35,9 +33,7 @@ fn with_text(
     let rtl = inherit
         && super::element_style(rt, element)?
             .is_some_and(|style| style.direction == swb_style::Direction::Rtl);
-    let mut canvas = canvas
-        .try_borrow_mut()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?;
+    let mut canvas = crate::canvas_source::borrow_mut(&canvas)?;
     engine_mut(rt)?.with_canvas_fonts(&mut |fonts| f(&mut canvas, fonts, rtl));
     Ok(())
 }

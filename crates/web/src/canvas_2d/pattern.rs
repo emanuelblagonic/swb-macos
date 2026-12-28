@@ -91,9 +91,7 @@ pub(super) fn create_pattern(rt: &mut Runtime, call: &NativeCall) -> VmResult<Na
             let repeat = repetition(rt, value)?;
             let own = Rc::clone(&data_of(rt, this)?.canvas);
             let default_size = {
-                let canvas = own
-                    .try_borrow()
-                    .map_err(|_| Exception::type_error("the canvas is in use"))?;
+                let canvas = canvas_source::borrow(&own)?;
                 (canvas.width(), canvas.height())
             };
             let vector = VectorUse {

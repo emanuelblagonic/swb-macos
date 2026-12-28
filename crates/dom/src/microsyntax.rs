@@ -55,6 +55,14 @@ pub fn canvas_size(canvas: &crate::ElementData) -> (u32, u32) {
     (dimension("width", 300), dimension("height", 150))
 }
 
+impl crate::Document {
+    /// [`canvas_size`] of the element `node`; 300 x 150 for a node that is not
+    /// an element.
+    pub fn canvas_size_of(&self, node: crate::NodeId) -> (u32, u32) {
+        self.element(node).map_or((300, 150), canvas_size)
+    }
+}
+
 /// [`parse_non_negative_integer`] for 32-bit attributes: values above
 /// `u32::MAX` saturate.
 pub fn parse_non_negative_u32(input: &str) -> Option<u32> {
@@ -89,32 +97,6 @@ pub fn is_valid_float(s: &str) -> bool {
     mantissa_ok && exponent_ok
 }
 
-/// The rules for parsing floating-point number values: like
-/// [`parse_integer`], what follows the number does not count; a number
-/// outside the range of a double is an error.
-/// <https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-floating-point-number-values>
-pub fn parse_float(input: &str) -> Option<f64> {
-    let text = input.trim_start_matches(is_html_whitespace);
-    let digits = |from: usize| {
-        let rest = text.as_bytes().get(from..).unwrap_or_default();
-        from + rest.iter().take_while(|b| b.is_ascii_digit()).count()
-    };
-    let at = |i: usize| text.as_bytes().get(i).copied();
-    let mut end = digits(usize::from(matches!(at(0), Some(b'+' | b'-'))));
-    if at(end) == Some(b'.') && digits(end + 1) > end + 1 {
-        end = digits(end + 1);
-    }
-    if matches!(at(end), Some(b'e' | b'E')) {
-        let sign = usize::from(matches!(at(end + 1), Some(b'+' | b'-')));
-        let exponent = end + 1 + sign;
-        if digits(exponent) > exponent {
-            end = digits(exponent);
-        }
-    }
-    let value = text.get(..end)?.parse::<f64>().ok()?;
-    value.is_finite().then_some(value)
-}
-
 /// The best representation of a finite number as a floating-point number:
 /// the text of ECMAScript's `Number::toString` (`1e+21`, `1e-7`, no `-0`).
 /// <https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#best-representation-of-the-number-as-a-floating-point-number>
@@ -139,20 +121,6 @@ mod tests {
 
     #[test]
     fn floats() {
-        for (text, value) in [
-            (" 4abc", Some(4.0)),
-            ("1e1", Some(10.0)),
-            ("1e", Some(1.0)),
-            ("+2", Some(2.0)),
-            ("-.5x", Some(-0.5)),
-            ("1.", Some(1.0)),
-            ("Infinity", None),
-            ("1e999", None),
-            ("", None),
-            ("-", None),
-        ] {
-            assert_eq!(parse_float(text), value, "{text}");
-        }
         for (value, text) in [
             (0.3, "0.3"),
             (-0.0, "0"),

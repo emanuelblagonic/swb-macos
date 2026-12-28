@@ -12,7 +12,8 @@
 //   aria.idl.
 // - `states`: the generator writes only the iteration of
 //   `setlike<DOMString>`; the other members are declared here. `add` returns
-//   nothing (Chromium 159, measured).
+//   nothing (the fork measured it in Chrome 159; not measured in Chromium
+//   148).
 
 partial interface HTMLElement {
   ElementInternals attachInternals();

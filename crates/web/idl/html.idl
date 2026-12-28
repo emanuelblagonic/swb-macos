@@ -41,8 +41,8 @@
 // to stop a sheet, is here, with `HTMLStyleElement.disabled`, M9 feature 6;
 // `sheet` is `LinkStyle` of `cssom.idl`). `valueAsNumber`, `valueAsDate`,
 // `stepUp()` and `stepDown()` of `input` came with M26 step 5b. It lacks
-// `files`, `showPicker()`, `canvas.getContext`, the media playback members, `meter` and
-// `progress` values, and the factory function `Audio`. The dialog
+// `files`, `showPicker()`, the media playback members, and the `meter` and
+// `progress` values. The dialog
 // methods came with M10 6d (ADR 0037). The form methods `submit()`,
 // `reset()` and `requestSubmit()` came with feature 6d of M8; the selection members of
 // `input` and `textarea` (`select()`, `selectionStart`, `selectionEnd`,
@@ -338,7 +338,7 @@ interface CustomElementRegistry {
 callback CustomElementConstructor = HTMLElement ();
 
 dictionary ElementDefinitionOptions {
-  DOMString? extends; // null is no value (measured in Chromium 159)
+  DOMString? extends; // null is no value (Chromium 148, probe case customized-built-ins)
 };
 
 partial interface Window {

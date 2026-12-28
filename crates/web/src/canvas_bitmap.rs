@@ -246,9 +246,7 @@ fn input_of(
     let source = canvas_source::source_of(rt, image, SourceUse::CreateImageBitmap)?;
     match &source {
         Source::Canvas(node) => {
-            let (w, h) = dom(rt)?
-                .element(*node)
-                .map_or((300, 150), swb_dom::canvas_size);
+            let (w, h) = dom(rt)?.canvas_size_of(*node);
             if w == 0 || h == 0 {
                 return Err(empty_source(w));
             }
@@ -257,9 +255,7 @@ fn input_of(
         Source::Bitmap(None) => return Err(unusable()),
         Source::Offscreen(canvas, has_context) => {
             let (w, h) = {
-                let canvas = canvas
-                    .try_borrow()
-                    .map_err(|_| Exception::type_error("the canvas is in use"))?;
+                let canvas = canvas_source::borrow(canvas)?;
                 (canvas.width(), canvas.height())
             };
             if w == 0 || h == 0 {

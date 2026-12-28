@@ -24,7 +24,7 @@ const PIXEL_WORK: u64 = 3;
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
 /// The largest PNG that [`Canvas::to_png`] makes: 64 MiB.
-pub(crate) const MAX_PNG_BYTES: usize = 64 << 20;
+const MAX_PNG_BYTES: usize = 64 << 20;
 
 impl Canvas {
     /// The bitmap as a PNG file, or `None` if the canvas has no bitmap
@@ -32,17 +32,7 @@ impl Canvas {
     /// encoding, or the file would pass [`MAX_PNG_BYTES`] (the script gets
     /// `data:,` then).
     pub fn to_png(&self) -> Option<Vec<u8>> {
-        let bitmap = self.bitmap.as_ref()?;
-        let (width, height) = (self.width, self.height);
-        charge(&self.budget, width, height)?;
-        let data = bitmap.data();
-        encode(width, height, |y, row| {
-            for x in 0..width {
-                let p = get(data, width, x, y)?;
-                row.extend_from_slice(&color::straight(p));
-            }
-            Some(())
-        })
+        encode_pixmap(self.bitmap.as_ref()?, &self.budget)
     }
 
     /// Takes the work and the memory of encoding the bitmap as a JPEG or a

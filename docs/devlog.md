@@ -4,6 +4,29 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M26 maintenance and the exit measurements
+
+- Exit measurements at 76f0820a (`out/m26/exit/`): the 14 page fixtures
+  equal the M25 exit (the base of M26); the 17 JavaScript fixtures equal or
+  higher (js-senko-rts 0.9981 to 0.9983, js-super-on-and-off-road 0.9862
+  to 0.9864); the hostile set passes in the default (900 of 945 ok, the
+  known failure `nest-div-100000`, 43 skipped), media (42) and WebGL (10)
+  builds. `pointer-lock-motion` failed once under load (its steps send
+  motions while a new lock is pending) and passed 3 of 3 alone: added to
+  the load-sensitive items.
+- Maintenance (two read-only reviews, 25 cleanups and 4 behaviour items
+  found, 20 cleanups done by me): dead code in `swb-dom` and the command
+  buttons, one borrow helper for the canvases of `swb-web`, one lookup of
+  a canvas element's size, the PNG export in one function, comments
+  without the fork's Chrome 159 values or ADR numbers, ADR 0051 marks what
+  steps 8a and 8b superseded, the modules of steps 5 to 8b in
+  `docs/architecture.md`. `just snapshot` byte equal (418 files). The
+  behaviour items and five low-value refactorings are in the backlog.
+- The step 8b review found that each worker had its own canvas budget;
+  the shared cap is a rule for later features in workers: a budget that a
+  page can multiply by starting threads needs a cap shared by the page.
+- Next: the exit test `m26_exit.rs`, then the owner's review of M26.
+
 ## 2026-12-28: M26 step 8b, bitmaps, offscreen canvases, SVG images
 
 - The fork's `ImageBitmap`, `OffscreenCanvas` and SVG images on canvases

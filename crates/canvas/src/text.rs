@@ -971,7 +971,6 @@ impl Canvas {
     /// position that is not finite, a `max_width` that is not a positive
     /// finite number, an empty text, a singular matrix or a task whose work
     /// is used up.
-    #[allow(clippy::too_many_arguments)]
     pub fn fill_text(
         &mut self,
         fonts: &mut FontContext,
@@ -1007,7 +1006,6 @@ impl Canvas {
     /// stroked with the stroke style and the line styles. Positions, the
     /// compression by `maxWidth` and the checks are those of
     /// [`Canvas::fill_text`].
-    #[allow(clippy::too_many_arguments)]
     pub fn stroke_text(
         &mut self,
         fonts: &mut FontContext,

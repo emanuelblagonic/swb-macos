@@ -146,8 +146,8 @@ fn kind_of(dom: &Document, node: NodeId) -> Option<Kind> {
             Some("button") => Some(Kind::Invoker),
             _ => None,
         },
-        "button" if super::command::is_command_button(e) => Some(Kind::Invoker),
-        "button" => match ty().as_deref() {
+        "button" if e.is_command_button() => Some(Kind::Invoker),
+        "button" => match e.button_type_keyword() {
             Some("reset") => Some(Kind::Reset),
             Some("button") => Some(Kind::Invoker),
             _ => Some(Kind::Submit),

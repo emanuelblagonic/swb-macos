@@ -49,8 +49,8 @@ pub use internals::ElementInternals;
 pub use iterator::{IteratorPosition, Spot};
 pub use journal::{Change, Journal, MAX_JOURNAL_ENTRIES, MutationSink};
 pub use microsyntax::{
-    canvas_size, float_text, is_valid_float, is_valid_non_negative_integer, parse_float,
-    parse_integer, parse_non_negative_integer, parse_non_negative_u32,
+    canvas_size, float_text, is_valid_float, is_valid_non_negative_integer, parse_integer,
+    parse_non_negative_integer, parse_non_negative_u32,
 };
 pub use mutation::DomError;
 pub use parser::{
@@ -76,9 +76,9 @@ pub use top_layer::{
 };
 pub use transplant::{Placed, Subtree, SubtreeSize};
 pub use tree::{
-    Attribute, BUTTON_TYPES, Children, Descendants, Document, ElementData, Limits, MAX_NODES,
-    MAX_TEXT_BYTES, Node, NodeData, NodeId, QuirksMode, ShadowRootData, ShadowRootMode,
-    SlotAssignment, is_html_whitespace, is_svg_animation_element,
+    Attribute, Children, Descendants, Document, ElementData, Limits, MAX_NODES, MAX_TEXT_BYTES,
+    Node, NodeData, NodeId, QuirksMode, ShadowRootData, ShadowRootMode, SlotAssignment,
+    is_html_whitespace, is_svg_animation_element,
 };
 pub use work::{ArenaWork, DeadIds, WORK_PER_CHECK};
 pub use xml::{XmlDeclaration, XmlDocument, XmlFragmentError, is_xml_name, to_xml};

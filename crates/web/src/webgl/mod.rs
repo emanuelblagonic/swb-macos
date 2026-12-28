@@ -206,9 +206,7 @@ fn make_context(
     node: NodeId,
     attributes: Attributes,
 ) -> VmResult<Option<Context>> {
-    let canvas = dom(rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
+    let canvas = dom(rt)?.canvas_size_of(node);
     let doc = state(rt)?.doc.key;
     Ok(create(page, node, doc, canvas, attributes))
 }

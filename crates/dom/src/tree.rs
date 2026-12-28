@@ -70,7 +70,7 @@ pub struct Attribute {
 
 /// The keywords of the `type` attribute of a `button`.
 /// <https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-type>
-pub const BUTTON_TYPES: [&str; 3] = ["submit", "reset", "button"];
+pub(crate) const BUTTON_TYPES: [&str; 3] = ["submit", "reset", "button"];
 
 /// Data of an element node.
 #[derive(Clone, Debug)]

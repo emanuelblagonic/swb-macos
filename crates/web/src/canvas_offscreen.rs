@@ -120,9 +120,7 @@ pub(crate) fn canvas_of(rt: &Runtime, value: Value) -> Option<(Rc<RefCell<Canvas
 
 /// The size of `canvas`.
 fn size_of_canvas(canvas: &Rc<RefCell<Canvas>>) -> b::Result<(u32, u32)> {
-    let canvas = canvas
-        .try_borrow()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?;
+    let canvas = canvas_source::borrow(canvas)?;
     Ok((canvas.width(), canvas.height()))
 }
 
@@ -144,24 +142,15 @@ fn resize(
     rt.heap_mut()
         .generic_resized::<TargetData, _>(handle, |target| {
             if let Some(data) = target.offscreen.as_deref() {
-                let mut canvas = data
-                    .canvas
-                    .try_borrow_mut()
-                    .map_err(|_| Exception::type_error("the canvas is in use"))?;
+                let mut canvas = canvas_source::borrow_mut(&data.canvas)?;
                 canvas.set_size(w, h);
             }
             Ok::<(), Exception>(())
         })
         .map_err(|_| b::glue::illegal_invocation())??;
-    let lacks = canvas
-        .try_borrow()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?
-        .lacks_bitmap();
+    let lacks = canvas_source::borrow(&canvas)?.lacks_bitmap();
     if lacks && canvas_source::collect_for_canvases(rt) {
-        canvas
-            .try_borrow_mut()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?
-            .set_size(w, h);
+        canvas_source::borrow_mut(&canvas)?.set_size(w, h);
     }
     Ok(())
 }
@@ -213,9 +202,7 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
         }
         if !settings.alpha {
             let (w, h) = size_of_canvas(&canvas)?;
-            let mut canvas = canvas
-                .try_borrow_mut()
-                .map_err(|_| Exception::type_error("the canvas is in use"))?;
+            let mut canvas = canvas_source::borrow_mut(&canvas)?;
             // The old bitmap leaves the budget before the new one enters it.
             canvas.set_size(0, 0);
             *canvas = canvas_source::new_canvas(cx.rt, &budget, (w, h), true);
@@ -246,9 +233,7 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
         let bytes = u64::from(w) * u64::from(h) * 4;
         let charge = canvas_source::charge(cx.rt, &budget, bytes).ok_or_else(failed)?;
         let (pixels, clean) = {
-            let mut canvas = canvas
-                .try_borrow_mut()
-                .map_err(|_| Exception::type_error("the canvas is in use"))?;
+            let mut canvas = canvas_source::borrow_mut(&canvas)?;
             let clean = canvas.origin_clean();
             (canvas.take_bitmap().ok_or_else(failed)?, clean)
         };

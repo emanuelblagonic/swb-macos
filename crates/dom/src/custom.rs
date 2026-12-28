@@ -257,18 +257,6 @@ impl Document {
             .saturating_sub(old.map_or(0, |old| old.len()));
     }
 
-    /// Removes the `is` value of an element that no definition has made yet:
-    /// the element is then an ordinary one, and no definition upgrades it.
-    /// For markup of another page that comes in without its custom elements.
-    pub fn clear_is_value(&mut self, element: NodeId) {
-        if self.take_is_value(element).is_some()
-            && let Some(e) = self.element_mut(element)
-            && e.custom_state == CustomElementState::Undefined
-        {
-            e.custom_state = CustomElementState::Uncustomized;
-        }
-    }
-
     /// Takes the `is` value of an element that leaves the arena.
     pub(crate) fn take_is_value(&mut self, element: NodeId) -> Option<LocalName> {
         let is = self.is_values.as_mut()?.remove(&element)?;
@@ -474,12 +462,6 @@ mod tests {
         assert!(doc.text_bytes() < bytes && doc.is_value(p).is_none());
         let placed = other.put_subtree(NodeId::DOCUMENT, taken).unwrap();
         assert_eq!(other.is_value(placed.root), Some(&is));
-        other.clear_is_value(placed.root);
-        assert!(other.is_value(placed.root).is_none());
-        assert_eq!(
-            other.element(placed.root).map(|e| e.custom_state),
-            Some(CustomElementState::Uncustomized)
-        );
     }
 
     /// A definition is found by the local name, or by the `is` value with

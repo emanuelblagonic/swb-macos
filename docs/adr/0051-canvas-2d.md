@@ -4,8 +4,10 @@
 - Date: 2026-12-08
 - Amended by ADR 0071 (M26 step 7): `strokeText`, `measureText`, the text drawing
   styles, the baselines `top`, `middle` and `bottom` of every font, `Path2D`,
-  `roundRect`, `isPointInStroke` and patterns exist; the parts of this ADR that say
-  they do not are marked below.
+  `roundRect`, `isPointInStroke` and patterns exist; (M26 steps 8a and 8b) shadows,
+  `filter`, `toBlob`, the JPEG and WebP exports, `ImageBitmap`, `OffscreenCanvas` and SVG
+  images exist (ADR 0071 sections 5 to 10). The parts of this ADR that say they do not are
+  marked below.
 
 ## Context
 
@@ -530,7 +532,7 @@ measured (the cases `path-*`, `gradient-*`, `composite-clip-and-restrict-to-sour
   same angle twice is no sweep. `isPointInPath(x, y)` takes canvas
   coordinates (HTML; the path is in them already), a point on the path's edge
   is inside, a non-finite number is outside. No `Path2D` (the game does not
-  use it).
+  use it; `Path2D` exists since M26 step 7, ADR 0071).
 - **Curves** are cut into line segments as they are added, by textbook
   geometry (`path.rs`). The first version of this rule (conics cut into
   quadratic curves, a bit-length rule for the segments) had a structure that
@@ -895,7 +897,8 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
 - **`toDataURL(type, quality)`** (`HTMLCanvasElement`): the PNG of the bitmap
   (`png.rs`: the straight pixels of `getImageData`, rows without filter, zlib
   `Compression::fast`), every `type` and `quality` give a PNG (the standard for
-  a type that is not supported; Chromium has JPEG and WebP); `data:,` for a
+  a type that is not supported; Chromium has JPEG and WebP; since M26 step 8a
+  JPEG and WebP exist, ADR 0071 section 6); `data:,` for a
   canvas of width or height 0, for a canvas past a limit (no bitmap), for a call
   that does not fit the task's work (3 units per pixel) and for a PNG over 64
   MiB; a `SecurityError` for a canvas that is not origin-clean (the message of
@@ -912,7 +915,7 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   must-fix of step 4: `toDataURL` of a huge canvas without a context); the
   `image` encoder takes a whole buffer. A switch would also change the output
   bytes. `toBlob`, `captureStream` and `transferControlToOffscreen` do not
-  exist.
+  exist (`toBlob` exists since M26 step 8a, ADR 0071 section 6).
 - **`stroke()` and `strokeText()`** exist and draw nothing (one warning): the AWS
   WAF script of Ars Technica (a fingerprint of the 2D context) calls both after
   `fillText`, and with the members missing its promise threw a `TypeError`
@@ -1043,7 +1046,8 @@ did not cause it; the case's limit is 1,100 MiB now.
   `fontKerning`, `textRendering`, `wordSpacing`, `fontStretch`,
   `fontVariantCaps`, `lang` (all of them exist since M26 step 7, ADR 0071);
   `strokeText()` draws since M26 step 7 (`stroke()` since M19 step 2, ADR 0052);
-  `toDataURL` gives PNG for every type; `document.fonts` has no events and no
+  `toDataURL` gives PNG for every type (JPEG and WebP since M26 step 8a, ADR 0071
+  section 6); `document.fonts` has no events and no
   `FontFace` constructor; `document.fonts.length` and `document.fonts[i]` exist
   (Chromium has neither; the value iterator needs the indexed getter); a
   `font` string with `rem`, `rlh`, `vw`, `vh` or the like is resolved against a

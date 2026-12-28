@@ -12,7 +12,7 @@
 //! `popovertarget` does nothing when there is a target of a command. Only a
 //! `button` runs a command, not an `input`.
 
-use swb_dom::{Document, ElementData, NodeId, TargetAction};
+use swb_dom::{Document, NodeId, TargetAction};
 use swb_js::{Runtime, VmResult};
 
 use super::popover::{Association, WebHost, associated};
@@ -50,12 +50,6 @@ fn parse(value: &str) -> Option<(&str, Option<Command>)> {
         .iter()
         .find(|(name, _)| value.eq_ignore_ascii_case(name))
         .map(|&(name, command)| (name, Some(command)))
-}
-
-/// True for a `button` whose `type` is missing or invalid and that has an
-/// attribute of a command: it is no submit button.
-pub(crate) fn is_command_button(e: &ElementData) -> bool {
-    e.is_command_button()
 }
 
 /// `button.command`.

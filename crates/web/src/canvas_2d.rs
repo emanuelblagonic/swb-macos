@@ -130,10 +130,7 @@ fn data_of(rt: &Runtime, this: Platform) -> b::Result<&ContextData> {
 /// Runs `f` on the canvas of `this`.
 fn with_canvas<R>(rt: &Runtime, this: Platform, f: impl FnOnce(&mut Canvas) -> R) -> b::Result<R> {
     let data = data_of(rt, this)?;
-    let mut canvas = data
-        .canvas
-        .try_borrow_mut()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?;
+    let mut canvas = canvas_source::borrow_mut(&data.canvas)?;
     Ok(f(&mut canvas))
 }
 
@@ -148,9 +145,7 @@ pub(crate) fn get_context(
         return Ok(Some(context));
     }
     let settings = read_settings(cx, options)?;
-    let size = dom(cx.rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
+    let size = dom(cx.rt)?.canvas_size_of(node);
     let Some(canvas) = engine_mut(cx.rt)?.new_canvas(node, size, !settings.alpha) else {
         return Ok(None);
     };
@@ -313,9 +308,7 @@ fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
             }
             let own = Rc::clone(&data_of(rt, this)?.canvas);
             let (default_size, scale) = {
-                let canvas = own
-                    .try_borrow()
-                    .map_err(|_| Exception::type_error("the canvas is in use"))?;
+                let canvas = canvas_source::borrow(&own)?;
                 let m = canvas.state().transform;
                 (
                     (canvas.width(), canvas.height()),
@@ -399,7 +392,7 @@ pub(crate) fn canvas_of_context(rt: &Runtime, context: Gc<Object>) -> Option<Rc<
 
 /// The canvas font of a parsed `font` value (swb's text crate generic
 /// families and the canvas crate's spec).
-pub(crate) fn font_spec(font: &swb_style::CanvasFont) -> FontSpec {
+fn font_spec(font: &swb_style::CanvasFont) -> FontSpec {
     use swb_style::{FontFamily, FontStyle, GenericFamily as G};
     FontSpec {
         slant: match font.style {
