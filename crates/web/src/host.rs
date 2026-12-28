@@ -1223,6 +1223,16 @@ pub trait EngineHost: Any {
         None
     }
 
+    /// Opens the connection of a `WebSocket` (ADR 0072): the engine signs the
+    /// request as it signs that of a `fetch()`, and the events of the socket
+    /// signal the wake-up of [`EngineHost::body_wake`]. `None` (the default)
+    /// if the connection fails at once: a replay, a blocked port, too many
+    /// sockets, a worker in virtual time.
+    fn open_socket(&mut self, request: swb_net::SocketRequest) -> Option<swb_net::Socket> {
+        let _ = request;
+        None
+    }
+
     /// Runs a request as [`EngineHost::start_api_fetch`] does and waits for
     /// its answer: a synchronous `XMLHttpRequest`. It blocks the thread. A
     /// worker waits for at most `wait` milliseconds of page time

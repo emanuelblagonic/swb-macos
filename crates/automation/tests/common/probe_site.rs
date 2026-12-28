@@ -13,12 +13,14 @@
 //! requests go to the real fetcher; port 1 of the main host refuses connections.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use swb_engine::{Evaluation, FontContext, FrameId, JsonForm, Page, PageConfig, Size, Url};
-use swb_net::{Fetcher, Headers, Method, NetError, Request, Response};
+use swb_net::{CookieJar, Fetcher, Headers, Method, NetError, Request, Response, SocketDialer};
+
+use super::probe_socket::{self, Log, SocketServer};
 
 const MAIN: &str = "http://127.0.0.1:8000";
 const OTHER: &str = "http://127.0.0.1:8001";
@@ -52,7 +54,12 @@ struct Resource {
 struct Sim {
     html: String,
     resources: HashMap<String, Resource>,
-    log: Mutex<Vec<Value>>,
+    log: Log,
+    /// The server of the WebSocket resources, and the dialer that goes to it (M27 step 2).
+    sockets: Option<(SocketServer, SocketDialer)>,
+    /// The cookies of a case with sockets (the handshake sends them and stores those of its
+    /// answer); the other cases have no jar, as before.
+    cookies: Option<CookieJar>,
 }
 
 fn expand(text: &str) -> String {
@@ -89,7 +96,7 @@ impl Resource {
             _ => Options::None,
         };
         Resource {
-            text: expand(value["text"].as_str().unwrap()),
+            text: expand(value["text"].as_str().unwrap_or("")),
             status: value["status"].as_u64().map_or(200, |s| s as u16),
             headers: header_list(&value["headers"]),
             content_type: value["content_type"].as_str().map(str::to_owned),
@@ -152,6 +159,14 @@ fn logged_headers(request: &Request) -> Map<String, Value> {
 }
 
 impl Fetcher for Sim {
+    fn socket_dialer(&self) -> Option<&SocketDialer> {
+        self.sockets.as_ref().map(|(_, dialer)| dialer)
+    }
+
+    fn cookie_jar(&self) -> Option<&CookieJar> {
+        self.cookies.as_ref()
+    }
+
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
         if matches!(request.url.scheme(), "data" | "about" | "blob") {
             return swb_net::NetworkFetcher::new().fetch(request);
@@ -330,10 +345,22 @@ pub(crate) fn open(case: &Value) -> Page {
         .flatten()
         .map(|(name, value)| (name.clone(), Resource::of(value)))
         .collect();
+    let log = Log::default();
+    let specs = probe_socket::specs_of(
+        case["resources"].as_object().unwrap_or(&Map::new()),
+        &expand,
+    );
+    let sockets = (!specs.is_empty()).then(|| {
+        let server = SocketServer::start(specs, Arc::clone(&log));
+        let dialer = probe_socket::dialer(&server);
+        (server, dialer)
+    });
     let sim = Sim {
         html: expand(case["html"].as_str().unwrap()),
         resources,
-        log: Mutex::new(Vec::new()),
+        log,
+        cookies: sockets.is_some().then(CookieJar::new),
+        sockets,
     };
     let config = PageConfig {
         fetcher: Arc::new(sim),

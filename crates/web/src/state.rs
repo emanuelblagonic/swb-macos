@@ -239,6 +239,8 @@ pub(crate) struct WebState {
     /// The bodies of `fetch()` responses that arrive in parts
     /// (`fetch/network.rs`).
     pub(crate) bodies: crate::fetch::network::Bodies,
+    /// The `WebSocket` objects that have not ended (`web_socket.rs`).
+    pub(crate) sockets: Rc<crate::live_table::LiveTable>,
     /// The WebGL contexts of the runtime and their GPU process (`webgl/`);
     /// `None` without a GPU host.
     #[cfg(feature = "webgl")]
@@ -492,6 +494,7 @@ impl HostState for WebState {
         self.custom.trace(tracer);
         self.streams.trace(tracer);
         self.bodies.trace(tracer);
+        self.sockets.trace(tracer, crate::web_socket::is_root);
         if let Some(worker) = &self.worker {
             worker.import_errors.trace(tracer);
         }

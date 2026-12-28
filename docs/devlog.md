@@ -4,6 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M27 step 2, WebSocket
+
+- `WebSocket` and `CloseEvent` from the fork's 9c082ed4 (ADR 0072),
+  measured again in Chromium 148 through the probe files of step 1. The
+  Rust tests run the cases against a Rust version of the probe tool's
+  socket server; `SocketDialer::to_address` sends the cases' URLs to it.
+- Decision: the fork's limits stay (64 sockets per page, 128 per
+  process); the reason is Linux's soft limit of 1024 open files, which
+  the HTTP pool, fonts, media and the GPU process share.
+- Learned: a page that queued 64 MiB on a fast server held the shared
+  pump thread until all was written (review): writes now stop after
+  256 KiB per turn, as reads do. A failed socket logged a warning each
+  time; the hostile case with 10,000 constructors found it (now 20 a
+  process, then debug).
+
 ## 2026-12-28: M27 step 1, sockets in the probe tool
 
 - The probe tool's case server speaks WebSocket (RFC 6455, written on the

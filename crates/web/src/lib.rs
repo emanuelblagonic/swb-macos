@@ -75,6 +75,8 @@
 //! - Network APIs: `fetch` (`fetch()`, `Headers`, `Request`,
 //!   `Response`), `xhr` (`XMLHttpRequest`) and `file_api` (`Blob`, `File`,
 //!   `FormData`, `FileReader`, Blob URLs).
+//! - Connections that stay (ADR 0072): `web_socket` (`WebSocket`, `CloseEvent`), with
+//!   `live_table` (the objects by id, and which of them the collector keeps).
 //! - Streams (ADR 0058): `streams` (`ReadableStream` with its default reader
 //!   and controller, `tee`, async iteration, the queuing strategies).
 //! - Other services: `clipboard` (`navigator.clipboard`) and
@@ -146,6 +148,7 @@ mod image_data;
 mod image_events;
 mod import_scripts;
 mod intersection_observer;
+mod live_table;
 mod location;
 mod matrix;
 mod media_element;
@@ -181,6 +184,7 @@ mod text_tracks;
 mod timers;
 mod tree_walker;
 mod url_api;
+mod web_socket;
 #[cfg(feature = "webgl")]
 mod webgl;
 mod webvtt;

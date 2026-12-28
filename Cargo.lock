@@ -2954,6 +2954,7 @@ dependencies = [
  "data-encoding",
  "jiff",
  "log",
+ "rustix 1.1.5",
  "serde",
  "serde_json",
  "swb-dom",
@@ -3019,6 +3020,7 @@ dependencies = [
  "swb-text",
  "swb-web",
  "thiserror 2.0.21",
+ "tungstenite",
  "unicode-segmentation",
 ]
 
@@ -3149,6 +3151,7 @@ dependencies = [
  "swb-js-regexp",
  "swb-js-text",
  "thiserror 2.0.21",
+ "tungstenite",
  "ureq",
  "url",
 ]

@@ -235,6 +235,14 @@ pub struct ScriptRuntime {
     in_animation_frame: bool,
 }
 
+impl Drop for ScriptRuntime {
+    /// The page or the worker goes: the servers get the close code of a page that has gone,
+    /// not that of an object that the collector frees.
+    fn drop(&mut self) {
+        self.end_connections();
+    }
+}
+
 /// The result of [`ScriptRuntime::start_evaluation`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EvaluationStart {
@@ -402,9 +410,11 @@ impl ScriptRuntime {
         self.rt.set_time_gate(Some(gate));
     }
 
-    /// True if a `MessagePort` of the runtime can still get or send a message.
+    /// True if something outside the runtime can still wake a script, or a script can
+    /// reach something outside: an open `MessagePort`, or a `WebSocket` that is not closed.
     pub fn has_open_port(&self) -> bool {
         self.ports.has_open_port()
+            || crate::state::state(&self.rt).is_ok_and(|app| !app.sockets.is_empty())
     }
 
     fn build(
@@ -1101,6 +1111,11 @@ impl ScriptRuntime {
                     crate::fetch::consume::run_task(rt, id).map_err(task_error)
                 })
             }),
+            Task::Socket(id) => self.task("an event of a WebSocket", |rt| {
+                with_listener_checkpoints(rt, |rt| {
+                    crate::web_socket::run_task(rt, id).map_err(task_error)
+                })
+            }),
             Task::FileReader {
                 id,
                 generation,
@@ -1380,11 +1395,17 @@ impl ScriptRuntime {
         }
     }
 
+    /// Closes the connections of the `WebSocket` objects.
+    fn end_connections(&mut self) {
+        crate::web_socket::end(&mut self.rt, None);
+    }
+
     /// Stops the document's scripts: no task, job or callback runs again. So what waits
     /// for a task goes, with the bytes that it holds in the budget of other runtimes.
     fn stop(&mut self) {
         self.stopped = true;
         self.rt.clear_jobs();
+        self.end_connections();
         if let Ok(state) = state_mut(&mut self.rt) {
             state.mutation.close();
             state.custom.close();

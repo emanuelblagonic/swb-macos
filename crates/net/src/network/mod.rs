@@ -11,6 +11,7 @@ mod test_util;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use http::{ACCEPT_ENCODING, CONNECT_TIMEOUT, socket_tls};
 use log::debug;
 
 use crate::builtin;
@@ -19,6 +20,7 @@ use crate::error::NetError;
 use crate::fetch::{Fetcher, StreamResponse};
 use crate::request::Request;
 use crate::response::Response;
+use crate::websocket::SocketDialer;
 
 /// The `User-Agent` header value, also `navigator.userAgent` (ADR 0030):
 /// Chrome's string in its reduced form (the major version only) for the
@@ -136,5 +138,9 @@ impl Fetcher for NetworkFetcher {
     /// Always returns the jar: every network fetcher has one.
     fn cookie_jar(&self) -> Option<&CookieJar> {
         Some(self.http.cookie_jar())
+    }
+
+    fn socket_dialer(&self) -> Option<&SocketDialer> {
+        Some(self.http.socket_dialer())
     }
 }

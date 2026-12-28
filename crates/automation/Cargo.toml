@@ -29,6 +29,8 @@ tungstenite.workspace = true
 
 [dev-dependencies]
 jiff.workspace = true
+# The reset of the WebSocket test server (`SO_LINGER`).
+rustix = { workspace = true, features = ["net"] }
 swb-layout.workspace = true
 swb-paint.workspace = true
 

@@ -880,6 +880,18 @@ impl swb_web::EngineHost for DocumentState {
         self.api_fetch_and_wait(request, limit)
     }
 
+    fn open_socket(&mut self, mut request: swb_net::SocketRequest) -> Option<swb_net::Socket> {
+        if self.retired {
+            return None;
+        }
+        self.request_initiator().sign(&mut request.http);
+        request
+            .http
+            .site_for_cookies
+            .clone_from(&self.site_for_cookies);
+        self.loader.open_socket(request)
+    }
+
     fn cancel_api_fetch(&mut self, id: u64) {
         self.cancel_api_fetch(id);
     }

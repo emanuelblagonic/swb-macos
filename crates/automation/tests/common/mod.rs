@@ -15,6 +15,7 @@ pub(crate) mod exit_guards;
 pub(crate) mod game_probe;
 pub(crate) mod player;
 pub(crate) mod probe_site;
+pub(crate) mod probe_socket;
 pub(crate) mod records;
 
 use std::path::{Path, PathBuf};

@@ -52,7 +52,7 @@ impl Role {
                 !handle.ended()
                     && tracer
                         .peek::<TargetData>(*data)
-                        .is_some_and(TargetData::hears_worker)
+                        .is_some_and(|data| data.hears(&["message", "messageerror", "error"]))
             }
             // The global object is a root of its realm.
             Role::Inside => false,

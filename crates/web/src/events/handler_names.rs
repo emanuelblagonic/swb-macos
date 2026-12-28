@@ -177,6 +177,7 @@ pub(super) const NAMES: &[Name] = &[
     h!(Object, "loadingerror"),
     h!(Object, "sourceopen"),
     h!(Object, "sourceended"),
+    h!(Object, "open"),
     h!(Object, "sourceclose"),
     h!(Object, "updatestart"),
     h!(Object, "update"),

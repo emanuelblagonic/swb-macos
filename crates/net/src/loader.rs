@@ -78,6 +78,7 @@ use crate::request::Request;
 use crate::response::Response;
 use crate::slow::{Claim, Late};
 use crate::timing::Timing;
+use crate::websocket::{Socket, SocketPool, SocketRequest};
 
 /// Identifies a request started with [`Loader::start`]. Ids start at 1 and
 /// are unique for one loader.
@@ -241,6 +242,8 @@ enum JobState {
 struct Shared {
     /// The fetcher of the workers.
     fetcher: Arc<dyn Fetcher>,
+    /// The WebSocket connections of the page and its workers (ADR 0072).
+    sockets: Arc<SocketPool>,
     page: Pool,
     api: Pool,
     /// Starts the threads of `api` with its first request. A `Once`, so that a
@@ -281,6 +284,13 @@ struct Shared {
 }
 
 impl Shared {
+    fn open_socket(&self, request: SocketRequest, wake: &Arc<BodyWake>) -> Option<Socket> {
+        if self.shutdown.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.sockets.open(&self.fetcher, request, wake)
+    }
+
     fn states(&self) -> MutexGuard<'_, HashMap<RequestId, JobState>> {
         self.states.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -620,6 +630,7 @@ impl Loader {
     ) -> Self {
         let (completion_sender, completions) = mpsc::channel();
         let shared = Arc::new(Shared {
+            sockets: SocketPool::new(),
             fetcher,
             page: Pool::new(PoolKind::Page),
             api: Pool::new(PoolKind::Api),
@@ -843,6 +854,14 @@ impl Loader {
         &self.body_wake
     }
 
+    /// Opens a WebSocket connection for one of the loader's own runtimes (ADR
+    /// 0072): its events signal [`Loader::body_wake`]. `None` if it fails at
+    /// once: the fetcher has no network, the port is blocked, or the page has
+    /// too many connections.
+    pub fn open_socket(&self, request: SocketRequest) -> Option<Socket> {
+        self.shared.open_socket(request, &self.body_wake)
+    }
+
     /// The budget that all media resources of this loader share (512 MiB,
     /// [`PAGE_BUDGET_BYTES`]).
     pub fn media_budget(&self) -> &Arc<ByteBudget> {
@@ -927,6 +946,13 @@ impl LoaderHandle {
     /// The cookie jar of the fetcher, if it has one.
     pub fn cookie_jar(&self) -> Option<&CookieJar> {
         self.shared.fetcher.cookie_jar()
+    }
+
+    /// [`Loader::open_socket`] for the thread of the handle: the events of the
+    /// socket signal `wake`. The sockets of a page and of its workers share
+    /// the limits.
+    pub fn open_socket(&self, request: SocketRequest, wake: &Arc<BodyWake>) -> Option<Socket> {
+        self.shared.open_socket(request, wake)
     }
 
     /// Another handle of the same loader, for a thread that this one starts.

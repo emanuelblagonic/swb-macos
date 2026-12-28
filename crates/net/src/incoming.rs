@@ -161,7 +161,8 @@ impl BodyWake {
         self.pending.load(Ordering::Acquire)
     }
 
-    fn signal(&self) {
+    /// Something changed for the runtime: a body or a socket has news.
+    pub(crate) fn signal(&self) {
         if !self.pending.swap(true, Ordering::AcqRel) {
             (self.wake)();
         }

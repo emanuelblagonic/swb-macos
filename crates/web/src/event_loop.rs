@@ -81,6 +81,8 @@ pub(crate) enum Task {
     /// the next part of a staged body (the networking task source,
     /// `fetch/network.rs`): the tag of the body.
     BodyPart(u64),
+    /// The next event of a `WebSocket` (`web_socket.rs`): its place in the table.
+    Socket(u64),
     /// A step of a `FileReader` read (`file_api/reader.rs`): `finish` false
     /// fires `loadstart`, true the rest.
     FileReader {
@@ -247,8 +249,10 @@ impl TaskQueue {
 
     /// Queues `task` of the document `document` at the place that the due time `due` and
     /// the number `seq` ([`TaskQueue::take_seq`]) give.
-    pub(crate) fn push_for(&mut self, document: DocKey, due: f64, seq: u64, task: Task) {
-        self.queue.insert((Due(due), seq), (document, task));
+    pub(crate) fn push_for(&mut self, document: DocKey, due: f64, seq: u64, task: Task) -> TaskKey {
+        let key = (Due(due), seq);
+        self.queue.insert(key, (document, task));
+        key
     }
 
     /// Removes the task of `key` (a cleared timer).

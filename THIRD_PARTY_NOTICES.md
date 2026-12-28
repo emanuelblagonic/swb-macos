@@ -211,7 +211,10 @@ the HTML Living Standard (https://html.spec.whatwg.org/), copied on 23
 and 24 October 2026 (`Location`, `History`, `PopStateEvent` and
 `structuredClone`, and `Navigator` with its mixins, `atob` and `btoa`, on 29
 October 2026; `FormDataEvent` and `HTMLImageElement.decode()` on 30
-October 2026), cut by swb to the members that it implements (the
+October 2026; `WebSocket` and `CloseEvent` of the WebSockets Standard
+(https://websockets.spec.whatwg.org/), which the swb-macos fork wrote down on 23
+December 2026 without a comparison with the current text, compared with
+Chromium 148 on 28 December 2026), cut by swb to the members that it implements (the
 headers of the files say what was cut; `html.idl` adds one typedef of
 swb's own). The standards are licensed under CC BY 4.0, and "to the extent portions of it are
 incorporated into source code, such portions in the source code are

@@ -906,7 +906,7 @@ main):
 1. Works item 1 (done, results below). Only `tools/`. Fork: 9c082ed4 (the values of
    `engine/tests/sockets.rs`; the fork has no socket server in the
    probe tool).
-2. Works item 2. Fork: 9c082ed4 (`net/src/websocket/`,
+2. Works item 2 (done, results below). Fork: 9c082ed4 (`net/src/websocket/`,
    `web/src/web_socket.rs`, `web/src/live_table.rs`,
    `engine/tests/sockets.rs` and `sockets/server.rs`, the changes of
    `net/src/loader.rs`, `network/http.rs`, `web/src/runtime.rs`,
@@ -959,6 +959,27 @@ main):
   continuation or a data frame inside a message closes with 1002;
   `close()` joins the threads of held bodies; the delays of answers are
   documented. 69 tests in `tools/tests/test_probe_socket.py`.
+
+### M27 step 2: results (2026-12-28)
+
+- `WebSocket` and `CloseEvent` in windows and dedicated workers (ADR
+  0072): the handshake in `swb-net` with the HTTP client's TLS, proxy and
+  cookie rules; dials on short-lived threads, one pump thread with
+  `poll()` for all open sockets; the limits of the fork, restated for
+  Linux's limit of open files. A fetcher without a network (replays,
+  tests) gets `error`, then `close` with 1006, in the next task.
+- The 31 cases of `websocket.json` run in swb against a Rust version of
+  the probe tool's socket server and match Chromium 148 but for three
+  departures: `permessage-deflate`, a host with a space, the close frame
+  for the codes 1005 and 999. Measured and changed from the fork: no
+  `Accept-Language`, a connecting socket ends within 30 ms of `close()`,
+  Chromium's reasons in the 1002 close frame for broken frames.
+- The 1.fm page's Socket.IO client ends with `websocket error` in the
+  replay, as in Chromium's. Eight hostile cases (`sockets.py`).
+- Review: no must-fix. Fixed: the writes of a socket have the 256 KiB
+  bound of a turn too; the Rust test server got the step 1 review fixes;
+  the 1.fm test ignores only the two known console lines; ADR 0072 states
+  the resolver look-up that cannot be stopped.
 
 ## M28: CSS and rendering (planned)
 
@@ -4956,15 +4977,14 @@ findings to the area where they belong.
 
 ### Network and loading
 
-- `WebSocket` for pages (owner, 2026-12-03: not in M16). The 1.fm page's
-  Socket.IO client uses one in Chromium for its "now playing" data; swb has
-  none (only the automation server speaks the protocol), so the client
-  falls back to HTTP long polling. An ADR first: the handshake through the
-  loader (cookies, CORS-free origin check, proxies), frames and masking,
-  `binaryType`, close codes, limits on message size and count, the events
-  in the event loop, and the replay tool (which intercepts HTTP only).
-  Chromium's console on the 1.fm replay has `websocket error` lines (its
-  `WebSocket` is refused); swb has none. (M16 steps 1b, 2d, 3c)
+- `WebSocket` (M27 step 2, ADR 0072) leftovers: the probe tool's case server has no TLS, so
+  `ws:` from an `https:` page (the fork's rule, measured by hand in Chrome 159) and the
+  `wss:` handshake are not measured in Chromium 148 (a TLS case server with a test
+  certificate); `permessage-deflate` (Chromium offers it and accepts a server's answer; swb
+  offers no extension); the close frame that swb sends for a server's frame with the code 1005
+  or 999 (`tungstenite` answers first) and for invalid UTF-8 in a close frame; `new
+  WebSocket('ws://a b/')` (the URL parser; Chromium escapes the space); Chromium 148 sends no
+  `Accept-Language` in the handshake and swb follows it (a normal Chrome may send one).
 - A document in a sandbox that comes from http(s) makes Blob URLs
   `blob:http://...` instead of `blob:null/...`, so it cannot make a worker
   of its own Blob (`SecurityError`). A `srcdoc` document is right. Older
@@ -6385,7 +6405,8 @@ findings to the area where they belong.
     A fix needs more than two blocks of tolerance, or the wait.
   - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache` (an
     assertion on the bytes, `crates/net/src/media/tests.rs:862`; failed once
-    in the M19 step 5b check; passed alone 3 of 3).
+    in the M19 step 5b check; passed alone 3 of 3; M27 step 2 in `just
+    check` while two agents built, 3 of 3 alone).
   - `race_frames.rs` (3 of 5 tests failed in the full check of M19 step 4b:
     the race never started, `Game.screen.race` undefined; passed alone 3 of
     3; four copies at once fail the same 3 tests in about 14 s, also at
@@ -6414,7 +6435,8 @@ findings to the area where they belong.
     3 of 3 alone. In the same check `crates/engine/tests/event_loop.rs`
     `timers_fire_through_the_pump_in_real_time` failed (real-time timers
     pumped with a 5 s limit) and passed alone 3 of 3; `swb-engine` does not
-    use `swb-glsl` either. (M23 step 4c)
+    use `swb-glsl` either. M27 step 2: failed in `just check` while two
+    agents built, 3 of 3 alone. (M23 step 4c)
   - `crates/automation/tests/real_input.rs` `probe_cases`, case
     `javascript-link-targets`: gave `click@p` before `ran-s` once under the
     load of `just check`: the task of the `javascript:` URL of one click ran
@@ -6453,6 +6475,14 @@ findings to the area where they belong.
     `setAttribute` calls and the spread of `attributes`, quadratic: 2.4 s
     for the whole test binary at load 8 against the script limit of 5 s;
     2 of 3 alone at load 10 to 15, then 3 of 3 at load 8).
+  - M27 step 2, in `just check-media-no-asan` while two agents built (the
+    step changed neither test's code path): `blob_sync_probe.rs`
+    `blob_scripts` (case `script-referrer`: the simulated server logged the
+    `fetch()` and the `XMLHttpRequest` of one blob script in the other
+    order, the order of the network threads; 3 of 3 alone with and without
+    media) and `videojs_player.rs`
+    `a_slow_replay_stalls_the_hero_and_shows_the_spinner` (other appends
+    at 6 s of the slow replay, real-time waits; 3 of 3 alone).
   - Hostile cases that depend on a quiet machine (the hostile set checks the
     limits in real time): cases of 4 to 5 s are `inactive` beside another
     program with 8 or more busy cores (M22 step 3.5);

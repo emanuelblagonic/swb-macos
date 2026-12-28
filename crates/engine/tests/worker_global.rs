@@ -48,7 +48,7 @@ const MISSING: &str = "\
     AsyncDisposableStack AudioData AudioDecoder AudioEncoder BackgroundFetchManager \
     BackgroundFetchRecord BackgroundFetchRegistration BroadcastChannel \
     CSSSkewX CSSSkewY Cache CacheStorage \
-    CloseEvent CreateMonitor CropTarget \
+    CreateMonitor CropTarget \
     DOMQuad DOMStringList DisposableStack EncodedAudioChunk \
     EncodedVideoChunk EventSource FileList FileReaderSync FileSystemDirectoryHandle \
     FileSystemFileHandle FileSystemHandle FileSystemObserver FileSystemSyncAccessHandle \
@@ -87,7 +87,7 @@ const MISSING: &str = "\
     WebGLContextEvent WebGLFramebuffer WebGLObject WebGLProgram WebGLQuery \
     WebGLRenderbuffer WebGLRenderingContext WebGLSampler WebGLShader \
     WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback \
-    WebGLUniformLocation WebGLVertexArrayObject WebSocket WebSocketError WebSocketStream \
+    WebGLUniformLocation WebGLVertexArrayObject WebSocketError WebSocketStream \
     WebTransport WebTransportBidirectionalStream WebTransportDatagramDuplexStream \
     WebTransportError cancelAnimationFrame onrtctransform \
     requestAnimationFrame webkitRequestFileSystem webkitRequestFileSystemSync \
@@ -136,7 +136,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
     ("worker-global-scope", "/idb", "\"undefined\"", NO_API),
     ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/ws", "\"undefined\"", NO_API),
     (
         "timers-in-worker",
         "/0",

@@ -1,0 +1,2220 @@
+{
+  "cases": [
+    {
+      "name": "ws-talk-text",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const log = []; const ws = new WebSocket(WS + 'echo', ['a', 'b']);\n  const first = [ws.readyState, N(ws.url), ws.protocol, ws.extensions, ws.binaryType, ws.bufferedAmount];\n  track(ws, log);\n  await until(() => log.length >= 1);\n  ws.send('hello'); const buffered = ws.bufferedAmount;\n  const states = [ws.readyState];\n  await until(() => log.length >= 2);\n  ws.close(4000, 'bye'); const afterClose = [ws.readyState, ws.bufferedAmount];\n  await until(() => log.length >= 3);\n  return {first, log, buffered, states, afterClose, final: ws.readyState, server: await SL('echo')};\n})()",
+          "value": {
+            "first": [
+              0,
+              "ws://HOST/case-N/echo",
+              "",
+              "",
+              "blob",
+              0
+            ],
+            "log": [
+              "open:1:b:",
+              "message:\"hello\"",
+              "close:3:4000:\"bye\":true"
+            ],
+            "buffered": 5,
+            "states": [
+              1
+            ],
+            "afterClose": [
+              2,
+              0
+            ],
+            "final": 3,
+            "server": {
+              "server": "main",
+              "origin": "http://HOST",
+              "cookie": null,
+              "status": 101,
+              "chosen": "b",
+              "protocols": [
+                "a",
+                "b"
+              ],
+              "extensions": "permessage-deflate; client_max_window_bits",
+              "frames": [
+                [
+                  "text",
+                  true,
+                  true,
+                  5,
+                  "hello"
+                ],
+                [
+                  "close",
+                  true,
+                  true,
+                  5,
+                  4000,
+                  "bye"
+                ]
+              ],
+              "end": "close-frame"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-event-objects",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'echo'); const seen = [];\n  const note = e => seen.push([e.type, e.constructor.name, e.target === ws, e.currentTarget === ws, e.bubbles, e.cancelable, e.isTrusted, e.eventPhase]);\n  ws.addEventListener('open', note);\n  ws.addEventListener('message', e => { note(e); seen.push([typeof e.data, e.origin === 'ws://' + location.host, e.lastEventId, e.source, e.ports.length, e.ports instanceof Array, Object.isFrozen(e.ports)]); });\n  ws.addEventListener('error', note);\n  ws.addEventListener('close', e => { note(e); seen.push([e.code, e.reason, e.wasClean]); });\n  const handlers = [ws.onopen, ws.onmessage, ws.onerror, ws.onclose];\n  await until(() => ws.readyState === 1);\n  ws.send('x'); await until(() => seen.length >= 3);\n  ws.close(); await until(() => ws.readyState === 3);\n  await sleep(50);\n  const proto = Object.getOwnPropertyNames(WebSocket.prototype).sort();\n  return {handlers, seen, proto, consts: [WebSocket.CONNECTING, WebSocket.OPEN, WebSocket.CLOSING, WebSocket.CLOSED, ws.CONNECTING, ws.CLOSED], tag: Object.prototype.toString.call(ws), parent: Object.getPrototypeOf(WebSocket.prototype) === EventTarget.prototype};\n})()",
+          "value": {
+            "handlers": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "seen": [
+              [
+                "open",
+                "Event",
+                true,
+                true,
+                false,
+                false,
+                true,
+                2
+              ],
+              [
+                "message",
+                "MessageEvent",
+                true,
+                true,
+                false,
+                false,
+                true,
+                2
+              ],
+              [
+                "string",
+                true,
+                "",
+                null,
+                0,
+                true,
+                true
+              ],
+              [
+                "close",
+                "CloseEvent",
+                true,
+                true,
+                false,
+                false,
+                true,
+                2
+              ],
+              [
+                1005,
+                "",
+                true
+              ]
+            ],
+            "proto": [
+              "CLOSED",
+              "CLOSING",
+              "CONNECTING",
+              "OPEN",
+              "binaryType",
+              "bufferedAmount",
+              "close",
+              "constructor",
+              "extensions",
+              "onclose",
+              "onerror",
+              "onmessage",
+              "onopen",
+              "protocol",
+              "readyState",
+              "send",
+              "url"
+            ],
+            "consts": [
+              0,
+              1,
+              2,
+              3,
+              0,
+              3
+            ],
+            "tag": "[object WebSocket]",
+            "parent": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-binary-types",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const type of ['blob', 'arraybuffer']) {\n    const ws = new WebSocket(WS + 'echo'); ws.binaryType = type; const log = track(ws);\n    await until(() => ws.readyState === 1);\n    ws.send(new Uint8Array([1, 2, 3])); ws.send(new Uint8Array([9, 8, 7, 6]).subarray(1, 3)); ws.send(new Uint16Array([258, 772]).buffer);\n    ws.send(new DataView(new ArrayBuffer(4), 1, 2)); ws.send(new Blob(['ab'], {type: 'text/x'})); ws.send(new ArrayBuffer(0));\n    ws.send(new Float32Array([1.5]));\n    await until(() => log.length >= 8);\n    out[type] = log.slice();\n    out[type + 'Type'] = ws.binaryType;\n    ws.close();\n  }\n  const ws = new WebSocket(WS + 'echo');\n  out.set = [ws.binaryType]; ws.binaryType = 'arraybuffer'; out.set.push(ws.binaryType); ws.binaryType = 'text'; out.set.push(ws.binaryType); ws.binaryType = 'BLOB'; out.set.push(ws.binaryType);\n  ws.binaryType = 'blob'; out.set.push(ws.binaryType); ws.binaryType = undefined; out.set.push(ws.binaryType);\n  ws.close();\n  await until(() => ws.readyState === 3);\n  out.server = await SL('echo', 0);\n  return out;\n})()",
+          "value": {
+            "blob": [
+              "open:1::",
+              "message:Blob:3:\"\"",
+              "message:Blob:2:\"\"",
+              "message:Blob:4:\"\"",
+              "message:Blob:2:\"\"",
+              "message:Blob:2:\"\"",
+              "message:Blob:0:\"\"",
+              "message:Blob:4:\"\""
+            ],
+            "blobType": "blob",
+            "arraybuffer": [
+              "open:1::",
+              "message:AB[1,2,3]",
+              "message:AB[8,7]",
+              "message:AB[2,1,4,3]",
+              "message:AB[0,0]",
+              "message:AB[97,98]",
+              "message:AB[]",
+              "message:AB[0,0,192,63]"
+            ],
+            "arraybufferType": "arraybuffer",
+            "set": [
+              "blob",
+              "arraybuffer",
+              "arraybuffer",
+              "arraybuffer",
+              "blob",
+              "blob"
+            ],
+            "server": {
+              "server": "main",
+              "origin": "http://HOST",
+              "cookie": null,
+              "status": 101,
+              "chosen": null,
+              "protocols": [],
+              "extensions": "permessage-deflate; client_max_window_bits",
+              "frames": [
+                [
+                  "binary",
+                  true,
+                  true,
+                  3,
+                  "010203"
+                ],
+                [
+                  "binary",
+                  true,
+                  true,
+                  2,
+                  "0807"
+                ],
+                [
+                  "binary",
+                  true,
+                  true,
+                  4,
+                  "02010403"
+                ],
+                [
+                  "binary",
+                  true,
+                  true,
+                  2,
+                  "0000"
+                ],
+                [
+                  "binary",
+                  true,
+                  true,
+                  2,
+                  "6162"
+                ],
+                [
+                  "binary",
+                  true,
+                  true,
+                  0,
+                  ""
+                ],
+                [
+                  "binary",
+                  true,
+                  true,
+                  4,
+                  "0000c03f"
+                ],
+                [
+                  "close",
+                  true,
+                  true,
+                  0,
+                  null,
+                  ""
+                ]
+              ],
+              "end": "close-frame"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-send-values",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'echo'); const log = track(ws);\n  await until(() => ws.readyState === 1);\n  const values = [5, null, undefined, true, {a: 1}, [1, 2], 'é€😀', '\\ud800', Symbol.iterator.description, 1n];\n  const errors = [];\n  for (const v of values) { try { ws.send(v); } catch (e) { errors.push(e.name + ': ' + e.message); } }\n  await until(() => log.length >= values.length + 1 - errors.length);\n  await sleep(50);\n  const server = (await SL('echo')).frames.map(f => f.slice(3)); ws.close();\n  return {log, errors, server};\n})()",
+          "value": {
+            "log": [
+              "open:1::",
+              "message:\"5\"",
+              "message:\"null\"",
+              "message:\"undefined\"",
+              "message:\"true\"",
+              "message:\"[object Object]\"",
+              "message:\"1,2\"",
+              "message:\"é€😀\"",
+              "message:\"�\"",
+              "message:\"Symbol.iterator\"",
+              "message:\"1\""
+            ],
+            "errors": [],
+            "server": [
+              [
+                1,
+                "5"
+              ],
+              [
+                4,
+                "null"
+              ],
+              [
+                9,
+                "undefined"
+              ],
+              [
+                4,
+                "true"
+              ],
+              [
+                15,
+                "[object Object]"
+              ],
+              [
+                3,
+                "1,2"
+              ],
+              [
+                9,
+                "é€😀"
+              ],
+              [
+                3,
+                "�"
+              ],
+              [
+                15,
+                "Symbol.iterator"
+              ],
+              [
+                1,
+                "1"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-buffered-amount",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'echo'); const log = track(ws);\n  const out = {before: ws.bufferedAmount};\n  await until(() => ws.readyState === 1);\n  out.open = ws.bufferedAmount;\n  ws.send('abc'); out.afterText = ws.bufferedAmount;\n  ws.send('é'); out.afterUtf8 = ws.bufferedAmount;\n  ws.send(new ArrayBuffer(10)); out.afterBinary = ws.bufferedAmount;\n  ws.send(new Blob(['xyz'])); out.afterBlob = ws.bufferedAmount;\n  await until(() => ws.bufferedAmount === 0); out.drained = ws.bufferedAmount;\n  const big = 'x'.repeat(1 << 20); ws.send(big); out.afterBig = ws.bufferedAmount;\n  await until(() => ws.bufferedAmount === 0); out.bigDrained = ws.bufferedAmount;\n  ws.close(1000); out.closing = [ws.readyState, ws.bufferedAmount];\n  ws.send('late'); out.afterLate = ws.bufferedAmount;\n  ws.send('é'); out.afterLate2 = ws.bufferedAmount;\n  await until(() => ws.readyState === 3); out.closed = ws.bufferedAmount;\n  ws.send('after close'); out.afterClosed = ws.bufferedAmount;\n  out.log = log.filter(l => !l.startsWith('message:\"xxxxxxxx'));\n  out.frames = (await SL('echo', 0, true)).messages;\n  return out;\n})()",
+          "value": {
+            "before": 0,
+            "open": 0,
+            "afterText": 3,
+            "afterUtf8": 5,
+            "afterBinary": 15,
+            "afterBlob": 18,
+            "drained": 0,
+            "afterBig": 1048576,
+            "bigDrained": 0,
+            "closing": [
+              2,
+              0
+            ],
+            "afterLate": 4,
+            "afterLate2": 6,
+            "closed": 6,
+            "afterClosed": 17,
+            "log": [
+              "open:1::",
+              "message:\"abc\"",
+              "message:\"é\"",
+              "message:Blob:10:\"\"",
+              "message:Blob:3:\"\"",
+              "close:3:1000:\"\":true"
+            ],
+            "frames": [
+              [
+                "text",
+                3
+              ],
+              [
+                "text",
+                2
+              ],
+              [
+                "binary",
+                10
+              ],
+              [
+                "binary",
+                3
+              ],
+              [
+                "text",
+                1048576
+              ],
+              [
+                "close",
+                2
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-large-messages",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'echo'); ws.binaryType = 'arraybuffer'; const out = {sizes: []};\n  ws.onmessage = e => out.sizes.push(typeof e.data === 'string' ? ['text', e.data.length] : ['binary', e.data.byteLength]);\n  await until(() => ws.readyState === 1);\n  ws.send('x'.repeat(100000)); ws.send(new Uint8Array(200000)); ws.send('é'.repeat(70000)); ws.send(new Uint8Array(1 << 20));\n  await until(() => out.sizes.length >= 4, 5000);\n  ws.close(); await until(() => ws.readyState === 3);\n  out.frames = (await SL('echo', 0, true)).messages;\n  return out;\n})()",
+          "value": {
+            "sizes": [
+              [
+                "text",
+                100000
+              ],
+              [
+                "binary",
+                200000
+              ],
+              [
+                "text",
+                70000
+              ],
+              [
+                "binary",
+                1048576
+              ]
+            ],
+            "frames": [
+              [
+                "text",
+                100000
+              ],
+              [
+                "binary",
+                200000
+              ],
+              [
+                "text",
+                140000
+              ],
+              [
+                "binary",
+                1048576
+              ],
+              [
+                "close",
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-client-close",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = [];\n  const tries = [[], [1000], [1000, 'ok'], [3000, 'x'.repeat(123)], [4999, 'é'.repeat(61)], [4000, '']];\n  for (const args of tries) {\n    const ws = new WebSocket(WS + 'echo'); const log = track(ws);\n    await until(() => ws.readyState === 1);\n    ws.close(...args); const states = [ws.readyState];\n    ws.close(1000, 'again'); states.push(ws.readyState);\n    await until(() => ws.readyState === 3); states.push(ws.readyState);\n    await sleep(20);\n    out.push([JSON.stringify(args).slice(0, 30), states, log.slice(1)]);\n  }\n  const frames = [];\n  for (let i = 0; i < tries.length; i++) frames.push((await SL('echo', i)).frames.map(f => f.slice(4)));\n  return {out, frames, server: await SL('echo', 0)};\n})()",
+          "value": {
+            "out": [
+              [
+                "[]",
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  "close:3:1005:\"\":true"
+                ]
+              ],
+              [
+                "[1000]",
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  "close:3:1000:\"\":true"
+                ]
+              ],
+              [
+                "[1000,\"ok\"]",
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  "close:3:1000:\"ok\":true"
+                ]
+              ],
+              [
+                "[3000,\"xxxxxxxxxxxxxxxxxxxxxxx",
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  "close:3:3000:\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\":true"
+                ]
+              ],
+              [
+                "[4999,\"ééééééééééééééééééééééé",
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  "close:3:4999:\"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\":true"
+                ]
+              ],
+              [
+                "[4000,\"\"]",
+                [
+                  2,
+                  2,
+                  3
+                ],
+                [
+                  "close:3:4000:\"\":true"
+                ]
+              ]
+            ],
+            "frames": [
+              [
+                [
+                  null,
+                  ""
+                ]
+              ],
+              [
+                [
+                  1000,
+                  ""
+                ]
+              ],
+              [
+                [
+                  1000,
+                  "ok"
+                ]
+              ],
+              [
+                [
+                  3000,
+                  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                ]
+              ],
+              [
+                [
+                  4999,
+                  "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+                ]
+              ],
+              [
+                [
+                  4000,
+                  ""
+                ]
+              ]
+            ],
+            "server": {
+              "server": "main",
+              "origin": "http://HOST",
+              "cookie": null,
+              "status": 101,
+              "chosen": null,
+              "protocols": [],
+              "extensions": "permessage-deflate; client_max_window_bits",
+              "frames": [
+                [
+                  "close",
+                  true,
+                  true,
+                  0,
+                  null,
+                  ""
+                ]
+              ],
+              "end": "close-frame"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-server-close",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const name of ['close-code', 'close-empty', 'close-1000', 'close-1001', 'close-1005', 'close-bad']) {\n    const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 3000);\n    await sleep(30);\n    out[name] = [log, ws.readyState, (await SL(name)).frames.map(f => f.slice(0, 6)), (await SL(name)).end];\n  }\n  return out;\n})()",
+          "value": {
+            "close-code": [
+              [
+                "open:1::",
+                "message:\"m\"",
+                "close:3:4001:\"done\":true"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  6,
+                  4001,
+                  "done"
+                ]
+              ],
+              "close-frame"
+            ],
+            "close-empty": [
+              [
+                "open:1::",
+                "close:3:1005:\"\":true"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  0,
+                  null,
+                  ""
+                ]
+              ],
+              "close-frame"
+            ],
+            "close-1000": [
+              [
+                "open:1::",
+                "close:3:1000:\"normal\":true"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  8,
+                  1000,
+                  "normal"
+                ]
+              ],
+              "close-frame"
+            ],
+            "close-1001": [
+              [
+                "open:1::",
+                "close:3:1001:\"going away\":true"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  12,
+                  1001,
+                  "going away"
+                ]
+              ],
+              "close-frame"
+            ],
+            "close-1005": [
+              [
+                "open:1::",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  2,
+                  1002,
+                  ""
+                ]
+              ],
+              "close-frame"
+            ],
+            "close-bad": [
+              [
+                "open:1::",
+                "close:3:4000:\"r\":true"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  3,
+                  4000,
+                  "r"
+                ]
+              ],
+              "close-frame"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-close-race",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  {  // the page closes at once after the server's close frame: events and order\n    const ws = new WebSocket(WS + 'close-code'); const log = track(ws);\n    ws.addEventListener('message', () => ws.close(3000, 'late'));\n    await until(() => log.some(l => l.startsWith('close:')));\n    await sleep(30);\n    out.closeInMessage = [log, (await SL('close-code')).frames.map(f => f.slice(0, 6))];\n  }\n  {  // a message after close() is dropped\n    const ws = new WebSocket(WS + 'late'); const log = track(ws);\n    await until(() => ws.readyState === 1);\n    ws.close(); await sleep(400);\n    out.messageAfterClose = [log, ws.readyState];\n  }\n  {  // close() before the answer\n    const ws = new WebSocket(WS + 'echo'); const log = track(ws);\n    ws.close(); const state = ws.readyState;\n    await until(() => log.some(l => l.startsWith('close:'))); await sleep(30);\n    await sleep(300);\n    out.closeBeforeOpen = [state, log];\n  }\n  return out;\n})()",
+          "value": {
+            "closeInMessage": [
+              [
+                "open:1::",
+                "message:\"m\"",
+                "close:3:4001:\"done\":true"
+              ],
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  6,
+                  4001,
+                  "done"
+                ]
+              ]
+            ],
+            "messageAfterClose": [
+              [
+                "open:1::",
+                "close:3:1005:\"\":true"
+              ],
+              3
+            ],
+            "closeBeforeOpen": [
+              2,
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-close-without-reply",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'noreply'); const log = track(ws);\n  await until(() => ws.readyState === 1);\n  const t0 = performance.now(); ws.close(3000, 'x');\n  const states = [ws.readyState];\n  const closedBy = [];\n  for (const ms of [100, 500, 1500]) {\n    await sleep(Math.max(0, ms - (performance.now() - t0)));\n    closedBy.push([ms, ws.readyState]);\n    if (ws.readyState === 3) break;\n  }\n  await sleep(30);\n  return {states, closedBy, log, final: ws.readyState};\n})()",
+          "value": {
+            "states": [
+              2
+            ],
+            "closedBy": [
+              [
+                100,
+                2
+              ],
+              [
+                500,
+                2
+              ],
+              [
+                1500,
+                2
+              ]
+            ],
+            "log": [
+              "open:1::"
+            ],
+            "final": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-handshake-failures",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const [name, protocols] of [['refused'], ['redirect'], ['redirect-same'], ['ok200'], ['bad-accept'], ['no-upgrade-answer'], ['status-500'], ['status-101-no-socket']]) {\n    const ws = protocols ? new WebSocket(WS + name, protocols) : new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 3000);\n    await sleep(30);\n    out[name + (protocols ? ':' + protocols : '')] = [log, ws.readyState, ws.protocol, ws.extensions];\n  }\n  return out;\n})()",
+          "value": {
+            "refused": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              "",
+              ""
+            ],
+            "redirect": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              "",
+              ""
+            ],
+            "redirect-same": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              "",
+              ""
+            ],
+            "ok200": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              "",
+              ""
+            ],
+            "bad-accept": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              "",
+              ""
+            ],
+            "no-upgrade-answer": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              "",
+              ""
+            ],
+            "status-500": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              "",
+              ""
+            ],
+            "status-101-no-socket": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              "",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-subprotocols",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {}; const seen = {};\n  const tries = [['p-first', ['a', 'b']], ['p-last', ['a', 'b']], ['p-none', ['a']], ['p-none', []], ['p-fixed', ['a']], ['p-fixed', []], ['p-fixed-in-list', ['x', 'other']], ['p-first', 'a'], ['p-first', ['a', 'a2']]];\n  for (const [name, protocols] of tries) {\n    const ws = new WebSocket(WS + name, protocols); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:') || l.startsWith('open:')), 3000);\n    await sleep(20);\n    const key = name + ':' + JSON.stringify(protocols);\n    out[key] = [log, ws.protocol, (await SL(name, seen[name] = (seen[name] ?? -1) + 1)).protocols];\n    ws.close(); await until(() => ws.readyState === 3);\n    await sleep(20);\n  }\n  return out;\n})()",
+          "value": {
+            "p-first:[\"a\",\"b\"]": [
+              [
+                "open:1:a:",
+                "close:3:1005:\"\":true"
+              ],
+              "a",
+              [
+                "a",
+                "b"
+              ]
+            ],
+            "p-last:[\"a\",\"b\"]": [
+              [
+                "open:1:b:",
+                "close:3:1005:\"\":true"
+              ],
+              "b",
+              [
+                "a",
+                "b"
+              ]
+            ],
+            "p-none:[\"a\"]": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              "",
+              [
+                "a"
+              ]
+            ],
+            "p-none:[]": [
+              [
+                "open:1::",
+                "close:3:1005:\"\":true"
+              ],
+              "",
+              []
+            ],
+            "p-fixed:[\"a\"]": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              "",
+              [
+                "a"
+              ]
+            ],
+            "p-fixed:[]": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              "",
+              []
+            ],
+            "p-fixed-in-list:[\"x\",\"other\"]": [
+              [
+                "open:1:other:",
+                "close:3:1005:\"\":true"
+              ],
+              "other",
+              [
+                "x",
+                "other"
+              ]
+            ],
+            "p-first:\"a\"": [
+              [
+                "open:1:a:",
+                "close:3:1005:\"\":true"
+              ],
+              "a",
+              [
+                "a"
+              ]
+            ],
+            "p-first:[\"a\",\"a2\"]": [
+              [
+                "open:1:a:",
+                "close:3:1005:\"\":true"
+              ],
+              "a",
+              [
+                "a",
+                "a2"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-no-answer",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'never'); const log = track(ws);\n  const states = [ws.readyState];\n  await sleep(1200); states.push(ws.readyState);\n  ws.close(); states.push(ws.readyState);\n  await until(() => log.some(l => l.startsWith('close:')));\n  await sleep(30);\n  return {states, log, server: await SL('never')};\n})()",
+          "value": {
+            "states": [
+              0,
+              0,
+              2
+            ],
+            "log": [
+              "error:3:Event",
+              "close:3:1006:\"\":false"
+            ],
+            "server": {
+              "server": "main",
+              "origin": "http://HOST",
+              "cookie": null,
+              "status": null,
+              "chosen": null,
+              "protocols": [],
+              "extensions": "permessage-deflate; client_max_window_bits",
+              "frames": [],
+              "end": "tcp-eof"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-tcp-end",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const name of ['drop-open', 'drop-reset', 'drop-after-message']) {\n    const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 3000);\n    await sleep(30);\n    out[name] = [log, ws.readyState];\n  }\n  return out;\n})()",
+          "value": {
+            "drop-open": [
+              [
+                "open:1::",
+                "close:3:1006:\"\":false"
+              ],
+              3
+            ],
+            "drop-reset": [
+              [
+                "open:1::",
+                "close:3:1006:\"\":false"
+              ],
+              3
+            ],
+            "drop-after-message": [
+              [
+                "open:1::",
+                "message:\"m\"",
+                "close:3:1006:\"\":false"
+              ],
+              3
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-invalid-frames",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const kind of ['utf8', 'masked', 'reserved_opcode', 'reserved_control', 'reserved_bits', 'big_control', 'fragmented_control', 'continuation_first', 'interleaved', 'close_one_byte', 'close_bad_code', 'close_low_code', 'close_bad_utf8']) {\n    const name = 'inv-' + kind; const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 1500);\n    await sleep(30);\n    const s = await SL(name);\n    out[kind] = [log, ws.readyState, s.frames.map(f => f.slice(0, 6)), s.end];\n  }\n  return out;\n})()",
+          "value": {
+            "utf8": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  29,
+                  1002,
+                  "Invalid UTF-8 in text frame"
+                ]
+              ],
+              "close-frame"
+            ],
+            "masked": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  26,
+                  1002,
+                  "Masked frame from server"
+                ]
+              ],
+              "close-frame"
+            ],
+            "reserved_opcode": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  16,
+                  1002,
+                  "Unknown opcode"
+                ]
+              ],
+              "close-frame"
+            ],
+            "reserved_control": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  16,
+                  1002,
+                  "Unknown opcode"
+                ]
+              ],
+              "close-frame"
+            ],
+            "reserved_bits": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  22,
+                  1002,
+                  "Invalid reserved bit"
+                ]
+              ],
+              "close-frame"
+            ],
+            "big_control": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  26,
+                  1002,
+                  "WebSocket Protocol Error"
+                ]
+              ],
+              "close-frame"
+            ],
+            "fragmented_control": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  26,
+                  1002,
+                  "WebSocket Protocol Error"
+                ]
+              ],
+              "close-frame"
+            ],
+            "continuation_first": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  25,
+                  1002,
+                  "Unexpected continuation"
+                ]
+              ],
+              "close-frame"
+            ],
+            "interleaved": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  32,
+                  1002,
+                  "Previous data frame unfinished"
+                ]
+              ],
+              "close-frame"
+            ],
+            "close_one_byte": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  2,
+                  1002,
+                  ""
+                ]
+              ],
+              "close-frame"
+            ],
+            "close_bad_code": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  2,
+                  1002,
+                  ""
+                ]
+              ],
+              "close-frame"
+            ],
+            "close_low_code": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  2,
+                  999,
+                  ""
+                ]
+              ],
+              "close-frame"
+            ],
+            "close_bad_utf8": [
+              [
+                "open:1::",
+                "message:\"before\"",
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              3,
+              [
+                [
+                  "close",
+                  true,
+                  true,
+                  30,
+                  1002,
+                  "Invalid UTF-8 in Close frame"
+                ]
+              ],
+              "close-frame"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-server-messages",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'msgs'); ws.binaryType = 'arraybuffer'; const log = track(ws);\n  await until(() => log.some(l => l.startsWith('close:')), 3000); await sleep(30);\n  const s = await SL('msgs');\n  return {log, frames: s.frames.map(f => f.slice(0, 4)), end: s.end};\n})()",
+          "value": {
+            "log": [
+              "open:1::",
+              "message:\"text é€😀\"",
+              "message:AB[0,1,254,255]",
+              "message:\"\"",
+              "message:AB[]",
+              "message:\"hello world\"",
+              "message:AB[1,2,3]",
+              "message:\"abc\"",
+              "message:\"é\"",
+              "message:\"last\"",
+              "close:3:1000:\"\":true"
+            ],
+            "frames": [
+              [
+                "pong",
+                true,
+                true,
+                7
+              ],
+              [
+                "pong",
+                true,
+                true,
+                7
+              ],
+              [
+                "pong",
+                true,
+                true,
+                5
+              ],
+              [
+                "close",
+                true,
+                true,
+                2
+              ]
+            ],
+            "end": "close-frame"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-split-utf8-in-frames",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'split'); const log = track(ws);\n  await until(() => log.some(l => l.startsWith('close:')), 3000); await sleep(30);\n  return {log, frames: (await SL('split')).frames.map(f => f.slice(0, 4))};\n})()",
+          "value": {
+            "log": [
+              "open:1::",
+              "message:\"€\"",
+              "message:\"oké\"",
+              "close:3:1000:\"\":true"
+            ],
+            "frames": [
+              [
+                "close",
+                true,
+                true,
+                2
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-ping-pong",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'pings'); const log = track(ws);\n  await until(() => log.some(l => l.startsWith('close:')), 3000); await sleep(30);\n  return {log, frames: (await SL('pings')).frames.map(f => f.slice(0, 5))};\n})()",
+          "value": {
+            "log": [
+              "open:1::",
+              "message:\"between\"",
+              "close:3:1000:\"\":true"
+            ],
+            "frames": [
+              [
+                "pong",
+                true,
+                true,
+                0
+              ],
+              [
+                "pong",
+                true,
+                true,
+                3
+              ],
+              [
+                "pong",
+                true,
+                true,
+                125
+              ],
+              [
+                "close",
+                true,
+                true,
+                2,
+                1000
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-order-of-events",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'burst'); const log = [];\n  const t = [];\n  ws.addEventListener('open', () => { log.push('open'); Promise.resolve().then(() => log.push('microtask')); });\n  ws.addEventListener('message', e => { log.push('message:' + e.data); Promise.resolve().then(() => log.push('microtask-after-' + e.data)); });\n  ws.addEventListener('close', e => log.push('close:' + e.code));\n  log.push('sync-end');\n  await until(() => log.includes('close:1000'), 3000);\n  await sleep(30);\n  return log;\n})()",
+          "value": [
+            "sync-end",
+            "open",
+            "microtask",
+            "message:1",
+            "microtask-after-1",
+            "message:2",
+            "microtask-after-2",
+            "message:3",
+            "microtask-after-3",
+            "close:1000"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ws-handshake-request",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  document.cookie = 'page=1; path=' + D;\n  document.cookie = 'other=2; path=/elsewhere/';\n  const a = new WebSocket(WS + 'echo?x=1&y=%C3%A9', ['p1', 'p2']);\n  const b = new WebSocket(WS + 'echo');\n  const c = new WebSocket(OWS + 'echo', 'p3');\n  await until(() => [a, b, c].every(w => w.readyState === 1));\n  [a, b, c].forEach(w => w.send('x')); await sleep(200);\n  const strip = s => s && {origin: s.origin, cookie: s.cookie, server: s.server, protocols: s.protocols, ext: s.extensions};\n  const raw = (await (await fetch('__log')).json()).filter(e => e.path === 'echo').map(e => ({server: e.server, query: e.socket.query, version: e.socket.version, keyLen: e.socket.key_length, upgrade: e.socket.upgrade, connection: e.socket.connection, ua: e.socket.user_agent, names: e.socket.header_names, origin: N(e.origin), cookie: e.cookie, protocols: e.socket.protocols, ext: e.socket.extensions, fetchHeaders: e.headers, frames: e.socket.frames.map(f => [f.op, f.masked, f.len])}));\n  [a, b, c].forEach(w => w.close());\n  return raw.sort((p, q) => (p.query + p.server).localeCompare(q.query + q.server));\n})()",
+          "value": [
+            {
+              "server": "main",
+              "query": "",
+              "version": "13",
+              "keyLen": 16,
+              "upgrade": "websocket",
+              "connection": "Upgrade",
+              "ua": true,
+              "names": [
+                "accept-encoding",
+                "cache-control",
+                "connection",
+                "cookie",
+                "host",
+                "origin",
+                "pragma",
+                "sec-websocket-extensions",
+                "sec-websocket-key",
+                "sec-websocket-version",
+                "upgrade",
+                "user-agent"
+              ],
+              "origin": "http://HOST",
+              "cookie": "page=1",
+              "protocols": [],
+              "ext": "permessage-deflate; client_max_window_bits",
+              "fetchHeaders": {},
+              "frames": [
+                [
+                  "text",
+                  true,
+                  1
+                ]
+              ]
+            },
+            {
+              "server": "other",
+              "query": "",
+              "version": "13",
+              "keyLen": 16,
+              "upgrade": "websocket",
+              "connection": "Upgrade",
+              "ua": true,
+              "names": [
+                "accept-encoding",
+                "cache-control",
+                "connection",
+                "cookie",
+                "host",
+                "origin",
+                "pragma",
+                "sec-websocket-extensions",
+                "sec-websocket-key",
+                "sec-websocket-protocol",
+                "sec-websocket-version",
+                "upgrade",
+                "user-agent"
+              ],
+              "origin": "http://HOST",
+              "cookie": "page=1",
+              "protocols": [
+                "p3"
+              ],
+              "ext": "permessage-deflate; client_max_window_bits",
+              "fetchHeaders": {},
+              "frames": [
+                [
+                  "text",
+                  true,
+                  1
+                ]
+              ]
+            },
+            {
+              "server": "main",
+              "query": "x=1&y=%C3%A9",
+              "version": "13",
+              "keyLen": 16,
+              "upgrade": "websocket",
+              "connection": "Upgrade",
+              "ua": true,
+              "names": [
+                "accept-encoding",
+                "cache-control",
+                "connection",
+                "cookie",
+                "host",
+                "origin",
+                "pragma",
+                "sec-websocket-extensions",
+                "sec-websocket-key",
+                "sec-websocket-protocol",
+                "sec-websocket-version",
+                "upgrade",
+                "user-agent"
+              ],
+              "origin": "http://HOST",
+              "cookie": "page=1",
+              "protocols": [
+                "p1",
+                "p2"
+              ],
+              "ext": "permessage-deflate; client_max_window_bits",
+              "fetchHeaders": {},
+              "frames": [
+                [
+                  "text",
+                  true,
+                  1
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ws-set-cookie",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(WS + 'cookie'); const log = track(ws);\n  await until(() => ws.readyState === 1);\n  const before = document.cookie;\n  await sleep(50);\n  const out = {cookie: document.cookie, log};\n  const again = new WebSocket(WS + 'cookie'); await until(() => again.readyState === 1);\n  out.second = (await SL('cookie', 1)).cookie;\n  ws.close(); again.close();\n  document.cookie = 'sock=; path=' + D + '; expires=Thu, 01 Jan 1970 00:00:00 GMT';\n  return out;\n})()",
+          "value": {
+            "cookie": "sock=1",
+            "log": [
+              "open:1::"
+            ],
+            "second": "sock=1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-extensions",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const name of ['ext-deflate', 'ext-unknown', 'ext-two']) {\n    const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:') || l.startsWith('open:')), 3000);\n    await sleep(30);\n    out[name] = [log, ws.extensions];\n    ws.close(); await sleep(30);\n  }\n  return out;\n})()",
+          "value": {
+            "ext-deflate": [
+              [
+                "open:1::permessage-deflate",
+                "message:\"plain\"",
+                "close:3:1005:\"\":true"
+              ],
+              "permessage-deflate"
+            ],
+            "ext-unknown": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              ""
+            ],
+            "ext-two": [
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ],
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-cross-origin",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const ws = new WebSocket(OWS + 'echo'); const log = track(ws);\n  const url = N(ws.url);\n  await until(() => ws.readyState === 1); ws.send('x');\n  await until(() => log.length >= 2);\n  ws.close();\n  const e = (await (await fetch('__log')).json()).filter(e => e.path === 'echo').map(e => [e.server, N(e.origin)]);\n  return {url, log, e};\n})()",
+          "value": {
+            "url": "ws://OTHER/case-N/echo",
+            "log": [
+              "open:1::",
+              "message:\"x\"",
+              "close:3:1005:\"\":true"
+            ],
+            "e": [
+              [
+                "other",
+                "http://HOST"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-constructor-urls",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const urls = ['echo', '/' + D.split('/')[1] + '/echo', '//' + location.host + D + 'echo', './echo?q=1', 'echo#frag', 'echo#', 'ws://' + location.host + D + 'echo', 'WS://' + location.host.toUpperCase() + D + 'echo',\n    'http://' + location.host + D + 'echo', 'https://' + location.host + D + 'echo', 'wss://' + location.host + D + 'echo', 'ftp://' + location.host + D + 'echo', 'file:///x', 'data:,x', 'blob:http://a/b', 'javascript:1',\n    '', ' echo ', 'ws://', 'ws:///echo', 'ws://[bad', 'ws://a b/', 'ws://host:99999/', 'ws://host:0/', 'ws://:80/', 'ws://u:p@' + location.host + D + 'echo', 'ws://localhost:1/x', 'ws://127.0.0.1:80/x', 'ws://127.0.0.1:443/x', 'wss://127.0.0.1:80/x', 'ws://127.1:1/x', 'ws://0x7f.1:1/x', 'ws://[::1]:1/x', 'ws://EXAMPLE.test./x', 'ws://xn--nxasmq6b.test:1/', 'ws://ünï.test:1/', 'ws://a.test:1/%zz', 'ws://a.test:1/ä?ö', 'ws://a.test:1/a/../b/./c'];\n  const out = {};\n  const made = [];\n  for (const u of urls) {\n    let r; try { const ws = new WebSocket(u); made.push(ws); r = N(ws.url); } catch (e) { r = e.name + ': ' + N(e.message); }\n    out[u.replace(location.host, 'H').replace(OTHER, 'O')] = r;\n  }\n  made.forEach(w => { w.onerror = w.onclose = null; try { w.close(); } catch (e) {} });\n  return out;\n})()",
+          "value": {
+            "echo": "ws://HOST/case-N/echo",
+            "/case-24/echo": "ws://HOST/case-N/echo",
+            "//H/case-24/echo": "ws://HOST/case-N/echo",
+            "./echo?q=1": "ws://HOST/case-N/echo?q=1",
+            "echo#frag": "SyntaxError: Failed to construct 'WebSocket': The URL contains a fragment identifier ('frag'). Fragment identifiers are not allowed in WebSocket URLs.",
+            "echo#": "SyntaxError: Failed to construct 'WebSocket': The URL contains a fragment identifier (''). Fragment identifiers are not allowed in WebSocket URLs.",
+            "ws://H/case-24/echo": "ws://HOST/case-N/echo",
+            "WS://H/case-24/echo": "ws://HOST/case-N/echo",
+            "http://H/case-24/echo": "ws://HOST/case-N/echo",
+            "https://H/case-24/echo": "wss://HOST/case-N/echo",
+            "wss://H/case-24/echo": "wss://HOST/case-N/echo",
+            "ftp://H/case-24/echo": "SyntaxError: Failed to construct 'WebSocket': The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. 'ftp' is not allowed.",
+            "file:///x": "SyntaxError: Failed to construct 'WebSocket': The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. 'file' is not allowed.",
+            "data:,x": "SyntaxError: Failed to construct 'WebSocket': The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. 'data' is not allowed.",
+            "blob:http://a/b": "SyntaxError: Failed to construct 'WebSocket': The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. 'blob' is not allowed.",
+            "javascript:1": "SyntaxError: Failed to construct 'WebSocket': The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. 'javascript' is not allowed.",
+            "": "ws://HOST/case-N/case-N.html",
+            " echo ": "ws://HOST/case-N/echo",
+            "ws://": "SyntaxError: Failed to construct 'WebSocket': The URL 'ws://' is invalid.",
+            "ws:///echo": "ws://echo/",
+            "ws://[bad": "SyntaxError: Failed to construct 'WebSocket': The URL 'ws://[bad' is invalid.",
+            "ws://a b/": "ws://a%20b/",
+            "ws://host:99999/": "SyntaxError: Failed to construct 'WebSocket': The URL 'ws://host:99999/' is invalid.",
+            "ws://host:0/": "ws://host:0/",
+            "ws://:80/": "SyntaxError: Failed to construct 'WebSocket': The URL 'ws://:80/' is invalid.",
+            "ws://u:p@H/case-24/echo": "ws://u:p@HOST/case-N/echo",
+            "ws://localhost:1/x": "ws://localhost:1/x",
+            "ws://127.0.0.1:80/x": "ws://127.0.0.1/x",
+            "ws://127.0.0.1:443/x": "ws://127.0.0.1:443/x",
+            "wss://127.0.0.1:80/x": "wss://127.0.0.1:80/x",
+            "ws://127.1:1/x": "ws://127.0.0.1:1/x",
+            "ws://0x7f.1:1/x": "ws://127.0.0.1:1/x",
+            "ws://[::1]:1/x": "ws://[::1]:1/x",
+            "ws://EXAMPLE.test./x": "ws://example.test./x",
+            "ws://xn--nxasmq6b.test:1/": "ws://xn--nxasmq6b.test:1/",
+            "ws://ünï.test:1/": "ws://xn--n-nga1b.test:1/",
+            "ws://a.test:1/%zz": "ws://a.test:1/%zz",
+            "ws://a.test:1/ä?ö": "ws://a.test:1/%C3%A4?%C3%B6",
+            "ws://a.test:1/a/../b/./c": "ws://a.test:1/b/c"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-constructor-protocols",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const list = [undefined, null, [], ['a'], 'a', 'a,b', ['a', 'b'], ['a', 'a'], ['a', 'A'], ['a b'], [''], '', ['a,b'], ['é'], ['a\\u0000'], ['a(b'], ['!#$%&\\'*+-.^_`|~09az'], [1], [null], [undefined], {length: 1, 0: 'x'}, new Set(['a']), 5, {toString() { return 'ts'; }}, ['a', 'b', 'c', 'a'], ['a'.repeat(1000)]];\n  const out = [];\n  const made = [];\n  for (const p of list) {\n    let r; try { const ws = new WebSocket(WS + 'echo', p); made.push(ws); r = 'ok'; } catch (e) { r = e.name + ': ' + N(e.message).slice(0, 120); }\n    out.push([(typeof p === 'object' && p ? JSON.stringify(p) : String(p)).slice(0, 40), r]);\n  }\n  const sent = []; await until(() => made.every(w => w.readyState === 1), 3000);\n  for (let i = 0; i < made.length; i++) sent.push(made[i].readyState);\n  made.forEach(w => w.close());\n  await sleep(100);\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === 'echo').map(e => JSON.stringify(e.socket.protocols.map(p => p.slice(0, 20)))).sort();\n  return {out, sent, all};\n})()",
+          "value": {
+            "out": [
+              [
+                "undefined",
+                "ok"
+              ],
+              [
+                "null",
+                "ok"
+              ],
+              [
+                "[]",
+                "ok"
+              ],
+              [
+                "[\"a\"]",
+                "ok"
+              ],
+              [
+                "a",
+                "ok"
+              ],
+              [
+                "a,b",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol 'a,b' is invalid."
+              ],
+              [
+                "[\"a\",\"b\"]",
+                "ok"
+              ],
+              [
+                "[\"a\",\"a\"]",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol 'a' is duplicated."
+              ],
+              [
+                "[\"a\",\"A\"]",
+                "ok"
+              ],
+              [
+                "[\"a b\"]",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol 'a b' is invalid."
+              ],
+              [
+                "[\"\"]",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol '' is invalid."
+              ],
+              [
+                "",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol '' is invalid."
+              ],
+              [
+                "[\"a,b\"]",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol 'a,b' is invalid."
+              ],
+              [
+                "[\"é\"]",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol '\\u00E9' is invalid."
+              ],
+              [
+                "[\"a\\u0000\"]",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol 'a\\u0000' is invalid."
+              ],
+              [
+                "[\"a(b\"]",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol 'a(b' is invalid."
+              ],
+              [
+                "[\"!#$%&'*+-.^_`|~09az\"]",
+                "ok"
+              ],
+              [
+                "[1]",
+                "ok"
+              ],
+              [
+                "[null]",
+                "ok"
+              ],
+              [
+                "[null]",
+                "ok"
+              ],
+              [
+                "{\"0\":\"x\",\"length\":1}",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol '[object Object]' is invalid."
+              ],
+              [
+                "{}",
+                "ok"
+              ],
+              [
+                "5",
+                "ok"
+              ],
+              [
+                "{}",
+                "ok"
+              ],
+              [
+                "[\"a\",\"b\",\"c\",\"a\"]",
+                "SyntaxError: Failed to construct 'WebSocket': The subprotocol 'a' is duplicated."
+              ],
+              [
+                "[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "ok"
+              ]
+            ],
+            "sent": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "all": [
+              "[\"!#$%&'*+-.^_`|~09az\"]",
+              "[\"1\"]",
+              "[\"5\"]",
+              "[\"a\",\"A\"]",
+              "[\"a\",\"b\"]",
+              "[\"a\"]",
+              "[\"a\"]",
+              "[\"a\"]",
+              "[\"aaaaaaaaaaaaaaaaaaaa\"]",
+              "[\"null\"]",
+              "[\"null\"]",
+              "[\"ts\"]",
+              "[\"undefined\"]",
+              "[]",
+              "[]"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-call-errors",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const connecting = new WebSocket(WS + 'echo');\n  const out = {};\n  out.sendConnecting = T(() => connecting.send('x'));\n  out.sendConnectingBuf = T(() => connecting.send(new ArrayBuffer(2)));\n  out.noNew = T(() => WebSocket(WS + 'echo'));\n  out.noArgs = T(() => new WebSocket());\n  out.sendNoArgs = T(() => connecting.send());\n  out.closeConnecting = T(() => { const w = new WebSocket(WS + 'echo'); w.close(1000); return w.readyState; });\n  await until(() => connecting.readyState === 1);\n  for (const code of [undefined, 0, 999, 1000, 1001, 1002, 1005, 1006, 1015, 2999, 3000, 4999, 5000, 65536, -1, 1000.5, '1000', '3000', 'x', NaN, null, true, Infinity]) {\n    const w = new WebSocket(WS + 'echo');\n    await until(() => w.readyState === 1);\n    out['close(' + String(code) + ')'] = T(() => { w.close(code); return 'ok ' + w.readyState; });\n    if (w.readyState === 1) w.close();\n  }\n  for (const [name, reason] of [['empty', ''], ['123', 'x'.repeat(123)], ['124', 'x'.repeat(124)], ['62x2', 'é'.repeat(62)], ['61x2+1', 'é'.repeat(61) + 'x'], ['124 bytes 62 chars', 'é'.repeat(62)], ['lone', '\\ud800'], ['undefined', undefined], ['null', null], ['number', 5]]) {\n    const w = new WebSocket(WS + 'echo');\n    await until(() => w.readyState === 1);\n    out['reason ' + name] = T(() => { w.close(1000, reason); return 'ok ' + w.readyState; });\n    if (w.readyState === 1) w.close();\n  }\n  out.reasonNoCode = T(() => { const w = new WebSocket(WS + 'echo'); w.close(undefined, 'r'); return 'ok'; });\n  out.closeTwice = T(() => { connecting.close(1000); connecting.close(1000); connecting.close(1001); return 'ok ' + connecting.readyState; });\n  out.sendClosing = T(() => { connecting.send('x'); return connecting.readyState + ':' + connecting.bufferedAmount; });\n  await until(() => connecting.readyState === 3);\n  out.sendClosed = T(() => { connecting.send('x'); return connecting.readyState + ':' + connecting.bufferedAmount; });\n  out.closeClosed = T(() => { connecting.close(1001); return 'ok'; });\n  out.readonly = T(() => { connecting.url = 'x'; connecting.readyState = 9; connecting.protocol = 'p'; return connecting.readyState + ':' + N(connecting.url); });\n  return out;\n})()",
+          "value": {
+            "sendConnecting": "InvalidStateError: Failed to execute 'send' on 'WebSocket': Still in CONNECTING state.",
+            "sendConnectingBuf": "InvalidStateError: Failed to execute 'send' on 'WebSocket': Still in CONNECTING state.",
+            "noNew": "TypeError: Failed to construct 'WebSocket': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
+            "noArgs": "TypeError: Failed to construct 'WebSocket': 1 argument required, but only 0 present.",
+            "sendNoArgs": "TypeError: Failed to execute 'send' on 'WebSocket': 1 argument required, but only 0 present.",
+            "closeConnecting": "2",
+            "close(undefined)": "ok 2",
+            "close(0)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 0 is neither.",
+            "close(999)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 999 is neither.",
+            "close(1000)": "ok 2",
+            "close(1001)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 1001 is neither.",
+            "close(1002)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 1002 is neither.",
+            "close(1005)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 1005 is neither.",
+            "close(1006)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 1006 is neither.",
+            "close(1015)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 1015 is neither.",
+            "close(2999)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 2999 is neither.",
+            "close(3000)": "ok 2",
+            "close(4999)": "ok 2",
+            "close(5000)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 5000 is neither.",
+            "close(65536)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 65535 is neither.",
+            "close(-1)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 0 is neither.",
+            "close(1000.5)": "ok 2",
+            "close(x)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 0 is neither.",
+            "close(NaN)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 0 is neither.",
+            "close(null)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 0 is neither.",
+            "close(true)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 1 is neither.",
+            "close(Infinity)": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 65535 is neither.",
+            "reason empty": "ok 2",
+            "reason 123": "ok 2",
+            "reason 124": "SyntaxError: Failed to execute 'close' on 'WebSocket': The close reason must not be greater than 123 UTF-8 bytes.",
+            "reason 62x2": "SyntaxError: Failed to execute 'close' on 'WebSocket': The close reason must not be greater than 123 UTF-8 bytes.",
+            "reason 61x2+1": "ok 2",
+            "reason 124 bytes 62 chars": "SyntaxError: Failed to execute 'close' on 'WebSocket': The close reason must not be greater than 123 UTF-8 bytes.",
+            "reason lone": "ok 2",
+            "reason undefined": "ok 2",
+            "reason null": "ok 2",
+            "reason number": "ok 2",
+            "reasonNoCode": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 0 is neither.",
+            "closeTwice": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 1001 is neither.",
+            "sendClosing": "2:1",
+            "sendClosed": "3:2",
+            "closeClosed": "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 1001 is neither.",
+            "readonly": "3:ws://HOST/case-N/echo"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-blocked-ports",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const out = {};\n  for (const url of ['ws://127.0.0.1:25/', 'ws://127.0.0.1:6000/', 'ws://127.0.0.1:1/', 'ws://127.0.0.1:65535/']) {\n    let log = [], state;\n    try { const ws = new WebSocket(url); log = track(ws); state = ws.readyState; await until(() => log.some(l => l.startsWith('close:')), 3000); await sleep(20); } catch (e) { log = [e.name]; }\n    out[url] = [state, log];\n  }\n  return out;\n})()",
+          "value": {
+            "ws://127.0.0.1:25/": [
+              0,
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ]
+            ],
+            "ws://127.0.0.1:6000/": [
+              0,
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ]
+            ],
+            "ws://127.0.0.1:1/": [
+              0,
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ]
+            ],
+            "ws://127.0.0.1:65535/": [
+              0,
+              [
+                "error:3:Event",
+                "close:3:1006:\"\":false"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-in-a-worker",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const w = new Worker('w.js'); const got = new Promise(r => { w.onmessage = e => r(e.data); w.onerror = e => r('error: ' + e.message); });\n  const log = await Promise.race([got, sleep(4000).then(() => 'timeout')]);\n  w.terminate();\n  return {log, server: await SL('echo')};\n})()",
+          "value": {
+            "log": [
+              [
+                "ctor",
+                0,
+                "ws://N.N.N.N:N/case-N/echo",
+                "function",
+                1
+              ],
+              [
+                "open",
+                1,
+                "w",
+                0
+              ],
+              [
+                "message",
+                "hi",
+                "ws://N.N.N.N:N"
+              ],
+              [
+                "message",
+                [
+                  1,
+                  2
+                ],
+                "ws://N.N.N.N:N"
+              ],
+              [
+                "message",
+                [
+                  98
+                ],
+                "ws://N.N.N.N:N"
+              ],
+              [
+                "close",
+                3,
+                3001,
+                "w",
+                true,
+                "CloseEvent"
+              ]
+            ],
+            "server": {
+              "server": "main",
+              "origin": "http://HOST",
+              "cookie": null,
+              "status": 101,
+              "chosen": "w",
+              "protocols": [
+                "w"
+              ],
+              "extensions": "permessage-deflate; client_max_window_bits",
+              "frames": [
+                [
+                  "text",
+                  true,
+                  true,
+                  2,
+                  "hi"
+                ],
+                [
+                  "binary",
+                  true,
+                  true,
+                  2,
+                  "0102"
+                ],
+                [
+                  "binary",
+                  true,
+                  true,
+                  1,
+                  "62"
+                ],
+                [
+                  "close",
+                  true,
+                  true,
+                  3,
+                  3001,
+                  "w"
+                ]
+              ],
+              "end": "close-frame"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-worker-terminate",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const w = new Worker('w2.js'); await new Promise(r => w.onmessage = r);\n  const before = (await SL('echo')).end;\n  w.terminate(); await sleep(400);\n  const s = await SL('echo');\n  return {before: before || null, frames: s.frames.map(f => f.slice(0, 6)), end: s.end};\n})()",
+          "value": {
+            "before": null,
+            "frames": [
+              [
+                "close",
+                true,
+                true,
+                2,
+                1001,
+                ""
+              ]
+            ],
+            "end": "close-frame"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-socket-in-a-removed-frame",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const f = document.createElement('iframe'); f.src = 'f.htm'; document.body.append(f);\n  await new Promise(r => f.onload = r);\n  const ws = f.contentWindow.ws;\n  await until(() => ws.readyState === 1);\n  const log = []; ws.onclose = e => log.push('close:' + e.code); ws.onerror = () => log.push('error');\n  f.remove(); await sleep(300);\n  const s = await SL('echo');\n  return {state: ws.readyState, log, frames: s.frames.map(f => f.slice(0, 6)), end: s.end};\n})()",
+          "value": {
+            "state": 3,
+            "log": [],
+            "frames": [
+              [
+                "close",
+                true,
+                true,
+                2,
+                1001,
+                ""
+              ]
+            ],
+            "end": "close-frame"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ws-reload-keeps-no-socket",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\n  const f = document.createElement('iframe'); f.src = 'f.htm'; document.body.append(f);\n  await new Promise(r => f.onload = r);\n  await until(() => f.contentWindow.ws.readyState === 1);\n  const first = f.contentWindow.ws;\n  f.src = 'about:blank'; await new Promise(r => f.onload = r); await sleep(300);\n  const s = await SL('echo');\n  return {state: first.readyState, frames: s.frames.map(f => f.slice(0, 6)), end: s.end};\n})()",
+          "value": {
+            "state": 3,
+            "frames": [
+              [
+                "close",
+                true,
+                true,
+                2,
+                1001,
+                ""
+              ]
+            ],
+            "end": "close-frame"
+          }
+        }
+      ]
+    }
+  ]
+}

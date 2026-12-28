@@ -58,15 +58,15 @@ pub(crate) struct TargetData {
     pub(crate) worker: Option<Box<crate::workers::WorkerObject>>,
     /// The state of an `OffscreenCanvas` (`canvas_offscreen.rs`).
     pub(crate) offscreen: Option<Box<crate::canvas_offscreen::OffscreenData>>,
+    /// The connection of a `WebSocket` (`web_socket.rs`).
+    pub(crate) socket: Option<Box<crate::web_socket::SocketState>>,
 }
 
 impl TargetData {
-    /// True if a listener or a handler gets something of a worker: the root rule of a
-    /// `Worker`.
-    pub(crate) fn hears_worker(&self) -> bool {
-        ["message", "messageerror", "error"]
-            .iter()
-            .any(|kind| self.listeners.has_kind(kind))
+    /// True if a listener or a handler gets an event of one of `kinds`: the root rules of
+    /// the objects that something outside the heap can wake.
+    pub(crate) fn hears(&self, kinds: &[&str]) -> bool {
+        kinds.iter().any(|kind| self.listeners.has_kind(kind))
     }
 }
 
