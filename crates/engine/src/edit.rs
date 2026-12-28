@@ -26,6 +26,96 @@ pub struct TextEdit {
     /// (`setSelectionRange(3, 3, 'backward')`); the direction of a range
     /// follows `anchor` and `cursor`.
     backward_caret: bool,
+    history: TextHistory,
+}
+
+/// The most edits that the history of one text keeps.
+const MAX_UNDO: usize = 200;
+
+/// The most bytes of text that the history of one text keeps.
+const MAX_UNDO_BYTES: usize = 1 << 20;
+
+/// One edit of the user, for undo and redo.
+#[derive(Clone, Debug)]
+struct TextChange {
+    /// The place, and the text there before and after the edit.
+    at: usize,
+    old: String,
+    new: String,
+    /// The anchor and the cursor before the edit.
+    before: (usize, usize),
+}
+
+/// The edits that undo and redo take back and make again. It is no part of
+/// the value: two texts that differ in it only are equal. The copies that
+/// scripts read share it.
+#[derive(Clone, Debug, Default)]
+struct TextHistory(std::rc::Rc<TextChanges>);
+
+#[derive(Clone, Debug, Default)]
+struct TextChanges {
+    undo: Vec<TextChange>,
+    redo: Vec<TextChange>,
+}
+
+impl PartialEq for TextHistory {
+    fn eq(&self, _: &TextHistory) -> bool {
+        true
+    }
+}
+
+impl Eq for TextHistory {}
+
+impl TextHistory {
+    /// Notes an edit: typed text and deletions that continue the edit before
+    /// them join it.
+    fn push(&mut self, change: TextChange) {
+        let changes = std::rc::Rc::make_mut(&mut self.0);
+        changes.redo.clear();
+        if let Some(last) = changes.undo.last_mut()
+            && last.takes(&change)
+        {
+            return;
+        }
+        changes.undo.push(change);
+        let bytes = |c: &TextChange| c.old.len() + c.new.len();
+        // Keep the last edits that fit.
+        let mut total = 0;
+        let kept = changes.undo.iter().rev().take(MAX_UNDO).take_while(|c| {
+            total += bytes(c);
+            total <= MAX_UNDO_BYTES
+        });
+        let old = changes.undo.len() - kept.count();
+        changes.undo.drain(..old);
+    }
+}
+
+impl TextChange {
+    /// Joins `next` if it continues this edit.
+    fn takes(&mut self, next: &TextChange) -> bool {
+        let bytes = self.old.len() + self.new.len() + next.old.len() + next.new.len();
+        if next.before.0 != next.before.1 || bytes > MAX_UNDO_BYTES / 4 {
+            return false;
+        }
+        let end = self.at + self.new.len();
+        if !self.new.is_empty() && next.old.is_empty() && next.at == end {
+            // Typed text after typed text.
+            self.new.push_str(&next.new);
+            return true;
+        }
+        if self.new.is_empty() && next.new.is_empty() && !self.old.is_empty() {
+            if next.at + next.old.len() == self.at {
+                self.old.insert_str(0, &next.old);
+                self.at = next.at;
+                return true;
+            }
+            if next.at == self.at {
+                self.old.push_str(&next.old);
+                return true;
+            }
+        }
+        false
+    }
 }
 
 impl TextEdit {
@@ -71,6 +161,7 @@ impl TextEdit {
         self.cursor = self.text.len();
         self.anchor = self.cursor;
         self.backward_caret = false;
+        self.history = TextHistory::default();
     }
 
     /// Replaces the range between two UTF-16 offsets (clamped, `start`
@@ -85,6 +176,7 @@ impl TextEdit {
         self.cursor = start + text.len();
         self.anchor = self.cursor;
         self.backward_caret = false;
+        self.history = TextHistory::default();
     }
 
     /// The length of the text in UTF-16 code units.
@@ -183,6 +275,7 @@ impl TextEdit {
         if clean.is_empty() && range.is_empty() {
             return false;
         }
+        self.note(range.clone(), clean.clone(), (self.anchor, self.cursor));
         self.text.replace_range(range.clone(), &clean);
         self.cursor = range.start + clean.len();
         self.anchor = self.cursor;
@@ -193,34 +286,111 @@ impl TextEdit {
     /// Deletes the selection, or the grapheme cluster before the caret.
     /// Returns true if the text changed.
     pub fn backspace(&mut self) -> bool {
+        let before = (self.anchor, self.cursor);
         if self.selection().is_empty()
             && let Some(prev) = self.prev_boundary(self.cursor)
         {
             self.anchor = prev;
         }
-        self.delete_selection()
+        self.delete_selected(before)
     }
 
     /// Deletes the selection, or the grapheme cluster after the caret.
     /// Returns true if the text changed.
     pub fn delete(&mut self) -> bool {
+        let before = (self.anchor, self.cursor);
         if self.selection().is_empty()
             && let Some(next) = self.next_boundary(self.cursor)
         {
             self.anchor = next;
         }
-        self.delete_selection()
+        self.delete_selected(before)
     }
 
     /// Deletes the selected text. Returns true if there was any.
     pub fn delete_selection(&mut self) -> bool {
+        self.delete_selected((self.anchor, self.cursor))
+    }
+
+    /// [`TextEdit::delete_selection`] for an edit that began with the anchor
+    /// and the cursor `before`.
+    fn delete_selected(&mut self, before: (usize, usize)) -> bool {
         let range = self.selection();
         if range.is_empty() {
             return false;
         }
+        self.note(range.clone(), String::new(), before);
         self.text.replace_range(range.clone(), "");
         self.cursor = range.start;
         self.anchor = range.start;
+        true
+    }
+
+    /// Notes for undo that `range` becomes `new`.
+    fn note(&mut self, range: Range<usize>, new: String, before: (usize, usize)) {
+        self.history.push(TextChange {
+            at: range.start,
+            old: self.text.get(range).unwrap_or_default().to_owned(),
+            new,
+            before,
+        });
+    }
+
+    /// True if there is an edit to take back.
+    pub fn can_undo(&self) -> bool {
+        !self.history.0.undo.is_empty()
+    }
+
+    /// True if there is an edit to make again.
+    pub fn can_redo(&self) -> bool {
+        !self.history.0.redo.is_empty()
+    }
+
+    /// Takes the last edit of the user back. Returns true if the text
+    /// changed.
+    pub fn undo(&mut self) -> bool {
+        let Some(change) = std::rc::Rc::make_mut(&mut self.history.0).undo.pop() else {
+            return false;
+        };
+        let done = self.exchange(change.at, &change.new, &change.old);
+        if done {
+            // Deleted text comes back selected, and typed text leaves the
+            // caret where it began.
+            let end = change.at + change.old.len();
+            let (anchor, cursor) = if change.new.is_empty() && change.before.0 == change.before.1 {
+                (change.at, end)
+            } else {
+                change.before
+            };
+            (self.anchor, self.cursor) = (self.boundary(anchor), self.boundary(cursor));
+            std::rc::Rc::make_mut(&mut self.history.0).redo.push(change);
+        }
+        done
+    }
+
+    /// Makes the last edit that undo took back again. Returns true if the
+    /// text changed.
+    pub fn redo(&mut self) -> bool {
+        let Some(change) = std::rc::Rc::make_mut(&mut self.history.0).redo.pop() else {
+            return false;
+        };
+        let done = self.exchange(change.at, &change.old, &change.new);
+        if done {
+            self.move_to(change.at + change.new.len(), false);
+            std::rc::Rc::make_mut(&mut self.history.0).undo.push(change);
+        }
+        done
+    }
+
+    /// Replaces `old` at `at` with `new`, if it is there.
+    fn exchange(&mut self, at: usize, old: &str, new: &str) -> bool {
+        let range = at..at + old.len();
+        if self.text.get(range.clone()) != Some(old) {
+            self.history = TextHistory::default();
+            return false;
+        }
+        self.text.replace_range(range, new);
+        self.backward_caret = false;
         true
     }
 
@@ -427,6 +597,48 @@ fn truncate_utf16(s: &mut String, max: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn undo_and_redo_join_typing_and_deletions() {
+        let mut edit = TextEdit::new();
+        for c in ["a", "b", "c"] {
+            edit.insert(c);
+        }
+        edit.backspace();
+        edit.backspace();
+        assert_eq!(edit.text(), "a");
+        assert!(edit.undo());
+        assert_eq!((edit.text(), edit.selection()), ("abc", 1..3));
+        assert!(edit.undo());
+        assert_eq!((edit.text(), edit.can_undo()), ("", false));
+        assert!(edit.redo() && edit.redo());
+        assert_eq!((edit.text(), edit.cursor()), ("a", 1));
+        assert!(!edit.redo());
+        // A selection that was replaced comes back selected.
+        edit.select_all();
+        edit.insert("xy");
+        assert!(edit.undo());
+        assert_eq!((edit.text(), edit.selection()), ("a", 0..1));
+        // A value that a script sets ends the history.
+        edit.replace_text("new");
+        assert!(!edit.undo() && !edit.can_redo());
+    }
+
+    #[test]
+    fn the_history_of_a_text_is_bounded() {
+        let mut edit = TextEdit::new();
+        for i in 0..2 * MAX_UNDO {
+            edit.insert("x");
+            edit.move_to(0, false);
+            assert!(edit.history.0.undo.len() <= MAX_UNDO, "{i}");
+        }
+        let big = "y".repeat(MAX_UNDO_BYTES / 2 + 1);
+        for _ in 0..3 {
+            edit.select_all();
+            edit.insert(&big);
+        }
+        assert!(edit.history.0.undo.len() <= 1);
+    }
 
     #[test]
     fn selections_in_utf16_units() {

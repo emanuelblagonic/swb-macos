@@ -29,11 +29,13 @@
 //!   and after a contents operation of the range's `Range` object that moved
 //!   it, the selection reports the type `Range` and the direction `forward`
 //!   until its next change, also when collapsed (Chromium, measured:
-//!   `SelectionState::stale_type`).
+//!   `SelectionState::stale_type`);
+//! - a selection that a script puts into an editing host gives the host the
+//!   focus (measured; ADR 0073).
 //!
 //! Departures: anchor and focus in different trees (a shadow tree) collapse at
-//! the focus; `modify`, `getComposedRanges` and `ShadowRoot.getSelection` are
-//! absent.
+//! the focus; `modify` (step 6 of M27), `getComposedRanges` and
+//! `ShadowRoot.getSelection` are absent.
 
 use std::cmp::Ordering;
 
@@ -44,7 +46,7 @@ use crate::bindings::{self as b, Cx, Exception, NodeRef, Platform};
 use crate::generated as g;
 use crate::html::selection_events;
 use crate::range;
-use crate::state::{self, WebState, dom, dom_mut, engine_mut, state, state_mut};
+use crate::state::{self, WebState, dom, dom_mut, engine, engine_mut, state, state_mut};
 
 /// The `Selection` of the current document, made at the first access; `None`
 /// for a document that left its frame.
@@ -137,7 +139,31 @@ fn replace(cx: &mut Cx<'_>, range: Option<LiveRange>, backward: bool) -> b::Resu
         engine_mut(cx.rt)?.set_control_selection(control, 0, 0, false);
     }
     dom_mut(cx.rt)?.set_selection(range, backward, true);
-    finish(cx)
+    finish(cx)?;
+    focus_host(cx)
+}
+
+/// A script put the selection into an editing host: the host gets the focus,
+/// unless something in it has it.
+fn focus_host(cx: &mut Cx<'_>) -> b::Result<()> {
+    let Some(s) = current(cx)?.filter(|s| s.control.is_none()) else {
+        return Ok(());
+    };
+    let document = dom(cx.rt)?;
+    let Some(host) = document.editing_host(s.range.start.node).map(|h| h.node) else {
+        return Ok(());
+    };
+    if document.design_mode() && document.body() == Some(host) {
+        return Ok(());
+    }
+    let focused = crate::html::focus::focused(cx.rt)?;
+    let inside = focused
+        .is_some_and(|f| f == host || document.shadow_including_ancestors(f).any(|a| a == host));
+    if !inside {
+        let visible = engine(cx.rt)?.keyboard_modality();
+        crate::html::focus::focus_with(cx.rt, host, visible, true)?;
+    }
+    Ok(())
 }
 
 /// `removeAllRanges` and `empty`.

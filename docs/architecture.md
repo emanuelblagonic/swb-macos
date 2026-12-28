@@ -1430,6 +1430,18 @@ runtime (ADR 0028 section 15).
   error pages), the parse to the end or in steps.
 - `page/pipeline.rs`: rendering and screenshots, the viewport and its
   limits.
+- `editing/` and `page/editing.rs` (ADR 0073, M27 step 4): editable content.
+  `editing/` works on one document's DOM, styles and layout: `flow` (the
+  paragraphs and the places of the caret), `lines` (the caret in the layout),
+  `cx` and `edits` (the context of an edit, the only changes of the DOM, through
+  the public functions of `swb_dom::Document`), `insert`, `delete`, `block`,
+  `style`, `undo` (the history of hosts) and `commands` and `controls` (the entry
+  points for hosts and text controls). `page/editing.rs` maps the keys of Linux to
+  edits and runs them as a task of the script runtime (`swb_web::editing::user`:
+  `beforeinput`, `textInput`, `input`) or directly. `swb_web::editing::commands`
+  has `execCommand`, `queryCommand*` and `designMode`; `swb_dom::Document::
+  editing_host` finds the host; the caret is `swb_paint::CaretRect` in the
+  display list.
 - `page/scroll.rs`: scrolling by the user (wheel, keys) and the scroll
   calls of the front ends, with the hover state after a scroll.
 - `page/zoom.rs` (ADR 0063, M24 step 3): page zoom. The steps (25 to

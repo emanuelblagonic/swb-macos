@@ -141,6 +141,8 @@ pub(crate) struct Fields {
     pub(crate) data: Option<String>,
     /// `InputEvent.inputType`.
     pub(crate) input_type: String,
+    /// `InputEvent.getTargetRanges()`.
+    pub(crate) ranges: Vec<Gc<Object>>,
     /// `FocusEvent.relatedTarget`.
     pub(crate) related_target: Option<Gc<Object>>,
 }
@@ -177,6 +179,9 @@ impl Fields {
         {
             tracer.object(object);
         }
+        for object in &self.ranges {
+            tracer.object(*object);
+        }
         for object in self
             .mouse
             .pointer
@@ -195,6 +200,7 @@ impl Fields {
             + self.code.capacity()
             + self.data.as_ref().map_or(0, String::capacity)
             + self.input_type.capacity()
+            + self.ranges.capacity() * size_of::<Gc<Object>>()
     }
 }
 
@@ -341,7 +347,7 @@ impl g::input_event::InputEventImpl for WebState {
         is_composing: bool = |f| f.is_composing;
         input_type: String = |f| f.input_type.clone();
         data_transfer: Option<Gc<Object>> = |_f| None;
-        get_target_ranges: Vec<Gc<Object>> = |_f| Vec::new();
+        get_target_ranges: Vec<Gc<Object>> = |f| f.ranges.clone();
     }
 }
 

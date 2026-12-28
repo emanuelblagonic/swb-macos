@@ -8455,8 +8455,8 @@ code for them (a unit test of the generator checks the glue).
   checkboxes, radio buttons, labels (also a text input in a label) and disabled controls, canceled clicks,
   `dispatchEvent` of clicks, `requestSubmit`, `submit`, `reset` and their
   events and recursion flags) with Chromium's values
-  (`tests/script_input/cases.rs`); `SWB_VALUES` has three departures
-  (`contenteditable` is not focusable, the `toString` of an empty
+  (`tests/script_input/cases.rs`); `SWB_VALUES` has two departures
+  (the `toString` of an empty
   attribute, `window.name`). Also what a probe cannot see: the navigation
   that `a.click()` and `form.submit()` start after the task, a canceled
   click that does not follow the link, a fragment link that scrolls, an
@@ -9043,3 +9043,25 @@ move or rename the worktree (`git worktree move`), delete its `target/`
 and `tools/.venv`.
 Sub-agents that implement a feature work in their own worktrees
 (`.claude/worktrees/`), each with its own target directory.
+
+### Editable content (M27 step 4)
+
+- `tools/probes/editing-typing.json` (664 cases), `editing-hosts.json` (45), `editing-events.json`
+  (18), `editing-focus.json` (10) and `editing-design.json` (5: `:read-write`, `:read-only`, `isContentEditable` and the style of 10 elements through `designMode` on, off, in other case and with an invalid value; Chromium 148 makes every element editable in design mode, also under `contenteditable=false`; values in `crates/engine/tests/editing/design.json`, run by `design_mode_states`): `contenteditable` hosts with a caret or a selection marked
+  in the markup (`put()`), keys and the core commands of `execCommand`, then the markup with the
+  selection (`show()`) or the log of the events (`logev()`). They run on `crates/engine/tests/
+  editing/page.html` (`html_file`), which has the helpers. The cases come from the fork's
+  measurements in Chrome 159 on macOS; the values are Chromium 148 on Linux (three equal runs;
+  4 of the 664 typing cases differ from Chrome 159). Alt for words and Meta for undo became
+  Control; four cases of Meta+Backspace (delete to the start of the line on macOS) are left out.
+- `crates/engine/tests/editing.rs` runs them (`editing/cases.json`, `hosts.json`, `events.json`
+  hold the Chromium 148 values, `departures.json` the markup of swb where it differs on purpose,
+  with the reason), and tests of the focus, `designMode`, undo and redo, listeners that cancel or
+  take over, hostile listeners, odd documents, the painted caret, the caret that scrolls into
+  view, the time of keys in large documents and of commands on large selections.
+  `deletions_keep_the_other_content` deletes in random content (`SWB_EDIT_SEEDS` sets the
+  number, 1500 by default) and checks that all that is not selected stays, with undo and redo.
+- `tools/swbtools/hostile_cases/editing.py`: `editing-typing-in-100000-elements-js-on`,
+  `editing-enter-and-backspace-in-a-deep-tree-js-on`,
+  `editing-listeners-that-change-the-document-js-on`,
+  `editing-design-mode-toggled-while-typing-js-on`, `editing-history-limits-js-on`.

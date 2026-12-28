@@ -221,6 +221,34 @@ impl Document {
             .is_some_and(|r| std::mem::take(&mut r.selection.changed))
     }
 
+    /// Takes the range of the selection out of the live ranges, for many
+    /// changes in a row: while a boundary point is in a node, each change of
+    /// the children of the node costs a walk over them. The caller puts a
+    /// range back with [`Document::unpark_selection`] before anything reads
+    /// the selection. Returns false (and does nothing) without a selection,
+    /// or if a script has the range, which must stay live.
+    pub fn park_selection(&mut self) -> bool {
+        let Some(ranges) = self.ranges.as_deref_mut() else {
+            return false;
+        };
+        match ranges.selection.current {
+            Some(current) if !current.object => ranges.forget(current.id).is_some(),
+            _ => false,
+        }
+    }
+
+    /// Ends [`Document::park_selection`]: the range of the selection is
+    /// `range` now. It must be valid, or [`Document::set_selection`] comes
+    /// next.
+    pub fn unpark_selection(&mut self, range: LiveRange) {
+        if let Some(ranges) = self.ranges.as_deref_mut()
+            && let Some(id) = ranges.selection_id()
+            && !ranges.entries.contains_key(&id)
+        {
+            ranges.place(id, range);
+        }
+    }
+
     /// Replaces the selection with `range` (`None`: no range) in a new entry
     /// of the arena (a user gesture or a `Selection` method replaces the
     /// range object; measured). `backward` puts the anchor at the end. A

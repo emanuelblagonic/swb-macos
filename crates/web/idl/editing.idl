@@ -1,0 +1,25 @@
+// Source: HTML Living Standard, https://html.spec.whatwg.org/, copied on
+// 2026-12-23 (`designMode` and the `execCommand` family of Document in the
+// section "Best practices for in-page editors" and the draft that it names).
+//
+// Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). The standard is
+// licensed under the Creative Commons Attribution 4.0 International
+// License; "to the extent portions of it are incorporated into source
+// code, such portions in the source code are licensed under the BSD
+// 3-Clause License instead" (WHATWG IPR Policy 7.1.1). See
+// THIRD_PARTY_NOTICES.md for the license text.
+//
+// Changes by swb (ADR 0073):
+// - `showUI` of `execCommand` is ignored.
+// - Only the core commands are supported (M27 step 4): the others make
+//   `execCommand` return false.
+
+partial interface Document {
+  [CEReactions] attribute DOMString designMode;
+  [CEReactions] boolean execCommand(DOMString commandId, optional boolean showUI = false, optional DOMString value = "");
+  boolean queryCommandEnabled(DOMString commandId);
+  boolean queryCommandIndeterm(DOMString commandId);
+  boolean queryCommandState(DOMString commandId);
+  boolean queryCommandSupported(DOMString commandId);
+  DOMString queryCommandValue(DOMString commandId);
+};

@@ -37,6 +37,7 @@
 
 mod agents;
 mod completions;
+mod editing;
 mod events;
 mod forms;
 mod frame_commit;

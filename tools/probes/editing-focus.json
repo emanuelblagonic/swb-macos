@@ -1,0 +1,156 @@
+{
+ "javascript": true,
+ "html_file": "crates/engine/tests/editing/page.html",
+ "cases": [
+  {
+   "name": "focus-0",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><input id=i value=abc><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "document.activeElement.blur(),getSelection().removeAllRanges(),h.innerHTML='<p>ab</p>',window.r=(h.tabIndex),typeof r === 'number' ? r : document.activeElement.id + ' ' + sel()"
+    }
+   ]
+  },
+  {
+   "name": "focus-1",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><input id=i value=abc><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "document.activeElement.blur(),getSelection().removeAllRanges(),h.innerHTML='<p>ab</p>',window.r=(h.focus()),typeof r === 'number' ? r : document.activeElement.id + ' ' + sel()"
+    }
+   ]
+  },
+  {
+   "name": "focus-2",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><input id=i value=abc><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "document.activeElement.blur(),getSelection().removeAllRanges(),h.innerHTML='<p>ab</p>',window.r=(getSelection().collapse(h.firstChild.firstChild,1),h.blur()),typeof r === 'number' ? r : document.activeElement.id + ' ' + sel()"
+    }
+   ]
+  },
+  {
+   "name": "focus-3",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><input id=i value=abc><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "document.activeElement.blur(),getSelection().removeAllRanges(),h.innerHTML='<p>ab</p>',window.r=(i.focus(),getSelection().collapse(h.firstChild.firstChild,1)),typeof r === 'number' ? r : document.activeElement.id + ' ' + sel()"
+    }
+   ]
+  },
+  {
+   "name": "focus-4",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><input id=i value=abc><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "document.activeElement.blur(),getSelection().removeAllRanges(),h.innerHTML='<p>ab</p>',window.r=(h.focus(),getSelection().collapse(o.firstChild,1)),typeof r === 'number' ? r : document.activeElement.id + ' ' + sel()"
+    }
+   ]
+  },
+  {
+   "name": "focus-5",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><input id=i value=abc><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "document.activeElement.blur(),getSelection().removeAllRanges(),h.innerHTML='<p>ab</p>',window.r=(h.focus(),getSelection().removeAllRanges()),typeof r === 'number' ? r : document.activeElement.id + ' ' + sel()"
+    }
+   ]
+  },
+  {
+   "name": "focus-6",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><input id=i value=abc><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "document.activeElement.blur(),getSelection().removeAllRanges(),h.innerHTML='<p>ab</p>',window.r=(h.focus(),getSelection().removeAllRanges(),h.blur(),h.focus()),typeof r === 'number' ? r : document.activeElement.id + ' ' + sel()"
+    }
+   ]
+  },
+  {
+   "name": "focus-7",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><input id=i value=abc><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "document.activeElement.blur(),getSelection().removeAllRanges(),h.innerHTML='<p>ab</p>',window.r=(h.innerHTML='',h.focus()),typeof r === 'number' ? r : document.activeElement.id + ' ' + sel()"
+    }
+   ]
+  },
+  {
+   "name": "focus-8",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><input id=i value=abc><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "document.activeElement.blur(),getSelection().removeAllRanges(),h.innerHTML='<p>ab</p>',window.r=(getSelection().collapse(h.firstChild.firstChild,1),h.blur(),i.focus(),h.focus()),typeof r === 'number' ? r : document.activeElement.id + ' ' + sel()"
+    }
+   ]
+  },
+  {
+   "name": "focus-9",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><input id=i value=abc><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "document.activeElement.blur(),getSelection().removeAllRanges(),h.innerHTML='<p>ab</p>',window.r=(h.innerHTML='<p contenteditable=false>ab</p><p>c</p>',getSelection().removeAllRanges(),h.focus()),typeof r === 'number' ? r : document.activeElement.id + ' ' + sel()"
+    }
+   ]
+  }
+ ]
+}

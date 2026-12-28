@@ -1,0 +1,52 @@
+//! Editable content: `contenteditable`, `document.designMode` and the
+//! commands of `document.execCommand` (ADR 0073).
+//!
+//! An edit is one call of [`DocumentState::edit`]: it brings the styles
+//! up to date, reads the paragraphs around the selection from the DOM and the
+//! styles ([`flow`]), changes the DOM through the change functions of
+//! `swb_dom` with a record for undo ([`edits`], [`undo`]), and sets the
+//! selection. The edits are in [`insert`], [`delete`], [`style`] and [`block`],
+//! on the context [`cx::Cx`]. The caret in the layout is in [`lines`].
+//!
+//! The behavior follows the draft
+//! <https://w3c.github.io/editing/docs/execCommand/> where Chromium 148 does,
+//! else Chromium (measured with local pages); the departures are in the ADR.
+//!
+//! [`DocumentState::edit`]: crate::document::DocumentState::edit
+
+mod block;
+mod commands;
+mod controls;
+mod cx;
+mod delete;
+mod edits;
+mod flow;
+mod insert;
+mod lines;
+mod style;
+mod undo;
+
+use swb_dom::{Boundary, NodeId};
+
+use cx::Typing;
+use undo::History;
+
+/// The state of the editor of a document.
+#[derive(Debug, Default)]
+pub(crate) struct Editor {
+    history: History,
+    /// The style of the next typed text, while the caret is at the point.
+    typing: Option<(Boundary, Typing)>,
+    /// `styleWithCSS`.
+    css: bool,
+    /// `defaultParagraphSeparator` is `p`.
+    separate_with_p: bool,
+}
+
+/// The place of the caret of editable content, for painting: the editing
+/// host and the boundary point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CaretPoint {
+    pub(crate) host: NodeId,
+    pub(crate) at: Boundary,
+}

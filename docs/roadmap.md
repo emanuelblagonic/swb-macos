@@ -914,7 +914,7 @@ main):
    86acd459 (only these files).
 3. Works item 3 (done, results below). Fork: 9c082ed4 (`web/src/event_source.rs`,
    `broadcast_channel.rs`, `message_port/channels.rs`, `hub.rs`).
-4. Works item 4, in two steps if the implementer hands back a part:
+4. Works item 4 (done in one step, results below), in two steps if the implementer hands back a part:
    4a (typing, Enter, deletion, the events) and 4b (undo, text controls).
    Fork: 7fc3005c (`engine/src/editing/` without `commands.rs`,
    `style.rs`, `motion.rs`, `html.rs` and `clean.rs`;
@@ -1000,6 +1000,24 @@ main):
   that this step calls). Fixed: a broadcast reaches all receivers or
   none when the budget cannot hold a copy for each. Known gap (backlog):
   a closed stream keeps its connection until the server sends or closes.
+
+### M27 step 4: results (2026-12-28)
+
+- Editable content (ADR 0073): `contenteditable` and `designMode` hosts
+  with focus and a caret; typing, Enter, deletion by characters and
+  words, lists, headings, quotes, `pre`, plain-text hosts; the events in
+  Chromium 148's order; the core commands of `execCommand`; undo in
+  hosts and text controls. Undo came in the same step (no 4b).
+- Probe files measured in Chromium 148 on Linux: `editing-typing.json`
+  (664 cases), `-hosts` (45), `-events` (18), `-focus` (10), `-design`
+  (5). 4 typing cases differ from the fork's Chrome 159 values; 69
+  departures with reasons (the largest groups: an outer `div` that
+  Chromium unwraps, a non-editable block in the selection, the line
+  above a selection). Not done: `caret-color` (backlog).
+- Review: no must-fix. Fixed: `designMode` in the style system (every
+  element matches `:read-write`, also under `contenteditable=false`), the
+  departure reasons, the fork's numbers in comments, macOS key names in
+  the cases.
 
 ## M28: CSS and rendering (planned)
 
@@ -3204,8 +3222,7 @@ findings to the area where they belong.
   element focuses the hidden element; after a navigation starts and the user
   stops it, the old page's cancelled images stay "loading" and do not load
   until a reload. (M1 maintenance)
-- `web`: `click()` on `input type=file` does nothing; `contenteditable`
-  elements are not focusable; Chromium-only handler names (`onsearch` and
+- `web`: `click()` on `input type=file` does nothing; Chromium-only handler names (`onsearch` and
   others) are not defined; the members of event types that swb has not
   (`Storage`, `DataTransfer`) are `object` or null; the members of
   `PointerEvent` are in the generator's order; an element that stops being
@@ -3222,8 +3239,9 @@ findings to the area where they belong.
   before a `focus()` later in the same task, so its focusability check sees
   the old styles. Chromium sees the new ones. (M8 7a1 review, also before
   7a1)
-- GitHub, found in 9 and 9a: no `document.execCommand` or
-  `queryCommandSupported` (GitHub's clipboard fallback); the tooltip
+- GitHub, found in 9 and 9a: `document.execCommand` has the core
+  commands only (M27 step 4; step 5 adds the others, `copy` for GitHub's
+  clipboard fallback); the tooltip
   "success" that Chromium opens after Escape closes the check-status dialog
   does not open in swb; camelCase members of `getComputedStyle` for
   properties without a computed value (`boxShadow`) are `undefined`; the
@@ -3817,10 +3835,14 @@ findings to the area where they belong.
   `scrollingElement` of a document without a window is `null` (Chromium: the
   document element of an XML document); `domain` of such a document is the
   host of the window (Chromium: not measured on an http page). (M26 step 2)
+- Editing (M27 step 4): `caret-color` has no computed value, so the caret of
+  editable content has the text color; the caret does not blink;
+  Backspace at the start of a paragraph after a table joins it to the last
+  cell (Chromium 148 leaves it after the table); in plain text hosts
+  Chromium makes a text node for each typed line break and swb keeps one.
 - `web`: `p::-webkit-foo` throws `SyntaxError` (Chromium accepts unknown
   prefixed pseudo-elements); `createHTMLDocument` documents report
-  `readyState` `complete` (Chromium: `loading`); `designMode` is missing
-  (M27 plans it). Not in the probe. (M8 feature
+  `readyState` `complete` (Chromium: `loading`). Not in the probe. (M8 feature
   6b)
 - DOM: html5ever, fragment case with a `table` context: after a `thead`
   start tag, later `tbody`, `tfoot` and `thead` start tags are ignored
@@ -6515,6 +6537,10 @@ findings to the area where they belong.
     media) and `videojs_player.rs`
     `a_slow_replay_stalls_the_hero_and_shows_the_spinner` (other appends
     at 6 s of the slow replay, real-time waits; 3 of 3 alone).
+  - `websocket_probe.rs` `handshakes`, case `ws-cross-origin`: the
+    `close` event did not come within the case's real-time wait of 3 s
+    in the full check of M27 step 4 (the step changed no socket code);
+    5 of 5 alone. A longer wait in the probe case would close it.
   - Hostile cases that depend on a quiet machine (the hostile set checks the
     limits in real time): cases of 4 to 5 s are `inactive` beside another
     program with 8 or more busy cores (M22 step 3.5);

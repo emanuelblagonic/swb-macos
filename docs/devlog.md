@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M27 step 4, editable content
+
+- The fork's editor (7fc3005c, ADR 0073) for `contenteditable` and
+  `designMode`: the edits, the events, the core commands and undo. The
+  fork's 873 cases from Chrome 159 on macOS became probe cases with key
+  steps; 737 of them (those of this step) measured in Chromium 148 on
+  Linux, with Ctrl for the word keys.
+- Learned: Chromium 148 makes every element editable in design mode,
+  also under `contenteditable=false` (the spec lets the nearest attribute
+  win). One key in a document of 100,000 elements costs a layout of
+  50 to 90 ms, as the same change by a script does.
+- Decision: no `caret-color` yet (swb has no computed value for it); the
+  caret has the color of the text.
+
 ## 2026-12-28: M27 step 3, EventSource and BroadcastChannel
 
 - `EventSource` on the streaming bodies of `fetch()` and

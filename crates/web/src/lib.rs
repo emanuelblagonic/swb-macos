@@ -134,6 +134,7 @@ mod document_write;
 mod dom;
 mod dom_matrix;
 mod domain;
+mod editing;
 mod errors;
 mod event_loop;
 mod event_source;
@@ -201,6 +202,8 @@ mod xpath;
 
 pub use clock::{ClockMode, ClockSeed, PageClock};
 pub use cssom_view::inner_height;
+pub use editing::user::UserEdit;
+pub use editing::{EditKind, EditOutcome, EditSettings, EditState, EditTarget, EditUnit};
 pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, modifiers};
 pub use fetch::{Wait, WaitedFetch};
 pub use file_api::BlobUrlStore;

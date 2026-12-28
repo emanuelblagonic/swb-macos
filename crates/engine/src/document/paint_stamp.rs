@@ -120,5 +120,6 @@ impl DocumentState {
             return true;
         }
         self.dom.selection_generation() != self.display_selection.0
+            || self.caret_point() != self.display_caret
     }
 }

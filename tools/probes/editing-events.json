@@ -1,0 +1,660 @@
+{
+ "javascript": true,
+ "html_file": "crates/engine/tests/editing/page.html",
+ "cases": [
+  {
+   "name": "events-00",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "type": "x"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-01",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "type": "x"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-02",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-03",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Shift+Enter"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-04",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>ab|</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Backspace"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-05",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>|ab</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Delete"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-06",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>ab</p><p>|cd</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Backspace"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-07",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b</p><p>c]d</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Backspace"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-08",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>|ab</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Backspace"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-09",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>one two|</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+Backspace"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-10",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>one| two</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Control+Delete"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-11",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<ul><li>a</li><li>|<br></li></ul>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-12",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"xy\")"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-14",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, \"\")"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-22",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"<p>ab|</p>\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "type": "x"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "type": "y"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "key": "Backspace"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (false || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-24",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=plaintext-only>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-25",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=plaintext-only>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"ab|\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "type": "c"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (false || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  },
+  {
+   "name": "events-26",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=plaintext-only>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document)"
+    },
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "key": "Shift+Enter"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => [show(), LOG.splice(0).filter((l) => !l.startsWith('keyup') && (true || !l.startsWith('selectionchange'))).map((l) => (l.startsWith('MO') ? 'MO' : l))])()"
+    }
+   ]
+  }
+ ]
+}

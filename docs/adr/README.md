@@ -79,3 +79,4 @@ whole file before you rely on a section.
 | 0070 | [XPath 1.0 (`document.evaluate()`)](0070-xpath-1-0.md) | 2026-12-27 | accepted |
 | 0071 | [The rest of the 2D canvas](0071-the-rest-of-the-2d-canvas.md) | 2026-12-27 | accepted |
 | 0072 | [`WebSocket`, `EventSource` and `BroadcastChannel`](0072-websocket-event-source-broadcast-channel.md) | 2026-12-28 | accepted (M27 steps 2 and 3: `WebSocket`, `EventSource`, `BroadcastChannel`) |
+| 0073 | [Editable content](0073-editable-content.md) | 2026-12-28 | accepted (M27 step 4: the core) |

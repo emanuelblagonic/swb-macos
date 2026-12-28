@@ -980,6 +980,9 @@ impl Page {
         if let Some(handled) = self.control_key(key, modifiers) {
             return KeyOutcome::Handled(handled);
         }
+        if let Some(handled) = self.host_key(key, modifiers) {
+            return KeyOutcome::Handled(handled);
+        }
         let ctrl = modifiers.ctrl || modifiers.meta;
         if !ctrl
             && !modifiers.alt

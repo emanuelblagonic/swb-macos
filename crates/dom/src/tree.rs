@@ -575,6 +575,15 @@ impl Default for Limits {
 /// The source of arena identities ([`Document::arena_id`]).
 static NEXT_ARENA_ID: AtomicU64 = AtomicU64::new(1);
 
+/// An editing host ([`Document::editing_host`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EditingHost {
+    /// The element.
+    pub node: NodeId,
+    /// `contenteditable="plaintext-only"`: no elements come into the text.
+    pub plain: bool,
+}
+
 /// An arena of nodes: the HTML document of [`NodeId::DOCUMENT`] and the
 /// other documents and fragments that scripts create (ADR 0028 section 3).
 ///
@@ -591,6 +600,8 @@ pub struct Document {
     /// controls and `<canvas>` follow it. Set by the parser; it does not
     /// change during the life of the document.
     scripting: bool,
+    /// `document.designMode` is `on`: the whole document is editable.
+    design_mode: bool,
     /// The changes since the last drain.
     pub(crate) journal: Journal,
     /// False while changes are not recorded (the journal then becomes
@@ -724,6 +735,7 @@ impl Document {
             nodes: vec![Node::new(NodeData::Document, NodeId::DOCUMENT)],
             quirks_mode: QuirksMode::NoQuirks,
             scripting: false,
+            design_mode: false,
             journal: Journal::default(),
             journaling: true,
             generation: 0,
@@ -986,10 +998,72 @@ impl Document {
         if !self.element(id).is_some_and(ElementData::is_html) {
             return false;
         }
-        std::iter::once(id)
-            .chain(self.ancestors(id))
-            .find_map(|node| self.own_content_editable(node))
-            .unwrap_or(false)
+        // In design mode every element is editable, also under
+        // `contenteditable=false` (Chromium 148, measured in
+        // `tools/probes/editing-design.json`; the spec says the nearest
+        // attribute wins).
+        self.design_mode
+            || std::iter::once(id)
+                .chain(self.ancestors(id))
+                .find_map(|node| self.own_content_editable(node))
+                .unwrap_or(false)
+    }
+
+    /// `document.designMode`: true if the whole document is editable.
+    pub fn design_mode(&self) -> bool {
+        self.design_mode
+    }
+
+    /// Sets [`Document::design_mode`].
+    pub fn set_design_mode(&mut self, on: bool) {
+        if self.design_mode == on {
+            return;
+        }
+        self.design_mode = on;
+        // The states `:read-write` and `:read-only` of every element
+        // change: the journal has no entry for that, so it counts as
+        // incomplete and the engine restyles the whole document.
+        self.generation += 1;
+        self.journal.skip();
+    }
+
+    /// The editing host of `id` (an element, or a node in one): the highest
+    /// element above it, or itself, with only editable elements between; the
+    /// body in design mode. `None` if `id` is not editable.
+    /// <https://html.spec.whatwg.org/multipage/interaction.html#editing-host>
+    pub fn editing_host(&self, id: NodeId) -> Option<EditingHost> {
+        let mut host: Option<EditingHost> = None;
+        for node in std::iter::once(id).chain(self.ancestors(id)) {
+            match self.own_content_editable(node) {
+                Some(true) => {
+                    let plain = match &host {
+                        Some(inner) => inner.plain,
+                        None => self
+                            .element(node)
+                            .and_then(|e| e.attr("contenteditable"))
+                            .is_some_and(|v| v.eq_ignore_ascii_case("plaintext-only")),
+                    };
+                    host = Some(EditingHost { node, plain });
+                }
+                Some(false) => return host,
+                None => {}
+            }
+        }
+        if self.design_mode
+            && let Some(body) = self.body()
+            && (id == body || self.ancestors(id).any(|n| n == body))
+        {
+            let plain = host.is_some_and(|h| h.plain);
+            return Some(EditingHost { node: body, plain });
+        }
+        host
+    }
+
+    /// True if the element `id` is an editing host by its own
+    /// `contenteditable` attribute: it takes the focus.
+    pub fn is_editing_host(&self, id: NodeId) -> bool {
+        self.own_content_editable(id) == Some(true)
+            && self.editing_host(id).is_some_and(|h| h.node == id)
     }
 
     /// The state of the `contenteditable` attribute of an HTML element:

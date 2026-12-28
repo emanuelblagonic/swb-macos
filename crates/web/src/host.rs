@@ -8,6 +8,7 @@
 //! box back into the engine's type. The style and layout queries of scripts
 //! (`getComputedStyle`) are here too.
 
+use crate::editing::{EditKind, EditOutcome, EditSettings, EditState, EditTarget};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -2500,6 +2501,58 @@ pub trait EngineHost: Any {
         dom.selection()
             .map(|s| dom.range_text(s.range))
             .unwrap_or_default()
+    }
+
+    /// What an edit would change now: the text control or the editing host
+    /// that has the selection (ADR 0073). `None`: nothing there is editable.
+    fn edit_target(&mut self) -> Option<EditTarget> {
+        None
+    }
+
+    /// The ranges of the document that an edit of `kind` would change
+    /// (`InputEvent.getTargetRanges`); none in a text control and in plain
+    /// text.
+    fn edit_ranges(&mut self, kind: EditKind) -> Vec<swb_dom::LiveRange> {
+        let _ = kind;
+        Vec::new()
+    }
+
+    /// Makes an edit at the selection, and sets the selection after it. The
+    /// caller invokes the reactions of custom elements and fires `input`.
+    fn run_edit(&mut self, kind: EditKind, value: &str) -> EditOutcome {
+        let _ = (kind, value);
+        EditOutcome::default()
+    }
+
+    /// `document.queryCommandEnabled` for a command that edits.
+    fn edit_enabled(&mut self, kind: EditKind) -> bool {
+        let _ = kind;
+        false
+    }
+
+    /// `document.queryCommandState` and `queryCommandValue`.
+    fn edit_state(&mut self, kind: EditKind) -> EditState {
+        let _ = kind;
+        EditState::default()
+    }
+
+    /// `styleWithCSS` and `defaultParagraphSeparator`.
+    fn edit_settings(&self) -> EditSettings {
+        EditSettings {
+            css: false,
+            separator: "div",
+        }
+    }
+
+    /// Changes [`EngineHost::edit_settings`].
+    fn set_edit_settings(&mut self, settings: EditSettings) {
+        let _ = settings;
+    }
+
+    /// The editing host `node` got the focus: the caret goes to its start,
+    /// unless the selection is in it.
+    fn enter_editing_host(&mut self, node: NodeId) {
+        let _ = node;
     }
 
     /// `range` with its boundary points moved to the caret positions that

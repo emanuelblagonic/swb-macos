@@ -456,6 +456,11 @@ pub struct DocumentState {
     /// `display_list` shows (ADR 0039 section 3: a script's change of the
     /// selection rebuilds the list).
     pub(crate) display_selection: (u64, Option<LiveRange>),
+    /// The caret of editable content that [`DocumentState::display_list`]
+    /// shows.
+    pub(crate) display_caret: Option<crate::editing::CaretPoint>,
+    /// The editor of editable content (ADR 0073).
+    pub(crate) editor: crate::editing::Editor,
     pub(crate) stylist: Option<Stylist>,
     /// The CSS animations of the document and its timeline (ADR 0044
     /// section 1). A cell: the style passes update the records while they
@@ -682,6 +687,8 @@ impl DocumentState {
             fullscreen_allowed: !init.frame,
             display_fullscreen: false,
             display_selection: (0, None),
+            display_caret: None,
+            editor: crate::editing::Editor::default(),
             stylist: None,
             animations: RefCell::new(init.animations.records()),
             animations_enabled: init.animations.enabled,
@@ -1661,6 +1668,38 @@ impl swb_web::EngineHost for DocumentState {
 
     fn selection_text(&mut self) -> String {
         self.script_selection_text()
+    }
+
+    fn edit_target(&mut self) -> Option<swb_web::EditTarget> {
+        self.editing_target()
+    }
+
+    fn edit_ranges(&mut self, kind: swb_web::EditKind) -> Vec<LiveRange> {
+        self.target_ranges(kind)
+    }
+
+    fn run_edit(&mut self, kind: swb_web::EditKind, value: &str) -> swb_web::EditOutcome {
+        self.edit(kind, value)
+    }
+
+    fn edit_enabled(&mut self, kind: swb_web::EditKind) -> bool {
+        self.edit_is_enabled(kind)
+    }
+
+    fn edit_state(&mut self, kind: swb_web::EditKind) -> swb_web::EditState {
+        self.state_of_edit(kind)
+    }
+
+    fn edit_settings(&self) -> swb_web::EditSettings {
+        self.editing_settings()
+    }
+
+    fn set_edit_settings(&mut self, settings: swb_web::EditSettings) {
+        self.set_editing_settings(settings);
+    }
+
+    fn enter_editing_host(&mut self, node: NodeId) {
+        self.enter_host(node);
     }
 
     fn visual_range(&mut self, range: LiveRange) -> LiveRange {

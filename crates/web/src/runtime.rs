@@ -840,6 +840,15 @@ impl ScriptRuntime {
         })
     }
 
+    /// An edit of the user in editable content (ADR 0073), with its events
+    /// (`beforeinput`, `textInput`, `input`). False if nothing is editable at
+    /// the selection. A task.
+    pub fn user_edit(&mut self, edit: &crate::UserEdit) -> Result<bool, ScriptError> {
+        self.task("an edit", |rt| {
+            crate::editing::user::user_edit(rt, edit).map_err(task_error)
+        })
+    }
+
     /// Fires `change` at the text control `node` if its user's edit is not
     /// committed (Enter in a field, before the implicit submission). A task.
     pub fn commit_change(&mut self, node: NodeId) -> Result<(), ScriptError> {

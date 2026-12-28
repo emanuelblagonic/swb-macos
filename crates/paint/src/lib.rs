@@ -58,8 +58,8 @@ pub use damage::{
     list_damage, media_keys, merge_damage,
 };
 pub use display_list::{
-    DisplayItem, DisplayList, Highlights, Hit, ImageRef, ImageSizes, NoHighlights, Radii,
-    SELECTION_BACKGROUND, Scrolling, build_display_list,
+    CaretRect, DisplayItem, DisplayList, Highlights, Hit, ImageRef, ImageSizes, NoHighlights,
+    Radii, SELECTION_BACKGROUND, Scrolling, build_display_list,
 };
 pub use group_bounds::transform_ends;
 pub use hit_path::HitWork;

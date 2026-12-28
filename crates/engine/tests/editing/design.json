@@ -1,0 +1,7 @@
+{
+ "design-on-off": "documentElement:ro head:ro body:ro p:ro b:ro f:ro i:ro in:rwR ro:ro ta:rwR | on documentElement:rwER head:rwER body:rwER p:rwER b:rwER f:rwER i:rwER in:rwER ro:roE ta:rwER | off documentElement:ro head:ro body:ro p:ro b:ro f:ro i:ro in:rwR ro:ro ta:rwR",
+ "design-upper-case": "documentElement:ro head:ro body:ro p:ro b:ro f:ro i:ro in:rwR ro:ro ta:rwR | on documentElement:rwER head:rwER body:rwER p:rwER b:rwER f:rwER i:rwER in:rwER ro:roE ta:rwER | off documentElement:ro head:ro body:ro p:ro b:ro f:ro i:ro in:rwR ro:ro ta:rwR",
+ "design-invalid-value": "documentElement:ro head:ro body:ro p:ro b:ro f:ro i:ro in:rwR ro:ro ta:rwR | on documentElement:rwER head:rwER body:rwER p:rwER b:rwER f:rwER i:rwER in:rwER ro:roE ta:rwER | on documentElement:rwER head:rwER body:rwER p:rwER b:rwER f:rwER i:rwER in:rwER ro:roE ta:rwER | off documentElement:ro head:ro body:ro p:ro b:ro f:ro i:ro in:rwR ro:ro ta:rwR",
+ "design-body-false": "documentElement:ro head:ro body:ro p:ro b:ro f:ro i:ro in:rwR ro:ro ta:rwR | on documentElement:rwER head:rwER body:rwER p:rwER b:rwER f:rwER i:rwER in:rwER ro:roE ta:rwER | off documentElement:ro head:ro body:ro p:ro b:ro f:ro i:ro in:rwR ro:ro ta:rwR",
+ "design-p-false": "documentElement:ro head:ro body:ro p:ro b:ro f:ro i:ro in:rwR ro:ro ta:rwR | on documentElement:rwER head:rwER body:rwER p:rwER b:rwER f:rwER i:rwER in:rwER ro:roE ta:rwER | off documentElement:ro head:ro body:ro p:ro b:ro f:ro i:ro in:rwR ro:ro ta:rwR"
+}

@@ -8,6 +8,7 @@ mod blob_images;
 mod boxes;
 mod document;
 mod edit;
+mod editing;
 mod focus;
 mod forms;
 mod frames;
