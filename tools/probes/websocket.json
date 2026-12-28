@@ -1,0 +1,1158 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "ws-talk-text",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ],
+      "protocol": "last"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const log = []; const ws = new WebSocket(WS + 'echo', ['a', 'b']);\n  const first = [ws.readyState, N(ws.url), ws.protocol, ws.extensions, ws.binaryType, ws.bufferedAmount];\n  track(ws, log);\n  await until(() => log.length >= 1);\n  ws.send('hello'); const buffered = ws.bufferedAmount;\n  const states = [ws.readyState];\n  await until(() => log.length >= 2);\n  ws.close(4000, 'bye'); const afterClose = [ws.readyState, ws.bufferedAmount];\n  await until(() => log.length >= 3);\n  return {first, log, buffered, states, afterClose, final: ws.readyState, server: await SL('echo')};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-event-objects",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'echo'); const seen = [];\n  const note = e => seen.push([e.type, e.constructor.name, e.target === ws, e.currentTarget === ws, e.bubbles, e.cancelable, e.isTrusted, e.eventPhase]);\n  ws.addEventListener('open', note);\n  ws.addEventListener('message', e => { note(e); seen.push([typeof e.data, e.origin === 'ws://' + location.host, e.lastEventId, e.source, e.ports.length, e.ports instanceof Array, Object.isFrozen(e.ports)]); });\n  ws.addEventListener('error', note);\n  ws.addEventListener('close', e => { note(e); seen.push([e.code, e.reason, e.wasClean]); });\n  const handlers = [ws.onopen, ws.onmessage, ws.onerror, ws.onclose];\n  await until(() => ws.readyState === 1);\n  ws.send('x'); await until(() => seen.length >= 3);\n  ws.close(); await until(() => ws.readyState === 3);\n  await sleep(50);\n  const proto = Object.getOwnPropertyNames(WebSocket.prototype).sort();\n  return {handlers, seen, proto, consts: [WebSocket.CONNECTING, WebSocket.OPEN, WebSocket.CLOSING, WebSocket.CLOSED, ws.CONNECTING, ws.CLOSED], tag: Object.prototype.toString.call(ws), parent: Object.getPrototypeOf(WebSocket.prototype) === EventTarget.prototype};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-binary-types",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const out = {};\n  for (const type of ['blob', 'arraybuffer']) {\n    const ws = new WebSocket(WS + 'echo'); ws.binaryType = type; const log = track(ws);\n    await until(() => ws.readyState === 1);\n    ws.send(new Uint8Array([1, 2, 3])); ws.send(new Uint8Array([9, 8, 7, 6]).subarray(1, 3)); ws.send(new Uint16Array([258, 772]).buffer);\n    ws.send(new DataView(new ArrayBuffer(4), 1, 2)); ws.send(new Blob(['ab'], {type: 'text/x'})); ws.send(new ArrayBuffer(0));\n    ws.send(new Float32Array([1.5]));\n    await until(() => log.length >= 8);\n    out[type] = log.slice();\n    out[type + 'Type'] = ws.binaryType;\n    ws.close();\n  }\n  const ws = new WebSocket(WS + 'echo');\n  out.set = [ws.binaryType]; ws.binaryType = 'arraybuffer'; out.set.push(ws.binaryType); ws.binaryType = 'text'; out.set.push(ws.binaryType); ws.binaryType = 'BLOB'; out.set.push(ws.binaryType);\n  ws.binaryType = 'blob'; out.set.push(ws.binaryType); ws.binaryType = undefined; out.set.push(ws.binaryType);\n  ws.close();\n  await until(() => ws.readyState === 3);\n  out.server = await SL('echo', 0);\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-send-values",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'echo'); const log = track(ws);\n  await until(() => ws.readyState === 1);\n  const values = [5, null, undefined, true, {a: 1}, [1, 2], 'é€😀', '\\ud800', Symbol.iterator.description, 1n];\n  const errors = [];\n  for (const v of values) { try { ws.send(v); } catch (e) { errors.push(e.name + ': ' + e.message); } }\n  await until(() => log.length >= values.length + 1 - errors.length);\n  await sleep(50);\n  const server = (await SL('echo')).frames.map(f => f.slice(3)); ws.close();\n  return {log, errors, server};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-buffered-amount",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'echo'); const log = track(ws);\n  const out = {before: ws.bufferedAmount};\n  await until(() => ws.readyState === 1);\n  out.open = ws.bufferedAmount;\n  ws.send('abc'); out.afterText = ws.bufferedAmount;\n  ws.send('é'); out.afterUtf8 = ws.bufferedAmount;\n  ws.send(new ArrayBuffer(10)); out.afterBinary = ws.bufferedAmount;\n  ws.send(new Blob(['xyz'])); out.afterBlob = ws.bufferedAmount;\n  await until(() => ws.bufferedAmount === 0); out.drained = ws.bufferedAmount;\n  const big = 'x'.repeat(1 << 20); ws.send(big); out.afterBig = ws.bufferedAmount;\n  await until(() => ws.bufferedAmount === 0); out.bigDrained = ws.bufferedAmount;\n  ws.close(1000); out.closing = [ws.readyState, ws.bufferedAmount];\n  ws.send('late'); out.afterLate = ws.bufferedAmount;\n  ws.send('é'); out.afterLate2 = ws.bufferedAmount;\n  await until(() => ws.readyState === 3); out.closed = ws.bufferedAmount;\n  ws.send('after close'); out.afterClosed = ws.bufferedAmount;\n  out.log = log.filter(l => !l.startsWith('message:\"xxxxxxxx'));\n  out.frames = (await SL('echo', 0, true)).messages;\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-large-messages",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'echo'); ws.binaryType = 'arraybuffer'; const out = {sizes: []};\n  ws.onmessage = e => out.sizes.push(typeof e.data === 'string' ? ['text', e.data.length] : ['binary', e.data.byteLength]);\n  await until(() => ws.readyState === 1);\n  ws.send('x'.repeat(100000)); ws.send(new Uint8Array(200000)); ws.send('é'.repeat(70000)); ws.send(new Uint8Array(1 << 20));\n  await until(() => out.sizes.length >= 4, 5000);\n  ws.close(); await until(() => ws.readyState === 3);\n  out.frames = (await SL('echo', 0, true)).messages;\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-client-close",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const out = [];\n  const tries = [[], [1000], [1000, 'ok'], [3000, 'x'.repeat(123)], [4999, 'é'.repeat(61)], [4000, '']];\n  for (const args of tries) {\n    const ws = new WebSocket(WS + 'echo'); const log = track(ws);\n    await until(() => ws.readyState === 1);\n    ws.close(...args); const states = [ws.readyState];\n    ws.close(1000, 'again'); states.push(ws.readyState);\n    await until(() => ws.readyState === 3); states.push(ws.readyState);\n    await sleep(20);\n    out.push([JSON.stringify(args).slice(0, 30), states, log.slice(1)]);\n  }\n  const frames = [];\n  for (let i = 0; i < tries.length; i++) frames.push((await SL('echo', i)).frames.map(f => f.slice(4)));\n  return {out, frames, server: await SL('echo', 0)};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-server-close",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "close-code": {
+     "socket": {
+      "actions": [
+       {
+        "send": "m"
+       },
+       {
+        "close": {
+         "code": 4001,
+         "reason": "done"
+        }
+       }
+      ]
+     }
+    },
+    "close-empty": {
+     "socket": {
+      "actions": [
+       {
+        "close": {}
+       }
+      ]
+     }
+    },
+    "close-1000": {
+     "socket": {
+      "actions": [
+       {
+        "close": {
+         "code": 1000,
+         "reason": "normal"
+        }
+       }
+      ]
+     }
+    },
+    "close-1001": {
+     "socket": {
+      "actions": [
+       {
+        "close": {
+         "code": 1001,
+         "reason": "going away"
+        }
+       }
+      ]
+     }
+    },
+    "close-1005": {
+     "socket": {
+      "actions": [
+       {
+        "close": {
+         "code": 1005
+        }
+       }
+      ]
+     }
+    },
+    "close-bad": {
+     "socket": {
+      "actions": [
+       {
+        "close": {
+         "code": 4000,
+         "reason": "r"
+        },
+        "timeout_ms": 100
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const out = {};\n  for (const name of ['close-code', 'close-empty', 'close-1000', 'close-1001', 'close-1005', 'close-bad']) {\n    const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 3000);\n    await sleep(30);\n    out[name] = [log, ws.readyState, (await SL(name)).frames.map(f => f.slice(0, 6)), (await SL(name)).end];\n  }\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-close-race",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "close-code": {
+     "socket": {
+      "actions": [
+       {
+        "send": "m"
+       },
+       {
+        "close": {
+         "code": 4001,
+         "reason": "done"
+        }
+       }
+      ]
+     }
+    },
+    "late": {
+     "socket": {
+      "actions": [
+       {
+        "send": "late",
+        "delay_ms": 150
+       },
+       {
+        "send": "later",
+        "delay_ms": 50
+       }
+      ]
+     }
+    },
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const out = {};\n  {  // the page closes at once after the server's close frame: events and order\n    const ws = new WebSocket(WS + 'close-code'); const log = track(ws);\n    ws.addEventListener('message', () => ws.close(3000, 'late'));\n    await until(() => log.some(l => l.startsWith('close:')));\n    await sleep(30);\n    out.closeInMessage = [log, (await SL('close-code')).frames.map(f => f.slice(0, 6))];\n  }\n  {  // a message after close() is dropped\n    const ws = new WebSocket(WS + 'late'); const log = track(ws);\n    await until(() => ws.readyState === 1);\n    ws.close(); await sleep(400);\n    out.messageAfterClose = [log, ws.readyState];\n  }\n  {  // close() before the answer\n    const ws = new WebSocket(WS + 'echo'); const log = track(ws);\n    ws.close(); const state = ws.readyState;\n    await until(() => log.some(l => l.startsWith('close:'))); await sleep(30);\n    await sleep(300);\n    out.closeBeforeOpen = [state, log];\n  }\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-close-without-reply",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "noreply": {
+     "socket": {
+      "reply_close": false,
+      "actions": [
+       {
+        "hold": true
+       }
+      ]
+     }
+    }
+   },
+   "js_timeout_s": 20,
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'noreply'); const log = track(ws);\n  await until(() => ws.readyState === 1);\n  const t0 = performance.now(); ws.close(3000, 'x');\n  const states = [ws.readyState];\n  const closedBy = [];\n  for (const ms of [100, 500, 1500]) {\n    await sleep(Math.max(0, ms - (performance.now() - t0)));\n    closedBy.push([ms, ws.readyState]);\n    if (ws.readyState === 3) break;\n  }\n  await sleep(30);\n  return {states, closedBy, log, final: ws.readyState};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-handshake-failures",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "refused": {
+     "socket": {
+      "refuse": 403
+     }
+    },
+    "redirect": {
+     "socket": {
+      "refuse": 302,
+      "headers": {
+       "Location": "$OTHER/$FOLDER/echo"
+      }
+     }
+    },
+    "redirect-same": {
+     "socket": {
+      "refuse": 302,
+      "headers": {
+       "Location": "echo"
+      }
+     }
+    },
+    "ok200": {
+     "socket": {
+      "refuse": 200
+     }
+    },
+    "bad-accept": {
+     "socket": {
+      "bad_accept": true
+     }
+    },
+    "no-upgrade-answer": {
+     "socket": {
+      "refuse": 426,
+      "headers": {
+       "Upgrade": "websocket",
+       "Connection": "Upgrade"
+      }
+     }
+    },
+    "status-500": {
+     "socket": {
+      "refuse": 500
+     }
+    },
+    "status-101-no-socket": {
+     "socket": {
+      "refuse": 101
+     }
+    },
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const out = {};\n  for (const [name, protocols] of [['refused'], ['redirect'], ['redirect-same'], ['ok200'], ['bad-accept'], ['no-upgrade-answer'], ['status-500'], ['status-101-no-socket']]) {\n    const ws = protocols ? new WebSocket(WS + name, protocols) : new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 3000);\n    await sleep(30);\n    out[name + (protocols ? ':' + protocols : '')] = [log, ws.readyState, ws.protocol, ws.extensions];\n  }\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-subprotocols",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "p-first": {
+     "socket": {
+      "protocol": "first"
+     }
+    },
+    "p-last": {
+     "socket": {
+      "protocol": "last"
+     }
+    },
+    "p-none": {
+     "socket": {}
+    },
+    "p-fixed": {
+     "socket": {
+      "fixed_protocol": "other"
+     }
+    },
+    "p-fixed-in-list": {
+     "socket": {
+      "fixed_protocol": "other"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const out = {}; const seen = {};\n  const tries = [['p-first', ['a', 'b']], ['p-last', ['a', 'b']], ['p-none', ['a']], ['p-none', []], ['p-fixed', ['a']], ['p-fixed', []], ['p-fixed-in-list', ['x', 'other']], ['p-first', 'a'], ['p-first', ['a', 'a2']]];\n  for (const [name, protocols] of tries) {\n    const ws = new WebSocket(WS + name, protocols); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:') || l.startsWith('open:')), 3000);\n    await sleep(20);\n    const key = name + ':' + JSON.stringify(protocols);\n    out[key] = [log, ws.protocol, (await SL(name, seen[name] = (seen[name] ?? -1) + 1)).protocols];\n    ws.close(); await until(() => ws.readyState === 3);\n    await sleep(20);\n  }\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-no-answer",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "never": {
+     "socket": {
+      "never": true
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'never'); const log = track(ws);\n  const states = [ws.readyState];\n  await sleep(1200); states.push(ws.readyState);\n  ws.close(); states.push(ws.readyState);\n  await until(() => log.some(l => l.startsWith('close:')));\n  await sleep(30);\n  return {states, log, server: await SL('never')};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-tcp-end",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "drop-open": {
+     "socket": {
+      "actions": [
+       {
+        "drop": true
+       }
+      ]
+     }
+    },
+    "drop-reset": {
+     "socket": {
+      "actions": [
+       {
+        "drop": "reset",
+        "delay_ms": 50
+       }
+      ]
+     }
+    },
+    "drop-after-message": {
+     "socket": {
+      "actions": [
+       {
+        "send": "m"
+       },
+       {
+        "drop": true,
+        "delay_ms": 50
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const out = {};\n  for (const name of ['drop-open', 'drop-reset', 'drop-after-message']) {\n    const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 3000);\n    await sleep(30);\n    out[name] = [log, ws.readyState];\n  }\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-invalid-frames",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "inv-utf8": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "utf8",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-masked": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "masked",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-reserved_opcode": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "reserved_opcode",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-reserved_control": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "reserved_control",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-reserved_bits": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "reserved_bits",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-big_control": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "big_control",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-fragmented_control": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "fragmented_control",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-continuation_first": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "continuation_first",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-interleaved": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "interleaved",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-close_one_byte": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "close_one_byte",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-close_bad_code": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "close_bad_code",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-close_low_code": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "close_low_code",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    },
+    "inv-close_bad_utf8": {
+     "socket": {
+      "actions": [
+       {
+        "send": "before"
+       },
+       {
+        "invalid": "close_bad_utf8",
+        "delay_ms": 20
+       },
+       {
+        "send": "after",
+        "delay_ms": 20
+       }
+      ]
+     }
+    }
+   },
+   "js_timeout_s": 60,
+   "measure": [
+    {
+     "js": "(async () => {\n  const out = {};\n  for (const kind of ['utf8', 'masked', 'reserved_opcode', 'reserved_control', 'reserved_bits', 'big_control', 'fragmented_control', 'continuation_first', 'interleaved', 'close_one_byte', 'close_bad_code', 'close_low_code', 'close_bad_utf8']) {\n    const name = 'inv-' + kind; const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:')), 1500);\n    await sleep(30);\n    const s = await SL(name);\n    out[kind] = [log, ws.readyState, s.frames.map(f => f.slice(0, 6)), s.end];\n  }\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-server-messages",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "msgs": {
+     "socket": {
+      "actions": [
+       {
+        "send": "text é€😀"
+       },
+       {
+        "binary": "AAH+/w=="
+       },
+       {
+        "send": ""
+       },
+       {
+        "binary": ""
+       },
+       {
+        "fragments": {
+         "parts": [
+          "he",
+          "llo ",
+          "wor",
+          "ld"
+         ]
+        }
+       },
+       {
+        "fragments": {
+         "kind": "binary",
+         "parts": [
+          "AQ==",
+          "AgM=",
+          ""
+         ]
+        }
+       },
+       {
+        "fragments": {
+         "parts": [
+          "a",
+          "b",
+          "c"
+         ],
+         "ping_between": true
+        }
+       },
+       {
+        "fragments": {
+         "parts": [
+          "é"
+         ]
+        }
+       },
+       {
+        "ping": "hello"
+       },
+       {
+        "pong": "unsolicited"
+       },
+       {
+        "send": "last"
+       },
+       {
+        "close": {
+         "code": 1000
+        }
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'msgs'); ws.binaryType = 'arraybuffer'; const log = track(ws);\n  await until(() => log.some(l => l.startsWith('close:')), 3000); await sleep(30);\n  const s = await SL('msgs');\n  return {log, frames: s.frames.map(f => f.slice(0, 4)), end: s.end};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-split-utf8-in-frames",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "split": {
+     "socket": {
+      "actions": [
+       {
+        "raw": "AQHigAKCrA=="
+       },
+       {
+        "raw": "gQRva8Op"
+       },
+       {
+        "close": {
+         "code": 1000
+        }
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'split'); const log = track(ws);\n  await until(() => log.some(l => l.startsWith('close:')), 3000); await sleep(30);\n  return {log, frames: (await SL('split')).frames.map(f => f.slice(0, 4))};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-ping-pong",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "pings": {
+     "socket": {
+      "actions": [
+       {
+        "ping": ""
+       },
+       {
+        "ping": "abc",
+        "delay_ms": 20
+       },
+       {
+        "send": "between",
+        "delay_ms": 20
+       },
+       {
+        "ping": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "delay_ms": 20
+       },
+       {
+        "wait": 99,
+        "timeout_ms": 200
+       },
+       {
+        "close": {
+         "code": 1000
+        }
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'pings'); const log = track(ws);\n  await until(() => log.some(l => l.startsWith('close:')), 3000); await sleep(30);\n  return {log, frames: (await SL('pings')).frames.map(f => f.slice(0, 5))};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-order-of-events",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "burst": {
+     "socket": {
+      "actions": [
+       {
+        "send": "1"
+       },
+       {
+        "send": "2"
+       },
+       {
+        "send": "3"
+       },
+       {
+        "close": {
+         "code": 1000
+        }
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'burst'); const log = [];\n  const t = [];\n  ws.addEventListener('open', () => { log.push('open'); Promise.resolve().then(() => log.push('microtask')); });\n  ws.addEventListener('message', e => { log.push('message:' + e.data); Promise.resolve().then(() => log.push('microtask-after-' + e.data)); });\n  ws.addEventListener('close', e => log.push('close:' + e.code));\n  log.push('sync-end');\n  await until(() => log.includes('close:1000'), 3000);\n  await sleep(30);\n  return log;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-handshake-request",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ],
+      "protocol": "first"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  document.cookie = 'page=1; path=' + D;\n  document.cookie = 'other=2; path=/elsewhere/';\n  const a = new WebSocket(WS + 'echo?x=1&y=%C3%A9', ['p1', 'p2']);\n  const b = new WebSocket(WS + 'echo');\n  const c = new WebSocket(OWS + 'echo', 'p3');\n  await until(() => [a, b, c].every(w => w.readyState === 1));\n  [a, b, c].forEach(w => w.send('x')); await sleep(200);\n  const strip = s => s && {origin: s.origin, cookie: s.cookie, server: s.server, protocols: s.protocols, ext: s.extensions};\n  const raw = (await (await fetch('__log')).json()).filter(e => e.path === 'echo').map(e => ({server: e.server, query: e.socket.query, version: e.socket.version, keyLen: e.socket.key_length, upgrade: e.socket.upgrade, connection: e.socket.connection, ua: e.socket.user_agent, names: e.socket.header_names, origin: N(e.origin), cookie: e.cookie, protocols: e.socket.protocols, ext: e.socket.extensions, fetchHeaders: e.headers, frames: e.socket.frames.map(f => [f.op, f.masked, f.len])}));\n  [a, b, c].forEach(w => w.close());\n  return raw.sort((p, q) => (p.query + p.server).localeCompare(q.query + q.server));\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-set-cookie",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "cookie": {
+     "socket": {
+      "headers": {
+       "Set-Cookie": "sock=1; Path=/$FOLDER/"
+      }
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(WS + 'cookie'); const log = track(ws);\n  await until(() => ws.readyState === 1);\n  const before = document.cookie;\n  await sleep(50);\n  const out = {cookie: document.cookie, log};\n  const again = new WebSocket(WS + 'cookie'); await until(() => again.readyState === 1);\n  out.second = (await SL('cookie', 1)).cookie;\n  ws.close(); again.close();\n  document.cookie = 'sock=; path=' + D + '; expires=Thu, 01 Jan 1970 00:00:00 GMT';\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-extensions",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "ext-deflate": {
+     "socket": {
+      "headers": {
+       "Sec-WebSocket-Extensions": "permessage-deflate"
+      },
+      "actions": [
+       {
+        "send": "plain"
+       }
+      ]
+     }
+    },
+    "ext-unknown": {
+     "socket": {
+      "headers": {
+       "Sec-WebSocket-Extensions": "x-unknown"
+      }
+     }
+    },
+    "ext-two": {
+     "socket": {
+      "headers": {
+       "Sec-WebSocket-Extensions": [
+        "permessage-deflate",
+        "permessage-deflate"
+       ]
+      }
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const out = {};\n  for (const name of ['ext-deflate', 'ext-unknown', 'ext-two']) {\n    const ws = new WebSocket(WS + name); const log = track(ws);\n    await until(() => log.some(l => l.startsWith('close:') || l.startsWith('open:')), 3000);\n    await sleep(30);\n    out[name] = [log, ws.extensions];\n    ws.close(); await sleep(30);\n  }\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-cross-origin",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const ws = new WebSocket(OWS + 'echo'); const log = track(ws);\n  const url = N(ws.url);\n  await until(() => ws.readyState === 1); ws.send('x');\n  await until(() => log.length >= 2);\n  ws.close();\n  const e = (await (await fetch('__log')).json()).filter(e => e.path === 'echo').map(e => [e.server, N(e.origin)]);\n  return {url, log, e};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-constructor-urls",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const urls = ['echo', '/' + D.split('/')[1] + '/echo', '//' + location.host + D + 'echo', './echo?q=1', 'echo#frag', 'echo#', 'ws://' + location.host + D + 'echo', 'WS://' + location.host.toUpperCase() + D + 'echo',\n    'http://' + location.host + D + 'echo', 'https://' + location.host + D + 'echo', 'wss://' + location.host + D + 'echo', 'ftp://' + location.host + D + 'echo', 'file:///x', 'data:,x', 'blob:http://a/b', 'javascript:1',\n    '', ' echo ', 'ws://', 'ws:///echo', 'ws://[bad', 'ws://a b/', 'ws://host:99999/', 'ws://host:0/', 'ws://:80/', 'ws://u:p@' + location.host + D + 'echo', 'ws://localhost:1/x', 'ws://127.0.0.1:80/x', 'ws://127.0.0.1:443/x', 'wss://127.0.0.1:80/x', 'ws://127.1:1/x', 'ws://0x7f.1:1/x', 'ws://[::1]:1/x', 'ws://EXAMPLE.test./x', 'ws://xn--nxasmq6b.test:1/', 'ws://ünï.test:1/', 'ws://a.test:1/%zz', 'ws://a.test:1/ä?ö', 'ws://a.test:1/a/../b/./c'];\n  const out = {};\n  const made = [];\n  for (const u of urls) {\n    let r; try { const ws = new WebSocket(u); made.push(ws); r = N(ws.url); } catch (e) { r = e.name + ': ' + N(e.message); }\n    out[u.replace(location.host, 'H').replace(OTHER, 'O')] = r;\n  }\n  made.forEach(w => { w.onerror = w.onclose = null; try { w.close(); } catch (e) {} });\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-constructor-protocols",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ],
+      "protocol": "first"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const list = [undefined, null, [], ['a'], 'a', 'a,b', ['a', 'b'], ['a', 'a'], ['a', 'A'], ['a b'], [''], '', ['a,b'], ['é'], ['a\\u0000'], ['a(b'], ['!#$%&\\'*+-.^_`|~09az'], [1], [null], [undefined], {length: 1, 0: 'x'}, new Set(['a']), 5, {toString() { return 'ts'; }}, ['a', 'b', 'c', 'a'], ['a'.repeat(1000)]];\n  const out = [];\n  const made = [];\n  for (const p of list) {\n    let r; try { const ws = new WebSocket(WS + 'echo', p); made.push(ws); r = 'ok'; } catch (e) { r = e.name + ': ' + N(e.message).slice(0, 120); }\n    out.push([(typeof p === 'object' && p ? JSON.stringify(p) : String(p)).slice(0, 40), r]);\n  }\n  const sent = []; await until(() => made.every(w => w.readyState === 1), 3000);\n  for (let i = 0; i < made.length; i++) sent.push(made[i].readyState);\n  made.forEach(w => w.close());\n  await sleep(100);\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === 'echo').map(e => JSON.stringify(e.socket.protocols.map(p => p.slice(0, 20)))).sort();\n  return {out, sent, all};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-call-errors",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "js_timeout_s": 60,
+   "measure": [
+    {
+     "js": "(async () => {\n  const connecting = new WebSocket(WS + 'echo');\n  const out = {};\n  out.sendConnecting = T(() => connecting.send('x'));\n  out.sendConnectingBuf = T(() => connecting.send(new ArrayBuffer(2)));\n  out.noNew = T(() => WebSocket(WS + 'echo'));\n  out.noArgs = T(() => new WebSocket());\n  out.sendNoArgs = T(() => connecting.send());\n  out.closeConnecting = T(() => { const w = new WebSocket(WS + 'echo'); w.close(1000); return w.readyState; });\n  await until(() => connecting.readyState === 1);\n  for (const code of [undefined, 0, 999, 1000, 1001, 1002, 1005, 1006, 1015, 2999, 3000, 4999, 5000, 65536, -1, 1000.5, '1000', '3000', 'x', NaN, null, true, Infinity]) {\n    const w = new WebSocket(WS + 'echo');\n    await until(() => w.readyState === 1);\n    out['close(' + String(code) + ')'] = T(() => { w.close(code); return 'ok ' + w.readyState; });\n    if (w.readyState === 1) w.close();\n  }\n  for (const [name, reason] of [['empty', ''], ['123', 'x'.repeat(123)], ['124', 'x'.repeat(124)], ['62x2', 'é'.repeat(62)], ['61x2+1', 'é'.repeat(61) + 'x'], ['124 bytes 62 chars', 'é'.repeat(62)], ['lone', '\\ud800'], ['undefined', undefined], ['null', null], ['number', 5]]) {\n    const w = new WebSocket(WS + 'echo');\n    await until(() => w.readyState === 1);\n    out['reason ' + name] = T(() => { w.close(1000, reason); return 'ok ' + w.readyState; });\n    if (w.readyState === 1) w.close();\n  }\n  out.reasonNoCode = T(() => { const w = new WebSocket(WS + 'echo'); w.close(undefined, 'r'); return 'ok'; });\n  out.closeTwice = T(() => { connecting.close(1000); connecting.close(1000); connecting.close(1001); return 'ok ' + connecting.readyState; });\n  out.sendClosing = T(() => { connecting.send('x'); return connecting.readyState + ':' + connecting.bufferedAmount; });\n  await until(() => connecting.readyState === 3);\n  out.sendClosed = T(() => { connecting.send('x'); return connecting.readyState + ':' + connecting.bufferedAmount; });\n  out.closeClosed = T(() => { connecting.close(1001); return 'ok'; });\n  out.readonly = T(() => { connecting.url = 'x'; connecting.readyState = 9; connecting.protocol = 'p'; return connecting.readyState + ':' + N(connecting.url); });\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-blocked-ports",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const out = {};\n  for (const url of ['ws://127.0.0.1:25/', 'ws://127.0.0.1:6000/', 'ws://127.0.0.1:1/', 'ws://127.0.0.1:65535/']) {\n    let log = [], state;\n    try { const ws = new WebSocket(url); log = track(ws); state = ws.readyState; await until(() => log.some(l => l.startsWith('close:')), 3000); await sleep(20); } catch (e) { log = [e.name]; }\n    out[url] = [state, log];\n  }\n  return out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-in-a-worker",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "w.js": {
+     "text": "\nconst log = [];\nconst ws = new WebSocket(self.location.href.replace(/[^/]*$/, '').replace('http', 'ws') + 'echo', ['w']);\nlog.push(['ctor', ws.readyState, ws.url.replace(/\\d+/g, 'N'), typeof WebSocket, WebSocket.OPEN]);\nws.binaryType = 'arraybuffer';\nws.onopen = e => { log.push(['open', ws.readyState, ws.protocol, ws.bufferedAmount]); ws.send('hi'); ws.send(new Uint8Array([1, 2])); ws.send(new Blob(['b'])); };\nws.onmessage = e => { log.push(['message', typeof e.data === 'string' ? e.data : [...new Uint8Array(e.data)], e.origin.replace(/\\d+/g, 'N')]); if (log.length >= 5) ws.close(3001, 'w'); };\nws.onerror = e => log.push(['error', ws.readyState, e.constructor.name]);\nws.onclose = e => { log.push(['close', ws.readyState, e.code, e.reason, e.wasClean, e.constructor.name]); postMessage(log); };\n",
+     "content_type": "text/javascript"
+    },
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ],
+      "protocol": "first"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const w = new Worker('w.js'); const got = new Promise(r => { w.onmessage = e => r(e.data); w.onerror = e => r('error: ' + e.message); });\n  const log = await Promise.race([got, sleep(4000).then(() => 'timeout')]);\n  w.terminate();\n  return {log, server: await SL('echo')};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-worker-terminate",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "w2.js": {
+     "text": "const ws = new WebSocket(location.href.replace(/[^/]*$/, '').replace('http', 'ws') + 'echo'); ws.onopen = () => postMessage('open');",
+     "content_type": "text/javascript"
+    },
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const w = new Worker('w2.js'); await new Promise(r => w.onmessage = r);\n  const before = (await SL('echo')).end;\n  w.terminate(); await sleep(400);\n  const s = await SL('echo');\n  return {before: before || null, frames: s.frames.map(f => f.slice(0, 6)), end: s.end};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-socket-in-a-removed-frame",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "f.htm": {
+     "text": "<script>var ws = new WebSocket(location.href.replace(/[^/]*$/, '').replace('http', 'ws') + 'echo');</script>",
+     "content_type": "text/html"
+    },
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const f = document.createElement('iframe'); f.src = 'f.htm'; document.body.append(f);\n  await new Promise(r => f.onload = r);\n  const ws = f.contentWindow.ws;\n  await until(() => ws.readyState === 1);\n  const log = []; ws.onclose = e => log.push('close:' + e.code); ws.onerror = () => log.push('error');\n  f.remove(); await sleep(300);\n  const s = await SL('echo');\n  return {state: ws.readyState, log, frames: s.frames.map(f => f.slice(0, 6)), end: s.end};\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ws-reload-keeps-no-socket",
+   "html": "<!DOCTYPE html><p>x</p><script>\nconst D = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);\nconst WS = 'ws://' + location.host + D;\nconst OTHER = '$OTHER'.slice(7);\nconst OWS = 'ws://' + OTHER + D;\nconst sleep = ms => new Promise(r => setTimeout(r, ms));\nconst until = async (f, ms = 3000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await sleep(10); return !!f(); };\nconst T = f => { try { return N(f()); } catch (e) { return e.name + ': ' + N(e.message); } };\nconst N = s => String(s).split(location.host).join('HOST').split(OTHER).join('OTHER').replace(/case-\\d+/g, 'case-N');\nconst fmt = d => typeof d === 'string' ? JSON.stringify(d) : d instanceof ArrayBuffer ? 'AB[' + [...new Uint8Array(d)].join(',') + ']' : d instanceof Blob ? 'Blob:' + d.size + ':' + JSON.stringify(d.type) : String(d);\nconst track = (ws, log = []) => {\n  ws.onopen = e => log.push('open:' + ws.readyState + ':' + ws.protocol + ':' + ws.extensions);\n  ws.onmessage = e => log.push('message:' + fmt(e.data));\n  ws.onerror = e => log.push('error:' + ws.readyState + ':' + e.constructor.name);\n  ws.onclose = e => log.push('close:' + ws.readyState + ':' + e.code + ':' + JSON.stringify(e.reason) + ':' + e.wasClean);\n  return log;\n};\nconst JOIN = fs => { const out = []; for (const f of fs) { if (f.op === 'continuation' && out.length) out[out.length - 1][1] += f.len; else out.push([f.op, f.len]); } return out; };\nconst SL = async (path, which = 0, join = false) => {\n  const all = (await (await fetch('__log')).json()).filter(e => e.path === path);\n  const e = all[which];\n  if (!e) return null;\n  const s = e.socket || {};\n  if (join) return {messages: JOIN(s.frames || []), end: s.end};\n  return {server: e.server, origin: N(e.origin || ''), cookie: e.cookie, status: s.status, chosen: s.chosen, protocols: s.protocols, extensions: s.extensions,\n    frames: (s.frames || []).map(f => [f.op, f.fin, f.masked, f.len].concat(f.code !== undefined ? [f.code, f.reason] : f.text !== undefined ? [f.text.slice(0, 20)] : f.hex !== undefined ? [f.hex.slice(0, 12)] : [])), end: s.end};\n};\n</script>",
+   "resources": {
+    "f.htm": {
+     "text": "<script>var ws = new WebSocket(location.href.replace(/[^/]*$/, '').replace('http', 'ws') + 'echo');</script>",
+     "content_type": "text/html"
+    },
+    "echo": {
+     "socket": {
+      "actions": [
+       {
+        "echo": true
+       }
+      ]
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n  const f = document.createElement('iframe'); f.src = 'f.htm'; document.body.append(f);\n  await new Promise(r => f.onload = r);\n  await until(() => f.contentWindow.ws.readyState === 1);\n  const first = f.contentWindow.ws;\n  f.src = 'about:blank'; await new Promise(r => f.onload = r); await sleep(300);\n  const s = await SL('echo');\n  return {state: first.readyState, frames: s.frames.map(f => f.slice(0, 6)), end: s.end};\n})()"
+    }
+   ]
+  }
+ ]
+}

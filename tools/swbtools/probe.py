@@ -83,8 +83,57 @@ A case file is JSON (committed ones are in `tools/probes/`):
   requests since the page of the case was loaded (the page itself and
   `__log` are not listed; `headers` has `accept`, `authorization`,
   `content-type`, `range`, `access-control-request-*` and the `x-*`
-  headers). A case can then tell whether a preflight ran and whether
-  cookies went.
+  headers; `last-event-id` too since M27 step 1). A case can then tell
+  whether a preflight ran and whether cookies went.
+- Per-request answers and held bodies (M27 step 1, `EventSource`): a resource
+  can have `answers`, a list of objects with the keys `text`, `delay_ms`,
+  `content_type`, `status`, `headers`, `parts` and `cut` (not `options`). The
+  first request gets the first answer, later requests the next, the last
+  repeats (`OPTIONS` does not count; loading the case page starts over). An
+  answer without `content_type` or `headers` takes the resource's. The `__log`
+  entry has `answer`, the index. `hold_ms` (0 to 10000, in a resource or an
+  answer) keeps the body open after the last part, without `Content-Length`,
+  until the client closes or the time has passed: an event stream that stays.
+- `socket` (resource key; M27 step 1, `WebSocket`; `probe_socket.py`): the
+  resource answers a WebSocket handshake (RFC 6455) with a script, on both
+  origins; a request without `Upgrade: websocket` gets the resource's plain
+  answer. Keys: `protocol` (`none` default, `first` or `last`: the
+  subprotocol that the answer selects from the client's list),
+  `fixed_protocol` (always this one, also when the client offered none),
+  `refuse` (a status instead of 101, with the resource's `headers`, for
+  example 302 and `Location`), `never` (no answer), `bad_accept`,
+  `reply_close` (default true; false: the server neither answers a close
+  frame nor closes TCP), `headers` (extra headers of the 101 answer: `Set-Cookie`,
+  `Sec-WebSocket-Extensions`) and `actions`, a list run in order, each after
+  its `delay_ms`: `{"send": "text"}`, `{"binary": BASE64}`, `{"fragments":
+  {"kind": "text"|"binary", "parts": [...], "ping_between": true, "gap_ms": 0}}`,
+  `{"ping": "x"}`, `{"pong": "x"}`, `{"echo": true|false}` (echo every complete
+  data message; leading echo actions apply before the first frame is read),
+  `{"wait": N, "timeout_ms": 10000}` (until the client has sent N messages in
+  all), `{"close": {"code": 4001, "reason": "r"}, "timeout_ms": 5000}` (a close
+  frame, then wait for the client's, then end TCP; `{}` sends an empty
+  payload), `{"drop": true|"reset"}` (end TCP without a close frame; reset
+  sends a RST), `{"hold": true}`, `{"invalid": KIND}` (a frame that a server
+  must not send: `utf8`, `masked`, `reserved_opcode`, `reserved_control`,
+  `reserved_bits`, `big_control`, `fragmented_control`, `continuation_first`,
+  `interleaved`, `close_one_byte`, `close_bad_code`, `close_low_code`,
+  `close_bad_utf8`) and `{"raw": BASE64}` (bytes as given). The connection
+  stays open after the last action until the client or the case ends (60 s
+  at most). The server answers pings, answers the client's close frame with
+  the same payload and ends TCP, fails a connection with an unmasked client
+  frame (1002) and closes with 1009 at a client frame above 16 MiB. The
+  `__log` entry of the handshake has `query` and a `socket` object:
+  `status` (101, the refusal, or null), `chosen` (the selected subprotocol),
+  `version`, `key_length`, `upgrade`, `connection`, `protocols`,
+  `extensions`, `user_agent` (present or not), `header_names` (sorted, lower
+  case) and `frames`, the client's frames in order (`op`, `fin`, `masked`,
+  `len`, and `text` (200 characters), `hex` (16 bytes) or `code` and
+  `reason`), and `end`: how the connection ended (`close-frame`, `tcp-eof`,
+  `reset`, `server-close`, `server-drop`, `too-large`, `unmasked`, `refused`,
+  `stop`, `timeout`). The case builds the URL from `location` (relative
+  URLs work: `new WebSocket('echo')`) and reads the log with `fetch('__log')`.
+  Chromium splits a long message into frames of varying sizes: a query
+  that reads the frames of a large message must join the continuation frames.
 - `http` (case, optional; M14): `true` loads the page from the local server
   also without `resources`; the `files` are then served with `Range` support
   (206, `Content-Range`) and their `__log` entries have `status`, `sent` and

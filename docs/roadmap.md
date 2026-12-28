@@ -903,7 +903,7 @@ the macOS keys.
 Steps (each: `implementer`, then one `reviewer`, then the full checks in
 main):
 
-1. Works item 1. Only `tools/`. Fork: 9c082ed4 (the values of
+1. Works item 1 (done, results below). Only `tools/`. Fork: 9c082ed4 (the values of
    `engine/tests/sockets.rs`; the fork has no socket server in the
    probe tool).
 2. Works item 2. Fork: 9c082ed4 (`net/src/websocket/`,
@@ -935,6 +935,30 @@ main):
    (backlog), then the scores against the base, the hostile set,
    `crates/automation/tests/m27_exit.rs`, the maintenance (CLAUDE.md),
    then the owner's review.
+
+### M27 step 1: results (2026-12-28)
+
+- The case server of the probe tool answers WebSocket handshakes on both
+  origins (`tools/swbtools/probe_socket.py`, RFC 6455 on the Python
+  standard library) with a script for each socket resource (messages,
+  fragments, pings, echo, waits, close, the end of TCP, invalid frames,
+  raw bytes, refusals, subprotocol choices) and logs the handshake and
+  the client's frames. A resource can give a different answer to each
+  request (`answers`) and keep a body open (`hold_ms`); `Last-Event-ID`
+  is a logged header.
+- Probe files, Chromium 148, three equal runs: `websocket.json` (31
+  cases), `event-source.json` (18), `broadcast-channel.json` (19). No
+  value differs from the fork's Chrome 159 values; the files add
+  handshake failures, invalid frames and their close codes, the parsing
+  and reconnection rules of event streams, CORS, and the structured clone
+  of channels. Not measurable: `ws:` from an `https:` page (the case
+  server has no TLS; step 2 keeps the fork's rule), `BroadcastChannel`
+  between tabs, `messageerror`.
+- Review: no must-fix. Fixed: a message of many frames has the 16 MiB cap
+  too and the log of a connection keeps at most 1,000 frames; a stray
+  continuation or a data frame inside a message closes with 1002;
+  `close()` joins the threads of held bodies; the delays of answers are
+  documented. 69 tests in `tools/tests/test_probe_socket.py`.
 
 ## M28: CSS and rendering (planned)
 

@@ -1,6 +1,8 @@
 """The case files of `swbtools probe`: the case, query and resource records and
 the parser of the JSON format (see `probe.py` for the format)."""
 
+import base64
+import dataclasses
 import json
 import re
 from collections.abc import Sequence
@@ -11,6 +13,7 @@ from typing import Any
 
 from swbtools import browser, paths, swb
 from swbtools.live_stream import FORMS, Plan
+from swbtools.probe_socket import INVALID_KINDS
 from swbtools.xinput import parse_keys
 
 DEFAULT_VIEWPORT = browser.LAYOUT_VIEWPORT
@@ -56,6 +59,34 @@ class Query:
 
 
 @dataclass(frozen=True)
+class SocketSpec:
+    """How a resource answers a WebSocket handshake (M27 step 1; see
+    `probe_socket.py` and the key `socket` in the module comment)."""
+
+    actions: tuple[dict[str, Any], ...] = ()
+    """The script: each action runs after its `delay_ms`."""
+    protocol: str = "none"
+    """Which of the client's subprotocols the answer selects: `none`, `first`
+    or `last`."""
+    fixed_protocol: str | None = None
+    """A subprotocol that the answer always selects, also one that the client
+    did not offer."""
+    refuse: int | None = None
+    """Answers the handshake with this status (and the resource's headers)
+    instead of 101."""
+    never: bool = False
+    """Never answers the handshake."""
+    bad_accept: bool = False
+    """Sends a wrong `Sec-WebSocket-Accept`."""
+    reply_close: bool = True
+    """Answers the client's close frame with a close frame and ends TCP;
+    false: the server neither answers nor closes (the client's closing
+    handshake times out)."""
+    headers: tuple[tuple[str, str], ...] = ()
+    """Extra headers of the 101 answer or of the refusal."""
+
+
+@dataclass(frozen=True)
 class Resource:
     """A text file that the local server serves next to the page of a case."""
 
@@ -80,6 +111,15 @@ class Resource:
     """The `Content-Length` promises more than the body has, and the server
     closes the connection after the last part: a connection that breaks in
     the body."""
+    answers: tuple["Resource", ...] = ()
+    """Per-request answers (M27 step 1, for `EventSource` reconnection): the
+    first request gets the first, later requests the next, the last repeats.
+    An answer without `content_type` or `headers` takes the resource's."""
+    hold_ms: int = 0
+    """After the last part the body stays open (no `Content-Length`) until the
+    client closes or this time has passed: an event stream that stays."""
+    socket: SocketSpec | None = None
+    """The resource answers a WebSocket handshake with this script."""
 
 
 @dataclass(frozen=True)
@@ -640,6 +680,20 @@ def parse_steps(value: Any, where: str, window: bool = False) -> tuple[dict[str,
     return tuple(steps)
 
 
+_RESOURCE_KEYS = {
+    "text",
+    "delay_ms",
+    "content_type",
+    "status",
+    "headers",
+    "options",
+    "parts",
+    "cut",
+    "hold_ms",
+}
+_ANSWER_KEYS = _RESOURCE_KEYS - {"options"}
+
+
 def _parse_resources(value: Any, where: str) -> tuple[Resource, ...]:
     """The `resources` of a case: plain file names to text, delay and type."""
     if not isinstance(value, dict):
@@ -648,37 +702,220 @@ def _parse_resources(value: Any, where: str) -> tuple[Resource, ...]:
     for name, item in value.items():
         if not name or "/" in name or "\\" in name or name in (".", ".."):
             raise ProbeError(f"{where}: resource name {name!r} must be a plain file name")
-        if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+        if not isinstance(item, dict):
             raise ProbeError(f"{where}: resource {name!r} needs a text string")
-        extra = set(item) - {
-            "text",
-            "delay_ms",
-            "content_type",
-            "status",
-            "headers",
-            "options",
-            "parts",
-            "cut",
-        }
-        if extra:
-            raise ProbeError(f"{where}: unknown key {sorted(extra)[0]!r} in resource {name!r}")
-        delay = item.get("delay_ms", 0)
-        if not isinstance(delay, int) or isinstance(delay, bool) or not 0 <= delay <= 10_000:
-            raise ProbeError(f"{where}: delay_ms of {name!r} must be 0 to 10000")
-        kind = item.get("content_type")
-        if kind is not None and (not isinstance(kind, str) or not kind):
-            raise ProbeError(f"{where}: content_type of {name!r} must be a non-empty string")
-        status = _parse_status(item.get("status", 200), f"{where}: status of {name!r}")
-        headers = _parse_headers(item.get("headers", {}), f"{where}: headers of {name!r}")
-        options = _parse_options(item.get("options", "none"), f"{where}: options of {name!r}")
-        parts = _parse_parts(item.get("parts", []), f"{where}: parts of {name!r}")
-        cut = item.get("cut", False)
-        if not isinstance(cut, bool):
-            raise ProbeError(f"{where}: cut of {name!r} must be true or false")
-        resources.append(
-            Resource(name, item["text"], delay, kind, status, headers, options, parts, cut)
-        )
+        resources.append(_parse_resource(name, item, where))
     return tuple(resources)
+
+
+def _parse_resource(name: str, item: dict[str, Any], where: str) -> Resource:
+    """One resource. `text` is needed unless `answers` or `socket` is given."""
+    extra = set(item) - {*_RESOURCE_KEYS, "answers", "socket"}
+    if extra:
+        raise ProbeError(f"{where}: unknown key {sorted(extra)[0]!r} in resource {name!r}")
+    if not isinstance(item.get("text", ""), str) or (
+        "text" not in item and "answers" not in item and "socket" not in item
+    ):
+        raise ProbeError(f"{where}: resource {name!r} needs a text string")
+    base = _parse_answer(name, item, where, _RESOURCE_KEYS)
+    answers = item.get("answers", [])
+    if not isinstance(answers, list) or not all(isinstance(a, dict) for a in answers):
+        raise ProbeError(f"{where}: answers of {name!r} must be a list of objects")
+    parsed = tuple(
+        _inherit(
+            base, _parse_answer(name, answer, f"{where}: answer {index}", _ANSWER_KEYS), answer
+        )
+        for index, answer in enumerate(answers)
+    )
+    socket = (
+        _parse_socket(item["socket"], f"{where}: socket of {name!r}") if "socket" in item else None
+    )
+    return dataclasses.replace(base, answers=parsed, socket=socket)
+
+
+def _inherit(base: Resource, answer: Resource, given: dict[str, Any]) -> Resource:
+    """An answer takes the `content_type` and the `headers` of its resource
+    unless it has its own. The resource's `delay_ms` applies to every
+    request; an answer's own `delay_ms` comes after it."""
+    return dataclasses.replace(
+        answer,
+        content_type=answer.content_type if "content_type" in given else base.content_type,
+        headers=answer.headers if "headers" in given else base.headers,
+    )
+
+
+def _parse_answer(name: str, item: dict[str, Any], where: str, allowed: set[str]) -> Resource:
+    """The keys that a resource and each of its answers share."""
+    extra = set(item) - allowed - {"answers", "socket"}
+    if extra:
+        raise ProbeError(f"{where}: unknown key {sorted(extra)[0]!r} in resource {name!r}")
+    text = item.get("text", "")
+    if not isinstance(text, str):
+        raise ProbeError(f"{where}: text of {name!r} must be a string")
+    delay = _parse_ms(item.get("delay_ms", 0), f"{where}: delay_ms of {name!r}")
+    kind = item.get("content_type")
+    if kind is not None and (not isinstance(kind, str) or not kind):
+        raise ProbeError(f"{where}: content_type of {name!r} must be a non-empty string")
+    status = _parse_status(item.get("status", 200), f"{where}: status of {name!r}")
+    headers = _parse_headers(item.get("headers", {}), f"{where}: headers of {name!r}")
+    options = _parse_options(item.get("options", "none"), f"{where}: options of {name!r}")
+    parts = _parse_parts(item.get("parts", []), f"{where}: parts of {name!r}")
+    cut = item.get("cut", False)
+    if not isinstance(cut, bool):
+        raise ProbeError(f"{where}: cut of {name!r} must be true or false")
+    hold = _parse_ms(item.get("hold_ms", 0), f"{where}: hold_ms of {name!r}")
+    return Resource(name, text, delay, kind, status, headers, options, parts, cut, hold_ms=hold)
+
+
+def _parse_ms(value: Any, where: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 10_000:
+        raise ProbeError(f"{where} must be 0 to 10000")
+    return value
+
+
+_SOCKET_KEYS = {
+    "actions",
+    "protocol",
+    "fixed_protocol",
+    "refuse",
+    "never",
+    "bad_accept",
+    "reply_close",
+    "headers",
+}
+_ACTION_KEYS = (
+    "send",
+    "binary",
+    "fragments",
+    "ping",
+    "pong",
+    "echo",
+    "wait",
+    "close",
+    "drop",
+    "hold",
+    "invalid",
+    "raw",
+)
+
+
+def _parse_socket(value: Any, where: str) -> SocketSpec:
+    """The `socket` of a resource (see the module comment)."""
+    if not isinstance(value, dict) or set(value) - _SOCKET_KEYS:
+        raise ProbeError(f"{where} must be an object with the keys {sorted(_SOCKET_KEYS)}")
+    protocol = value.get("protocol", "none")
+    if protocol not in ("none", "first", "last"):
+        raise ProbeError(f"{where}: protocol must be none, first or last")
+    fixed = value.get("fixed_protocol")
+    if fixed is not None and not isinstance(fixed, str):
+        raise ProbeError(f"{where}: fixed_protocol must be a string")
+    refuse = value.get("refuse")
+    if refuse is not None:
+        refuse = _parse_status(refuse, f"{where}: refuse")
+    for key in ("never", "bad_accept", "reply_close"):
+        if not isinstance(value.get(key, False), bool):
+            raise ProbeError(f"{where}: {key} must be true or false")
+    actions = value.get("actions", [])
+    if not isinstance(actions, list) or len(actions) > 100:
+        raise ProbeError(f"{where}: actions must be a list of at most 100")
+    return SocketSpec(
+        tuple(_parse_action(a, f"{where}: action {i}") for i, a in enumerate(actions)),
+        protocol,
+        fixed,
+        refuse,
+        value.get("never", False),
+        value.get("bad_accept", False),
+        value.get("reply_close", True),
+        _parse_headers(value.get("headers", {}), f"{where}: headers"),
+    )
+
+
+def _parse_action(item: Any, where: str) -> dict[str, Any]:
+    """One action of a socket script: `delay_ms` and one action key."""
+    if not isinstance(item, dict):
+        raise ProbeError(f"{where} must be an object")
+    keys = [key for key in item if key in _ACTION_KEYS]
+    allowed = {"delay_ms", *keys, *(["timeout_ms"] if keys in (["wait"], ["close"]) else [])}
+    if len(keys) != 1 or set(item) - allowed:
+        raise ProbeError(f"{where}: one of {', '.join(_ACTION_KEYS)} (and delay_ms) is needed")
+    key = keys[0]
+    argument = item[key]
+    if "delay_ms" in item:
+        _parse_ms(item["delay_ms"], f"{where}: delay_ms")
+    if "timeout_ms" in item:
+        _parse_ms(item["timeout_ms"], f"{where}: timeout_ms")
+    if not _action_argument_ok(key, argument):
+        raise ProbeError(f"{where}: bad argument for {key}")
+    return dict(item)
+
+
+def _is_base64(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        base64.b64decode(value, validate=True)
+    except ValueError:
+        return False
+    return True
+
+
+def _action_argument_ok(key: str, argument: Any) -> bool:
+    """Whether the argument of a socket action has the right form."""
+    if key in ("send", "ping", "pong"):
+        return (
+            isinstance(argument, str)
+            and len(argument) <= 1 << 20
+            and (key == "send" or len(argument.encode()) <= 125)
+        )
+    if key in ("binary", "raw"):
+        return _is_base64(argument) and len(argument) <= 1 << 22
+    if key in ("echo", "hold"):
+        return isinstance(argument, bool)
+    if key == "wait":
+        return isinstance(argument, int) and not isinstance(argument, bool) and argument >= 0
+    if key == "drop":
+        return argument is True or argument == "reset"
+    if key == "invalid":
+        return argument in INVALID_KINDS
+    if key == "close":
+        return (
+            isinstance(argument, dict)
+            and not set(argument) - {"code", "reason"}
+            and (
+                "code" not in argument
+                or (
+                    isinstance(argument["code"], int)
+                    and not isinstance(argument["code"], bool)
+                    and 0 <= argument["code"] <= 65535
+                )
+            )
+            and isinstance(argument.get("reason", ""), str)
+            and ("reason" not in argument or "code" in argument)
+        )
+    if key == "fragments":
+        return _fragments_ok(argument)
+    return False
+
+
+def _fragments_ok(argument: Any) -> bool:
+    if not isinstance(argument, dict) or set(argument) - {
+        "kind",
+        "parts",
+        "ping_between",
+        "gap_ms",
+    }:
+        return False
+    parts = argument.get("parts")
+    binary = argument.get("kind", "text") == "binary"
+    return (
+        argument.get("kind", "text") in ("text", "binary")
+        and isinstance(parts, list)
+        and 1 <= len(parts) <= 1000
+        and all(_is_base64(p) if binary else isinstance(p, str) for p in parts)
+        and isinstance(argument.get("ping_between", False), bool)
+        and isinstance(argument.get("gap_ms", 0), int)
+        and 0 <= argument.get("gap_ms", 0) <= 1000
+    )
 
 
 def _parse_parts(value: Any, where: str) -> tuple[tuple[int, str], ...]:

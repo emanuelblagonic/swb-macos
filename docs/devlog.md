@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M27 step 1, sockets in the probe tool
+
+- The probe tool's case server speaks WebSocket (RFC 6455, written on the
+  Python standard library) with a script per socket resource, and a
+  resource can answer each request differently and keep its body open,
+  for `EventSource` reconnection.
+- Three probe files measured in Chromium 148: `websocket.json`,
+  `event-source.json`, `broadcast-channel.json` (68 cases). Chromium 148
+  agrees with every value of the fork's Chrome 159 tests.
+- Learned: Chromium splits a long message into frames of 31 to 131 KB,
+  waits more than 5 s for the answer to its close frame, follows 301 and
+  307 redirects of an event stream, and ignores the transfer list of
+  `BroadcastChannel.postMessage()`.
+
 ## 2026-12-28: M26 accepted; the M27 plan
 
 - The owner accepted M26 and the five decisions of its review as

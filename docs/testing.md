@@ -1590,9 +1590,11 @@ temporary directory, loaded by navigation.
   query), `server` (`main` or `other`), `origin`, `cookie`, `headers` (the
   `accept`, `authorization`, `content-type`, `range`, `referer`,
   `sec-fetch-dest`, `sec-fetch-mode`, `sec-fetch-site`, `sec-fetch-user`,
-  `upgrade-insecure-requests`, `access-control-request-*` and `x-*` request
-  headers, sorted; M25 step 1) and `body`
-  (the first 200 bytes). A GET of a `.html` path resets the log and is not logged (the case page);
+  `upgrade-insecure-requests`, `last-event-id` (M27 step 1),
+  `access-control-request-*` and `x-*` request headers, sorted; M25 step
+  1) and `body` (the first 200 bytes). Resources can also have `answers`,
+  `hold_ms` and `socket` (M27 step 1, "Probe sockets and event streams").
+  A GET of a `.html` path resets the log and is not logged (the case page);
   a document resource of a case that the log must list is named `.htm`
   (`tools/probes/referrer.json`). A case can then tell whether a preflight ran
   and whether cookies went; sort the list when the requests run in
@@ -1943,6 +1945,56 @@ font glyph: the probe cases that measured it (the glyph of `bi-plus-lg` at
 every subpixel offset of its box, 23 pixels over 8 levels at each offset)
 needed the local fonts of `fixtures/js/osm-zagreb` and are not in the
 repository.
+
+### Probe sockets and event streams (M27 step 1)
+
+The case server (`tools/swbtools/probe_server.py`, with `probe_socket.py`) answers WebSocket handshakes
+and gives a resource a different answer to each request, so that a case can measure `WebSocket`,
+`EventSource` and `BroadcastChannel` in Chromium. The keys are resource keys (see "Probe Chromium behaviour"
+for the others); `tools/swbtools/probe.py` documents each in detail.
+
+- **`socket`** (RFC 6455, standard library only, one thread per connection; no TLS, so a case cannot
+  measure `ws:` from an `https:` page: step 2 tests it with swb's own fake secure site). A request with
+  `Upgrade: websocket` to the resource gets a `Session`: the handshake (`protocol`: `none`, `first` or
+  `last` of the client's list; `fixed_protocol`; `refuse`: a status, also a redirect with `Location`;
+  `never`; `bad_accept`; `headers`: `Set-Cookie`, `Sec-WebSocket-Extensions`), then `actions` in
+  order, each after its `delay_ms`: `send`, `binary` (base64), `fragments` (also with pings between),
+  `ping`, `pong`, `echo` (a mode: every complete data message comes back), `wait` (until the client has
+  sent N messages; a time limit), `close` (code and reason; waits for the client's close frame, then ends
+  TCP), `drop` (TCP end, or a RST with `"reset"`), `hold`, `invalid` (13 kinds of frame that a server must not
+  send) and `raw` (bytes). The server answers pings, answers a client close frame with the same payload
+  (`reply_close: false` keeps it silent and open), fails an unmasked client frame with 1002 and a client
+  frame above 16 MiB with 1009. The connection lives until the client or the case ends (60 s at most);
+  `CaseServer.close()` ends every connection and joins its thread.
+- **The log** (`fetch('__log')`): the entry of the handshake has `query` and `socket` (`status`, `chosen`,
+  `version`, `key_length`, `upgrade`, `connection`, `protocols`, `extensions`, `user_agent`, `header_names`,
+  `frames` (what the server received: `op`, `fin`, `masked`, `len`, `text`, `hex`, `code`, `reason`;
+  the first 1,000, then `frames_dropped` counts the rest) and `end`). A message is at most 16 MiB in all
+  its frames (close 1009); a continuation without a message, or a data frame inside one, closes with 1002.
+  Chromium splits a long message into frames of varying sizes, so a query that reads the frames of a large
+  message joins the continuation frames. The log also keeps the `Last-Event-ID` request header.
+- **`answers`** (a list in a resource): the first request gets the first answer, later requests the next,
+  the last repeats; an answer has `text`, `delay_ms`, `content_type`, `status`, `headers`, `parts` and `cut`
+  (and takes the type and headers of its resource unless it has its own); the log entry has `answer`.
+  **`hold_ms`** keeps a body open after its last part, without `Content-Length`, until the client closes
+  or the time passes: an event stream that stays open.
+- Page scripts build URLs from `location` (`new WebSocket('echo')` or `'ws://' + location.host + dir +
+  'echo'`; `$OTHER` is the second origin), wait with a loop on a condition (not on the clock), and
+  read the log at the end. Cases with several queries or tasks whose order depends on timing (two
+  workers that register at the same time, a timer against a network task) are left out or reduced to
+  what is stable: each file ran three times with equal output.
+
+| File | What it is |
+|---|---|
+| `tools/probes/websocket.json` (31 cases, one `js` query each, about 12 s) | Chromium 148's `WebSocket`: a talk (`ws-talk-text`, `ws-event-objects`: states, `url`, `protocol`, `extensions`, event classes and flags, the server log); `ws-binary-types` and `ws-send-values` (each `binaryType`, the send types and their coercions), `ws-buffered-amount`, `ws-large-messages`; closes (`ws-client-close`: codes and reasons with the frames the server saw; `ws-server-close`: code, reason, empty payload, 1005 on the wire, no reply; `ws-close-race`, `ws-close-without-reply`); failures (`ws-handshake-failures`: 403, 302, 200, wrong accept, 426, 500, 101 without upgrade; `ws-subprotocols`: first, last, none, one that was not offered; `ws-no-answer`; `ws-tcp-end`: FIN and RST with and without a message; `ws-invalid-frames`: 13 kinds, with the close codes and reasons that Chromium sends; `ws-blocked-ports`); messages from the server (`ws-server-messages`: text, binary, empty, fragmented, interleaved pings, unsolicited pong; `ws-split-utf8-in-frames`, `ws-ping-pong`, `ws-order-of-events`: events against microtasks); the handshake as sent (`ws-handshake-request`: `Origin`, cookies, protocols, `Sec-WebSocket-Extensions`, header names, the masked frames, both origins; `ws-set-cookie`, `ws-extensions`, `ws-cross-origin`); the calls (`ws-constructor-urls`: 39 URLs, `ws-constructor-protocols`: 26 values, `ws-call-errors`: `send()` before open, 23 close codes, 10 reasons, closed and closing states); a worker (`ws-in-a-worker`, `ws-worker-terminate`) and frames that go (`ws-socket-in-a-removed-frame`, `ws-reload-keeps-no-socket`). |
+| `tools/probes/event-source.json` (18 cases, about 15 s) | Chromium 148's `EventSource`: the stream format (`es-parsing`: 18 streams with CR, LF and CRLF, a BOM, fields without a space or a colon, multi-line `data`, event names, `id` rules (NUL, empty, repeated, a leading space), an unterminated last event, 300 events, 100 KB lines; `es-stream-in-parts`: lines, blank lines, CRLF and the BOM split between chunks; `es-held-stream`); reconnection (`es-reconnect`: `Last-Event-ID` and the log, `es-reconnect-ids`, `es-retry-values`, `es-default-retry` (about 3 s), `es-network-error`: a cut body, `es-failed-reconnect`); the end (`es-failures`: 18 statuses and types: 204, 205, 404, 500, 502, 503, redirects, `text/plain`, charset and case of the type, `nosniff`); requests (`es-cors-and-cookies`: `withCredentials` against ten CORS answers, the cookies and `Origin` in the log; `es-cross-origin-reconnect`: no preflight; `es-request-headers`); the object (`es-close`, `es-constructor`: 14 URLs and 12 init values, `es-event-objects`); a worker and a removed frame (`es-in-a-worker`, `es-in-a-removed-frame`). |
+| `tools/probes/broadcast-channel.json` (19 cases, about 7 s) | Chromium 148's `BroadcastChannel`: `bc-basic` (the sender does not hear itself, the event), `bc-names` (11 names, case, empty, `null`), `bc-delivery-order`, `bc-message-is-a-task`, `bc-many-receivers`, `bc-close` and `bc-late-joiner`; the structured clone (`bc-clone`: 43 values and the identities, `bc-clone-at-post-time`, `bc-transfer-and-errors`: the transfer list is ignored, 20 uncloneable values and their messages, `bc-large`); `bc-event-handlers`; documents and workers (`bc-same-origin-frame`, `bc-same-origin-sandboxed-frame`, `bc-cross-origin-frame` and `bc-sandboxed-frame` (not reached), `bc-removed-frame`, `bc-worker`, `bc-two-workers`). `onmessageerror` cannot be provoked (it needs a message that fails to deserialize; `SharedArrayBuffer` is undefined without cross-origin isolation). Tabs of one browser cannot be measured with the probe tool. |
+
+Rerun: `uv run --project tools swbtools probe --json tools/probes/websocket.json` (also `event-source.json`,
+`broadcast-channel.json`; `--case NAME`). Tests of the tool: `tools/tests/test_probe_socket.py` (the RFC
+examples of the accept key and a masked frame, frames of every size in pieces, the cap, the handshake
+checks, every action, the invalid frames, the log, `answers`, `hold_ms`, the shutdown of all threads, and
+one case with a socket and an event stream in Chromium).
 
 ### Probe animations and transitions
 
