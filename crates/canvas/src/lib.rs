@@ -69,7 +69,9 @@ use std::sync::Arc;
 
 pub use color::premultiply;
 pub use composite::Composite;
-pub use document::{ByteCharge, DOCUMENT_BYTES, DocumentCanvasState, TASK_PIXELS};
+pub use document::{
+    ByteCharge, DOCUMENT_BYTES, DocumentCanvasState, SharedCanvasBytes, TASK_PIXELS,
+};
 pub use frame::{FrameSource, pixmap_from_rgba, premultiply_frame};
 pub use gradient::{Gradient, GradientRef, MAX_STOPS};
 pub use image::ImageSource;
@@ -99,6 +101,11 @@ const PATTERN_WEIGHT: u64 = 4;
 fn size_allowed(width: u32, height: u32) -> bool {
     let pixels = u64::from(width) * u64::from(height);
     width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE && pixels <= MAX_PIXELS
+}
+
+/// [`size_allowed`] for the callers of other crates: true for a size that a bitmap can have.
+pub fn bitmap_size_allowed(width: u32, height: u32) -> bool {
+    size_allowed(width, height)
 }
 
 /// The largest side of a bitmap, in pixels (Chromium's limit).
@@ -374,6 +381,26 @@ impl Canvas {
     /// still held.
     pub fn snapshot(&self) -> Option<Arc<Pixmap>> {
         self.bitmap.clone()
+    }
+
+    /// The pixels now, and a new transparent (or opaque black) bitmap instead of them; the
+    /// state and the path stay (`transferToImageBitmap()`). `None` for a canvas without a
+    /// bitmap.
+    pub fn take_bitmap(&mut self) -> Option<Arc<Pixmap>> {
+        self.bitmap.as_ref()?;
+        let mut fresh = Pixmap::new(self.width, self.height)?;
+        if self.opaque {
+            fresh.fill(tiny_skia::Color::BLACK);
+        }
+        let old = self.bitmap.replace(Arc::new(fresh));
+        self.note_change();
+        old
+    }
+
+    /// True if the canvas has a size that swb allows but no bitmap: the memory budget was
+    /// full when it was made.
+    pub fn lacks_bitmap(&self) -> bool {
+        self.bitmap.is_none() && size_allowed(self.width, self.height)
     }
 
     /// True if the bitmap changed since the last [`Canvas::take_changed`].

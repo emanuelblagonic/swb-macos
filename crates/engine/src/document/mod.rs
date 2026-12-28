@@ -1207,8 +1207,21 @@ impl swb_web::EngineHost for DocumentState {
         self.media_info(node)
     }
 
-    fn image_pixels(&mut self, node: NodeId) -> swb_web::ImageDraw {
-        DocumentState::image_pixels(self, node)
+    fn image_pixels(&mut self, node: NodeId, default_size: (f32, f32)) -> swb_web::ImageDraw {
+        DocumentState::image_pixels(self, node, default_size)
+    }
+
+    fn vector_pixels(
+        &mut self,
+        node: NodeId,
+        image: swb_web::VectorDraw,
+        size: (u32, u32),
+    ) -> Option<swb_web::ImagePixels> {
+        DocumentState::vector_pixels(self, node, image, size)
+    }
+
+    fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
+        canvas_hooks::decode_image(data)
     }
 
     fn new_canvas(

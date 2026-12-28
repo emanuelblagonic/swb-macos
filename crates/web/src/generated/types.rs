@@ -87,6 +87,96 @@ impl CanvasRenderingContext2DSettings {
     }
 }
 
+/// The dictionary `ImageBitmapOptions`.
+#[derive(Clone, Debug)]
+pub struct ImageBitmapOptions {
+    /// `colorSpaceConversion`.
+    pub color_space_conversion: ColorSpaceConversion,
+    /// `imageOrientation`.
+    pub image_orientation: ImageOrientation,
+    /// `premultiplyAlpha`.
+    pub premultiply_alpha: PremultiplyAlpha,
+    /// `resizeHeight`.
+    pub resize_height: Option<u32>,
+    /// `resizeQuality`.
+    pub resize_quality: ResizeQuality,
+    /// `resizeWidth`.
+    pub resize_width: Option<u32>,
+}
+
+impl ImageBitmapOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<ImageBitmapOptions> {
+        let object = b::convert::dictionary_object(value, "ImageBitmapOptions")?;
+        let v = b::convert::member(rt, object, "colorSpaceConversion")?;
+        let color_space_conversion = if v.is_undefined() { ColorSpaceConversion::Default } else { ColorSpaceConversion::from_js(rt, v).map_err(|e| e.member("colorSpaceConversion", "ImageBitmapOptions"))? };
+        let v = b::convert::member(rt, object, "imageOrientation")?;
+        let image_orientation = if v.is_undefined() { ImageOrientation::FromImage } else { ImageOrientation::from_js(rt, v).map_err(|e| e.member("imageOrientation", "ImageBitmapOptions"))? };
+        let v = b::convert::member(rt, object, "premultiplyAlpha")?;
+        let premultiply_alpha = if v.is_undefined() { PremultiplyAlpha::Default } else { PremultiplyAlpha::from_js(rt, v).map_err(|e| e.member("premultiplyAlpha", "ImageBitmapOptions"))? };
+        let v = b::convert::member(rt, object, "resizeHeight")?;
+        let resize_height = if v.is_undefined() { None } else { Some(b::convert::unsigned_long(rt, v, b::convert::IntMode::EnforceRange).map_err(|e| e.member("resizeHeight", "ImageBitmapOptions"))?) };
+        let v = b::convert::member(rt, object, "resizeQuality")?;
+        let resize_quality = if v.is_undefined() { ResizeQuality::Low } else { ResizeQuality::from_js(rt, v).map_err(|e| e.member("resizeQuality", "ImageBitmapOptions"))? };
+        let v = b::convert::member(rt, object, "resizeWidth")?;
+        let resize_width = if v.is_undefined() { None } else { Some(b::convert::unsigned_long(rt, v, b::convert::IntMode::EnforceRange).map_err(|e| e.member("resizeWidth", "ImageBitmapOptions"))?) };
+        Ok(ImageBitmapOptions { color_space_conversion, image_orientation, premultiply_alpha, resize_height, resize_quality, resize_width })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = b::to_js::string(rt, (self.color_space_conversion).as_str())?;
+        b::to_js::dictionary_member(rt, object, "colorSpaceConversion", value)?;
+        let value = b::to_js::string(rt, (self.image_orientation).as_str())?;
+        b::to_js::dictionary_member(rt, object, "imageOrientation", value)?;
+        let value = b::to_js::string(rt, (self.premultiply_alpha).as_str())?;
+        b::to_js::dictionary_member(rt, object, "premultiplyAlpha", value)?;
+        if let Some(x) = &self.resize_height {
+            let value = swb_js::VmResult::Ok(swb_js::Value::number(f64::from(*x)))?;
+            b::to_js::dictionary_member(rt, object, "resizeHeight", value)?;
+        }
+        let value = b::to_js::string(rt, (self.resize_quality).as_str())?;
+        b::to_js::dictionary_member(rt, object, "resizeQuality", value)?;
+        if let Some(x) = &self.resize_width {
+            let value = swb_js::VmResult::Ok(swb_js::Value::number(f64::from(*x)))?;
+            b::to_js::dictionary_member(rt, object, "resizeWidth", value)?;
+        }
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `ImageEncodeOptions`.
+#[derive(Clone, Debug)]
+pub struct ImageEncodeOptions {
+    /// `quality`.
+    pub quality: f64,
+    /// `type`.
+    pub type_: String,
+}
+
+impl ImageEncodeOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<ImageEncodeOptions> {
+        let object = b::convert::dictionary_object(value, "ImageEncodeOptions")?;
+        let v = b::convert::member(rt, object, "quality")?;
+        let quality = if v.is_undefined() { 1.0_f64 } else { b::convert::unrestricted_double(rt, v).map_err(|e| e.member("quality", "ImageEncodeOptions"))? };
+        let v = b::convert::member(rt, object, "type")?;
+        let type_ = if v.is_undefined() { String::from("image/png") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("type", "ImageEncodeOptions"))? };
+        Ok(ImageEncodeOptions { quality, type_ })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.quality))?;
+        b::to_js::dictionary_member(rt, object, "quality", value)?;
+        let value = b::to_js::string(rt, &self.type_.clone())?;
+        b::to_js::dictionary_member(rt, object, "type", value)?;
+        Ok(object.into())
+    }
+}
+
 /// The dictionary `ImageDataSettings`.
 #[derive(Clone, Debug)]
 pub struct ImageDataSettings {
@@ -5371,6 +5461,189 @@ impl ImageSmoothingQuality {
             0 => ImageSmoothingQuality::Low,
             1 => ImageSmoothingQuality::Medium,
             _ => ImageSmoothingQuality::High,
+        })
+    }
+}
+
+/// The enumeration `ImageOrientation`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageOrientation {
+    /// `"from-image"`.
+    FromImage,
+    /// `"flipY"`.
+    FlipY,
+    /// `"none"`.
+    None,
+}
+
+impl ImageOrientation {
+    /// The values in order.
+    pub const VALUES: [&'static str; 3] = ["from-image", "flipY", "none"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ImageOrientation::FromImage => "from-image",
+            ImageOrientation::FlipY => "flipY",
+            ImageOrientation::None => "none",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<ImageOrientation> {
+        let index = b::convert::enumeration(rt, value, &ImageOrientation::VALUES, "ImageOrientation")?;
+        Ok(match index {
+            0 => ImageOrientation::FromImage,
+            1 => ImageOrientation::FlipY,
+            _ => ImageOrientation::None,
+        })
+    }
+}
+
+/// The enumeration `PremultiplyAlpha`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PremultiplyAlpha {
+    /// `"none"`.
+    None,
+    /// `"premultiply"`.
+    Premultiply,
+    /// `"default"`.
+    Default,
+}
+
+impl PremultiplyAlpha {
+    /// The values in order.
+    pub const VALUES: [&'static str; 3] = ["none", "premultiply", "default"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PremultiplyAlpha::None => "none",
+            PremultiplyAlpha::Premultiply => "premultiply",
+            PremultiplyAlpha::Default => "default",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<PremultiplyAlpha> {
+        let index = b::convert::enumeration(rt, value, &PremultiplyAlpha::VALUES, "PremultiplyAlpha")?;
+        Ok(match index {
+            0 => PremultiplyAlpha::None,
+            1 => PremultiplyAlpha::Premultiply,
+            _ => PremultiplyAlpha::Default,
+        })
+    }
+}
+
+/// The enumeration `ColorSpaceConversion`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColorSpaceConversion {
+    /// `"none"`.
+    None,
+    /// `"default"`.
+    Default,
+}
+
+impl ColorSpaceConversion {
+    /// The values in order.
+    pub const VALUES: [&'static str; 2] = ["none", "default"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ColorSpaceConversion::None => "none",
+            ColorSpaceConversion::Default => "default",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<ColorSpaceConversion> {
+        let index = b::convert::enumeration(rt, value, &ColorSpaceConversion::VALUES, "ColorSpaceConversion")?;
+        Ok(match index {
+            0 => ColorSpaceConversion::None,
+            _ => ColorSpaceConversion::Default,
+        })
+    }
+}
+
+/// The enumeration `ResizeQuality`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResizeQuality {
+    /// `"pixelated"`.
+    Pixelated,
+    /// `"low"`.
+    Low,
+    /// `"medium"`.
+    Medium,
+    /// `"high"`.
+    High,
+}
+
+impl ResizeQuality {
+    /// The values in order.
+    pub const VALUES: [&'static str; 4] = ["pixelated", "low", "medium", "high"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ResizeQuality::Pixelated => "pixelated",
+            ResizeQuality::Low => "low",
+            ResizeQuality::Medium => "medium",
+            ResizeQuality::High => "high",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<ResizeQuality> {
+        let index = b::convert::enumeration(rt, value, &ResizeQuality::VALUES, "ResizeQuality")?;
+        Ok(match index {
+            0 => ResizeQuality::Pixelated,
+            1 => ResizeQuality::Low,
+            2 => ResizeQuality::Medium,
+            _ => ResizeQuality::High,
+        })
+    }
+}
+
+/// The enumeration `OffscreenRenderingContextType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OffscreenRenderingContextType {
+    /// `"2d"`.
+    V2d,
+    /// `"bitmaprenderer"`.
+    Bitmaprenderer,
+    /// `"webgl"`.
+    Webgl,
+    /// `"webgl2"`.
+    Webgl2,
+    /// `"webgpu"`.
+    Webgpu,
+}
+
+impl OffscreenRenderingContextType {
+    /// The values in order.
+    pub const VALUES: [&'static str; 5] = ["2d", "bitmaprenderer", "webgl", "webgl2", "webgpu"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OffscreenRenderingContextType::V2d => "2d",
+            OffscreenRenderingContextType::Bitmaprenderer => "bitmaprenderer",
+            OffscreenRenderingContextType::Webgl => "webgl",
+            OffscreenRenderingContextType::Webgl2 => "webgl2",
+            OffscreenRenderingContextType::Webgpu => "webgpu",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<OffscreenRenderingContextType> {
+        let index = b::convert::enumeration(rt, value, &OffscreenRenderingContextType::VALUES, "OffscreenRenderingContextType")?;
+        Ok(match index {
+            0 => OffscreenRenderingContextType::V2d,
+            1 => OffscreenRenderingContextType::Bitmaprenderer,
+            2 => OffscreenRenderingContextType::Webgl,
+            3 => OffscreenRenderingContextType::Webgl2,
+            _ => OffscreenRenderingContextType::Webgpu,
         })
     }
 }

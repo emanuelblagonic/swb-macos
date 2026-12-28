@@ -163,6 +163,9 @@ pub(crate) struct WorkerPool {
     /// Wakes the page's loop.
     wake: Arc<dyn Fn() + Send + Sync>,
     heap: HeapShare,
+    /// The canvas memory of all workers of the page together: one document's budget
+    /// (ADR 0071 section 8).
+    canvas_bytes: swb_canvas::SharedCanvasBytes,
     requests: Arc<WorkerRequests>,
 }
 
@@ -194,6 +197,7 @@ impl WorkerPool {
             watched: AtomicBool::new(false),
             wake,
             heap: HeapShare::new(limits.heap),
+            canvas_bytes: swb_canvas::SharedCanvasBytes::new(swb_canvas::DOCUMENT_BYTES),
             requests: WorkerRequests::new(),
         }
     }

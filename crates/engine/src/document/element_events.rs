@@ -338,6 +338,15 @@ impl DocumentState {
         self.element_events.has_queued()
     }
 
+    /// The pixel density of the image that the `img` element `node` selected (1 if it is not
+    /// watched).
+    pub(crate) fn image_density(&self, node: NodeId) -> f32 {
+        self.element_events
+            .watches
+            .get(&node)
+            .map_or(1.0, |watch| watch.density)
+    }
+
     /// `complete`, the natural size and `currentSrc` of the `img` element
     /// `node` (HTML "img.complete"): without `src` and `srcset`, complete;
     /// with a request in flight, not complete.
@@ -384,6 +393,9 @@ impl DocumentState {
             .as_ref()
             .filter(|_| ok)
             .and_then(|url| self.images.size(&ImageRef::Url(url.as_str().into())));
+        // An SVG image without a size of its own has the default sizing
+        // (Chromium 148, measured: ADR 0071 section 9).
+        let size = size.map(|s| s.concrete(swb_layout::DEFAULT_OBJECT_SIZE));
         let scaled = |v: Option<f32>| {
             let v = v.unwrap_or(0.0) / watch.density.max(f32::MIN_POSITIVE);
             if v.is_finite() {
@@ -394,8 +406,8 @@ impl DocumentState {
         };
         ImageInfo {
             complete,
-            natural_width: scaled(size.as_ref().and_then(|s| s.width)),
-            natural_height: scaled(size.as_ref().and_then(|s| s.height)),
+            natural_width: scaled(size.map(|s| s.0)),
+            natural_height: scaled(size.map(|s| s.1)),
             current_src,
         }
     }

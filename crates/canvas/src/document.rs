@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak as SyncWeak};
 
 use tiny_skia::Pixmap;
@@ -12,6 +13,51 @@ use tiny_skia::Pixmap;
 /// The memory of the bitmaps of all canvases of a document: 512 MiB (the
 /// racing game of M18 holds about 954 canvases, most of them sprites).
 pub const DOCUMENT_BYTES: u64 = 512 << 20;
+
+/// A cap on canvas memory that several documents' states (on several threads)
+/// share: the dedicated workers of one page (ADR 0071 section 8). Clones share it.
+#[derive(Clone, Debug)]
+pub struct SharedCanvasBytes(Arc<SharedInner>);
+
+#[derive(Debug)]
+struct SharedInner {
+    used: AtomicU64,
+    limit: u64,
+}
+
+impl SharedCanvasBytes {
+    /// A cap of `limit` bytes.
+    pub fn new(limit: u64) -> SharedCanvasBytes {
+        SharedCanvasBytes(Arc::new(SharedInner {
+            used: AtomicU64::new(0),
+            limit,
+        }))
+    }
+
+    /// The bytes that all states hold now.
+    pub fn used(&self) -> u64 {
+        self.0.used.load(Ordering::Relaxed)
+    }
+
+    fn reserve(&self, bytes: u64) -> bool {
+        self.0
+            .used
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |used| {
+                used.checked_add(bytes)
+                    .filter(|total| *total <= self.0.limit)
+            })
+            .is_ok()
+    }
+
+    fn release(&self, bytes: u64) {
+        let _ = self
+            .0
+            .used
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |used| {
+                Some(used.saturating_sub(bytes))
+            });
+    }
+}
 
 /// The work that the draws of a document may do in one task, in pixels
 /// touched: 2^28 (the racing game does about 2.4 million per frame and 3.4
@@ -40,6 +86,8 @@ pub struct DocumentCanvasState(Rc<Inner>);
 struct Inner {
     used: Cell<u64>,
     limit: u64,
+    /// The cap that other states share with this one, if any.
+    shared_cap: Option<SharedCanvasBytes>,
     changed: Cell<bool>,
     /// The pixels touched since the last [`DocumentCanvasState::begin_task`].
     work: Cell<u64>,
@@ -76,9 +124,25 @@ impl DocumentCanvasState {
     /// A memory budget of `limit` bytes and a work budget of `work_limit`
     /// pixels per task.
     pub fn with_limits(limit: u64, work_limit: u64) -> DocumentCanvasState {
+        DocumentCanvasState::with_cap(limit, work_limit, None)
+    }
+
+    /// A state of a dedicated worker: the memory budget [`DOCUMENT_BYTES`] and the work
+    /// budget [`TASK_PIXELS`], and bytes that also count against `cap`, which all workers
+    /// of a page share.
+    pub fn for_worker(cap: &SharedCanvasBytes) -> DocumentCanvasState {
+        DocumentCanvasState::with_cap(DOCUMENT_BYTES, TASK_PIXELS, Some(cap.clone()))
+    }
+
+    fn with_cap(
+        limit: u64,
+        work_limit: u64,
+        shared_cap: Option<SharedCanvasBytes>,
+    ) -> DocumentCanvasState {
         DocumentCanvasState(Rc::new(Inner {
             used: Cell::new(0),
             limit,
+            shared_cap,
             changed: Cell::new(false),
             work: Cell::new(0),
             work_limit,
@@ -148,6 +212,11 @@ impl DocumentCanvasState {
         let used = self.0.used.get();
         match used.checked_add(bytes) {
             Some(total) if total <= self.0.limit => {
+                if let Some(cap) = &self.0.shared_cap
+                    && !cap.reserve(bytes)
+                {
+                    return false;
+                }
                 self.0.used.set(total);
                 true
             }
@@ -157,6 +226,9 @@ impl DocumentCanvasState {
 
     /// Gives `bytes` back.
     pub(crate) fn release_bytes(&self, bytes: u64) {
+        if let Some(cap) = &self.0.shared_cap {
+            cap.release(bytes);
+        }
         self.0.used.set(self.0.used.get().saturating_sub(bytes));
     }
 
@@ -243,5 +315,61 @@ impl DocumentCanvasState {
     /// Sets the flag.
     pub(crate) fn note_change(&self) {
         self.0.changed.set(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Canvas;
+
+    #[test]
+    fn states_of_workers_share_one_cap() {
+        // 1000 x 1000 pixels are 4 MB; the cap holds two of them.
+        let cap = SharedCanvasBytes::new(9_000_000);
+        let barrier = Arc::new(std::sync::Barrier::new(4));
+        let threads: Vec<_> = (0..4)
+            .map(|_| {
+                let (cap, barrier) = (cap.clone(), Arc::clone(&barrier));
+                std::thread::spawn(move || {
+                    let state = DocumentCanvasState::for_worker(&cap);
+                    let canvas = Canvas::new(1000, 1000, false, &state);
+                    let made = canvas.snapshot().is_some();
+                    // Every thread holds its canvas until all have asked.
+                    barrier.wait();
+                    made
+                })
+            })
+            .collect();
+        let made = threads
+            .into_iter()
+            .map(|thread| thread.join().unwrap_or(false))
+            .filter(|made| *made)
+            .count();
+        assert_eq!(made, 2);
+        assert_eq!(cap.used(), 0, "the dropped canvases give their bytes back");
+    }
+
+    #[test]
+    fn a_refused_reserve_takes_nothing_from_either_budget() {
+        let cap = SharedCanvasBytes::new(10);
+        let a = DocumentCanvasState::for_worker(&cap);
+        let b = DocumentCanvasState::for_worker(&cap);
+        assert!(a.reserve_bytes(6));
+        assert!(!b.reserve_bytes(6));
+        assert_eq!((a.used(), b.used(), cap.used()), (6, 0, 6));
+        assert!(b.reserve_bytes(4));
+        assert!(!a.reserve_bytes(1));
+        a.release_bytes(6);
+        assert!(b.reserve_bytes(6));
+        assert_eq!(cap.used(), 10);
+    }
+
+    #[test]
+    fn the_local_limit_holds_before_the_cap_is_touched() {
+        let cap = SharedCanvasBytes::new(u64::MAX);
+        let state = DocumentCanvasState::for_worker(&cap);
+        assert!(!state.reserve_bytes(DOCUMENT_BYTES + 1));
+        assert_eq!(cap.used(), 0);
     }
 }

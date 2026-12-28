@@ -56,6 +56,8 @@ pub(crate) struct TargetData {
     pub(crate) text_track: Option<Box<crate::text_tracks::TrackData>>,
     /// The worker of a `Worker` (`workers.rs`).
     pub(crate) worker: Option<Box<crate::workers::WorkerObject>>,
+    /// The state of an `OffscreenCanvas` (`canvas_offscreen.rs`).
+    pub(crate) offscreen: Option<Box<crate::canvas_offscreen::OffscreenData>>,
 }
 
 impl TargetData {
@@ -96,6 +98,9 @@ impl GenericData for TargetData {
         if let Some(track) = &self.text_track {
             track.trace(tracer);
         }
+        if let Some(offscreen) = &self.offscreen {
+            offscreen.trace(tracer);
+        }
     }
 
     fn heap_size(&self) -> usize {
@@ -105,6 +110,7 @@ impl GenericData for TargetData {
             + self.signal.as_ref().map_or(0, |s| s.heap_size())
             + self.xhr.as_ref().map_or(0, |x| x.heap_size())
             + self.reader.as_ref().map_or(0, |r| r.heap_size())
+            + self.offscreen.as_ref().map_or(0, |o| o.heap_size())
     }
 }
 

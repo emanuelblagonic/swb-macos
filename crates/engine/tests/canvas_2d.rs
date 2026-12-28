@@ -374,7 +374,7 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
     (
         "canvas-getcontext",
         "transferControl",
-        "OffscreenCanvas (not in M18)",
+        "transferControlToOffscreen (not planned: ADR 0071 section 8)",
     ),
     (
         "canvas-getcontext",

@@ -245,7 +245,8 @@ fn load_source(
             (data.width, data.height, Pixels::ImageData(data))
         }
         Source::HTMLImageElement(node) => {
-            let draw = crate::state::engine_mut(cx.rt)?.image_pixels(node);
+            // An SVG image is no texture source (ADR 0071 section 9): `InvalidValue`.
+            let draw = crate::state::engine_mut(cx.rt)?.image_pixels(node, (300.0, 150.0));
             let crate::ImageDraw::Pixels(image) = draw else {
                 ctx(cx, this)?.error(ErrorCode::InvalidValue);
                 return Ok(None);

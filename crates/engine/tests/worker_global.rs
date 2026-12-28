@@ -63,10 +63,10 @@ const MISSING: &str = "\
     GPUUncapturedErrorEvent GPUValidationError HID HIDConnectionEvent HIDDevice \
     HIDInputReportEvent IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex \
     IDBKeyRange IDBObjectStore IDBOpenDBRequest IDBRecord IDBRequest IDBTransaction \
-    IDBVersionChangeEvent IdleDetector ImageBitmap ImageBitmapRenderingContext \
+    IDBVersionChangeEvent IdleDetector ImageBitmapRenderingContext \
     ImageDecoder ImageTrack ImageTrackList Lock LockManager MediaCapabilities \
     MediaSource MediaSourceHandle NavigationPreloadManager NavigatorUAData Notification \
-    Observable OffscreenCanvas OffscreenCanvasRenderingContext2D Origin \
+    Observable Origin \
     PeriodicSyncManager PermissionStatus Permissions \
     PressureObserver PressureRecord PushManager PushSubscription PushSubscriptionOptions \
     QuotaExceededError RTCDataChannel RTCEncodedAudioFrame RTCEncodedVideoFrame \
@@ -100,7 +100,6 @@ const MISSING_MEMBERS: &[(&str, &[&str])] = &[
         "WorkerGlobalScope",
         &[
             "caches",
-            "createImageBitmap",
             "crossOriginIsolated",
             "fonts",
             "indexedDB",
@@ -135,9 +134,7 @@ const NO_API: &str = "the API is missing";
 const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ("worker-global-scope", "/bc", "\"undefined\"", NO_API),
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/cib", "\"undefined\"", NO_API),
     ("worker-global-scope", "/idb", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/off", "\"undefined\"", NO_API),
     ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),
     ("worker-global-scope", "/ws", "\"undefined\"", NO_API),
     (

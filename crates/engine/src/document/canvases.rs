@@ -132,10 +132,16 @@ impl DocumentState {
     }
 
     /// What the `img` element `node` gives `drawImage` of Canvas 2D: its
-    /// raster pixels if it is complete and decoded; nothing if it is not
-    /// complete, has no `src` or shows an SVG image; the "broken" state if
-    /// it is complete with a `src` and no image (a failed load).
-    pub(crate) fn image_pixels(&mut self, node: NodeId) -> swb_web::ImageDraw {
+    /// raster pixels if it is complete and decoded; the size of an SVG
+    /// image ([`DocumentState::vector_pixels`] draws it); nothing if it is
+    /// not complete or has no `src`; the "broken" state if it is complete
+    /// with a `src` and no image (a failed load). `default_size` is the
+    /// size of an SVG image that has none (ADR 0071 section 9).
+    pub(crate) fn image_pixels(
+        &mut self,
+        node: NodeId,
+        default_size: (f32, f32),
+    ) -> swb_web::ImageDraw {
         use swb_web::ImageDraw;
         let info = self.image_info(node);
         if !info.complete {
@@ -147,6 +153,17 @@ impl DocumentState {
         let drawn = self.images.draw_raster(node, &info.current_src);
         self.sweep_blob_images(false);
         let Some((pixels, origin_clean)) = drawn else {
+            if let Some(natural) = self.vector_natural_size(node, &info.current_src) {
+                let both = natural.width.is_some() && natural.height.is_some();
+                let one = natural.width.is_some() || natural.height.is_some();
+                let (width, height) = natural.concrete(default_size);
+                return ImageDraw::Vector(swb_web::VectorDraw {
+                    width,
+                    height,
+                    has_width_and_height: both,
+                    has_size: both || (one && natural.ratio.is_some()),
+                });
+            }
             let loaded = self.images.is_loaded(node, &info.current_src);
             return if loaded || info.current_src.is_empty() {
                 ImageDraw::Nothing
@@ -170,6 +187,38 @@ impl DocumentState {
             pixels,
             width,
             height,
+            origin_clean,
+        })
+    }
+
+    /// The density-corrected natural size of the SVG image that the `img` element `node` shows
+    /// (its request is for `url`); `None` for a raster image or no image.
+    fn vector_natural_size(&self, node: NodeId, url: &str) -> Option<swb_layout::NaturalSize> {
+        let (image, _) = self.images.drawn_image(node, url)?;
+        if !image.is_vector() {
+            return None;
+        }
+        let density = self.image_density(node);
+        Some(crate::resources::density_corrected(
+            image.natural_size(),
+            density,
+        ))
+    }
+
+    /// The SVG image that the `img` element `node` shows, at about `size` pixels.
+    pub(crate) fn vector_pixels(
+        &mut self,
+        node: NodeId,
+        draw: swb_web::VectorDraw,
+        size: (u32, u32),
+    ) -> Option<swb_web::ImagePixels> {
+        let url = self.image_info(node).current_src;
+        let (image, origin_clean) = self.images.drawn_image(node, &url)?;
+        let cache = swb_paint::ImageSource::vector_cache(&self.images)?;
+        Some(swb_web::ImagePixels {
+            pixels: image.vector_pixels((draw.width, draw.height), size, cache)?,
+            width: draw.width as u32,
+            height: draw.height as u32,
             origin_clean,
         })
     }

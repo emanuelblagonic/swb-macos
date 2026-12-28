@@ -123,10 +123,11 @@ use composited::Composited;
 #[doc(hidden)]
 pub use cull::{CullCounts, cull_counts};
 pub use frame::FrameContent;
+pub(crate) use geometry::render_size;
 use geometry::{
-    AlphaMask, blit_mask, clip_mask, is_tiled, push_rounded_rect, render_size, rounded_rect_path,
-    scale_radii, shade, skia_rect, snap, snap_by_size, snap_out, solid_paint, subpixel_position,
-    to_skia_color, vector_render_size,
+    AlphaMask, blit_mask, clip_mask, is_tiled, push_rounded_rect, rounded_rect_path, scale_radii,
+    shade, skia_rect, snap, snap_by_size, snap_out, solid_paint, subpixel_position, to_skia_color,
+    vector_render_size,
 };
 use gradient::GradientRef;
 #[cfg(test)]

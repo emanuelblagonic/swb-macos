@@ -20,13 +20,15 @@ fn member(
     name: &'static str,
     body: impl FnOnce(&mut Runtime, Platform) -> b::Result<Value>,
 ) -> VmResult<NativeReturn> {
+    let interface =
+        super::this_context(rt, call).map_or("CanvasRenderingContext2D", |(_, name)| name);
     b::glue::run(
         rt,
         call,
-        Context::Operation("CanvasRenderingContext2D", name),
+        Context::Operation(interface, name),
         g::DOM_EXCEPTION,
         |rt| {
-            let this = b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D)?;
+            let (this, _) = super::this_context(rt, call)?;
             body(rt, this)
         },
     )

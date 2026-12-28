@@ -108,8 +108,11 @@ mod animations;
 mod base64;
 pub mod bindings;
 mod canvas_2d;
+mod canvas_bitmap;
 mod canvas_blob;
+mod canvas_offscreen;
 mod canvas_path2d;
+mod canvas_source;
 mod caret;
 mod clipboard;
 mod clock;
@@ -204,7 +207,7 @@ pub use host::{
     PointerLockCall, PointerLockFire, PointerLockRejection, PointerLockSettle, RangeTextMode,
     RetiredFrame, ScriptFontFace, ScrollAlign, ScrollMetrics, ScrollRequest, SelectionKey,
     SelectionRange, SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo, SourceState,
-    StepError, SubmissionValue, SvgTimelineCommand, Viewport,
+    StepError, SubmissionValue, SvgTimelineCommand, VectorDraw, Viewport,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};

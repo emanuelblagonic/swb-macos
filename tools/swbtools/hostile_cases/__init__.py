@@ -64,6 +64,7 @@ MODULES = (
     "canvas",
     "canvas_paths",
     "canvas_effects",
+    "canvas_bitmaps",
     "virtual_time",
     "avif",
     "animated",

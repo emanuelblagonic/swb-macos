@@ -725,3 +725,40 @@ fn the_gradient_fast_path_equals_the_general_path() {
     };
     assert_eq!(render(false), render(true));
 }
+
+#[test]
+fn take_bitmap_gives_the_pixels_and_leaves_a_transparent_bitmap() {
+    let budget = DocumentCanvasState::default();
+    let mut canvas = Canvas::new(2, 1, false, &budget);
+    canvas.state_mut().fill = red();
+    canvas.fill_rect(0.0, 0.0, 1.0, 1.0);
+    let taken = canvas.take_bitmap().expect("a bitmap");
+    assert_eq!(taken.data(), [255, 0, 0, 255, 0, 0, 0, 0]);
+    assert_eq!(d(&canvas, 0, 0, 2, 1), "00000000*2");
+    // The state stays; the bytes of the canvas stay charged once.
+    assert_eq!(canvas.state().fill.color, [255, 0, 0, 255]);
+    assert_eq!(budget.used(), 8);
+    // An opaque canvas gets opaque black.
+    let mut opaque = Canvas::new(1, 1, true, &budget);
+    opaque.take_bitmap().expect("a bitmap");
+    assert_eq!(d(&opaque, 0, 0, 1, 1), "000000ff");
+}
+
+#[test]
+fn a_canvas_past_the_limits_has_no_bitmap_to_take() {
+    let budget = DocumentCanvasState::default();
+    let mut canvas = Canvas::new(40_000, 1, false, &budget);
+    assert!(canvas.take_bitmap().is_none());
+    assert!(
+        !canvas.lacks_bitmap(),
+        "a size past the limits is no missing bitmap"
+    );
+    let mut empty = Canvas::new(0, 5, false, &budget);
+    assert!(empty.take_bitmap().is_none());
+    assert!(bitmap_size_allowed(32_767, 2_048));
+    assert!(!bitmap_size_allowed(32_768, 1));
+    assert!(!bitmap_size_allowed(32_767, 32_767));
+    assert!(!bitmap_size_allowed(0, 1));
+    let small = DocumentCanvasState::new(4);
+    assert!(Canvas::new(2, 2, false, &small).lacks_bitmap());
+}

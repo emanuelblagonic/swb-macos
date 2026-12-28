@@ -45,6 +45,27 @@ impl NaturalSize {
             ratio: (width > 0.0 && height > 0.0).then(|| width / height),
         }
     }
+
+    /// The size in CSS px without any other constraint: the default sizing
+    /// algorithm (<https://www.w3.org/TR/css-images-3/#default-sizing>), except
+    /// that an image with only a ratio is contained in the default size.
+    /// `naturalWidth` and `naturalHeight` say it with [`DEFAULT_OBJECT_SIZE`], and a
+    /// canvas draws an image with its own size as the default (Chromium 148,
+    /// measured, probe `canvas-2d-bitmaps.json`).
+    pub fn concrete(&self, default: (f32, f32)) -> (f32, f32) {
+        match (self.width, self.height, self.ratio) {
+            (Some(width), Some(height), _) => (width, height),
+            (Some(width), None, Some(ratio)) => (width, width / ratio),
+            (None, Some(height), Some(ratio)) => (height * ratio, height),
+            (Some(width), None, None) => (width, default.1),
+            (None, Some(height), None) => (default.0, height),
+            (None, None, Some(ratio)) => {
+                let width = default.0.min(default.1 * ratio);
+                (width, width / ratio)
+            }
+            (None, None, None) => default,
+        }
+    }
 }
 
 /// The natural size of an image that is not loaded or is broken.
@@ -376,6 +397,24 @@ mod tests {
             height,
             ratio,
         }
+    }
+
+    #[test]
+    fn the_concrete_size_follows_the_default_sizing() {
+        let default = (400.0, 300.0);
+        let size = |w, h, r| natural(w, h, r).concrete(default);
+        assert_eq!(size(Some(20.0), Some(40.0), Some(0.5)), (20.0, 40.0));
+        assert_eq!(size(Some(20.0), None, Some(0.5)), (20.0, 40.0));
+        assert_eq!(size(None, Some(20.0), Some(0.5)), (10.0, 20.0));
+        // Only a ratio: contained in the default size.
+        assert_eq!(size(None, None, Some(0.5)), (150.0, 300.0));
+        assert_eq!(size(None, None, Some(4.0)), (400.0, 100.0));
+        // One side without a ratio: the other side is the default's.
+        assert_eq!(size(Some(20.0), None, None), (20.0, 300.0));
+        assert_eq!(size(None, Some(20.0), None), (400.0, 20.0));
+        assert_eq!(size(None, None, None), default);
+        // A zero size stays.
+        assert_eq!(size(Some(0.0), Some(0.0), None), (0.0, 0.0));
     }
 
     // Expected values measured with Chromium 148 (SVG images in a 400 px

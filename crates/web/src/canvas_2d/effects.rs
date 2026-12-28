@@ -39,7 +39,7 @@ pub(super) fn set_shadow_color(rt: &mut Runtime, this: Platform, value: &str) ->
 pub(super) fn set_filter(rt: &mut Runtime, this: Platform, value: &str) -> b::Result<()> {
     let element = data_of(rt, this)?.element;
     let font_size = with_canvas(rt, this, |c| c.state().text.font.size)?;
-    if let Some(filter) = engine_mut(rt)?.canvas_filter(value, Some(element), font_size) {
+    if let Some(filter) = engine_mut(rt)?.canvas_filter(value, element, font_size) {
         with_canvas(rt, this, |c| c.state_mut().filter = filter)?;
     }
     Ok(())

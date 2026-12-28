@@ -14,9 +14,11 @@
 //
 // swb cut this file to what it implements (ADR 0051, 0052, 0071):
 // `ImageData`, the 2D context without the members that are listed as missing
-// below, `CanvasGradient`, `CanvasPattern`, `TextMetrics` and `Path2D`.
-// Missing (later steps of M26): `drawFocusIfNeeded`, `ImageBitmap`,
-// `OffscreenCanvas`, `createImageBitmap`. `toBlob` is in the partial
+// below, `CanvasGradient`, `CanvasPattern`, `TextMetrics`, `Path2D`,
+// `ImageBitmap` with `createImageBitmap`, and `OffscreenCanvas` with its 2D
+// context. Missing: `drawFocusIfNeeded`, `transferControlToOffscreen`, the
+// `ImageBitmapRenderingContext` and the WebGL contexts of an
+// `OffscreenCanvas` (`getContext` answers `null`). `toBlob` is in the partial
 // `HTMLCanvasElement` below, the shadows and `filter` in the mixins. A member
 // that is not here does not exist for scripts.
 //
@@ -27,6 +29,10 @@
 //   take `any` and convert by hand: the styles, `createPattern`, `fill`,
 //   `stroke`, `clip`, `isPointInPath`, `isPointInStroke`, `roundRect`,
 //   `drawImage`, the `Path2D` constructor and `addPath`.
+// - `createImageBitmap` is `[SwbCustom]`: its two overloads and its sources are
+//   told apart by hand (ADR 0071 section 8). `OffscreenCanvas` takes
+//   `unsigned long` sizes (Chromium 148; the standard says `unsigned long
+//   long`), and `getContext` of it has Chromium's `OffscreenRenderingContextType`.
 // - `drawImage` is one operation with the arguments of its first overload
 //   (its three forms, with 3, 5 and 9 or more arguments, are told apart by
 //   hand: the first argument is taken as `any` and checked as a canvas or
@@ -85,6 +91,73 @@ CanvasRenderingContext2D includes CanvasPath;
 CanvasRenderingContext2D includes CanvasTextDrawing;
 CanvasRenderingContext2D includes CanvasTextDrawingStyles;
 CanvasRenderingContext2D includes CanvasPathDrawingStyles;
+
+[Exposed=(Window,Worker)]
+interface OffscreenCanvasRenderingContext2D {
+  readonly attribute OffscreenCanvas canvas;
+};
+OffscreenCanvasRenderingContext2D includes CanvasSettings;
+OffscreenCanvasRenderingContext2D includes CanvasState;
+OffscreenCanvasRenderingContext2D includes CanvasTransform;
+OffscreenCanvasRenderingContext2D includes CanvasCompositing;
+OffscreenCanvasRenderingContext2D includes CanvasImageSmoothing;
+OffscreenCanvasRenderingContext2D includes CanvasFillStrokeStyles;
+OffscreenCanvasRenderingContext2D includes CanvasShadowStyles;
+OffscreenCanvasRenderingContext2D includes CanvasFilters;
+OffscreenCanvasRenderingContext2D includes CanvasRect;
+OffscreenCanvasRenderingContext2D includes CanvasDrawPath;
+OffscreenCanvasRenderingContext2D includes CanvasDrawImage;
+OffscreenCanvasRenderingContext2D includes CanvasImageData;
+OffscreenCanvasRenderingContext2D includes CanvasPath;
+OffscreenCanvasRenderingContext2D includes CanvasTextDrawing;
+OffscreenCanvasRenderingContext2D includes CanvasTextDrawingStyles;
+OffscreenCanvasRenderingContext2D includes CanvasPathDrawingStyles;
+
+[Exposed=(Window,Worker)]
+interface ImageBitmap {
+  readonly attribute unsigned long width;
+  readonly attribute unsigned long height;
+  undefined close();
+};
+
+enum ImageOrientation { "from-image", "flipY", "none" };
+enum PremultiplyAlpha { "none", "premultiply", "default" };
+enum ColorSpaceConversion { "none", "default" };
+enum ResizeQuality { "pixelated", "low", "medium", "high" };
+
+// The members are in the order in which a script's getters run (Chromium 148,
+// measured: the names in alphabetical order).
+dictionary ImageBitmapOptions {
+  ColorSpaceConversion colorSpaceConversion = "default";
+  ImageOrientation imageOrientation = "from-image";
+  PremultiplyAlpha premultiplyAlpha = "default";
+  [EnforceRange] unsigned long resizeHeight;
+  ResizeQuality resizeQuality = "low";
+  [EnforceRange] unsigned long resizeWidth;
+};
+
+partial interface mixin WindowOrWorkerGlobalScope {
+  [SwbCustom] Promise<ImageBitmap> createImageBitmap(any image, optional any options);
+};
+
+dictionary ImageEncodeOptions {
+  DOMString type = "image/png";
+  unrestricted double quality = 1.0;
+};
+
+enum OffscreenRenderingContextType { "2d", "bitmaprenderer", "webgl", "webgl2", "webgpu" };
+
+[Exposed=(Window,Worker)]
+interface OffscreenCanvas : EventTarget {
+  constructor([EnforceRange] unsigned long width, [EnforceRange] unsigned long height);
+  attribute [EnforceRange] unsigned long width;
+  attribute [EnforceRange] unsigned long height;
+  object? getContext(OffscreenRenderingContextType contextType, optional any options = null);
+  ImageBitmap transferToImageBitmap();
+  Promise<Blob> convertToBlob(optional ImageEncodeOptions options = {});
+  attribute EventHandler oncontextlost;
+  attribute EventHandler oncontextrestored;
+};
 
 interface mixin CanvasShadowStyles {
   attribute unrestricted double shadowOffsetX; // (default 0)

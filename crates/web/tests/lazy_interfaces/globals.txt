@@ -61,6 +61,8 @@ JSON:dwc
 console:dwc
 Promise:dwc
 CanvasRenderingContext2D:dwc
+OffscreenCanvasRenderingContext2D:dwc
+ImageBitmap:dwc
 TextMetrics:dwc
 CanvasPattern:dwc
 Path2D:dwc
@@ -303,6 +305,7 @@ clearInterval:dwec
 clearTimeout:dwec
 close:dwec
 confirm:dwec
+createImageBitmap:dwec
 fetch:dwec
 focus:dwec
 getComputedStyle:dwec
@@ -543,6 +546,7 @@ FormDataEvent:dwc
 XPathResult:dwc
 XPathExpression:dwc
 XPathEvaluator:dwc
+OffscreenCanvas:dwc
 Clipboard:dwc
 FontFaceSet:dwc
 FontFaceSetLoadEvent:dwc

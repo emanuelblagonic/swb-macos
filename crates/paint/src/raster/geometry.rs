@@ -31,7 +31,7 @@ pub(super) fn vector_render_size(device: Rect) -> Option<IntSize> {
 }
 
 /// [`vector_render_size`] with at most `max_pixels` pixels.
-pub(super) fn render_size(device: Rect, max_pixels: u32) -> Option<IntSize> {
+pub(crate) fn render_size(device: Rect, max_pixels: u32) -> Option<IntSize> {
     let valid = |v: f32| v > 0.0 && v.is_finite();
     if !(valid(device.width) && valid(device.height)) {
         return None;

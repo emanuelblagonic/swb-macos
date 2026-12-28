@@ -52,6 +52,11 @@ pub struct WorkerHost {
     origin: WorkerOrigin,
     /// `None` for a worker without a thread: each request fails.
     network: Option<HostNetwork>,
+    /// The budgets of the worker's canvases (`OffscreenCanvas`, bitmaps and patterns): its
+    /// own, and the cap that the workers of the page share (ADR 0071 section 8).
+    canvas_budget: swb_canvas::DocumentCanvasState,
+    /// The system's fonts for canvas text, loaded at the first use.
+    canvas_fonts: Option<swb_text::FontContext>,
 }
 
 impl WorkerHost {
@@ -71,6 +76,8 @@ impl WorkerHost {
             url,
             origin,
             network: None,
+            canvas_budget: swb_canvas::DocumentCanvasState::default(),
+            canvas_fonts: None,
         }
     }
 
@@ -80,7 +87,9 @@ impl WorkerHost {
             document: Document::new(),
             url,
             origin,
+            canvas_budget: swb_canvas::DocumentCanvasState::for_worker(&network.pool.canvas_bytes),
             network: Some(network),
+            canvas_fonts: None,
         }
     }
 
@@ -128,6 +137,51 @@ impl EngineHost for WorkerHost {
 
     fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
         crate::document::canvas_hooks::svg_path(data)
+    }
+
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        Some(self.canvas_budget.clone())
+    }
+
+    fn begin_task(&mut self) {
+        self.canvas_budget.begin_task();
+    }
+
+    fn with_canvas_fonts(&mut self, f: &mut dyn FnMut(&mut swb_text::FontContext)) -> bool {
+        f(self
+            .canvas_fonts
+            .get_or_insert_with(swb_text::FontContext::system));
+        true
+    }
+
+    fn canvas_filter(
+        &mut self,
+        value: &str,
+        _element: Option<NodeId>,
+        font_size: f32,
+    ) -> Option<swb_canvas::FilterState> {
+        crate::document::canvas_hooks::filter_state(
+            value,
+            &swb_style::ComputedStyle::initial(),
+            font_size,
+        )
+    }
+
+    fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
+        crate::document::canvas_hooks::decode_image(data)
+    }
+
+    fn encode_image(
+        &mut self,
+        pixels: &swb_canvas::Pixmap,
+        mime: &str,
+        quality: Option<f64>,
+    ) -> Option<Vec<u8>> {
+        crate::document::canvas_hooks::encode_image(pixels, mime, quality)
+    }
+
+    fn blank_canvas_png(&mut self, (width, height): (u32, u32)) -> Option<Vec<u8>> {
+        swb_canvas::Canvas::blank_png(width, height, &self.canvas_budget)
     }
 
     fn content_type(&self) -> &'static str {

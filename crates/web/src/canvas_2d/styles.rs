@@ -16,7 +16,7 @@ use super::pattern::pattern_of;
 use super::{ContextData, GRADIENTS_PRUNE, data_of, with_canvas};
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
 use crate::generated as g;
-use crate::state::{WebState, engine_mut};
+use crate::state::WebState;
 
 /// The most entries of the cache of parsed `fillStyle` strings of a
 /// context; a full cache starts over.
@@ -30,8 +30,8 @@ const SHORT_STRING: usize = 64;
 struct GradientData {
     gradient: Rc<Gradient>,
     /// The canvas element that made it (`currentcolor` in a stop is its
-    /// color).
-    element: NodeId,
+    /// color), `None` for an `OffscreenCanvas` (black).
+    element: Option<NodeId>,
 }
 
 impl GenericData for GradientData {
@@ -47,13 +47,16 @@ impl GenericData for GradientData {
 // ----- fillStyle -----
 
 /// The fill style of a parsed color: `currentcolor` (alone or in a mix) is
-/// the canvas element's `color` now (black if it has no style).
-pub(super) fn fill_of(rt: &mut Runtime, element: NodeId, color: Color) -> VmResult<FillStyle> {
+/// the canvas element's `color` now (black if it has no style, also for an
+/// `OffscreenCanvas`).
+pub(super) fn fill_of(
+    rt: &mut Runtime,
+    element: Option<NodeId>,
+    color: Color,
+) -> VmResult<FillStyle> {
     let current = match color {
         Color::Rgba(_) => swb_style::Rgba::BLACK,
-        _ => engine_mut(rt)?
-            .computed_style(element, None)
-            .map_or(swb_style::Rgba::BLACK, |s| s.color),
+        _ => super::element_style(rt, element)?.map_or(swb_style::Rgba::BLACK, |s| s.color),
     };
     let (rgba, text) = swb_style::canvas_color_parts(color, current);
     Ok(FillStyle {
@@ -145,13 +148,15 @@ pub(super) fn set_style(
     call: &NativeCall,
     which: Which,
 ) -> VmResult<NativeReturn> {
+    let interface =
+        super::this_context(rt, call).map_or("CanvasRenderingContext2D", |(_, name)| name);
     b::glue::run(
         rt,
         call,
-        Context::Setter("CanvasRenderingContext2D", which.name()),
+        Context::Setter(interface, which.name()),
         g::DOM_EXCEPTION,
         |rt| {
-            let this = b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D)?;
+            let (this, _) = super::this_context(rt, call)?;
             let value = rt.arg(call, 0);
             if let Value::Object(object) = value
                 && rt.implements(value, g::CANVAS_GRADIENT)
@@ -202,13 +207,15 @@ pub(super) fn get_style(
     call: &NativeCall,
     which: Which,
 ) -> VmResult<NativeReturn> {
+    let interface =
+        super::this_context(rt, call).map_or("CanvasRenderingContext2D", |(_, name)| name);
     b::glue::run(
         rt,
         call,
-        Context::Getter("CanvasRenderingContext2D", which.name()),
+        Context::Getter(interface, which.name()),
         g::DOM_EXCEPTION,
         |rt| {
-            let this = b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D)?;
+            let (this, _) = super::this_context(rt, call)?;
             let fill = with_canvas(rt, this, |canvas| which.style(canvas.state()).clone())?;
             if let Some(gradient) = &fill.gradient
                 && let Some(object) = data_of(rt, this)?.gradients.get(&gradient.id())

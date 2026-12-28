@@ -361,6 +361,16 @@ fn image_size(cx: &mut Cx<'_>, this: NodeId, name: &str, horizontal: bool) -> b:
         // `as` saturates.
         return Ok((value + 0.5).floor().min(MAX_RENDERED_IMAGE_SIZE) as u32);
     }
+    // An image that is not rendered has the size of its attribute, else its natural size
+    // (Chromium 148, measured: `new Image()` after `onload`).
+    if attribute(cx, this, name)?.is_none() {
+        let info = engine_mut(cx.rt)?.image_info(this);
+        return Ok(if horizontal {
+            info.natural_width
+        } else {
+            info.natural_height
+        });
+    }
     b::reflect::get_unsigned_long::<WebState>(
         cx,
         this,

@@ -4,6 +4,23 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M26 step 8b, bitmaps, offscreen canvases, SVG images
+
+- The fork's `ImageBitmap`, `OffscreenCanvas` and SVG images on canvases
+  (3c61292c, a273dbfe; ADR 0071 sections 8 to 10), measured again in
+  Chromium 148 (probe `canvas-2d-bitmaps.json`): the crop numbers wrap as
+  `long`s, a missing resize side rounds up, `low` and `medium` resizing
+  are equal, `none` and `from-image` both apply the Exif orientation, a
+  canvas draws an SVG without a size at its own size, and `convertToBlob`
+  settles after a `setTimeout(0)`.
+- The two 2D context interfaces share one implementation
+  (`context_members!`); a worker gets a canvas budget and the system
+  fonts at its first text.
+- Decision: the dedicated workers of one page share one canvas budget of
+  512 MiB (the review found 128 workers with 512 MiB each). The system
+  fonts of workers stay one copy per worker: sharing them needs a
+  thread-safe `FontContext` (backlog).
+
 ## 2026-12-28: M26 step 8a, canvas shadows, filter and exports
 
 - The fork's canvas layers, filters and encoders (3c61292c, ADR 0071

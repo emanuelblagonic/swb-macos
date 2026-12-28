@@ -1,7 +1,7 @@
 # ADR 0071: The rest of the 2D canvas
 
-- Status: accepted (M26 step 7: sections 1 to 4; step 8a: sections 5 to 7; step 8b adds the sections after 7)
-- Date: 2026-12-27 (step 8a: 2026-12-28)
+- Status: accepted (M26 step 7: sections 1 to 4; step 8a: sections 5 to 7; step 8b: sections 8 to 10)
+- Date: 2026-12-27 (steps 8a and 8b: 2026-12-28)
 - Applies to: `crates/canvas/src/` (`text.rs`, `measure.rs`, `path2d.rs`, `pattern.rs`,
   `paths.rs`, `path.rs`, `raster.rs`, `strokes.rs`, `document.rs`, `lib.rs`),
   `crates/web/src/canvas_2d.rs`, `crates/web/src/canvas_2d/` (`text_members.rs`,
@@ -11,9 +11,13 @@
   `crates/engine/src/document/canvas_hooks.rs`; step 8a: `crates/canvas/src/layer.rs`,
   `crates/canvas/src/png.rs`, `crates/web/src/canvas_2d/effects.rs`,
   `crates/web/src/canvas_blob.rs`, `crates/style/src/cssom/canvas_filter.rs`,
-  `crates/paint/src/canvas_export.rs`
+  `crates/paint/src/canvas_export.rs`; step 8b: `crates/web/src/canvas_source.rs`,
+  `crates/web/src/canvas_bitmap.rs`, `crates/web/src/canvas_offscreen.rs`,
+  `crates/engine/src/document/canvases.rs`, `crates/engine/src/workers/host.rs`,
+  `crates/paint/src/image.rs`, `crates/layout/src/replaced.rs`
 - Amends: ADR 0051 (the canvas members that it says are missing: `measureText`, the text
-  styles, `createPattern`, `Path2D`, `roundRect`, the shadows, `filter` and `toBlob`; the
+  styles, `createPattern`, `Path2D`, `roundRect`, the shadows, `filter`, `toBlob`,
+  `ImageBitmap`, `OffscreenCanvas` and `createImageBitmap`; SVG images as sources; the
   `top` baseline; `toDataURL` gave only PNG) and ADR 0052 (`strokeText`, `isPointInStroke`)
 - Source of the design: the swb-macos fork (CONTRIBUTORS.md), commit `3c61292c` (its ADR 0167).
   The code is adapted; every value is measured again in Chromium 148 on Linux. The fork's
@@ -305,6 +309,173 @@ of the 512 MiB of the document: about 21 Mpx. The WebP format holds at most 16,3
 wider or higher canvas gives `data:,` and `null` as WebP (a canvas of 32,767 x 100 px exports as
 JPEG and PNG). A PNG keeps its limits (ADR 0051 section 7).
 
+### 8. `ImageBitmap`, `createImageBitmap` and `OffscreenCanvas`
+
+**Sources** (`crates/web/src/canvas_source.rs`, shared by `drawImage`, `createPattern` and
+`createImageBitmap`): an `HTMLCanvasElement` (also one without a context: transparent, of its
+size), an `OffscreenCanvas`, an `ImageBitmap`, an `HTMLImageElement` (raster or SVG, section 9),
+and for `createImageBitmap` also an `ImageData` and a `Blob` (or `File`). An `HTMLVideoElement`
+and an SVG `image` element are sources that draw nothing: swb gives no video frame, so
+`createImageBitmap` of a video is an `InvalidStateError`, as in Chromium for a video without
+data (departure for a video that plays). The `TypeError` for another value names the types in
+Chromium's order, which differs by member (`drawImage` of a window context, `drawImage` of an
+offscreen context and `createPattern`, `createImageBitmap`: measured, `bm-sources`,
+`oc-worker`).
+
+**`createImageBitmap(image, options)` and `(image, sx, sy, sw, sh, options)`** are on `Window`
+and `WorkerGlobalScope` (the mixin `WindowOrWorkerGlobalScope`, `[SwbCustom]`). Measured in
+Chromium 148 (probe `canvas-2d-bitmaps.json`, 15 cases, three byte-identical runs):
+
+- Every error is a rejection. No argument: `TypeError` "1 argument required"; three or four
+  arguments: `TypeError` "Overload resolution failed."; two arguments with a number as the
+  options: `TypeError` for `ImageBitmapOptions`; a seventh argument is ignored. The source type
+  is checked first, then the crop, then the options (read in the order `colorSpaceConversion`,
+  `imageOrientation`, `premultiplyAlpha`, `resizeHeight`, `resizeQuality`, `resizeWidth`).
+- The crop numbers are `long`s that wrap (not enforced): `2^32 + 1` is 1, `NaN` is 0, a fraction
+  is cut toward 0. A width or height of 0 is a `RangeError` "The crop rect width is 0."; a
+  negative size moves the origin (`[3, 2, -2, -2]` is the rectangle at 1, 0). The part outside
+  the image is transparent black.
+- `resizeWidth` and `resizeHeight` are `[EnforceRange] unsigned long` (`TypeError`s of the
+  converter); a value of 0 (also `null`) is an `InvalidStateError` "The ImageBitmap could not be
+  allocated." (as a size past the limits of a bitmap). With one of them given, the other keeps the
+  ratio of the crop and is rounded up (`3 x 2` with `resizeHeight: 1` is `2 x 1`).
+- `resizeQuality`: `pixelated` is nearest neighbour; `low`, `medium` and the default are
+  bilinear (equal in Chromium); `high` is the bicubic filter of `imageSmoothingQuality`. A crop
+  that is resized is cut out first, so that the resize does not read the pixels around it.
+- `imageOrientation: "flipY"` flips after the crop. The Exif orientation of a file is applied
+  for `"from-image"`, `"none"` and the default alike (the three give the same pixels: measured
+  for all eight orientations, `bm-exif`; M25 step 4 decodes it). `premultiplyAlpha` and
+  `colorSpaceConversion` change no pixel that a canvas can read (measured), so swb stores
+  premultiplied sRGB pixels for every value.
+- The source is read at the call: a canvas or an `ImageData` that changes after it does not change
+  the bitmap. A bitmap without a crop, flip or resize shares the pixels of its source (they are
+  immutable; a canvas copies its bitmap at the next draw).
+- Errors of the sources (`InvalidStateError`, no "Failed to execute" prefix for the decoder):
+  a canvas of width or height 0 "The image source's width is 0." (the width first); an
+  `OffscreenCanvas` without a context "The ImageBitmap could not be allocated."; an image that is
+  not complete, has no `src`, a video, a closed bitmap or an SVG `image` element "The image source
+  is not usable."; a broken image "The HTMLImageElement provided is in the 'broken' state."; a
+  blob that is no raster image (also an SVG blob) "The source image could not be decoded."; an
+  `ImageData` with a detached buffer "The source data has been detached.".
+- The bitmap keeps the origin-clean flag of its source; a bitmap of a tainted canvas, and a bitmap
+  of a cross-origin image, taint a canvas that draws them (`bm-taint`).
+
+**`ImageBitmap`** has `width`, `height` and `close()`; `close()` makes the sizes 0 and frees the
+bytes at once (twice is fine). `drawImage` and `createPattern` of a closed bitmap throw an
+`InvalidStateError` "The image source is detached" (also before the check of the repetition
+string), `createImageBitmap` of it "not usable". It is no message value in M26: `postMessage` and
+`structuredClone` of a bitmap throw a `DataCloneError` (departure).
+
+**`OffscreenCanvas`** (`canvas_offscreen.rs`) is an `EventTarget` in windows and dedicated
+workers. `new OffscreenCanvas(w, h)` takes two `[EnforceRange] unsigned long`s (Chromium 148:
+32 bits; the fork's 64 are Chrome 159's); `width` and `height` set the size, which clears the
+bitmap and resets the context state. `getContext('2d', options)` makes an
+`OffscreenCanvasRenderingContext2D` (the same object at each call; `getContextAttributes()` and
+the settings as for the element, `alpha: false` makes an opaque canvas); its members are those
+of `CanvasRenderingContext2D` without `drawFocusIfNeeded` (the two interfaces include the same
+mixins, and the members are implemented once, `context_members!` in `canvas_2d.rs`; `canvas` is
+the `OffscreenCanvas`). The other types of the enumeration (`bitmaprenderer`, `webgl`, `webgl2`,
+`webgpu`) answer `null`: swb has none of these contexts there; a value outside the enumeration is
+a `TypeError` of Chromium's message. `currentcolor` is black; a `font` with a relative unit
+takes the initial style. Text, shadows, `filter`, patterns and `Path2D` work as in a window; a
+worker has system fonts for canvas text (`WorkerHost::with_canvas_fonts`, loaded at the first
+use).
+
+- `transferToImageBitmap()` gives the bitmap as an `ImageBitmap` and leaves a transparent one;
+  the state of the context stays (measured). Without a context it is an `InvalidStateError`
+  "Cannot transfer an ImageBitmap from an OffscreenCanvas with no context"; with a size of 0 (or
+  past the limits) an `UnknownError` "ImageBitmap construction failed" (the fork said
+  `InvalidStateError`).
+- `convertToBlob({type, quality})` encodes at the call (as `toBlob`, section 6) and settles its
+  promise in a later task, after a `setTimeout(0)` that was queued with it (`order`: `sync, micro,
+  t0, blob`; the delay is that of `toBlob`). `quality` is 1 by default (a JPEG of `{quality:
+  undefined}` is the one of quality 1) and a value outside 0 to 1 is 0.92. The rejections:
+  `IndexSizeError` "The size of "OffscreenCanvas" is zero." (first), `InvalidStateError`
+  ""OffscreenCanvas" has no rendering context.", `SecurityError` "Tainted "OffscreenCanvas" may not
+  be exported." for a canvas that is not origin-clean. An encoder that the budget refuses is an
+  `EncodingError` (not measurable).
+- An `OffscreenCanvas` as a source: a draw of it needs a size (`InvalidStateError` "The image
+  argument is an OffscreenCanvas element with a width or height of 0."); without a context it is
+  transparent; it can draw itself.
+
+### 9. SVG images on canvases
+
+`drawImage`, `createPattern` and `createImageBitmap` took no pixels of an SVG `<img>`: the engine
+decodes an SVG image to a vector tree, which has no raster. Now `image_pixels(node,
+default_size)` answers `ImageDraw::Vector` with the size at which the image draws by default,
+and `vector_pixels(node, image, size)` renders it at `size` pixels (the fork's design, adapted;
+`swb_paint::DecodedImage::vector_pixels`, with the cache of the page's renderings and at most 8
+Mpx; a larger request renders fewer pixels, which the draw scales).
+
+- **The size at which an SVG image draws** (the "concrete size", `NaturalSize::concrete`):
+  both sides if it has a width and a height; one side and a ratio (`viewBox`) give the other;
+  only a ratio is contained in the default size; one side without a ratio takes the default for
+  the other (`width="20"` gives 20 x H); none takes the default. The default is the size of the
+  canvas that draws (measured: `svg-draw`; `box` with a 2 x 4 `viewBox` draws 150 x 300 on a 400
+  x 300 canvas and 20 x 40 on one of 120 x 80); for `naturalWidth`, `naturalHeight` and `width`
+  of an image that is not in the document it is 300 x 150 (`box`: 75 x 150, `wide-box`: 300 x
+  75). Before step 8b `naturalWidth` of such an image was 0, and `new Image().width` was 0 after
+  `onload` (an image that is not rendered has its attribute or its natural size).
+- **The pixels**: the rendering is at the size that the call needs: the 3 argument form at the
+  natural size times the scale of the transform, the 5 argument form at the destination, the 9
+  argument form at the destination over the source rectangle (`zoom`), so an enlarged SVG stays
+  sharp. A pattern draws at the natural size without the transform of the context
+  (`createPattern`: `1`), `createPattern` of an image of size 0 is `null`.
+- **`createImageBitmap`** (measured: `svg-bitmap`): the size is that of the SVG, and
+  `resizeWidth` and `resizeHeight` render it at that size (not scaled up from a raster). An SVG
+  with a width of 0 or a height of 0 is an `InvalidStateError` "The image source's width is 0."; one
+  without both a width and a height is "The image element contains an SVG image without
+  natural dimensions, and no resize options are specified." unless both `resizeWidth` and
+  `resizeHeight` are given, and then its bitmap is transparent (Chromium 148, measured: an SVG with only a `viewBox` gives a
+  blank bitmap; swb does the same). The bitmap of a whole image (no crop, flip or resize
+  option) has the rounded natural size (`100.5 x 20.5` gives 101 x 21), also where the render is
+  capped (8 Mpx, 16,384 a side): the call scales the capped render to that size. A natural size that
+  `bitmap_size_allowed` refuses (after rounding: 40000 x 10, 100000 x 100, 20000 x 20000, or
+  less than 0.5) rejects with "could not be allocated" before any render; Chromium 148
+  makes bitmaps of these sizes (departure, probe case `svg-bitmap-size`). A crop or a resize of
+  such an image works. An SVG `Blob` is "could not be decoded"; an SVG image of another
+  origin taints the bitmap; so does a canvas that drew one.
+- **Taint** (`svg-taint`, `svg-sources`): an SVG of the same origin, a `data:` and a `blob:` URL
+  do not taint; one of another origin, also after a redirect, and also if the server allows
+  CORS but the image has no `crossorigin`, does. The images do not make CORS requests yet, so a
+  cross-origin image with `crossorigin="anonymous"` stays tainted (departure, backlog).
+
+### 10. Memory and limits of bitmaps
+
+- Bitmaps, patterns and offscreen canvases count in the canvas budget of their realm: 512 MiB for
+  a document, and for the dedicated workers of one page together (each worker has a state of
+  its own, `WorkerHost::canvas_budget`, whose bytes also count against the page's
+  `SharedCanvasBytes`, an atomic counter in `WorkerPool`; `reserve_bytes` takes from both and
+  `ByteCharge` gives back to both). Before this, each worker had 512 MiB: 12 workers with two
+  canvases of 8,192 x 8,192 reached 6.3 GiB.
+  A bitmap charges `4 x width x height` bytes when it is made, a pattern once per image
+  (section 3), a canvas its bitmap. A request past `MAX_SIDE` (32,767), `MAX_PIXELS` (2^26) or
+  the budget makes no bitmap: `createImageBitmap` rejects, a canvas of that size draws nothing
+  and reads transparent black. Every size from a page is checked before any allocation
+  (`swb_canvas::bitmap_size_allowed`).
+- The script heap sees a share of the pixels (one sixteenth), so that a loop that makes
+  bitmaps, patterns or canvases collects the dead ones; a full budget runs one collection and
+  tries again (`collect_for_canvases`), at most once for each `max(heap /
+  GC_RETRY_HEAP_DIVISOR, GC_RETRY_BYTES)` of allocation (the share of pixels in the heap is
+  `PIXELS_HEAP_DIVISOR`, both in `canvas_source.rs`), so that a page that really is over its budget does not collect at each call. The
+  fork also searched for canvas elements that left the document; swb does not (a canvas element
+  of the document stays until the page goes).
+- A bitmap made with a crop, flip or resize draws once into a canvas of its size; the draw is
+  charged to the work of the task as any draw (`TASK_PIXELS`).
+- The decoder of a `Blob` reads the size from the header first (`bitmap_size_allowed`) and has
+  its own limits (64 Mpx).
+- An SVG render has no budget of its own per task: each call asks for one render within the
+  limits of the frame (`MAX_FRAME_WORK`) and 8 Mpx, and the time limit of the task ends a script
+  that asks for thousands (backlog).
+
+Hostile cases of step 8b (`tools/swbtools/hostile_cases/canvas_bitmaps.py`, debug build):
+`createImageBitmap` 100,000 times held by the promises and 100,000 one at a time (2.7 s, 638 MiB),
+sizes of 65,535 x 65,535 and 2^32 - 1 (0.05 s), `OffscreenCanvas` of 32,767 x 2,048 made 200 times
+in a worker (1.4 s, 337 MiB), `convertToBlob` 10,000 times and 200 awaited on a canvas of
+2,000 x 2,000 (0.6 s), an SVG image of 1,000,000 elements (past the limit of 8 MiB: it does
+not load, 1,000 draws throw) and one of 20,000 elements drawn 150 times (about 7 s), and SVG
+images nested 30 deep (4 s; the inner images are left out by the limit of elements).
+
 ## Limits and work
 
 - A `Path2D` has at most 2^20 commands; a canvas path at most `MAX_POINTS` (ADR 0051).
@@ -358,6 +529,27 @@ Step 8a (probe `tools/probes/canvas-2d-effects.json`, 11 cases, answers in
 - The order of the callback of `toBlob` is by a delay of 2 ms (section 6); Chromium's depends on
   its encoder thread.
 
+Step 8b (probe `tools/probes/canvas-2d-bitmaps.json`, 15 cases, answers in
+`crates/engine/tests/data/canvas-2d-bitmaps.json`, three byte-identical runs;
+`crates/engine/tests/canvas_bitmaps.rs`, the tables in `canvas_bitmaps/tables.rs`):
+
+- No WebGL, `bitmaprenderer` or `webgpu` context on an `OffscreenCanvas` (`getContext` answers
+  `null`); no `drawFocusIfNeeded`; `transferControlToOffscreen` and the transfer or clone of an
+  `OffscreenCanvas` or `ImageBitmap` in a message do not exist.
+- A video gives no frame, so it is no source of pixels.
+- An SVG image without a `viewBox` and without both a width and a height (`none`, `width`,
+  `height` in the probe) draws its percentages against 100 px (usvg), not against the size that
+  the canvas draws it at (Chromium): the content is too small. With a `viewBox`, or with both
+  sizes, the boxes of the red and blue quarters are equal for 3, 5 and 9 arguments, a scaled
+  context and patterns.
+- `<text>` and `foreignObject` of an SVG image are not drawn (ADR 0011).
+- A box of visible pixels of a rotated or fractionally sized SVG rendering is 1 px off at an
+  anti-aliased edge.
+- The bilinear sampling of `createImageBitmap` with a resize and of `drawImage` differs by up
+  to 4 levels; the blur of a shadow on an `OffscreenCanvas` as in section 5.
+- A fill color is not converted to a `display-p3` canvas (as for the element).
+- An image with `crossorigin` of another origin taints the canvas (no CORS for images).
+
 Step 7:
 
 - Curves: the pixels at the edges of arcs, ellipses, Béziers and rounded corners, and the
@@ -385,5 +577,4 @@ Step 7:
   them); Chromium has `roundRect` after `addPath`.
 - The SVG parser accepts `10.` as a number.
 - Not done (backlog): reordering of right-to-left runs in canvas text, the units of
-  `letterSpacing` that need the viewport, a cross-origin SVG image does not taint (step 8b),
-  `drawFocusIfNeeded`.
+  `letterSpacing` that need the viewport, `drawFocusIfNeeded`.

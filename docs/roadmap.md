@@ -865,7 +865,7 @@ main):
 7. Works item 8 (done, results below). Fork: 3c61292c (`canvas/src/text.rs`,
    `web/src/canvas_2d/`, `canvas_path2d.rs`, `layout/src/svg/path.rs`).
 8. Works item 9, in two steps: 8a (done, results below; shadows, `filter`, the exports) and
-   8b (`ImageBitmap`, `OffscreenCanvas`, SVG images). Fork: 3c61292c
+   8b (done, results below; `ImageBitmap`, `OffscreenCanvas`, SVG images). Fork: 3c61292c
    (`canvas_2d/effects.rs`, `style/src/cssom/canvas_filter.rs`,
    `canvas_blob.rs`, `paint/src/canvas_export.rs`, `canvas_bitmap.rs`,
    `canvas_offscreen.rs`, `canvas_source.rs`,
@@ -1056,6 +1056,26 @@ and measures them in Chromium 148.
   tap (it was 14 units a pixel for up to 98 taps); the docs (a broken
   table row, release timings, the WebP side limit, the heap that holds
   waiting blobs).
+
+### M26 step 8b: results (2026-12-28)
+
+- `createImageBitmap` and `ImageBitmap` in windows and workers (canvases,
+  images, `ImageData`, `Blob`s, bitmaps, offscreen canvases; crop, resize,
+  flip, the Exif orientation), `OffscreenCanvas` with the 2D context of
+  steps 7 and 8a in windows and dedicated workers (`convertToBlob`,
+  `transferToImageBitmap`), and SVG images in `drawImage`,
+  `createPattern` and `createImageBitmap`, drawn at the size that the
+  call needs (ADR 0071 sections 8 to 10, ADR 0051 amendment).
+- Workers draw text with the system fonts. All workers of a page share
+  one canvas budget of 512 MiB. `new Image().width` is the natural size.
+- Probe `canvas-2d-bitmaps.json` (16 cases, Chromium 148). Departures:
+  the percentages of an SVG without a size (usvg), text in SVG images, no
+  CORS request for `<img crossorigin>`, bitmaps of SVGs past swb's bitmap
+  limits, no `postMessage` of bitmaps and canvases. Seven hostile cases.
+- Review: one must-fix, fixed in a fix round: each worker had its own
+  canvas budget (12 workers reached 6.3 GB; now 0.6 GB). Also fixed: the
+  bitmap of a whole SVG image had the capped size of its render. Backlog:
+  each worker that draws text loads its own system fonts (about 6 MiB).
 
 ## M27: editing and sockets (planned)
 
@@ -1895,8 +1915,8 @@ findings to the area where they belong.
 ### Paint, images, SVG and Canvas
 
 - Exif (M25 step 4, ADR 0067): a JPEG with two Exif segments uses the last one
-  (Chromium 148: the first); `createImageBitmap()` does not exist, so no bitmap
-  follows an Exif orientation; the `image-orientation` property is not parsed
+  (Chromium 148: the first); `createImageBitmap()` of a Blob and of an `<img>`
+  follows the Exif orientation (M26 step 8b, probe case `bm-exif`); the `image-orientation` property is not parsed
   (Chromium 148 ignores `none` for `<img>` and backgrounds, so the output is the
   same; since M26 step 1 `getComputedStyle` gives the set keyword); AVIF `irot` and `imir` were not
   measured. `border-image` paints nothing (M26 takes the fork's version).
@@ -2110,8 +2130,6 @@ findings to the area where they belong.
   the content rectangle, not by the radius, so they are not clipped by it;
   the video's content is. The same clip would fix `<img>`; check it with a
   probe first. (M14 feature 7a; M13 feature 2c)
-- `createImageBitmap` does not exist (ADR 0051 lists it as missing);
-  `OffscreenCanvas` is in the backlog. (M12 "Not in M12")
 
 #### Canvas 2D
 
@@ -2206,12 +2224,32 @@ findings to the area where they belong.
   `image_alpha50`; no formula found); the change from nearest to
   anti-aliased below one pixel is measured at 0.5 and 1.2 only; the choice
   of `medium` or `high` for a scale up on one axis and down on the other is
-  not measured; rotated image edges; SVG `<img>`, `<video>`, `ImageBitmap`
-  and `OffscreenCanvas` sources draw nothing or do not exist; images are
+  not measured; rotated image edges; `<video>` sources draw nothing
+  (SVG `<img>`, `ImageBitmap` and `OffscreenCanvas` sources: M26 step 8b); images are
   fetched without CORS, so a cross-origin image with `crossorigin` taints
   the canvas (Chromium does not when the server allows it); a canvas drawn
   into itself copies the whole bitmap (the source rectangle and 2 px
   would do). (M18 step 2b)
+- Canvas 2D bitmaps and SVG images (M26 step 8b, ADR 0071 sections 8 to 10): an SVG image
+  without a `viewBox` and without both a width and a height draws the percentages of its
+  content against 100 px (usvg) instead of the size at which it draws (the fix is a root
+  size from the canvas before the tree is made, or a viewport in `SvgImage::render`);
+  `<text>` and `foreignObject` of SVG images are not drawn; `<img crossorigin>` makes no CORS
+  request (the fork's f244f73e has it); an SVG render has no work budget per task (the time of
+  the task bounds a loop of renders); `createImageBitmap` of a whole SVG image whose rounded
+  size is past the limits of a bitmap (32,767 a side, 64 Mpx) rejects, where Chromium 148
+  makes 100000 x 100 and 20000 x 20000 (a bitmap of a vector image that it draws lazily); no video frame as a source of `createImageBitmap` and
+  `drawImage`; `ImageBitmap` and `OffscreenCanvas` are no message values
+  (`postMessage`, `structuredClone`, transfer), no `transferControlToOffscreen`; `WebGL`,
+  `bitmaprenderer` and `webgpu` on an `OffscreenCanvas` answer `null`; `FontFace` is missing in
+  workers.
+- Canvas 2D in workers: each worker that draws text builds its own system `FontContext`
+  (fontconfig source, face and family caches, loaded font data): measured about 6 MiB RSS
+  per worker (2 workers 83 MiB, 30 workers 256 MiB, 300 workers 550 MiB; at most about
+  0.8 GiB at the limit of 128 threads). A shared context needs a `FontSource` behind a lock
+  and faces and instance tables that several threads read (`FontContext` is one mutable
+  cache with `&mut self` queries): a large change in `swb-text`, left out of M26 step 8b.
+  (M26 step 8b)
 - Canvas 2D gradient dither: the pattern is anchored at the canvas's device
   pixel (0, 0) and measured only for fills at the origin. A fill at an
   offset that is not a multiple of 8, with `globalAlpha` or under a

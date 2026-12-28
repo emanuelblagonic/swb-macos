@@ -371,8 +371,9 @@ bindings in `crates/web/src/canvas_2d.rs`. The rules are Chromium's, measured
   elements are a `TypeError` naming the union type of the standard. A canvas
   of width or height 0 is an `InvalidStateError`. A canvas that never got a
   context is transparent (nothing drawn); a canvas without a bitmap (past a
-  limit) draws nothing. An `<img>` that is not complete, has no `src` or shows an SVG image
-  (not drawn in M18) draws nothing without an error; a complete image with a
+  limit) draws nothing. An `<img>` that is not complete or has no `src` draws nothing without
+  an error; one that shows an SVG image draws it at the size at which the call needs it
+  (amended by M26 step 8b, ADR 0071 section 9; in M18 it drew nothing); a complete image with a
   `src` and no decoded image (a failed load) is an `InvalidStateError`
   ("broken"). `EngineHost::image_pixels` gives the raster of an `<img>`, also
   one that is not in the document (`new Image()`), shared with the engine's
@@ -1090,10 +1091,11 @@ did not cause it; the case's limit is 1,100 MiB now.
   both axes (Chromium's switch for a scale up in one axis and down in the other
   is not measured); a destination smaller than a pixel is anti-aliased, the
   boundary between that and the rounded pixels is a guess; an image of another
-  origin taints the canvas also with `crossorigin` (no CORS for images); SVG
-  images and video elements as sources draw nothing; a node of another
-  document as the source is a `TypeError`; `ImageBitmap`, `OffscreenCanvas` and
-  `createImageBitmap` do not exist.
+  origin taints the canvas also with `crossorigin` (no CORS for images); video
+  elements as sources draw nothing; a node of another document as the source is
+  a `TypeError`. (Amended by M26 step 8b, ADR 0071 sections 8 to 10: SVG images
+  draw, at the size at which the call needs them, and taint a canvas as raster
+  images do; `ImageBitmap`, `OffscreenCanvas` and `createImageBitmap` exist.)
 
 ## Consequences
 

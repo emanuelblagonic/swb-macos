@@ -93,8 +93,8 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     (
         "message-error-event",
         ".offscreenCanvas",
-        r#""throws ReferenceError: OffscreenCanvas is not defined""#,
-        NO_API,
+        r#""throws DataCloneError: Failed to execute 'postMessage' on 'Worker': OffscreenCanvas object could not be""#,
+        "an OffscreenCanvas is no message value yet (M26 step 8b: no transfer of canvases and bitmaps)",
     ),
     (
         "message-error-event",

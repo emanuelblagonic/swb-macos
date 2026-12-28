@@ -45,6 +45,7 @@ use swb_js::{Gc, GenericData, NativeCall, NativeReturn, Object, Runtime, Tracer,
 use swb_style::Color;
 
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
+use crate::canvas_source::{self, Pixels, Resolved, SourceUse, VectorUse};
 use crate::generated as g;
 use crate::generated::types::{
     CanvasColorType, CanvasDirection, CanvasFontKerning, CanvasFontStretch, CanvasFontVariantCaps,
@@ -62,8 +63,10 @@ const FONT_CACHE_ENTRIES: usize = 256;
 /// The data of a context object.
 pub(crate) struct ContextData {
     canvas: Rc<RefCell<Canvas>>,
-    /// The canvas element.
-    element: NodeId,
+    /// The canvas element, `None` for an `OffscreenCanvas`.
+    element: Option<NodeId>,
+    /// The `OffscreenCanvas` object, `None` for a canvas element.
+    offscreen: Option<Gc<Object>>,
     /// The settings of `getContext` that `getContextAttributes()` returns.
     settings: Settings,
     /// The parsed `fillStyle` strings (Latin-1 bytes; `None`: invalid).
@@ -91,8 +94,9 @@ pub(crate) struct ContextData {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Settings {
-    alpha: bool,
+pub(crate) struct Settings {
+    /// False for a context with `{alpha: false}`.
+    pub(crate) alpha: bool,
     desynchronized: bool,
     will_read_frequently: bool,
     display_p3: bool,
@@ -102,6 +106,9 @@ impl GenericData for ContextData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         for object in self.gradients.values().chain(self.patterns.values()) {
             tracer.object(*object);
+        }
+        if let Some(object) = self.offscreen {
+            tracer.object(object);
         }
     }
 
@@ -140,6 +147,20 @@ pub(crate) fn get_context(
     if let Some(context) = side_object(cx.rt, node, Slot::Canvas2d)? {
         return Ok(Some(context));
     }
+    let settings = read_settings(cx, options)?;
+    let size = dom(cx.rt)?
+        .element(node)
+        .map_or((300, 150), swb_dom::canvas_size);
+    let Some(canvas) = engine_mut(cx.rt)?.new_canvas(node, size, !settings.alpha) else {
+        return Ok(None);
+    };
+    let context = new_context(cx, canvas, settings, Some(node), None)?;
+    set_side_object(cx.rt, node, Slot::Canvas2d, context)?;
+    Ok(Some(context))
+}
+
+/// The settings of the options of `getContext('2d', options)`.
+pub(crate) fn read_settings(cx: &mut Cx<'_>, options: Value) -> b::Result<Settings> {
     let realm = cx.realm();
     let options = match options {
         Value::Undefined | Value::Null | Value::Object(_) => options,
@@ -147,21 +168,34 @@ pub(crate) fn get_context(
         _ => Value::Undefined,
     };
     let settings = CanvasRenderingContext2DSettings::from_js(cx.rt, realm, options)?;
-    let size = dom(cx.rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
-    let Some(canvas) = engine_mut(cx.rt)?.new_canvas(node, size, !settings.alpha) else {
-        return Ok(None);
+    Ok(Settings {
+        alpha: settings.alpha,
+        desynchronized: settings.desynchronized,
+        will_read_frequently: settings.will_read_frequently,
+        display_p3: settings.color_space == PredefinedColorSpace::DisplayP3,
+    })
+}
+
+/// A context object for `canvas`, of an element or (`offscreen`) of an
+/// `OffscreenCanvas`.
+pub(crate) fn new_context(
+    cx: &mut Cx<'_>,
+    canvas: Rc<RefCell<Canvas>>,
+    settings: Settings,
+    element: Option<NodeId>,
+    offscreen: Option<Gc<Object>>,
+) -> b::Result<Gc<Object>> {
+    let realm = cx.realm();
+    let class = if offscreen.is_some() {
+        g::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D
+    } else {
+        g::CANVAS_RENDERING_CONTEXT2_D
     };
     let data = ContextData {
         canvas,
-        element: node,
-        settings: Settings {
-            alpha: settings.alpha,
-            desynchronized: settings.desynchronized,
-            will_read_frequently: settings.will_read_frequently,
-            display_p3: settings.color_space == PredefinedColorSpace::DisplayP3,
-        },
+        element,
+        offscreen,
+        settings,
         colors: HashMap::new(),
         fonts: HashMap::new(),
         relative_font: None,
@@ -171,11 +205,30 @@ pub(crate) fn get_context(
         patterns_limit: GRADIENTS_PRUNE,
     };
     let data = cx.rt.alloc_host_data(data)?;
-    let context = cx
-        .rt
-        .new_host_object(realm, g::CANVAS_RENDERING_CONTEXT2_D, data)?;
-    set_side_object(cx.rt, node, Slot::Canvas2d, context)?;
-    Ok(Some(context))
+    Ok(cx.rt.new_host_object(realm, class, data)?)
+}
+
+/// `this` of a hand-written member: a context of either interface, and the name of its
+/// interface (the messages of Chromium name it).
+pub(super) fn this_context(rt: &Runtime, call: &NativeCall) -> b::Result<(Platform, &'static str)> {
+    b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D)
+        .map(|this| (this, "CanvasRenderingContext2D"))
+        .or_else(|error| {
+            b::glue::this_platform(rt, call, g::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)
+                .map(|this| (this, "OffscreenCanvasRenderingContext2D"))
+                .map_err(|_| error)
+        })
+}
+
+/// The computed style of the canvas element of `element`, if there is one.
+pub(crate) fn element_style(
+    rt: &mut Runtime,
+    element: Option<NodeId>,
+) -> VmResult<Option<Arc<swb_style::ComputedStyle>>> {
+    Ok(match element {
+        Some(element) => engine_mut(rt)?.computed_style(element, None),
+        None => None,
+    })
 }
 
 /// The attribute change steps of `width` and `height` of a canvas element
@@ -219,205 +272,25 @@ fn negative_radius(what: &str, radius: f64) -> Exception {
 
 // ----- drawImage -----
 
-/// The type that Chromium names in the `TypeError` of a `drawImage` source
-/// that is no image source.
-const PATTERN_SOURCE_TYPE: &str = "(CSSImageValue or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or OffscreenCanvas or SVGImageElement or VideoFrame)";
-
-/// The type that Chromium names in the `TypeError` of a `drawImage` source
-/// that is no image source.
-const IMAGE_SOURCE_TYPE: &str = "(CSSImageValue or HTMLImageElement or SVGImageElement or HTMLVideoElement or HTMLCanvasElement or ImageBitmap or OffscreenCanvas or VideoFrame)";
-
-/// The member that takes the image: Chromium's messages differ by it.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SourceUse {
-    DrawImage,
-    CreatePattern,
-}
-
-impl SourceUse {
-    /// The type that the `TypeError` of a source that is no image source
-    /// names (the order of the names is Chromium's, measured).
-    fn source_type(self) -> &'static str {
-        match self {
-            SourceUse::DrawImage => IMAGE_SOURCE_TYPE,
-            SourceUse::CreatePattern => PATTERN_SOURCE_TYPE,
-        }
-    }
-
-    /// The `InvalidStateError` message of an image in the broken state.
-    fn broken_message(self) -> &'static str {
-        match self {
-            SourceUse::DrawImage => "The HTMLImageElement provided is in the 'broken' state.",
-            SourceUse::CreatePattern => "Source image is in the 'broken' state.",
-        }
-    }
-}
-
-/// What the first argument of `drawImage` is.
-enum DrawSource {
-    /// An `HTMLCanvasElement`.
-    Canvas(NodeId),
-    /// An `HTMLImageElement`.
-    Image(NodeId),
-    /// A source that draws nothing without an error (an `HTMLVideoElement`:
-    /// video frames are not drawn yet).
-    Nothing,
-}
-
-/// The kind of source of the value, or the `TypeError` for any other value.
-fn draw_source(rt: &Runtime, value: Value, usage: SourceUse) -> b::Result<DrawSource> {
-    if rt.implements(value, g::HTML_CANVAS_ELEMENT) {
-        let node = b::convert::node(rt, value, g::HTML_CANVAS_ELEMENT, "HTMLCanvasElement")?;
-        return Ok(DrawSource::Canvas(node));
-    }
-    if rt.implements(value, g::HTML_IMAGE_ELEMENT) {
-        let node = b::convert::node(rt, value, g::HTML_IMAGE_ELEMENT, "HTMLImageElement")?;
-        return Ok(DrawSource::Image(node));
-    }
-    if rt.implements(value, g::HTML_VIDEO_ELEMENT) {
-        return Ok(DrawSource::Nothing);
-    }
-    Err(Exception::NotOfType(usage.source_type().into()))
-}
-
-/// The canvas of a context object.
-pub(crate) fn canvas_of_context(rt: &Runtime, context: Gc<Object>) -> Option<Rc<RefCell<Canvas>>> {
-    let (_, swb_js::HostData::Generic(handle)) = rt.host_object(context.into())? else {
-        return None;
-    };
-    rt.heap()
-        .generic::<ContextData>(handle)
-        .ok()
-        .map(|data| Rc::clone(&data.canvas))
-}
-
-/// The pixels and size of the source, copied out of the document state so
-/// that the draw does not hold borrows of it.
-struct Resolved {
-    /// The size that the 3 and 5 argument forms draw at, in CSS pixels.
-    natural: (f64, f64),
-    /// Source pixels per CSS pixel along x and y (the density of an image).
-    scale: (f64, f64),
-    /// Which pixels.
-    pixels: ResolvedPixels,
-}
-
-enum ResolvedPixels {
-    /// The pixels are the destination canvas's own.
-    Own,
-    /// The pixels of a bitmap with the canvas's origin-clean flag.
-    Shared(Arc<swb_canvas::Pixmap>, bool),
-    /// Nothing to draw (no bitmap, no image).
-    Nothing,
-}
-
-/// Finds the pixels of the source. A canvas of width or height 0 is an
-/// `InvalidStateError`.
-fn resolve_source(
-    rt: &mut Runtime,
-    this: Platform,
-    source: &DrawSource,
-    usage: SourceUse,
-) -> b::Result<Resolved> {
-    let nothing = |natural: (f64, f64)| Resolved {
-        natural,
-        scale: (1.0, 1.0),
-        pixels: ResolvedPixels::Nothing,
-    };
-    match source {
-        DrawSource::Nothing => Ok(nothing((0.0, 0.0))),
-        DrawSource::Canvas(node) => {
-            let (w, h) = dom(rt)?
-                .element(*node)
-                .map_or((300, 150), swb_dom::canvas_size);
-            if w == 0 || h == 0 {
-                return Err(Exception::dom(
-                    "InvalidStateError",
-                    "The image argument is a canvas element with a width or height of 0.",
-                ));
-            }
-            let natural = (f64::from(w), f64::from(h));
-            #[cfg(feature = "webgl")]
-            if let Some(image) = crate::webgl::canvas_image(rt, *node)? {
-                // A WebGL canvas: its drawing buffer now (ADR 0060 section
-                // 4), which can be smaller than the canvas.
-                let Some(pixels) = image.pixels else {
-                    return Ok(nothing(natural));
-                };
-                let scale = (
-                    f64::from(pixels.width()) / natural.0,
-                    f64::from(pixels.height()) / natural.1,
-                );
-                return Ok(Resolved {
-                    natural,
-                    scale,
-                    pixels: ResolvedPixels::Shared(pixels, true),
-                });
-            }
-            let Some(context) = side_object(rt, *node, Slot::Canvas2d)? else {
-                // A canvas that never made a context is transparent.
-                return Ok(nothing(natural));
-            };
-            let Some(canvas) = canvas_of_context(rt, context) else {
-                return Ok(nothing(natural));
-            };
-            if Rc::ptr_eq(&canvas, &data_of(rt, this)?.canvas) {
-                return Ok(Resolved {
-                    natural,
-                    scale: (1.0, 1.0),
-                    pixels: ResolvedPixels::Own,
-                });
-            }
-            let canvas = canvas
-                .try_borrow()
-                .map_err(|_| Exception::type_error("the canvas is in use"))?;
-            let pixels = canvas.snapshot().map_or(ResolvedPixels::Nothing, |bitmap| {
-                ResolvedPixels::Shared(bitmap, canvas.origin_clean())
-            });
-            Ok(Resolved {
-                natural,
-                scale: (1.0, 1.0),
-                pixels,
-            })
-        }
-        DrawSource::Image(node) => {
-            let image = match engine_mut(rt)?.image_pixels(*node) {
-                crate::ImageDraw::Pixels(image) => image,
-                crate::ImageDraw::Nothing => return Ok(nothing((0.0, 0.0))),
-                // HTML: an image in the "broken" state is an
-                // `InvalidStateError` (Chromium, measured).
-                crate::ImageDraw::Broken => {
-                    return Err(Exception::dom("InvalidStateError", usage.broken_message()));
-                }
-            };
-            let clean = image.origin_clean;
-            let natural = (f64::from(image.width), f64::from(image.height));
-            let scale = (
-                f64::from(image.pixels.width()) / natural.0.max(1.0),
-                f64::from(image.pixels.height()) / natural.1.max(1.0),
-            );
-            Ok(Resolved {
-                natural,
-                scale,
-                pixels: ResolvedPixels::Shared(image.pixels, clean),
-            })
-        }
-    }
-}
-
 /// `drawImage()` (HTML "drawImage"; the rules are Chromium's, measured: the
 /// argument counts 3, 5 and 9 or more, `TypeError` for a source that is no
 /// image source, `InvalidStateError` for a canvas of width or height 0,
 /// nothing drawn and no error for an image that is not complete or that
 /// failed, and for any number that is not finite).
 fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let interface = this_context(rt, call).map_or("CanvasRenderingContext2D", |(_, name)| name);
     b::glue::run(
         rt,
         call,
-        Context::Operation("CanvasRenderingContext2D", "drawImage"),
+        Context::Operation(interface, "drawImage"),
         g::DOM_EXCEPTION,
         |rt| {
-            let this = b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D)?;
+            let (this, _) = this_context(rt, call)?;
+            let usage = if data_of(rt, this)?.offscreen.is_some() {
+                SourceUse::DrawImageOffscreen
+            } else {
+                SourceUse::DrawImage
+            };
             let count = call.argc();
             if count < 3 {
                 return Err(Exception::type_error(format!(
@@ -430,7 +303,7 @@ fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
                 )));
             }
             let first = rt.arg(call, 0);
-            let source = draw_source(rt, first, SourceUse::DrawImage)?;
+            let source = canvas_source::source_of(rt, first, usage)?;
             // The numbers: the extra arguments of a call with more than 9
             // are ignored (Chromium).
             let mut n = [0.0f64; 8];
@@ -438,7 +311,28 @@ fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
                 let value = rt.arg(call, i + 1);
                 *slot = b::convert::unrestricted_double(rt, value)?;
             }
-            let resolved = resolve_source(rt, this, &source, SourceUse::DrawImage)?;
+            let own = Rc::clone(&data_of(rt, this)?.canvas);
+            let (default_size, scale) = {
+                let canvas = own
+                    .try_borrow()
+                    .map_err(|_| Exception::type_error("the canvas is in use"))?;
+                let m = canvas.state().transform;
+                (
+                    (canvas.width(), canvas.height()),
+                    (m.a.hypot(m.b), m.c.hypot(m.d)),
+                )
+            };
+            // The canvas pixels per CSS pixel of the image, for an SVG image.
+            let zoom = |(width, height): (f64, f64)| match count {
+                3 => scale,
+                5 => (scale.0 * n[2] / width, scale.1 * n[3] / height),
+                _ => (scale.0 * n[6] / n[2], scale.1 * n[7] / n[3]),
+            };
+            let vector = VectorUse {
+                default_size,
+                zoom: &zoom,
+            };
+            let resolved = canvas_source::resolve(rt, &source, Some(&own), &vector, usage)?;
             draw_resolved(rt, this, &resolved, count, n)?;
             Ok(Value::Undefined)
         },
@@ -466,8 +360,8 @@ fn draw_resolved(
         ),
     };
     with_canvas(rt, this, |canvas| match &resolved.pixels {
-        ResolvedPixels::Nothing => {}
-        ResolvedPixels::Shared(bitmap, origin_clean) => {
+        Pixels::Nothing | Pixels::Transparent => {}
+        Pixels::Shared(bitmap, origin_clean) => {
             let image = swb_canvas::ImageSource {
                 width: bitmap.width(),
                 height: bitmap.height(),
@@ -476,7 +370,7 @@ fn draw_resolved(
             };
             canvas.draw_image(&image, src, dst);
         }
-        ResolvedPixels::Own => {
+        Pixels::Own => {
             if let Some(bitmap) = canvas.snapshot() {
                 let image = swb_canvas::ImageSource {
                     width: bitmap.width(),
@@ -488,6 +382,17 @@ fn draw_resolved(
             }
         }
     })
+}
+
+/// The canvas of a context object.
+pub(crate) fn canvas_of_context(rt: &Runtime, context: Gc<Object>) -> Option<Rc<RefCell<Canvas>>> {
+    let (_, swb_js::HostData::Generic(handle)) = rt.host_object(context.into())? else {
+        return None;
+    };
+    rt.heap()
+        .generic::<ContextData>(handle)
+        .ok()
+        .map(|data| Rc::clone(&data.canvas))
 }
 
 // ----- text -----
@@ -579,9 +484,7 @@ fn set_font(rt: &mut Runtime, this: Platform, value: &str) -> b::Result<()> {
     let spec = if let Some(spec) = data.fonts.get(value) {
         Some(Rc::clone(spec))
     } else if font_is_relative(value) {
-        let parent = engine_mut(rt)?
-            .computed_style(element, None)
-            .unwrap_or_else(swb_style::ComputedStyle::initial);
+        let parent = element_style(rt, element)?.unwrap_or_else(swb_style::ComputedStyle::initial);
         let data = b::glue::generic_data_mut::<ContextData>(rt, this)?;
         match &data.relative_font {
             Some((text, style, spec)) if text == value && Arc::ptr_eq(style, &parent) => {
@@ -597,7 +500,7 @@ fn set_font(rt: &mut Runtime, this: Platform, value: &str) -> b::Result<()> {
             }
         }
     } else {
-        let parsed = parse_font(rt, Some(element), value)?.map(Rc::new);
+        let parsed = parse_font(rt, element, value)?.map(Rc::new);
         if let Some(spec) = &parsed {
             let data = b::glue::generic_data_mut::<ContextData>(rt, this)?;
             if data.fonts.len() >= FONT_CACHE_ENTRIES {
@@ -662,10 +565,13 @@ fn new_image_data(cx: &mut Cx<'_>, w: u32, h: u32, display_p3: bool) -> b::Resul
     crate::image_data::create(cx.rt, realm, w, h, display_p3, zeros)
 }
 
-impl g::canvas_rendering_context2_d::CanvasRenderingContext2DImpl for WebState {
-    fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<NodeId> {
-        Ok(data_of(cx.rt, this)?.element)
-    }
+/// The members of the two 2D context interfaces: the canvas element's `CanvasRenderingContext2D`
+/// and `OffscreenCanvas`'s `OffscreenCanvasRenderingContext2D` have the same ones, which differ
+/// only in the `canvas` attribute (`$extra`).
+macro_rules! context_members {
+    ($trait:path, { $($extra:item)* }) => {
+impl $trait for WebState {
+    $($extra)*
 
     fn global_alpha(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
         with_canvas(cx.rt, this, |c| c.state().global_alpha)
@@ -1098,8 +1004,7 @@ impl g::canvas_rendering_context2_d::CanvasRenderingContext2DImpl for WebState {
             TextDirection::Rtl => CanvasDirection::Rtl,
             TextDirection::Inherit => {
                 let element = data_of(cx.rt, this)?.element;
-                let rtl = engine_mut(cx.rt)?
-                    .computed_style(element, None)
+                let rtl = element_style(cx.rt, element)?
                     .is_some_and(|style| style.direction == swb_style::Direction::Rtl);
                 if rtl {
                     CanvasDirection::Rtl
@@ -1511,6 +1416,30 @@ impl g::canvas_rendering_context2_d::CanvasRenderingContext2DImpl for WebState {
         )
     }
 }
+    };
+}
+
+context_members!(
+    g::canvas_rendering_context2_d::CanvasRenderingContext2DImpl,
+    {
+        fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<NodeId> {
+            data_of(cx.rt, this)?
+                .element
+                .ok_or_else(b::glue::illegal_invocation)
+        }
+    }
+);
+
+context_members!(
+    g::offscreen_canvas_rendering_context2_d::OffscreenCanvasRenderingContext2DImpl,
+    {
+        fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+            data_of(cx.rt, this)?
+                .offscreen
+                .ok_or_else(b::glue::illegal_invocation)
+        }
+    }
+);
 
 /// `putImageData()` with the dirty rectangle `dirty` (the whole image
 /// without one).

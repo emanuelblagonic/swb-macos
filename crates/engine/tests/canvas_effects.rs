@@ -75,13 +75,6 @@ fn open(case: &Value, results: &Value) -> Page {
             .collect();
         let (page, _site) = common::open_site(&html, move |request| {
             let (text, mime) = files.get(request.url.path())?;
-            // swb does not taint a canvas by an SVG image of another origin
-            // yet (M26 step 8b), so the SVG resources of the probe are a PNG
-            // here (the probe's answers are Chromium's for the SVG, which it
-            // taints like a PNG).
-            if mime == "image/svg+xml" {
-                return Some(common::png_response(&request.url, false));
-            }
             let headers: swb_net::Headers = [("content-type", mime.as_str())].into_iter().collect();
             Some(swb_net::Response {
                 url: request.url.clone(),

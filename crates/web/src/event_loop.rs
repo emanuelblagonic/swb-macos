@@ -315,8 +315,27 @@ pub(crate) struct EventLoop {
     pub(crate) next_evaluation: u64,
     /// The callbacks and blobs of the `toBlob()` calls that wait for their
     /// task.
-    pub(crate) blobs: HashMap<u64, (BlobCallback, Option<Gc<Object>>)>,
+    pub(crate) blobs: HashMap<u64, (BlobWait, Option<Gc<Object>>)>,
     pub(crate) next_blob: u64,
+}
+
+/// What a `toBlob()` or `convertToBlob()` call waits to settle.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum BlobWait {
+    /// The callback of `toBlob()`.
+    Callback(BlobCallback),
+    /// The pending promise of `convertToBlob()`.
+    Promise(Gc<Object>),
+}
+
+impl BlobWait {
+    /// The object that the call holds.
+    pub(crate) fn object(self) -> Gc<Object> {
+        match self {
+            BlobWait::Callback(callback) => callback.0,
+            BlobWait::Promise(promise) => promise,
+        }
+    }
 }
 
 impl EventLoop {
@@ -327,8 +346,8 @@ impl EventLoop {
         for (_, value) in &self.evaluations {
             tracer.value(*value);
         }
-        for (callback, blob) in self.blobs.values() {
-            tracer.object(callback.0);
+        for (wait, blob) in self.blobs.values() {
+            tracer.object(wait.object());
             if let Some(blob) = blob {
                 tracer.object(*blob);
             }

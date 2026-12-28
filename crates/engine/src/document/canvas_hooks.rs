@@ -4,6 +4,7 @@
 //! workers'.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_canvas::{FilterState, LayerFilter, MAX_PATH_COMMANDS, PathCommand, Pixmap};
 use swb_dom::NodeId;
@@ -54,6 +55,18 @@ pub(crate) fn encode_image(pixels: &Pixmap, mime: &str, quality: Option<f64>) ->
     }
 }
 
+/// The pixels of an image file for `createImageBitmap()` of a `Blob`: a raster image (SVG is
+/// no source: Chromium does not decode it there), with the orientation of its Exif data.
+/// `None` if it does not decode, or has more pixels than a bitmap can have.
+pub(crate) fn decode_image(data: &[u8]) -> Option<Arc<Pixmap>> {
+    if let Some((width, height)) = swb_paint::raster_size(data)
+        && !swb_canvas::bitmap_size_allowed(width, height)
+    {
+        return None;
+    }
+    swb_paint::decode(data).ok()?.shared_raster()
+}
+
 impl crate::document::DocumentState {
     /// The filter of `ctx.filter` for the canvas element `element`.
     pub(crate) fn canvas_filter(
@@ -99,6 +112,15 @@ pub(crate) fn svg_path(data: &str) -> Vec<PathCommand> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blob_that_is_no_raster_image_does_not_decode() {
+        assert!(decode_image(b"").is_none());
+        assert!(decode_image(b"nope").is_none());
+        // SVG is no source of a bitmap: Chromium does not decode it there.
+        let svg = b"<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>";
+        assert!(decode_image(svg).is_none());
+    }
 
     #[test]
     fn path_data_keeps_the_segments_before_the_first_error() {

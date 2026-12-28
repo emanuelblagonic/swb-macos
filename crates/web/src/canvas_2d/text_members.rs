@@ -33,8 +33,7 @@ fn with_text(
         .direction
         == TextDirection::Inherit;
     let rtl = inherit
-        && engine_mut(rt)?
-            .computed_style(element, None)
+        && super::element_style(rt, element)?
             .is_some_and(|style| style.direction == swb_style::Direction::Rtl);
     let mut canvas = canvas
         .try_borrow_mut()
