@@ -215,6 +215,11 @@ impl<'a> Lines<'a> {
         best.or_else(|| self.items.first().map(|i| (0, i)))
     }
 
+    /// The line of offset `at`.
+    pub(crate) fn line_of(&self, at: usize) -> Option<usize> {
+        self.item_at(at).map(|(line, _)| line)
+    }
+
     /// The caret at offset `at`.
     pub(crate) fn caret(&self, places: &Paragraph, at: usize) -> Option<CaretMark> {
         let (_, item) = self.item_at(at)?;
@@ -252,6 +257,23 @@ impl<'a> Lines<'a> {
         let from = items.iter().map(|i| i.from).min()?;
         let to = items.iter().map(|i| i.to).max()?;
         Some((from, to))
+    }
+
+    /// The offset on line `line` that is nearest to `x`.
+    pub(crate) fn offset_at(&self, paragraph: &Paragraph, line: usize, x: f32) -> Option<usize> {
+        let distance = |r: &Rect| (r.x - x).max(x - r.x - r.width).max(0.0);
+        let item = self
+            .items(line)
+            .iter()
+            .min_by(|a, b| distance(&a.rect).total_cmp(&distance(&b.rect)))?;
+        match item.text {
+            Some(t) => {
+                let offset = t.offset_at(x - item.rect.x)?;
+                Offsets::new(paragraph).of(t.node, offset as usize)
+            }
+            None if x > item.rect.x + item.rect.width / 2.0 => Some(item.to),
+            None => Some(item.from),
+        }
     }
 }
 

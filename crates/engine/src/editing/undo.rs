@@ -26,6 +26,8 @@ pub(crate) enum UnitKind {
     Typing,
     Backspace,
     ForwardDelete,
+    /// A composition: its steps join.
+    Composition,
     /// Joins nothing.
     Command,
 }
@@ -82,6 +84,7 @@ impl History {
                 UnitKind::Command => false,
                 UnitKind::Typing => began.0 == began.1 && last.after == began,
                 UnitKind::Backspace | UnitKind::ForwardDelete => last.after == began,
+                UnitKind::Composition => true,
             }
         {
             last.after = unit.after;

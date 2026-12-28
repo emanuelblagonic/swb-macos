@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M27 step 6, motion, the clipboard and compositions
+
+- `Selection.modify()`, the caret keys, the clipboard events and the
+  paste of markup through allow-lists, compositions and the input method
+  of the window (ADR 0073 sections 10 to 13); 301 cases measured in
+  Chromium 148.
+- Decision: the page has a clipboard of its own (in memory) that the
+  window replaces with the system's, so the shortcuts work the same in
+  tests and in the window and no test touches the system clipboard.
+- Learned: the window had two `arboard` handles (the address field and
+  the page); on X11 two owners of the clipboard can take it from each
+  other (review). Chromium 148 keeps 100,000 types in a `DataTransfer`
+  (175 s to fill); swb stops at 1,024.
+
 ## 2026-12-28: M27 step 5, execCommand
 
 - The formatting, block, link and insert commands and the

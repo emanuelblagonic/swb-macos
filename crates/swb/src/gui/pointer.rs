@@ -31,6 +31,7 @@ impl App {
                     self.toolbar.focused = false;
                     let count = self.click_count(tx, ty);
                     let modifiers = self.engine_modifiers();
+                    self.finish_composition();
                     self.page_pressed = true;
                     self.page
                         .mouse_down(x, y, swb_engine::MouseButton::Primary, modifiers, count);
@@ -85,7 +86,7 @@ impl App {
     }
 
     /// True while the toolbar shows the zoom button.
-    fn zoom_button_shown(&self) -> bool {
+    pub(super) fn zoom_button_shown(&self) -> bool {
         super::toolbar::zoom_button_shown(self.window_size().width, self.page.zoom())
     }
 

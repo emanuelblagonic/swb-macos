@@ -184,10 +184,11 @@ A case file is JSON (committed ones are in `tools/probes/`):
 - `steps` (case, optional; needs `javascript`): input to send before the
   queries, in order. Chromium gets it through Playwright's mouse and
   keyboard; swb through the `input.*` methods of the automation API
-  (`--steps`). Each step is an object with one key: `click`, `dblclick`,
+  (`--steps`). Each step is an object with one key: `click`, `dblclick`, `tripleclick`,
   `rightclick`, `middleclick` and `hover` take a selector (the center of the
   element) or `[x, y]` in viewport coordinates; `mousedown` and `mouseup`
   take a button name (`left`, `middle`, `right`) at the current position;
+  `ime` takes `set:TEXT`, `commit:TEXT` or `cancel` (a step of an input method),
   `type` takes text, `key` a key name (`Enter`, `Tab`, `a`, `Shift+Tab`),
   `wheel` takes `[dx, dy]` at the current position, `wait` takes
   milliseconds (the event loop runs meanwhile), `focus` takes a selector
@@ -702,6 +703,33 @@ def first_line(error: Exception, fallback: str = "failed") -> str:
 
 
 _BUTTONS = {"click": "left", "dblclick": "left", "rightclick": "right", "middleclick": "middle"}
+_CLICKS = {"click": 1, "dblclick": 2, "tripleclick": 3, "rightclick": 1, "middleclick": 1}
+
+
+async def ime_step(page: Page, argument: str) -> None:
+    """One step of an input method (M27 step 6), through the DevTools protocol:
+    `set:TEXT` shows the composition text (`Input.imeSetComposition`), `commit:TEXT`
+    ends the composition with the text (`Input.insertText`), `cancel` ends it
+    without text (an empty composition)."""
+    session = await page.context.new_cdp_session(page)
+    try:
+        verb, _, text = argument.partition(":")
+        if verb == "set":
+            end = len(text)
+            await session.send(
+                "Input.imeSetComposition",
+                {"text": text, "selectionStart": end, "selectionEnd": end},
+            )
+        elif verb == "commit":
+            await session.send("Input.insertText", {"text": text})
+        elif verb == "cancel":
+            await session.send(
+                "Input.imeSetComposition", {"text": "", "selectionStart": 0, "selectionEnd": 0}
+            )
+        else:
+            raise ProbeError(f"ime step {argument!r}: set:TEXT, commit:TEXT or cancel")
+    finally:
+        await session.detach()
 
 
 async def frame_at(page: Page, path: str) -> Any:
@@ -758,12 +786,14 @@ async def run_steps(
             if kind == "hover":
                 await page.mouse.move(x, y)
             else:
-                clicks = 2 if kind == "dblclick" else 1
-                await page.mouse.click(x, y, button=_BUTTONS[kind], click_count=clicks)
+                button = _BUTTONS.get(kind, "left")
+                await page.mouse.click(x, y, button=button, click_count=_CLICKS[kind])
         elif kind == "mousedown":
             await page.mouse.down(button=argument)
         elif kind == "mouseup":
             await page.mouse.up(button=argument)
+        elif kind == "ime":
+            await ime_step(page, argument)
         elif kind == "type":
             await page.keyboard.type(argument)
         elif kind == "key":

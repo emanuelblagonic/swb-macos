@@ -9093,3 +9093,38 @@ Sub-agents that implement a feature work in their own worktrees
   `editing-format-block-in-a-deep-tree-js-on`, `editing-command-from-an-input-listener-js-on`,
   `editing-query-command-state-in-a-loop-js-on`, `editing-rule-and-image-100000-times-js-on`,
   `editing-endless-indent-loop-in-a-deep-tree-js-on`.
+
+### Editing: motion, the clipboard and compositions (M27 step 6)
+
+- `tools/probes/editing-motion.json` (137 cases: the 40 rows of the fork's `motion.json` in
+  an editing host and in other content, 15 steps of extending and collapsing, a move from a
+  range with each granularity, the arguments of `Selection.modify`, the events of `modify`,
+  the caret keys of Linux, presses with one, two and three clicks and a drag),
+  `editing-clipboard.json` (118: `Control+c`, `Control+x` and `Control+v` and the others in hosts,
+  plain text, text controls and other content, the data of the events, the listeners that
+  take over, the commands and their queries, the objects, 14 markups of a paste) and
+  `editing-compose.json` (46: the steps of an input method through the new step `ime`, with
+  the events, in hosts, in plain text, with bold, selections, and where the composition ends,
+  and in text controls). Chromium 148, three equal runs each. A paste in the cases comes
+  from a `copy` listener that sets the data (a click is the action of the user that
+  `execCommand("copy")` needs); the same steps run in swb.
+- The step `ime` of the probe tool (`set:TEXT`, `commit:TEXT`, `cancel`: Chromium's
+  `Input.imeSetComposition` and `Input.insertText`; swb's `input.ime` and `Page::compose`) and
+  the step `tripleclick`. In swb's `--steps` only, `ime` has the option `repeat` (the hostile
+  cases; `{n}` in its text is the number of the repetition). The automation API has `clipboard.get` and `clipboard.set` for the page's clipboard
+  (in memory in headless runs).
+- `crates/automation/tests/editing_input.rs` runs the three files and compares the queries with
+  `tests/data/editing-motion.json`, `editing-clipboard.json` and `editing-compose.json`;
+  `tests/data/editing-input-departures.json` has the rows that differ (case, query, swb's value,
+  reason; a row that no longer differs fails the test). `SWB_EDITING_INPUT_DEPARTURES=FILE` writes
+  the current differences as rows.
+- `crates/engine/tests/editing_input.rs`: `hostile_pastes` (46 fragments: nothing of them runs,
+  loads a document or lies over the page, and the text stays), `the_clipboard_without_scripts`,
+  `a_text_field_shows_a_composition` (the underline in pixels and the caret area),
+  `a_composition_ends_with_its_text` and `the_caret_area_follows_the_scroll_offset`.
+- `tools/swbtools/hostile_cases/editing_clipboard.py`: `editing-modify-100000-times-in-100000-elements-js-on`,
+  `editing-paste-10-mb-of-markup-js-on`, `editing-paste-50000-nested-elements-js-on`,
+  `editing-copy-listeners-set-100-mb-js-on`, `editing-composition-with-100000-updates-js-on`,
+  `editing-modify-20000-times-in-one-paragraph-of-1-mb-js-on` (ends on the time limit of the task)
+  and `editing-data-transfer-100000-types-js-on`. The step option `repeat` belongs to `ime`
+  (another step refuses it: `repeat_belongs_to_ime` in `editing_input.rs`).

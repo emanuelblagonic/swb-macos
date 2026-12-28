@@ -210,6 +210,49 @@ impl ImageDataSettings {
     }
 }
 
+/// The dictionary `ClipboardEventInit`.
+#[derive(Clone, Debug)]
+pub struct ClipboardEventInit {
+    /// `bubbles`.
+    pub bubbles: bool,
+    /// `cancelable`.
+    pub cancelable: bool,
+    /// `composed`.
+    pub composed: bool,
+    /// `clipboardData`.
+    pub clipboard_data: Option<b::Platform>,
+}
+
+impl ClipboardEventInit {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<ClipboardEventInit> {
+        let object = b::convert::dictionary_object(value, "ClipboardEventInit")?;
+        let v = b::convert::member(rt, object, "bubbles")?;
+        let bubbles = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("bubbles", "EventInit"))? };
+        let v = b::convert::member(rt, object, "cancelable")?;
+        let cancelable = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("cancelable", "EventInit"))? };
+        let v = b::convert::member(rt, object, "composed")?;
+        let composed = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("composed", "EventInit"))? };
+        let v = b::convert::member(rt, object, "clipboardData")?;
+        let clipboard_data = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::platform(rt, v, super::DATA_TRANSFER, "DataTransfer").map(Some) }).map_err(|e| e.member("clipboardData", "ClipboardEventInit"))? };
+        Ok(ClipboardEventInit { bubbles, cancelable, composed, clipboard_data })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.bubbles))?;
+        b::to_js::dictionary_member(rt, object, "bubbles", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.cancelable))?;
+        b::to_js::dictionary_member(rt, object, "cancelable", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.composed))?;
+        b::to_js::dictionary_member(rt, object, "composed", value)?;
+        let value = (match self.clipboard_data { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::Object(x0.object)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
+        b::to_js::dictionary_member(rt, object, "clipboardData", value)?;
+        Ok(object.into())
+    }
+}
+
 /// The dictionary `FontFaceDescriptors`.
 #[derive(Clone, Debug)]
 pub struct FontFaceDescriptors {
@@ -4392,6 +4435,8 @@ pub struct InputEventInit {
     pub which: u32,
     /// `data`.
     pub data: Option<String>,
+    /// `dataTransfer`.
+    pub data_transfer: Option<b::Platform>,
     /// `inputType`.
     pub input_type: String,
     /// `isComposing`.
@@ -4416,11 +4461,13 @@ impl InputEventInit {
         let which = if v.is_undefined() { 0 } else { b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.member("which", "UIEventInit"))? };
         let v = b::convert::member(rt, object, "data")?;
         let data = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::dom_string(rt, v).map(Some) }).map_err(|e| e.member("data", "InputEventInit"))? };
+        let v = b::convert::member(rt, object, "dataTransfer")?;
+        let data_transfer = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::platform(rt, v, super::DATA_TRANSFER, "DataTransfer").map(Some) }).map_err(|e| e.member("dataTransfer", "InputEventInit"))? };
         let v = b::convert::member(rt, object, "inputType")?;
         let input_type = if v.is_undefined() { String::new() } else { b::convert::dom_string(rt, v).map_err(|e| e.member("inputType", "InputEventInit"))? };
         let v = b::convert::member(rt, object, "isComposing")?;
         let is_composing = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("isComposing", "InputEventInit"))? };
-        Ok(InputEventInit { bubbles, cancelable, composed, detail, view, which, data, input_type, is_composing })
+        Ok(InputEventInit { bubbles, cancelable, composed, detail, view, which, data, data_transfer, input_type, is_composing })
     }
 
     /// Converts to a JavaScript object (Web IDL §3.2.17).
@@ -4440,6 +4487,8 @@ impl InputEventInit {
         b::to_js::dictionary_member(rt, object, "which", value)?;
         let value = (match self.data.clone() { Some(x0) => b::to_js::string(rt, &x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
         b::to_js::dictionary_member(rt, object, "data", value)?;
+        let value = (match self.data_transfer { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::Object(x0.object)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
+        b::to_js::dictionary_member(rt, object, "dataTransfer", value)?;
         let value = b::to_js::string(rt, &self.input_type.clone())?;
         b::to_js::dictionary_member(rt, object, "inputType", value)?;
         let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.is_composing))?;

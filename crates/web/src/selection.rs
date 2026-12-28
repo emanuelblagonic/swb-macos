@@ -33,9 +33,13 @@
 //! - a selection that a script puts into an editing host gives the host the
 //!   focus (measured; ADR 0073).
 //!
+//! - `modify` (Chromium's; not in the standard) moves the selection by the
+//!   engine's characters, words, sentences, lines and paragraphs
+//!   ([`SelectionStep`]), in editable and in other content; the words are not
+//!   case-sensitive and a word that Chromium does not know does nothing.
+//!
 //! Departures: anchor and focus in different trees (a shadow tree) collapse at
-//! the focus; `modify` (step 6 of M27), `getComposedRanges` and
-//! `ShadowRoot.getSelection` are absent.
+//! the focus; `getComposedRanges` and `ShadowRoot.getSelection` are absent.
 
 use std::cmp::Ordering;
 
@@ -43,6 +47,7 @@ use swb_dom::{Boundary, LiveRange, NodeData, NodeId, SelectionState};
 use swb_js::{Gc, Object};
 
 use crate::bindings::{self as b, Cx, Exception, NodeRef, Platform};
+use crate::editing::SelectionStep;
 use crate::generated as g;
 use crate::html::selection_events;
 use crate::range;
@@ -164,6 +169,22 @@ fn focus_host(cx: &mut Cx<'_>) -> b::Result<()> {
         crate::html::focus::focus_with(cx.rt, host, visible, true)?;
     }
     Ok(())
+}
+
+/// The step that a granularity of `modify` names.
+fn step_of(granularity: &str) -> Option<SelectionStep> {
+    Some(match granularity.to_ascii_lowercase().as_str() {
+        "character" => SelectionStep::Character,
+        "word" => SelectionStep::Word,
+        "sentence" => SelectionStep::Sentence,
+        "line" => SelectionStep::Line,
+        "paragraph" => SelectionStep::Paragraph,
+        "lineboundary" => SelectionStep::LineBoundary,
+        "sentenceboundary" => SelectionStep::SentenceBoundary,
+        "paragraphboundary" => SelectionStep::ParagraphBoundary,
+        "documentboundary" => SelectionStep::DocumentBoundary,
+        _ => return None,
+    })
 }
 
 /// `removeAllRanges` and `empty`.
@@ -375,6 +396,32 @@ impl g::selection::SelectionImpl for WebState {
             state_mut(cx.rt)?.doc.selection_range = Some((s.id, object));
         }
         Ok(object)
+    }
+
+    /// `modify`: unknown words do nothing (measured).
+    fn modify(
+        cx: &mut Cx<'_>,
+        _this: Platform,
+        alter: String,
+        direction: String,
+        granularity: String,
+    ) -> b::Result<()> {
+        let extend = match alter.to_ascii_lowercase().as_str() {
+            "move" => false,
+            "extend" => true,
+            _ => return Ok(()),
+        };
+        let forward = match direction.to_ascii_lowercase().as_str() {
+            "forward" | "right" => true,
+            "backward" | "left" => false,
+            _ => return Ok(()),
+        };
+        let Some(step) = step_of(&granularity) else {
+            return Ok(());
+        };
+        engine_mut(cx.rt)?.move_selection(extend, forward, step);
+        finish(cx)?;
+        focus_host(cx)
     }
 
     fn remove_all_ranges(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {

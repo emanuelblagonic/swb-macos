@@ -1710,8 +1710,24 @@ impl swb_web::EngineHost for DocumentState {
         self.unselect();
     }
 
+    fn move_selection(&mut self, extend: bool, forward: bool, step: swb_web::SelectionStep) {
+        self.step_selection(extend, forward, step);
+    }
+
     fn enter_editing_host(&mut self, node: NodeId) {
         self.enter_host(node);
+    }
+
+    fn write_clipboard(&mut self, text: String, html: Option<String>) {
+        self.script_requests.clipboard = Some((text, html));
+    }
+
+    fn select_composition(&mut self) {
+        self.select_composed_text();
+    }
+
+    fn note_composition(&mut self, running: bool) {
+        self.note_composed_text(running);
     }
 
     fn visual_range(&mut self, range: LiveRange) -> LiveRange {

@@ -202,8 +202,12 @@ mod xpath;
 
 pub use clock::{ClockMode, ClockSeed, PageClock};
 pub use cssom_view::inner_height;
-pub use editing::user::UserEdit;
-pub use editing::{EditKind, EditOutcome, EditSettings, EditState, EditTarget, EditUnit};
+pub use editing::data_transfer::TransferItems;
+pub use editing::user::{ClipboardAction, UserEdit};
+pub use editing::{
+    CompositionStep, EditKind, EditOutcome, EditSettings, EditState, EditTarget, EditUnit,
+    SelectionStep,
+};
 pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, modifiers};
 pub use fetch::{Wait, WaitedFetch};
 pub use file_api::BlobUrlStore;

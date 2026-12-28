@@ -317,6 +317,8 @@ pub(crate) struct DocState {
     pub(crate) selection_events: crate::html::selection_events::SelectionEvents,
     /// True while a command of `execCommand` runs (`editing/commands.rs`).
     pub(crate) in_command: bool,
+    /// The editing host of the composition in progress (`editing/user.rs`).
+    pub(crate) composition: Option<NodeId>,
     /// The document's `Selection` object, made at the first access
     /// (`selection.rs`).
     pub(crate) selection: Option<Gc<Object>>,

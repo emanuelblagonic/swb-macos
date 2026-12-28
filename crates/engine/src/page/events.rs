@@ -62,6 +62,7 @@ fn spec(name: &str) -> Spec {
         "wheel" => (UserKind::Wheel, true, true, true),
         "keydown" | "keyup" | "keypress" => (UserKind::Keyboard, true, true, true),
         "beforeinput" => (UserKind::Input, true, true, true),
+        "textInput" => (UserKind::Text, true, true, true),
         "input" => (UserKind::Input, true, false, true),
         _ => (UserKind::Mouse, true, true, true),
     };
@@ -896,6 +897,16 @@ impl Page {
         self.fire(kind, target, event)
     }
 
+    /// Fires `textInput` (UI Events, "Legacy `TextEvent` events") at the text
+    /// control `target`. Returns false if a listener canceled it.
+    pub(super) fn fire_text_input(&mut self, target: NodeId, data: &str) -> bool {
+        let event = UserEvent {
+            data: Some(data.to_owned()),
+            ..UserEvent::default()
+        };
+        self.fire("textInput", target, event)
+    }
+
     /// Fires `beforeinput` (`before`) or `input` (Input Events
     /// <https://www.w3.org/TR/input-events-2/#x5-1-1-events-summary>) at the text control
     /// `target`. Returns false if a listener canceled `beforeinput`.
@@ -926,6 +937,9 @@ impl Page {
         let old = self.focused_element();
         if node == old && !(node.is_some() && self.input.window_blurred) {
             return false;
+        }
+        if node != old {
+            self.finish_in_document();
         }
         if node.is_some() {
             self.regain_window_focus();

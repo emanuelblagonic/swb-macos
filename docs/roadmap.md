@@ -927,7 +927,7 @@ main):
    Linux.
 5. Works item 5 (done, results below). Fork: 7fc3005c (`editing/commands.rs`, `style.rs`,
    `web/src/editing/commands.rs`), e03fbc72 (`commands.rs`).
-6. Works item 6. Fork: 7fc3005c (`editing/motion.rs`, `html.rs`,
+6. Works item 6 (done, results below). Fork: 7fc3005c (`editing/motion.rs`, `html.rs`,
    `clean.rs`, `web/src/editing/data_transfer.rs`, `idl/clipboard.idl`,
    the parts of `swb/src/gui/mod.rs` that are not macOS's), 0d6be9d4
    (`clean.rs`), c830ee81 (the compositions).
@@ -1036,6 +1036,25 @@ main):
   `insertHorizontalRule` call, `outdent` (quadratic), the cost of
   `indent` stated (linear per call in the depth; the time limit stops a
   loop).
+
+### M27 step 6: results (2026-12-28)
+
+- `Selection.modify()` and the caret keys of Linux, presses in hosts
+  (ADR 0073 section 10); `copy`, `cut` and `paste` with `DataTransfer` and
+  the allow-lists of a paste (section 11); compositions with the events
+  of Chromium 148 and winit's `Ime` events in the window (sections 12
+  and 13). The page has its own clipboard: in memory in tests and
+  headless runs, the system's in the window.
+- Probe files measured in Chromium 148: `editing-motion.json` (137
+  cases), `-clipboard` (118), `-compose` (46); 55 departures with values.
+  Measured: Chromium moves from the focus of the selection; Ctrl+Up and
+  Ctrl+Down step by paragraphs on Linux; a paste keeps `id` and
+  `text-shadow` and drops `contenteditable=true`.
+- Review: no must-fix. Fixed: one system clipboard handle in the window
+  (two could conflict on X11), the reasons, the cost of a motion step
+  (linear in the paragraph's text) with a hostile case, a cap of 1,024
+  types in a `DataTransfer`. No input method was available on Xvfb: the
+  `Ime` path has no window test.
 
 ## M28: CSS and rendering (planned)
 
@@ -3261,8 +3280,7 @@ findings to the area where they belong.
   before a `focus()` later in the same task, so its focusability check sees
   the old styles. Chromium sees the new ones. (M8 7a1 review, also before
   7a1)
-- GitHub, found in 9 and 9a: `document.execCommand("copy")` is false until
-  M27 step 6 (GitHub's clipboard fallback); the tooltip
+- GitHub, found in 9 and 9a: the tooltip
   "success" that Chromium opens after Escape closes the check-status dialog
   does not open in swb; camelCase members of `getComputedStyle` for
   properties without a computed value (`boxShadow`) are `undefined`; the
@@ -3280,10 +3298,9 @@ findings to the area where they belong.
   s retry timers on the steps of the Tab test, so keep the `wait` values of
   new step files off the page's timer values. `Worker` exists since M22.
   (M10 feature 9)
-- Range and Selection, found in 9b-1 (ADR 0039): `Selection.modify`,
-  `Range.expand` and `ShadowRoot.getSelection` (Chromium has them, no
-  fixture uses them); the probe step format has no triple
-  click (`clickCount` 3); a `StaticRange` with an `Attr` container gives a
+- Range and Selection, found in 9b-1 (ADR 0039): `Range.expand` and
+  `ShadowRoot.getSelection` (Chromium has them, no
+  fixture uses them); a `StaticRange` with an `Attr` container gives a
   TypeError (Chromium: InvalidNodeTypeError); the index of a node is a
   sibling walk (no index cache), so the range steps of one change near the
   end of a long child list walk it; a loop of single removals or insertions
@@ -3436,8 +3453,8 @@ findings to the area where they belong.
 - `web`: the `Window` members `open`, `stop` and `status` are missing (the
   share menu's other choices call `window.open`). No
   `navigator.permissions`; with a clipboard permission, a per-window text
-  store would answer `readText`. `Clipboard.read`/`write` and
-  `ClipboardEvent` need a check (`ClipboardItem` exists). TypeErrors that
+  store would answer `readText`. `Clipboard.read`/`write` need a check
+  (`ClipboardItem` exists; `ClipboardEvent` since M27 step 6). TypeErrors that
   the engine raises during argument conversion lack Chromium's prefix
   "Failed to execute 'X' on 'Y':". The error reporting mode of the printing
   steps also hides reports from `reportError()` inside a listener (Chromium
@@ -3861,6 +3878,27 @@ findings to the area where they belong.
   Backspace at the start of a paragraph after a table joins it to the last
   cell (Chromium 148 leaves it after the table); in plain text hosts
   Chromium makes a text node for each typed line break and swb keeps one.
+- Editing (M27 step 6): a press on a button removes the selection in
+  swb; Chromium keeps it (so `execCommand("cut")` in a click handler of a
+  button finds nothing). A double click selects a word only inside one inline
+  element (`ab<b>cd</b>ef` gives `cd`; Chromium: the whole word). Text
+  controls get the result of a composition only, not its events; a script that
+  moves the focus ends a composition at its next step, not at the blur;
+  `Selection.modify` does nothing in a text control; the address field shows no
+  composition text; `PageUp` and `PageDown` do not move the caret;
+  `DataTransfer.items` is an empty array and `files` the empty `FileList`;
+  `FileList` has no files of an input; a copy writes the markup of the
+  selection without computed styles; an input event's `dataTransfer` is
+  not emptied after the event; a composition in a text control does not apply
+  `maxlength` (Chromium keeps what fits). The cost of a motion step grows with the
+  text of its paragraph (a step by a character or a word: about 5 µs per KB, by a
+  line, a paragraph, a line boundary or a sentence: about 30 µs per KB; 20,000
+  steps of each kind in one paragraph of 1 MB end on the time limit, hostile
+  case `editing-modify-20000-times-in-one-paragraph-of-1-mb-js-on`), and a line
+  step also with the siblings of the ancestors of its paragraph (0.3 ms with
+  100,000 siblings): an index from node to fragment and a cache of the lines of
+  the last paragraph would end both. A `DataTransfer` holds 1,024 types at most
+  (Chromium 148 has no limit, and 100,000 types take it 175 s).
 - Editing (M27 step 5): `findString`, `print`, `transpose` and
   `pasteAndMatchStyle` are not supported (Chromium supports them);
   `insertHTML` joins a block that it inserts into the text around it only
@@ -6496,7 +6534,12 @@ findings to the area where they belong.
     in the M19 step 5b check; passed alone 3 of 3; M27 step 2 in `just
     check` while two agents built, 3 of 3 alone; M27 step 3 the same, 10 of
     10 alone: it fails only beside the other test binaries; M27 step 5 the
-    same, 3 of 3 alone).
+    same, 3 of 3 alone; M27 step 6 the same, 3 of 3 alone. It failed in 4
+    of the 5 full checks of M27 and once before: since step 2 the 28
+    WebSocket tests with real sockets run in the same test binary (not
+    verified as the cause); the test asserts the bytes of three cache
+    blocks after a close at 200,000 bytes, and a wait for the third block
+    would make it independent of the timing).
   - `race_frames.rs` (3 of 5 tests failed in the full check of M19 step 4b:
     the race never started, `Game.screen.race` undefined; passed alone 3 of
     3; four copies at once fail the same 3 tests in about 14 s, also at

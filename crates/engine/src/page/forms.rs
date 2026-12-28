@@ -49,13 +49,7 @@ impl Page {
         })
     }
 
-    /// Inserts pasted text (`inputType` `insertFromPaste`); otherwise as
-    /// [`Page::insert_text`].
-    pub fn paste_text(&mut self, text: &str) -> bool {
-        self.in_focused_document(|p| p.insert_text_as(text, "insertFromPaste"))
-    }
-
-    fn insert_text_as(&mut self, text: &str, input_type: &str) -> bool {
+    pub(super) fn insert_text_as(&mut self, text: &str, input_type: &str) -> bool {
         let Some(node) = self.editable_focus() else {
             return false;
         };
@@ -72,6 +66,9 @@ impl Page {
             if !self.fire_input(true, node, input_type, Some(&text)) {
                 return true;
             }
+            if !self.fire_text_input(node, &text) {
+                return true;
+            }
             if self.editable_focus() != Some(node) {
                 return true;
             }
@@ -82,39 +79,78 @@ impl Page {
         let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node)) else {
             return false;
         };
+        // The `input` event has the text as the control took it.
+        let inserted = state.edit.cleaned(&text);
         if state.edit.insert(&text) {
             state.dirty = true;
             state.user_edited = true;
             self.control_changed();
             if scripted {
-                self.fire_input(false, node, input_type, Some(&text));
+                self.fire_input(false, node, input_type, Some(&inserted));
             }
         }
         true
     }
 
-    /// Cuts the selection of the focused editable text control: returns
-    /// the selected text and deletes it. Empty without a selection (and
-    /// for password fields, which cannot be copied). With scripts,
-    /// `beforeinput` and `input` (`deleteByCut`) surround the deletion.
-    pub fn cut_selection(&mut self) -> String {
-        self.in_focused_document(Page::cut_selection_in_document)
+    /// Shows the text that an input method composes in the text control `node`
+    /// (empty: no text). The value of the control stays, and scripts see
+    /// nothing (departure: Chromium puts the text in the value and fires
+    /// composition events). Returns false if there is no such control.
+    pub(super) fn show_composed(&mut self, node: NodeId, text: &str) -> bool {
+        let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node)) else {
+            return false;
+        };
+        let changed = if state.ty == ControlType::Input(InputType::Number) {
+            state.edit.set_composed(&number_characters(text))
+        } else {
+            state.edit.set_composed(text)
+        };
+        if changed {
+            self.invalidate_layout();
+        }
+        true
     }
 
-    fn cut_selection_in_document(&mut self) -> String {
+    /// Takes the text that an input method composes out of the control `node`.
+    pub(super) fn take_composed(&mut self, node: NodeId) -> Option<String> {
+        let text = self.forms_mut()?.get_mut(node)?.edit.take_composed();
+        self.invalidate_layout();
+        Some(text).filter(|text| !text.is_empty())
+    }
+
+    /// Cuts the selection of the focused editable text control: returns
+    /// the selected text and deletes it. Empty without a selection (and
+    /// for password fields, which cannot be copied). With scripts, `cut`
+    /// goes first (a listener that cancels it replaces the text), and
+    /// `beforeinput` and `input` (`deleteByCut`) surround the deletion. In an
+    /// editing host: its selected text.
+    pub fn cut_selection(&mut self) -> super::editing::ClipboardContents {
+        self.in_focused_document(|p| {
+            let cut = swb_web::ClipboardAction::Cut;
+            if let Some(replaced) = p.fire_clipboard(cut, Vec::new()) {
+                return replaced;
+            }
+            if p.focused_host().is_some() {
+                return p.cut_in_host();
+            }
+            p.cut_selection_in_document()
+        })
+    }
+
+    fn cut_selection_in_document(&mut self) -> super::editing::ClipboardContents {
         let text = self
             .doc
             .as_ref()
             .and_then(|d| d.control_selected_text())
             .unwrap_or_default();
         if text.is_empty() {
-            return text;
+            return super::editing::ClipboardContents::default();
         }
         let scripted = self.script_input();
         if let Some(node) = self.editable_focus() {
             if scripted {
                 if !self.fire_input(true, node, "deleteByCut", None) {
-                    return String::new();
+                    return super::editing::ClipboardContents::default();
                 }
                 if let Some(doc) = self.doc.as_deref_mut() {
                     doc.note_user_edit(node);
@@ -131,7 +167,7 @@ impl Page {
                 }
             }
         }
-        text
+        super::editing::ClipboardContents { text, html: None }
     }
 
     /// The value of a form control (as the `value` IDL attribute), of the
@@ -181,7 +217,7 @@ impl Page {
     }
 
     /// The focused text control, if it can be edited.
-    fn editable_focus(&self) -> Option<NodeId> {
+    pub(super) fn editable_focus(&self) -> Option<NodeId> {
         let node = self.focused_element()?;
         let e = self.document()?.element(node)?;
         self.forms()?.get(node)?.is_editable(e).then_some(node)
@@ -196,6 +232,9 @@ impl Page {
             return false;
         };
         let new = doc.states.focus;
+        if let Some(old) = old.filter(|_| old != new) {
+            doc.keep_composed_text(old);
+        }
         let forms = doc.forms.value_mut();
         if let Some(old) = old.filter(|&o| Some(o) != new)
             && forms.note_blur(old)
@@ -964,7 +1003,7 @@ impl Page {
 
     /// Updates the style states and the layout after a control's value,
     /// checkedness or selected option changed.
-    fn control_changed(&mut self) {
+    pub(super) fn control_changed(&mut self) {
         if let Some(doc) = self.doc.as_deref() {
             let states = Arc::new(doc.forms.value().element_states(
                 doc.dom(),

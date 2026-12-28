@@ -18,7 +18,7 @@ pub trait InputEventImpl: b::Host {
     /// `readonly attribute DOMString inputType`.
     fn input_type(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
 
-    /// `readonly attribute object? dataTransfer`.
+    /// `readonly attribute DataTransfer? dataTransfer`.
     fn data_transfer(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
 
     /// `constructor(DOMString type, optional InputEventInit eventInitDict)`.

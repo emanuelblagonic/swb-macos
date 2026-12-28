@@ -1,0 +1,154 @@
+{
+ "compose-000": [
+  "zni hao|true || z|true || zni hao|true",
+  "<p>\"zni hao|\"</p>"
+ ],
+ "compose-001": [
+  "z你|true || z|true || z你|true",
+  "<p>\"z你|\"</p>"
+ ],
+ "compose-002": [
+  "z你好|true || z|true || z你好|true",
+  "<p>\"z你好|\"</p>"
+ ],
+ "compose-003": [
+  "a b|true || a |true || a b|true",
+  "<p>\"a b|\"</p>"
+ ],
+ "compose-004": [
+  "ab c|true || a c|true || ab c|true",
+  "<p>\"ab| c\"</p>"
+ ],
+ "compose-005": [
+  "ax yb|true || ab|true || ax yb|true",
+  "<p>\"ax y|\"<b>\"b\"</b></p>"
+ ],
+ "compose-006": [
+  "za b|true || z|true || za b|true",
+  "<pre>\"za b|\"</pre>"
+ ],
+ "compose-007": [
+  "zé |true || z|true || zé |true",
+  "<p>\"zé_|\"</p>"
+ ],
+ "compose-008": [
+  "x日本|true || xyz|true || x日本|true",
+  "<p>\"x日本|\"</p>"
+ ],
+ "compose-009": [
+  "aéb|true || ab|false || aéb|true",
+  "<p>\"aé|b\"</p>"
+ ],
+ "compose-010": [
+  "axyzb|true || ab|true || axyzb|true",
+  "<p>\"axyz|\"</p><p>\"b\"</p>"
+ ],
+ "compose-011": [
+  "aqb|true || ab|true || aqb|true",
+  "<p>\"a|\"</p><p>\"qb\"</p>"
+ ],
+ "compose-012": [
+  "axyb|true || axyb|false || axyb|true",
+  "<p>\"ax\"</p><p>\"|yb\"</p>"
+ ],
+ "compose-013": [
+  "a<i>b|true || ab|true || a<i>b|true",
+  "<p>\"a<i>|b\"</p>"
+ ],
+ "events-basic": [
+  "<p>\"axyzx|b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"xy\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"xy\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText \"xy\" [] i @#h #h/0/0:3\nMO characterData\nselectionchange #h/0/0:3\ncompositionupdate \"xyz\" @#h #h/0/0:1 #h/0/0:3\nbeforeinput insertCompositionText \"xyz\" [#h/0/0:1-#h/0/0:3] i @#h #h/0/0:1 #h/0/0:3\ntextInput \"xyz\" @#h #h/0/0:1 #h/0/0:3\ninput insertCompositionText \"xyz\" [] i @#h #h/0/0:4\nMO characterData\ncompositionend \"xyz\" @#h #h/0/0:4\nselectionchange #h/0/0:4\nkeydown x @#h #h/0/0:4\nkeypress x @#h #h/0/0:4\nbeforeinput insertText \"x\" [#h/0/0:4-#h/0/0:4] c @#h #h/0/0:4\ntextInput \"x\" @#h #h/0/0:4\ninput insertText \"x\" [] @#h #h/0/0:5\nMO characterData\nkeyup x @#h #h/0/0:5\nselectionchange #h/0/0:5"
+ ],
+ "events-cancel": [
+  "<p>\"a|b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"\" @#h #h/0/0:1\nMO characterData\ninput insertCompositionText null [] i @#h #h/0/0:1\ncompositionend \"\" @#h #h/0/0:1\nselectionchange #h/0/0:1"
+ ],
+ "events-cancel-selection": [
+  "<p>\"a|d\"</p>\ncompositionstart \"bc\" @#h #h/0/0:1 #h/0/0:3\ncompositionupdate \"x\" @#h #h/0/0:1 #h/0/0:3\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:3] i @#h #h/0/0:1 #h/0/0:3\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"\" @#h #h/0/0:1\nMO characterData\ninput insertCompositionText \"x\" [] i @#h #h/0/0:1\ncompositionend \"\" @#h #h/0/0:1\nselectionchange #h/0/0:1"
+ ],
+ "events-replace-selection": [
+  "<p>\"axy|d\"</p>\ncompositionstart \"bc\" @#h #h/0/0:1 #h/0/0:3\ncompositionupdate \"x\" @#h #h/0/0:1 #h/0/0:3\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:3] i @#h #h/0/0:1 #h/0/0:3\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"xy\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"xy\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText \"xy\" [] i @#h #h/0/0:3\nMO characterData\nselectionchange #h/0/0:3\ncompositionupdate \"xy\" @#h #h/0/0:1 #h/0/0:3\nbeforeinput insertCompositionText \"xy\" [#h/0/0:1-#h/0/0:3] i @#h #h/0/0:1 #h/0/0:3\ntextInput \"xy\" @#h #h/0/0:1 #h/0/0:3\ninput insertCompositionText \"xy\" [] i @#h #h/0/0:3\ncompositionend \"xy\" @#h #h/0/0:3\nselectionchange #h/0/0:3"
+ ],
+ "events-commit-alone": [
+  "<p>\"axy|b\"</p>\nbeforeinput insertText \"xy\" [#h/0/0:1-#h/0/0:1] c @#h #h/0/0:1\ntextInput \"xy\" @#h #h/0/0:1\ninput insertText \"xy\" [] @#h #h/0/0:3\nMO characterData\nselectionchange #h/0/0:3"
+ ],
+ "events-cancel-alone": [
+  "<p>\"a|b\"</p>\n"
+ ],
+ "events-empty-set": [
+  "<p>\"a|b\"</p>\n"
+ ],
+ "events-same-text": [
+  "<p>\"ax|b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"x\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nselectionchange #h/0/0:2\ncompositionupdate \"x\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"x\" @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\ncompositionend \"x\" @#h #h/0/0:2\nselectionchange #h/0/0:2"
+ ],
+ "events-commit-other": [
+  "<p>\"ay|b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"y\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"y\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"y\" @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText \"y\" [] i @#h #h/0/0:2\nMO characterData\ncompositionend \"y\" @#h #h/0/0:2\nselectionchange #h/0/0:2"
+ ],
+ "events-two-compositions": [
+  "<p>\"axy|b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"x\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"x\" @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\ncompositionend \"x\" @#h #h/0/0:2\nselectionchange #h/0/0:2\ncompositionstart \"\" @#h #h/0/0:2\ncompositionupdate \"y\" @#h #h/0/0:2\nbeforeinput insertCompositionText \"y\" [#h/0/0:2-#h/0/0:2] i @#h #h/0/0:2\ninput insertCompositionText \"y\" [] i @#h #h/0/0:3\nMO characterData\nselectionchange #h/0/0:3\ncompositionupdate \"y\" @#h #h/0/0:2 #h/0/0:3\nbeforeinput insertCompositionText \"y\" [#h/0/0:2-#h/0/0:3] i @#h #h/0/0:2 #h/0/0:3\ntextInput \"y\" @#h #h/0/0:2 #h/0/0:3\ninput insertCompositionText \"y\" [] i @#h #h/0/0:3\ncompositionend \"y\" @#h #h/0/0:3\nselectionchange #h/0/0:3"
+ ],
+ "events-plaintext": [
+  "xxy\nselectionchange #q/0:1\ncompositionstart \"\" @#q #q/0:1\ncompositionupdate \"x\" @#q #q/0:1\nbeforeinput insertCompositionText \"x\" [] i @#q #q/0:1\ninput insertCompositionText \"x\" [] i @#q #q/0:2\nMO characterData\nselectionchange #q/0:2\ncompositionupdate \"xy\" @#q #q/0:1 #q/0:2\nbeforeinput insertCompositionText \"xy\" [] i @#q #q/0:1 #q/0:2\ntextInput \"xy\" @#q #q/0:1 #q/0:2\ninput insertCompositionText \"xy\" [] i @#q #q/0:3\nMO characterData\ncompositionend \"xy\" @#q #q/0:3\nselectionchange #q/0:3"
+ ],
+ "events-bold": [
+  "<p>\"a\"<b>\"xy|\"</b>\"b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/1/0:1\nMO characterData,childList\nselectionchange #h/0/1/0:1\ncompositionupdate \"xy\" @#h #h/0/1/0:0 #h/0/1/0:1\nbeforeinput insertCompositionText \"xy\" [#h/0/1/0:0-#h/0/1/0:1] i @#h #h/0/1/0:0 #h/0/1/0:1\ntextInput \"xy\" @#h #h/0/1/0:0 #h/0/1/0:1\ninput insertCompositionText \"xy\" [] i @#h #h/0/1/0:2\nMO characterData\ncompositionend \"xy\" @#h #h/0/1/0:2\nselectionchange #h/0/1/0:2"
+ ],
+ "events-listener-cancel": [
+  "<p>\"axy|b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"xy\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"xy\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"xy\" @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText \"xy\" [] i @#h #h/0/0:3\nMO characterData\ncompositionend \"xy\" @#h #h/0/0:3\nselectionchange #h/0/0:3"
+ ],
+ "events-listener-cancel-textinput": [
+  "<p>\"axb|\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"xy\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"xy\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"xy\" @#h #h/0/0:1 #h/0/0:2\ncompositionend \"xy\" @#h #h/0/0:3\nselectionchange #h/0/0:3"
+ ],
+ "events-blur": [
+  "<p>\"axb\"</p> yabc\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionend \"x\" @#h #h/0/0:2\nselectionchange doc/1/1:2\ncompositionstart \"\" @#i doc/1/1:2\ncompositionupdate \"y\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"y\" [] i @#i doc/1/1:2\ninput insertCompositionText \"y\" [] i @#i doc/1/1:2\nselectionchange doc/1/1:2"
+ ],
+ "events-blur-then-commit": [
+  "<p>\"axb\"</p> yabc\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionend \"x\" @#h #h/0/0:2\nselectionchange doc/1/1:2\nbeforeinput insertText \"y\" [] c @#i doc/1/1:2\ntextInput \"y\" @#i doc/1/1:2\ninput insertText \"y\" [] @#i doc/1/1:2\nselectionchange doc/1/1:2"
+ ],
+ "events-click-away": [
+  "<p>\"axb\"</p> #text\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionend \"x\" @#h #h/0/0:2\ntextInput \"y\" @doc/1/1 #o/0:8\nselectionchange #o/0:8"
+ ],
+ "events-not-editable-any-more": [
+  "<p>\"ax|b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionend \"x\" @#h #h/0/0:2\nMO attributes\ntextInput \"xy\" @doc/1/1 #h/0/0:2"
+ ],
+ "events-host-removed": [
+  "6\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\nMO childList"
+ ],
+ "events-selection-other-host": [
+  "<p>\"axb\"</p> xxy\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionend \"x\" @#h #h/0/0:2\nselectionchange #q/0:1\ncompositionstart \"\" @#q #q/0:1\ncompositionupdate \"xy\" @#q #q/0:1\nbeforeinput insertCompositionText \"xy\" [] i @#q #q/0:1\ninput insertCompositionText \"xy\" [] i @#q #q/0:3\nMO characterData\nselectionchange #q/0:3\ncompositionupdate \"xy\" @#q #q/0:1 #q/0:3\nbeforeinput insertCompositionText \"xy\" [] i @#q #q/0:1 #q/0:3\ntextInput \"xy\" @#q #q/0:1 #q/0:3\ninput insertCompositionText \"xy\" [] i @#q #q/0:3\nMO characterData\ncompositionend \"xy\" @#q #q/0:3\nselectionchange #q/0:3"
+ ],
+ "control-input": [
+  "axyzc|tt\ncompositionstart \"b\" @#i doc/1/1:2\ncompositionupdate \"x\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"x\" [] i @#i doc/1/1:2\ninput insertCompositionText \"x\" [] i @#i doc/1/1:2\nselectionchange doc/1/1:2\ncompositionupdate \"xy\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"xy\" [] i @#i doc/1/1:2\ninput insertCompositionText \"xy\" [] i @#i doc/1/1:2\nselectionchange doc/1/1:2\ncompositionupdate \"xyz\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"xyz\" [] i @#i doc/1/1:2\ntextInput \"xyz\" @#i doc/1/1:2\ninput insertCompositionText \"xyz\" [] i @#i doc/1/1:2\ncompositionend \"xyz\" @#i doc/1/1:2\nselectionchange doc/1/1:2"
+ ],
+ "control-input-cancel": [
+  "ac|tt\ncompositionstart \"b\" @#i doc/1/1:2\ncompositionupdate \"x\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"x\" [] i @#i doc/1/1:2\ninput insertCompositionText \"x\" [] i @#i doc/1/1:2\nselectionchange doc/1/1:2\ncompositionupdate \"\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"\" [] i @#i doc/1/1:2\ntextInput \"\" @#i doc/1/1:2\ninput insertCompositionText null [] i @#i doc/1/1:2\ncompositionend \"\" @#i doc/1/1:2\nselectionchange doc/1/1:2"
+ ],
+ "control-textarea": [
+  "abc|txt\ncompositionstart \"\" @#t doc/1/1:3\ncompositionupdate \"x\" @#t doc/1/1:3\nbeforeinput insertCompositionText \"x\" [] i @#t doc/1/1:3\ninput insertCompositionText \"x\" [] i @#t doc/1/1:3\nselectionchange doc/1/1:3\ncompositionupdate \"x\" @#t doc/1/1:3\nbeforeinput insertCompositionText \"x\" [] i @#t doc/1/1:3\ntextInput \"x\" @#t doc/1/1:3\ninput insertCompositionText \"x\" [] i @#t doc/1/1:3\ncompositionend \"x\" @#t doc/1/1:3\nselectionchange doc/1/1:3"
+ ],
+ "control-commit-alone": [
+  "axbc|tt\nbeforeinput insertText \"x\" [] c @#i doc/1/1:2\ntextInput \"x\" @#i doc/1/1:2\ninput insertText \"x\" [] @#i doc/1/1:2\nselectionchange doc/1/1:2"
+ ],
+ "control-readonly": [
+  "abc|tt\nbeforeinput insertText \"x\" [] c @#i doc/1/1:2\ntextInput \"x\" @#i doc/1/1:2"
+ ],
+ "control-blur": [
+  "axbc|tt\ncompositionstart \"\" @#i doc/1/1:2\ncompositionupdate \"x\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"x\" [] i @#i doc/1/1:2\ninput insertCompositionText \"x\" [] i @#i doc/1/1:2\nselectionchange doc/1/1:2\ncompositionend \"x\" @#i doc/1/1:2\nselectionchange doc/1/1:3"
+ ],
+ "control-click": [
+  "axbc|tt\ncompositionstart \"\" @#i doc/1/1:2\ncompositionupdate \"x\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"x\" [] i @#i doc/1/1:2\ninput insertCompositionText \"x\" [] i @#i doc/1/1:2\nselectionchange doc/1/1:2\ncompositionend \"x\" @#i doc/1/1:2\nselectionchange doc/1/1:3"
+ ],
+ "control-max": [
+  "axbc|tt\ncompositionstart \"\" @#i doc/1/1:2\ncompositionupdate \"xyz\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"xyz\" [] i @#i doc/1/1:2\ninput insertCompositionText \"xyz\" [] i @#i doc/1/1:2\nselectionchange doc/1/1:2\ncompositionupdate \"xyz\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"xyz\" [] i @#i doc/1/1:2\ntextInput \"x\" @#i doc/1/1:2\ninput insertCompositionText \"x\" [] i @#i doc/1/1:2\ncompositionend \"xyz\" @#i doc/1/1:2\nselectionchange doc/1/1:2"
+ ],
+ "control-number": [
+  "123|tt\ncompositionstart \"\" @#i doc/1/1:2\ncompositionupdate \"2a\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"2a\" [] i @#i doc/1/1:2\ninput insertCompositionText \"2a\" [] i @#i doc/1/1:2\nselectionchange doc/1/1:2\ncompositionupdate \"23\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"23\" [] i @#i doc/1/1:2\ntextInput \"23\" @#i doc/1/1:2\ninput insertCompositionText \"23\" [] i @#i doc/1/1:2\ncompositionend \"23\" @#i doc/1/1:2\nselectionchange doc/1/1:2"
+ ],
+ "control-undo": [
+  "abc|tt\ncompositionstart \"\" @#i doc/1/1:2\ncompositionupdate \"x\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"x\" [] i @#i doc/1/1:2\ninput insertCompositionText \"x\" [] i @#i doc/1/1:2\nselectionchange doc/1/1:2\ncompositionupdate \"x\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"x\" [] i @#i doc/1/1:2\ntextInput \"x\" @#i doc/1/1:2\ninput insertCompositionText \"x\" [] i @#i doc/1/1:2\ncompositionend \"x\" @#i doc/1/1:2\nselectionchange doc/1/1:2\nkeydown Control @#i doc/1/1:2\nkeydown z @#i doc/1/1:2\nbeforeinput historyUndo null [] c @#i doc/1/1:2\ninput historyUndo null [] @#i doc/1/1:2\nkeyup z @#i doc/1/1:2\nkeyup Control @#i doc/1/1:2\nselectionchange doc/1/1:2"
+ ],
+ "control-then-host": [
+  "xabc|<p>\"ay|b\"</p>\ncompositionstart \"\" @#i doc/1/1:2\ncompositionupdate \"x\" @#i doc/1/1:2\nbeforeinput insertCompositionText \"x\" [] i @#i doc/1/1:2\ninput insertCompositionText \"x\" [] i @#i doc/1/1:2\nselectionchange doc/1/1:2\ncompositionend \"x\" @#i doc/1/1:2\nMO childList,characterData\nselectionchange #h/0/0:1\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"y\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"y\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"y\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"y\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"y\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"y\" @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText \"y\" [] i @#h #h/0/0:2\ncompositionend \"y\" @#h #h/0/0:2\nselectionchange #h/0/0:2"
+ ],
+ "body": [
+  "18232\n"
+ ]
+}

@@ -155,6 +155,8 @@ impl Cx<'_> {
         for change in &typing.changes {
             self.apply_style(change);
         }
+        // After the styles: they can wrap the text in a new element.
+        self.typed_from.get_or_insert(self.selection.0);
         self.selection.0 = self.selection.1;
     }
 

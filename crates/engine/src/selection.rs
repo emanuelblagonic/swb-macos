@@ -188,6 +188,9 @@ pub(crate) struct Highlight<'a> {
     /// The selection in the focused text control: the control and the
     /// range of offsets in its shown text.
     pub(crate) control: Option<(NodeId, u32, u32)>,
+    /// The text that an input method composes in that control, in the same
+    /// form.
+    pub(crate) composed: Option<(NodeId, u32, u32)>,
     /// The caret of editable content.
     pub(crate) caret: Option<swb_paint::CaretRect>,
     pub(crate) order: &'a TreeOrder,
@@ -211,6 +214,11 @@ impl swb_paint::Highlights for Highlight<'_> {
 
     fn caret(&self) -> Option<swb_paint::CaretRect> {
         self.caret
+    }
+
+    fn composed(&self, node: NodeId) -> Option<(u32, u32)> {
+        let (_, from, to) = self.composed.filter(|c| c.0 == node)?;
+        Some((from, to))
     }
 }
 
@@ -596,16 +604,13 @@ fn walk_inside<'a>(
     }
 }
 
-/// The offset in the shown text of form control `control` nearest to
-/// `point` (document coordinates, scroll offsets applied): the nearest
-/// line, then the nearest caret stop. `None` if the control has no box; 0
-/// if it has no text.
-pub(crate) fn control_offset_at(
-    tree: &FragmentTree,
+/// The box of form control `control` and its origin in document coordinates
+/// (scroll offsets applied).
+fn control_box<'a>(
+    tree: &'a FragmentTree,
     offsets: &dyn ScrollOffsets,
     control: NodeId,
-    point: Point,
-) -> Option<u32> {
+) -> Option<(&'a BoxFragment, Point)> {
     let mut found = None;
     tree.walk_scrolled(offsets, |fragment, origin| {
         if found.is_none()
@@ -616,7 +621,36 @@ pub(crate) fn control_offset_at(
             found = Some((b, origin));
         }
     });
-    let (b, origin) = found?;
+    found
+}
+
+/// The caret of the text control `control` in document coordinates, or its box
+/// if it shows no caret.
+pub(crate) fn control_caret(
+    tree: &FragmentTree,
+    offsets: &dyn ScrollOffsets,
+    control: NodeId,
+) -> Option<Rect> {
+    let (b, origin) = control_box(tree, offsets, control)?;
+    let caret = match &b.content {
+        BoxContent::Control(c) => c.caret,
+        _ => None,
+    };
+    let size = Rect::new(0.0, 0.0, b.border_rect.width, b.border_rect.height);
+    Some(caret.unwrap_or(size).translate(origin))
+}
+
+/// The offset in the shown text of form control `control` nearest to
+/// `point` (document coordinates, scroll offsets applied): the nearest
+/// line, then the nearest caret stop. `None` if the control has no box; 0
+/// if it has no text.
+pub(crate) fn control_offset_at(
+    tree: &FragmentTree,
+    offsets: &dyn ScrollOffsets,
+    control: NodeId,
+    point: Point,
+) -> Option<u32> {
+    let (b, origin) = control_box(tree, offsets, control)?;
     // The origin already has the scroll offsets; a control is not a scroll
     // container.
     let place = Place {

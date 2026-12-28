@@ -55,6 +55,7 @@ impl DocumentState {
         match kind {
             EditKind::Undo => state.edit.can_undo(),
             EditKind::Redo => state.edit.can_redo(),
+            EditKind::Cut => !state.edit.selection().is_empty(),
             _ => is_text_edit(kind),
         }
     }
@@ -115,6 +116,7 @@ impl DocumentState {
         let changed = match kind {
             EditKind::Undo => edit.undo(),
             EditKind::Redo => edit.redo(),
+            EditKind::Cut => edit.delete_selection(),
             EditKind::InsertParagraph | EditKind::InsertLineBreak => multiline && edit.insert("\n"),
             EditKind::Delete { unit, forward } => {
                 if edit.selection().is_empty() {
@@ -182,6 +184,8 @@ fn is_text_edit(kind: EditKind) -> bool {
         kind,
         EditKind::InsertText
             | EditKind::InsertHtml
+            | EditKind::Paste
+            | EditKind::Cut
             | EditKind::InsertParagraph
             | EditKind::InsertLineBreak
             | EditKind::Delete { .. }

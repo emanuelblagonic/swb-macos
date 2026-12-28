@@ -1005,9 +1005,6 @@ fn query_commands() {
     // Commands that Chromium supports and no standard names: swb says they
     // are not supported (the line starts with `command false`).
     const UNSUPPORTED: [&str; 4] = ["findString", "pasteAndMatchStyle", "print", "transpose"];
-    // The clipboard commands are step 6 of M27: until then they are supported
-    // and not enabled (the departure rows have the single queries).
-    const CLIPBOARD: [&str; 2] = ["copy", "cut"];
     // The name, the page, the steps, the script, Chromium's value.
     type Case = (String, String, Vec<String>, String, String);
     let cases: Vec<Case> = serde_json::from_str(include_str!("editing/queries.json")).unwrap();
@@ -1054,9 +1051,7 @@ fn query_commands() {
             for ((command, got), (_, want)) in got_lines.iter().zip(&want_lines) {
                 let unsupported = UNSUPPORTED.contains(&command.as_str())
                     && got.starts_with(&format!("{command} false "));
-                let clipboard = CLIPBOARD.contains(&command.as_str())
-                    && got.starts_with(&format!("{command} true "));
-                if name.starts_with("matrix-") && (unsupported || clipboard) {
+                if name.starts_with("matrix-") && unsupported {
                     continue;
                 }
                 let found = departures

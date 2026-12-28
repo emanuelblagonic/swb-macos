@@ -125,7 +125,7 @@ fn typing_and_editing_a_text_field() {
     // Ctrl+A selects the field, not the page; a cut removes the text.
     page.key_down(&Key::Character("a".to_owned()), CTRL);
     assert_eq!(page.selected_text(), "x y");
-    assert_eq!(page.cut_selection(), "x y");
+    assert_eq!(page.cut_selection().text, "x y");
     assert_eq!(value(&page, "t"), "");
     // Pasted line breaks become spaces in text fields (as in Chromium).
     page.insert_text("one\ntwo");

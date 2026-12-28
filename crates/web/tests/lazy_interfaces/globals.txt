@@ -125,6 +125,7 @@ NodeFilter:dwc
 AbstractRange:dwc
 StaticRange:dwc
 Range:dwc
+DataTransfer:dwc
 ElementInternals:dwc
 CustomStateSet:dwc
 TextDecoder:dwc
@@ -136,6 +137,7 @@ Request:dwc
 Response:dwc
 Blob:dwc
 File:dwc
+FileList:dwc
 FileReader:dwc
 DOMRectReadOnly:dwc
 DOMRect:dwc
@@ -552,6 +554,7 @@ XPathExpression:dwc
 XPathEvaluator:dwc
 OffscreenCanvas:dwc
 Clipboard:dwc
+ClipboardEvent:dwc
 FontFaceSet:dwc
 FontFaceSetLoadEvent:dwc
 MediaQueryList:dwc

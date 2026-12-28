@@ -141,6 +141,8 @@ pub(crate) struct Fields {
     pub(crate) data: Option<String>,
     /// `InputEvent.inputType`.
     pub(crate) input_type: String,
+    /// `InputEvent.dataTransfer`.
+    pub(crate) transfer: Option<Gc<Object>>,
     /// `InputEvent.getTargetRanges()`.
     pub(crate) ranges: Vec<Gc<Object>>,
     /// `FocusEvent.relatedTarget`.
@@ -173,9 +175,14 @@ impl Fields {
 
     /// The objects that the collector must see.
     pub(crate) fn trace(&self, tracer: &mut swb_js::Tracer<'_>) {
-        for object in [self.view, self.related_target, self.mouse.related_target]
-            .into_iter()
-            .flatten()
+        for object in [
+            self.view,
+            self.related_target,
+            self.mouse.related_target,
+            self.transfer,
+        ]
+        .into_iter()
+        .flatten()
         {
             tracer.object(object);
         }
@@ -339,6 +346,7 @@ impl g::input_event::InputEventImpl for WebState {
         f.data = init.data;
         f.is_composing = init.is_composing;
         f.input_type = init.input_type;
+        f.transfer = init.data_transfer.map(|t| t.object);
         construct_ui(cx, kind, (init.bubbles, init.cancelable, init.composed), f)
     }
 
@@ -346,7 +354,7 @@ impl g::input_event::InputEventImpl for WebState {
         data: Option<String> = |f| f.data.clone();
         is_composing: bool = |f| f.is_composing;
         input_type: String = |f| f.input_type.clone();
-        data_transfer: Option<Gc<Object>> = |_f| None;
+        data_transfer: Option<Gc<Object>> = |f| f.transfer;
         get_target_ranges: Vec<Gc<Object>> = |f| f.ranges.clone();
     }
 }

@@ -1,6 +1,7 @@
 // Source: HTML Living Standard, https://html.spec.whatwg.org/, copied on
 // 2026-12-23 (`designMode` and the `execCommand` family of Document in the
-// section "Best practices for in-page editors" and the draft that it names).
+// section "Best practices for in-page editors" and the draft that it names,
+// DataTransfer).
 //
 // Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). The standard is
 // licensed under the Creative Commons Attribution 4.0 International
@@ -22,8 +23,13 @@
 //   `undo`, `redo`, `styleWithCSS`, `useCSS` and `defaultParagraphSeparator`.
 //   The others (`findString`, `print`, `transpose`, `pasteAndMatchStyle`, and
 //   those that Chromium does not support either) make `execCommand` return
-//   false and `queryCommandSupported` false. `copy`, `cut` and `paste` are
-//   step 6 of M27.
+//   false and `queryCommandSupported` false. `copy` and `cut` work after an
+//   action of the user; `paste` returns false (as in Chromium for a page).
+// - DataTransfer is that of the clipboard events and of scripts (swb has no
+//   drag and drop): `items` is an empty frozen array (swb has no
+//   DataTransferItemList) and `setDragImage` is absent; `files` is the empty
+//   FileList. `dropEffect` and `effectAllowed` are those of Chromium without a
+//   drag (ADR 0073).
 
 partial interface Document {
   [CEReactions] attribute DOMString designMode;
@@ -33,4 +39,19 @@ partial interface Document {
   boolean queryCommandState(DOMString commandId);
   boolean queryCommandSupported(DOMString commandId);
   DOMString queryCommandValue(DOMString commandId);
+};
+
+[Exposed=Window]
+interface DataTransfer {
+  constructor();
+
+  attribute DOMString dropEffect;
+  attribute DOMString effectAllowed;
+  readonly attribute FrozenArray<DOMString> items;
+  readonly attribute FrozenArray<DOMString> types;
+  [SameObject] readonly attribute FileList files;
+
+  undefined clearData(optional DOMString format);
+  DOMString getData(DOMString format);
+  undefined setData(DOMString format, DOMString data);
 };

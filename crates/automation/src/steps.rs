@@ -5,11 +5,13 @@
 //! compares the events that the page saw.
 //!
 //! A step is an object with one key (and `modifiers` for the point steps):
-//! `click`, `dblclick`, `rightclick`, `middleclick` and `hover` take a CSS
+//! `click`, `dblclick`, `tripleclick`, `rightclick`, `middleclick` and `hover` take a CSS
 //! selector (the center of the first match; see [`split_selector`] for the
 //! Playwright forms `:visible` and `>> nth=N`) or `[x, y]`; `mousedown` and
 //! `mouseup` take a button name at the pointer position; `type` takes
-//! text; `key` a key name with modifiers (`Shift+Tab`); `keydown` and
+//! text; `ime` a step of an input method (`set:TEXT`, `commit:TEXT`, `cancel`;
+//! the option `repeat` repeats it, with `{n}` in the text for the number of the
+//! repetition, in swb only); `key` a key name with modifiers (`Shift+Tab`); `keydown` and
 //! `keyup` the press and the release alone of a key (a held key); `wheel` takes
 //! `[dx, dy]` at the pointer position; `lockmove` takes `[dx, dy]`, the relative
 //! motion of a locked pointer; `wait` takes milliseconds of page
@@ -334,14 +336,25 @@ fn point_step(page: &mut Page, kind: &str, mut params: Value) -> Result<(), Stri
             "middleclick" => "middle",
             _ => "left",
         });
-        params["clickCount"] = json!(if kind == "dblclick" { 2 } else { 1 });
+        params["clickCount"] = json!(match kind {
+            "dblclick" => 2,
+            "tripleclick" => 3,
+            _ => 1,
+        });
         call(page, "input.click", params)?;
     }
     Ok(())
 }
 
 /// The keys of a step that are options of its kind, not its kind.
-const STEP_OPTIONS: [&str; 5] = ["modifiers", "frame", "at", "settle", "interval_ms"];
+const STEP_OPTIONS: [&str; 6] = [
+    "modifiers",
+    "frame",
+    "at",
+    "settle",
+    "interval_ms",
+    "repeat",
+];
 
 fn run_step(
     page: &mut Page,
@@ -365,18 +378,34 @@ fn run_step(
     if frame.is_some()
         && !matches!(
             kind.as_str(),
-            "click" | "dblclick" | "rightclick" | "middleclick" | "hover"
+            "click" | "dblclick" | "tripleclick" | "rightclick" | "middleclick" | "hover"
         )
     {
         return Err(format!("the step {kind} does not take a frame"));
     }
+    if object.contains_key("repeat") && kind != "ime" {
+        return Err(format!("the step {kind} does not take repeat"));
+    }
     match kind.as_str() {
-        "click" | "dblclick" | "rightclick" | "middleclick" | "hover" => {
+        "click" | "dblclick" | "tripleclick" | "rightclick" | "middleclick" | "hover" => {
             let params = target(page, argument, frame)?;
             modified_point_step(page, kind, params, &modifiers)?;
         }
         "mousedown" | "mouseup" => mouse_button_step(page, kind, argument)?,
         "type" => type_text(page, argument, patience)?,
+        "ime" => {
+            // `repeat` (swb only, for the hostile cases): the step N times,
+            // with `{n}` in the text replaced by the number of the repetition.
+            let times = object.get("repeat").and_then(Value::as_u64).unwrap_or(1);
+            for n in 0..times.min(MAX_REPEAT) {
+                match argument.as_str() {
+                    Some(text) if times > 1 => {
+                        ime_step(page, &Value::from(text.replace("{n}", &n.to_string())))?;
+                    }
+                    _ => ime_step(page, argument)?,
+                }
+            }
+        }
         "key" => key_step(page, argument)?,
         "keydown" | "keyup" => key_hold_step(page, kind, argument)?,
         "wheel" => wheel_step(page, argument)?,
@@ -441,6 +470,24 @@ fn type_text(page: &mut Page, argument: &Value, patience: Duration) -> Result<()
         call(page, "input.type", json!({ "text": ch.to_string() }))?;
         page.run_event_loop(Duration::from_micros(1), patience);
     }
+    Ok(())
+}
+
+/// The most that the option `repeat` of the `ime` step repeats it.
+const MAX_REPEAT: u64 = 1_000_000;
+
+/// The `ime` step: a step of an input method (M27 step 6): `set:TEXT` shows
+/// the composition text, `commit:TEXT` ends the composition with the text,
+/// `cancel` ends it without text.
+fn ime_step(page: &mut Page, argument: &Value) -> Result<(), String> {
+    let spec = argument
+        .as_str()
+        .ok_or("ime needs set:TEXT, commit:TEXT or cancel")?;
+    let (verb, text) = spec.split_once(':').unwrap_or((spec, ""));
+    if !matches!(verb, "set" | "commit" | "cancel") {
+        return Err("ime needs set:TEXT, commit:TEXT or cancel".to_owned());
+    }
+    call(page, "input.ime", json!({ "step": verb, "text": text }))?;
     Ok(())
 }
 

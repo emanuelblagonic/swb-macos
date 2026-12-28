@@ -29,28 +29,21 @@ const DEPARTURES: &[(&str, usize, &str, &str)] = &[
     (
         "api",
         0,
-        r#"["function",0,"function Selection() { [native code] }",true,true,"[object Selection]","length,name,prototype","anchorNode,anchorOffset,focusNode,focusOffset,isCollapsed,rangeCount,type,direction,baseNode,baseOffset,extentNode,extentOffset,addRange,collapse,collapseToEnd,collapseToStart,containsNode,deleteFromDocument,empty,extend,getRangeAt,removeAllRanges,removeRange,selectAllChildren,setBaseAndExtent,setPosition,toString,constructor","TypeError: Failed to construct 'Selection': Illegal constructor","TypeError: Illegal constructor"]"#,
+        r#"["function",0,"function Selection() { [native code] }",true,true,"[object Selection]","length,name,prototype","anchorNode,anchorOffset,focusNode,focusOffset,isCollapsed,rangeCount,type,direction,baseNode,baseOffset,extentNode,extentOffset,addRange,collapse,collapseToEnd,collapseToStart,containsNode,deleteFromDocument,empty,extend,getRangeAt,modify,removeAllRanges,removeRange,selectAllChildren,setBaseAndExtent,setPosition,toString,constructor","TypeError: Failed to construct 'Selection': Illegal constructor","TypeError: Illegal constructor"]"#,
         MISSING_MEMBERS,
     ),
     (
         "api",
         1,
-        r#"["anchorNode acc:function:undefined:undefined:true:true:","anchorOffset acc:function:undefined:undefined:true:true:","focusNode acc:function:undefined:undefined:true:true:","focusOffset acc:function:undefined:undefined:true:true:","isCollapsed acc:function:undefined:undefined:true:true:","rangeCount acc:function:undefined:undefined:true:true:","type acc:function:undefined:undefined:true:true:","direction acc:function:undefined:undefined:true:true:","baseNode acc:function:undefined:undefined:true:true:","extentNode acc:function:undefined:undefined:true:true:","toString val:undefined:undefined:function:true:true:true","getComposedRanges none","setPosition val:undefined:undefined:function:true:true:true","collapse val:undefined:undefined:function:true:true:true","modify none","val:undefined:undefined:function:true:true:true","none","val:undefined:undefined:function:true:true:true","val:undefined:undefined:function:false:true:true","acc:function:function:undefined:true:true:","none","acc:function:function:undefined:true:true:","acc:function:function:undefined:true:true:","acc:function:function:undefined:true:true:","acc:function:function:undefined:true:true:","none"]"#,
-        "getComposedRanges, modify and ShadowRoot.getSelection are absent (ADR 0039 \
+        r#"["anchorNode acc:function:undefined:undefined:true:true:","anchorOffset acc:function:undefined:undefined:true:true:","focusNode acc:function:undefined:undefined:true:true:","focusOffset acc:function:undefined:undefined:true:true:","isCollapsed acc:function:undefined:undefined:true:true:","rangeCount acc:function:undefined:undefined:true:true:","type acc:function:undefined:undefined:true:true:","direction acc:function:undefined:undefined:true:true:","baseNode acc:function:undefined:undefined:true:true:","extentNode acc:function:undefined:undefined:true:true:","toString val:undefined:undefined:function:true:true:true","getComposedRanges none","setPosition val:undefined:undefined:function:true:true:true","collapse val:undefined:undefined:function:true:true:true","modify val:undefined:undefined:function:true:true:true","val:undefined:undefined:function:true:true:true","none","val:undefined:undefined:function:true:true:true","val:undefined:undefined:function:false:true:true","acc:function:function:undefined:true:true:","none","acc:function:function:undefined:true:true:","acc:function:function:undefined:true:true:","acc:function:function:undefined:true:true:","acc:function:function:undefined:true:true:","none"]"#,
+        "getComposedRanges and ShadowRoot.getSelection are absent (ADR 0039 \
          section 5; backlog)",
     ),
     (
         "api",
         2,
-        r#"["addRange:1:addRange","collapse:1:collapse","collapseToEnd:0:collapseToEnd","collapseToStart:0:collapseToStart","containsNode:1:containsNode","deleteFromDocument:0:deleteFromDocument","empty:0:empty","extend:1:extend","getRangeAt:1:getRangeAt","removeAllRanges:0:removeAllRanges","removeRange:1:removeRange","selectAllChildren:1:selectAllChildren","setBaseAndExtent:4:setBaseAndExtent","setPosition:1:setPosition","toString:0:toString","constructor:0:Selection",0,0,false,false]"#,
+        r#"["addRange:1:addRange","collapse:1:collapse","collapseToEnd:0:collapseToEnd","collapseToStart:0:collapseToStart","containsNode:1:containsNode","deleteFromDocument:0:deleteFromDocument","empty:0:empty","extend:1:extend","getRangeAt:1:getRangeAt","modify:0:modify","removeAllRanges:0:removeAllRanges","removeRange:1:removeRange","selectAllChildren:1:selectAllChildren","setBaseAndExtent:4:setBaseAndExtent","setPosition:1:setPosition","toString:0:toString","constructor:0:Selection",0,0,false,false]"#,
         MISSING_MEMBERS,
-    ),
-    (
-        "collapse-extend",
-        6,
-        r#"["undefined","TypeError: s.modify is not a function","Caret 1 t:alpha beta gamma,1 t:alpha beta gamma,1 true none t:alpha beta gamma,1-t:alpha beta gamma,1","TypeError: s.modify is not a function","Caret 1 t:alpha beta gamma,1 t:alpha beta gamma,1 true none t:alpha beta gamma,1-t:alpha beta gamma,1","TypeError: s.modify is not a function","Caret 1 t:alpha beta gamma,1 t:alpha beta gamma,1 true none t:alpha beta gamma,1-t:alpha beta gamma,1","TypeError: s.modify is not a function","Caret 1 t:alpha beta gamma,1 t:alpha beta gamma,1 true none t:alpha beta gamma,1-t:alpha beta gamma,1"]"#,
-        "Selection.modify (non-standard, needs caret movement by character and word) is \
-         absent (ADR 0039 section 5; backlog)",
     ),
     (
         "shadow",
@@ -91,8 +84,7 @@ const DEPARTURES: &[(&str, usize, &str, &str)] = &[
     ),
 ];
 
-const MISSING_MEMBERS: &str =
-    "getComposedRanges and modify are absent (ADR 0039 section 5; backlog)";
+const MISSING_MEMBERS: &str = "getComposedRanges is absent (ADR 0039 section 5; backlog)";
 
 /// A directory with test pages, removed at the end of the test.
 struct Site(PathBuf);

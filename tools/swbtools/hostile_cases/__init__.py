@@ -91,6 +91,7 @@ MODULES = (
     "sockets",
     "event_streams",
     "editing",
+    "editing_clipboard",
     "editing_commands",
 )
 for _module in MODULES:

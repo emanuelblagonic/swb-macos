@@ -184,6 +184,16 @@ impl Toolbar {
         (line.x_at(self.address.cursor()) + 2.0 - visible).max(0.0)
     }
 
+    /// The caret of the address field in CSS px of the window, for the window
+    /// of an input method; `button` is true while the zoom button shows.
+    pub(crate) fn caret_area(&self, fonts: &mut FontContext, width: f32, button: bool) -> Rect {
+        let field = field_rect(width);
+        let line = shape_line(fonts, self.address.text(), UI_FONT_SIZE);
+        let x = field.x + FIELD_PADDING + line.x_at(self.address.cursor())
+            - self.text_scroll(&line, width, button);
+        Rect::new(x.round(), field.y + 7.0, 1.0, field.height - 14.0)
+    }
+
     /// Moves the cursor of the address field to the character nearest to
     /// `x` (relative to the start of the text).
     pub(crate) fn place_cursor(

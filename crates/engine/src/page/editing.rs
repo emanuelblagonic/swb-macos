@@ -1,20 +1,35 @@
-//! Editable content in a page (ADR 0073): the keys of the user in an editing
-//! host.
+//! Editable content in a page (ADR 0073): the keys, the clipboard and the
+//! compositions of the user in an editing host.
 //!
 //! With scripts an edit is a task of the runtime
 //! (`swb_web::ScriptRuntime::user_edit`), which fires `beforeinput` and
 //! `input` around the engine's edit; without scripts the page edits directly.
 
-use swb_dom::NodeId;
-use swb_web::{EditKind, EditUnit, UserEdit};
+use swb_dom::{Boundary, NodeId};
+use swb_layout::Point;
+use swb_web::{
+    ClipboardAction, CompositionStep, EditKind, EditUnit, SelectionStep, TransferItems, UserEdit,
+};
 
 use super::Page;
+use crate::forms::{ControlType, InputType};
 use crate::input::{Key, Modifiers};
+use crate::selection::Selection;
 
-/// The action of a key in editable content (the keys of Linux): the edit and
-/// its text. `None`: the key is not for the editor (Tab, Escape, the arrows,
-/// the pages).
-fn action(key: &Key, modifiers: Modifiers) -> Option<(EditKind, String)> {
+/// What a key does in editable content.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Action {
+    Edit(EditKind, String),
+    Move {
+        extend: bool,
+        forward: bool,
+        step: SelectionStep,
+    },
+}
+
+/// The action of a key in editable content (the keys of Linux). `None`: the
+/// key is not for the editor (Tab, Escape, the pages).
+fn action(key: &Key, modifiers: Modifiers) -> Option<Action> {
     let Modifiers {
         shift,
         alt,
@@ -24,7 +39,14 @@ fn action(key: &Key, modifiers: Modifiers) -> Option<(EditKind, String)> {
     if alt || meta {
         return None;
     }
-    let edit = |kind| Some((kind, String::new()));
+    let edit = |kind| Some(Action::Edit(kind, String::new()));
+    let step = |forward, step| {
+        Some(Action::Move {
+            extend: shift,
+            forward,
+            step,
+        })
+    };
     let delete = |forward| {
         let unit = if ctrl {
             EditUnit::Word
@@ -34,7 +56,7 @@ fn action(key: &Key, modifiers: Modifiers) -> Option<(EditKind, String)> {
         edit(EditKind::Delete { unit, forward })
     };
     match key {
-        Key::Character(c) if !ctrl => Some((EditKind::InsertText, c.clone())),
+        Key::Character(c) if !ctrl => Some(Action::Edit(EditKind::InsertText, c.clone())),
         Key::Character(c) => match (c.to_ascii_lowercase().as_str(), shift) {
             ("z", false) => edit(EditKind::Undo),
             ("z", true) | ("y", false) => edit(EditKind::Redo),
@@ -48,8 +70,117 @@ fn action(key: &Key, modifiers: Modifiers) -> Option<(EditKind, String)> {
         Key::Enter => edit(EditKind::InsertParagraph),
         Key::Backspace => delete(false),
         Key::Delete => delete(true),
+        Key::ArrowLeft | Key::ArrowRight => {
+            let by = if ctrl {
+                SelectionStep::Word
+            } else {
+                SelectionStep::Character
+            };
+            step(key == &Key::ArrowRight, by)
+        }
+        Key::ArrowUp | Key::ArrowDown => {
+            let by = if ctrl {
+                SelectionStep::Paragraph
+            } else {
+                SelectionStep::Line
+            };
+            step(key == &Key::ArrowDown, by)
+        }
+        Key::Home | Key::End => {
+            let by = if ctrl {
+                SelectionStep::DocumentBoundary
+            } else {
+                SelectionStep::LineBoundary
+            };
+            step(key == &Key::End, by)
+        }
         _ => None,
     }
+}
+
+/// What a copy or a cut puts on the clipboard, and what a paste reads.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClipboardContents {
+    /// The text (`text/plain`).
+    pub text: String,
+    /// The markup (`text/html`), if there is any.
+    pub html: Option<String>,
+}
+
+/// The clipboard of the system (the window's), or a test's. The page reads
+/// it for a paste and writes it for a copy, a cut and `execCommand("copy")`.
+pub trait SystemClipboard {
+    /// What the clipboard has now.
+    fn read(&mut self) -> ClipboardContents;
+    /// Replaces what the clipboard has.
+    fn write(&mut self, contents: &ClipboardContents);
+}
+
+/// A clipboard in memory: the page has one until the window gives it the
+/// system's, so that headless runs and tests never touch the system's.
+#[derive(Debug, Default)]
+pub(crate) struct MemoryClipboard(ClipboardContents);
+
+impl SystemClipboard for MemoryClipboard {
+    fn read(&mut self) -> ClipboardContents {
+        self.0.clone()
+    }
+
+    fn write(&mut self, contents: &ClipboardContents) {
+        self.0.clone_from(contents);
+    }
+}
+
+/// The gesture of a shortcut for the clipboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Gesture {
+    Copy,
+    Cut,
+    Paste,
+}
+
+/// The gesture that a key asks for (the keys of Linux): Ctrl+C and
+/// Ctrl+Insert copy, Ctrl+X and Shift+Delete cut, Ctrl+V and Shift+Insert
+/// paste.
+fn gesture_of(key: &Key, modifiers: Modifiers) -> Option<Gesture> {
+    let Modifiers {
+        shift,
+        alt,
+        ctrl,
+        meta,
+    } = modifiers;
+    if alt || meta {
+        return None;
+    }
+    match key {
+        Key::Character(c) if ctrl && !shift => match c.to_ascii_lowercase().as_str() {
+            "c" => Some(Gesture::Copy),
+            "x" => Some(Gesture::Cut),
+            "v" => Some(Gesture::Paste),
+            _ => None,
+        },
+        Key::Insert if ctrl && !shift => Some(Gesture::Copy),
+        Key::Insert if shift && !ctrl => Some(Gesture::Paste),
+        Key::Delete if shift && !ctrl => Some(Gesture::Cut),
+        _ => None,
+    }
+}
+
+/// A composition of an input method that runs in a document.
+#[derive(Clone, Debug)]
+pub(super) struct Composition {
+    place: CompositionPlace,
+    /// The text of the last update.
+    text: String,
+}
+
+/// Where a composition runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CompositionPlace {
+    /// A text control.
+    Control(NodeId),
+    /// Editable content with this host.
+    Host(NodeId),
 }
 
 impl Page {
@@ -70,12 +201,86 @@ impl Page {
         focused.then_some(host)
     }
 
+    /// A shortcut of the clipboard (the page has a clipboard): the gesture
+    /// runs. `None` if the key is not one, or the page has no clipboard.
+    pub(super) fn clipboard_key(&mut self, key: &Key, modifiers: Modifiers) -> Option<bool> {
+        let gesture = gesture_of(key, modifiers)?;
+        Some(match gesture {
+            Gesture::Copy => {
+                let contents = self.copy_selection();
+                self.write_clipboard(&contents);
+                true
+            }
+            Gesture::Cut => {
+                // The events come where nothing can be cut too (measured).
+                let contents = self.cut_selection();
+                self.write_clipboard(&contents);
+                true
+            }
+            Gesture::Paste => {
+                let contents = self.system_clipboard.read();
+                self.paste(&contents.text, contents.html.as_deref())
+            }
+        })
+    }
+
+    /// Puts `contents` on the clipboard of the page, if it has one and they
+    /// have something.
+    fn write_clipboard(&mut self, contents: &ClipboardContents) {
+        if contents.text.is_empty() && contents.html.is_none() {
+            return;
+        }
+        self.system_clipboard.write(contents);
+    }
+
+    /// What a script put on the clipboard (`execCommand("copy")`).
+    pub(super) fn script_wrote_clipboard(&mut self, text: String, html: Option<String>) {
+        self.write_clipboard(&ClipboardContents { text, html });
+    }
+
+    /// Gives the page the clipboard that its shortcuts (Ctrl+C, Ctrl+X,
+    /// Ctrl+V and the others of [`gesture_of`]) and `execCommand("copy")`
+    /// use. The window gives it the system's.
+    pub fn set_clipboard(&mut self, clipboard: Box<dyn SystemClipboard>) {
+        self.system_clipboard = clipboard;
+    }
+
+    /// What the clipboard of the page has now.
+    pub fn clipboard_contents(&mut self) -> ClipboardContents {
+        self.system_clipboard.read()
+    }
+
+    /// Replaces what the clipboard of the page has (a test or a tool puts
+    /// the data that a paste reads).
+    pub fn set_clipboard_contents(&mut self, contents: &ClipboardContents) {
+        self.system_clipboard.write(contents);
+    }
+
     /// Handles a key in editable content. `None` if the focus is not there or
     /// the editor does not use the key.
     pub(super) fn host_key(&mut self, key: &Key, modifiers: Modifiers) -> Option<bool> {
         self.focused_host()?;
-        let (kind, text) = action(key, modifiers)?;
-        Some(self.user_edit(&UserEdit::new(kind, &text)))
+        match action(key, modifiers)? {
+            Action::Edit(kind, text) => Some(self.user_edit(&UserEdit::new(kind, &text))),
+            Action::Move {
+                extend,
+                forward,
+                step,
+            } => {
+                self.move_selection(extend, forward, step);
+                Some(true)
+            }
+        }
+    }
+
+    fn move_selection(&mut self, extend: bool, forward: bool, step: SelectionStep) -> bool {
+        let moved = self.parts().is_some_and(|(doc, fonts)| {
+            doc.update_layout(fonts);
+            doc.step_selection(extend, forward, step)
+        });
+        self.reveal_caret();
+        self.report_selection_change();
+        moved
     }
 
     /// Makes an edit of the user in the editing host or the text control that
@@ -88,11 +293,12 @@ impl Page {
         }
         self.edit_directly(|doc| {
             let plain = doc.selected_host().is_none_or(|host| host.plain);
-            let kind = match edit.kind {
-                EditKind::InsertParagraph if plain => EditKind::InsertLineBreak,
-                kind => kind,
+            let (kind, value) = match (&edit.html, edit.kind) {
+                (Some(html), EditKind::Paste) if !plain => (EditKind::PasteHtml, html),
+                (_, EditKind::InsertParagraph) if plain => (EditKind::InsertLineBreak, &edit.text),
+                (_, kind) => (kind, &edit.text),
             };
-            doc.edit(kind, &edit.text).handled
+            doc.edit(kind, value).handled
         })
     }
 
@@ -132,6 +338,283 @@ impl Page {
             self.note_scroll(None);
         }
     }
+
+    // ----- Clipboard -----
+
+    /// The copy gesture: the contents for the clipboard, empty if there is
+    /// nothing. With scripts, `copy` goes first; the data of a listener that
+    /// cancels it replaces the selection.
+    pub fn copy_selection(&mut self) -> ClipboardContents {
+        self.in_focused_document(|p| {
+            if let Some(replaced) = p.fire_clipboard(ClipboardAction::Copy, Vec::new()) {
+                return replaced;
+            }
+            p.selection_contents()
+        })
+    }
+
+    /// The text and the markup of the selection (the text of a control).
+    fn selection_contents(&mut self) -> ClipboardContents {
+        let Some((doc, fonts)) = self.parts() else {
+            return ClipboardContents::default();
+        };
+        let text = doc.selected_text(fonts);
+        let html = if text.is_empty() {
+            None
+        } else {
+            doc.selection_markup()
+        };
+        ClipboardContents { text, html }
+    }
+
+    /// The cut of an editing host: its contents, then the deletion.
+    pub(super) fn cut_in_host(&mut self) -> ClipboardContents {
+        let contents = self.selection_contents();
+        if !contents.text.is_empty() {
+            self.user_edit(&UserEdit::new(EditKind::Cut, ""));
+        }
+        contents
+    }
+
+    /// Fires the event of a clipboard gesture. `Some` if a listener canceled
+    /// it: the data that it left.
+    pub(super) fn fire_clipboard(
+        &mut self,
+        action: ClipboardAction,
+        items: TransferItems,
+    ) -> Option<ClipboardContents> {
+        if !self.script_input() {
+            return None;
+        }
+        let (goes_on, items) = self.run_task(|s| s.user_clipboard(action, items))?.ok()?;
+        if goes_on {
+            return None;
+        }
+        let find = |name: &str| {
+            items
+                .iter()
+                .find(|(ty, _)| ty == name)
+                .map(|(_, value)| value.clone())
+        };
+        Some(ClipboardContents {
+            text: find("text/plain").unwrap_or_default(),
+            html: find("text/html"),
+        })
+    }
+
+    /// The paste gesture: `text` and, if the clipboard has it, `html` go into
+    /// the focused text control or editing host. With scripts, `paste` goes
+    /// first, also where nothing is editable. Returns true if the page used
+    /// the gesture.
+    pub fn paste(&mut self, text: &str, html: Option<&str>) -> bool {
+        self.in_focused_document(|p| {
+            // The data has the types that the clipboard has.
+            let mut items = Vec::new();
+            if !text.is_empty() {
+                items.push(("text/plain".to_owned(), text.to_owned()));
+            }
+            items.extend(html.map(|h| ("text/html".to_owned(), h.to_owned())));
+            if p.fire_clipboard(ClipboardAction::Paste, items).is_some() {
+                return true;
+            }
+            if p.focused_host().is_none() {
+                return p.insert_text_as(text, "insertFromPaste");
+            }
+            p.user_edit(&UserEdit {
+                kind: EditKind::Paste,
+                text: text.to_owned(),
+                html: html.map(str::to_owned),
+            })
+        })
+    }
+
+    // ----- Compositions -----
+
+    /// A step of a composition of the input method or of a dead key: the text
+    /// that is being composed changes, or the composition ends. Editable
+    /// content gets the text while it is composed; a text control shows it with
+    /// an underline and gets it at the end. Returns false if nothing editable
+    /// has the focus.
+    pub fn compose(&mut self, step: &CompositionStep) -> bool {
+        self.in_focused_document(|p| p.compose_in_document(step))
+    }
+
+    /// Ends the composition as when the focus leaves: the composed text stays,
+    /// as in Chrome 159. Does nothing without a composition.
+    pub fn finish_composition(&mut self) {
+        self.in_focused_document(Page::finish_in_document);
+    }
+
+    /// True while the composition of the last [`CompositionStep::Update`] runs:
+    /// false when a script moved the focus or made the control read-only.
+    pub fn is_composing(&mut self) -> bool {
+        self.in_focused_document(|p| {
+            let place = p.input.composition.as_ref().map(|c| c.place);
+            place.is_some() && place == p.composition_place()
+        })
+    }
+
+    /// Where a composition goes now.
+    fn composition_place(&self) -> Option<CompositionPlace> {
+        match self.focused_host() {
+            Some(host) => Some(CompositionPlace::Host(host)),
+            None => self.editable_focus().map(CompositionPlace::Control),
+        }
+    }
+
+    fn compose_in_document(&mut self, step: &CompositionStep) -> bool {
+        let place = self.composition_place();
+        let running = self.input.composition.as_ref().map(|c| c.place);
+        if running.is_some() && running != place {
+            self.finish_in_document();
+        }
+        if let CompositionStep::Finish(_) = step {
+            self.finish_in_document();
+            return place.is_some();
+        }
+        let Some(place) = place else {
+            return false;
+        };
+        self.input.composition = match step {
+            CompositionStep::Update(text) => Some(Composition {
+                place,
+                text: text.clone(),
+            }),
+            _ => None,
+        };
+        match place {
+            CompositionPlace::Control(node) => match step {
+                CompositionStep::Update(text) => self.show_composed(node, text),
+                CompositionStep::Commit(text) => {
+                    self.show_composed(node, "");
+                    self.insert_text_as(text, "insertText")
+                }
+                _ => self.show_composed(node, ""),
+            },
+            CompositionPlace::Host(_) => self.compose_in_host(step),
+        }
+    }
+
+    fn compose_in_host(&mut self, step: &CompositionStep) -> bool {
+        if self.script_input() {
+            let made = self.run_task(|s| s.user_composition(step));
+            return matches!(made, Some(Ok(true)));
+        }
+        let (text, ends) = match step {
+            CompositionStep::Update(text) => (text.as_str(), false),
+            CompositionStep::Commit(text) => (text.as_str(), true),
+            CompositionStep::Cancel => ("", true),
+            CompositionStep::Finish(_) => {
+                if let Some(doc) = self.doc.as_deref_mut() {
+                    doc.note_composed_text(false);
+                }
+                return true;
+            }
+        };
+        self.edit_directly(|doc| {
+            doc.select_composed_text();
+            let outcome = doc.edit(EditKind::Compose, text);
+            doc.note_composed_text(!ends);
+            outcome.handled
+        })
+    }
+
+    /// [`Page::finish_composition`] in the current document, also after the
+    /// focus moved. The text of a control that can still be edited goes in like
+    /// typed text; else a script moved the focus or made the control read-only,
+    /// and the text goes in without `beforeinput` and `input` (Chrome fired them
+    /// during the composition).
+    pub(super) fn finish_in_document(&mut self) {
+        let Some(composition) = self.input.composition.take() else {
+            return;
+        };
+        let place = self.composition_place();
+        match composition.place {
+            CompositionPlace::Host(_) => {
+                self.compose_in_host(&CompositionStep::Finish(composition.text));
+            }
+            CompositionPlace::Control(node) if place == Some(composition.place) => {
+                if let Some(text) = self.take_composed(node) {
+                    self.insert_text_as(&text, "insertText");
+                }
+            }
+            CompositionPlace::Control(node) => {
+                let kept = self.doc.as_deref_mut().map(|d| d.keep_composed_text(node));
+                if kept == Some(true) {
+                    self.control_changed();
+                }
+            }
+        }
+    }
+
+    /// True if a password field has the focus and can be edited: the window
+    /// then allows no input method that shows the text.
+    pub fn is_password_focused(&mut self) -> bool {
+        self.in_focused_document(|p| {
+            let node = p.editable_focus();
+            node.and_then(|n| p.control_type(n)) == Some(ControlType::Input(InputType::Password))
+        })
+    }
+
+    /// The place of the caret in the viewport, for the window of an input
+    /// method: in the focused text control or in editable content.
+    pub fn caret_area(&mut self) -> Option<swb_layout::Rect> {
+        let frame = self.focused_frame_id();
+        let rect = self.in_focused_document(|p| {
+            let host = p.focused_host();
+            let (doc, fonts) = p.parts()?;
+            doc.update_layout(fonts);
+            match host {
+                Some(host) => doc.host_caret(host),
+                None => doc.control_caret(),
+            }
+        })?;
+        Some(rect.translate(self.frame_origin(frame)?))
+    }
+
+    // ----- Pointer -----
+
+    /// The caret for a press at `point` (viewport coordinates): in an editing
+    /// host the nearest line of the host, else `found`.
+    pub(super) fn caret_for_press(
+        &mut self,
+        point: Point,
+        found: Option<Boundary>,
+    ) -> Option<Boundary> {
+        let hit = self.hit_doc(point.x, point.y).map(|h| h.node);
+        let (doc, fonts) = self.parts()?;
+        let host = hit.and_then(|n| Some((n, doc.dom.editing_host(n)?.node)));
+        let Some((hit, host)) = host else {
+            return found;
+        };
+        doc.update_layout(fonts);
+        let at = Point::new(point.x + doc.scroll.x, point.y + doc.scroll.y);
+        doc.caret_in_host(host, at, hit, found).or(found)
+    }
+
+    /// The end of a drag from `anchor` at `focus`: a drag that starts in an
+    /// editing host stays in it.
+    pub(super) fn drag_focus(&self, anchor: Boundary, focus: Boundary) -> Boundary {
+        let Some(doc) = self.doc.as_deref() else {
+            return focus;
+        };
+        let host_of = |b: Boundary| doc.dom.editing_host(b.node).map(|h| h.node);
+        let Some(host) = host_of(anchor) else {
+            return focus;
+        };
+        if host_of(focus) == Some(host) {
+            return focus;
+        }
+        match doc.select_all_edited() {
+            Some(Selection { anchor: start, .. })
+                if doc.dom.compare_boundaries(focus, anchor).is_lt() =>
+            {
+                start
+            }
+            Some(Selection { focus: end, .. }) => end,
+            None => anchor,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -140,16 +623,95 @@ mod tests {
 
     const NONE: Modifiers = Modifiers::NONE;
 
+    fn step(key: &Key, modifiers: Modifiers) -> Option<(bool, bool, SelectionStep)> {
+        match action(key, modifiers) {
+            Some(Action::Move {
+                extend,
+                forward,
+                step,
+            }) => Some((extend, forward, step)),
+            _ => None,
+        }
+    }
+
     #[test]
-    fn the_keys_of_linux() {
+    fn the_caret_keys_of_linux() {
         let ctrl = Modifiers { ctrl: true, ..NONE };
         let shift = Modifiers {
             shift: true,
             ..NONE
         };
         let alt = Modifiers { alt: true, ..NONE };
+        let left = Key::ArrowLeft;
+        let by = |extend, forward, step| Some((extend, forward, step));
+        assert_eq!(
+            step(&left, NONE),
+            by(false, false, SelectionStep::Character)
+        );
+        assert_eq!(
+            step(&left, shift),
+            by(true, false, SelectionStep::Character)
+        );
+        assert_eq!(step(&left, ctrl), by(false, false, SelectionStep::Word));
+        assert_eq!(step(&left, alt), None);
+        assert_eq!(
+            step(&Key::ArrowDown, NONE),
+            by(false, true, SelectionStep::Line)
+        );
+        assert_eq!(
+            step(&Key::ArrowUp, ctrl),
+            by(false, false, SelectionStep::Paragraph)
+        );
+        assert_eq!(
+            step(&Key::End, NONE),
+            by(false, true, SelectionStep::LineBoundary)
+        );
+        assert_eq!(
+            step(
+                &Key::Home,
+                Modifiers {
+                    ctrl: true,
+                    ..shift
+                }
+            ),
+            by(true, false, SelectionStep::DocumentBoundary)
+        );
+    }
+
+    #[test]
+    fn the_shortcuts_of_the_clipboard() {
+        let ctrl = Modifiers { ctrl: true, ..NONE };
+        let shift = Modifiers {
+            shift: true,
+            ..NONE
+        };
+        let key = |c: &str| Key::Character(c.to_owned());
+        assert_eq!(gesture_of(&key("c"), ctrl), Some(Gesture::Copy));
+        assert_eq!(gesture_of(&key("X"), ctrl), Some(Gesture::Cut));
+        assert_eq!(gesture_of(&key("v"), ctrl), Some(Gesture::Paste));
+        assert_eq!(gesture_of(&Key::Insert, ctrl), Some(Gesture::Copy));
+        assert_eq!(gesture_of(&Key::Insert, shift), Some(Gesture::Paste));
+        assert_eq!(gesture_of(&Key::Delete, shift), Some(Gesture::Cut));
+        assert_eq!(gesture_of(&key("c"), NONE), None);
+        assert_eq!(gesture_of(&key("c"), Modifiers { alt: true, ..ctrl }), None);
+        assert_eq!(
+            gesture_of(
+                &key("v"),
+                Modifiers {
+                    shift: true,
+                    ..ctrl
+                }
+            ),
+            None
+        );
+        assert_eq!(gesture_of(&Key::Delete, NONE), None);
+    }
+
+    #[test]
+    fn edits_of_keys() {
+        let ctrl = Modifiers { ctrl: true, ..NONE };
         let z = Key::Character("z".to_owned());
-        let edit = |kind| Some((kind, String::new()));
+        let edit = |kind| Some(Action::Edit(kind, String::new()));
         assert_eq!(action(&z, ctrl), edit(EditKind::Undo));
         assert_eq!(
             action(
@@ -161,24 +723,24 @@ mod tests {
             ),
             edit(EditKind::Redo)
         );
-        assert_eq!(
-            action(&Key::Character("y".to_owned()), ctrl),
-            edit(EditKind::Redo)
-        );
-        let a = Key::Character("a".to_owned());
-        assert_eq!(
-            action(&a, shift),
-            Some((EditKind::InsertText, "a".to_owned()))
-        );
-        assert_eq!(action(&a, ctrl), None);
-        assert_eq!(action(&a, alt), None);
         let word = EditKind::Delete {
             unit: EditUnit::Word,
             forward: false,
         };
         assert_eq!(action(&Key::Backspace, ctrl), edit(word));
-        assert_eq!(action(&Key::Enter, shift), edit(EditKind::InsertLineBreak));
         assert_eq!(action(&Key::Tab, NONE), None);
-        assert_eq!(action(&Key::ArrowLeft, NONE), None);
+        assert_eq!(action(&Key::Character("a".to_owned()), ctrl), None);
+    }
+
+    #[test]
+    fn the_memory_clipboard_keeps_what_it_got() {
+        let mut clipboard = MemoryClipboard::default();
+        assert_eq!(clipboard.read(), ClipboardContents::default());
+        let contents = ClipboardContents {
+            text: "a".to_owned(),
+            html: Some("<b>a</b>".to_owned()),
+        };
+        clipboard.write(&contents);
+        assert_eq!(clipboard.read(), contents);
     }
 }

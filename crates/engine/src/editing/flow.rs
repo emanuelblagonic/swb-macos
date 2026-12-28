@@ -345,6 +345,12 @@ impl Paragraph {
         self.pieces.get(index).map_or(self.text.len(), |p| p.at)
     }
 
+    /// The start of the grapheme cluster before `at`.
+    pub(crate) fn previous_character(&self, at: usize) -> Option<usize> {
+        let cluster = self.text.get(..at)?.graphemes(true).next_back()?;
+        Some(at - cluster.len())
+    }
+
     /// The end of the grapheme cluster after `at`.
     pub(crate) fn next_character(&self, at: usize) -> Option<usize> {
         let cluster = self.text.get(at..)?.graphemes(true).next()?;

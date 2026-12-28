@@ -8,7 +8,7 @@
 //! box back into the engine's type. The style and layout queries of scripts
 //! (`getComputedStyle`) are here too.
 
-use crate::editing::{EditKind, EditOutcome, EditSettings, EditState, EditTarget};
+use crate::editing::{EditKind, EditOutcome, EditSettings, EditState, EditTarget, SelectionStep};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -2556,6 +2556,27 @@ pub trait EngineHost: Any {
     /// Removes the selection (`unselect`); in a text control the caret goes
     /// to the start of the value.
     fn unselect_everything(&mut self) {}
+
+    /// Moves the selection by one step, or with `extend` its focus
+    /// (`Selection.modify`, ADR 0073 section 10).
+    fn move_selection(&mut self, extend: bool, forward: bool, step: SelectionStep) {
+        let _ = (extend, forward, step);
+    }
+
+    /// Puts `text` on the clipboard, for `execCommand("copy")` and
+    /// `("cut")`. The window writes it to the system clipboard.
+    fn write_clipboard(&mut self, text: String, html: Option<String>) {
+        let _ = (text, html);
+    }
+
+    /// Selects the text that the last step of the composition inserted.
+    fn select_composition(&mut self) {}
+
+    /// Notes that the last edit was a step of the composition (`running`), or
+    /// that the composition starts or ends.
+    fn note_composition(&mut self, running: bool) {
+        let _ = running;
+    }
 
     /// The editing host `node` got the focus: the caret goes to its start,
     /// unless the selection is in it.

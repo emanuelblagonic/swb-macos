@@ -11,7 +11,7 @@ use super::flow::around;
 use super::lines;
 use super::style::{self, Prop, StyleChange};
 use super::undo::{Ends, Unit, UnitKind, valid};
-use super::{CaretPoint, Editor, block};
+use super::{CaretPoint, Editor, block, clean};
 use crate::document::DocumentState;
 use crate::selection::Selection;
 
@@ -166,6 +166,7 @@ impl DocumentState {
             replacing: false,
             typing,
             selection,
+            typed_from: None,
         })
     }
 
@@ -251,6 +252,7 @@ impl DocumentState {
                 text: None,
             };
         }
+        self.editor.typed = None;
         self.flush_styles();
         let amount = match kind {
             EditKind::Delete { unit, .. } => Self::amount(unit),
@@ -265,6 +267,17 @@ impl DocumentState {
             return EditOutcome::default();
         };
         let ends: Ends = (before.anchor(), before.focus());
+        if kind == EditKind::Compose && self.is_composed(before.range, value) {
+            // The text is there already: the document does not change
+            // (measured).
+            self.editor.typed = Some((before.range.start, before.range.end));
+            self.put_selection((before.range.end, before.range.end), false);
+            return EditOutcome {
+                handled: true,
+                changed: true,
+                text: None,
+            };
+        }
         let Some(mut cx) = self.edit_cx(host) else {
             self.recycle_parsed(fragment);
             return EditOutcome::default();
@@ -274,6 +287,7 @@ impl DocumentState {
         let handled = perform(&mut cx, kind, value, amount, fragment);
         let typing = std::mem::take(&mut cx.typing);
         let (start, end) = cx.range();
+        let typed_from = cx.typed_from.map(|spot| spot.boundary(cx.dom()));
         let ops = cx.edits.into_ops();
         let ops = Self::without_fragment(ops, fragment);
         self.recycle_parsed(fragment);
@@ -292,6 +306,7 @@ impl DocumentState {
         {
             self.put_selection((start, end), false);
         }
+        self.editor.typed = typed_from.map(|from| (from, end));
         let caret = (start == end).then_some(start);
         self.editor.typing = caret
             .filter(|_| !typing.is_empty())
@@ -346,7 +361,7 @@ impl DocumentState {
     ) -> Result<Option<NodeId>, EditOutcome> {
         let quoted = || value.replace('&', "&amp;").replace('"', "&quot;");
         let markup = match kind {
-            EditKind::InsertHtml => value.to_owned(),
+            EditKind::InsertHtml | EditKind::PasteHtml => value.to_owned(),
             EditKind::HorizontalRule if value.is_empty() => "<hr>".to_owned(),
             EditKind::HorizontalRule => format!("<hr id=\"{}\">", quoted()),
             EditKind::Image if value.is_empty() => "<img>".to_owned(),
@@ -387,6 +402,9 @@ impl DocumentState {
                 for node in head {
                     self.dom.remove(node);
                 }
+                if kind == EditKind::PasteHtml {
+                    clean::clean(&mut self.dom, fragment);
+                }
                 Ok(Some(fragment))
             }
             Err(error) => {
@@ -406,12 +424,21 @@ impl DocumentState {
         (start, end): (Boundary, Boundary),
         ops: Vec<super::edits::Op>,
     ) {
-        let formats = !matches!(kind, EditKind::InsertText | EditKind::Delete { .. });
+        let formats = !matches!(
+            kind,
+            EditKind::InsertText
+                | EditKind::Paste
+                | EditKind::PasteHtml
+                | EditKind::Compose
+                | EditKind::Delete { .. }
+                | EditKind::Cut
+        );
         let backward = formats && self.dom.compare_boundaries(began.1, began.0).is_lt();
         self.put_selection((start, end), backward);
         let after = if backward { (end, start) } else { (start, end) };
         let unit_kind = match kind {
             EditKind::InsertText => UnitKind::Typing,
+            EditKind::Compose => UnitKind::Composition,
             EditKind::Delete { forward, .. } if began.0 == began.1 => {
                 if forward {
                     UnitKind::ForwardDelete
@@ -430,7 +457,42 @@ impl DocumentState {
             after,
         };
         self.editor.history.push(unit, began);
+        self.editor.column = None;
         self.script_requests.reveal_caret = true;
+    }
+
+    /// True if `range` has just the text `text`, in one node.
+    fn is_composed(&self, range: LiveRange, text: &str) -> bool {
+        let LiveRange { start, end } = range;
+        start.node == end.node
+            && !range.is_collapsed()
+            && self
+                .dom
+                .char_data(start.node)
+                .and_then(|t| t.get(start.offset as usize..end.offset as usize))
+                == Some(text)
+    }
+
+    /// Selects the text that the last step of the composition inserted, so
+    /// that the next one replaces it.
+    pub(crate) fn select_composed_text(&mut self) {
+        if let Some((start, end)) = self.editor.composition
+            && let Some(host) = self.selected_host()
+            && let Some(start) = valid(&self.dom, host.node, start)
+            && let Some(end) = valid(&self.dom, host.node, end)
+        {
+            self.put_selection((start, end), false);
+        }
+    }
+
+    /// Notes that the last edit was a step of the composition (`running`), or
+    /// that the composition starts or ends.
+    pub(crate) fn note_composed_text(&mut self, running: bool) {
+        let typed = self.editor.typed.take();
+        self.editor.composition = typed.filter(|_| running);
+        if !running {
+            self.editor.history.close();
+        }
     }
 
     fn put_selection(&mut self, (start, end): (Boundary, Boundary), backward: bool) {
@@ -469,6 +531,7 @@ impl DocumentState {
         self.editor.history.put(unit, !redo);
         self.editor.history.close();
         self.editor.typing = None;
+        self.editor.composition = None;
         self.script_requests.reveal_caret = true;
         true
     }
@@ -485,11 +548,16 @@ impl DocumentState {
         match kind {
             EditKind::Undo => self.editor.history.has(host.node, false),
             EditKind::Redo => self.editor.history.has(host.node, true),
+            // A cut works in plain text too (measured).
+            EditKind::Cut => range,
             EditKind::Unlink | EditKind::RemoveFormat => range && !host.plain,
             EditKind::InsertText
             | EditKind::InsertHtml
             | EditKind::InsertParagraph
             | EditKind::InsertLineBreak
+            | EditKind::Paste
+            | EditKind::PasteHtml
+            | EditKind::Compose
             | EditKind::Delete { .. } => true,
             _ => !host.plain,
         }
@@ -651,6 +719,31 @@ impl DocumentState {
         }
     }
 
+    /// The markup of the selection for the clipboard: the serialization of a
+    /// copy of its contents. `None` for a selection in a text control, an
+    /// empty one, one that is too long or one that the DOM does not copy.
+    pub(crate) fn selection_markup(&mut self) -> Option<String> {
+        let s = self.dom.selection().filter(|s| s.control.is_none())?;
+        if s.range.is_collapsed() {
+            return None;
+        }
+        let contents = self.dom.clone_contents(s.range).ok()?;
+        let markup = swb_dom::inner_html(&self.dom, contents.fragment);
+        self.dom.recycle_fragment(contents.fragment);
+        (markup.len() <= MAX_TEXT).then_some(markup)
+    }
+
+    /// The caret of editing host `host` in viewport coordinates. The layout
+    /// must be current.
+    pub(crate) fn host_caret(&self, host: NodeId) -> Option<swb_layout::Rect> {
+        let at = self.dom.selection()?.focus();
+        let mark = self.caret_mark(self.fragments.as_ref()?, CaretPoint { host, at })?;
+        Some(
+            mark.rect
+                .translate(swb_layout::Point::new(-self.scroll.x, -self.scroll.y)),
+        )
+    }
+
     /// Scrolls so that the caret of the editable content (or the focus of its
     /// selection) is visible.
     pub(crate) fn reveal_caret(&mut self, fonts: &mut swb_text::FontContext) -> bool {
@@ -688,6 +781,10 @@ fn runs_unchanged(kind: EditKind, caret: bool) -> bool {
     match kind {
         EditKind::InsertText
         | EditKind::InsertHtml
+        | EditKind::Paste
+        | EditKind::PasteHtml
+        | EditKind::Compose
+        | EditKind::Cut
         | EditKind::InsertParagraph
         | EditKind::InsertLineBreak
         | EditKind::Delete { .. }
@@ -829,9 +926,12 @@ fn perform(
         return true;
     }
     match kind {
-        EditKind::InsertText => cx.insert_text(value),
+        EditKind::InsertText | EditKind::Paste | EditKind::Compose => cx.insert_text(value),
         EditKind::InsertParagraph => cx.insert_paragraph(),
         EditKind::InsertLineBreak => cx.insert_line_break(),
+        EditKind::Cut => {
+            cx.delete_selection();
+        }
         EditKind::Delete { forward, .. } => delete(cx, amount, forward),
         _ if cx.plain => return false,
         EditKind::FormatBlock => match block::format_block_name(value) {

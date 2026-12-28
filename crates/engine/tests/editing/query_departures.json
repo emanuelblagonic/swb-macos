@@ -1,7 +1,5 @@
 [
 ["query-066", "", "[true,\"right\",false,true]", "`align=right` on the paragraph: the computed `text-align` is `-webkit-right` in Chromium and `right` in swb, so the second value of the answer differs. A computed-style gap outside this step (roadmap backlog, \"CSS and style\")."],
-["query-090", "", "[false,\"\",false,false]", "The clipboard commands are step 6 of M27; they are not enabled until then."],
-["query-091", "", "[false,\"\",false,false]", "The clipboard commands are step 6 of M27; they are not enabled until then."],
 ["matrix-textarea", "fontSize", "fontSize true [false,\"2\",false,false]", "The legacy size of the 13 px monospace font of a textarea: Chromium answers `3` (the table for fixed fonts); swb answers `2`."],
 ["matrix-island", "justifyLeft", "justifyLeft true [true,\"left\",false,false]", "Text that is not editable inside a host: Chromium's state is false (`[false,\"left\",false,false]`); swb's is true (`[true,\"left\",false,false]`), because swb answers as for text outside editable content. The value `left` is the same."],
 ["fires-caret", "insertOrderedList ", "insertOrderedList  true <p><ol><li>\"a|c\"</li></ol></p> input insertOrderedList null", "Chromium puts the caret at the start of the item (`\"|ac\"`); swb keeps it at its character (`\"a|c\"`)."],

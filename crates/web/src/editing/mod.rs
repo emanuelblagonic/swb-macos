@@ -1,6 +1,7 @@
 //! Editing (ADR 0073): what the bindings and the engine say to each other
 //! about it, and the script's side: `document.execCommand` and its queries
-//! ([`commands`]), the events of the user's edits ([`user`]).
+//! ([`commands`]), the events of the user's edits ([`user`]), `DataTransfer`
+//! ([`data_transfer`]).
 //!
 //! - <https://w3c.github.io/editing/docs/execCommand/>
 //! - <https://w3c.github.io/input-events/>
@@ -10,6 +11,7 @@
 //! script runs in it (the reactions of custom elements run after it).
 
 pub(crate) mod commands;
+pub(crate) mod data_transfer;
 pub(crate) mod user;
 
 use swb_dom::NodeId;
@@ -30,6 +32,10 @@ pub enum EditUnit {
 pub enum EditKind {
     InsertText,
     InsertHtml,
+    /// Pasted text.
+    Paste,
+    /// Pasted markup: it loses scripts and event handlers.
+    PasteHtml,
     InsertParagraph,
     InsertLineBreak,
     Delete {
@@ -38,6 +44,8 @@ pub enum EditKind {
         /// Delete, not Backspace.
         forward: bool,
     },
+    /// The deletion of a cut.
+    Cut,
     Bold,
     Italic,
     Underline,
@@ -66,6 +74,8 @@ pub enum EditKind {
     Image,
     Undo,
     Redo,
+    /// The text of a composition: it replaces the text of the step before.
+    Compose,
 }
 
 impl EditKind {
@@ -74,6 +84,7 @@ impl EditKind {
     pub fn input_type(self) -> &'static str {
         match self {
             EditKind::InsertText => "insertText",
+            EditKind::Paste | EditKind::PasteHtml => "insertFromPaste",
             EditKind::InsertParagraph => "insertParagraph",
             EditKind::InsertLineBreak => "insertLineBreak",
             EditKind::Delete { unit, forward } => match (unit, forward) {
@@ -82,6 +93,7 @@ impl EditKind {
                 (EditUnit::Word, false) => "deleteWordBackward",
                 (EditUnit::Word, true) => "deleteWordForward",
             },
+            EditKind::Cut => "deleteByCut",
             EditKind::Bold => "formatBold",
             EditKind::Italic => "formatItalic",
             EditKind::Underline => "formatUnderline",
@@ -100,6 +112,7 @@ impl EditKind {
             EditKind::JustifyFull => "formatJustifyFull",
             EditKind::Undo => "historyUndo",
             EditKind::Redo => "historyRedo",
+            EditKind::Compose => "insertCompositionText",
             EditKind::InsertHtml
             | EditKind::ForeColor
             | EditKind::BackColor
@@ -114,7 +127,10 @@ impl EditKind {
 
     /// True if `data` of the events is the value of the edit.
     pub(crate) fn has_data(self) -> bool {
-        matches!(self, EditKind::InsertText | EditKind::CreateLink)
+        matches!(
+            self,
+            EditKind::InsertText | EditKind::Compose | EditKind::CreateLink
+        )
     }
 }
 
@@ -159,4 +175,33 @@ pub struct EditSettings {
     pub css: bool,
     /// The element of a new paragraph: `div` or `p`.
     pub separator: &'static str,
+}
+
+/// How far `Selection.modify` and the caret keys go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(missing_docs, reason = "the names are those of the granularities")]
+pub enum SelectionStep {
+    Character,
+    Word,
+    Sentence,
+    Line,
+    Paragraph,
+    LineBoundary,
+    SentenceBoundary,
+    ParagraphBoundary,
+    DocumentBoundary,
+}
+
+/// A step of a composition (dead keys, the accent menu, input methods).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CompositionStep {
+    /// The text is now this.
+    Update(String),
+    /// The composition ends with this text.
+    Commit(String),
+    /// The composition ends without a new text.
+    Cancel,
+    /// The composition ends and the text that it shows stays: the focus left.
+    /// The text is the one of the last update.
+    Finish(String),
 }

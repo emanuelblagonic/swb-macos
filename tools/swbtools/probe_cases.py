@@ -528,12 +528,14 @@ def _parse_fixture(item: dict[str, Any], where: str) -> tuple[str | None, bool]:
 STEP_KINDS = (
     "click",
     "dblclick",
+    "tripleclick",
     "rightclick",
     "middleclick",
     "hover",
     "mousedown",
     "mouseup",
     "type",
+    "ime",
     "key",
     "keydown",
     "keyup",
@@ -553,7 +555,7 @@ WINDOW_STEP_KINDS = ("xkey", "xkeydown", "xkeyup", "xwheel", "xnumlock", "goto",
 """The steps of the `window` cases (M24 step 1a; `probe_window.py`): input through the X
 server (`xkey`, `xkeydown`, `xkeyup`, `xwheel`, `xnumlock`) and two navigations of the
 browser (`goto`, `reload`). Chromium only, an error in a case without `window`."""
-_POINT_STEPS = ("click", "dblclick", "rightclick", "middleclick", "hover")
+_POINT_STEPS = ("click", "dblclick", "tripleclick", "rightclick", "middleclick", "hover")
 STEP_OPTIONS = ("modifiers", "frame", "at", "settle", "interval_ms")
 """The keys of a step that are not its kind."""
 X_MODIFIERS = ("ctrl", "shift", "alt", "meta")
@@ -668,6 +670,10 @@ def parse_steps(value: Any, where: str, window: bool = False) -> tuple[dict[str,
             ok = isinstance(argument, int) and not isinstance(argument, bool) and argument >= 0
         elif kind in ("mousedown", "mouseup"):
             ok = argument in ("left", "middle", "right")
+        elif kind == "ime":
+            ok = isinstance(argument, str) and bool(
+                re.fullmatch(r"(set|commit):.*|cancel", argument, re.S)
+            )
         elif kind == "shot":
             ok = (
                 isinstance(argument, str) and re.fullmatch(r"[A-Za-z0-9_.-]+", argument) is not None

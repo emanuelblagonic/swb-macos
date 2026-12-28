@@ -6,8 +6,9 @@
 //! command fires `input` if it ran and changed something, or ran on a
 //! selection (a command that finds nothing to change fires too), and no
 //! `beforeinput`; a command from a listener of the events of another command
-//! does nothing (as in Chromium). The clipboard commands `copy` and `cut` are
-//! step 6 of M27: they do nothing until then. swb lacks the commands of
+//! does nothing (as in Chromium). `copy` and `cut` work after an action of
+//! the user and fire the clipboard events; `paste` returns false (measured).
+//! swb lacks the commands of
 //! Chromium that no standard names (`findString`, `transpose`, `print`,
 //! `pasteAndMatchStyle` and others): `queryCommandSupported` is false for
 //! them.
@@ -15,7 +16,7 @@
 use swb_dom::NodeId;
 use swb_js::Runtime;
 
-use super::user::run;
+use super::user::{clipboard_event, run};
 use super::{EditKind, EditUnit};
 use crate::bindings::{self as b, Cx};
 use crate::events::{
@@ -125,8 +126,24 @@ fn perform(rt: &mut Runtime, command: Command, value: &str) -> b::Result<bool> {
             note_document_change(rt)?;
             Ok(true)
         }
-        // The clipboard is step 6 of M27: until then the commands do nothing.
-        Command::Copy | Command::Cut => Ok(false),
+        Command::Copy => {
+            if !activated(rt)? {
+                return Ok(false);
+            }
+            clipboard_event(rt, "beforecopy", Vec::new())?;
+            copy(rt, "copy")?;
+            Ok(true)
+        }
+        Command::Cut => {
+            if !activated(rt)? {
+                return Ok(false);
+            }
+            clipboard_event(rt, "beforecut", Vec::new())?;
+            if copy(rt, "cut")? && !selected_text(rt)?.is_empty() {
+                edit(rt, EditKind::Cut, "")?;
+            }
+            Ok(true)
+        }
         Command::StyleWithCss | Command::UseCss => {
             let mut settings = engine(rt)?.edit_settings();
             let off = value.eq_ignore_ascii_case("false");
@@ -180,6 +197,40 @@ fn is_text_area(rt: &Runtime, node: NodeId) -> b::Result<bool> {
     Ok(element.is_some_and(|e| &*e.name.local == "textarea"))
 }
 
+/// True if the user acted a short time ago: a script can use the clipboard
+/// only then.
+fn activated(rt: &mut Runtime) -> b::Result<bool> {
+    let now = crate::event_loop::page_now(rt);
+    Ok(engine_mut(rt)?.user_activation(now).1)
+}
+
+/// The text that is selected, in the page or in a text control.
+fn selected_text(rt: &mut Runtime) -> b::Result<String> {
+    Ok(engine_mut(rt)?.selection_text())
+}
+
+/// Fires `copy` or `cut` and writes the clipboard: the data of the listener
+/// that canceled the event, or the selected text. Returns whether the event
+/// was not canceled.
+fn copy(rt: &mut Runtime, kind: &str) -> b::Result<bool> {
+    let (goes_on, items) = clipboard_event(rt, kind, Vec::new())?;
+    let (text, html) = if goes_on {
+        (selected_text(rt)?, None)
+    } else {
+        let find = |name: &str| {
+            items
+                .iter()
+                .find(|(ty, _)| ty == name)
+                .map(|(_, value)| value.clone())
+        };
+        (find("text/plain").unwrap_or_default(), find("text/html"))
+    };
+    if !text.is_empty() || html.is_some() {
+        engine_mut(rt)?.write_clipboard(text, html);
+    }
+    Ok(goes_on)
+}
+
 /// `queryCommandEnabled`.
 pub(crate) fn enabled(cx: &mut Cx<'_>, document: NodeId, name: &str) -> b::Result<bool> {
     let Some(command) = command(name).filter(|_| is_current(document)) else {
@@ -187,8 +238,15 @@ pub(crate) fn enabled(cx: &mut Cx<'_>, document: NodeId, name: &str) -> b::Resul
     };
     Ok(match command {
         Command::Edit(kind) => engine_mut(cx.rt)?.edit_enabled(kind),
-        // Step 6 of M27 makes the clipboard commands.
-        Command::Copy | Command::Cut => false,
+        // A listener that cancels the event enables the command.
+        Command::Copy => {
+            !clipboard_event(cx.rt, "beforecopy", Vec::new())?.0
+                || !selected_text(cx.rt)?.is_empty()
+        }
+        Command::Cut => {
+            !clipboard_event(cx.rt, "beforecut", Vec::new())?.0
+                || engine_mut(cx.rt)?.edit_enabled(EditKind::Cut)
+        }
         Command::SelectAll => {
             // Not in an empty editing host.
             match engine_mut(cx.rt)?.edit_target() {

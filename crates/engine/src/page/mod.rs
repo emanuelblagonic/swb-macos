@@ -82,6 +82,7 @@ use crate::history::{Commit, Entry, History, PostData};
 
 pub use crate::document::ElementScroll;
 pub use agents::{AgentLimits, MAX_AGENTS};
+pub use editing::{ClipboardContents, SystemClipboard};
 pub(crate) use frames::clamp_viewport;
 pub use pipeline::{
     MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, ScreenshotError, ViewportError,
@@ -464,6 +465,9 @@ pub struct Page {
     /// that are due (`pump`). The deltas are relative to the entry that is
     /// current when the traversal runs.
     traversals: std::collections::VecDeque<isize>,
+    /// The clipboard that the shortcuts of the keyboard and
+    /// `execCommand("copy")` use (`page/editing.rs`).
+    system_clipboard: Box<dyn SystemClipboard>,
     /// The frame tree (ADR 0031 section 2): the frames of the `iframe`
     /// elements, each with its document. The top-level frame's document is
     /// `doc`. During a script task the registry holds it, and this is an empty
@@ -605,6 +609,7 @@ impl Page {
             input: input::InputState::default(),
             drawn: None,
             traversals: std::collections::VecDeque::new(),
+            system_clipboard: Box::<editing::MemoryClipboard>::default(),
             frames: new_frames(),
             registry,
             maker,

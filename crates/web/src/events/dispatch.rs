@@ -80,6 +80,11 @@ pub enum EventInterface {
         /// `newURL`.
         new_url: String,
     },
+    /// `ClipboardEvent` (`copy`, `cut`, `paste` and the events before them).
+    Clipboard {
+        /// The `DataTransfer` object.
+        data: Gc<Object>,
+    },
     /// `FormDataEvent` (`formdata`).
     FormData {
         /// `formData`.
@@ -241,6 +246,7 @@ pub(crate) fn dispatch_trusted(
             )
         }
         EventInterface::HashChange { .. }
+        | EventInterface::Clipboard { .. }
         | EventInterface::Animation { .. }
         | EventInterface::Transition { .. } => plain_parts(&event.interface),
         EventInterface::FormData { form_data } => (
@@ -312,6 +318,10 @@ fn plain_parts(interface: &EventInterface) -> (ClassId, Extra) {
                 old_url: old_url.clone(),
                 new_url: new_url.clone(),
             },
+        ),
+        EventInterface::Clipboard { data } => (
+            g::CLIPBOARD_EVENT,
+            super::misc::Other::Clipboard { data: Some(*data) },
         ),
         EventInterface::Animation {
             animation_name,

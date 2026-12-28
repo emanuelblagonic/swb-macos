@@ -6,8 +6,9 @@
 //! styles ([`flow`]), changes the DOM through the change functions of
 //! `swb_dom` with a record for undo ([`edits`], [`undo`]), and sets the
 //! selection. The edits are in [`insert`], [`delete`], [`style`], [`block`] and
-//! [`html`] (markup that a command inserts),
-//! on the context [`cx::Cx`]. The caret in the layout is in [`lines`].
+//! [`html`] (markup that a command inserts; a paste goes through [`clean`]
+//! first), on the context [`cx::Cx`]. The caret in the layout is in [`lines`],
+//! its movement in [`motion`].
 //!
 //! The behavior follows the draft
 //! <https://w3c.github.io/editing/docs/execCommand/> where Chromium 148 does,
@@ -16,6 +17,7 @@
 //! [`DocumentState::edit`]: crate::document::DocumentState::edit
 
 mod block;
+mod clean;
 mod commands;
 mod controls;
 mod cx;
@@ -25,13 +27,14 @@ mod flow;
 mod html;
 mod insert;
 mod lines;
+mod motion;
 mod style;
 mod undo;
 
 use swb_dom::{Boundary, NodeId};
 
 use cx::Typing;
-use undo::History;
+use undo::{Ends, History};
 
 /// The state of the editor of a document.
 #[derive(Debug, Default)]
@@ -46,6 +49,13 @@ pub(crate) struct Editor {
     css: bool,
     /// `defaultParagraphSeparator` is `p`.
     separate_with_p: bool,
+    /// The horizontal position that up and down keep, while the focus of the
+    /// selection is at the point.
+    column: Option<(Boundary, f32)>,
+    /// The text of the running composition.
+    composition: Option<Ends>,
+    /// The text that the last edit typed.
+    typed: Option<Ends>,
 }
 
 /// The place of the caret of editable content, for painting: the editing

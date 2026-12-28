@@ -371,7 +371,7 @@ pub(crate) fn now(rt: &Runtime) -> f64 {
 
 /// A new event object of a constructor (`new Event(...)` and the
 /// subclasses): the prototype of `new.target`.
-fn construct(
+pub(crate) fn construct(
     cx: &mut Cx<'_>,
     kind: String,
     init: &EventInit,
@@ -383,7 +383,7 @@ fn construct(
 }
 
 /// The `EventInit` part of a subclass's dictionary.
-fn base(bubbles: bool, cancelable: bool, composed: bool) -> EventInit {
+pub(crate) fn base(bubbles: bool, cancelable: bool, composed: bool) -> EventInit {
     EventInit {
         bubbles,
         cancelable,

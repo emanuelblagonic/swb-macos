@@ -48,6 +48,7 @@
 //!   `RangeError` (Chromium allocates until the browser's quota).
 //! - `File` objects of a file input cannot be made (no file picker).
 
+mod file_list;
 mod form_data;
 mod reader;
 mod urls;
@@ -63,6 +64,7 @@ use crate::generated::types::{BlobPropertyBag, EndingType, FilePropertyBag};
 use crate::page_budget::{ByteCount, ByteShare};
 use crate::state::{WebState, state};
 
+pub(crate) use file_list::empty_file_list;
 pub(crate) use form_data::{
     HOST_ENTRIES_BUDGET, is_form_data, multipart_body, new_form_data, parse_multipart,
     submission_entries, to_host_entries, urlencoded_entries,

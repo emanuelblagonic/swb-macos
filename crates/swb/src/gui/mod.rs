@@ -1,8 +1,10 @@
 //! The windowed browser: a winit window, a softbuffer surface, the toolbar
 //! and one page.
 
+mod clipboard;
 mod compose;
 mod framelog;
+mod ime;
 mod input_batch;
 mod lock;
 mod pointer;
@@ -174,9 +176,8 @@ struct App {
     page_aux_pressed: [bool; 2],
     /// The pointer is over the window (a move since the last `CursorLeft`).
     pointer_inside: bool,
-    /// The system clipboard. `None` until the first use, and after a failed
-    /// open (the next use tries again).
-    clipboard: Option<arboard::Clipboard>,
+    /// The system clipboard, shared with the page's.
+    clipboard: clipboard::SharedClipboard,
     automation: Option<Automation>,
     /// The pointer move and the wheel delta that the current batch of
     /// window events left for its end (ADR 0040 section 1).
@@ -198,6 +199,13 @@ struct App {
     frame_log: FrameLog,
     /// The kept pixmaps of the frame (`None` before the first frame).
     composer: Option<Composer>,
+    /// The text that an input method composes in the page (`ime.rs`).
+    composition: ime::Composition,
+    /// The window allows input methods (`Window::set_ime_allowed`).
+    ime_allowed: bool,
+    /// The area of the caret that the window last told the input method, in
+    /// device pixels.
+    caret_area: Option<swb_layout::Rect>,
     /// The window size in device pixels at the last `Resized` event.
     window_pixels: (u32, u32),
     /// The last `WindowEvent::Occluded` (the window is fully covered).
@@ -305,6 +313,10 @@ impl App {
         page.set_pointer_lock_host(swb_engine::PointerLockHost::Ask);
         // Scrollbars take no space; overlay indicators show what scrolls.
         page.set_scroll_indicators(true);
+        let clipboard = clipboard::SharedClipboard::default();
+        page.set_clipboard(Box::new(clipboard::SystemClipboardHandle(
+            clipboard.clone(),
+        )));
         App {
             page,
             start_url,
@@ -317,7 +329,7 @@ impl App {
             page_pressed: false,
             page_aux_pressed: [false; 2],
             pointer_inside: false,
-            clipboard: None,
+            clipboard,
             automation: None,
             batch: InputBatch::default(),
             drawn: None,
@@ -326,6 +338,9 @@ impl App {
             shown_cursor: ShownCursor::Unset,
             frame_log: FrameLog::new(),
             composer: None,
+            composition: ime::Composition::None,
+            ime_allowed: false,
+            caret_area: None,
             window_pixels: (1, 1),
             occluded: false,
             minimized: None,
@@ -546,33 +561,21 @@ impl App {
         if text.is_empty() {
             return;
         }
-        let Some(clipboard) = self.clipboard() else {
-            return;
-        };
-        let result = if primary {
-            set_primary(clipboard, text)
-        } else {
-            clipboard.set_text(text)
-        };
-        if let Err(e) = result {
+        let result = self.clipboard.with(|clipboard| {
+            if primary {
+                set_primary(clipboard, text)
+            } else {
+                clipboard.set_text(text)
+            }
+        });
+        if let Some(Err(e)) = result {
             log::warn!("cannot copy to the clipboard: {e}");
         }
     }
 
     /// The text on the clipboard.
     fn paste(&mut self) -> Option<String> {
-        self.clipboard()?.get_text().ok()
-    }
-
-    /// The system clipboard. Opens it on first use; logs a warning and
-    /// returns `None` if it cannot be opened.
-    fn clipboard(&mut self) -> Option<&mut arboard::Clipboard> {
-        if self.clipboard.is_none() {
-            self.clipboard = arboard::Clipboard::new()
-                .map_err(|e| log::warn!("cannot open the clipboard: {e}"))
-                .ok();
-        }
-        self.clipboard.as_mut()
+        self.clipboard.with(|c| c.get_text().ok()).flatten()
     }
 
     /// The click count of a press at (x, y): 2 or 3 if it follows earlier
@@ -1029,27 +1032,20 @@ impl App {
         }
     }
 
-    /// A key press while the page has the focus: copy, back and stop here;
-    /// the page handles focus navigation, activation and scrolling. While
-    /// a text field of the page has the focus, typed text, Backspace and
-    /// cut and paste go to the field.
+    /// A key press while the page has the focus. Typed text goes to the
+    /// editable content that has the focus; Backspace outside it goes back
+    /// in the history; Escape goes to the page and, if it does not handle
+    /// it, stops the load. Every other key, with the clipboard shortcuts
+    /// (Ctrl+C, Ctrl+X, Ctrl+V and the others), goes to the page: it
+    /// handles the focus navigation, the activation, the scrolling and the
+    /// editing keys, and its `copy`, `cut` and `paste` events come first.
     fn handle_page_key(&mut self, event: &KeyEvent) {
         let modifiers = self.engine_modifiers();
         let editing = self.page.has_editable_focus();
+        // Ctrl+C, Ctrl+X, Ctrl+V and the other shortcuts of the clipboard go
+        // to the page as keys: its `copy`, `cut` and `paste` come first
+        // (`swb_engine::Page::set_clipboard`).
         match &event.logical_key {
-            Key::Character(c) if modifiers.ctrl && c.eq_ignore_ascii_case("c") => {
-                let text = self.page.selected_text();
-                self.copy(text, false);
-            }
-            Key::Character(c) if editing && modifiers.ctrl && c.eq_ignore_ascii_case("x") => {
-                let text = self.page.cut_selection();
-                self.copy(text, false);
-            }
-            Key::Character(c) if editing && modifiers.ctrl && c.eq_ignore_ascii_case("v") => {
-                if let Some(text) = self.paste() {
-                    self.page.paste_text(&text);
-                }
-            }
             // Typed text (also composed characters and Space) without
             // shortcut modifiers.
             _ if editing
@@ -1479,6 +1475,7 @@ impl ApplicationHandler<UserEvent> for App {
                     self.frame_failed = true;
                 }
             }
+            WindowEvent::Ime(ime) => self.ime_event(ime),
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::KeyboardInput {
                 event,
@@ -1527,6 +1524,7 @@ impl ApplicationHandler<UserEvent> for App {
         }
         self.sync_page_focus();
         self.sync_pointer_lock();
+        self.sync_ime();
     }
 
     /// The raw motion of the mouse: the relative motion of a locked pointer

@@ -92,6 +92,8 @@ pub(crate) struct Cx<'a> {
     pub(crate) typing: Typing,
     /// The selection that the edit leaves: the start and the end.
     pub(crate) selection: (Spot, Spot),
+    /// The start of the text that the edit typed.
+    pub(crate) typed_from: Option<Spot>,
 }
 
 impl Cx<'_> {

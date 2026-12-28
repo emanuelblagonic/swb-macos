@@ -92,6 +92,10 @@ pub(crate) enum Other {
         code: u16,
         reason: String,
     },
+    /// `ClipboardEvent` (`editing/data_transfer.rs`).
+    Clipboard {
+        data: Option<Gc<Object>>,
+    },
     /// `FormDataEvent`.
     FormData {
         form_data: Gc<Object>,
@@ -188,7 +192,8 @@ impl Other {
             }
             | Other::Track {
                 track: Some(object),
-            } => tracer.object(*object),
+            }
+            | Other::Clipboard { data: Some(object) } => tracer.object(*object),
             Other::FormData { form_data } => tracer.object(*form_data),
             Other::FontFaces { faces } => {
                 for face in faces {
@@ -575,6 +580,14 @@ impl g::before_unload_event::BeforeUnloadEventImpl for WebState {
             *return_value = value;
         }
         Ok(())
+    }
+}
+
+/// `ClipboardEvent.clipboardData`.
+pub(crate) fn clipboard_data(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
+    match other(cx, this)? {
+        Other::Clipboard { data } => Ok(*data),
+        _ => Ok(None),
     }
 }
 

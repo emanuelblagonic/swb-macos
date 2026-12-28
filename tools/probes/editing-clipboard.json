@@ -1,0 +1,3749 @@
+{
+ "javascript": true,
+ "cases": [
+  {
+   "name": "copy-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-caret",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-caret",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-insert",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+Insert"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-shift-delete",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Shift+Delete"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-in-host-root",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('a[b]c')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-in-two-blocks",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a[b</p><p>c]d</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-in-two-blocks",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a[b</p><p>c]d</p>')"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-plain",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "q.focus(); getSelection().setBaseAndExtent(q.firstChild, 0, q.firstChild, 1)"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-plain",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "q.focus(); getSelection().setBaseAndExtent(q.firstChild, 0, q.firstChild, 1)"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-input-empty",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 1)"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-input-empty",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 1)"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-textarea",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(0, 2)"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-textarea",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(0, 2)"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-nonedit",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "getSelection().selectAllChildren(o)"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-nonedit",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "getSelection().selectAllChildren(o)"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-nonedit-focus-body",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "document.activeElement.blur(); getSelection().selectAllChildren(o)"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-readonly",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.readOnly = true; i.focus(); i.setSelectionRange(0, 2)"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "copy-no-selection",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "getSelection().removeAllRanges(); document.activeElement.blur()"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "cut-no-selection",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "getSelection().removeAllRanges(); document.activeElement.blur()"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "roundtrip-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a[<b>b</b>c]d</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "eval": "put('<p>X|</p>'); window.L = []"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(0, 2)"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '|' + t.value"
+    }
+   ]
+  },
+  {
+   "name": "roundtrip-two-blocks",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a[b</p><p>c]d</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "eval": "put('<p>X|</p>'); window.L = []"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(0, 2)"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '|' + t.value"
+    }
+   ]
+  },
+  {
+   "name": "roundtrip-cut",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "eval": "put('<p>X|</p>'); window.L = []"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(0, 2)"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '|' + t.value"
+    }
+   ]
+  },
+  {
+   "name": "roundtrip-link",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a[<a href=\"https://x.test/\">b</a>]c</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "eval": "put('<p>X|</p>'); window.L = []"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(0, 2)"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '|' + t.value"
+    }
+   ]
+  },
+  {
+   "name": "roundtrip-style",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p style=\"color: red\">a[b]c</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "eval": "put('<p>X|</p>'); window.L = []"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(0, 2)"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '|' + t.value"
+    }
+   ]
+  },
+  {
+   "name": "roundtrip-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 3)"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "eval": "put('<p>X|</p>'); window.L = []"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(0, 2)"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '|' + t.value"
+    }
+   ]
+  },
+  {
+   "name": "roundtrip-nonedit",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "getSelection().selectAllChildren(o)"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "eval": "put('<p>X|</p>'); window.L = []"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(0, 2)"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '|' + t.value"
+    }
+   ]
+  },
+  {
+   "name": "paste-plain-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-plain-host-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-plain-plain",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "q.focus(); getSelection().collapse(q.firstChild, 1)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-plain-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-plain-textarea",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-plain-nonedit",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "getSelection().selectAllChildren(o)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-both-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\"); e.clipboardData.setData('text/html', \"<b>BOLD</b> and <i>it</i>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-both-host-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\"); e.clipboardData.setData('text/html', \"<b>BOLD</b> and <i>it</i>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-both-plain",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\"); e.clipboardData.setData('text/html', \"<b>BOLD</b> and <i>it</i>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "q.focus(); getSelection().collapse(q.firstChild, 1)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-both-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\"); e.clipboardData.setData('text/html', \"<b>BOLD</b> and <i>it</i>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-both-textarea",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\"); e.clipboardData.setData('text/html', \"<b>BOLD</b> and <i>it</i>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-both-nonedit",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PLAIN\"); e.clipboardData.setData('text/html', \"<b>BOLD</b> and <i>it</i>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "getSelection().selectAllChildren(o)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-only-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => {  e.clipboardData.setData('text/html', \"<b>BOLD</b>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-only-host-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => {  e.clipboardData.setData('text/html', \"<b>BOLD</b>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-only-plain",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => {  e.clipboardData.setData('text/html', \"<b>BOLD</b>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "q.focus(); getSelection().collapse(q.firstChild, 1)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-only-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => {  e.clipboardData.setData('text/html', \"<b>BOLD</b>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-only-textarea",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => {  e.clipboardData.setData('text/html', \"<b>BOLD</b>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-only-nonedit",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => {  e.clipboardData.setData('text/html', \"<b>BOLD</b>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "getSelection().selectAllChildren(o)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-empty-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-empty-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-lines-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"one\\ntwo\\r\\nthree\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-lines-host-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"one\\ntwo\\r\\nthree\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-lines-plain",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"one\\ntwo\\r\\nthree\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "q.focus(); getSelection().collapse(q.firstChild, 1)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-lines-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"one\\ntwo\\r\\nthree\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-lines-textarea",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"one\\ntwo\\r\\nthree\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-lines-nonedit",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"one\\ntwo\\r\\nthree\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "getSelection().selectAllChildren(o)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-tab-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"a\\tb\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-tab-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"a\\tb\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-block-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"p\"); e.clipboardData.setData('text/html', \"<p>one</p><p>two</p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-block-host-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"p\"); e.clipboardData.setData('text/html', \"<p>one</p><p>two</p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-block-plain",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"p\"); e.clipboardData.setData('text/html', \"<p>one</p><p>two</p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "q.focus(); getSelection().collapse(q.firstChild, 1)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-block-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"p\"); e.clipboardData.setData('text/html', \"<p>one</p><p>two</p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-block-textarea",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"p\"); e.clipboardData.setData('text/html', \"<p>one</p><p>two</p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-html-block-nonedit",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"p\"); e.clipboardData.setData('text/html', \"<p>one</p><p>two</p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "getSelection().selectAllChildren(o)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-nbsp-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"a  b\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-nbsp-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"a  b\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-long-line-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-long-line-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "paste-targets",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"P\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "put('<p>a|b</p>'); window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.getElementById('h').addEventListener('paste', (e) => L.push('at host ' + e.eventPhase))"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "put('x|y'); L.push('--')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "put('<p><b>a|b</b></p>'); L.push('--')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "document.activeElement.blur(); getSelection().removeAllRanges(); L.push('--')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "getSelection().setBaseAndExtent(h, 0, h, 0); L.push('--')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "listener-copy-cancel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('copy', (e) => {e.clipboardData.setData('text/plain', 'Q'); e.preventDefault()}, {once: true}); put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "eval": "put('<p>X|</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '|' + L.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "listener-copy-empty",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"PRE\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('copy', (e) => {e.preventDefault()}, {once: true}); put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "eval": "put('<p>X|</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '|' + L.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "listener-copy-no-cancel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('copy', (e) => {e.clipboardData.setData('text/plain', 'Q')}, {once: true}); put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "eval": "put('<p>X|</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '|' + L.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "listener-cut-cancel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('cut', (e) => {e.clipboardData.setData('text/plain', 'Q'); e.preventDefault()}, {once: true}); put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "listener-paste-cancel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"P\"); e.clipboardData.setData('text/html', \"<b>P</b>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('paste', (e) => {window.got = e.clipboardData.getData('Text') + '/' + e.clipboardData.getData('text/html'); e.preventDefault()}, {once: true}); put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "got + '|' + L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "listener-paste-set",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"P\"); e.clipboardData.setData('text/html', \"<b>P</b>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('paste', (e) => {e.clipboardData.setData('text/plain', 'ZZ'); e.clipboardData.clearData('text/html'); window.after = JSON.stringify(e.clipboardData.types)}, {once: true}); put('<p>a|c</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.after + '|' + L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "listener-beforeinput-cancel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"P\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('beforeinput', (e) => e.preventDefault()); put('<p>a|c</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "listener-textinput-cancel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"P\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('textInput', (e) => e.preventDefault()); put('<p>a|c</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "listener-keydown-cancel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"P\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('keydown', (e) => e.preventDefault()); put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "key": "Control+x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "listener-input-paste",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"P\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });i.focus(); i.setSelectionRange(1, 2); i.addEventListener('paste', (e) => L.push('inputpaste ' + e.target.id + ' ' + e.clipboardData.getData('text')))"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "listener-copy-changes-selection",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('copy', (e) => {getSelection().collapse(h.firstChild, 0)}, {once: true}); put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "listener-paste-removes-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"P\");  e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('paste', (e) => {h.remove()}, {once: true}); put('<p>a|c</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "document.body.innerHTML.length > 0 ? L.join('\\n') : ''"
+    }
+   ]
+  },
+  {
+   "name": "command-host-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "wait": 1
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })() + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-click-host-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    },
+    {
+     "eval": "window.R = ''; b.onclick = () => { R = (() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })(); }; b.dispatchEvent(new MouseEvent('click'))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-host-caret",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "wait": 1
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })() + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-click-host-caret",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "put('<p>a|bc</p>')"
+    },
+    {
+     "eval": "window.R = ''; b.onclick = () => { R = (() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })(); }; b.dispatchEvent(new MouseEvent('click'))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-plain-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "q.focus(); getSelection().setBaseAndExtent(q.firstChild, 0, q.firstChild, 1)"
+    },
+    {
+     "wait": 1
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })() + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-click-plain-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "q.focus(); getSelection().setBaseAndExtent(q.firstChild, 0, q.firstChild, 1)"
+    },
+    {
+     "eval": "window.R = ''; b.onclick = () => { R = (() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })(); }; b.dispatchEvent(new MouseEvent('click'))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-input-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(0, 2)"
+    },
+    {
+     "wait": 1
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })() + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-click-input-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(0, 2)"
+    },
+    {
+     "eval": "window.R = ''; b.onclick = () => { R = (() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })(); }; b.dispatchEvent(new MouseEvent('click'))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-input-caret",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 1)"
+    },
+    {
+     "wait": 1
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })() + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-click-input-caret",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "window.R = ''; b.onclick = () => { R = (() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })(); }; b.dispatchEvent(new MouseEvent('click'))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-nonedit-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "getSelection().selectAllChildren(o)"
+    },
+    {
+     "wait": 1
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })() + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-click-nonedit-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "getSelection().selectAllChildren(o)"
+    },
+    {
+     "eval": "window.R = ''; b.onclick = () => { R = (() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })(); }; b.dispatchEvent(new MouseEvent('click'))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-none",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "getSelection().removeAllRanges(); document.activeElement.blur()"
+    },
+    {
+     "wait": 1
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })() + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-click-none",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "getSelection().removeAllRanges(); document.activeElement.blur()"
+    },
+    {
+     "eval": "window.R = ''; b.onclick = () => { R = (() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })(); }; b.dispatchEvent(new MouseEvent('click'))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-readonly-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.readOnly = true; i.focus(); i.setSelectionRange(0, 2)"
+    },
+    {
+     "wait": 1
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })() + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-click-readonly-sel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });"
+    },
+    {
+     "eval": "i.readOnly = true; i.focus(); i.setSelectionRange(0, 2)"
+    },
+    {
+     "eval": "window.R = ''; b.onclick = () => { R = (() => { const out = []; const r = (f) => { try { out.push(String(f())); } catch (x) { out.push(x.name); } };r(() => document.execCommand('copy')); r(() => document.execCommand('cut')); r(() => document.execCommand('paste'));r(() => document.queryCommandEnabled('copy')); r(() => document.queryCommandEnabled('cut')); r(() => document.queryCommandEnabled('paste'));r(() => document.queryCommandSupported('copy')); r(() => document.queryCommandSupported('cut')); r(() => document.queryCommandSupported('paste'));r(() => document.queryCommandState('copy')); r(() => document.queryCommandValue('cut')); r(() => document.queryCommandIndeterm('paste'));return out.join(' '); })(); }; b.dispatchEvent(new MouseEvent('click'))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R + '\\n' + L.join('\\n') + '\\n' + show()"
+    }
+   ]
+  },
+  {
+   "name": "command-early",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button><script>window.early = document.execCommand('copy') + ' ' + document.execCommand('cut')</script>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "window.early + ''"
+    }
+   ]
+  },
+  {
+   "name": "command-in-listener",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });document.addEventListener('copy', (e) => { window.inner = document.execCommand('copy') + ' ' + document.execCommand('cut'); }, {once: true}); put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.inner + '|' + L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "command-copy-click",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"CC\"); e.clipboardData.setData('text/html', \"<i>CC</i>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "window.L = []; for (const k of ['beforecopy', 'copy', 'beforecut', 'cut', 'paste', 'beforeinput', 'textInput', 'input']) document.addEventListener(k, (e) => { const d = e.clipboardData || e.dataTransfer; L.push([k, path(e.target), e.inputType || '', e.data ?? '', e.isTrusted + ':' + e.cancelable + ':' + e.bubbles, d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim()); });put('<p>a|b</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('\\n') + '\\n' + show() + '\\n' + [q.innerHTML, i.value, t.value].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "command-cut-click",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.L = []; document.addEventListener('cut', () => L.push('cut')); b.onclick = () => L.push(document.execCommand('cut')); put('<p>a[bc]d</p>')"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join() + ' ' + show()"
+    }
+   ]
+  },
+  {
+   "name": "objects",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const d = new DataTransfer(); out.push(JSON.stringify([d.dropEffect, d.effectAllowed, d.types, d.items.length, d.files.length]));d.setData('Text', 'a'); d.setData('text/html', '<b>b</b>'); d.setData('URL', 'http://x/'); d.setData('Foo/Bar', 'c'); d.setData('TEXT/PLAIN', 'a2');out.push(JSON.stringify(d.types)); out.push(JSON.stringify([d.getData('text'), d.getData('TEXT/HTML'), d.getData('url'), d.getData('text/uri-list'), d.getData('foo/bar'), d.getData('none'), d.getData(' text ')]));d.clearData('text'); out.push(JSON.stringify(d.types)); d.clearData(); out.push(JSON.stringify(d.types));d.dropEffect = 'copy'; d.effectAllowed = 'copy'; out.push(d.dropEffect + ' ' + d.effectAllowed);d.dropEffect = 'bad'; out.push(d.dropEffect);out.push([typeof d.items, String(d.items), d.files.constructor.name, d.files === d.files, d.files.length, String(d.files.item(0)), Object.prototype.toString.call(d)].join());out.push(Object.getOwnPropertyNames(DataTransfer.prototype).join() + ' ' + Object.getOwnPropertyNames(ClipboardEvent.prototype).join() + ' ' + Object.getOwnPropertyNames(FileList.prototype).join());const e = new ClipboardEvent('paste', {clipboardData: d, bubbles: true}); out.push([e.type, e.bubbles, e.cancelable, e.composed, e.clipboardData === d, e.isTrusted, e.eventPhase].join());const e2 = new ClipboardEvent('copy'); out.push(String(e2.clipboardData));try { new ClipboardEvent(); } catch (x) { out.push(x.name + ': ' + x.message); }try { new ClipboardEvent('x', {clipboardData: 5}); } catch (x) { out.push(x.name + ': ' + x.message); }const ie = new InputEvent('input', {dataTransfer: d}); out.push(String(ie.dataTransfer === d) + ' ' + String(new InputEvent('input').dataTransfer));out.push(['ClipboardEvent', 'DataTransfer', 'FileList', 'CompositionEvent'].map((n) => n in window).join());return out.join('\\n'); })()"
+    }
+   ]
+  },
+  {
+   "name": "object-after-event",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"P\"); e.clipboardData.setData('text/html', \"<b>P</b>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "window.k = null; document.addEventListener('paste', (e) => { window.k = e.clipboardData; }, {once: true});put('<p>a|b</p>')"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify([k.types, k.getData('text/plain'), k.getData('text/html'), k.dropEffect, k.effectAllowed, k.items.length]) + (() => { try { k.setData('text/plain', 'zz'); return k.getData('text/plain'); } catch (x) { return x.name; } })()"
+    }
+   ]
+  },
+  {
+   "name": "object-copy-event",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "window.k = null; document.addEventListener('copy', (e) => { window.k = e.clipboardData; e.clipboardData.setData('text/plain', 'a'); window.t1 = JSON.stringify(e.clipboardData.types); }, {once: true}); put('<p>a[b]c</p>')"
+    },
+    {
+     "key": "Control+c"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "t1 + JSON.stringify([k.types, k.dropEffect, k.effectAllowed])"
+    }
+   ]
+  },
+  {
+   "name": "harmless-000",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<b style=\\\"font-weight: normal;\\\" id=\\\"docs-1\\\"><p dir=\\\"ltr\\\" style=\\\"line-height: 1.38; margin-top: 0pt;\\\"><span style=\\\"font-size: 11pt; color: rgb(0, 0, 0);\\\">a</span></p></b>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-001",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<p class=\\\"c\\\" data-id=\\\"1\\\" aria-label=\\\"l\\\">a <a href=\\\"https://a.test/?q=a:b#c\\\" target=\\\"_blank\\\" rel=\\\"noopener\\\">b</a> <a href=\\\"mailto:a@a.test\\\">c</a></p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-002",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<ul><li>a<ol start=\\\"3\\\"><li>b</li></ol></li></ul>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-003",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<table border=\\\"1\\\"><tbody><tr><td colspan=\\\"2\\\" width=\\\"40\\\">a</td></tr></tbody></table>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-004",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<p><img src=\\\"data:image/png;base64,iVBORw0KGgo=\\\" alt=\\\"p\\\" width=\\\"4\\\"></p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-005",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<p><svg viewBox=\\\"0 0 9 9\\\"><defs><linearGradient id=\\\"g\\\"><stop offset=\\\"0\\\" stop-color=\\\"red\\\"></stop></linearGradient></defs><path d=\\\"M0 0h9\\\" fill=\\\"url(#g)\\\"></path></svg></p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-006",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<p><math display=\\\"inline\\\"><mfrac><mi>a</mi><mn>2</mn></mfrac></math></p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-007",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<pre><code class=\\\"language-rust\\\">fn a()</code></pre>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-008",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<p><input type=\\\"checkbox\\\" checked=\\\"\\\"> a<span contenteditable=\\\"false\\\" data-mention=\\\"x\\\">@x</span></p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-009",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<form action=x><label>a</label> <button>b</button></form><fieldset>c</fieldset>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-010",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<p>a<x-y><i>b</i></x-y>c</p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-011",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<h1>t</h1><blockquote>q</blockquote><hr><p style=\\\"text-align:center\\\">c</p>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-012",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<span style=\\\"color: red; background: url(x)\\\">s</span><font color=red size=4>f</font><center>c</center>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  },
+  {
+   "name": "harmless-013",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', \"plain\"); e.clipboardData.setData('text/html', \"<div>a</div><div>b<br>c</div>\"); e.preventDefault(); }, {once: true}); b.onclick = () => document.execCommand('copy');"
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "h.innerHTML = ''; h.focus()"
+    },
+    {
+     "key": "Control+v"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "h.innerHTML"
+    }
+   ]
+  }
+ ]
+}

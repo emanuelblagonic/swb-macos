@@ -91,6 +91,8 @@ pub(super) struct InputState {
     pub(super) last_point: Option<Point>,
     /// The press in progress, for the events that follow it.
     pub(super) down: Option<Down>,
+    /// The composition of an input method that runs in the document.
+    pub(super) composition: Option<super::editing::Composition>,
     /// True after Tab left the page: the window lost the focus.
     pub(super) window_blurred: bool,
     /// The element on which Space went down; it is clicked on release.
@@ -376,7 +378,7 @@ impl Page {
             && let Some(mut anchor) = anchor
             && let Some(focus) = self.position_at(point, Snap::Nearest)
         {
-            let focus = focus.boundary();
+            let focus = self.drag_focus(anchor, focus.boundary());
             let current = self.doc.as_ref().map(|d| d.dom.selection_replacements());
             let made = self.input.press.as_ref().and_then(|p| p.made);
             if made.is_some() && current != made {
@@ -472,6 +474,7 @@ impl Page {
         modifiers: Modifiers,
         click_count: u32,
     ) -> bool {
+        self.finish_composition();
         self.input.modifiers = modifiers;
         let point = self.point_while_locked(Point::new(x, y));
         let route = self.route_through_frames(point);
@@ -638,12 +641,17 @@ impl Page {
                 let selection = self
                     .parts()
                     .and_then(|(doc, fonts)| doc.paragraph_selection(point, fonts));
+                let edited = self
+                    .caret_for_press(point, selection.map(|s| s.anchor))
+                    .and_then(|at| self.doc.as_deref()?.editable_paragraph(at));
+                let selection = edited.or(selection);
                 (selection, None)
             }
             _ => {
                 let position = self
                     .parts()
                     .and_then(|(doc, fonts)| doc.press_position(point, fonts));
+                let position = self.caret_for_press(point, position);
                 let current = self.doc.as_ref().and_then(|d| d.gesture_selection());
                 match (current, position) {
                     (Some(current), Some(position)) if modifiers.shift => (
@@ -976,6 +984,9 @@ impl Page {
         let key = &key.acting_as();
         if key.is_modifier() {
             return KeyOutcome::Handled(false);
+        }
+        if let Some(handled) = self.clipboard_key(key, modifiers) {
+            return KeyOutcome::Handled(handled);
         }
         if let Some(handled) = self.control_key(key, modifiers) {
             return KeyOutcome::Handled(handled);

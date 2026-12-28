@@ -72,6 +72,9 @@ pub trait SelectionImpl: b::Host {
     /// `Range getRangeAt(unsigned long index)`.
     fn get_range_at(cx: &mut b::Cx<'_>, this: b::Platform, index: u32) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
+    /// `undefined modify(optional DOMString alter, optional DOMString direction, optional DOMString granularity)`.
+    fn modify(cx: &mut b::Cx<'_>, this: b::Platform, alter: String, direction: String, granularity: String) -> b::Result<()>;
+
     /// `undefined removeAllRanges()`.
     fn remove_all_ranges(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
 
@@ -281,6 +284,20 @@ fn op_get_range_at<H: SelectionImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Na
     })
 }
 
+fn op_modify<H: SelectionImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Selection", "modify"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::SELECTION)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { String::new() } else { b::convert::dom_string(rt, v).map_err(|e| e.argument(0))? };
+        let v = rt.arg(call, 1);
+        let a1 = if v.is_undefined() { String::new() } else { b::convert::dom_string(rt, v).map_err(|e| e.argument(1))? };
+        let v = rt.arg(call, 2);
+        let a2 = if v.is_undefined() { String::new() } else { b::convert::dom_string(rt, v).map_err(|e| e.argument(2))? };
+        <H as SelectionImpl>::modify(&mut b::Cx::new(rt, call, super::SELECTION), this, a0, a1, a2)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn op_remove_all_ranges<H: SelectionImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Selection", "removeAllRanges"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::SELECTION)?;
@@ -376,6 +393,7 @@ pub fn define<H: SelectionImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js:
     rt.define_method(realm, target, "empty", 0, op_empty::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "extend", 1, op_extend::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getRangeAt", 1, op_get_range_at::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "modify", 0, op_modify::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "removeAllRanges", 0, op_remove_all_ranges::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "removeRange", 1, op_remove_range::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "selectAllChildren", 1, op_select_all_children::<H>, swb_js::Attributes::MEMBER)?;
