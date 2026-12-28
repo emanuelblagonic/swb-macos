@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M26 accepted; the M27 plan
+
+- The owner accepted M26 and the five decisions of its review as
+  recommended (2026-12-28).
+- The plan and the step results of M26 moved to the milestone records
+  ("M26", text of 4ca064b1); the roadmap keeps a summary. `m26_exit.rs`
+  cites the records.
+- The M27 plan: 7 works items in 7 steps from the fork's commits
+  9c082ed4 (sockets) and 7fc3005c (editing), with the later changes of
+  their files up to the pin. The probe tool first gets a WebSocket server
+  and event streams that change per request; then `WebSocket`,
+  `EventSource` and `BroadcastChannel`; then editable content,
+  `execCommand`, `Selection.modify()`, the clipboard and compositions.
+  The fork's editing cases (Chrome 159, macOS) are measured again in
+  Chromium 148 on Linux, with the keys of Linux.
+
 ## 2026-12-28: M26 exit test; M26 done
 
 - `m26_exit.rs`: the verdicts of the 10 works items with their maps (tests,

@@ -1,7 +1,7 @@
 # Milestone records
 
 Text from the roadmap at commit 1f701016 (M8 to M22), 16768761 (M23),
-e9b6b107 (M24) and e87e0e12 (M25)
+e9b6b107 (M24), e87e0e12 (M25) and 4ca064b1 (M26)
 that tests, ADRs and docs cite: the works lists that the owner
 confirmed, the "Not in" lists, and the step results and surveys that are
 cited by name. Copied without change;
@@ -2651,3 +2651,330 @@ and blob images that nothing names (ADR 0065).
   356 cases of the 12 M25 probe files, 11 departure tables, 16 backlog
   lines, the 29 hostile cases of the 6 M25 files, the 5 `vm_bench` rows
   and the 14 score rows.
+
+## M26
+
+M26: DOM members, XML, the 2D canvas.
+
+### M26 plan
+
+Base: e87e0e12. The rules of M25 to M29 above apply. Works list:
+
+1. The set values of the initial-value table (M25 review, 2026-12-27):
+   `getComputedStyle` gives the value that the cascade chose for a
+   property of the table when the value is one of the property's
+   keywords, with the inheritance of the property, as Chromium 148 does.
+   Other values keep the initial value (a departure). `CSS.supports`,
+   `@supports` and `element.style` still say that swb does not know the
+   property.
+2. Reflected members: the obsolete members of the element interfaces
+   (HTML Standard, "Obsolete features") and `ARIAMixin` (`role` and the
+   `aria*` members that reflect a string) on `Element`.
+3. XML documents: `createDocument()`, `new Document()`, `XMLDocument`,
+   `CDATASection` nodes, `XMLSerializer`; `innerHTML` and `outerHTML`
+   read as XML in an XML document; `DOMParser` parses `text/xml`,
+   `application/xml`, `application/xhtml+xml` and `image/svg+xml` with a
+   parser in `swb-dom` (bounded depth, entity expansion of plain text
+   only, nothing loaded from the network, Chromium's error document);
+   `responseXML` of `XMLHttpRequest`.
+4. XPath 1.0: `document.evaluate()`, `XPathEvaluator`,
+   `XPathExpression`, `XPathResult`, `createExpression()` and
+   `createNSResolver()`, with limits on the text, the nesting and the
+   work of one evaluation.
+5. Fonts of scripts: `new FontFace()` with a URL or a buffer, the
+   setters and `loaded`; `FontFaceSet` is an `EventTarget` and
+   `setlike` (`add`, `delete`, `clear`, `has`, `forEach`, the events
+   `loading`, `loadingdone` and `loadingerror`), without `length` and
+   `item`, as in Chromium; limits on faces and bytes.
+6. Custom elements and forms: customized built-in elements (`extends`,
+   `is`), `ElementInternals` and form-associated custom elements
+   (`setFormValue`, validity, labels, `states` with `:state()`, the
+   ARIA members), `valueAsNumber`, `valueAsDate`, `stepUp()` and
+   `stepDown()`, `command` and `commandfor` with `CommandEvent`.
+7. Declarative shadow roots and the view: `setHTMLUnsafe()`,
+   `Document.parseHTMLUnsafe()`, `getHTML()`; `checkVisibility()`,
+   `scrollIntoViewIfNeeded()`, `caretRangeFromPoint()`,
+   `caretPositionFromPoint()`, `x` and `y` of images; `lastModified`,
+   `dir` and the body colors of `Document`.
+8. 2D canvas, text and paths: `measureText()` and `TextMetrics`,
+   `strokeText()` draws, the text drawing styles (`letterSpacing`,
+   `wordSpacing`, `fontKerning`, `fontStretch`, `fontVariantCaps`,
+   `textRendering`), `roundRect()`, `Path2D` (also from SVG path data)
+   in the path members, `isPointInStroke()`, `createPattern()` and
+   `CanvasPattern`.
+9. 2D canvas, effects and exports: shadows, `filter` (the CSS filters of
+   `swb-paint`), `toBlob()`, JPEG and WebP from `toDataURL()` and
+   `toBlob()`, `createImageBitmap()` and `ImageBitmap`, `OffscreenCanvas`
+   with a 2D context in windows and workers (`convertToBlob()`,
+   `transferToImageBitmap()`); SVG images in `drawImage()`,
+   `createPattern()` and `createImageBitmap()`.
+10. Exit, as for M25 to M29 above, with hostile cases for XML (deep
+    nesting, entity bombs, large attributes), XPath (deep expressions,
+    large node-sets, a resolver that evaluates again), font faces (many
+    faces, large buffers), element internals (many states, large
+    values), declarative shadow roots (deep templates), and canvases
+    (large shadows and filters, large bitmaps, many `Path2D` commands,
+    export loops).
+
+Not in M26: `transferControlToOffscreen()`, `ImageBitmap` and
+`OffscreenCanvas` in messages, WebGL on an `OffscreenCanvas` and SVG
+images as WebGL textures (the fork's WebGL features, not planned),
+`drawImage()` of a video; the members of `window`, `navigator`, the
+CSSOM and touch events of the fork's list; declarative shadow roots made
+by the parser of the page.
+
+Steps (each: `implementer`, then one `reviewer`, then the full checks in
+main):
+
+1. Works items 1 and 2 (done, results below). Fork: dc4c69c2 (the table, already in M25),
+   4e721b24 (`web/idl/html-obsolete.idl`, `web/idl/aria.idl`).
+2. Works item 3 (done, results below). Fork: 0d6be9d4 (`dom/src/xml.rs`, `xml/serialize.rs`,
+   `web/src/dom/xml.rs`, `implementation.rs`), 39d14ac7
+   (`dom/src/xml/parse.rs`, `build.rs`, `web/src/xhr.rs`), cf68aa15 and
+   e68bcf2e (only `dom/src/xml/`). The fork's `dom-xml-parser.json`,
+   `dom-cdata.json` and `web-xml.json` are measured again.
+3. Works item 4 (done, results below). Fork: 0d6be9d4 (`dom/src/xpath/`, `web/src/xpath.rs`).
+4. Works item 5 (done, results below). Fork: 0d6be9d4 (`web/src/font_loading*`,
+   `style/src/font_face/script.rs`, `text/src/web/script.rs`,
+   `engine/src/document/script_fonts.rs`, `fonts_api.rs`, the `setlike`
+   of `swb-webidl`).
+5. Works item 6, in two steps: 5a (done, results below; customized
+   built-ins, `ElementInternals`, `:state()`) and 5b (done, results below;
+   the control members and commands). Fork: 0d6be9d4 (`web/src/custom_elements/`,
+   `dom/src/internals.rs`, `dom/src/custom.rs`, `dom/src/microsyntax.rs`,
+   `web/src/html/numbers.rs`, `command.rs`, `engine/src/forms/numbers.rs`,
+   `custom.rs`).
+6. Works item 7 (done, results below). Fork: 0d6be9d4 (`dom/src/shadow/declarative.rs`,
+   `web/src/dom/unsafe_html.rs`, `document_members.rs`,
+   `web/src/caret.rs`, `engine/src/document/script_view.rs`).
+7. Works item 8 (done, results below). Fork: 3c61292c (`canvas/src/text.rs`,
+   `web/src/canvas_2d/`, `canvas_path2d.rs`, `layout/src/svg/path.rs`).
+8. Works item 9, in two steps: 8a (done, results below; shadows, `filter`, the exports) and
+   8b (done, results below; `ImageBitmap`, `OffscreenCanvas`, SVG images). Fork: 3c61292c
+   (`canvas_2d/effects.rs`, `style/src/cssom/canvas_filter.rs`,
+   `canvas_blob.rs`, `paint/src/canvas_export.rs`, `canvas_bitmap.rs`,
+   `canvas_offscreen.rs`, `canvas_source.rs`,
+   `engine/src/document/canvas_hooks.rs`, `engine/src/workers/host.rs`),
+   a273dbfe (the SVG images, not the WebGL parts); of the later commits
+   of these files only the 2D parts.
+9. Exit (done, results below): the scores against the base, the hostile set,
+   `crates/automation/tests/m26_exit.rs`, the maintenance (CLAUDE.md),
+   then the owner's review.
+
+The fork's tests `engine/tests/dom_members/*.txt` hold Chrome 159's
+output, written down by hand: each step turns its pages into probe cases
+and measures them in Chromium 148.
+
+### M26 step 1: results (2026-12-27)
+
+- `getComputedStyle` gives the keyword that a page sets to one of 60
+  properties of the initial-value table, 8 prefixed names,
+  `font-synthesis` and `text-emphasis`, and the CSS-wide keywords and
+  `all`, with the cascade and the inheritance of each property (ADR 0067
+  amendment, `style/src/set_keywords.rs`). `ComputedStyle` grows by one
+  pointer; an element that sets none pays one test. Snapshots byte equal;
+  the style stage of the Wikipedia fixture unchanged.
+- Other values (lengths, colors, strings, lists, two keywords) still
+  read the initial value: 46 of 52 measured values differ from Chromium
+  148 (listed departures). `CSS.supports`, `@supports` and the CSSOM do
+  not change. `image-orientation: none` now reads `none`, as in Chromium.
+- The obsolete members of the element interfaces (122, with frames and
+  `marquee`) and the 44 string members of `ARIAMixin` (fork 4e721b24)
+  match Chromium 148 for 8 to 13 values each.
+- Probes `computed-set-keywords.json` (13 cases) and
+  `obsolete-members.json`, Chromium 148 in three equal runs. Hostile
+  cases `set-keywords-*` (2) pass.
+- Review: no must-fix finding. Fixed: `text-emphasis: red` (a color
+  alone) was dropped, Chromium resets the style; `all` did not respect a
+  `revert-layer` of a property in the same layer (now `all` is a
+  declaration of each property; two new probe cases). The full check
+  found two departure rows that changed (`image-orientation`, the members
+  of `HTMLImageElement`).
+
+### M26 step 2: results (2026-12-27)
+
+- XML documents (ADR 0069): `createDocument()`, `new Document()`,
+  `XMLDocument`, `createProcessingInstruction()`, `CDATASection` nodes;
+  `XMLSerializer`; `DOMParser` for the four XML types with a parser in
+  `swb-dom` (two passes, no recursion, plain-text entities only, nothing
+  read from outside, Chromium's error document); `innerHTML` and its
+  relatives parse XML in an XML document; `responseXML`,
+  `responseType = "document"` and `send(document)`.
+- The fork's 160 parser rows and 38 serializer rows give the same values
+  in Chromium 148 as in Chrome 159; swb matches them but for the
+  departures (internal subset, namespace errors, a depth of 512, libxml2's
+  messages). The HTML serializer now ends a processing instruction with
+  `?>`, as Chromium does (two departures of `vtt_tracks.rs` went).
+- Probes `dom-xml.json`, `dom-xml-documents.json` (43 rows),
+  `web-xhr-xml.json`, `web-xhr-send-document.json`; `web-xml.json` (M12)
+  and `dom-xml-parser.json` run in tests now. Nine hostile cases
+  (`xml_documents.py`) pass.
+- Review: one must-fix, fixed: a partial copy of a `CDATASection` in a
+  range gave a `Text`. Also fixed: a declared `UTF-16` label without a
+  byte order mark decoded 8-bit bytes as UTF-16 (Chromium: UTF-8). New
+  probe rows for both.
+
+### M26 step 3: results (2026-12-27)
+
+- XPath 1.0 (ADR 0070): `document.evaluate()`, `XPathEvaluator`,
+  `XPathExpression`, `XPathResult` over the fork's parser and evaluator in
+  `swb_dom::xpath`. Limits: 1 MiB of text, a nesting of 128, a tree height
+  of 256, about a second of work and 64 MiB held per evaluation.
+- Chromium 148's rules where they differ from XPath 1.0 (probe
+  `dom-xpath.json`, 14 cases, 2,416 rows): names in HTML and XML documents,
+  the order of `//name`, `number()` white space, `round(-0)`, the order of
+  errors and resolver calls, `id()` and `lang()`; an iterator is invalid
+  after a change of the tree of its document.
+- Departures: `namespace-uri()` of a node without a namespace (Chromium:
+  a null string); lone surrogates; an `Attr` without an owner as context;
+  iterators after clones and control writes; the limits (Chromium has
+  none and crashes at 100,000 operators). Seven hostile cases pass.
+- Review: no must-fix finding. Fixed: every result started the count of
+  tree changes (now only iterators); a throwing `lookupNamespaceURI`
+  getter escaped `evaluate()` (Chromium reports it; new probe rows).
+
+### M26 step 4: results (2026-12-27)
+
+- Fonts of scripts (ADR 0051 section 13 amendment): `new FontFace()` with
+  a URL or a buffer, the descriptors as Chromium 148 reads them back,
+  `loaded`, `load()`, `status`; `FontFaceSet` is an `EventTarget` and a
+  `setlike` with its events; the faces of scripts take part in text and
+  canvas matching while they are in the set. The IDL generator knows
+  `setlike`.
+- Limits: 4,096 faces and 256 MiB of buffers per document, 32 MiB per
+  buffer, 4,096 waiting `load()` calls.
+- A missing `font-weight` or `font-style` descriptor matches as `normal`,
+  also for the faces of rules (Chromium 148); snapshots byte equal.
+- Probe `font-faces.json` (13 cases). Departures: `FontFaceSet` is a
+  global; `calc()` descriptors read back as written; rule face objects are
+  not made again after a sheet change; foreign faces in frames; `url(`
+  without `)`; the parent of the iterator prototype. Six hostile cases.
+- Review: no must-fix finding. Fixed in a fix round: waiting `load()`
+  calls held a copy of all their faces each and every call settled all of
+  them (4,096 calls: about 25 s of CPU and 260 MB; now 1.8 s and 107 MiB);
+  the length check of a buffer before its copy; stale references to the
+  fork's ADR and Chrome 159; one departure list.
+
+### M26 step 5a: results (2026-12-27)
+
+- Customized built-in elements (`extends`, `is` in the parser,
+  `createElement`, clones; `is` first in `outerHTML`), `attachInternals()`
+  and `ElementInternals` with form-associated custom elements (form owner,
+  the callbacks in Chromium 148's order, submission, validity, labels,
+  reset, fieldset `disabled`), `CustomStateSet` and `:state()` (ADR 0035
+  amendment).
+- Limits: 4,096 states and 1 MiB per element, 64 MiB per arena, 64 MiB of
+  submission values per document.
+- Probe `dom-custom-built-ins.json` (8 cases, Chromium 148); two
+  departures (`extends` of `fencedframe` and `geolocation`, which swb does
+  not have). Six hostile cases.
+- Review: one must-fix, fixed in a fix round: a DOM change outside the
+  document walked the whole subtree once a form-associated element
+  existed (3.9 s for a 30,000-deep chain; now 23 ms). Also fixed: Blobs of
+  a FormData value copied before the size check; a copy of the internals
+  per change. Backlog: an own invalidation key for `:state()` (each change
+  restyles the document).
+
+### M26 step 5b: results (2026-12-27)
+
+- `valueAsNumber`, `valueAsDate`, `stepUp()` and `stepDown()` on `input`
+  for number, range, date, month, week, time and datetime-local, as
+  Chromium 148 rounds and bounds them (ADR 0013 amendment).
+- `command`, `commandfor`, `commandForElement` and `CommandEvent` with
+  the six built-in commands and custom `--x` commands (ADR 0037
+  amendment); a button with a command and without a valid type is a
+  `button`. GitHub's `command` polyfill no longer runs (the GitHub tests
+  pass).
+- Probe `dom-control-members.json` (10 cases, Chromium 148). Departures:
+  the type of a button after a script removes its command (9 rows);
+  decimal steps of large numbers (2 rows). Four hostile cases.
+- Review: no must-fix or should-fix finding; the nits fixed.
+
+### M26 step 6: results (2026-12-27)
+
+- `setHTMLUnsafe()`, `Document.parseHTMLUnsafe()` and `getHTML()` with
+  declarative shadow roots (ADR 0036 amendment); `checkVisibility()`,
+  `scrollIntoViewIfNeeded()`, `caretRangeFromPoint()`,
+  `caretPositionFromPoint()`, `CaretPosition`, `x` and `y` of images;
+  `Document.lastModified`, `dir` and the body colors.
+- Probe `dom-view-members.json` (8 cases, 364 rows, Chromium 148).
+  Departures: `lastModified` ignores the header; the carets only in the
+  window's document, with a cap of 4,096 children per level; an `area` in
+  `checkVisibility()`; `setHTMLUnsafe()` in XML documents; and others in
+  ADR 0036. Four hostile cases.
+- Review: no must-fix or should-fix finding; the nits fixed.
+
+### M26 step 7: results (2026-12-27)
+
+- 2D canvas text and paths (ADR 0071): `measureText` and `TextMetrics`,
+  `strokeText`, the text drawing styles and `lang`, `roundRect`,
+  `Path2D` (SVG path data, `addPath`, at most 2^20 commands) in the path
+  members, `isPointInStroke`, `createPattern` and `CanvasPattern` with the
+  taint of other origins' images.
+- The `top`, `middle` and `bottom` baselines use the OS/2 typographic em
+  box, as Chromium's do (sans and serif `top` were 1 to 2 px off).
+- Probe `canvas-2d-text-paths.json` (26 cases, Chromium 148) with a
+  tolerance file; departures in ADR 0071. Seven hostile cases.
+- Review: no must-fix finding. Fixed in a fix round: `addPath` of a full
+  path to itself copied it (109 MB per call); `ex` and `ch` spacing were
+  half the font size; the measured cause of the stroke coverage tolerance
+  (Chromium rounds coverage up and combines overlapping half-covered
+  edges); the spacing clamp of 1e6 px listed.
+
+### M26 step 8a: results (2026-12-28)
+
+- 2D canvas shadows and `filter` (ADR 0071 sections 5 and 7): a draw
+  with an effect runs on a layer of the shape's window (the fork's
+  design), filtered, then the shadow from its alpha, then the layer;
+  draws without effects keep the old path. `toBlob` and the JPEG and
+  WebP files of `toDataURL` and `toBlob` (section 6; WebP is lossless).
+- Measured in Chromium 148 and different from the fork: the blur is a
+  Gaussian (the fork's box blurs blurred nothing below a deviation of
+  1.6); `shadowBlur` and the offsets are `float`s; the `em` of a filter
+  is the size of the context's `font`; the getter returns the string as
+  set.
+- Probe `canvas-2d-effects.json` (11 cases) with a tolerance file.
+  Departures: the blur of thin shapes (cause unknown, backlog), JPEG
+  without chroma subsampling, lossless WebP, no taint for
+  `drop-shadow(currentcolor)`. Five hostile cases.
+- Review: no code finding. Fixed: the blur of the kernel is charged per
+  tap (it was 14 units a pixel for up to 98 taps); the docs (a broken
+  table row, release timings, the WebP side limit, the heap that holds
+  waiting blobs).
+
+### M26 step 8b: results (2026-12-28)
+
+- `createImageBitmap` and `ImageBitmap` in windows and workers (canvases,
+  images, `ImageData`, `Blob`s, bitmaps, offscreen canvases; crop, resize,
+  flip, the Exif orientation), `OffscreenCanvas` with the 2D context of
+  steps 7 and 8a in windows and dedicated workers (`convertToBlob`,
+  `transferToImageBitmap`), and SVG images in `drawImage`,
+  `createPattern` and `createImageBitmap`, drawn at the size that the
+  call needs (ADR 0071 sections 8 to 10, ADR 0051 amendment).
+- Workers draw text with the system fonts. All workers of a page share
+  one canvas budget of 512 MiB. `new Image().width` is the natural size.
+- Probe `canvas-2d-bitmaps.json` (16 cases, Chromium 148). Departures:
+  the percentages of an SVG without a size (usvg), text in SVG images, no
+  CORS request for `<img crossorigin>`, bitmaps of SVGs past swb's bitmap
+  limits, no `postMessage` of bitmaps and canvases. Seven hostile cases.
+- Review: one must-fix, fixed in a fix round: each worker had its own
+  canvas budget (12 workers reached 6.3 GB; now 0.6 GB). Also fixed: the
+  bitmap of a whole SVG image had the capped size of its render. Backlog:
+  each worker that draws text loads its own system fonts (about 6 MiB).
+
+### M26 exit: results (2026-12-28)
+
+- Measured at 76f0820a (`out/m26/exit/`): the 14 page fixtures equal the
+  base (the M25 exit); the 17 JavaScript fixtures equal or higher; the
+  hostile set passes in the default (945 cases: 900 ok, the known failure
+  `nest-div-100000`, 43 skipped; `pointer-lock-motion` failed once under
+  load, 3 of 3 alone), media (42) and WebGL (10) builds.
+- Maintenance (9d6e45a8): two read-only reviews, 20 cleanups that change
+  no behaviour, `just snapshot` byte equal; the rest in the backlog ("M26
+  maintenance, not applied" and four behaviour items).
+- The exit test `crates/automation/tests/m26_exit.rs` records the verdicts
+  of the 10 works items: items 2 and 10 met, the others met with listed
+  departures. It pins the 15 probe files of M26 (128 cases), the departure
+  tables (the seven tests whose departures are code assert their row
+  counts), the 57 hostile cases of the 10 new hostile files, and the
+  scores.

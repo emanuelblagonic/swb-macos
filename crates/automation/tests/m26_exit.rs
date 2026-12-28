@@ -1,5 +1,5 @@
-//! M26 step 9, the exit test: each of the 10 works items of M26 (`docs/roadmap.md`, "M26: DOM
-//! members, XML, the 2D canvas", "M26 plan", and the sections "M26 step N: results") against its
+//! M26 step 9, the exit test: each of the 10 works items of M26 (`docs/milestone-records.md`,
+//! "M26", "M26 plan", and the sections "M26 step N: results") against its
 //! tests, one module per item, with the verdict of the item. A module starts with the map: the
 //! tests, the probe files and cases with the answer files, the tool runs (with the step that ran
 //! them and the numbers), the hostile cases, the departures with their backlog lines, and what no
