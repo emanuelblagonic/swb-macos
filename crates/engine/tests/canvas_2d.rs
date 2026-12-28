@@ -314,13 +314,6 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
         "center_frac",
         TEXT_COVERAGE,
     ),
-    // The defaults of the shadow members (not in M18 or M19; the stroke
-    // members exist since M19 step 2).
-    (
-        "fillstyle-keeps-old-on-invalid-and-default",
-        "default",
-        "shadowBlur, shadowColor and shadowOffsetX (no shadows)",
-    ),
     // One cell of 64: Chromium divides with an approximate reciprocal in
     // `color-dodge` (224.49 becomes 225 there); swb divides exactly
     // (`swb_canvas::composite`, unit test `fills_composite_as_in_chromium`).
@@ -378,12 +371,6 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
         "after_webgl_2d",
         "no WebGL (not in M18)",
     ),
-    (
-        "canvas-getcontext",
-        "proto",
-        "shadows and filters (M26 step 8a)",
-    ),
-    ("canvas-getcontext", "toBlob_exists", "toBlob (not in M18)"),
     (
         "canvas-getcontext",
         "transferControl",

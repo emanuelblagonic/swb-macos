@@ -26,6 +26,7 @@
 //!   `measureText` (ADR 0071).
 //! - `pattern`: `CanvasPattern`; `path2d`: `Path2D` and `roundRect` (ADR
 //!   0071).
+//! - `layer`: shadows and `filter` (ADR 0071).
 //! - `png`: the PNG encoder of `toDataURL`.
 //! - `frame`: a bitmap filled by a frame source (a WebGL context, ADR 0060).
 //! - `matrix`: the transform.
@@ -50,6 +51,7 @@ mod frame;
 mod gradient;
 mod hairline;
 mod image;
+mod layer;
 mod matrix;
 mod measure;
 mod path;
@@ -71,6 +73,7 @@ pub use document::{ByteCharge, DOCUMENT_BYTES, DocumentCanvasState, TASK_PIXELS}
 pub use frame::{FrameSource, pixmap_from_rgba, premultiply_frame};
 pub use gradient::{Gradient, GradientRef, MAX_STOPS};
 pub use image::ImageSource;
+pub use layer::{FilterState, LayerFilter, MAX_SIGMA, Shadow};
 pub use matrix::Matrix;
 pub use measure::TextMetrics;
 pub use path2d::{MAX_PATH_COMMANDS, Path2d, PathCommand, Radii, corner_radii};
@@ -90,6 +93,13 @@ use coverage::Shape;
 
 /// The work of one pixel of a pattern, in solid pixels.
 const PATTERN_WEIGHT: u64 = 4;
+
+/// True for a size that a bitmap can have: not empty, within [`MAX_SIDE`] and
+/// [`MAX_PIXELS`].
+fn size_allowed(width: u32, height: u32) -> bool {
+    let pixels = u64::from(width) * u64::from(height);
+    width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE && pixels <= MAX_PIXELS
+}
 
 /// The largest side of a bitmap, in pixels (Chromium's limit).
 pub const MAX_SIDE: u32 = 32_767;
@@ -190,6 +200,10 @@ pub struct DrawState {
     /// `lineWidth`, `lineCap`, `lineJoin`, `miterLimit`, the dash list and
     /// `lineDashOffset` (ADR 0052).
     pub line: LineStyle,
+    /// The `shadow*` attributes.
+    pub shadow: Shadow,
+    /// `filter`.
+    pub filter: FilterState,
 }
 
 impl Default for DrawState {
@@ -205,6 +219,8 @@ impl Default for DrawState {
             text: TextState::default(),
             stroke: FillStyle::default(),
             line: LineStyle::default(),
+            shadow: Shadow::default(),
+            filter: FilterState::default(),
         }
     }
 }
@@ -458,6 +474,12 @@ impl Canvas {
     /// `fillRect()`: the rectangle in the fill style, anti-aliased by
     /// coverage, with the global alpha and the composite operation.
     pub fn fill_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
+        if self.has_effects() {
+            let extent =
+                normalized(x, y, w, h).and_then(|(x, y, w, h)| self.rect_extent(x, y, w, h));
+            self.with_effects(extent, false, &mut |c| c.fill_rect(x, y, w, h));
+            return;
+        }
         let Some(rect) = normalized(x, y, w, h) else {
             return;
         };
@@ -467,6 +489,13 @@ impl Canvas {
         }
         let shape = coverage::rect_shape(rect, &m, (self.width, self.height), true);
         self.fill_shape(&shape);
+    }
+
+    /// The device bounds of a rectangle in user space.
+    pub(crate) fn rect_extent(&self, x: f64, y: f64, w: f64, h: f64) -> Option<layer::Extent> {
+        let m = self.state.transform;
+        let corners = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+        layer::extent_of(corners.map(|(x, y)| m.apply(x, y)))
     }
 
     /// Composites `shape` in the fill style (a color or a gradient) with the

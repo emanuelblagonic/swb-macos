@@ -41,8 +41,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str, &str)] = &[
         "canvas-2d-context",
         0,
         "names",
-        r#""constructor,getContext,height,toDataURL,width""#,
-        "`HTMLCanvasElement` lacks `toBlob` (M26 step 8a), `captureStream` and `transferControlToOffscreen` (not planned); the rest of the query (`measureText` since M26 step 7) matches; the 2D context itself is tested in crates/engine/tests/canvas_2d.rs",
+        r#""constructor,getContext,height,toBlob,toDataURL,width""#,
+        "`HTMLCanvasElement` lacks `captureStream` and `transferControlToOffscreen` (not planned); the rest of the query (`measureText` since M26 step 7, `toBlob` since M26 step 8a) matches; the 2D context itself is tested in crates/engine/tests/canvas_2d.rs",
     ),
     (
         "offscreen-canvas-and-image-bitmap",

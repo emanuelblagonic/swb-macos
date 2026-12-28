@@ -864,7 +864,7 @@ main):
    `web/src/caret.rs`, `engine/src/document/script_view.rs`).
 7. Works item 8 (done, results below). Fork: 3c61292c (`canvas/src/text.rs`,
    `web/src/canvas_2d/`, `canvas_path2d.rs`, `layout/src/svg/path.rs`).
-8. Works item 9, in two steps: 8a (shadows, `filter`, the exports) and
+8. Works item 9, in two steps: 8a (done, results below; shadows, `filter`, the exports) and
    8b (`ImageBitmap`, `OffscreenCanvas`, SVG images). Fork: 3c61292c
    (`canvas_2d/effects.rs`, `style/src/cssom/canvas_filter.rs`,
    `canvas_blob.rs`, `paint/src/canvas_export.rs`, `canvas_bitmap.rs`,
@@ -1035,6 +1035,27 @@ and measures them in Chromium 148.
   half the font size; the measured cause of the stroke coverage tolerance
   (Chromium rounds coverage up and combines overlapping half-covered
   edges); the spacing clamp of 1e6 px listed.
+
+### M26 step 8a: results (2026-12-28)
+
+- 2D canvas shadows and `filter` (ADR 0071 sections 5 and 7): a draw
+  with an effect runs on a layer of the shape's window (the fork's
+  design), filtered, then the shadow from its alpha, then the layer;
+  draws without effects keep the old path. `toBlob` and the JPEG and
+  WebP files of `toDataURL` and `toBlob` (section 6; WebP is lossless).
+- Measured in Chromium 148 and different from the fork: the blur is a
+  Gaussian (the fork's box blurs blurred nothing below a deviation of
+  1.6); `shadowBlur` and the offsets are `float`s; the `em` of a filter
+  is the size of the context's `font`; the getter returns the string as
+  set.
+- Probe `canvas-2d-effects.json` (11 cases) with a tolerance file.
+  Departures: the blur of thin shapes (cause unknown, backlog), JPEG
+  without chroma subsampling, lossless WebP, no taint for
+  `drop-shadow(currentcolor)`. Five hostile cases.
+- Review: no code finding. Fixed: the blur of the kernel is charged per
+  tap (it was 14 units a pixel for up to 98 taps); the docs (a broken
+  table row, release timings, the WebP side limit, the heap that holds
+  waiting blobs).
 
 ## M27: editing and sockets (planned)
 
@@ -2123,10 +2144,22 @@ findings to the area where they belong.
   (M18 step 3) Radius below 10: the outline keeps the path's 16-sided
   polygon; data between radius 10 and 12 would place the bound better. (M19
   step 2)
-- Canvas 2D not implemented: shadows, `filter`, `toBlob`, `captureStream`,
-  `transferControlToOffscreen` (M26 steps 8a and 8b). `toDataURL` gives PNG
-  for every type (Chromium has JPEG and WebP). (M19 step 2, M18 steps 3 and 4;
-  the text and path members came in M26 step 7)
+- Canvas 2D not implemented: `captureStream`, `transferControlToOffscreen`
+  (M26 step 8b). (M19 step 2, M18 steps 3 and 4; the text and path members
+  came in M26 step 7, shadows, `filter`, `toBlob` and the JPEG and WebP
+  exports in step 8a)
+- Canvas 2D effects (M26 step 8a, ADR 0071 sections 5 to 7): the blur of a
+  thin or small shape keeps more of its peak in Chromium (1 px point at
+  `shadowBlur` 2: alpha 57 against 37; the edge of a wide shape matches a
+  deviation of 1 within 3 levels, the point needs about 0.8, so one linear
+  kernel does not give both; cause unknown: probe points and lines of 1, 2
+  and 4 px at `shadowBlur` 1 to 8), and `shadowBlur` 1 differs by up to
+  40 levels at the edge; a JPEG has no chroma subsampling (Chromium: 4:2:0,
+  up to 172 levels off at sharp color edges) and a WebP is always lossless
+  (Chromium: lossy below quality 1); a `drop-shadow()` with `currentcolor`
+  does not taint the canvas (Chromium 148 does). A `url()` filter does nothing
+  (Chromium: also nothing for a missing or data URL target; a reference to an
+  SVG filter of the page is not measured).
 - Canvas 2D text: the system fonts are not hinted as in Chromium;
   `font` with viewport units or `rem` uses a viewport of 800 x 600 and a
   root of 16 px. (M18 step 4) Text with right-to-left runs is not reordered
@@ -4382,8 +4415,8 @@ findings to the area where they belong.
   fails to link in swb ("too many uniforms": the caps of the protocol's
   uniform list); Chromium links it when the driver's limits allow.
   (M23 step 5a3b)
-- `HTMLCanvasElement.toBlob` does not exist in swb. A texture upload from
-  a WebGL canvas follows the not-done rule (step 5b). (M23 step 5a4a)
+- A texture upload from a WebGL canvas follows the not-done rule (step
+  5b). (M23 step 5a4a; `toBlob` came in M26 step 8a)
 - The natural size of a WebGL canvas's image is the drawing buffer's
   size; with a clamped buffer and a non-default `object-fit` the image is
   placed differently from Chromium. A lost context's canvas keeps its
@@ -6372,6 +6405,12 @@ findings to the area where they belong.
     failure of this test, in the M25 step 3b check at load 9.5 on 20 cores;
     then 13 of 13 pass: 3 alone, 3 pinned to one CPU, 3 pinned to two, 4
     runs of the whole binary; cause not found).
+  - `webgl_voxel.rs` `the_voxel_page_loads_and_draws_a_frame` (`just
+    check-webgl`; the first animation frame drew nothing: `passes[..2]` on
+    a list of 1; the test ran 6.6 s, and its setup runs the page's tasks for
+    at most 5 s of real time, `run_due_tasks`, which is the likely cause;
+    M26 step 8a while an agent built and tested in parallel, 3 of 3 alone
+    in 3.1 s, as on the base commit).
   - `osm_zagreb_matches_chromium_without_webgl` and
     `osm_zagreb_without_the_transport_map_matches_chromium` (the markers
     `#1` and `#2` of `.leaflet-marker-pane`, at equal y, come in the other

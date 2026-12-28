@@ -54,7 +54,8 @@ impl CaseSite {
         self
     }
 
-    /// The same site that also serves `data:` URLs.
+    /// The same site that also serves `data:` URLs and the `blob:` URLs that
+    /// the page made (the document gives such a request its content).
     pub(crate) fn with_data_urls(mut self) -> CaseSite {
         self.data_urls = true;
         self
@@ -63,7 +64,7 @@ impl CaseSite {
 
 impl Fetcher for CaseSite {
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
-        if self.data_urls && request.url.scheme() == "data" {
+        if self.data_urls && matches!(request.url.scheme(), "data" | "blob") {
             return NetworkFetcher::new().fetch(request);
         }
         let url = request.url.as_str();

@@ -33,6 +33,7 @@ use swb_text::{
 use crate::Canvas;
 use crate::Matrix;
 use crate::coverage::{Coverage, Shape};
+use crate::layer::Extent;
 use crate::path::{Path, Pt};
 use crate::raster::FillRule;
 
@@ -980,6 +981,13 @@ impl Canvas {
         max_width: Option<f64>,
         inherited_rtl: bool,
     ) {
+        if self.has_effects() {
+            let extent = self.text_extent(fonts, text, (x, y), max_width, inherited_rtl);
+            self.with_effects(extent, false, &mut |c| {
+                c.fill_text(fonts, text, x, y, max_width, inherited_rtl);
+            });
+            return;
+        }
         let Some((laid, placement)) =
             self.place_text(fonts, text, (x, y), max_width, inherited_rtl)
         else {
@@ -1009,6 +1017,14 @@ impl Canvas {
         max_width: Option<f64>,
         inherited_rtl: bool,
     ) {
+        if self.has_effects() {
+            let extent = self.text_extent(fonts, text, (x, y), max_width, inherited_rtl);
+            let extent = self.stroked(extent);
+            self.with_effects(extent, false, &mut |c| {
+                c.stroke_text(fonts, text, x, y, max_width, inherited_rtl);
+            });
+            return;
+        }
         let Some((laid, placement)) =
             self.place_text(fonts, text, (x, y), max_width, inherited_rtl)
         else {
@@ -1037,6 +1053,23 @@ impl Canvas {
             self.stroke_path(&path, true);
         }
         self.state.transform = saved;
+    }
+
+    /// The device bounds of the ink of a `fillText` call, `None` if it
+    /// draws none.
+    fn text_extent(
+        &mut self,
+        fonts: &mut FontContext,
+        text: &str,
+        at: (f64, f64),
+        max_width: Option<f64>,
+        inherited_rtl: bool,
+    ) -> Option<Extent> {
+        let (laid, placement) = self.place_text(fonts, text, at, max_width, inherited_rtl)?;
+        let [x0, y0, x1, y1] = crate::measure::ink(fonts, &mut self.glyph_bounds, &laid)?;
+        let x = |v: f32| placement.x + placement.scale_x * f64::from(v);
+        let y = |v: f32| placement.baseline + f64::from(v);
+        self.rect_extent(x(x0), y(y0), x(x1) - x(x0), y(y1) - y(y0))
     }
 
     /// Where the glyphs of `text` go, or `None` if nothing is drawn.

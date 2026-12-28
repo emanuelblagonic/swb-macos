@@ -15,6 +15,9 @@ pub trait HTMLCanvasElementImpl: b::Host {
     /// `DOMString toDataURL(optional DOMString type, optional any quality)`.
     fn to_data_url(cx: &mut b::Cx<'_>, this: b::NodeId, type_: String, quality: swb_js::Value) -> b::Result<String>;
 
+    /// `undefined toBlob(BlobCallback callback, optional DOMString type, optional any quality)`.
+    fn to_blob(cx: &mut b::Cx<'_>, this: b::NodeId, callback: super::types::BlobCallback, type_: String, quality: swb_js::Value) -> b::Result<()>;
+
 }
 
 fn get_width<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
@@ -87,6 +90,21 @@ fn op_to_data_url<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, call: &swb
     })
 }
 
+fn op_to_blob<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("HTMLCanvasElement", "toBlob"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_CANVAS_ELEMENT)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = super::types::BlobCallback::from_js(rt, v).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = if v.is_undefined() { String::from("image/png") } else { b::convert::dom_string(rt, v).map_err(|e| e.argument(1))? };
+        let v = rt.arg(call, 2);
+        let a2 = if v.is_undefined() { swb_js::Value::Undefined } else { b::Result::Ok(v).map_err(|e| e.argument(2))? };
+        <H as HTMLCanvasElementImpl>::to_blob(&mut b::Cx::new(rt, call, super::HTML_CANVAS_ELEMENT), this, a0, a1, a2)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 /// Creates the interface object and the prototype of `HTMLCanvasElement` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
@@ -96,6 +114,7 @@ pub fn define<H: HTMLCanvasElementImpl>(rt: &mut swb_js::Runtime, realm: u32) ->
     rt.define_accessor(realm, target, "width", (Some(get_width::<H> as swb_js::NativeFn), Some(set_width::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "height", (Some(get_height::<H> as swb_js::NativeFn), Some(set_height::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getContext", 1, op_get_context::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "toBlob", 1, op_to_blob::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "toDataURL", 0, op_to_data_url::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)

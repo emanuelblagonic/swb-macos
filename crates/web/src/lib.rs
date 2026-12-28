@@ -108,6 +108,7 @@ mod animations;
 mod base64;
 pub mod bindings;
 mod canvas_2d;
+mod canvas_blob;
 mod canvas_path2d;
 mod caret;
 mod clipboard;

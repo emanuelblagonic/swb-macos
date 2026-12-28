@@ -1228,6 +1228,24 @@ impl swb_web::EngineHost for DocumentState {
         canvas_hooks::svg_path(data)
     }
 
+    fn canvas_filter(
+        &mut self,
+        value: &str,
+        element: Option<NodeId>,
+        font_size: f32,
+    ) -> Option<swb_canvas::FilterState> {
+        DocumentState::canvas_filter(self, value, element, font_size)
+    }
+
+    fn encode_image(
+        &mut self,
+        pixels: &swb_canvas::Pixmap,
+        mime: &str,
+        quality: Option<f64>,
+    ) -> Option<Vec<u8>> {
+        canvas_hooks::encode_image(pixels, mime, quality)
+    }
+
     fn blank_canvas_png(&mut self, (width, height): (u32, u32)) -> Option<Vec<u8>> {
         self.canvases.blank_png(width, height)
     }

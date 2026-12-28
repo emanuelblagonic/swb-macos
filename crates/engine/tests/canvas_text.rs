@@ -262,7 +262,8 @@ fn to_data_url_gives_a_png_and_data_comma_for_an_empty_canvas() {
             ),
             serde_json::json!([
                 "data:image/png;base64,iVBORw0K",
-                "data:image/png;base64,",
+                // A JPEG since M26 step 8a (every type gave a PNG before).
+                "data:image/jpeg;base64",
                 false,
                 "data:,",
                 "data:image/png;base64,"

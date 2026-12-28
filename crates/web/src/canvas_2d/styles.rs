@@ -48,7 +48,7 @@ impl GenericData for GradientData {
 
 /// The fill style of a parsed color: `currentcolor` (alone or in a mix) is
 /// the canvas element's `color` now (black if it has no style).
-fn fill_of(rt: &mut Runtime, element: NodeId, color: Color) -> VmResult<FillStyle> {
+pub(super) fn fill_of(rt: &mut Runtime, element: NodeId, color: Color) -> VmResult<FillStyle> {
     let current = match color {
         Color::Rgba(_) => swb_style::Rgba::BLACK,
         _ => engine_mut(rt)?

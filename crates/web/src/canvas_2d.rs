@@ -24,6 +24,7 @@
     reason = "the names of the standard: a to f of a matrix, x, y, w, h"
 )]
 
+mod effects;
 mod path_members;
 mod pattern;
 mod styles;
@@ -612,67 +613,15 @@ fn set_font(rt: &mut Runtime, this: Platform, value: &str) -> b::Result<()> {
     Ok(())
 }
 
-// ----- toDataURL -----
-
-/// `toDataURL()` of the canvas element `node`: `data:,` for a canvas of size
-/// 0 (HTML), a `SecurityError` for a canvas that is not origin-clean, else
-/// the PNG of the bitmap (a canvas without a context is transparent). Every
-/// `type` gives a PNG: the standard says so for a type that is not
-/// supported, and swb has no other encoder. `data:,` also for a bitmap that
-/// swb does not have (past a limit) or that the task's work does not allow
-/// to encode.
-pub(crate) fn to_data_url(cx: &mut Cx<'_>, node: NodeId) -> b::Result<String> {
-    let (w, h) = dom(cx.rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
-    if w == 0 || h == 0 {
-        return Ok("data:,".to_owned());
-    }
-    #[cfg(feature = "webgl")]
-    if let Some(image) = crate::webgl::canvas_image(cx.rt, node)? {
-        // A WebGL canvas: the PNG of its drawing buffer now (ADR 0060
-        // section 4), charged to the document's canvas budget.
-        let png = match (image.pixels, image.canvas) {
-            (Some(pixels), Some(canvas)) => canvas
-                .try_borrow()
-                .map_err(|_| Exception::type_error("the canvas is in use"))?
-                .png_of(&pixels),
-            _ => engine_mut(cx.rt)?.blank_canvas_png((w, h)),
-        };
-        return Ok(data_url(png));
-    }
-    let canvas =
-        side_object(cx.rt, node, Slot::Canvas2d)?.and_then(|c| canvas_of_context(cx.rt, c));
-    let png = if let Some(canvas) = canvas {
-        let canvas = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
-        if !canvas.origin_clean() {
-            return Err(Exception::dom(
-                "SecurityError",
-                "Failed to execute 'toDataURL' on 'HTMLCanvasElement': Tainted canvases may not be exported.",
-            ));
-        }
-        canvas.to_png()
-    } else {
-        // No bitmap: the PNG of a transparent image, charged to the
-        // document's work budget.
-        engine_mut(cx.rt)?.blank_canvas_png((w, h))
-    };
-    Ok(data_url(png))
+/// A number as the `float` that a shadow attribute stores: rounded to 32 bits
+/// and clamped to their range.
+fn float_of(value: f64) -> f64 {
+    f64::from((value as f32).clamp(f32::MIN, f32::MAX))
 }
 
-/// The `data:` URL of a PNG file; `data:,` without one.
-fn data_url(png: Option<Vec<u8>>) -> String {
-    png.map_or_else(
-        || "data:,".to_owned(),
-        |png| {
-            format!(
-                "data:image/png;base64,{}",
-                crate::base64::encode_bytes(&png)
-            )
-        },
-    )
+/// The canvas of the 2D context of the element `node`, `None` if it has none.
+pub(crate) fn element_canvas(rt: &Runtime, node: NodeId) -> b::Result<Option<Rc<RefCell<Canvas>>>> {
+    Ok(side_object(rt, node, Slot::Canvas2d)?.and_then(|c| canvas_of_context(rt, c)))
 }
 
 // ----- ImageData -----
@@ -724,6 +673,58 @@ impl g::canvas_rendering_context2_d::CanvasRenderingContext2DImpl for WebState {
 
     fn set_global_alpha(cx: &mut Cx<'_>, this: Platform, value: f64) -> b::Result<()> {
         with_canvas(cx.rt, this, |c| c.set_global_alpha(value))
+    }
+
+    // The shadow attributes: a value that is not finite (and a negative
+    // blur) is ignored (HTML "shadows"). The numbers are `float`s
+    // (measured: `1e300` reads back as 3.4028234663852886e+38).
+    fn shadow_offset_x(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        with_canvas(cx.rt, this, |c| c.state().shadow.dx)
+    }
+
+    fn set_shadow_offset_x(cx: &mut Cx<'_>, this: Platform, value: f64) -> b::Result<()> {
+        if value.is_finite() {
+            with_canvas(cx.rt, this, |c| c.state_mut().shadow.dx = float_of(value))?;
+        }
+        Ok(())
+    }
+
+    fn shadow_offset_y(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        with_canvas(cx.rt, this, |c| c.state().shadow.dy)
+    }
+
+    fn set_shadow_offset_y(cx: &mut Cx<'_>, this: Platform, value: f64) -> b::Result<()> {
+        if value.is_finite() {
+            with_canvas(cx.rt, this, |c| c.state_mut().shadow.dy = float_of(value))?;
+        }
+        Ok(())
+    }
+
+    fn shadow_blur(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        with_canvas(cx.rt, this, |c| c.state().shadow.blur)
+    }
+
+    fn set_shadow_blur(cx: &mut Cx<'_>, this: Platform, value: f64) -> b::Result<()> {
+        if value.is_finite() && value >= 0.0 {
+            with_canvas(cx.rt, this, |c| c.state_mut().shadow.blur = float_of(value))?;
+        }
+        Ok(())
+    }
+
+    fn shadow_color(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        effects::shadow_color(cx.rt, this)
+    }
+
+    fn set_shadow_color(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
+        effects::set_shadow_color(cx.rt, this, &value)
+    }
+
+    fn filter(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        with_canvas(cx.rt, this, |c| c.state().filter.text.to_string())
+    }
+
+    fn set_filter(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
+        effects::set_filter(cx.rt, this, &value)
     }
 
     fn global_composite_operation(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {

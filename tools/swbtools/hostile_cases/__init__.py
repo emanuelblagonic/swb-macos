@@ -63,6 +63,7 @@ MODULES = (
     "pointer_lock",
     "canvas",
     "canvas_paths",
+    "canvas_effects",
     "virtual_time",
     "avif",
     "animated",

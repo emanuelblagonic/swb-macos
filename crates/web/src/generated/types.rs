@@ -7153,6 +7153,30 @@ impl XMLHttpRequestResponseType {
     }
 }
 
+/// The callback function type `BlobCallback`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlobCallback(pub swb_js::Gc<swb_js::Object>);
+
+impl BlobCallback {
+    /// Converts a JavaScript value (Web IDL §3.2.19).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<BlobCallback> {
+        Ok(BlobCallback(b::convert::callback_function(rt, value)?))
+    }
+
+    /// Invokes the function (Web IDL §3.11, "invoke a callback function") with
+    /// `this`. Call it inside a handle scope that keeps the results alive.
+    pub fn invoke<H: b::Host>(self, rt: &mut swb_js::Runtime, _realm: u32, this: swb_js::Value, blob: Option<swb_js::Gc<swb_js::Object>>) -> b::Result<()> {
+        let mut args: Vec<swb_js::Value> = Vec::new();
+        let value = (match blob { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::Object(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
+        b::keep(rt, value);
+        args.push(value);
+        let result = rt.call(self.0.into(), this, &args)?;
+        let _ = result;
+        Ok(())
+    }
+
+}
+
 /// The callback function type `MutationCallback`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MutationCallback(pub swb_js::Gc<swb_js::Object>);

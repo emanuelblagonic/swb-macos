@@ -15,8 +15,9 @@
 // swb cut this file to what it implements (ADR 0051, 0052, 0071):
 // `ImageData`, the 2D context without the members that are listed as missing
 // below, `CanvasGradient`, `CanvasPattern`, `TextMetrics` and `Path2D`.
-// Missing (later steps of M26): shadows, `filter`, `drawFocusIfNeeded`,
-// `ImageBitmap`, `OffscreenCanvas`, `toBlob`, `createImageBitmap`. A member
+// Missing (later steps of M26): `drawFocusIfNeeded`, `ImageBitmap`,
+// `OffscreenCanvas`, `createImageBitmap`. `toBlob` is in the partial
+// `HTMLCanvasElement` below, the shadows and `filter` in the mixins. A member
 // that is not here does not exist for scripts.
 //
 // swb's own lines:
@@ -74,6 +75,8 @@ CanvasRenderingContext2D includes CanvasTransform;
 CanvasRenderingContext2D includes CanvasCompositing;
 CanvasRenderingContext2D includes CanvasImageSmoothing;
 CanvasRenderingContext2D includes CanvasFillStrokeStyles;
+CanvasRenderingContext2D includes CanvasShadowStyles;
+CanvasRenderingContext2D includes CanvasFilters;
 CanvasRenderingContext2D includes CanvasRect;
 CanvasRenderingContext2D includes CanvasDrawPath;
 CanvasRenderingContext2D includes CanvasDrawImage;
@@ -82,6 +85,25 @@ CanvasRenderingContext2D includes CanvasPath;
 CanvasRenderingContext2D includes CanvasTextDrawing;
 CanvasRenderingContext2D includes CanvasTextDrawingStyles;
 CanvasRenderingContext2D includes CanvasPathDrawingStyles;
+
+interface mixin CanvasShadowStyles {
+  attribute unrestricted double shadowOffsetX; // (default 0)
+  attribute unrestricted double shadowOffsetY; // (default 0)
+  attribute unrestricted double shadowBlur; // (default 0)
+  attribute DOMString shadowColor; // (default transparent black)
+};
+
+interface mixin CanvasFilters {
+  attribute DOMString filter; // (default "none")
+};
+
+// `toBlob`: the PNG, JPEG or WebP of the bitmap in a later task (HTML
+// "serializing bitmaps"); swb's WebP is lossless.
+callback BlobCallback = undefined (Blob? blob);
+
+partial interface HTMLCanvasElement {
+  undefined toBlob(BlobCallback _callback, optional DOMString type = "image/png", optional any quality);
+};
 
 enum CanvasLineCap { "butt", "round", "square" };
 enum CanvasLineJoin { "round", "bevel", "miter" };

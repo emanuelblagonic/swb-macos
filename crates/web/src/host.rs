@@ -1811,6 +1811,34 @@ pub trait EngineHost: Any {
         Vec::new()
     }
 
+    /// The filter of `ctx.filter = value` for the canvas element `element`:
+    /// the string as a CSS `filter` list, its `currentcolor` computed
+    /// against the element's style and its `em` against `font_size`, the
+    /// size in px of the context's `font`. `None` if the string is no
+    /// filter list. The default has none.
+    fn canvas_filter(
+        &mut self,
+        value: &str,
+        element: Option<NodeId>,
+        font_size: f32,
+    ) -> Option<swb_canvas::FilterState> {
+        let _ = (value, element, font_size);
+        None
+    }
+
+    /// The pixels as a JPEG (`image/jpeg`; transparent pixels are black;
+    /// `quality` from 0 to 1) or a lossless WebP (`image/webp`), `None` for
+    /// another type or if the encoder fails. The default has no encoders.
+    fn encode_image(
+        &mut self,
+        pixels: &swb_canvas::Pixmap,
+        mime: &str,
+        quality: Option<f64>,
+    ) -> Option<Vec<u8>> {
+        let _ = (pixels, mime, quality);
+        None
+    }
+
     /// The PNG of a transparent image of `size`, for `toDataURL()` of a
     /// canvas without a context; its work is charged to the document's
     /// canvas budget. `None` past the budget or the size limits (and in the

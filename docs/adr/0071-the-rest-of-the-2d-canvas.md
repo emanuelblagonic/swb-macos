@@ -1,17 +1,20 @@
 # ADR 0071: The rest of the 2D canvas
 
-- Status: accepted (M26 step 7: sections 1 to 4; steps 8a and 8b add the sections after 4)
-- Date: 2026-12-27
+- Status: accepted (M26 step 7: sections 1 to 4; step 8a: sections 5 to 7; step 8b adds the sections after 7)
+- Date: 2026-12-27 (step 8a: 2026-12-28)
 - Applies to: `crates/canvas/src/` (`text.rs`, `measure.rs`, `path2d.rs`, `pattern.rs`,
   `paths.rs`, `path.rs`, `raster.rs`, `strokes.rs`, `document.rs`, `lib.rs`),
   `crates/web/src/canvas_2d.rs`, `crates/web/src/canvas_2d/` (`text_members.rs`,
   `path_members.rs`, `pattern.rs`, `styles.rs`), `crates/web/src/canvas_path2d.rs`,
   `crates/web/idl/canvas.idl`, `crates/text/src/metrics.rs`,
   `crates/style/src/cssom/canvas_font.rs`, `crates/layout/src/svg/path.rs`,
-  `crates/engine/src/document/canvas_hooks.rs`
+  `crates/engine/src/document/canvas_hooks.rs`; step 8a: `crates/canvas/src/layer.rs`,
+  `crates/canvas/src/png.rs`, `crates/web/src/canvas_2d/effects.rs`,
+  `crates/web/src/canvas_blob.rs`, `crates/style/src/cssom/canvas_filter.rs`,
+  `crates/paint/src/canvas_export.rs`
 - Amends: ADR 0051 (the canvas members that it says are missing: `measureText`, the text
-  styles, `createPattern`, `Path2D`, `roundRect`; the `top` baseline) and ADR 0052
-  (`strokeText`, `isPointInStroke`)
+  styles, `createPattern`, `Path2D`, `roundRect`, the shadows, `filter` and `toBlob`; the
+  `top` baseline; `toDataURL` gave only PNG) and ADR 0052 (`strokeText`, `isPointInStroke`)
 - Source of the design: the swb-macos fork (CONTRIBUTORS.md), commit `3c61292c` (its ADR 0167).
   The code is adapted; every value is measured again in Chromium 148 on Linux. The fork's
   values are Chrome 159 on macOS and differ in places (listed in the notes of step 7). No
@@ -181,6 +184,127 @@ and a clip all use `Canvas::paint_shape`, so the composite operations apply as f
 sampling by up to 255 levels in the pixels where a sample falls on a tile edge under a scale or a
 rotation (the bounds are in the tolerance file: `pattern-repetition`).
 
+### 5. Shadows and `filter`
+
+A draw call with a shadow or a filter (`DrawState::shadow`, `DrawState::filter`) does not take
+the direct path. `Canvas::with_effects` (`layer.rs`) runs the call on a **layer**: a canvas
+that holds only the window of the shape's device bounds, grown by the reach of the blur and the
+filter and by 3 px for anti-aliasing, and cut to the part that can reach a pixel of the canvas
+inside the clip (the clip's bounds). The layer starts with the transform of the context shifted
+by the window's origin, no clip, no shadow, no filter and the source-over operation; the global
+alpha, the styles and the line styles are those of the call. Calls without effects keep the old
+path. The window makes a draw cost what its shape covers: 100,000 fills of 8 x 8 px with a shadow
+in one task end in 0.4 s (release build, hostile case `canvas-effects-many-small-shadows`). A test
+(`windowed_layers_give_the_pixels_of_whole_layers`) draws a scene with layers of the whole
+canvas and with windows and compares the pixels.
+
+The order is the standard's ("shadows", "filters"): the layer is filtered first
+(`ctx.filter`), then the shadow is made from the alpha of the **filtered** layer, composited
+first with the shadow color and the composite operation, then the layer itself with the same
+operation and the clip. The shadow of a shape outside the canvas that shadows into it is drawn
+(the shadow has its own window, moved by the offset). The offsets are canvas pixels, not
+transformed (measured: `fx-shadow-state` `translate`, `scale`, `rotate`, `skew`). The shadow
+takes its alpha from the layer, so the global alpha and the alpha of the style multiply with the
+shadow color's alpha (measured: `alpha_both`, `global_alpha`). An unbounded operation (`copy`,
+`source-in`, `destination-in`, ...) acts on the whole clip for the shadow and for the layer
+(measured: `op *`, `copy_full`, `dest_out_full`).
+
+- `shadowColor`, `shadowBlur`, `shadowOffsetX`, `shadowOffsetY`: a value that is not finite is
+  ignored, and so is a negative `shadowBlur`; the numbers are `float`s (measured: `1e300` reads
+  back as `3.4028234663852886e+38`, `0.1` as `0.10000000149011612`). `shadowColor` is a color
+  as `fillStyle` takes it (the same getter, `currentcolor` is the element's color when it is
+  set). A shadow is drawn if the color is not transparent and the blur or an offset is not 0.
+  The state of `save()`, `restore()` and `reset()` holds all four and `filter`.
+- **The blur** has a standard deviation of `shadowBlur / 2`, at most 256 (`MAX_SIGMA`). Below
+  a deviation of 8 it is the Gaussian kernel itself: the weights are the integral of the density
+  over each pixel, three deviations to each side, two passes in 16-bit fixed point. From 8 it is
+  the three box blurs of CSS `blur()` (the kernel would be 50 taps or more, and the boxes agree
+  within 1 level there; `b20` and `b100` of the probe). Measured in Chromium 148 (probe
+  `fx-shadow-fill-blur`): the edge of a wide shape follows the Gaussian within 3 levels from
+  `shadowBlur` 2 (the box blurs were 4 levels short in the tails at `shadowBlur` 4 and blurred
+  nothing below a deviation of 1.6). A thin or small shape keeps more of its peak in Chromium (a
+  1 px point at `shadowBlur` 2: alpha 57 against 37), and `shadowBlur` 1 keeps the pixels of the
+  shape at their alpha and puts 17 % of it in the next pixel outside. The cause is not known:
+  the point needs a deviation of about 0.8 where the edges of wide shapes need 1, so no single
+  linear kernel gives both (a backlog item names the probe cases that can find it). These are
+  departures with bounds of up to 40 levels (`TINY_BLUR`, `SHADOW_BLUR` in the tables).
+- **`filter`** is a CSS `filter` list (`parse_canvas_filter` of `swb-style`: the property
+  parser and the computing of the style system). The setter ignores a string that is no list
+  (measured: `blur(2)`, `blur(-1px)`, `inherit`, `foo`, `""`, `none none`, a `var()`), accepts
+  `calc()` and `url()`, and keeps the string as it was set: the getter returns it unchanged
+  (`BLUR(2PX)`, `blur( 2px )`, `blur(1em)`; probe `fx-interface`). `none` is the initial value.
+  The functions are those of the CSS filter code of `swb-paint` (ADR 0033 and the box blurs of
+  its `blur()`): `blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`,
+  `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`, one device pixel per canvas
+  pixel and the lengths in canvas pixels, not transformed (a `blur(2px)` under `scale(2)` is
+  2 px). A `url()` reference does nothing: Chromium draws the shape unfiltered for a missing
+  target and for a `data:` URL (measured), and a reference to an SVG filter of the page is not
+  measured. **`em` is the size of the context's `font` at the time the filter is set** (10 px
+  at first), not the element's `font-size` (measured with an element of 6 px and with `font` set
+  before and after the filter: `em_shadow_*`); `rem` is 16 px; `currentcolor` (and the default
+  color of `drop-shadow()`) is the element's `color`, black for a canvas outside the document.
+  The filter is parsed when it is set; the lengths do not change when the style or the font
+  changes later. The filter applies to `fillRect`, `strokeRect`, `fill`, `stroke`,
+  `fillText`, `strokeText` and `drawImage`; `clearRect` and `putImageData` ignore it (measured:
+  `clear_rect`, `put_image_data`).
+- **Taint.** Chromium 148 taints a canvas that drew a `drop-shadow()` with `currentcolor` (or
+  without a color), so that its pixels cannot be read, also after `reset()`. swb does not copy
+  that: the pixels can be read (a departure; the color is checked in
+  `drop_shadow_currentcolor_is_the_color_of_the_canvas`). A `url()` filter does not taint.
+
+### 6. `toBlob` and the JPEG and WebP exports
+
+`canvas.toBlob(callback, type, quality)` and `toDataURL(type, quality)` serialize the bitmap
+(`crates/web/src/canvas_blob.rs`, HTML "serializing bitmaps"). The `type` is read without case:
+`image/jpeg`, `image/webp`; every other type, also an empty one and a `type` with parameters
+(`image/jpeg; q=1`), gives a PNG (measured). `quality` counts only if it is a number from 0 to
+1; every other value is the default, which is 0.92 for a JPEG (measured: `q_bad_is_default`).
+PNG ignores it.
+
+- **JPEG** (`swb_paint::encode_jpeg`, the `image` crate): the pixels are the premultiplied RGB,
+  so transparent pixels are black and a half-transparent one is its color over black (measured:
+  `bare image/jpeg`, `jpeg_pixels`). The encoder does not subsample the chroma; Chromium's at
+  the default quality does, so that the pixels of an image with sharp color edges differ by up
+  to 172 levels (a departure with bounds; `jpeg_q1_pixels` is within 2 levels).
+- **WebP** (`encode_webp`): lossless, with the straight alpha. Chromium's is lossy below quality
+  1 and lossless at 1 (measured: `webp_q1_pixels` equals the PNG's); swb's pixels are always
+  exact, so a script that decodes the file gets the canvas's pixels.
+- **The bytes are not Chromium's** (the tests compare decoded pixels, the type of the blob and
+  the first bytes: `ffd8ff`, `RIFF....WEBP`, the PNG signature).
+- **`toBlob`** encodes at the call (the file is of the bitmap at that moment, measured:
+  `snapshot_at_call`), makes the `Blob` and queues a task that calls the callback with the blob,
+  or `null` for a canvas of size 0 or a bitmap that swb does not have or that the budget does not
+  allow to encode. The task is due 2 ms of page time after the call: in Chromium the callback
+  comes after a `setTimeout(0)` and a message that were queued with it and before a timer of
+  30 ms (measured: `order`); calls run in order (`fifty`); the callback's `this` is the window
+  and an exception in it is reported (`throws_in_callback`). The callback and the blob are
+  traced by the event loop (`EventLoop::blobs`); the blob's bytes count in the script heap from
+  the call, so the heap limit bounds what waiting callbacks hold (the work budget refuses the
+  encode first: 100,000 calls on a 4,096 x 4,096 canvas in one task give 5 blobs and 99,995
+  `null`s, 184 MiB). A missing or non-function callback is a
+  `TypeError` with Chromium's messages (`fx-interface`).
+- **A canvas that is not origin-clean** throws `SecurityError` (message "Tainted canvases may not
+  be exported.", prefixed as the other members) from `toBlob` and `toDataURL`, for every type
+  (`fx-blob-taint`; a new size clears the flag, `reset()` does not). The check is before the
+  callback is queued.
+- **A canvas without a context** is a transparent bitmap of its size (a JPEG of it is black), made
+  and charged like a canvas for the encoder; a WebGL canvas gives its drawing buffer (feature
+  `webgl`).
+
+### 7. Limits of the exports
+
+`Canvas::encode_allowed` takes the work and the memory of a JPEG or WebP encoder from the task's
+and the document's budgets before the encoder runs: 8 units of work a pixel (measured in a release
+build on 16.7 Mpx: 15 to 35 ns a pixel for a JPEG, 3 to 7 ns for a WebP, 6 ns for a PNG at 3
+units; `LOSSY_PIXEL_WORK`), and 5 bytes a pixel for a JPEG (the RGB copy and the file) or 12 for a
+WebP (the straight copy, the encoder's arrays and the file; measured peak 16 B/px with the input),
+held until the file is made and then given back. A task exports about 33 Mpx (a canvas of 5,800 x
+5,800); one of 8,192 x 8,192 gives `data:,` (and `null` from `toBlob`) with one warning, and the
+next task can export a smaller one. The WebP of a canvas needs 12 bytes a pixel besides the bitmap
+of the 512 MiB of the document: about 21 Mpx. The WebP format holds at most 16,383 px a side: a
+wider or higher canvas gives `data:,` and `null` as WebP (a canvas of 32,767 x 100 px exports as
+JPEG and PNG). A PNG keeps its limits (ADR 0051 section 7).
+
 ## Limits and work
 
 - A `Path2D` has at most 2^20 commands; a canvas path at most `MAX_POINTS` (ADR 0051).
@@ -189,15 +313,52 @@ rotation (the bounds are in the tolerance file: `pattern-repetition`).
 - `measureText`, `fillText` and `strokeText` charge 24 units per character before shaping;
   `strokeText` charges the points of the outlines and the stroker's work.
 - A pattern's pixels are charged once per image to the canvas budget (section 3).
+- A layer of a shadow or a filter is charged `2 x` its pixels (the clear and the composite) and
+  8 units for each point of the current path that it copies, before it is made; the blur of a
+  shadow one unit a pixel per offset of the kernel (3 to 49 units) or `6` (boxes) over the bounds of the layer's content grown
+  by the reach, and the filter its own work (`CanvasFilter::work`). The pixels of a filter's
+  scratch buffer and a shadow's planes (4 bytes a pixel) count against the document's canvas
+  memory while they exist; a layer that does not fit is not drawn, with one warning. A layer
+  past `MAX_PIXELS` or `MAX_SIDE` is not made. `shadowBlur` and the offsets are `float`s and
+  the deviation is capped at 256, so `1e9` and `1e300` act as 256 px and as an offset beyond
+  the canvas.
 
-Hostile cases (`tools/swbtools/hostile_cases/canvas_paths.py`, run in a debug build): a
+Hostile cases of step 8a (`tools/swbtools/hostile_cases/canvas_effects.py`, release build):
+`shadowBlur` 1e9 with offsets of 1e300 on a canvas of 16,384 x 4,096 (0.5 s, 581 MiB), a filter of
+1,000 `blur()` functions, one of 1,000,000 functions and strings of 10 MB (0.5 s, 384 MiB),
+`toBlob` 10,000 times in a loop (0.4 s), the JPEG and WebP exports of an 8,192 x 8,192 canvas
+(refused, 0.4 s with a smaller one that runs) and 100,000 fills of 8 x 8 px with a shadow in one
+task (0.4 s).
+
+Hostile cases of step 7 (`tools/swbtools/hostile_cases/canvas_paths.py`, run in a debug build): a
 `Path2D` of two million commands (1.9 s), SVG path data of 50 MiB (1.7 s), `addPath` of a path
 to itself 40 times and 2,000 more times on the full path (2.6 s in a debug build before the
 fix round; 0.66 s in release: past the limit the call returns before it copies the path), `measureText` of 10 MB ten times (4.3 s), patterns of canvases of
 16,384 (no bitmap), 8,192 and 6,000 px a side, and 10,000 patterns of one canvas (0.1 s), `strokeText` with `lineWidth` 1e6 and 1e300 (1.2 s),
 and 200,000 `roundRect` calls with `isPointInStroke` on 100,000 segments (1.5 s).
 
-## Departures from Chromium 148 (listed in `canvas_text_paths/tables.rs`)
+## Departures from Chromium 148 (listed in `canvas_text_paths/tables.rs`; for step 8a in
+`canvas_effects/tables.rs`, with their bounds in `data/canvas-2d-effects-tolerances.tsv`)
+
+Step 8a (probe `tools/probes/canvas-2d-effects.json`, 11 cases, answers in
+`crates/engine/tests/data/canvas-2d-effects.json`, three byte-identical runs;
+`crates/engine/tests/canvas_effects.rs`):
+
+- The blur of thin and small shapes and `shadowBlur` 1 (section 5); the bounds are up to 40 levels
+  at the edge of a shadow of blur 1, 8 levels for the other blurs of a wide shape, up to 38 for
+  the text keys (glyph strokes of 2 px).
+- The same arcs, rounded corners, sloped edges and image samplers as in the departures of step 7
+  and of ADR 0051 (up to 87 levels for an arc's edge pixels).
+- `blur()` of a filter is the box approximation of the CSS filter code (ADR 0033): up to 3 levels against
+  Chromium's Gaussian; the color matrices differ by a level of rounding in some pixels.
+- JPEG without chroma subsampling; WebP always lossless (section 6).
+- `drop-shadow()` with `currentcolor` does not taint the canvas (section 5).
+- The members of `HTMLCanvasElement.prototype` come in alphabetical order; `captureStream` and
+  `transferControlToOffscreen` are not there.
+- The order of the callback of `toBlob` is by a delay of 2 ms (section 6); Chromium's depends on
+  its encoder thread.
+
+Step 7:
 
 - Curves: the pixels at the edges of arcs, ellipses, Béziers and rounded corners, and the
   points of a grid within a pixel of such an edge (the polygons of ADR 0051 section 10).

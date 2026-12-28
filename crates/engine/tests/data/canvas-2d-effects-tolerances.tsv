@@ -1,0 +1,85 @@
+fx-blob-types	jpeg_pixels	134	64
+fx-blob-types	jpeg_q1_pixels	2	37
+fx-blob-types	noisy_jpeg_row	138	12
+fx-blob-types	url_jpeg_pixels	134	64
+fx-blob-types	url_jpeg_q	172	64
+fx-blob-types	url_webp_pixels	135	60
+fx-blob-types	webp_pixels	135	60
+fx-filter-details	clip	2	42
+fx-filter-details	copy_filter	1	10
+fx-filter-details	draw_image	3	240
+fx-filter-details	dropshadow_and_shadow	10	252
+fx-filter-details	em_col	1	4
+fx-filter-details	em_row	2	4
+fx-filter-details	global_alpha	1	4
+fx-filter-details	rem	2	16
+fx-filter-details	stroke	5	500
+fx-filter-details	url_chain	2	72
+fx-filter-details	with_shadow	2	60
+fx-filter-functions	blur	3	395
+fx-filter-functions	brightness_low	1	64
+fx-filter-functions	chain	3	358
+fx-filter-functions	chain2	1	320
+fx-filter-functions	chain_shadow_blur	3	194
+fx-filter-functions	contrast	1	320
+fx-filter-functions	contrast_hi	1	128
+fx-filter-functions	dropshadow	2	93
+fx-filter-functions	invert	1	64
+fx-filter-functions	invert50	1	320
+fx-filter-functions	opacity	1	320
+fx-shadow-fill-blur	b100_col	1	14
+fx-shadow-fill-blur	b100_row	1	5
+fx-shadow-fill-blur	b1_col	9	18
+fx-shadow-fill-blur	b1_row	40	4
+fx-shadow-fill-blur	b20_row	1	2
+fx-shadow-fill-blur	b4_col	2	22
+fx-shadow-fill-blur	b4_row	3	18
+fx-shadow-fill-blur	only_blur_col	3	12
+fx-shadow-fill-blur	only_blur_row	3	12
+fx-shadow-image	blur4	10	224
+fx-shadow-image	cropped	6	273
+fx-shadow-image	global_alpha	5	148
+fx-shadow-image	rotated	17	153
+fx-shadow-image	scaled	6	369
+fx-shadow-image	scaled_nearest	6	369
+fx-shadow-paths	arc_fill	77	180
+fx-shadow-paths	arc_fill_blur	77	601
+fx-shadow-paths	fill_and_stroke	5	902
+fx-shadow-paths	gradient	4	589
+fx-shadow-paths	path2d	4	284
+fx-shadow-paths	pattern	15	652
+fx-shadow-paths	roundrect	60	365
+fx-shadow-paths	stroke	36	398
+fx-shadow-paths	stroke_blur	33	1406
+fx-shadow-state	clip	4	128
+fx-shadow-state	clip_arc	87	94
+fx-shadow-state	dest_out_full	4	252
+fx-shadow-state	global_alpha	2	239
+fx-shadow-state	op color-dodge	5	355
+fx-shadow-state	op darken	6	409
+fx-shadow-state	op destination-atop	4	90
+fx-shadow-state	op destination-in	4	90
+fx-shadow-state	op destination-out	4	338
+fx-shadow-state	op destination-over	5	355
+fx-shadow-state	op difference	6	461
+fx-shadow-state	op exclusion	6	461
+fx-shadow-state	op hue	5	437
+fx-shadow-state	op lighten	6	449
+fx-shadow-state	op lighter	8	375
+fx-shadow-state	op luminosity	5	378
+fx-shadow-state	op multiply	5	388
+fx-shadow-state	op overlay	6	426
+fx-shadow-state	op screen	5	445
+fx-shadow-state	op source-atop	4	330
+fx-shadow-state	op source-in	4	90
+fx-shadow-state	op source-over	6	334
+fx-shadow-state	op xor	5	435
+fx-shadow-state	rotate	20	410
+fx-shadow-state	scale	4	282
+fx-shadow-state	skew	7	392
+fx-shadow-state	translate	7	281
+fx-shadow-text	align_right	19	401
+fx-shadow-text	fill2	20	436
+fx-shadow-text	fill6_only	26	731
+fx-shadow-text	maxwidth	34	624
+fx-shadow-text	stroke3	38	523

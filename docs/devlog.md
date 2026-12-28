@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-28: M26 step 8a, canvas shadows, filter and exports
+
+- The fork's canvas layers, filters and encoders (3c61292c, ADR 0071
+  sections 5 to 7), measured again in Chromium 148 (probe
+  `canvas-2d-effects.json`). The fork's three box blurs blurred nothing
+  below a deviation of 1.6; Chromium's edge follows a Gaussian within 3
+  levels, so swb uses the kernel below a deviation of 8 and the boxes
+  above it.
+- Chromium keeps more of the peak of a small shape (a 1 px point at
+  `shadowBlur` 2: alpha 57 against 37). One linear kernel does not give
+  both this and the edges of wide shapes; the cause is a backlog item.
+- Decision: WebP stays lossless (the `image` crate has no lossy
+  encoder; a script that decodes the file gets the exact pixels), and
+  JPEG has no chroma subsampling; both are listed departures.
+- The owner restored Chromium build 1223 in the shared Playwright cache.
+
 ## 2026-12-27: M26 step 7, canvas text and paths
 
 - The fork's canvas text, `Path2D` and patterns (3c61292c, ADR 0071),

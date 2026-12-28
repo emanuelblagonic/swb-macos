@@ -277,11 +277,6 @@ pub(crate) const DEPARTURES: &[(&str, &str, &str)] = &[
         "arc_wide_stroke_r2_w9",
         "a circle of radius 2 stroked 9 wide: Chromium leaves a hole in the middle",
     ),
-    (
-        "stroke-clip-composite",
-        "shadow_offset",
-        "no shadows (not in M19)",
-    ),
     ("stroke-miter-cutoff", "width_indep_l2_w8", COUNTS),
     ("stroke-miter-cutoff", "width_indep_l2_w20", COUNTS),
     ("stroke-extremes", "line_nan_end", HASH),
