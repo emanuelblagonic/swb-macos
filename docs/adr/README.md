@@ -81,3 +81,4 @@ whole file before you rely on a section.
 | 0072 | [`WebSocket`, `EventSource` and `BroadcastChannel`](0072-websocket-event-source-broadcast-channel.md) | 2026-12-28 | accepted (M27 steps 2 and 3: `WebSocket`, `EventSource`, `BroadcastChannel`) |
 | 0073 | [Editable content](0073-editable-content.md) | 2026-12-28 | accepted (M27 step 4: the core) |
 | 0074 | [CSS nesting](0074-css-nesting.md) | 2026-12-29 | accepted (M28 step 1) |
+| 0077 | [The second set of CSS properties](0077-css-properties-second-set.md) | 2026-12-29 | accepted (M28 step 4: `aspect-ratio` on controls, flex and grid containers) |

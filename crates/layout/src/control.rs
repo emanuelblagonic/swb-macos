@@ -69,6 +69,7 @@ use crate::box_tree::{
 use crate::fonts;
 use crate::fragment::{BoxContent, BoxFragment, ControlContent, Fragment};
 use crate::geom::{Point, Rect, clamp_length};
+use crate::grid::GivenHeight;
 use crate::inline;
 use crate::intrinsic::{self, ContentSizes};
 
@@ -464,8 +465,9 @@ impl Inner {
 }
 
 /// Lays out a control with a content-box width of `content_width`. The
-/// height is `content_height` if given, else the specified height, else
-/// the intrinsic height; then clamped. The fragment is at (0, 0).
+/// height is `content_height` if given, else the specified height, else the
+/// one from the `aspect-ratio`, else the intrinsic height; then clamped. The
+/// fragment is at (0, 0).
 pub(crate) fn layout(
     ctx: &mut LayoutContext<'_>,
     base: &BoxBase,
@@ -483,7 +485,15 @@ pub(crate) fn layout(
         ControlKind::Select => (content_width - pad.left - pad.right).max(0.0),
         _ => content_width,
     };
-    let container = layout_container(ctx, base, control, content_width, content_height, cb);
+    let ratio_height = match content_height {
+        None => crate::aspect::auto_height(style, &edges, content_width, cb.height),
+        Some(_) => None,
+    };
+    let heights = ContainerHeights {
+        given: content_height,
+        from_ratio: ratio_height,
+    };
+    let container = layout_container(ctx, base, control, content_width, heights, cb);
     let is_container = container.is_some();
     let (inner, height) = container.unwrap_or_else(|| {
         let inner = layout_inner(ctx, base.node, control, style, text_width);
@@ -497,7 +507,12 @@ pub(crate) fn layout(
             let intrinsic = intrinsic_height(ctx, style, kind, inner.height, fit);
             let vertical = edge_sum.vertical();
             let specified = resolve_size(&style.height, cb.height, style.box_sizing, vertical);
-            clamp_height(style, specified.unwrap_or(intrinsic), cb.height, vertical)
+            let height = match ratio_height {
+                Some(h) if crate::aspect::grows_to_content(style) => h.max(intrinsic),
+                Some(h) => h,
+                None => specified.unwrap_or(intrinsic),
+            };
+            clamp_height(style, height, cb.height, vertical)
         });
         (inner, height)
     });
@@ -574,7 +589,7 @@ fn intrinsic_height(
 
 /// Where content `inner_height` px high goes in a content box `height` px
 /// high, before scrolling: text areas start at the top, other controls
-/// center their content vertically.
+/// center their content vertically (buttons only if it fits).
 fn content_position(
     style: &ComputedStyle,
     kind: ControlKind,
@@ -588,6 +603,11 @@ fn content_position(
             pad.left,
             pad.top + (height - pad.top - pad.bottom - inner_height) / 2.0,
         ),
+        // Content that is higher than the button starts at the top (Chromium 148, probe
+        // `btn-overflow-baseline-height`): it overflows at the bottom only.
+        ControlKind::Button | ControlKind::ButtonElement => {
+            (0.0, ((height - inner_height) / 2.0).max(0.0))
+        }
         _ => (0.0, (height - inner_height) / 2.0),
     }
 }
@@ -634,6 +654,15 @@ fn layout_inner(
     }
 }
 
+/// The heights that [`layout`] passes to [`layout_container`].
+#[derive(Clone, Copy)]
+struct ContainerHeights {
+    /// The content-box height that the caller gives (a stretched flex item).
+    given: Option<f32>,
+    /// The height from the `aspect-ratio`, if the control has one and no height is given.
+    from_ratio: Option<f32>,
+}
+
 /// Lays out the content of a `<button>` with `display: flex` or `display:
 /// grid` as the container that it is: the content box has the specified
 /// height (or the height of the content), clamped by `min-height` and
@@ -644,30 +673,42 @@ fn layout_container(
     base: &BoxBase,
     control: &ControlBox,
     width: f32,
-    given_height: Option<f32>,
+    heights: ContainerHeights,
     cb: ContainingBlock,
 ) -> Option<(Inner, f32)> {
     let style = &base.style;
+    let ContainerHeights {
+        given: given_height,
+        from_ratio: ratio_height,
+    } = heights;
     let vertical = BoxEdges::resolve(style, cb.width).sum().vertical();
+    let grows = ratio_height.is_some() && crate::aspect::grows_to_content(style);
     let limits = match given_height {
         Some(_) => SizeLimits::NONE,
-        None => SizeLimits::of_height(style, cb.height, vertical),
+        None => SizeLimits::of_height(style, cb.height, vertical).growing(grows),
     };
     match &control.contents {
         ControlContents::Flex(items) => {
             let specified = given_height
+                .or(ratio_height)
                 .or_else(|| resolve_size(&style.height, cb.height, style.box_sizing, vertical));
             let item_cb = ContainingBlock {
                 width,
                 height: specified.map(|h| limits.clamp(h)),
             };
             let flex = crate::flex::layout_flex(ctx, style, items, item_cb, limits);
-            let height = limits.clamp(specified.unwrap_or(flex.content_height));
+            let height = match specified {
+                Some(h) if !grows => limits.clamp(h),
+                _ => limits.clamp(flex.content_height),
+            };
             let inner = Inner::boxes(flex.fragments, width, height, flex.first_baseline);
             Some((inner, height))
         }
         ControlContents::Grid(items) => {
-            let grid = crate::grid::layout_contents(ctx, base, items, width, given_height, cb);
+            let grid = {
+                let height = GivenHeight::new(given_height.or(ratio_height), grows);
+                crate::grid::layout_contents(ctx, base, items, width, height, cb)
+            };
             let height = grid.content_height;
             let inner = Inner::boxes(grid.fragments, width, height, grid.baselines.first);
             Some((inner, height))

@@ -31,6 +31,7 @@ use crate::floats::{
 };
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
 use crate::geom::{Edges, Point, Rect, clamp_length};
+use crate::grid::GivenHeight;
 use crate::inline::text_align_offset;
 use crate::intrinsic::keyword_width;
 use crate::list_marker::{PendingMarker, markers_at_baseline, shift_markers};
@@ -238,6 +239,8 @@ pub(crate) fn clamp_height(
 pub(crate) struct SizeLimits {
     min: f32,
     max: f32,
+    /// A definite size still grows to the content (see [`Self::grow`]).
+    grows: bool,
 }
 
 impl SizeLimits {
@@ -245,6 +248,7 @@ impl SizeLimits {
     pub(crate) const NONE: SizeLimits = SizeLimits {
         min: 0.0,
         max: f32::INFINITY,
+        grows: false,
     };
 
     /// Limits from a minimum and a maximum; the minimum wins.
@@ -252,6 +256,24 @@ impl SizeLimits {
         SizeLimits {
             min,
             max: max.max(min),
+            grows: false,
+        }
+    }
+
+    /// The same limits for a box whose definite height comes from its
+    /// `aspect-ratio` and grows to its content (`grows`, see
+    /// `aspect::grows_to_content`).
+    pub(crate) fn growing(self, grows: bool) -> Self {
+        SizeLimits { grows, ..self }
+    }
+
+    /// The size of a flex container with the definite size `definite` whose
+    /// content is `content` high: `definite`, or more if it grows.
+    pub(crate) fn grow(self, definite: f32, content: f32) -> f32 {
+        if self.grows {
+            definite.max(self.clamp(content))
+        } else {
+            definite
         }
     }
 
@@ -1538,7 +1560,9 @@ pub(crate) fn layout_sized(
     if let IndependentContents::Grid(children) = &ib.contents {
         let contained = contained_grid_height(style, cb, edge_sum.vertical());
         let content_height = content_height.or(ratio_height).or(contained);
-        return crate::grid::layout(ctx, &ib.base, children, content_width, content_height, cb);
+        let grows = ratio_height.is_some() && crate::aspect::grows_to_content(style);
+        let given = GivenHeight::new(content_height, grows);
+        return crate::grid::layout(ctx, &ib.base, children, content_width, given, cb);
     }
     let specified_height = content_height
         .or_else(|| {
@@ -1558,7 +1582,8 @@ pub(crate) fn layout_sized(
     // apply (flex layout uses them too).
     let limits = match content_height {
         Some(_) => SizeLimits::NONE,
-        None => SizeLimits::of_height(style, cb.height, edge_sum.vertical()),
+        None => SizeLimits::of_height(style, cb.height, edge_sum.vertical())
+            .growing(ratio_height.is_some() && crate::aspect::grows_to_content(style)),
     };
     // The list item's own marker waits for a line box in its content.
     let mut markers: Vec<PendingMarker<'_>> = ib

@@ -121,6 +121,16 @@ impl Item<'_> {
         self.cross_size + self.cross_edges + self.cross_margins()
     }
 
+    /// The outer cross size that counts when a row container grows to its content: an item
+    /// that stretches counts with its minimum height only.
+    fn outer_cross_for_growth(&self, container: &ComputedStyle) -> f32 {
+        if !self.stretches(container, true) {
+            return self.outer_cross();
+        }
+        let minimum = clamp_height(self.style, 0.0, None, self.cross_edges);
+        minimum.min(self.cross_size) + self.cross_edges + self.cross_margins()
+    }
+
     fn align_self(&self, container: &ComputedStyle) -> Alignment {
         resolve_self_alignment(self.style.align_self, container.align_items)
     }
@@ -176,17 +186,20 @@ fn layout_flex_items(
     let lines = collect_lines(container, &items, &axes, line_limit, ctx.scale);
 
     // §9.7: resolve flexible lengths, per line.
-    let container_main = axes.main_available.unwrap_or_else(|| {
+    let content_main = || {
+        lines
+            .iter()
+            .map(|l| line_main_size(&items[l.clone()], axes.main_gap, Item::outer_hypothetical))
+            .fold(0.0, f32::max)
+    };
+    let container_main = match axes.main_available {
+        Some(available) if axes.row => available,
+        Some(available) => limits.grow(available, content_main()),
         // §9.2 step 4, indefinite main size (a column container without a
         // height): the largest sum of the hypothetical sizes of a line,
         // clamped by the container's min-height and max-height.
-        limits.clamp(
-            lines
-                .iter()
-                .map(|l| line_main_size(&items[l.clone()], axes.main_gap, Item::outer_hypothetical))
-                .fold(0.0, f32::max),
-        )
-    });
+        None => limits.clamp(content_main()),
+    };
     for line in &lines {
         resolve_flexible_lengths(&mut items[line.clone()], container_main, axes.main_gap);
     }
@@ -292,13 +305,13 @@ fn new_item<'a>(
     };
     let (min_content, max_content) = if axes.row {
         let sizes = intrinsic::independent_content_sizes(ctx, b);
-        let max = crate::replaced::flex_width(b, cb, &edges).unwrap_or(sizes.max);
-        (
-            sizes
-                .min
-                .max(stretched_ratio_width(&item, container, axes, cb)),
-            max,
-        )
+        let ratio = stretched_ratio_width(&item, container, axes, cb);
+        // The flex base size of an item with a ratio and a stretched height is from the ratio
+        // (§9.2 step 3 B; Chromium 148, `stretch-row-*`).
+        let max = crate::replaced::flex_width(b, cb, &edges)
+            .or(ratio)
+            .unwrap_or(sizes.max);
+        (sizes.min.max(ratio.unwrap_or(0.0)), max)
     } else {
         // The content height at the item's cross size.
         let width = column_cross_size(ctx, &item, container, axes, cb);
@@ -365,19 +378,17 @@ pub(crate) fn automatic_min_main(
 /// The transferred size suggestion of a row item with an `aspect-ratio`
 /// that stretches in a container with a definite height (§4.5): the
 /// stretched height through the ratio. It is the item's automatic minimum
-/// width, as in Chromium, even if the content is narrower. 0 for other
+/// width, as in Chromium, even if the content is narrower. `None` for other
 /// items.
 fn stretched_ratio_width(
     item: &Item<'_>,
     container: &ComputedStyle,
     axes: &Axes,
     cb: ContainingBlock,
-) -> f32 {
-    let Some(cross) = axes.cross_available else {
-        return 0.0;
-    };
+) -> Option<f32> {
+    let cross = axes.cross_available?;
     if !crate::aspect::applies_to(item.box_) || !item.stretches(container, true) {
-        return 0.0;
+        return None;
     }
     let height = clamp_height(
         item.style,
@@ -386,7 +397,7 @@ fn stretched_ratio_width(
         item.cross_edges,
     );
     let edges = BoxEdges::resolve(item.style, cb.width);
-    crate::aspect::transferred_width(item.style, height, Some(cb.width), &edges).unwrap_or(0.0)
+    crate::aspect::transferred_width(item.style, height, Some(cb.width), &edges)
 }
 
 /// The content-box width of an item of a column container: its `width` if
@@ -582,14 +593,29 @@ fn line_cross_sizes(
         })
         .collect();
     let single_line = is_single_line(container);
+    let container_size = |content: f32| match axes.cross_available {
+        Some(available) if axes.row => limits.grow(available, content),
+        Some(available) => available,
+        None => limits.clamp(content),
+    };
     if single_line && let Some(first) = line_cross.first_mut() {
-        *first = axes.cross_available.unwrap_or_else(|| limits.clamp(*first));
+        // A row container that grows from its `aspect-ratio` does not grow to the content of
+        // items that stretch: they take the height that the ratio gives (Chromium 148,
+        // `grow-row-*` of `aspect-ratio-controls.json`). Their contribution is their minimum.
+        let content = match lines.first() {
+            Some(line) if axes.row && axes.cross_available.is_some() => items[line.clone()]
+                .iter()
+                .map(|i| i.outer_cross_for_growth(container))
+                .fold(0.0, f32::max),
+            _ => *first,
+        };
+        *first = container_size(content);
     }
 
     // Step 15, needed by step 9: the container's inner cross size.
     let gaps = axes.cross_gap * gap_count(lines.len());
     let total = line_cross.iter().sum::<f32>() + gaps;
-    let container_cross = axes.cross_available.unwrap_or_else(|| limits.clamp(total));
+    let container_cross = container_size(total);
 
     // Step 9: `align-content: stretch` (and `normal`) grows the lines of a
     // multi-line container equally to fill the container, before the items

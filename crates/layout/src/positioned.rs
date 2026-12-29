@@ -978,7 +978,9 @@ fn layout_absolute(
     // its height, if that is definite: specified, or stretched between
     // `top` and `bottom`. Otherwise the width is as usual and the height
     // follows from it (Chromium; even between `top` and `bottom`).
-    let has_ratio = crate::aspect::has_ratio(ib);
+    // Any form control that has a ratio takes its width from a definite height here (Chromium
+    // 148, `ctl-*-abs` of `aspect-ratio-controls.json`; in normal flow only some do).
+    let has_ratio = crate::aspect::has_height_ratio(ib);
     let v_edges = edges.vertical();
     let table = matches!(ib.contents, IndependentContents::Table(_));
     let keyword = matches!(

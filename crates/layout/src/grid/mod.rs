@@ -818,6 +818,23 @@ fn size_columns(
     });
 }
 
+/// A height that the caller gives a grid container: a stretched flex item, or the
+/// height from the `aspect-ratio`.
+#[derive(Clone, Copy)]
+pub(crate) struct GivenHeight {
+    /// The content-box height, if given.
+    pub(crate) height: Option<f32>,
+    /// The height came from a ratio that grows to the rows (`aspect::grows_to_content`).
+    pub(crate) grows: bool,
+}
+
+impl GivenHeight {
+    /// A given `height`, which `grows` to the rows or not.
+    pub(crate) fn new(height: Option<f32>, grows: bool) -> Self {
+        GivenHeight { height, grows }
+    }
+}
+
 /// Runs the track sizing algorithm for the rows, with the items' heights
 /// in areas of `area_widths`.
 fn size_rows(
@@ -856,7 +873,7 @@ pub(crate) fn layout_contents(
     base: &BoxBase,
     children: &[IndependentBox],
     width: f32,
-    given_height: Option<f32>,
+    given_height: GivenHeight,
     cb: ContainingBlock,
 ) -> GridContents {
     crate::table::TableCache::percent_free(ctx, |ctx| {
@@ -881,14 +898,15 @@ pub(crate) fn layout_contents(
 
 /// Lays out a grid container `base` (§12.1 and §11) with the children
 /// `children` and a content-box width of `width`; its content-box height
-/// is `given_height` if given (a stretched flex item), else from its
-/// style or its rows. The fragment is at (0, 0).
+/// is `given_height` if given (a stretched flex item, or from the
+/// `aspect-ratio`, which may still grow to the rows), else from its style or
+/// its rows. The fragment is at (0, 0).
 pub(crate) fn layout(
     ctx: &mut LayoutContext<'_>,
     base: &BoxBase,
     children: &[IndependentBox],
     width: f32,
-    given_height: Option<f32>,
+    given_height: GivenHeight,
     cb: ContainingBlock,
 ) -> BoxFragment {
     let style = base.style.as_ref();
@@ -1002,7 +1020,7 @@ fn size_grid<'a>(
     base: &BoxBase,
     boxes: &[&'a IndependentBox],
     width: f32,
-    given_height: Option<f32>,
+    given_height: GivenHeight,
     cb: ContainingBlock,
 ) -> SizedGrid<'a> {
     let style = base.style.as_ref();
@@ -1010,6 +1028,10 @@ fn size_grid<'a>(
     // The available block size: a definite height (clamped), else
     // indefinite (Chromium's `ComputeBlockSizeForFragment` with an
     // indefinite intrinsic size).
+    let GivenHeight {
+        height: given_height,
+        grows,
+    } = given_height;
     let height = given_height.or_else(|| {
         resolve_size(&style.height, cb.height, style.box_sizing, v_edges)
             .map(|h| clamp_height(style, h, cb.height, v_edges))
@@ -1068,7 +1090,11 @@ fn size_grid<'a>(
     let input = row_input(height);
     size_rows(ctx, &mut rows, &mut items, &area_widths, &input, style);
     let content_height = if let Some(h) = height {
-        h
+        if grows {
+            h.max(clamp_height(style, rows.total_size(), cb.height, v_edges))
+        } else {
+            h
+        }
     } else {
         let h = clamp_height(style, rows.total_size(), cb.height, v_edges);
         let percent_gap =
@@ -1159,9 +1185,9 @@ fn layout_item(
     let margin_bottom = style.margin_bottom.resolve(area_width);
     let margin_left = style.margin_left.resolve(area_width);
     let margin_right = style.margin_right.resolve(area_width);
-    // A container with an aspect ratio and a width that is definite or
+    // A container or control with an aspect ratio and a width that is definite or
     // stretched takes its height from its width, not from the area.
-    let height = if crate::aspect::has_ratio(item.box_)
+    let height = if crate::aspect::has_height_ratio(item.box_)
         && (!item.style.width.is_auto() || stretches_inline(item, container, area_width))
     {
         None

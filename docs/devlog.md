@@ -4,6 +4,19 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 step 4, `aspect-ratio` on controls
+
+- From the fork's dc4c69c2 (ADR 0077): buttons and the other controls
+  follow `aspect-ratio`; flex and grid containers with a ratio grow to
+  their content.
+- The fork's 23 cases (Chrome 159, macOS) were not enough: the probe
+  file of 551 cases showed three rules where Chromium 148 differs from
+  the fork (selects and text areas in both axes, controls in a grid
+  area, the flex base size of a stretched ratio item), and a rule for the
+  content of every button. 61 departure rows stay.
+- Step 4 ran beside steps 2 and 3a and is committed before step 2, whose
+  review is still open.
+
 ## 2026-12-29: M28 step 1, CSS nesting
 
 - Style rules in style rules, `&`, nested conditional rules and `@layer`,

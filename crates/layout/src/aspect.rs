@@ -18,14 +18,21 @@
 //! - `min-height: auto` (§5.1.1) lets the box grow to the height of its
 //!   content, unless it is a scroll container. An explicit `min-height`
 //!   (even `0`) turns this off, and `max-height` still wins.
-//! - Replaced elements, tables and form controls have their own rules
-//!   (`replaced.rs`, `table/`, `control.rs`); this module is for blocks,
-//!   flex containers and grid containers.
+//! - Buttons (`<button>`, `input type=button|submit|reset`), check boxes,
+//!   radio buttons, selects and text areas follow the same rules in both axes
+//!   (measured with `tools/probes/aspect-ratio-controls.json`). The other
+//!   controls (text fields, and in swb also range, color and date)
+//!   keep their intrinsic width and take their height from their width
+//!   (`control.rs`; a grid item that stretches takes the height from the ratio
+//!   too, [`control_has_ratio`]). ADR 0077.
+//! - Replaced elements and tables have their own rules (`replaced.rs`,
+//!   `table/`).
 
 use swb_style::ComputedStyle;
 
 use crate::block::{BoxEdges, SizeLimits, resolve_size};
 use crate::box_tree::{IndependentBox, IndependentContents};
+use crate::control::ControlKind;
 use crate::geom::clamp_length;
 use crate::replaced::constrain_both;
 
@@ -69,19 +76,40 @@ impl Ratio {
     }
 }
 
-/// True if the ratio of `ib` is for a block, flex or grid container.
+/// True if the ratio of `ib` also gives its width from a definite height: `ib` is a block, flex or
+/// grid container, or a button, a check box, a radio button, a select or a text area. Other
+/// controls (the text fields, which keep their intrinsic width) take only their height from the
+/// ratio.
 pub(crate) fn applies_to(ib: &IndependentBox) -> bool {
-    matches!(
-        ib.contents,
-        IndependentContents::Flow(_) | IndependentContents::Flex(_) | IndependentContents::Grid(_)
-    )
+    match &ib.contents {
+        IndependentContents::Flow(_)
+        | IndependentContents::Flex(_)
+        | IndependentContents::Grid(_) => true,
+        IndependentContents::Control(control) => {
+            !matches!(control.control.kind, ControlKind::TextField { .. })
+        }
+        _ => false,
+    }
 }
 
-/// True if `ib` is a block, flex or grid container with a preferred
-/// aspect ratio.
+/// True if `ib` is a form control of any kind with a preferred aspect ratio, also one that
+/// [`applies_to`] excludes. Such a control takes its height from its width, also where a grid
+/// area would stretch it.
+pub(crate) fn control_has_ratio(ib: &IndependentBox) -> bool {
+    matches!(ib.contents, IndependentContents::Control(_))
+        && Ratio::of(&ib.base.style, &BoxEdges::default()).is_some()
+}
+
+/// True if `ib` is a box of [`applies_to`] with a preferred aspect ratio.
 pub(crate) fn has_ratio(ib: &IndependentBox) -> bool {
     // The edges change only the ratio's value, not whether there is one.
     applies_to(ib) && Ratio::of(&ib.base.style, &BoxEdges::default()).is_some()
+}
+
+/// True if `ib` has a ratio that gives its height from a definite width: [`has_ratio`], or a
+/// control of any kind ([`control_has_ratio`]).
+pub(crate) fn has_height_ratio(ib: &IndependentBox) -> bool {
+    has_ratio(ib) || control_has_ratio(ib)
 }
 
 /// The content width of a block-level box with an `auto` width: from its
@@ -274,6 +302,108 @@ mod tests {
         );
         let heights: Vec<f32> = s.iter().map(|&(_, h)| h).collect();
         assert_eq!(heights, [150.0, 100.0, 150.0, 100.0, 120.0]);
+    }
+
+    /// Chromium 148 (`fg-*` of `aspect-ratio-controls.json`): 20 px wide with a ratio of 2/1
+    /// and items 70 px high.
+    #[test]
+    fn flex_and_grid_containers_grow_to_their_content() {
+        let c = "aspect-ratio: 2/1; width: 20px;";
+        let i = "<div style='height: 70px; width: 15px'></div>";
+        let html = format!(
+            "<div id=a style='{c} display: flex'>{i}</div>\
+             <div id=b style='{c} display: grid'>{i}</div>\
+             <div id=c style='{c} display: grid'>{i}{i}</div>\
+             <div id=d style='{c} display: flex; flex-direction: column'>{i}{i}</div>\
+             <div id=e style='{c} display: flex; max-height: 30px'>{i}</div>\
+             <div id=f style='{c} display: flex; flex-wrap: wrap'>{i}{i}</div>\
+             <div id=g style='{c} display: flex; min-height: 0'>{i}</div>\
+             <div id=h style='{c} display: grid; overflow: hidden'>{i}</div>\
+             <div id=i style='{c} display: flex; overflow: clip'>{i}</div>"
+        );
+        let s = sizes(&html, &["a", "b", "c", "d", "e", "f", "g", "h", "i"]);
+        let heights: Vec<f32> = s.iter().map(|s| s.1).collect();
+        assert_eq!(
+            heights,
+            [70.0, 70.0, 140.0, 140.0, 30.0, 140.0, 10.0, 10.0, 70.0]
+        );
+    }
+
+    /// Chromium 148 (`grow-row-*`): the items of a single-line row that stretch count with
+    /// their minimum height, so their content does not make the container grow; items with
+    /// a height, a `min-height` or padding do, and so do the lines of a wrapping row, the
+    /// rows of a grid and the items of a column.
+    #[test]
+    fn a_row_container_does_not_grow_to_the_content_of_stretched_items() {
+        let c = "aspect-ratio: 2/1; width: 20px; display: flex;";
+        let nested = "<div><div style='height: 70px'></div></div>";
+        let html = format!(
+            "<div id=a style='{c}'>{nested}</div>\
+             <div id=b style='{c}'><div style='min-height: 70px'></div></div>\
+             <div id=c style='{c}'><div style='padding: 35px 0'></div></div>\
+             <div id=d style='{c} align-items: flex-start'>{nested}</div>\
+             <div id=e style='{c} flex-wrap: wrap'>{nested}</div>\
+             <div id=f style='{c} flex-direction: column'>{nested}</div>\
+             <div id=g style='{c}'><div style='display: flex'><div style='height: 70px'></div></div></div>"
+        );
+        let s = sizes(&html, &["a", "b", "c", "d", "e", "f", "g"]);
+        let heights: Vec<f32> = s.iter().map(|s| s.1).collect();
+        assert_eq!(heights, [10.0, 70.0, 70.0, 70.0, 70.0, 70.0, 10.0]);
+    }
+
+    /// Chromium 148 (`stretch-row-*`, `ctl-*`): a ratio flex item that stretches in a row
+    /// container with a definite height takes its flex base size from the ratio.
+    #[test]
+    fn a_stretched_ratio_item_has_its_flex_base_size_from_the_ratio() {
+        let html = "<style>.r { aspect-ratio: 2 / 1; margin: 0; padding: 0; border: 0 }</style>\
+             <div style='display: flex; height: 100px; width: 600px'>\
+             <textarea class=r id=a cols=60></textarea></div>\
+             <div style='display: flex; height: 80px; width: 600px'>\
+             <div class=r id=b>aa bb cc dd ee ff gg hh ii jj</div></div>";
+        let s = sizes(html, &["a", "b"]);
+        assert_eq!(s, [(200.0, 100.0), (160.0, 80.0)]);
+    }
+
+    /// Chromium 148 (`ctl-*` of `aspect-ratio-controls.json`, fonts of the layout tests are not
+    /// needed: every size is given).
+    #[test]
+    fn buttons_check_boxes_selects_and_text_areas_follow_the_ratio_in_both_axes() {
+        let html = "<style>.r { aspect-ratio: 2 / 1; margin: 0; padding: 0; border: 0 }</style>\
+             <div><button class=r id=a style='height: 50px'>x</button></div>\
+             <div><input class=r id=b type=checkbox style='height: 50px'></div>\
+             <div><select class=r id=c style='height: 50px'><option>a</select></div>\
+             <div><textarea class=r id=d style='height: 50px'></textarea></div>\
+             <div><button class=r id=e style='width: 100px'>x</button></div>\
+             <div><input class=r id=f style='width: 100px'></div>\
+             <div><input class=r id=g style='height: 50px'></div>\
+             <div style='display: grid; grid-template-columns: 150px; grid-template-rows: 90px'>\
+             <input class=r id=h></div>";
+        let s = sizes(html, &["a", "b", "c", "d", "e", "f", "g", "h"]);
+        let want = [
+            (100.0, 50.0),
+            (100.0, 50.0),
+            (100.0, 50.0),
+            (100.0, 50.0),
+            (100.0, 50.0),
+            (100.0, 50.0),
+        ];
+        assert_eq!(s[..6], want);
+        // A text field keeps its intrinsic width in normal flow, and the grid area does not
+        // stretch a control that has a ratio.
+        assert_eq!(s[6], (177.0, 50.0));
+        assert_eq!(s[7], (150.0, 75.0));
+    }
+
+    /// Chromium 148 (`btn-overflow-baseline-*`, `fork-04`): a button whose content is higher
+    /// than the button does not center it: the content starts at the top of the button.
+    #[test]
+    fn a_button_with_overflowing_content_keeps_its_content_at_the_top() {
+        let l = crate::test_support::layout_html(&crate::test_support::body(
+            "<div style='font: 16px/20px Arial'>\
+             <button id=a style='width: 20px; height: 10px; margin: 0; padding: 0; border: 0'>\
+             <div id=i style='height: 70px'>x</div></button></div>",
+        ));
+        assert_eq!(l.rect("i").y, l.rect("a").y);
     }
 
     #[test]

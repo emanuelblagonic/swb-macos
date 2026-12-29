@@ -990,7 +990,7 @@ does and started on top of step 1's patch.
    the removal. Fork: 0f84f148 (`style/src/animation/records/script.rs`,
    `script_keyframes.rs`, `cascade/animated.rs`, `web/src/animations/`,
    `web/src/host.rs`, `engine/tests/script_animations`).
-4. Works item 4, `implementer`. Fork: dc4c69c2 (the parts of
+4. Works item 4 (done, results below), `implementer`. Fork: dc4c69c2 (the parts of
    `layout/src/aspect.rs`, `block.rs`, `flex.rs` and grid;
    `cssom/resolved/initial.rs` came in M25).
 5. Works item 5, `implementer`. Fork: e03fbc72
@@ -1042,6 +1042,26 @@ does and started on top of step 1's patch.
   +2.2 %, the style stage +1 %.
 - Review: no must-fix. Fixed: the two backlog items of the departures,
   two doc comments.
+
+### M28 step 4: results (2026-12-29)
+
+- `aspect-ratio` on controls (ADR 0077 section 1): buttons, check boxes,
+  radio buttons, selects and text areas follow the ratio in both axes,
+  the other controls take their height from their width; a flex or grid
+  container with a ratio grows to its content (a single-line row only to
+  the items that do not stretch); a ratio item that stretches in a row
+  takes its flex base size from the ratio. Chromium 148 differs from the
+  fork in the select, the text area and the grid area; swb follows it.
+- A separate fix: the content of a button that is higher than the button
+  starts at the top, for every button; osm-zagreb at 700 px moves 1 px,
+  the other snapshots stay byte equal.
+- `aspect-ratio-controls.json`: 551 cases (670 box rows), 61 departure
+  rows (intrinsic sizes of range, color and date fields and list boxes,
+  file inputs as buttons, `min-width: auto` growth, ratios of 1e-9,
+  baselines of clipped inline controls). Three hostile cases
+  (`aspect_ratio.py`): at most 1 s and 229 MiB.
+- Review: no must-fix. Fixed: three departure reasons, named structs for
+  the height tuples, the review's 9 cases in the probe file.
 
 ## M29: multi-column layout (planned)
 
@@ -1136,12 +1156,31 @@ findings to the area where they belong.
   width of 562.5 px, swb 0. The same with padding, `max-height`, a
   percentage height of the container, and float and `inline-flex` parents.
   An SVG that is the item itself is correct. (M13 feature 2a review)
-- Layout, `aspect-ratio` on boxes that are not replaced: flex and grid
-  containers do not grow to the height of their content (`min-height: auto`,
-  CSS Sizing 4 §5.1.1); `display: table` ignores the ratio; grid items that
-  stretch in the block axis do not pass the stretched height as a
-  transferred width contribution to the column sizing (Chromium sizes `1fr
-  2fr` columns with ratio items differently). (M3)
+- Layout, `aspect-ratio` on boxes that are not replaced: `display: table`
+  ignores the ratio; grid items that stretch in the block axis do not pass
+  the stretched height as a transferred width contribution to the column
+  sizing (Chromium sizes `1fr 2fr` columns with ratio items differently;
+  `btn-in-grid-fr` of `aspect-ratio-controls.json`). (M3; flex and grid
+  containers grow to their content since M28 step 4, ADR 0077)
+- Layout, `aspect-ratio` (M28 step 4, ADR 0077; the departures of
+  `crates/engine/tests/aspect_ratio_controls.rs`):
+  `min-width: auto` of a box with a ratio and a definite height lets Chromium
+  grow the width to the min-content width (`minw-*`: blocks, flex and grid
+  containers, buttons, selects, check boxes; not with `overflow` other than
+  `visible`, not for text areas); swb keeps the width from the ratio. A ratio
+  of 1e-9 (a height beyond the length limit): Chromium gives a height of 0 or
+  the content height, swb 33,554,432 px; a width from a ratio of 1e-9 and a
+  height keeps the content width in Chromium (8 px for a button). `<input
+  type=range|color|date>` are text fields in swb (intrinsic widths 129, 50
+  and 133 px in Chromium; `color` ignores the ratio; range and date take the
+  width from a stretched height); `<input type=file>` is a button in swb and
+  follows the ratio in both axes, Chromium keeps its intrinsic width of 303
+  px; list boxes (`multiple`, `size`)
+  have another intrinsic width (12.91 px); a `select`'s height ignores
+  `line-height` in Chromium (19 px, swb 22 px); `input type=image` without an
+  image has another alt width and baseline; the baseline of an inline control
+  that is smaller than its line (`max-height: 10px`) is 5 px higher in
+  Chromium.
 - Quirks mode `nowrap`: `<td nowrap width=40>` wraps in swb (the fixed width
   cancels `nowrap`, `hints.rs`); Chromium 148 keeps the text on one line.
   Older than M13. (M13 feature 2a review)
@@ -6468,7 +6507,12 @@ findings to the area where they belong.
     while three agents built: "description close" gave `scrollY` 1734
     (Chromium 495), and the test
     `the_interactions_match_chromium_and_the_heap_stays_below_its_mark`
-    failed in the same group; the binary passes 2 of 2 alone).
+    failed in the same group; the binary passes 2 of 2 alone; M28 step 4
+    the same two tests while two agents built ("description close":
+    `scrollY` 549; "scroll to the comments": 1695, Chromium 2195), the
+    binary 3 of 3 alone. It failed in 2 of the 2 full checks of M28 so
+    far, and in none of the 5 of M27: if it fails in the next check too,
+    measure it at 8460f381 and at 58787c54 under the same load).
   - `zoom.rs` `srcset_candidates_follow_the_zoom` (after five zoom steps
     the request of `b.png` was not in the list yet: the fetcher records a
     request on one of the two network threads, and the test reads the list
@@ -6560,7 +6604,8 @@ findings to the area where they belong.
     `timers_fire_through_the_pump_in_real_time` failed (real-time timers
     pumped with a 5 s limit) and passed alone 3 of 3; `swb-engine` does not
     use `swb-glsl` either. M27 step 2: failed in `just check` while two
-    agents built, 3 of 3 alone. (M23 step 4c)
+    agents built, 3 of 3 alone. M28 step 4: the same while two agents
+    built, 3 of 3 alone. (M23 step 4c)
   - `crates/automation/tests/real_input.rs` `probe_cases`, case
     `javascript-link-targets`: gave `click@p` before `ran-s` once under the
     load of `just check`: the task of the `javascript:` URL of one click ran
