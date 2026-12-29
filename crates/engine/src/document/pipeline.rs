@@ -215,6 +215,36 @@ impl DocumentState {
         }
     }
 
+    /// An image arrived or failed: drops the display list. The next layout flush
+    /// decides about the layout ([`DocumentState::check_arrived_images`]), once
+    /// for all images that arrived until then.
+    pub(super) fn image_arrived(&mut self) {
+        self.images_arrived = true;
+        self.display_list = None;
+        if let Some(kept) = &mut self.kept_layout {
+            kept.display_list = None;
+        }
+    }
+
+    /// Drops the layout if images arrived since it was made and it read
+    /// something of a natural size that is different now (ADR 0189).
+    fn check_arrived_images(&mut self) {
+        if !std::mem::take(&mut self.images_arrived) {
+            return;
+        }
+        let Some(fragments) = &self.fragments else {
+            return;
+        };
+        let stays = fragments.natural_uses.hold(&self.images);
+        log::debug!("images arrived; the layout stays: {stays}");
+        if stays {
+            // The check mode compares it with a new one.
+            self.paint_refreshed = true;
+        } else {
+            self.invalidate_layout();
+        }
+    }
+
     /// Drops the layout and the display list.
     pub(crate) fn invalidate_layout(&mut self) {
         self.kept_layout = None;
@@ -771,6 +801,7 @@ impl DocumentState {
         if self.styles.is_none() {
             return;
         }
+        self.check_arrived_images();
         self.update_web_font_faces(fonts);
         // Not redundant with the call in each layout pass: when the layout
         // is valid, `lay_out_with_fonts` does nothing, and a face that
@@ -828,6 +859,10 @@ impl DocumentState {
                 self.pending_scroll = None;
             }
             self.snap_after_layout();
+        } else if self.fragments.is_some() && !self.is_loading() {
+            // The load ended with something that kept the layout, which has the
+            // scroll already.
+            self.pending_scroll = None;
         }
     }
 

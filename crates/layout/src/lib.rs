@@ -107,7 +107,7 @@ pub use positioned::{
     forms_stacking_context, has_transform, is_absolute_containing_block, is_fixed_containing_block,
     makes_transform_context, preserves_3d, transform_matrix,
 };
-pub use replaced::{DEFAULT_OBJECT_SIZE, NaturalSize};
+pub use replaced::{DEFAULT_OBJECT_SIZE, NaturalSize, NaturalUses};
 pub use scroll::{
     NoScroll, ScrollOffsets, ScrollState, clamp_scroll_offset, scroll_range, scrolling_area,
 };
@@ -388,6 +388,7 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
             .top_layer()
             .is_some_and(|t| !t.layer().is_empty()),
         reached: std::cell::RefCell::default(),
+        natural_uses: std::cell::RefCell::default(),
     };
     let boxes = box_tree::build_boxes(&build);
     let icb = ContainingBlock {
@@ -428,6 +429,7 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
             .and_then(|s| s.scrollbar_colors()),
         viewport: input.viewport,
         scale: ctx.scale,
+        natural_uses: NaturalUses::after_layout(&build.natural_uses.borrow()),
     }
 }
 

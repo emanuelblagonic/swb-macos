@@ -14,8 +14,14 @@
 //! The aspect ratio is the `aspect-ratio` property, or the natural ratio;
 //! with `auto && <ratio>` the natural ratio wins (CSS Sizing 4 §7.1).
 
-use swb_style::ComputedStyle;
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
 
+use swb_dom::NodeId;
+use swb_style::{AspectRatio, ComputedStyle};
+
+use crate::ReplacedSizes;
 use crate::block::{BoxEdges, ContainingBlock, SizeLimits, fill_width, resolve_size};
 use crate::box_tree::{IndependentBox, IndependentContents, Replaced};
 use crate::geom::clamp_length;
@@ -74,6 +80,150 @@ const NO_IMAGE: NaturalSize = NaturalSize {
     ratio: None,
 };
 
+/// The natural size of a replaced box, and what the layout read of it. An
+/// image that arrives outdates only a layout that read something of its size
+/// that is different now ([`NaturalUses::hold`], ADR 0189): one with a width
+/// and a height from its style changes nothing. So every read goes through the
+/// methods, and a function reads only what its result depends on.
+#[derive(Clone, Debug)]
+pub(crate) struct Natural {
+    size: NaturalSize,
+    read: Rc<Cell<u8>>,
+}
+
+/// The parts of a natural size (bits of [`Natural::read`]).
+const WIDTH: u8 = 1;
+const HEIGHT: u8 = 2;
+/// The preferred aspect ratio, which the property can give too.
+const RATIO: u8 = 4;
+/// Whether it has a width or a height.
+const LENGTHS: u8 = 8;
+
+impl Natural {
+    /// The size of a box that does not depend on an image.
+    pub(crate) fn fixed(size: NaturalSize) -> Self {
+        Natural {
+            size,
+            read: Rc::default(),
+        }
+    }
+
+    fn note(&self, part: u8) {
+        self.read.set(self.read.get() | part);
+    }
+
+    fn width(&self) -> Option<f32> {
+        self.note(WIDTH);
+        self.size.width
+    }
+
+    fn height(&self) -> Option<f32> {
+        self.note(HEIGHT);
+        self.size.height
+    }
+
+    /// The preferred aspect ratio with the style `style`.
+    fn ratio(&self, style: &ComputedStyle) -> Option<f32> {
+        self.note(RATIO);
+        aspect_ratio(style.aspect_ratio, &self.size)
+    }
+
+    /// True for an image with an aspect ratio but no natural width or height.
+    fn has_only_ratio(&self, style: &ComputedStyle) -> bool {
+        self.note(LENGTHS);
+        !has_lengths(&self.size) && self.ratio(style).is_some()
+    }
+
+    /// [`auto_size`] with the preferred aspect ratio `ratio`.
+    fn auto_size(&self, ratio: Option<f32>, stretch: f32) -> (f32, f32) {
+        self.note(WIDTH | HEIGHT);
+        auto_size(&self.size, ratio, stretch)
+    }
+}
+
+fn has_lengths(size: &NaturalSize) -> bool {
+    size.width.is_some() || size.height.is_some()
+}
+
+/// What a layout read of the natural size of the image of one element.
+#[derive(Clone, Debug)]
+pub(crate) struct NaturalUse {
+    node: NodeId,
+    /// The size without an image: 0 by 0 for an `<img>`, none for a video.
+    absent: NaturalSize,
+    aspect: AspectRatio,
+    natural: Natural,
+}
+
+impl NaturalUse {
+    /// The natural size of the image of `node`, or `absent`, for a box with
+    /// the style `style`.
+    pub(crate) fn new(
+        node: NodeId,
+        style: &ComputedStyle,
+        media: bool,
+        sizes: &dyn ReplacedSizes,
+    ) -> Self {
+        let absent = if media {
+            NaturalSize::default()
+        } else {
+            NO_IMAGE
+        };
+        NaturalUse {
+            node,
+            absent,
+            aspect: style.aspect_ratio,
+            natural: Natural::fixed(sizes.natural_size(node).unwrap_or(absent)),
+        }
+    }
+
+    pub(crate) fn natural(&self) -> Natural {
+        self.natural.clone()
+    }
+}
+
+/// What a layout read of the natural sizes of images, by element
+/// ([`crate::FragmentTree::natural_uses`]).
+#[derive(Clone, Debug, Default)]
+pub struct NaturalUses(Arc<[ReadSize]>);
+
+/// A [`NaturalUse`] after the layout.
+#[derive(Clone, Copy, Debug)]
+struct ReadSize {
+    node: NodeId,
+    absent: NaturalSize,
+    aspect: AspectRatio,
+    size: NaturalSize,
+    read: u8,
+}
+
+impl NaturalUses {
+    pub(crate) fn after_layout(uses: &[NaturalUse]) -> Self {
+        let read = uses.iter().map(|used| ReadSize {
+            node: used.node,
+            absent: used.absent,
+            aspect: used.aspect,
+            size: used.natural.size,
+            read: used.natural.read.get(),
+        });
+        NaturalUses(read.filter(|used| used.read != 0).collect())
+    }
+
+    /// True if everything that the layout read is the same with the sizes
+    /// `sizes`: a new layout would give the same boxes.
+    pub fn hold(&self, sizes: &dyn ReplacedSizes) -> bool {
+        self.0.iter().all(|used| {
+            let (old, read) = (&used.size, |part: u8| used.read & part != 0);
+            let new = sizes.natural_size(used.node).unwrap_or(used.absent);
+            let ratio = |size: &NaturalSize| aspect_ratio(used.aspect, size);
+            (!read(WIDTH) || old.width == new.width)
+                && (!read(HEIGHT) || old.height == new.height)
+                && (!read(RATIO) || ratio(old) == ratio(&new))
+                && (!read(LENGTHS) || has_lengths(old) == has_lengths(&new))
+        })
+    }
+}
+
 /// The used content width and height of a replaced element.
 pub(crate) fn used_size(
     style: &ComputedStyle,
@@ -112,8 +262,7 @@ pub(crate) fn natural_content_width(
     cb_height: Option<f32>,
     edges: &BoxEdges,
 ) -> f32 {
-    let natural = replaced.natural_size.unwrap_or(NO_IMAGE);
-    let ratio = aspect_ratio(style, &natural);
+    let ratio = replaced.natural.ratio(style);
     let v_edges = edges.sum().vertical();
     if let (Some(r), Some(height)) = (
         ratio,
@@ -121,7 +270,7 @@ pub(crate) fn natural_content_width(
     ) {
         return clamp_length(SizeLimits::of_height(style, cb_height, v_edges).clamp(height) * r);
     }
-    clamp_length(auto_size(&natural, ratio, 0.0).0)
+    clamp_length(replaced.natural.auto_size(ratio, 0.0).0)
 }
 
 fn sized(
@@ -148,27 +297,34 @@ fn sized_with_height(
     let h_edges = edges.sum().horizontal();
     let v_edges = edges.sum().vertical();
     let width = resolve_size(&style.width, cb_width, style.box_sizing, h_edges);
-    let natural = replaced.natural_size.unwrap_or(NO_IMAGE);
-    let ratio = aspect_ratio(style, &natural);
+    let natural = &replaced.natural;
+    // With both sizes given, nothing of the image counts (and none of it is
+    // read, see [`Natural`]).
+    let ratio = (width.is_none() || height.is_none())
+        .then(|| natural.ratio(style))
+        .flatten();
 
     let (w, h) = match (width, height) {
         (Some(w), Some(h)) => (w, h),
         (Some(w), None) => (
             w,
             ratio.map_or_else(
-                || natural.height.unwrap_or(DEFAULT_OBJECT_SIZE.1),
+                || natural.height().unwrap_or(DEFAULT_OBJECT_SIZE.1),
                 |r| w / r,
             ),
         ),
         (None, Some(h)) => (
-            ratio.map_or_else(|| natural.width.unwrap_or(DEFAULT_OBJECT_SIZE.0), |r| h * r),
+            ratio.map_or_else(
+                || natural.width().unwrap_or(DEFAULT_OBJECT_SIZE.0),
+                |r| h * r,
+            ),
             h,
         ),
         (None, None) => {
             // An image with only an aspect ratio fills the available width;
             // without a containing block (intrinsic sizing) it is 0 wide.
             let available = cb_width.map_or(0.0, |cb| fill_width(style, cb, cb, edges));
-            auto_size(&natural, ratio, available)
+            natural.auto_size(ratio, available)
         }
     };
 
@@ -257,7 +413,7 @@ pub(crate) fn flex_item_height(
     if resolve_size(&style.height, cb.height, style.box_sizing, v_edges).is_some() {
         return used;
     }
-    let Some(ratio) = aspect_ratio(style, &replaced.natural_size.unwrap_or(NO_IMAGE)) else {
+    let Some(ratio) = replaced.natural.ratio(style) else {
         return used;
     };
     clamp_length(SizeLimits::of_height(style, cb.height, v_edges).clamp(width / ratio))
@@ -280,7 +436,7 @@ pub(crate) fn column_flex_height(
         return None;
     };
     let style = &ib.base.style;
-    let ratio = aspect_ratio(style, &replaced.natural_size.unwrap_or(NO_IMAGE))?;
+    let ratio = replaced.natural.ratio(style)?;
     Some(match cross {
         Some(width) => clamp_length(width / ratio),
         None => sized_with_height(style, replaced, None, (Some(cb.width), cb.height), edges).1,
@@ -323,7 +479,7 @@ pub(crate) fn width_from_height(
     if !style.width.is_auto() {
         return None;
     }
-    let ratio = aspect_ratio(style, &replaced.natural_size.unwrap_or(NO_IMAGE))?;
+    let ratio = replaced.natural.ratio(style)?;
     let h_edges = edges.sum().horizontal();
     let limits = SizeLimits::of_width(style, cb_width, h_edges);
     Some(clamp_length(limits.clamp(height * ratio)))
@@ -341,23 +497,18 @@ pub(crate) fn flex_width(
     let IndependentContents::Replaced(replaced) = &ib.contents else {
         return None;
     };
-    let natural = replaced.natural_size?;
-    has_only_ratio(&ib.base.style, &natural)
+    replaced
+        .natural
+        .has_only_ratio(&ib.base.style)
         .then(|| used_size(&ib.base.style, replaced, cb, edges).0)
-}
-
-/// True for an image with an aspect ratio but no natural width or height.
-fn has_only_ratio(style: &ComputedStyle, natural: &NaturalSize) -> bool {
-    natural.width.is_none() && natural.height.is_none() && aspect_ratio(style, natural).is_some()
 }
 
 /// The preferred aspect ratio: the `aspect-ratio` property or the natural
 /// ratio (`auto && <ratio>` prefers the natural one), limited so that a
 /// length divided or multiplied by it stays finite.
-fn aspect_ratio(style: &ComputedStyle, natural: &NaturalSize) -> Option<f32> {
+fn aspect_ratio(property: AspectRatio, natural: &NaturalSize) -> Option<f32> {
     let max = swb_style::Length::MAX_PX;
-    style
-        .aspect_ratio
+    property
         .preferred(natural.ratio)
         .filter(|r| r.is_finite() && *r > 0.0)
         .map(|r| r.max(1.0 / max).min(max))
@@ -422,7 +573,7 @@ mod tests {
         let wide = auto_size(&natural(None, Some(100.0), Some(1e37)), Some(1e37), 0.0);
         assert_eq!(wide, (max, 100.0));
         let style = ComputedStyle::initial();
-        let ratio = aspect_ratio(&style, &natural(None, None, Some(1e37)));
+        let ratio = aspect_ratio(style.aspect_ratio, &natural(None, None, Some(1e37)));
         assert_eq!(ratio, Some(max));
     }
 

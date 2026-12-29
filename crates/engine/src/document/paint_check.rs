@@ -1,6 +1,7 @@
 //! The check mode of the paint-only path (ADR 0044 section 9), for tests
 //! and debug builds: when the restyle check is on, a frame whose layout
-//! went through a paint-only refresh also runs a full layout and display
+//! went through a paint-only refresh, or stayed when an image arrived
+//! (ADR 0189), also runs a full layout and display
 //! list and compares them with the refreshed ones. The fragment trees are
 //! compared box by box (geometry, styles, scrollable overflow, the scroll
 //! size: what scripts and hit testing read), the display lists item by
@@ -36,14 +37,14 @@ impl DocumentState {
         let difference = refreshed.first_difference(&full);
         assert!(
             difference.is_none(),
-            "the paint-only refresh of {} differs from a full layout: {}",
+            "the kept layout of {} differs from a full layout: {}",
             self.url.as_str(),
             difference.unwrap_or_default()
         );
         let full_list = self.display_list_of(&full, page, control);
         assert!(
             list.items.len() == full_list.items.len(),
-            "the display list of the paint-only refresh of {} has {} items, a full layout \
+            "the display list of the kept layout of {} has {} items, a full layout \
              gives {}",
             self.url.as_str(),
             list.items.len(),
@@ -53,8 +54,8 @@ impl DocumentState {
             let (a, b) = (format!("{a:?}"), format!("{b:?}"));
             assert!(
                 a == b,
-                "the display list of the paint-only refresh of {} differs from a full layout \
-                 at item {i}:\n  refreshed: {a}\n  full:      {b}",
+                "the display list of the kept layout of {} differs from a full layout \
+                 at item {i}:\n  kept: {a}\n  full: {b}",
                 self.url.as_str()
             );
         }

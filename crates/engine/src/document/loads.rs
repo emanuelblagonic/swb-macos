@@ -93,7 +93,7 @@ impl DocumentState {
                     .note_blob(&url, result.ok().filter(|_| !animated));
                 self.images.load_ended(&url);
                 self.image_done(&url, ok);
-                self.invalidate_layout();
+                self.image_arrived();
             }
         }
     }

@@ -19,7 +19,10 @@ in commit messages, ADRs and other docs.
 - The review found that a broken image in a frame could keep the room of a valid one, and that images far away got reduced
   copies that nobody reads.
 - A test of the loader found that the thread for navigations never ended: each closed page left one.
-- Next: do not drop the layout when an image arrives that cannot change it.
+- An image that arrives keeps the layout now if the layout read nothing of its size that is different (ADR 0189): 631 of 753
+  images on eight real pages. The check mode of the paint-only path is the oracle for it, which made the test short.
+- To keep the last layouts for sliders that change a style and take it back brought nothing on these pages. It is not in.
+- Next: a layout of the changed part only. It is what the news page needs.
 
 ## 2026-12-26: the original's M24 is done, merged
 

@@ -167,6 +167,8 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
   needs (`net/src/loader/prepare.rs`, `engine/src/image_decode.rs`), and one turn of the window spends about 8 ms on
   responses (`engine/src/page/loading.rs`, `NETWORK_BUDGET`): all systems, ADR 0188. 108 AVIF photos do not stop a scroll
   any more; before, the gaps of a scroll of 5 s came to 5.1 s.
+- An image that arrives keeps the layout if the layout read nothing of its size that is different (`layout/src/replaced.rs`,
+  `NaturalUses`): all systems, ADR 0189.
 - The address of a CSS image is parsed once, not at each use (long `data:` URLs): all systems (`engine/src/resources.rs`,
   `Addresses`).
 - Large layers composite on up to 8 threads: all systems, ec4716dc, ADR 0162.
@@ -445,6 +447,7 @@ code or in the GPU process.
 - The window of Linux decodes images on other threads too and shares its turns (ADR 0188). The pixels are the same; the
   `load` event of an image comes after its decode, as before, but no longer in the order of the responses. Runs without a
   window are unchanged. Not measured on Linux.
+- An image that arrives no longer always drops the layout (ADR 0189). The boxes are the same; there are fewer layouts.
 - A loader that goes ends its threads: the one for navigations stayed before, one for each closed page
   (`net/src/loader.rs`, `Drop`).
 

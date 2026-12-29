@@ -538,6 +538,9 @@ pub struct DocumentState {
     /// layout and the check mode (debug builds) has not compared it with a
     /// full layout yet (`paint_check.rs`).
     pub(crate) paint_refreshed: bool,
+    /// True if images arrived since the last layout flush: the layout may be
+    /// outdated (`DocumentState::check_arrived_images`).
+    pub(crate) images_arrived: bool,
     /// Counts the layouts: a cache of data derived from the fragments is
     /// valid while this stays the same.
     pub(crate) layout_serial: u64,
@@ -723,6 +726,7 @@ impl DocumentState {
             commit_baseline: None,
             fragments: None,
             paint_refreshed: false,
+            images_arrived: false,
             layout_serial: 0,
             script_layout: false,
             display_list: None,

@@ -52,6 +52,9 @@ pub struct FragmentTree {
     /// The page scale that the tree was laid out at (device px per CSS
     /// px; see [`crate::LayoutInput::scale`]).
     pub scale: f32,
+    /// What the layout read of the natural sizes of images: an image that
+    /// arrives and changes none of it leaves the tree valid.
+    pub natural_uses: crate::NaturalUses,
 }
 
 /// The background that paints the canvas, and the element it comes from.

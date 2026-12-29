@@ -45,6 +45,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::control::FormControls;
 use crate::media::Media;
 use crate::positioned::ALIGN_STATIC_POSITIONS;
+use crate::replaced::{Natural, NaturalUse};
 use crate::source_map::{CharSource, SourceMap};
 use crate::svg::{SvgBudget, SvgContent};
 use crate::{NaturalSize, ReplacedSizes};
@@ -164,9 +165,9 @@ pub(crate) enum IndependentContents {
 #[derive(Clone, Debug)]
 pub(crate) struct Replaced {
     pub(crate) node: NodeId,
-    /// The natural dimensions; `None` for an image that is not loaded or
-    /// is broken.
-    pub(crate) natural_size: Option<NaturalSize>,
+    /// The natural dimensions: 0 by 0 for an image that is not loaded or is
+    /// broken.
+    pub(crate) natural: Natural,
     /// The media element, or `None` for an image.
     pub(crate) media: Option<Media>,
     /// The content of an inline `<svg>` element.
@@ -353,6 +354,9 @@ pub(crate) struct BuildContext<'a> {
     /// The top-layer elements that a walk reached at their place (see
     /// [`BuildContext::placed_style`]), in the order of the walk.
     pub(crate) reached: RefCell<Vec<NodeId>>,
+    /// The natural sizes of the images that boxes got, for
+    /// [`crate::FragmentTree::natural_uses`].
+    pub(crate) natural_uses: RefCell<Vec<NaturalUse>>,
 }
 
 impl BuildContext<'_> {
@@ -641,7 +645,7 @@ fn replaced(
         let content = crate::svg::build(ctx.doc, ctx.styles, ctx.smil, node, &mut state.svg);
         return Some(Replaced {
             node,
-            natural_size: Some(natural_size),
+            natural: Natural::fixed(natural_size),
             media: None,
             svg: Some(Arc::new(content)),
             frame: false,
@@ -653,7 +657,7 @@ fn replaced(
         // section 4).
         return Some(Replaced {
             node,
-            natural_size: Some(
+            natural: Natural::fixed(
                 if style.contain.size || style.container_type == ContainerType::Size {
                     contained_natural_size(style)
                 } else {
@@ -679,7 +683,7 @@ fn replaced(
         };
         return Some(Replaced {
             node,
-            natural_size: Some(natural_size),
+            natural: Natural::fixed(natural_size),
             media: None,
             svg: None,
             frame: false,
@@ -694,21 +698,18 @@ fn replaced(
             ..media
         })
     };
-    let natural_size = ctx.replaced.natural_size(node);
-    let natural_size = if style.contain.size || style.container_type == ContainerType::Size {
-        Some(contained_natural_size(style))
+    let natural = if style.contain.size || style.container_type == ContainerType::Size {
+        Natural::fixed(contained_natural_size(style))
     } else {
-        natural_size
+        // A video without a loaded poster, and audio, have no natural size.
+        let used = NaturalUse::new(node, style, media.is_some(), ctx.replaced);
+        let natural = used.natural();
+        ctx.natural_uses.borrow_mut().push(used);
+        natural
     };
     Some(Replaced {
         node,
-        // A video without a loaded poster, and audio, have no natural
-        // size.
-        natural_size: if media.is_some() {
-            Some(natural_size.unwrap_or_default())
-        } else {
-            natural_size
-        },
+        natural,
         media,
         svg: None,
         frame: false,

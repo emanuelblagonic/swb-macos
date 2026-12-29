@@ -5466,9 +5466,9 @@ findings to the area where they belong.
 #### Kept layers (ADR 0187)
 
 - A script that asks for sizes in a loop costs a layout of the whole page each time: 20 ms on a news page, 13 to 22 times
-  in one task, which stops a scroll for 0.2 to 0.45 s. An image that arrives drops the whole layout
-  (`handle_completion`), also a background image and one whose box has a fixed size, whose layout cannot change. To keep
-  the layout there is the first step; a layout of the changed part only is the second.
+  in one task, which stops a scroll for 0.2 to 0.45 s. Images whose size changes nothing keep the layout (ADR 0189). What
+  is left needs a layout of the changed part only: a slider that takes away the margins of 48 boxes, reads a size and sets
+  them again, in the `load` event of each image, lays out the whole page twice.
 - The pixels of all images stay in memory as long as the page: 96 photos of 12 megapixels hold 4.6 GB. Images far from the
   viewport could go back to their files, as `blob:` images do (`ImageState::Packed`).
 - The first frame of an animated image is decoded twice, once on the page thread (ADR 0188 section 3).

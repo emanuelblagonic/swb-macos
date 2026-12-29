@@ -273,7 +273,9 @@ Rules:
   audio can lack any of them). Replaced elements and backgrounds use the
   CSS default sizing rules; the default object size is 300×150. The
   natural size of an `<img>` is divided by the pixel density of its
-  chosen `srcset` candidate.
+  chosen `srcset` candidate. A layout notes what it read of each natural
+  size (`FragmentTree::natural_uses`), so that an image that arrives and
+  changes none of it keeps the layout (ADR 0189).
 - **SVG images** (`paint/src/svg/`, ADR 0011): usvg and resvg behind
   limits that are checked before conversion: source size, XML entities,
   XML nodes and depth, style sheets (`css.rs`), the size of the render

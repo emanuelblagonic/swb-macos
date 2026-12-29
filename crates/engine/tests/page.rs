@@ -160,6 +160,47 @@ fn fragment_scroll_follows_images_that_load_later() {
     assert_eq!(page.scroll_position().y, 100.0);
 }
 
+/// The last image of the page keeps the layout (ADR 0189): the scroll to the
+/// fragment ends with the load all the same, and a later layout does not repeat
+/// it.
+#[test]
+fn a_fragment_scroll_ends_with_an_image_that_keeps_the_layout() {
+    let site = Site::new("fragment-fixed-image");
+    site.file("img.png", &tiny_png());
+    let text = "word ".repeat(200);
+    let url = site.page(
+        "p.html",
+        &format!(
+            "<!DOCTYPE html><body style='margin:0'><p>{text}</p>\
+             <h1 id='sec' style='margin:0'>sec</h1><div style='height:3000px'></div>\
+             <img src='img.png?block' style='width:50px;height:50px'>"
+        ),
+    );
+    let fetcher = TestFetcher::new();
+    let mut page = new_page(fetcher.clone());
+    page.navigate(with_fragment(&url, "sec"));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while page.document().is_none() {
+        assert!(Instant::now() < deadline, "document did not load");
+        page.process_network();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    page.update_layout();
+    let scrolled = page.scroll_position().y;
+    assert!(scrolled > 0.0);
+    let layouts = page.flush_counters().layout_runs;
+    fetcher.release();
+    finish(&mut page);
+    page.update_layout();
+    assert_eq!(page.flush_counters().layout_runs, layouts);
+    // The text above the target takes more lines now.
+    page.set_viewport(Size::new(400.0, 601.0), 1.0);
+    page.update_layout();
+    let sec = common::node(&page, "sec");
+    assert!(page.fragments().unwrap().border_boxes(sec)[0].y > scrolled);
+    assert_eq!(page.scroll_position().y, scrolled);
+}
+
 #[test]
 fn loading_a_url_with_a_fragment_scrolls_to_it() {
     let site = Site::new("load-fragment");
