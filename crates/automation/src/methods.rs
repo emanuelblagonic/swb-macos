@@ -108,6 +108,7 @@ pub(crate) fn execute(page: &mut Page, method: &str, params: Value) -> Outcome {
         "page.frames" => Ok(frames(page)),
         "page.setJavaScript" => set_javascript(page, params),
         "page.setAnimations" => set_animations(page, params),
+        "page.setSmoothScrolling" => set_smooth_scrolling(page, params),
         "page.evaluate" => return evaluate(page, params),
         "page.consoleMessages" => Ok(console_messages(page)),
         "page.setViewport" => set_viewport(page, params),
@@ -456,6 +457,14 @@ fn set_javascript(page: &mut Page, params: Value) -> MethodResult {
 fn set_animations(page: &mut Page, params: Value) -> MethodResult {
     let params: JavaScriptParams = parse(params)?;
     page.set_animations(params.enabled);
+    Ok(json!({}))
+}
+
+/// `page.setSmoothScrolling`: the wheel and the keys scroll over some frames
+/// (as in a browser window) or at once (ADR 0077). Off by default.
+fn set_smooth_scrolling(page: &mut Page, params: Value) -> MethodResult {
+    let params: JavaScriptParams = parse(params)?;
+    page.set_smooth_user_scroll(params.enabled);
     Ok(json!({}))
 }
 

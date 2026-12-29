@@ -35,6 +35,20 @@ impl Page {
         }
     }
 
+    /// Scrolls to the position of a history entry of the same document,
+    /// smoothly if the root element has `scroll-behavior: smooth` (measured
+    /// in Chromium 148).
+    pub(super) fn restore_scroll(&mut self, p: Point) {
+        let smooth = self
+            .parts()
+            .is_some_and(|(doc, fonts)| doc.restore_smoothly(p, fonts));
+        if smooth {
+            self.request_frame();
+        } else {
+            self.scroll_to(p);
+        }
+    }
+
     /// The scroll state of element `node`. `None` if it has no box.
     pub fn element_scroll(&mut self, node: NodeId) -> Option<ElementScroll> {
         let (doc, fonts) = self.parts()?;
@@ -64,10 +78,15 @@ impl Page {
     /// if something scrolled.
     pub(super) fn user_scroll(
         &mut self,
+        input: UserInput,
         start: Option<NodeId>,
         delta: impl Fn(Size) -> (f32, f32),
         viewport: (f32, f32),
     ) -> bool {
+        // With smooth user scrolling the scroll moves over some frames from
+        // the time of the input.
+        let smooth = self.smooth_user_scroll.then(|| self.clock.now());
+        let key = input == UserInput::Key;
         let Some((doc, fonts)) = self.parts() else {
             return false;
         };
@@ -82,7 +101,13 @@ impl Page {
             };
             let (dx, dy) = delta(port);
             if let Some(to) = doc.scrollers.user_target(node, dx, dy) {
-                let scrolled = doc.set_element_scroll(node, to);
+                let scrolled = match smooth {
+                    Some(now) => {
+                        let by = to - doc.scrollers.offset(node);
+                        doc.user_scroll_smoothly(node, by, key, now)
+                    }
+                    None => doc.set_element_scroll(node, to),
+                };
                 if scrolled {
                     self.update_hover(false);
                     self.note_scroll(Some(node));
@@ -97,6 +122,16 @@ impl Page {
         if dx == 0.0 && dy == 0.0 {
             return false;
         }
+        if let Some(now) = smooth {
+            let scrolled = self.parts().is_some_and(|(doc, _)| {
+                doc.user_scroll_smoothly(NodeId::DOCUMENT, Point::new(dx, dy), key, now)
+            });
+            if scrolled {
+                self.update_hover(false);
+                self.note_scroll(None);
+            }
+            return scrolled;
+        }
         let before = self.scroll_position();
         self.scroll_by(dx, dy);
         self.scroll_position() != before
@@ -107,7 +142,7 @@ impl Page {
     /// that the user can scroll. Returns true if it scrolled.
     pub fn wheel_page(&mut self, dx: f32, dy: f32) -> bool {
         let delta = (finite_or_zero(dx), finite_or_zero(dy));
-        self.user_scroll(None, |_| (0.0, 0.0), delta)
+        self.user_scroll(UserInput::Wheel, None, |_| (0.0, 0.0), delta)
     }
 
     /// Handles the mouse wheel at a point in viewport coordinates: scrolls
@@ -156,7 +191,7 @@ impl Page {
             return generation != self.dom_generation();
         }
         let start = self.hit_doc(x, y).map(|h| h.node);
-        let scrolled = self.user_scroll(start, |_| (dx, dy), (dx, dy));
+        let scrolled = self.user_scroll(UserInput::Wheel, start, |_| (dx, dy), (dx, dy));
         if let Some(t) = target.filter(|_| !blocking) {
             self.fire_wheel(t, point, dx, dy);
         }
@@ -213,6 +248,15 @@ impl Page {
         self.update_states(|s| s.target = target);
         target
     }
+}
+
+/// What the user scrolls with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum UserInput {
+    /// The wheel: the content moves by the delta of each notch.
+    Wheel,
+    /// A key.
+    Key,
 }
 
 /// Replaces values that are not finite by 0.

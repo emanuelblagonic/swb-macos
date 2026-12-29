@@ -245,8 +245,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "pseudo",
         12,
-        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 306","::before  =>   0"," ::before => rgb(0, 128, 0) normal 306",":after => rgb(0, 0, 255) none 306","::-webkit-scrollbar => rgb(0, 128, 0) normal 306",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 306",":first-line => rgb(0, 128, 0) normal 306","::backdrop => rgb(0, 128, 0) normal 306","::part(x) => rgb(0, 128, 0) normal 306","::slotted(p) => rgb(0, 128, 0) normal 306","::details-content => rgb(0, 128, 0) normal 306"]"#,
-        "a declaration lists swb's properties (306; Chromium 456); `::first-line` is not styled",
+        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 307","::before  =>   0"," ::before => rgb(0, 128, 0) normal 307",":after => rgb(0, 0, 255) none 307","::-webkit-scrollbar => rgb(0, 128, 0) normal 307",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 307",":first-line => rgb(0, 128, 0) normal 307","::backdrop => rgb(0, 128, 0) normal 307","::part(x) => rgb(0, 128, 0) normal 307","::slotted(p) => rgb(0, 128, 0) normal 307","::details-content => rgb(0, 128, 0) normal 307"]"#,
+        "a declaration lists swb's properties (307; Chromium 456); `::first-line` is not styled",
     ),
     (
         "quirks",
@@ -257,7 +257,7 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "extra",
         13,
-        r#"["align-content,align-items,align-self",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,300,-1]"#,
+        r#"["align-content,align-items,align-self",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,301,-1]"#,
         "a declaration lists swb's properties (Chromium also `accent-color`, `-webkit-border-image`, `mask-position`, ...)",
     ),
     (

@@ -1318,6 +1318,18 @@ impl BreakBetween {
 }
 
 keyword_enum! {
+    /// `scroll-behavior` (CSSOM View 1 §10,
+    /// <https://drafts.csswg.org/cssom-view/#smooth-scrolling>): how the scrolls of scripts,
+    /// links, the history and `focus()` move a scroll container. Not inherited. Chromium 148
+    /// has no `instant` here (the keyword is only a value of the `behavior` option).
+    ScrollBehavior {
+        Auto = "auto",
+        Smooth = "smooth",
+    }
+    default Auto
+}
+
+keyword_enum! {
     /// `break-inside` (CSS Fragmentation 3 §3.2): no effect without fragmentation.
     BreakInside {
         Auto = "auto",

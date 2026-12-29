@@ -85,7 +85,6 @@ static INITIAL: &[(&str, &str)] = &[
     ("page", "auto"),
     ("ruby-align", "space-around"),
     ("ruby-position", "over"),
-    ("scroll-behavior", "auto"),
     ("scroll-snap-align", "none"),
     ("scroll-snap-stop", "normal"),
     ("scroll-snap-type", "none"),

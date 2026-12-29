@@ -1007,7 +1007,7 @@ does and started on top of step 1's patch.
    `layout/src/geom.rs`, `fragment.rs`, `positioned.rs`,
    `paint/src/raster/transform_layer.rs`, `display_list/builder/layers.rs`,
    `engine/tests/transforms_3d.rs`).
-8. Works item 8, `implementer`. Fork: e03fbc72
+8. Works item 8 (done, results below), `implementer`. Fork: e03fbc72
    (`engine/src/scroll_animation.rs`, `document/scrolling.rs`,
    `page/scroll.rs`, `page/rendering_update.rs`, `scrollers.rs`,
    `web/src/cssom_view.rs`, `engine/tests/smooth_scrolling.rs`).
@@ -1186,6 +1186,22 @@ does and started on top of step 1's patch.
 - Review: no must-fix. Fixed: four hit-test and input sites used the
   full projective map (a click on the visible part of a box across the
   eye plane missed it), a point on the eye plane.
+
+### M28 step 8: results (2026-12-29)
+
+- Smooth scrolling (ADR 0077 section 12): `scroll-behavior`, the
+  `behavior` of the script calls, `focus()`, fragment links and the
+  history; Chromium 148's curve (`sqrt(d) / 60` s, at most 1.5 s,
+  `cubic-bezier(0.4, 0, 0, 1)`) and start frame; `scrollend`.
+- Measured: Chromium 148 on Linux animates the wheel (a notch of 120 px in
+  about 195 ms) and the keys (150 ms). The GUI does the same; tests and
+  the automation API scroll at once unless they turn it on. A decision
+  for the owner's review.
+- `smooth-scrolling.json`: 38 cases (12 window cases); the tolerances of
+  the real-time samples are named in the test. No page fixture changes;
+  the scroll oracle stays exact with smooth scrolls.
+- Review: no must-fix. Fixed: length checks, named tolerances, a test of
+  the GUI setting, a HashSet per frame.
 
 ## M29: multi-column layout (planned)
 
@@ -1471,8 +1487,11 @@ findings to the area where they belong.
 
 #### Scrolling, columns and visibility
 
-- Scrolling: wheel-gesture latching; `overscroll-behavior`, smooth
-  scrolling, snapping; classic scrollbars that take space,
+- Scrolling: `Running.to` of a smooth scroll is not clamped again after a layout change (the
+  end is right through `put_offset`; not measured); wheel-gesture latching; `overscroll-behavior`, snapping
+  (smooth scrolling is done, M28 step 8); the GUI scrolls 48 px for a wheel notch
+  where Chromium on Linux scrolls 120 px (measured with `xwheel` in the window cases of
+  `tools/probes/smooth-scrolling.json`); a decision for the owner; classic scrollbars that take space,
   `scrollbar-gutter`, dragging the indicators; `background-attachment:
   local`; table cells as scroll containers; keyboard-focusable scrollers;
   element offsets in history; autoscroll while drag-selecting;
@@ -4268,8 +4287,7 @@ findings to the area where they belong.
   times have no swb counterpart. (M22 step 3.1, M20 step 6b, M15 step 6b)
 - `web`: no `window.visualViewport` (Chromium has it; a zoom step fires
   its `resize`, and the probe cases of M24 read `width`, `height` and
-  `scale`; `crates/automation/tests/zoom.rs` gives the pages a stand-in). `behavior: 'smooth'`
-  is instant (Chromium animates). `Screen` has no `onchange` or `isExtended`;
+  `scale`; `crates/automation/tests/zoom.rs` gives the pages a stand-in). `Screen` has no `onchange` or `isExtended`;
   `screen` is the viewport times the zoom (M24 step 3), also in the GUI. The table's `clientWidth` and
   `clientHeight` are not the wrapper box's (Chromium includes the caption).
   (M8 feature 7b1 and its review) `screen.orientation.lock` is missing too
@@ -6854,7 +6872,8 @@ findings to the area where they belong.
     and `an_element_with_many_attributes_reads_as_nodes` (20,000
     `setAttribute` calls and the spread of `attributes`, quadratic: 2.4 s
     for the whole test binary at load 8 against the script limit of 5 s;
-    2 of 3 alone at load 10 to 15, then 3 of 3 at load 8).
+    2 of 3 alone at load 10 to 15, then 3 of 3 at load 8; M28 step 8 in
+    `just check` while an agent built, 3 of 3 alone in 2.4 s).
   - M27 step 2, in `just check-media-no-asan` while two agents built (the
     step changed neither test's code path): `blob_sync_probe.rs`
     `blob_scripts` (case `script-referrer`: the simulated server logged the

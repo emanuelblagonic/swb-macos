@@ -1154,6 +1154,7 @@ def test_steps_all_kinds_parse():
         {"record": "1"},
         {"viewport": [400, 300]},
         {"colorScheme": "dark"},
+        {"reducedMotion": "reduce"},
         {"back": True},
         {"forward": True},
     ]
@@ -1188,6 +1189,7 @@ def test_steps_all_kinds_parse():
         ([{"viewport": [0, 300]}], "bad argument for viewport"),
         ([{"viewport": "800x600"}], "bad argument for viewport"),
         ([{"colorScheme": "blue"}], "bad argument for colorScheme"),
+        ([{"reducedMotion": "yes"}], "bad argument for reducedMotion"),
         ([{"back": 1}], "bad argument for back"),
         ([{"forward": "yes"}], "bad argument for forward"),
         ([{"type": "a", "modifiers": ["Shift"]}], "bad modifiers"),

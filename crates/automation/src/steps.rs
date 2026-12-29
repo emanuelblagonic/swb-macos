@@ -440,6 +440,13 @@ fn run_step(
             Some("light") => page.set_color_scheme(false),
             _ => return Err("colorScheme needs \"light\" or \"dark\"".to_owned()),
         },
+        // swb has no `prefers-reduced-motion` setting: it always says
+        // `no-preference`. The scrolls are the same under `reduce` (measured in
+        // Chromium 148, ADR 0077), so the step only checks its argument.
+        "reducedMotion" => match argument.as_str() {
+            Some("reduce" | "no-preference") => {}
+            _ => return Err("reducedMotion needs \"reduce\" or \"no-preference\"".to_owned()),
+        },
         "back" | "forward" => history_step(page, kind, argument)?,
         other => return Err(format!("unknown step {other}")),
     }

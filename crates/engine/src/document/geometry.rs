@@ -36,7 +36,7 @@ use swb_style::cssom::resolved::layout_unit;
 use swb_style::{Display, Position};
 use swb_web::{
     DomRect, EventOrigins, ObservedBox, ObservedPosition, OffsetMetrics, ScrollAlign,
-    ScrollMetrics, ScrollRequest,
+    ScrollMetrics, ScrollMotion, ScrollRequest,
 };
 
 use super::DocumentState;
@@ -859,7 +859,8 @@ impl DocumentState {
         }
         let current = self.scrollers.offset(node);
         let target = scroll_target(current, request);
-        self.set_element_scroll(node, target);
+        self.pending_scroll = None;
+        self.scroll_container(node, target, request.motion);
     }
 
     /// Scrolls the viewport as `window.scrollTo` and `scrollBy` do.
@@ -868,7 +869,8 @@ impl DocumentState {
             return;
         }
         let target = scroll_target(self.scroll, request);
-        self.with_lent_fonts(|doc, fonts| doc.scroll_to(target, fonts));
+        self.pending_scroll = None;
+        self.scroll_container(NodeId::DOCUMENT, target, request.motion);
     }
 
     /// `scrollIntoView` (CSSOM View "scroll an element into view"): every
@@ -879,6 +881,7 @@ impl DocumentState {
         node: NodeId,
         block: ScrollAlign,
         inline: ScrollAlign,
+        motion: ScrollMotion,
     ) {
         if !self.geometry_flush(node) {
             return;
@@ -890,7 +893,7 @@ impl DocumentState {
             return;
         };
         self.pending_scroll = None;
-        self.reveal(node, rect, align(inline), align(block));
+        self.reveal(node, rect, align(inline), align(block), motion);
     }
 
     /// The scroll into view of `focus()` without `preventScroll`. Chromium

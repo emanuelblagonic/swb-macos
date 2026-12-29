@@ -61,6 +61,7 @@ const SUPPORTED: &[&str] = &[
     "caret-color",
     "orphans",
     "quotes",
+    "scroll-behavior",
     "scrollbar-color",
     "scrollbar-gutter",
     "widows",
@@ -356,23 +357,23 @@ fn other_values_read_the_initial_value() {
 fn detection_still_says_that_the_property_is_unknown() {
     common::on_page_thread(|| {
         let mut page = open(
-            "<!DOCTYPE html><style>@supports (scroll-behavior: smooth) { #d { margin-left: 7px } }\
-             @supports not (scroll-behavior: smooth) { #d { margin-right: 9px } }\
-             html { scroll-behavior: smooth }</style>\
-             <div id=d style='scroll-behavior: smooth; text-justify: inter-word'>a</div>",
+            "<!DOCTYPE html><style>@supports (caret-shape: block) { #d { margin-left: 7px } }\
+             @supports not (caret-shape: block) { #d { margin-right: 9px } }\
+             html { caret-shape: block }</style>\
+             <div id=d style='caret-shape: block; text-justify: inter-word'>a</div>",
         );
         let got = answer(
             &mut page,
             "const c = getComputedStyle(d);
-             [c.scrollBehavior, c.getPropertyValue('text-justify'), 'scrollBehavior' in d.style,
-              d.style.scrollBehavior === undefined, d.style.getPropertyValue('scroll-behavior'),
-              CSS.supports('scroll-behavior', 'smooth'), CSS.supports('(scroll-behavior: x)'),
+             [c.caretShape, c.getPropertyValue('text-justify'), 'caretShape' in d.style,
+              d.style.caretShape === undefined, d.style.getPropertyValue('caret-shape'),
+              CSS.supports('caret-shape', 'block'), CSS.supports('(caret-shape: x)'),
               d.style.length, c.marginLeft, c.marginRight,
-              getComputedStyle(document.documentElement).scrollBehavior].join('|')",
+              getComputedStyle(document.documentElement).caretShape].join('|')",
         );
         assert_eq!(
             got,
-            "smooth|inter-word|false|true||false|false|0|0px|9px|smooth"
+            "block|inter-word|false|true||false|false|0|0px|9px|block"
         );
     });
 }

@@ -553,6 +553,7 @@ STEP_KINDS = (
     "record",
     "viewport",
     "colorScheme",
+    "reducedMotion",
     "back",
     "forward",
     "shot",
@@ -670,6 +671,8 @@ def parse_steps(value: Any, where: str, window: bool = False) -> tuple[dict[str,
             ok = _is_point(argument) and all(1 <= v <= 16384 for v in argument)
         elif kind == "colorScheme":
             ok = argument in ("light", "dark")
+        elif kind == "reducedMotion":
+            ok = argument in ("reduce", "no-preference")
         elif kind in ("back", "forward"):
             ok = argument is True
         elif kind == "wait":

@@ -612,6 +612,60 @@ fn wheel_and_key_scrolls_with_animations() {
     }
 }
 
+/// A smooth scroll of a script, of the wheel and of a key (M28 step 8): each frame of the
+/// animation is a whole device px offset, and each frame equals a full render. The page has a
+/// scroll container (`.box`) that scrolls smoothly as well, in the same frames.
+fn smooth_scrolls(scale: f32) -> String {
+    let html = boxes(".box{height:90px}");
+    let mut page = open(&html, scale);
+    page.set_smooth_user_scroll(true);
+    let mut oracle = DamageOracle::default();
+    let label = format!("smooth (scale {scale})");
+    oracle.step(&mut page, &format!("{label}: first"));
+    let frames = |page: &mut Page, oracle: &mut DamageOracle, n: usize, what: &str| {
+        for i in 0..n {
+            page.run_event_loop(Duration::from_micros(16_667), Duration::from_secs(10));
+            oracle.step(page, &format!("{label}: {what}, frame {i}"));
+        }
+    };
+    let script = "scrollTo({top: 1500, behavior: 'smooth'}); \
+                  document.querySelector('.box').scrollTo({top: 60, behavior: 'smooth'}); 0";
+    page.evaluate(script, JsonForm::Strict).unwrap();
+    frames(
+        &mut page,
+        &mut oracle,
+        75,
+        "a script scroll of the viewport and a box",
+    );
+    page.wheel(300.0, 300.0, 0.0, 120.0);
+    frames(&mut page, &mut oracle, 20, "a notch");
+    page.wheel(300.0, 300.0, 0.0, 120.0);
+    page.run_event_loop(Duration::from_millis(30), Duration::from_secs(10));
+    page.wheel(300.0, 300.0, 0.0, 120.0);
+    frames(&mut page, &mut oracle, 20, "three notches");
+    page.key_down(&Key::PageDown, Modifiers::NONE);
+    page.key_up(&Key::PageDown, Modifiers::NONE);
+    frames(&mut page, &mut oracle, 12, "page down");
+    page.evaluate(
+        "scrollTo({top: 0, behavior: 'smooth'}); 0",
+        JsonForm::Strict,
+    )
+    .unwrap();
+    // An instant scroll in the middle of the animation.
+    frames(&mut page, &mut oracle, 20, "a scroll to the top");
+    page.scroll_to(Point::new(0.0, 640.0));
+    frames(&mut page, &mut oracle, 3, "a scroll that stops it");
+    check_moved(&label, &oracle, 40);
+    format!("{label}: {}", oracle.summary())
+}
+
+#[test]
+fn smooth_scrolls_of_scripts_the_wheel_and_the_keys() {
+    for summary in on_page_threads([1.0, 1.25, 2.0].map(|scale| move || smooth_scrolls(scale))) {
+        eprintln!("{summary}");
+    }
+}
+
 /// Scrolls of a page fixture as a wheel makes them, a page down, back up,
 /// and with the pointer over the content.
 fn fixture_scrolls(name: &str, scale: f32) -> Option<String> {

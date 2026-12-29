@@ -860,6 +860,7 @@ fn ser_of(name: &'static str) -> Ser {
         | "break-before"
         | "break-after"
         | "break-inside"
+        | "scroll-behavior"
         | "text-align-last"
         | "quotes"
         | "paint-order"

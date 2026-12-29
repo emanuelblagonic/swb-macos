@@ -232,6 +232,18 @@ pub struct CaretHit {
     pub control: Option<(NodeId, u32)>,
 }
 
+/// How a script scroll moves (`ScrollBehavior`, CSSOM View 1 §10).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollMotion {
+    /// `"auto"`: as `scroll-behavior` of the scroll container says.
+    #[default]
+    Auto,
+    /// `"instant"`: at once.
+    Instant,
+    /// `"smooth"`: over some frames.
+    Smooth,
+}
+
 /// A script scroll: each coordinate is a position or, with `by`, a delta;
 /// `None` keeps the axis.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -242,6 +254,8 @@ pub struct ScrollRequest {
     pub y: Option<f64>,
     /// True for `scrollBy`: the values are deltas.
     pub by: bool,
+    /// `behavior`.
+    pub motion: ScrollMotion,
 }
 
 /// The viewport of the document (no flush needed).
@@ -2527,9 +2541,15 @@ pub trait EngineHost: Any {
     }
 
     /// `element.scrollIntoView` with the alignments on the block and the
-    /// inline axis.
-    fn scroll_into_view(&mut self, element: NodeId, block: ScrollAlign, inline: ScrollAlign) {
-        let _ = (element, block, inline);
+    /// inline axis, and the `behavior`.
+    fn scroll_into_view(
+        &mut self,
+        element: NodeId,
+        block: ScrollAlign,
+        inline: ScrollAlign,
+        motion: ScrollMotion,
+    ) {
+        let _ = (element, block, inline, motion);
     }
 
     /// `document.scrollingElement`.

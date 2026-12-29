@@ -841,6 +841,8 @@ async def run_steps(
             log.info("shot %s", target)
         elif kind == "colorScheme":
             await page.emulate_media(color_scheme=argument)
+        elif kind == "reducedMotion":
+            await page.emulate_media(reduced_motion=argument)
         elif kind == "back":
             await page.go_back()
         elif kind == "forward":

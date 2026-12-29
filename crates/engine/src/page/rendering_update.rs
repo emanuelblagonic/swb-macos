@@ -20,7 +20,7 @@
 //! something needs them (painting in the GUI, a query of a script, a
 //! screenshot), which no script can tell apart (ADR 0028 section 9).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use swb_dom::NodeId;
 use swb_layout::Point;
@@ -185,12 +185,80 @@ impl Page {
         if !self.agents.enabled {
             return;
         }
-        for node in scrolled.into_iter().chain(element) {
-            if !self.input.scroll_order.contains(&node) {
+        self.order_scrolls(scrolled.into_iter().chain(element));
+        self.request_frame();
+    }
+
+    /// Adds scroll containers to the targets of the next `scroll` events.
+    fn order_scrolls(&mut self, nodes: impl Iterator<Item = NodeId>) {
+        let mut seen: HashSet<NodeId> = self.input.scroll_order.iter().copied().collect();
+        for node in nodes {
+            if seen.insert(node) {
                 self.input.scroll_order.push(node);
             }
         }
-        self.request_frame();
+    }
+
+    /// Moves the smooth scrolls of the documents to the frame time (ADR
+    /// 0077). Their `scroll` events and the hover step follow in the same
+    /// update. True if something moved.
+    fn step_scrolls(&mut self, due: f64) -> bool {
+        let mut moved = false;
+        if let Some(doc) = self.doc.as_deref_mut()
+            && doc.step_scrolls(due)
+        {
+            moved = true;
+            let scrolled = std::mem::take(&mut doc.scrolled);
+            if self.agents.enabled {
+                self.order_scrolls(scrolled.into_iter());
+            }
+        }
+        if self.frames.count() > 0 {
+            for id in self.frames.tree_order().into_iter().skip(1) {
+                if let Some(doc) = self.frames.get_mut(id).and_then(|f| f.doc.as_deref_mut()) {
+                    moved |= doc.step_scrolls(due);
+                }
+            }
+        }
+        if moved && self.input.pointer.is_some() {
+            self.input.hover_stale = true;
+        }
+        moved
+    }
+
+    /// Drops the waiting `scrollend` events of the documents that have no
+    /// script to see them.
+    fn drop_scroll_ends(&mut self) {
+        let scripts = self.runs_rendering_updates();
+        if let Some(doc) = self.doc.as_deref_mut().filter(|_| !scripts) {
+            doc.scroll_animations.drop_ended();
+        }
+        if self.frames.count() == 0 {
+            return;
+        }
+        for id in self.frames.tree_order().into_iter().skip(1) {
+            if scripts && self.frame_runtime(id).is_some() {
+                continue;
+            }
+            if let Some(doc) = self.frames.get_mut(id).and_then(|f| f.doc.as_deref_mut()) {
+                doc.scroll_animations.drop_ended();
+            }
+        }
+    }
+
+    /// Sets the time of the rendering update in the documents while its
+    /// steps run (`DocumentState::frame_time`), or clears it.
+    fn set_frame_time(&mut self, time: Option<f64>) {
+        if let Some(doc) = self.doc.as_deref_mut() {
+            doc.frame_time = time;
+        }
+        if self.frames.count() > 0 {
+            for id in self.frames.tree_order().into_iter().skip(1) {
+                if let Some(doc) = self.frames.get_mut(id).and_then(|f| f.doc.as_deref_mut()) {
+                    doc.frame_time = time;
+                }
+            }
+        }
     }
 
     /// What the observers would see now; `None` while the document state is
@@ -310,6 +378,9 @@ impl Page {
                     d.animations.borrow().next_time(self.paints_frames),
                     d.smil_time(self.paints_frames),
                     d.image_animation_time(self.paints_frames),
+                    // Each frame, also without painted frames: scripts see
+                    // the offsets (a smooth scroll takes at most 1.5 s).
+                    d.scroll_animations.is_active().then_some(0.0),
                 ]
             })
             .flatten()
@@ -455,6 +526,16 @@ impl Page {
         self.animation_time().is_some()
     }
 
+    /// True if a smooth scroll of the page's documents runs, or the `scrollend`
+    /// of a scroll waits (ADR 0077): a smooth scroll of at most 1.5 s, a key
+    /// or a wheel notch of about 0.2 s, and a wheel gesture's end 0.5 s after
+    /// its last notch. A test or a tool that needs the final offsets runs the
+    /// event loop until this is false.
+    pub fn scrolls_running(&self) -> bool {
+        self.animated_documents()
+            .any(|d| d.scroll_animations.is_active())
+    }
+
     /// The number of animation updates of the page's document so far (the
     /// rendering updates and catch-ups that advanced its timeline; ADR 0044
     /// section 8). For the tests of the scheduling.
@@ -533,10 +614,22 @@ impl Page {
         self.input.frame_due = None;
         // The time the frame was due, so that a late pump keeps the grid.
         self.input.last_frame = Some(due);
+        // A smooth scroll that a callback of this update starts starts at
+        // its time.
+        self.set_frame_time(Some(due));
+        let ran = self.run_frame_steps(due);
+        self.set_frame_time(None);
+        ran
+    }
+
+    /// The steps of [`Page::run_frame`] for the frame due at `due`.
+    fn run_frame_steps(&mut self, due: f64) -> bool {
         // The timelines first (their update changes no script state); the
         // promises and events of the animations follow the media queries,
-        // as HTML orders "update animations and send events".
-        let animated = self.update_animations(due);
+        // as HTML orders "update animations and send events". The smooth
+        // scrolls move in the same step, before the `scroll` events.
+        let animated = self.update_animations(due) | self.step_scrolls(due);
+        self.drop_scroll_ends();
         if !self.runs_rendering_updates() {
             // No script sees the events.
             self.drop_animation_events();
@@ -644,12 +737,28 @@ impl Page {
             self.run_task_in(id, |s| s.dispatch_event(DispatchTarget::Window, &event));
             ran = true;
         }
-        let scrolled = self
+        let events = self
             .doc_of_mut(id)
-            .map(|d| std::mem::take(&mut d.scrolled))
+            .map(|d| {
+                let scrolled = std::mem::take(&mut d.scrolled);
+                let ends = take_scroll_ends(d, &scrolled);
+                let mut events: Vec<_> = ends
+                    .interrupted
+                    .into_iter()
+                    .map(|n| ("scrollend", n))
+                    .collect();
+                for node in scrolled {
+                    events.push(("scroll", node));
+                    if ends.at_once.contains(&node) {
+                        events.push(("scrollend", node));
+                    }
+                }
+                events.extend(ends.later.into_iter().map(|n| ("scrollend", n)));
+                events
+            })
             .unwrap_or_default();
-        for node in scrolled {
-            let mut event = TrustedEvent::new("scroll");
+        for (name, node) in events {
+            let mut event = TrustedEvent::new(name);
             event.bubbles = node == NodeId::DOCUMENT;
             self.run_task_in(id, |s| s.dispatch_event(DispatchTarget::Node(node), &event));
             ran = true;
@@ -794,10 +903,13 @@ impl Page {
             elements: doc.scrollers.offsets().clone(),
         };
         let mut targets = std::mem::take(&mut self.input.scroll_order);
+        // The scrolls of scripts and of the user; the others are clamps of
+        // a layout, which fire no `scrollend`.
+        let noted = targets.len();
         if current.document != seen.document && !targets.contains(&NodeId::DOCUMENT) {
             targets.push(NodeId::DOCUMENT);
         }
-        let unnoted: std::collections::HashSet<NodeId> = current
+        let unnoted: HashSet<NodeId> = current
             .elements
             .iter()
             .filter(|(node, offset)| seen.elements.get(node) != Some(offset))
@@ -819,21 +931,73 @@ impl Page {
             }));
         }
         self.input.scroll_seen = current;
-        let fired = !targets.is_empty();
+        // `scrollend` (CSSOM View "scrollend"): an animation that an instant
+        // scroll stopped gives it before the `scroll` events, a scroll at
+        // once in the same frame after them, a smooth one two frames after
+        // its last step.
+        let ends = self
+            .doc
+            .as_deref_mut()
+            .map(|doc| take_scroll_ends(doc, &targets[..noted]))
+            .unwrap_or_default();
+        let fired = !(targets.is_empty() && ends.interrupted.is_empty() && ends.later.is_empty());
+        for node in ends.interrupted {
+            self.fire_scroll("scrollend", node);
+        }
         for node in targets {
-            self.fire_scroll(node, node == NodeId::DOCUMENT);
+            self.fire_scroll("scroll", node);
+            if ends.at_once.contains(&node) {
+                self.fire_scroll("scrollend", node);
+            }
+        }
+        for node in ends.later {
+            self.fire_scroll("scrollend", node);
         }
         fired
     }
 
-    /// Fires `scroll` at `node` (it bubbles for the document only).
-    fn fire_scroll(&mut self, node: NodeId, bubbles: bool) {
+    /// Fires `scroll` or `scrollend` at `node` (it bubbles for the
+    /// document only).
+    fn fire_scroll(&mut self, name: &'static str, node: NodeId) {
         if !self.is_connected(node) {
             return;
         }
-        let mut event = TrustedEvent::new("scroll");
-        event.bubbles = bubbles;
+        let mut event = TrustedEvent::new(name);
+        event.bubbles = node == NodeId::DOCUMENT;
         self.dispatch_event(DispatchTarget::Node(node), &event);
+    }
+}
+
+/// The `scrollend` events that a frame fires for a document.
+#[derive(Debug, Default)]
+struct ScrollEnds {
+    /// The ones of animations that an instant scroll stopped: before the
+    /// `scroll` events.
+    interrupted: Vec<NodeId>,
+    /// The targets of scrolls at once: `scrollend` follows the `scroll` of
+    /// the target at once (measured in Chromium 148: one pair after the
+    /// other).
+    at_once: HashSet<NodeId>,
+    /// The ends of animations that are due: after the `scroll` events.
+    later: Vec<NodeId>,
+}
+
+/// Takes the `scrollend` events that a frame fires for `doc`
+/// (`scrolled`: the scrolls of scripts and of the user of this frame, in
+/// their order).
+fn take_scroll_ends(doc: &mut DocumentState, scrolled: &[NodeId]) -> ScrollEnds {
+    let animations = &mut doc.scroll_animations;
+    // A scroll at once ends in its frame; one that moves, or whose end is
+    // on its way, ends later.
+    let at_once = scrolled
+        .iter()
+        .copied()
+        .filter(|n| !animations.moves(*n) && !animations.ends(*n))
+        .collect();
+    ScrollEnds {
+        interrupted: animations.take_interrupted(),
+        at_once,
+        later: animations.take_ended(),
     }
 }
 

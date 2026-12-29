@@ -137,24 +137,6 @@ pub(crate) const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
         r"the test's fetcher serves no `data:` image, so the height has no natural size here (the probe with swb gives 33554428); swb's `naturalWidth` is 0",
     ),
     (
-        r"window",
-        35,
-        r"[0,500]",
-        r"`behavior: 'smooth'` scrolls at once in swb (Chromium animates)",
-    ),
-    (
-        r"element",
-        15,
-        r"[50]",
-        r"`behavior: 'smooth'` scrolls at once in swb (Chromium animates)",
-    ),
-    (
-        r"into-view",
-        28,
-        r"[450,1500]",
-        r"`behavior: 'smooth'` scrolls at once in swb (Chromium animates)",
-    ),
-    (
         r"huge",
         0,
         r"[33554432,33554432,33554432,33554432]",

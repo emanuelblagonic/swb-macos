@@ -1,0 +1,901 @@
+{
+  "cases": [
+    {
+      "name": "property",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "[getComputedStyle(document.documentElement).scrollBehavior, getComputedStyle(document.body).scrollBehavior, getComputedStyle(BOX).scrollBehavior]",
+          "value": [
+            "smooth",
+            "auto",
+            "auto"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const d = document.createElement('div'); document.body.append(d); const out = []; for (const v of ['smooth', 'auto', 'instant', 'SMOOTH', 'bogus', 'inherit', 'initial', 'unset', 'smooth smooth', '']) { d.style.scrollBehavior = 'auto'; d.style.scrollBehavior = v; out.push(d.style.scrollBehavior); } d.remove(); return out; })()",
+          "value": [
+            "smooth",
+            "auto",
+            "auto",
+            "smooth",
+            "auto",
+            "inherit",
+            "initial",
+            "unset",
+            "auto",
+            ""
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "['smooth', 'auto', 'instant', 'inherit', 'bogus', ''].map(v => CSS.supports('scroll-behavior', v))",
+          "value": [
+            true,
+            true,
+            false,
+            true,
+            false,
+            false
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const d = document.createElement('div'); const p = document.createElement('div'); p.style.scrollBehavior = 'smooth'; p.append(d); document.body.append(p); const r = [getComputedStyle(p).scrollBehavior, getComputedStyle(d).scrollBehavior]; d.style.scrollBehavior = 'inherit'; r.push(getComputedStyle(d).scrollBehavior); p.remove(); return r; })()",
+          "value": [
+            "smooth",
+            "auto",
+            "smooth"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const d = document.createElement('div'); document.body.append(d); d.style.cssText = 'scroll-behavior: smooth'; const a = d.style.cssText; d.style.setProperty('scroll-behavior', 'instant'); const b = d.style.cssText; d.remove(); return [a, b, document.documentElement.style.scrollBehavior]; })()",
+          "value": [
+            "scroll-behavior: smooth;",
+            "scroll-behavior: smooth;",
+            ""
+          ]
+        }
+      ]
+    },
+    {
+      "name": "curve-100",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 100, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":8,\"y\":[3,20,57,76,86,92,96,98,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100],\"t\":[0,17,33,50,67,83,100,117,133,150,167,183,200,217,233,250,267,283,300,317,333,350,367,383,400,417,433,450,467,483,500,517,533,550,567,583,600,617,633,650,667,683,700,717,733,750,767,783,800,817,833,850,867,883,900,917,933,950,967,983,1000,1017,1033,1050,1067,1083,1100,1117,1133,1150,1167,1183,1200,1217,1233,1250,1267,1283,1300,1317],\"ev\":\"s+ E\",\"lag\":3}"
+        }
+      ]
+    },
+    {
+      "name": "curve-400",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 400, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":18,\"y\":[2,12,34,82,163,230,274,304,327,345,358,369,378,384,390,394,397,399,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400,400],\"t\":[0,17,33,50,67,83,100,117,133,150,167,183,200,217,233,250,267,283,300,317,333,350,367,383,400,417,433,450,467,483,500,517,533,550,567,583,600,617,633,650,667,683,700,717,733,750,767,783,800,817,833,850,867,883,900,917,933,950,967,983,1000,1017,1033,1050,1067,1083,1100,1117,1133,1150,1167,1183,1200,1217,1233,1250,1267,1283,1300,1317],\"ev\":\"s+ E\",\"lag\":3}"
+        }
+      ]
+    },
+    {
+      "name": "curve-1000",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 1000, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":30,\"y\":[2,10,26,53,98,171,286,419,531,615,680,732,775,810,840,866,888,907,923,937,950,960,969,976,983,988,992,995,998,999,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,1000],\"t\":[0,17,33,50,67,83,100,117,133,150,167,183,200,217,233,250,267,283,300,317,333,350,367,383,400,417,433,450,467,483,500,517,533,550,567,583,600,617,633,650,667,683,700,717,733,750,767,783,800,817,833,850,867,883,900,917,933,950,967,983,1000,1017,1033,1050,1067,1083,1100,1117,1133,1150,1167,1183,1200,1217,1233,1250,1267,1283,1300,1317],\"ev\":\"s+ E\",\"lag\":2}"
+        }
+      ]
+    },
+    {
+      "name": "curve-4000",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 4000, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":62,\"y\":[2,9,22,41,67,103,150,211,289,390,520,686,895,1144,1414,1677,1915,2123,2303,2460,2599,2721,2831,2930,3019,3100,3174,3242,3304,3362,3415,3464,3510,3552,3591,3628,3661,3693,3722,3749,3775,3798,3820,3840,3858,3875,3891,3906,3919,3931,3942,3952,3960,3968,3975,3981,3986,3990,3994,3996,3998,3999,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000],\"t\":[0,17,33,50,67,83,100,117,133,150,167,183,200,217,233,250,267,283,300,317,333,350,367,383,400,417,433,450,467,483,500,517,533,550,567,583,600,617,633,650,667,683,700,717,733,750,767,783,800,817,833,850,867,883,900,917,933,950,967,983,1000,1017,1033,1050,1067,1083,1100,1117,1133,1150,1167,1183,1200,1217,1233,1250,1267,1283,1300,1317],\"ev\":\"s+ E\",\"lag\":2}"
+        }
+      ]
+    },
+    {
+      "name": "curve-9000",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 9000, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":88,\"y\":[2,10,23,42,69,103,146,199,263,341,434,546,679,837,1026,1252,1521,1837,2202,2607,3034,3459,3865,4240,4582,4892,5172,5426,5659,5871,6067,6247,6414,6569,6714,6849,6975,7094,7205,7310,7409,7503,7591,7674,7754,7829,7900,7967,8031,8092,8149,8204,8256,8306,8352,8397,8439,8480,8518,8554,8588,8621,8651,8680,8708,8734,8758,8781,8802,8823,8842,8859,8876,8891,8905,8918,8930,8941,8951,8960],\"t\":[0,17,33,50,67,83,100,117,133,150,167,183,200,217,233,250,267,283,300,317,333,350,367,383,400,417,433,450,467,483,500,517,533,550,567,583,600,617,633,650,667,683,700,717,733,750,767,783,800,817,833,850,867,883,900,917,933,950,967,983,1000,1017,1033,1050,1067,1083,1100,1117,1133,1150,1167,1183,1200,1217,1233,1250,1267,1283,1300,1317],\"ev\":\"s+ E\",\"lag\":3}"
+        }
+      ]
+    },
+    {
+      "name": "curve-20000",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 20000, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":89,\"y\":[5,22,51,94,153,228,324,442,585,758,965,1213,1508,1860,2281,2783,3379,4082,4893,5793,6741,7688,8589,9423,10182,10870,11493,12059,12575,13047,13481,13882,14253,14598,14919,15219,15500,15764,16012,16245,16465,16672,16869,17054,17230,17397,17555,17704,17847,17981,18110,18231,18347,18457,18561,18660,18754,18843,18928,19008,19085,19157,19225,19289,19350,19408,19462,19513,19561,19606,19648,19687,19724,19758,19789,19818,19844,19869,19891,19910],\"t\":[0,17,33,50,67,83,100,117,133,150,167,183,200,217,233,250,267,283,300,317,333,350,367,383,400,417,433,450,467,483,500,517,533,550,567,583,600,617,633,650,667,683,700,717,733,750,767,783,800,817,833,850,867,883,900,917,933,950,967,983,1000,1017,1033,1050,1067,1083,1100,1117,1133,1150,1167,1183,1200,1217,1233,1250,1267,1283,1300,1317],\"ev\":\"s+ E\",\"lag\":2}"
+        }
+      ]
+    },
+    {
+      "name": "start-in-frame",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 4000, behavior: 'smooth'}), 8); return JSON.stringify(s.map(x => x[2])); })()",
+          "value": "[2,9,22,41,67,103,150,211]"
+        }
+      ]
+    },
+    {
+      "name": "start-in-timer",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await raf(); const s = await new Promise(res => setTimeout(async () => { scrollTo({top: 4000, behavior: 'smooth'}); const out = []; for (let i = 0; i < 8; i++) { await raf(); out.push(scrollY); } res(out); }, 5)); return JSON.stringify(s); })()",
+          "value": "[0,2,9,22,41,67,103,150]"
+        }
+      ]
+    },
+    {
+      "name": "kinds",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'smooth'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, left: 300, behavior: 'smooth'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[300,400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scroll({top: 400, behavior: 'smooth'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollBy({top: 400, behavior: 'smooth'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'instant'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'auto'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo(0, 400) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.documentElement.scrollTop = 400 }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 0, behavior: 'smooth'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,0],\"mid\":false,\"ev\":\"\",\"lag\":null}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('t').scrollIntoView({behavior: 'smooth'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,5000],\"mid\":true,\"ev\":\"s+ E\",\"lag\":2}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('t').scrollIntoView({behavior: 'smooth', block: 'center'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,4705],\"mid\":true,\"ev\":\"s+ E\",\"lag\":2}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('t').scrollIntoView({behavior: 'instant'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,5000],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('f').focus() }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,6711],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 400, behavior: 'smooth'}) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s:box+ E:box\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollBy({top: 400, left: 300, behavior: 'smooth'}) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[300,400],\"mid\":true,\"ev\":\"s:box+ E:box\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 400, behavior: 'instant'}) }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s:box E:box\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTop = 400 }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s:box E:box\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 100000, behavior: 'smooth'}) }, 120, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,29400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":2}"
+        }
+      ]
+    },
+    {
+      "name": "kinds-root-smooth",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo(0, 400) }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'instant'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'auto'}) }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollBy(0, 400) }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.documentElement.scrollTop = 400 }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.scrollingElement.scrollTo(0, 400) }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.body.scrollTop = 400 }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,0],\"mid\":false,\"ev\":\"\",\"lag\":null}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('t').scrollIntoView() }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,5000],\"mid\":true,\"ev\":\"s+ E\",\"lag\":2}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('t').scrollIntoView({behavior: 'instant'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,5000],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('f').focus() }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,6711],\"mid\":true,\"ev\":\"s+ E\",\"lag\":1}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('f').focus({preventScroll: true}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,0],\"mid\":false,\"ev\":\"\",\"lag\":null}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { location.hash = 't' }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,5000],\"mid\":true,\"ev\":\"s+ E\",\"lag\":2}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo(0, 400) }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s:box E:box\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 400, behavior: 'smooth'}) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s:box+ E:box\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTop = 400 }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s:box E:box\",\"lag\":0}"
+        }
+      ]
+    },
+    {
+      "name": "kinds-root-smooth-on-body",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo(0, 400) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('f').focus() }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,6711],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'smooth'}) }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s+ E\",\"lag\":3}"
+        }
+      ]
+    },
+    {
+      "name": "kinds-box-smooth",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo(0, 400) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s:box+ E:box\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTop = 400 }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s:box+ E:box\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollLeft = 400 }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[400,0],\"mid\":true,\"ev\":\"s:box+ E:box\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollBy(300, 400) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[300,400],\"mid\":true,\"ev\":\"s:box+ E:box\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 400, behavior: 'instant'}) }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s:box E:box\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 400, behavior: 'auto'}) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":true,\"ev\":\"s:box+ E:box\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTop = 400; BOX.scrollTop = 100 }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,100],\"mid\":true,\"ev\":\"s:box+ E:box\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('inp').focus() }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,1858],\"mid\":true,\"ev\":\"s:box+ E:box\",\"lag\":3}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('inp').scrollIntoView() }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,2000],\"mid\":true,\"ev\":\"s E s:box+ E:box\",\"lag\":-43}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('inp').scrollIntoView({behavior: 'instant'}) }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,2000],\"mid\":false,\"ev\":\"s:box E:box s E\",\"lag\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('inp').focus({preventScroll: true}) }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,0],\"mid\":false,\"ev\":\"\",\"lag\":null}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { scrollTo(0, 400) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()",
+          "value": "{\"end\":[0,400],\"mid\":false,\"ev\":\"s E\",\"lag\":0}"
+        }
+      ]
+    },
+    {
+      "name": "kinds-nested",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => document.getElementById('inp').scrollIntoView(), 120, () => [BOX.scrollTop, scrollY]); return JSON.stringify({end: s[endIndex(s)].slice(1), box0: s[0][1], ev: seq()}); })()",
+          "value": "{\"end\":[2000,3000],\"box0\":2000,\"ev\":\"s:box E:box s+ E\"}"
+        }
+      ]
+    },
+    {
+      "name": "interrupts",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); scrollTo({top: 0, behavior: 'instant'}); await frames(() => {}, 12, rooty, true); return JSON.stringify({y: scrollY, ev: seq()}); })()",
+          "value": "{\"y\":0,\"ev\":\"s+ E s\"}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => BOX.scrollTo({top: 2000, behavior: 'smooth'}), 8, boxy); BOX.scrollTop = 0; await frames(() => {}, 12, boxy, true); return JSON.stringify({y: BOX.scrollTop, ev: seq()}); })()",
+          "value": "{\"y\":0,\"ev\":\"s:box+ E:box s:box\"}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); scrollTo({top: 2000, behavior: 'instant'}); await frames(() => {}, 12, rooty, true); return JSON.stringify({y: scrollY, ev: seq()}); })()",
+          "value": "{\"y\":2000,\"ev\":\"s+ E s\"}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo({top: 300, behavior: 'smooth'}), 4); const y = scrollY; scrollTo({top: y, behavior: 'instant'}); await frames(() => {}, 40, rooty, true); return JSON.stringify({stopped: scrollY === y, ev: seq()}); })()",
+          "value": "{\"stopped\":true,\"ev\":\"s+ E\"}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); const y = scrollY; scrollBy({top: 20, behavior: 'instant'}); await frames(() => {}, 12, rooty, true); return JSON.stringify({delta: scrollY - y, ev: seq()}); })()",
+          "value": "{\"delta\":20,\"ev\":\"s+ E s\"}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); const y = scrollY; scrollBy({top: 20, behavior: 'smooth'}); const s = await frames(() => {}, 90, rooty, true); return JSON.stringify({delta: scrollY - y, ev: seq()}); })()",
+          "value": "{\"delta\":20,\"ev\":\"s+ E\"}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo({top: 100, behavior: 'smooth'}), 4); const n = EVL.length; scrollTo({top: 100, behavior: 'smooth'}); await frames(() => {}, 30, rooty, true); return JSON.stringify({y: scrollY, ev: seq()}); })()",
+          "value": "{\"y\":100,\"ev\":\"s+ E\"}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); const y = scrollY; scrollTo({top: 3000, behavior: 'smooth'}); const s = await frames(() => {}, 120, rooty, true); return JSON.stringify({from: y > 200 && y < 400, end: scrollY, ev: seq(), endIndex: endIndex(s)}); })()",
+          "value": "{\"from\":true,\"end\":3000,\"ev\":\"s+ E\",\"endIndex\":49}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); const y = scrollY; scrollTo({top: 0, behavior: 'smooth'}); const s = await frames(() => {}, 120, rooty, true); return JSON.stringify({end: scrollY, ev: seq(), endIndex: endIndex(s)}); })()",
+          "value": "{\"end\":0,\"ev\":\"s+ E\",\"endIndex\":14}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 1000, behavior: 'smooth'}); scrollTo({top: 1000, behavior: 'smooth'}); }, 90, () => [scrollY, BOX.scrollTop]); return JSON.stringify({end: s[endIndex(s)].slice(1), ev: seq()}); })()",
+          "value": "{\"end\":[1000,1000],\"ev\":\"s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box s s:box E:box E\"}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); const y = scrollY; await frames(() => BOX.scrollTop = 5, 3, rooty, true); await frames(() => {}, 100, rooty, true); return JSON.stringify({y: scrollY, ev: seq()}); })()",
+          "value": "{\"y\":2000,\"ev\":\"s+ s:box E:box s+ E\"}"
+        }
+      ]
+    },
+    {
+      "name": "retarget-plus-one",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); let n = 0; const s = await frames(() => {}, 100, () => { n++; scrollTo({top: 1000 + n, behavior: 'smooth'}); return rooty(); }); return JSON.stringify({y: [10, 30, 50, 70, 98].map(i => s[i][2]), ev: seq()}); })()",
+          "value": "{\"y\":[20,60,100,140,196],\"ev\":\"s+\"}"
+        }
+      ]
+    },
+    {
+      "name": "retarget-same",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); let n = 0; const s = await frames(() => {}, 100, () => { n++; scrollTo({top: 1000, behavior: 'smooth'}); return rooty(); }); return JSON.stringify({y: [10, 30, 50, 70, 98].map(i => s[i][2]), ev: seq()}); })()",
+          "value": "{\"y\":[615,999,1000,1000,1000],\"ev\":\"s+ E\"}"
+        }
+      ]
+    },
+    {
+      "name": "retarget-plus-ten",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); let n = 0; const s = await frames(() => {}, 100, () => { n++; scrollTo({top: 1000 + 10 * n, behavior: 'smooth'}); return rooty(); }); return JSON.stringify({y: [10, 30, 50, 70, 98].map(i => s[i][2]), ev: seq()}); })()",
+          "value": "{\"y\":[20,60,100,140,196],\"ev\":\"s+\"}"
+        }
+      ]
+    },
+    {
+      "name": "scrollend",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo(0, 400), 6); return JSON.stringify({ev: seq(), n: EVL.length}); })()",
+          "value": "{\"ev\":\"s E\",\"n\":2}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo(0, 0), 6); return JSON.stringify({ev: seq(), n: EVL.length}); })()",
+          "value": "{\"ev\":\"\",\"n\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => scrollTo(0, 10), 3); EVL.length = 0; await frames(() => scrollTo(0, 10), 6); return JSON.stringify({ev: seq(), n: EVL.length}); })()",
+          "value": "{\"ev\":\"\",\"n\":0}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => { scrollTo(0, 10); scrollTo(0, 20); BOX.scrollTo(0, 30); }, 6); return JSON.stringify({ev: seq(), n: EVL.length}); })()",
+          "value": "{\"ev\":\"s E s:box E:box\",\"n\":4}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => { BOX.scrollTo(0, 30); scrollTo(0, 20); }, 6); return JSON.stringify({ev: seq(), n: EVL.length}); })()",
+          "value": "{\"ev\":\"s:box E:box s E\",\"n\":4}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); await frames(() => { scrollTo(0, 10); setTimeout(() => scrollTo(0, 20), 40) }, 12); return JSON.stringify({ev: seq()}); })()",
+          "value": "{\"ev\":\"s E s E\"}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); let n = 0, m = 0; window.onscrollend = () => n++; document.onscrollend = () => m++; await frames(() => scrollTo(0, 5), 6); window.onscrollend = null; document.onscrollend = null; return JSON.stringify({n, m, window: 'onscrollend' in window, document: 'onscrollend' in document, element: 'onscrollend' in BOX, body: document.body.onscrollend === null}); })()",
+          "value": "{\"n\":1,\"m\":1,\"window\":true,\"document\":true,\"element\":true,\"body\":true}"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); const ev = new Event('scrollend'); return JSON.stringify([ev.bubbles, ev.cancelable, typeof ScrollEndEvent, document.createEvent('Event').type]); })()",
+          "value": "[false,false,\"undefined\",\"\"]"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); let order = []; for (const n of ['scroll', 'scrollend']) { document.addEventListener(n, e => order.push('d:' + n)); window.addEventListener(n, e => order.push('w:' + n)); document.body.addEventListener(n, e => order.push('b:' + n)); } await frames(() => scrollTo(0, 15), 6); return JSON.stringify(order); })()",
+          "value": "[\"d:scroll\",\"w:scroll\",\"d:scrollend\",\"w:scrollend\"]"
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { await fresh(); let bubbles = []; BOX.addEventListener('scrollend', e => bubbles.push(['box', e.bubbles])); document.body.addEventListener('scrollend', e => bubbles.push(['body', e.target.id])); await frames(() => BOX.scrollTo(0, 30), 6); return JSON.stringify(bubbles); })()",
+          "value": "[[\"box\",false]]"
+        }
+      ]
+    },
+    {
+      "name": "fragment-click",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify(summary()) + ' ' + location.hash",
+          "value": "{\"end\":5000,\"mid\":true,\"ev\":\"s+ E\",\"thin\":\"0:0 88:2 188:143 288:774 388:2392 488:3453 588:4030 688:4392 788:4633 888:4796 988:4902 1088:4965 1188:4995 1288:5000 1388:5000 1488:5000 1588:5000 1688:5000 1788:5000 1888:5000 1988:5000 2088:5000 2188:5000 2288:5000 2388:5000\"} #a"
+        }
+      ]
+    },
+    {
+      "name": "fragment-click-instant",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify(summary()) + ' ' + location.hash",
+          "value": "{\"end\":5000,\"mid\":false,\"ev\":\"s E\",\"thin\":\"0:0 86:5000 186:5000 286:5000 386:5000\"} #a"
+        }
+      ]
+    },
+    {
+      "name": "history-back",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify(summary()) + ' ' + location.hash",
+          "value": "{\"end\":5000,\"mid\":true,\"ev\":\"s+ E\",\"thin\":\"0:9000 72:8959 172:8610 272:7323 372:6279 472:5758 572:5448 672:5251 772:5125 872:5048 972:5010 1072:5000 1172:5000 1272:5000 1372:5000 1472:5000 1571:5000 1672:5000 1772:5000 1872:5000 1972:5000 2072:5000 2172:5000 2271:5000 2371:5000\"} #a"
+        }
+      ]
+    },
+    {
+      "name": "history-forward",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify(summary()) + ' ' + location.hash",
+          "value": "{\"end\":9000,\"mid\":true,\"ev\":\"s+ E\",\"thin\":\"0:5000 82:5041 182:5390 282:6677 382:7721 482:8242 582:8552 682:8749 782:8875 882:8952 982:8990 1082:9000 1182:9000 1282:9000 1382:9000 1482:9000 1582:9000 1682:9000 1782:9000 1882:9000 1982:9000 2082:9000 2182:9000 2282:9000 2382:9000\"} #b"
+        }
+      ]
+    },
+    {
+      "name": "history-back-instant",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify(summary()) + ' ' + location.hash",
+          "value": "{\"end\":5000,\"mid\":false,\"ev\":\"s E\",\"thin\":\"0:9000 72:5000 172:5000 272:5000 372:5000 472:5000 572:5000 672:5000 772:5000 872:5000\"} #a"
+        }
+      ]
+    },
+    {
+      "name": "reduced-motion",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify(Object.assign({mq: matchMedia('(prefers-reduced-motion: reduce)').matches}, summary())) + ' ' + location.hash",
+          "value": "{\"mq\":true,\"end\":5000,\"mid\":true,\"ev\":\"s+ E\",\"thin\":\"0:0 99:0 198:99 298:602 398:2128 498:3322 598:3953 698:4342 798:4599 898:4773 998:4887 1098:4957 1198:4992 1298:5000 1398:5000 1498:5000 1598:5000 1698:5000 1798:5000 1898:5000 1998:5000 2098:5000 2198:5000 2298:5000 2398:5000\"} #a"
+        }
+      ]
+    },
+    {
+      "name": "reduced-motion-script",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify(Object.assign({mq: matchMedia('(prefers-reduced-motion: reduce)').matches}, summary())) + ' ' + location.hash",
+          "value": "{\"mq\":true,\"end\":1000,\"mid\":true,\"ev\":\"s+ E\",\"thin\":\"0:0 94:98 194:680 294:888 394:969 494:998 594:1000 694:1000 794:1000 894:1000 994:1000 1094:1000 1194:1000 1294:1000 1394:1000 1494:1000 1594:1000 1694:1000 1794:1000 1894:1000 1994:1000 2094:1000 2194:1000 2294:1000 2394:1000\"} "
+        }
+      ]
+    },
+    {
+      "name": "wheel-1",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 54:2:0 76:7:0 93:16:0 109:29:0 126:44:0 143:62:0 159:79:0 176:94:0 193:106:0 209:114:0 226:119:0 243:120:0\",\"ev\":\"s+ E\",\"lag\":19,\"last\":[554]}"
+        }
+      ]
+    },
+    {
+      "name": "wheel-3-30",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 73:2:0 85:7:0 106:19:0 117:39:0 140:71:0 157:115:0 173:169:0 190:228:0 206:283:0 223:324:0 239:350:0 256:360:0\",\"ev\":\"s+ E\",\"lag\":22,\"last\":[618]}"
+        }
+      ]
+    },
+    {
+      "name": "wheel-3-200",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 57:2:0 78:7:0 96:17:0 112:30:0 129:46:0 145:63:0 162:81:0 178:96:0 196:107:0 212:115:0 229:119:0 245:120:0 256:122:0 279:127:0 295:136:0 312:149:0 329:165:0 345:183:0 362:200:0 378:215:0 395:227:0 411:235:0 429:239:0 446:240:0 457:242:0 479:247:0 495:256:0 512:269:0 529:285:0 545:303:0 562:320:0 578:335:0 595:347:0 612:355:0 629:359:0 645:360:0\",\"ev\":\"s+ E\",\"lag\":19,\"last\":[956]}"
+        }
+      ]
+    },
+    {
+      "name": "wheel-box",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 63:0:2 82:0:8 102:0:19 119:0:39 136:0:66 152:0:99 168:0:136 185:0:171 202:0:201 219:0:223 235:0:236 252:0:240\",\"ev\":\"s:box+ E:box\",\"lag\":20,\"last\":[582]}"
+        }
+      ]
+    },
+    {
+      "name": "wheel-css-smooth",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 70:2:0 86:7:0 103:16:0 119:28:0 136:44:0 153:61:0 169:78:0 186:93:0 203:105:0 219:114:0 236:119:0 253:120:0\",\"ev\":\"s+ E\",\"lag\":19,\"last\":[564]}"
+        }
+      ]
+    },
+    {
+      "name": "key-down",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 29:2:0 46:6:0 62:12:0 79:20:0 96:27:0 112:33:0 129:38:0 146:40:0\",\"ev\":\"s+ E\",\"lag\":2,\"last\":[179]}"
+        }
+      ]
+    },
+    {
+      "name": "key-down-3",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 31:3:0 48:7:0 64:14:0 81:23:0 98:35:0 114:51:0 131:68:0 148:86:0 164:101:0 181:112:0 197:118:0 215:120:0\",\"ev\":\"s+ E\",\"lag\":2,\"last\":[247]}"
+        }
+      ]
+    },
+    {
+      "name": "key-pagedown",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 34:43:0 50:107:0 67:194:0 84:294:0 100:388:0 117:461:0 133:507:0 150:525:0\",\"ev\":\"s+ E\",\"lag\":2,\"last\":[184]}"
+        }
+      ]
+    },
+    {
+      "name": "key-space",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 24:17:0 40:62:0 57:135:0 73:228:0 90:328:0 107:416:0 123:480:0 140:516:0 157:525:0\",\"ev\":\"s+ E\",\"lag\":1,\"last\":[174]}"
+        }
+      ]
+    },
+    {
+      "name": "key-end",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 31:1869:0 48:5077:0 64:9723:0 81:15226:0 97:20634:0 114:25041:0 131:27954:0 148:29284:0 164:29400:0\",\"ev\":\"s+ E\",\"lag\":1,\"last\":[180]}"
+        }
+      ]
+    },
+    {
+      "name": "key-box",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 99:0:1 115:0:4 132:0:10 150:0:17 166:0:24 183:0:31 200:0:36 216:0:39 233:0:40\",\"ev\":\"s:box+ E:box\",\"lag\":1,\"last\":[250]}"
+        }
+      ]
+    },
+    {
+      "name": "key-css-smooth",
+      "viewport": [
+        800,
+        600
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})",
+          "value": "{\"thin\":\"0:0:0 34:3:0 50:8:0 67:15:0 84:22:0 101:30:0 117:35:0 134:39:0 150:40:0\",\"ev\":\"s+ E\",\"lag\":2,\"last\":[183]}"
+        }
+      ]
+    }
+  ]
+}

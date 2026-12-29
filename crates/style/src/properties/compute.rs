@@ -425,6 +425,7 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         | V::BreakInside(_)
         | V::BackfaceVisibility(_)
         | V::TransformStyle(_)
+        | V::ScrollBehavior(_)
         | V::BorderImageSource(_)
         | V::BorderImageSlice(_)
         | V::BorderImageWidth(_)

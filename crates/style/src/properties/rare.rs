@@ -31,7 +31,7 @@ use crate::parse::{ParseResult, ParserContext, parse_integer};
 use crate::values::{
     BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BreakBetween,
     BreakInside, Color, FontOpticalSizing, ForcedColorAdjust, Image, LengthContext, MixBlendMode,
-    PaintOrder, PrintColorAdjust, Quotes, ScrollbarGutter, SliceEdge,
+    PaintOrder, PrintColorAdjust, Quotes, ScrollBehavior, ScrollbarGutter, SliceEdge,
     SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering, TransformStyle,
 };
 
@@ -67,6 +67,9 @@ pub struct RareStyle {
     pub backface_visibility: BackfaceVisibility,
     /// `transform-style` (the used value can be `flat`: `preserves_3d` of `swb-layout`).
     pub transform_style: TransformStyle,
+    /// `scroll-behavior`: smooth scrolls of scripts, links and the history (the root element's
+    /// value counts for the viewport).
+    pub scroll_behavior: ScrollBehavior,
 }
 
 impl Default for RareStyle {
@@ -85,6 +88,7 @@ impl Default for RareStyle {
             break_inside: BreakInside::default(),
             backface_visibility: BackfaceVisibility::default(),
             transform_style: TransformStyle::default(),
+            scroll_behavior: ScrollBehavior::default(),
         }
     }
 }
@@ -197,6 +201,7 @@ pub(crate) fn parse_longhand(
         L::BreakInside => V::BreakInside(keyword(p, BreakInside::from_ident)?),
         L::BackfaceVisibility => V::BackfaceVisibility(keyword(p, BackfaceVisibility::from_ident)?),
         L::TransformStyle => V::TransformStyle(keyword(p, TransformStyle::from_ident)?),
+        L::ScrollBehavior => V::ScrollBehavior(keyword(p, ScrollBehavior::from_ident)?),
         L::CaretColor => V::CaretColor(auto_or(p, parse_color)?),
         L::ScrollbarColor => {
             V::ScrollbarColor(auto_or(p, |p| Ok([parse_color(p)?, parse_color(p)?]))?)
@@ -241,6 +246,7 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::BreakInside(v) => r.break_inside = *v,
         V::BackfaceVisibility(v) => r.backface_visibility = *v,
         V::TransformStyle(v) => r.transform_style = *v,
+        V::ScrollBehavior(v) => r.scroll_behavior = *v,
         _ => {}
     });
 }
@@ -314,6 +320,7 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::BreakInside => r.break_inside.as_str().to_owned(),
         L::BackfaceVisibility => r.backface_visibility.as_str().to_owned(),
         L::TransformStyle => r.transform_style.as_str().to_owned(),
+        L::ScrollBehavior => r.scroll_behavior.as_str().to_owned(),
         L::CaretColor => color(i.caret_color.unwrap_or(Color::CurrentColor)),
         L::ScrollbarColor => i.scrollbar_color.map_or_else(
             || "auto".to_owned(),

@@ -1,6 +1,6 @@
 # ADR 0077: The second set of CSS properties
 
-- Status: accepted (M28 step 4: section 1; step 5: sections 2 to 9; step 6: section 10; step 7: section 11; later steps add their sections)
+- Status: accepted (M28 step 4: section 1; step 5: sections 2 to 9; step 6: section 10; step 7: section 11; step 8: section 12; later steps add their sections)
 - Date: 2026-12-29
 - Applies to: `crates/layout/src/aspect.rs`, `block.rs`, `control.rs`, `flex.rs`, `grid/mod.rs`,
   `positioned.rs` (section 1); `crates/style/src/properties/rare.rs`, `values/quotes.rs`,
@@ -9,7 +9,9 @@
   `values/border_image.rs`, `crates/paint/src/border_image.rs`, `raster/border_image.rs` (section 10);
   `crates/style/src/values/matrix4.rs`, `values/transform.rs`, `properties/transform.rs`,
   `animation/interpolate/transform.rs`, `crates/layout/src/geom.rs`, `positioned.rs`, `fragment.rs`,
-  `scroll.rs`, `crates/paint/src/display_list/builder.rs`, `raster/transform_layer.rs` (section 11)
+  `scroll.rs`, `crates/paint/src/display_list/builder.rs`, `raster/transform_layer.rs` (section 11);
+  `crates/engine/src/scroll_animation.rs`, `document/scrolling.rs`, `page/scroll.rs`,
+  `page/rendering_update.rs`, `crates/web/src/cssom_view.rs`, `host.rs` (section 12)
 - Source of the design: the swb-macos fork (CONTRIBUTORS.md), commit `dc4c69c2` (the layout part),
   as at `71049cec`. The values are those of Chromium 148 on Linux, not the fork's (Chrome 159 on
   macOS).
@@ -358,9 +360,100 @@ the transform layers. Hostile cases (`tools/swbtools/hostile_cases/transforms_3d
 singular entries, `perspective: 1px` and `0.0001px` with planes through the eye, a 3D animation on
 1,000 elements.
 
+### 12. Smooth scrolling and `scrollend` (step 8)
+
+Source: the fork's ADR 0175 section 2 and its `scroll_animation.rs` and `document/scrolling.rs`
+(commit `e03fbc72`), without its snap parts (step 9). The numbers are Chromium 148 on Linux
+(`tools/probes/smooth-scrolling.json`, three runs; the tests in `smooth_scrolling.rs`).
+
+*The property.* `scroll-behavior: auto | smooth` is a property of the rare records (section 2); it
+leaves the tables of M25 and M26. It is not inherited. `CSS.supports('scroll-behavior', 'instant')`
+is false (`instant` is a value of the `behavior` option only). The viewport takes the value of the
+root element; the value of `body` counts for nothing (`html { scroll-behavior: smooth }` smooths
+`scrollTo()`, `body { ... }` does not). Each scroll container uses its own value: the box of a page
+whose root says `smooth` scrolls at once, and one call of `scrollIntoView()` can move a box at once
+and the viewport smoothly.
+
+*What is smooth.* `behavior` of a call wins over the property (`instant` jumps, `auto` follows the
+property). Measured as smooth when the property says so, and with `behavior: "smooth"` for each:
+`scrollTo()`, `scroll()` and `scrollBy()` of the window and of elements, `scrollIntoView()`, the
+setters `scrollTop` and `scrollLeft`, `focus()` (also the scroll of a focused element in a box),
+`location.hash` and fragment links, and a traversal of the history in the same document (back and
+forward restore the offset smoothly; a load of another document restores it at once). A scroll of
+the user's (wheel, keys) is not affected by the property, as measured. `scrollBy()` counts from
+where the content is, not from the target of a running scroll. `focus({preventScroll: true})`
+scrolls nothing. `prefers-reduced-motion: reduce` changes nothing (measured with the new probe step
+`reducedMotion`; swb has no such setting).
+
+*The curve.* A smooth scroll over `d` px (the distance on the plane when both axes move) takes
+`sqrt(d) / 60` s, at most 1.5 s, with `cubic-bezier(0.4, 0, 0, 1)`: the samples of 4,000 px in
+Chromium 148 are the fork's (Chrome 159) to 1 px (frame by frame; `a_smooth_scroll_moves_as_in_chromium`, a unit test in
+`crates/engine/src/scroll_animation.rs`).
+The start: a call in an animation frame callback starts at the time of that frame, so the first
+frame after it shows 2 px of 4,000; a call from a task (a timer, an event) starts at the next
+frame, whose offset is the old one (`[0, 2, 9, 22, ...]`, the same call from a timer 1, 6 or 12 ms
+after a frame). A call with the target that the running scroll has changes nothing. Another target
+starts a new curve from where the content is (the duration comes from the new distance): a target
+that moves by 1, by 10 or by any amount in each frame advances by 2 px in each frame. Each frame is
+one step of the rendering update, before the `scroll` events and the animation frame callbacks of
+the same update. The offsets of each frame are whole device px (step 2), so each frame moves the
+pixels of the last one.
+
+*Events.* Each frame of an animation that changes the offset fires `scroll` (the viewport's first).
+`scrollend` (it bubbles for the document, not for a container; `cancelable` is false; there is no
+`ScrollEndEvent`; `onscrollend` exists on the window, the document and elements) comes:
+
+- in the frame of the `scroll` event for a scroll at once, after the `scroll` of the same target
+  (`s E s:box E:box` for two targets, one pair after the other);
+- two frames after the step that ends an animation (1 to 3 frames after its last `scroll`: the
+  last offset can be reached one step before the curve ends);
+- for an instant scroll that stops an animation: the `scrollend` of the animation, before the
+  `scroll` event of the new position, and no other (`s+ E s`); a scroll to the offset where the
+  animation stands gives `scrollend` without `scroll` in the next frame;
+- not at all for a scroll that changes nothing, and not for the animation that a new smooth scroll
+  replaces.
+
+*The wheel and the keys (the decision for the owner).* Measured in headed Chromium 148 on Linux
+(Xvfb; `xwheel` and `xkey` of the window cases): the wheel and the keys do animate. A key moves in
+150 ms with `ease-in-out` (`cubic-bezier(0.42, 0, 0.58, 1)`) whatever the distance (an arrow 40 px;
+Page Down and Space 525 px, which is 87.5 % of the viewport; End 29,400 px: all in 9 frames); keys
+that come while the content moves start the curve again from where it is, to the sum of the
+targets (three arrows 30 ms apart: 120 px in 13 frames). A wheel notch is 120 px (the GUI scrolls
+48 px per notch: backlog) and takes about 195 ms with the same curve; a notch that comes while the
+content moves starts again from where it is in about 170 ms (fit to one, two and three notches
+30 ms and 200 ms apart, within 5 px). The container under the pointer moves the same way. The
+property changes none of it. `scrollend` follows a key two frames after its end, and a wheel
+gesture about 520 ms after its last notch. The engine therefore animates both, with `Page::
+set_smooth_user_scroll(true)`, which the window sets. The default is off: the automation API and
+the tests of earlier milestones expect that `input.wheel` and `input.key` move the content at once
+(a step then reads the offset), and `scrollend` follows the scroll in the same frame. Turn it on
+with `page.setSmoothScrolling` (`docs/automation.md`); steps and `wait` run the frames. The
+probe's headless cases (no window) scroll at once in Chromium too (not measured as animated).
+
+*Where the engine decides.* `DocumentState::scroll_container` (`document/scrolling.rs`) is the one
+place that moves a container for a script, a link, the history and `reveal` (scroll into view,
+with the container's own value for each one in the chain): at once, or by starting a record in
+`ScrollAnimations`. A scroll at once stops the record of its container. The records are one per
+container, in maps by node (a page with 10,000 containers pays a constant for each lookup).
+`DocumentState::frame_time` is the time of the rendering update that runs, set by the page, for the
+start of a call from a callback.
+
+Limits: a record is at most 1.5 s long and one per container; `ended` and `cancelled` entries are
+one per container and dropped when no script runs. Hostile cases
+(`tools/swbtools/hostile_cases/smooth_scrolling.py`): a new target in each frame for 10 s, 10,000
+containers, a chain of 10,000 `scrollend` listeners that scroll again, 10,000,000 px, 10,000 calls
+in one task.
+
 ### Departures
 
 Differences that stay (reasons and numbers: the tables in the tests):
+
+- Tolerances of `smooth_scrolling.rs`, departures in effect (Chromium's frames are not exactly
+  16.67 ms apart; virtual time has no place of an input in its frame): the curve within 2 px plus
+  the slope times 1.5 ms; the lag between the last change of the offset and `scrollend` 1 to 4
+  frames against 1 to 3; a retarget within 4 px; the first frames after a call within 3 px; the
+  window cases within 12 % of the distance. The wheel durations (195 and 170 ms) and the end of a
+  gesture (520 ms) are fits, not measured rules.
 
 - `min-width: auto` of a box with a ratio and a definite height: Chromium grows the width to the
   min-content width (blocks, flex and grid containers, buttons, selects, check boxes; not with a
@@ -411,6 +504,18 @@ Differences that stay (reasons and numbers: the tables in the tests):
   same reason. The edges of planes at the scale 1.25 (2 of 316 points) and near the eye (3 of
   900 points) differ in one anti-aliased edge pixel each, by up to 96 levels of a channel. A sticky box in a 3D space is not a plane.
 
+- Step 8 (`smooth_scrolling.rs`; no row in `DEPARTURES`): the wheel and the keys scroll at once
+  unless the page sets `set_smooth_user_scroll` (the GUI does); the `scrollend` of a wheel in the
+  default mode comes in the frame of its scroll (Chromium: 520 ms after the last notch). The
+  frames of an animation sit on the grid of the page's frames: Chromium's rendering updates are
+  16.67 ms apart on average, with jitter, so the tests compare the offsets within the slope of the
+  curve times 1.5 ms. `scrollend` is 1 to 3 frames after the last `scroll` in both browsers, but
+  not always the same number in the same case (rounding of the last offsets). The curve of a wheel
+  notch that comes while the content moves is a fit (170 ms), not a measured rule; keys that come
+  while one moves keep 150 ms. The `behavior` option of `scrollTo()` and `scrollIntoView()` in a
+  hidden or removed element, and `smooth` inside frames whose parent scrolls, are not measured.
+  `find` in the page and the caret reveal of an edit scroll at once.
+
 ### Limits
 
 The growth adds no passes: the grown height comes from the layout that the box already does. The
@@ -419,6 +524,16 @@ a wrapping flex row, nested grids 50 levels deep and extreme ratios; layout resu
 item and size as before.
 
 ## Consequences
+
+- Step 8: `scroll-behavior` leaves the initial-value table (102 properties remain) and the keyword
+  table of M26. `ScrollRequest` and `EngineHost::scroll_into_view` of `swb-web` have a `motion`.
+  Four page fixtures set `scroll-behavior: smooth` (github-swb on `html`, osm-zagreb on `:root`,
+  bbc and youtube-watch on inner boxes): their static layouts and pictures do not change (the
+  snapshots are equal); the scrolls that their tests make wait for the end (the Tab order of
+  GitHub, `github_swb.rs`, runs the event loop until `Page::scrolls_running` is false). Existing
+  tests that expected `behavior: 'smooth'` to scroll at once lost their three departure rows
+  (`geometry/departures.rs`); `computed_style.rs` counts one more property (305, and 299 for the
+  place of `-webkit-mask-position-x`). The probe tool has the step `reducedMotion`.
 
 - Step 5: one page fixture changes, `wikipedia-web-browser`: its `q { quotes: '"' '"' "'" "'" }` gives
   straight quotation marks, as in Chromium (the scores of `swbtools compare --all` are the same). The

@@ -274,6 +274,21 @@ impl ShownCursor {
     }
 }
 
+/// The settings of the page of a window (not of a headless run).
+fn configure_window_page(page: &mut Page) {
+    // The window paints frames: running animations get a rendering
+    // update at each frame (ADR 0044 section 8).
+    page.set_paints_frames(true);
+    // The wheel and the keys scroll over some frames, as in Chromium's
+    // windows (ADR 0077).
+    page.set_smooth_user_scroll(true);
+    // A request for the pointer lock waits for the window's answer: it
+    // grabs the cursor (M23 step 7b, [`lock`]).
+    page.set_pointer_lock_host(swb_engine::PointerLockHost::Ask);
+    // Scrollbars take no space; overlay indicators show what scrolls.
+    page.set_scroll_indicators(true);
+}
+
 impl App {
     fn new(
         fetcher: Arc<dyn Fetcher>,
@@ -305,14 +320,7 @@ impl App {
         let mut page = Page::new(config, fonts, SIZE_WITHOUT_WINDOW, 1.0);
         crate::webgl::give_host(&mut page);
         page.set_javascript(javascript && scripts_allowed);
-        // The window paints frames: running animations get a rendering
-        // update at each frame (ADR 0044 section 8).
-        page.set_paints_frames(true);
-        // A request for the pointer lock waits for the window's answer: it
-        // grabs the cursor (M23 step 7b, [`lock`]).
-        page.set_pointer_lock_host(swb_engine::PointerLockHost::Ask);
-        // Scrollbars take no space; overlay indicators show what scrolls.
-        page.set_scroll_indicators(true);
+        configure_window_page(&mut page);
         let clipboard = clipboard::SharedClipboard::default();
         page.set_clipboard(Box::new(clipboard::SystemClipboardHandle(
             clipboard.clone(),
@@ -1587,6 +1595,25 @@ fn notice_at(now: Instant, lock: Option<Instant>, fullscreen: Option<Instant>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_page_scrolls_the_wheel_and_the_keys_smoothly() {
+        let config = PageConfig {
+            fetcher: Arc::new(swb_net::NetworkFetcher::new()),
+            notify: Arc::new(|| {}),
+            network_threads: 1,
+            scripts_allowed: false,
+        };
+        let mut page = Page::new(
+            config,
+            FontContext::for_tests(),
+            Size::new(100.0, 100.0),
+            1.0,
+        );
+        assert!(!page.smooth_user_scroll(), "off until the window asks");
+        configure_window_page(&mut page);
+        assert!(page.smooth_user_scroll());
+    }
 
     #[test]
     fn the_fullscreen_notice_gets_its_full_time_after_the_lock_notice() {

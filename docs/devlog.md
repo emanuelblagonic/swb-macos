@@ -4,6 +4,16 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 step 8, smooth scrolling
+
+- Smooth scrolls of scripts, links and the history, and `scrollend`, from
+  the fork's e03fbc72 (ADR 0077 section 12). Chromium 148 gives the
+  fork's Chrome 159 curve; its start is one frame later than the fork's.
+- Learned: Chromium on Linux animates wheel notches and key scrolls too
+  (the fork did not). The GUI now does; tests keep instant scrolls.
+  Side finding: the GUI scrolls 48 px per wheel line, Chromium 120 px per
+  notch (backlog).
+
 ## 2026-12-29: M28 step 7, 3D transforms
 
 - 3D transforms from the fork's e03fbc72 (ADR 0077 section 11): the

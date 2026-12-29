@@ -1,9 +1,9 @@
 //! The set values of the properties that swb does not support, for
 //! `getComputedStyle` only (M26 step 1, ADR 0067 amendment).
 //!
-//! `cssom/resolved/initial.rs` gives the initial value of 103 properties that
-//! swb does not parse. A page that sets one of them (`html { scroll-behavior:
-//! smooth }`) reads the value that it set in Chromium. This module keeps
+//! `cssom/resolved/initial.rs` gives the initial value of 102 properties that
+//! swb does not parse. A page that sets one of them (`html { caret-shape:
+//! block }`) reads the value that it set in Chromium. This module keeps
 //! the value for the properties whose value is one keyword of the grammar
 //! (and for the CSS-wide keywords): the declaration goes through the cascade
 //! as [`PropertyDeclaration::Keyword`] (origins, layers, specificity,
@@ -149,7 +149,6 @@ static ROWS: &[Row] = &[
     row("overflow-clip-margin", false, true, "padding-box", &[("padding-box", "0px"), ("border-box", ""), ("content-box", "")]),
     row("ruby-align", true, false, "space-around", kw!["center", "space-around", "space-between", "start"]),
     row("ruby-position", true, false, "over", kw!["over", "under"]),
-    row("scroll-behavior", false, false, "auto", kw!["auto", "smooth"]),
     row("scroll-snap-align", false, true, "none", kw!["center", "end", "none", "start"]),
     row("scroll-snap-stop", false, false, "normal", kw!["always", "normal"]),
     row("scroll-snap-type", false, true, "none", kw!["block", "both", "inline", "none", "x", "y"]),
@@ -727,24 +726,24 @@ mod tests {
 
     #[test]
     fn a_keyword_parses_in_any_case_and_other_values_follow_the_table() {
-        let (slot, row) = row_of("scroll-behavior").expect("row");
-        let smooth = u8::try_from(
+        let (slot, row) = row_of("caret-shape").expect("row");
+        let block = u8::try_from(
             row.keywords
                 .iter()
-                .position(|k| k.0 == "smooth")
+                .position(|k| k.0 == "block")
                 .expect("kw"),
         )
         .expect("fits");
         assert_eq!(
-            values("scroll-behavior", " SMOOTH "),
+            values("caret-shape", " BLOCK "),
             [PropertyDeclaration::Keyword(
                 slot,
-                KeywordValue::Keyword(smooth)
+                KeywordValue::Keyword(block)
             )]
         );
         // Not a keyword of a closed property: invalid.
-        assert!(nothing("scroll-behavior", "foo"));
-        assert!(nothing("scroll-behavior", "10px"));
+        assert!(nothing("caret-shape", "foo"));
+        assert!(nothing("caret-shape", "10px"));
         // Other values of an open property: kept as the initial value.
         let (slot, _) = row_of("scroll-snap-type").expect("row");
         assert_eq!(
@@ -756,7 +755,7 @@ mod tests {
         );
         assert!(nothing("scroll-snap-type", "foo"));
         // `var()` is valid for every property.
-        assert_eq!(values("scroll-behavior", "var(--x)").len(), 1);
+        assert_eq!(values("caret-shape", "var(--x)").len(), 1);
     }
 
     #[test]

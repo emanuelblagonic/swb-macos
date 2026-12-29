@@ -728,7 +728,14 @@ impl Page {
             let start = step.node;
             let viewport = if user { (dx, dy) } else { (0.0, 0.0) };
             scrolled = self
-                .in_frame(step.frame, |p| p.user_scroll(start, |_| (dx, dy), viewport))
+                .in_frame(step.frame, |p| {
+                    p.user_scroll(
+                        super::scroll::UserInput::Wheel,
+                        start,
+                        |_| (dx, dy),
+                        viewport,
+                    )
+                })
                 .unwrap_or(false);
             if scrolled {
                 break;

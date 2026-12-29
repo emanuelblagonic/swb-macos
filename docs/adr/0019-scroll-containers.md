@@ -285,7 +285,8 @@ from the specification, not measured.
 ### Not supported
 
 Scroll latching for wheel gestures; `overscroll-behavior`;
-`scroll-behavior: smooth` (scrolling is instant); scroll snapping;
+`scroll-behavior: smooth` (done in M28 step 8, ADR 0077 section 12: scripts, links, the history and
+`focus()` scroll over some frames; the wheel and the keys in the window too); scroll snapping;
 `scroll-padding` and `scroll-margin`; classic scrollbars that take space,
 `scrollbar-gutter` and `scrollbar-color`; `scrollbar-width: thin` (it
 draws as `auto`); dragging the

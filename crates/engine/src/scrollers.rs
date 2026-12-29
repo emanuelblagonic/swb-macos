@@ -148,6 +148,14 @@ impl Scrollers {
         true
     }
 
+    /// `offset` clamped to the range of scroll container `node` and rounded
+    /// to whole device px: where a scroll to it ends. `None` if `node` is
+    /// not a scroll container.
+    pub(crate) fn clamped(&self, node: NodeId, offset: Point) -> Option<Point> {
+        let b = self.boxes.get(&node)?;
+        Some(snap_scroll_offset_scaled(offset, b.max, self.scale))
+    }
+
     /// The offset that the user scrolls `node` to with a delta of (`dx`,
     /// `dy`): the axes with `overflow: hidden` do not move. `None` if no
     /// axis that the user can scroll can move in the direction of the

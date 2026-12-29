@@ -1483,7 +1483,10 @@ runtime (ADR 0028 section 15).
   editing_host` finds the host; the caret is `swb_paint::CaretRect` in the
   display list.
 - `page/scroll.rs`: scrolling by the user (wheel, keys) and the scroll
-  calls of the front ends, with the hover state after a scroll.
+  calls of the front ends, with the hover state after a scroll. With
+  `Page::set_smooth_user_scroll(true)` (the window) the wheel and the keys
+  start animations (`scroll_animation.rs`) instead of moving the content at
+  once.
 - `page/zoom.rs` (ADR 0063, M24 step 3): page zoom. The steps (25 to
   500 %), the map from host to zoom for the life of the page (a new
   document starts at its host's zoom, before its first layout, without
@@ -1600,6 +1603,15 @@ runtime (ADR 0028 section 15).
   text and the selection.
 - `scrollers.rs`: scroll offsets per element, scroll ranges, scroll
   chains, alignment for scroll into view.
+- `scroll_animation.rs` and `document/scrolling.rs` (M28 step 8, ADR 0077):
+  smooth scrolling. `DocumentState::scroll_container` scrolls a container
+  at once or starts an animation (`behavior` of the call or
+  `scroll-behavior`, the root element's value for the viewport);
+  `ScrollAnimations` holds the running scrolls (`sqrt(d) / 60` s with
+  `cubic-bezier(0.4, 0, 0, 1)` for scripts, links, the history and
+  `focus()`; 150 ms for a key and about 195 ms for a wheel notch with
+  `ease-in-out`) and the waiting `scrollend` events. The rendering update
+  steps them before the `scroll` events (`page/rendering_update.rs`).
 - `page/input.rs`: mouse and key events, element states, cursor, focus
   navigation, selection by mouse and keyboard.
 - `page/frame_input.rs`, `page/frame_focus.rs`, `page/frame_navigate.rs`

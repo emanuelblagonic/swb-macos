@@ -447,6 +447,10 @@ pub struct Page {
     /// then need a rendering update at each frame (or step), not only at
     /// their event times (ADR 0044 section 8).
     paints_frames: bool,
+    /// True if the wheel and the keys scroll over some frames, as in a
+    /// browser window (ADR 0077); false for an instant scroll, which the
+    /// tests of the automation API rely on. The GUI turns it on.
+    smooth_user_scroll: bool,
     /// The number of the current document: it grows with every committed
     /// document. History entries of the same document can be traversed
     /// without loading.
@@ -603,6 +607,7 @@ impl Page {
             javascript: false,
             animations: true,
             paints_frames: false,
+            smooth_user_scroll: false,
             document_number: 0,
             view,
             zoom: zoom::ZoomState::new(viewport, scale),
@@ -680,6 +685,18 @@ impl Page {
         // of feature 7b); the documents see it at their next layout, list or
         // scroll.
         self.maker.media.set_viewport_rule(paints);
+    }
+
+    /// Says whether the wheel and the keys scroll over some frames (as
+    /// Chromium's windows do, measured in Chromium 148: a key in 150 ms, a
+    /// wheel notch in about 195 ms) or at once (the default). ADR 0077.
+    pub fn set_smooth_user_scroll(&mut self, smooth: bool) {
+        self.smooth_user_scroll = smooth;
+    }
+
+    /// True if the wheel and the keys scroll over some frames.
+    pub fn smooth_user_scroll(&self) -> bool {
+        self.smooth_user_scroll
     }
 
     // ----- JavaScript setting -----
@@ -1042,7 +1059,7 @@ impl Page {
             let fragment_target = self.set_target(commit.url.fragment());
             self.set_document_url(commit.url.clone());
             if !manual_scroll {
-                self.scroll_to(scroll);
+                self.restore_scroll(scroll);
             }
             self.focus_fragment_target(fragment_target);
             self.sync_history_info();

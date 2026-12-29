@@ -1,0 +1,827 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "property",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}html{scroll-behavior:smooth}#box{scroll-behavior:inherit}.c{scroll-behavior:smooth}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "[getComputedStyle(document.documentElement).scrollBehavior, getComputedStyle(document.body).scrollBehavior, getComputedStyle(BOX).scrollBehavior]"
+    },
+    {
+     "js": "(() => { const d = document.createElement('div'); document.body.append(d); const out = []; for (const v of ['smooth', 'auto', 'instant', 'SMOOTH', 'bogus', 'inherit', 'initial', 'unset', 'smooth smooth', '']) { d.style.scrollBehavior = 'auto'; d.style.scrollBehavior = v; out.push(d.style.scrollBehavior); } d.remove(); return out; })()"
+    },
+    {
+     "js": "['smooth', 'auto', 'instant', 'inherit', 'bogus', ''].map(v => CSS.supports('scroll-behavior', v))"
+    },
+    {
+     "js": "(() => { const d = document.createElement('div'); const p = document.createElement('div'); p.style.scrollBehavior = 'smooth'; p.append(d); document.body.append(p); const r = [getComputedStyle(p).scrollBehavior, getComputedStyle(d).scrollBehavior]; d.style.scrollBehavior = 'inherit'; r.push(getComputedStyle(d).scrollBehavior); p.remove(); return r; })()"
+    },
+    {
+     "js": "(() => { const d = document.createElement('div'); document.body.append(d); d.style.cssText = 'scroll-behavior: smooth'; const a = d.style.cssText; d.style.setProperty('scroll-behavior', 'instant'); const b = d.style.cssText; d.remove(); return [a, b, document.documentElement.style.scrollBehavior]; })()"
+    }
+   ]
+  },
+  {
+   "name": "curve-100",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 100, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "curve-400",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 400, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "curve-1000",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 1000, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "curve-4000",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 4000, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "curve-9000",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 9000, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "curve-20000",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 20000, behavior: 'smooth'}), 120); return JSON.stringify({end: endIndex(s), y: s.slice(0, 80).map(x => x[2]), t: s.slice(0, 80).map(x => x[0]), ev: seq(), lag: lag()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "start-in-frame",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => scrollTo({top: 4000, behavior: 'smooth'}), 8); return JSON.stringify(s.map(x => x[2])); })()"
+    }
+   ]
+  },
+  {
+   "name": "start-in-timer",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); await raf(); const s = await new Promise(res => setTimeout(async () => { scrollTo({top: 4000, behavior: 'smooth'}); const out = []; for (let i = 0; i < 8; i++) { await raf(); out.push(scrollY); } res(out); }, 5)); return JSON.stringify(s); })()"
+    }
+   ]
+  },
+  {
+   "name": "kinds",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'smooth'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, left: 300, behavior: 'smooth'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scroll({top: 400, behavior: 'smooth'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollBy({top: 400, behavior: 'smooth'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'instant'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'auto'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo(0, 400) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.documentElement.scrollTop = 400 }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 0, behavior: 'smooth'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('t').scrollIntoView({behavior: 'smooth'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('t').scrollIntoView({behavior: 'smooth', block: 'center'}) }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('t').scrollIntoView({behavior: 'instant'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('f').focus() }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 400, behavior: 'smooth'}) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollBy({top: 400, left: 300, behavior: 'smooth'}) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 400, behavior: 'instant'}) }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTop = 400 }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 100000, behavior: 'smooth'}) }, 120, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "kinds-root-smooth",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}html{scroll-behavior:smooth}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo(0, 400) }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'instant'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'auto'}) }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollBy(0, 400) }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.documentElement.scrollTop = 400 }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.scrollingElement.scrollTo(0, 400) }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.body.scrollTop = 400 }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('t').scrollIntoView() }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('t').scrollIntoView({behavior: 'instant'}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('f').focus() }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('f').focus({preventScroll: true}) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { location.hash = 't' }, 100, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo(0, 400) }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 400, behavior: 'smooth'}) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTop = 400 }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "kinds-root-smooth-on-body",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}body{scroll-behavior:smooth}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo(0, 400) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('f').focus() }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo({top: 400, behavior: 'smooth'}) }, 60, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "kinds-box-smooth",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}#box{scroll-behavior:smooth}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo(0, 400) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTop = 400 }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollLeft = 400 }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollBy(300, 400) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 400, behavior: 'instant'}) }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 400, behavior: 'auto'}) }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTop = 400; BOX.scrollTop = 100 }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('inp').focus() }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('inp').scrollIntoView() }, 60, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('inp').scrollIntoView({behavior: 'instant'}) }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { document.getElementById('inp').focus({preventScroll: true}) }, 10, boxy); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { scrollTo(0, 400) }, 10, rooty); return JSON.stringify({end: s[endIndex(s)].slice(1), mid: s.some(x => x[1] > 0 && x[1] < s[s.length - 1][1] || x[2] > 0 && x[2] < s[s.length - 1][2]), ev: seq(), lag: lag()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "kinds-nested",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}html{scroll-behavior:smooth}#box{top:3000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => document.getElementById('inp').scrollIntoView(), 120, () => [BOX.scrollTop, scrollY]); return JSON.stringify({end: s[endIndex(s)].slice(1), box0: s[0][1], ev: seq()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "interrupts",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); scrollTo({top: 0, behavior: 'instant'}); await frames(() => {}, 12, rooty, true); return JSON.stringify({y: scrollY, ev: seq()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => BOX.scrollTo({top: 2000, behavior: 'smooth'}), 8, boxy); BOX.scrollTop = 0; await frames(() => {}, 12, boxy, true); return JSON.stringify({y: BOX.scrollTop, ev: seq()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); scrollTo({top: 2000, behavior: 'instant'}); await frames(() => {}, 12, rooty, true); return JSON.stringify({y: scrollY, ev: seq()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo({top: 300, behavior: 'smooth'}), 4); const y = scrollY; scrollTo({top: y, behavior: 'instant'}); await frames(() => {}, 40, rooty, true); return JSON.stringify({stopped: scrollY === y, ev: seq()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); const y = scrollY; scrollBy({top: 20, behavior: 'instant'}); await frames(() => {}, 12, rooty, true); return JSON.stringify({delta: scrollY - y, ev: seq()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); const y = scrollY; scrollBy({top: 20, behavior: 'smooth'}); const s = await frames(() => {}, 90, rooty, true); return JSON.stringify({delta: scrollY - y, ev: seq()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo({top: 100, behavior: 'smooth'}), 4); const n = EVL.length; scrollTo({top: 100, behavior: 'smooth'}); await frames(() => {}, 30, rooty, true); return JSON.stringify({y: scrollY, ev: seq()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); const y = scrollY; scrollTo({top: 3000, behavior: 'smooth'}); const s = await frames(() => {}, 120, rooty, true); return JSON.stringify({from: y > 200 && y < 400, end: scrollY, ev: seq(), endIndex: endIndex(s)}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); const y = scrollY; scrollTo({top: 0, behavior: 'smooth'}); const s = await frames(() => {}, 120, rooty, true); return JSON.stringify({end: scrollY, ev: seq(), endIndex: endIndex(s)}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const s = await frames(() => { BOX.scrollTo({top: 1000, behavior: 'smooth'}); scrollTo({top: 1000, behavior: 'smooth'}); }, 90, () => [scrollY, BOX.scrollTop]); return JSON.stringify({end: s[endIndex(s)].slice(1), ev: seq()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo({top: 2000, behavior: 'smooth'}), 8); const y = scrollY; await frames(() => BOX.scrollTop = 5, 3, rooty, true); await frames(() => {}, 100, rooty, true); return JSON.stringify({y: scrollY, ev: seq()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "retarget-plus-one",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); let n = 0; const s = await frames(() => {}, 100, () => { n++; scrollTo({top: 1000 + n, behavior: 'smooth'}); return rooty(); }); return JSON.stringify({y: [10, 30, 50, 70, 98].map(i => s[i][2]), ev: seq()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "retarget-same",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); let n = 0; const s = await frames(() => {}, 100, () => { n++; scrollTo({top: 1000, behavior: 'smooth'}); return rooty(); }); return JSON.stringify({y: [10, 30, 50, 70, 98].map(i => s[i][2]), ev: seq()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "retarget-plus-ten",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); let n = 0; const s = await frames(() => {}, 100, () => { n++; scrollTo({top: 1000 + 10 * n, behavior: 'smooth'}); return rooty(); }); return JSON.stringify({y: [10, 30, 50, 70, 98].map(i => s[i][2]), ev: seq()}); })()"
+    }
+   ]
+  },
+  {
+   "name": "scrollend",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px;width:4000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:3000px;height:9000px;position:relative}#inp{position:absolute;top:2000px;left:50px;width:10px;height:10px}#t{position:absolute;top:5000px;left:0;width:10px;height:10px}#f{position:absolute;top:7000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script></body></html>",
+   "measure": [
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo(0, 400), 6); return JSON.stringify({ev: seq(), n: EVL.length}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo(0, 0), 6); return JSON.stringify({ev: seq(), n: EVL.length}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => scrollTo(0, 10), 3); EVL.length = 0; await frames(() => scrollTo(0, 10), 6); return JSON.stringify({ev: seq(), n: EVL.length}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => { scrollTo(0, 10); scrollTo(0, 20); BOX.scrollTo(0, 30); }, 6); return JSON.stringify({ev: seq(), n: EVL.length}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => { BOX.scrollTo(0, 30); scrollTo(0, 20); }, 6); return JSON.stringify({ev: seq(), n: EVL.length}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); await frames(() => { scrollTo(0, 10); setTimeout(() => scrollTo(0, 20), 40) }, 12); return JSON.stringify({ev: seq()}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); let n = 0, m = 0; window.onscrollend = () => n++; document.onscrollend = () => m++; await frames(() => scrollTo(0, 5), 6); window.onscrollend = null; document.onscrollend = null; return JSON.stringify({n, m, window: 'onscrollend' in window, document: 'onscrollend' in document, element: 'onscrollend' in BOX, body: document.body.onscrollend === null}); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); const ev = new Event('scrollend'); return JSON.stringify([ev.bubbles, ev.cancelable, typeof ScrollEndEvent, document.createEvent('Event').type]); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); let order = []; for (const n of ['scroll', 'scrollend']) { document.addEventListener(n, e => order.push('d:' + n)); window.addEventListener(n, e => order.push('w:' + n)); document.body.addEventListener(n, e => order.push('b:' + n)); } await frames(() => scrollTo(0, 15), 6); return JSON.stringify(order); })()"
+    },
+    {
+     "js": "(async () => { await fresh(); let bubbles = []; BOX.addEventListener('scrollend', e => bubbles.push(['box', e.bubbles])); document.body.addEventListener('scrollend', e => bubbles.push(['body', e.target.id])); await frames(() => BOX.scrollTo(0, 30), 6); return JSON.stringify(bubbles); })()"
+    }
+   ]
+  },
+  {
+   "name": "fragment-click",
+   "html": "<!DOCTYPE html><html><head><style>html{scroll-behavior:smooth}body{margin:0;height:30000px}#a{position:absolute;top:5000px}#b{position:absolute;top:9000px}#box{display:none}</style></head><body><a id=l1 href='#a' style='position:fixed;top:0;left:0;width:100px;height:30px;display:block'>a</a><a id=l2 href='#b' style='position:fixed;top:40px;left:0;width:100px;height:30px;display:block'>b</a><div id=a>A</div><div id=b>B</div><div id=box></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY)]); if (++k < n) requestAnimationFrame(tick); })(); }\nfunction thin() { return REC.filter((_, i) => i % 6 == 0).map(x => x.join(':')).join(' '); }\nfunction summary() { const ys = REC.map(x => x[1]); const end = ys[ys.length - 1]; return {end, mid: ys.some(y => y > Math.min(ys[0], end) && y < Math.max(ys[0], end)), ev: seq(), thin: thin()}; }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(150)"
+    },
+    {
+     "click": "#l1"
+    },
+    {
+     "wait": 2500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify(summary()) + ' ' + location.hash"
+    }
+   ]
+  },
+  {
+   "name": "fragment-click-instant",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#a{position:absolute;top:5000px}#b{position:absolute;top:9000px}#box{display:none}</style></head><body><a id=l1 href='#a' style='position:fixed;top:0;left:0;width:100px;height:30px;display:block'>a</a><a id=l2 href='#b' style='position:fixed;top:40px;left:0;width:100px;height:30px;display:block'>b</a><div id=a>A</div><div id=b>B</div><div id=box></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY)]); if (++k < n) requestAnimationFrame(tick); })(); }\nfunction thin() { return REC.filter((_, i) => i % 6 == 0).map(x => x.join(':')).join(' '); }\nfunction summary() { const ys = REC.map(x => x[1]); const end = ys[ys.length - 1]; return {end, mid: ys.some(y => y > Math.min(ys[0], end) && y < Math.max(ys[0], end)), ev: seq(), thin: thin()}; }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(30)"
+    },
+    {
+     "click": "#l1"
+    },
+    {
+     "wait": 600
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify(summary()) + ' ' + location.hash"
+    }
+   ]
+  },
+  {
+   "name": "history-back",
+   "html": "<!DOCTYPE html><html><head><style>html{scroll-behavior:smooth}body{margin:0;height:30000px}#a{position:absolute;top:5000px}#b{position:absolute;top:9000px}#box{display:none}</style></head><body><a id=l1 href='#a' style='position:fixed;top:0;left:0;width:100px;height:30px;display:block'>a</a><a id=l2 href='#b' style='position:fixed;top:40px;left:0;width:100px;height:30px;display:block'>b</a><div id=a>A</div><div id=b>B</div><div id=box></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY)]); if (++k < n) requestAnimationFrame(tick); })(); }\nfunction thin() { return REC.filter((_, i) => i % 6 == 0).map(x => x.join(':')).join(' '); }\nfunction summary() { const ys = REC.map(x => x[1]); const end = ys[ys.length - 1]; return {end, mid: ys.some(y => y > Math.min(ys[0], end) && y < Math.max(ys[0], end)), ev: seq(), thin: thin()}; }\n</script></body></html>",
+   "steps": [
+    {
+     "click": "#l1"
+    },
+    {
+     "wait": 2500
+    },
+    {
+     "click": "#l2"
+    },
+    {
+     "wait": 2500
+    },
+    {
+     "eval": "startRec(150)"
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 2500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify(summary()) + ' ' + location.hash"
+    }
+   ]
+  },
+  {
+   "name": "history-forward",
+   "html": "<!DOCTYPE html><html><head><style>html{scroll-behavior:smooth}body{margin:0;height:30000px}#a{position:absolute;top:5000px}#b{position:absolute;top:9000px}#box{display:none}</style></head><body><a id=l1 href='#a' style='position:fixed;top:0;left:0;width:100px;height:30px;display:block'>a</a><a id=l2 href='#b' style='position:fixed;top:40px;left:0;width:100px;height:30px;display:block'>b</a><div id=a>A</div><div id=b>B</div><div id=box></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY)]); if (++k < n) requestAnimationFrame(tick); })(); }\nfunction thin() { return REC.filter((_, i) => i % 6 == 0).map(x => x.join(':')).join(' '); }\nfunction summary() { const ys = REC.map(x => x[1]); const end = ys[ys.length - 1]; return {end, mid: ys.some(y => y > Math.min(ys[0], end) && y < Math.max(ys[0], end)), ev: seq(), thin: thin()}; }\n</script></body></html>",
+   "steps": [
+    {
+     "click": "#l1"
+    },
+    {
+     "wait": 2500
+    },
+    {
+     "click": "#l2"
+    },
+    {
+     "wait": 2500
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 2500
+    },
+    {
+     "eval": "startRec(150)"
+    },
+    {
+     "forward": true
+    },
+    {
+     "wait": 2500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify(summary()) + ' ' + location.hash"
+    }
+   ]
+  },
+  {
+   "name": "history-back-instant",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#a{position:absolute;top:5000px}#b{position:absolute;top:9000px}#box{display:none}</style></head><body><a id=l1 href='#a' style='position:fixed;top:0;left:0;width:100px;height:30px;display:block'>a</a><a id=l2 href='#b' style='position:fixed;top:40px;left:0;width:100px;height:30px;display:block'>b</a><div id=a>A</div><div id=b>B</div><div id=box></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY)]); if (++k < n) requestAnimationFrame(tick); })(); }\nfunction thin() { return REC.filter((_, i) => i % 6 == 0).map(x => x.join(':')).join(' '); }\nfunction summary() { const ys = REC.map(x => x[1]); const end = ys[ys.length - 1]; return {end, mid: ys.some(y => y > Math.min(ys[0], end) && y < Math.max(ys[0], end)), ev: seq(), thin: thin()}; }\n</script></body></html>",
+   "steps": [
+    {
+     "click": "#l1"
+    },
+    {
+     "wait": 400
+    },
+    {
+     "click": "#l2"
+    },
+    {
+     "wait": 400
+    },
+    {
+     "eval": "startRec(60)"
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 1000
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify(summary()) + ' ' + location.hash"
+    }
+   ]
+  },
+  {
+   "name": "reduced-motion",
+   "html": "<!DOCTYPE html><html><head><style>html{scroll-behavior:smooth}body{margin:0;height:30000px}#a{position:absolute;top:5000px}#b{position:absolute;top:9000px}#box{display:none}</style></head><body><a id=l1 href='#a' style='position:fixed;top:0;left:0;width:100px;height:30px;display:block'>a</a><a id=l2 href='#b' style='position:fixed;top:40px;left:0;width:100px;height:30px;display:block'>b</a><div id=a>A</div><div id=b>B</div><div id=box></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY)]); if (++k < n) requestAnimationFrame(tick); })(); }\nfunction thin() { return REC.filter((_, i) => i % 6 == 0).map(x => x.join(':')).join(' '); }\nfunction summary() { const ys = REC.map(x => x[1]); const end = ys[ys.length - 1]; return {end, mid: ys.some(y => y > Math.min(ys[0], end) && y < Math.max(ys[0], end)), ev: seq(), thin: thin()}; }\n</script></body></html>",
+   "steps": [
+    {
+     "reducedMotion": "reduce"
+    },
+    {
+     "eval": "startRec(150)"
+    },
+    {
+     "click": "#l1"
+    },
+    {
+     "wait": 2500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify(Object.assign({mq: matchMedia('(prefers-reduced-motion: reduce)').matches}, summary())) + ' ' + location.hash"
+    }
+   ]
+  },
+  {
+   "name": "reduced-motion-script",
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#a{position:absolute;top:5000px}#b{position:absolute;top:9000px}#box{display:none}</style></head><body><a id=l1 href='#a' style='position:fixed;top:0;left:0;width:100px;height:30px;display:block'>a</a><a id=l2 href='#b' style='position:fixed;top:40px;left:0;width:100px;height:30px;display:block'>b</a><div id=a>A</div><div id=b>B</div><div id=box></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY)]); if (++k < n) requestAnimationFrame(tick); })(); }\nfunction thin() { return REC.filter((_, i) => i % 6 == 0).map(x => x.join(':')).join(' '); }\nfunction summary() { const ys = REC.map(x => x[1]); const end = ys[ys.length - 1]; return {end, mid: ys.some(y => y > Math.min(ys[0], end) && y < Math.max(ys[0], end)), ev: seq(), thin: thin()}; }\n</script></body></html>",
+   "steps": [
+    {
+     "reducedMotion": "reduce"
+    },
+    {
+     "eval": "startRec(150), scrollTo({top: 1000, behavior: 'smooth'})"
+    },
+    {
+     "wait": 2500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify(Object.assign({mq: matchMedia('(prefers-reduced-motion: reduce)').matches}, summary())) + ' ' + location.hash"
+    }
+   ]
+  },
+  {
+   "name": "wheel-1",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(100)"
+    },
+    {
+     "xwheel": 1,
+     "at": [
+      600,
+      300
+     ],
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "wheel-3-30",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(100)"
+    },
+    {
+     "xwheel": 3,
+     "at": [
+      600,
+      300
+     ],
+     "interval_ms": 30,
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "wheel-3-200",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(150)"
+    },
+    {
+     "xwheel": 3,
+     "at": [
+      600,
+      300
+     ],
+     "interval_ms": 200,
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "wheel-box",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(100)"
+    },
+    {
+     "xwheel": 2,
+     "at": [
+      200,
+      200
+     ],
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "wheel-css-smooth",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}html{scroll-behavior:smooth}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(100)"
+    },
+    {
+     "xwheel": 1,
+     "at": [
+      600,
+      300
+     ],
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "key-down",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(100)"
+    },
+    {
+     "xkey": "Down",
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "key-down-3",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(100)"
+    },
+    {
+     "xkey": "Down",
+     "settle": 30
+    },
+    {
+     "xkey": "Down",
+     "settle": 30
+    },
+    {
+     "xkey": "Down",
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "key-pagedown",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(100)"
+    },
+    {
+     "xkey": "Next",
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "key-space",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(100)"
+    },
+    {
+     "xkey": "space",
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "key-end",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(150)"
+    },
+    {
+     "xkey": "End",
+     "settle": 2500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "key-box",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(100)"
+    },
+    {
+     "click": "#box"
+    },
+    {
+     "xkey": "Down",
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  },
+  {
+   "name": "key-css-smooth",
+   "window": true,
+   "html": "<!DOCTYPE html><html><head><style>body{margin:0;height:30000px}#box{position:absolute;top:100px;left:100px;width:300px;height:300px;overflow:auto}#in{width:100px;height:9000px}html{scroll-behavior:smooth}</style></head><body><div id=box><div id=in><input id=inp></div></div><div id=t></div><input id=f><script>\nvar EVL = [], T0 = performance.now();\nfunction raf() { return new Promise(r => requestAnimationFrame(r)); }\nfunction sleep(ms) { return new Promise(r => setTimeout(r, ms)); }\nconst BOX = document.getElementById('box');\nfor (const n of ['scroll', 'scrollend']) {\n  window.addEventListener(n, e => EVL.push([performance.now() - T0, n, e.target === document ? 'doc' : e.target.id]));\n  BOX.addEventListener(n, e => EVL.push([performance.now() - T0, n, 'box']));\n}\nfunction boxy() { return [BOX.scrollLeft, BOX.scrollTop]; }\nfunction rooty() { return [scrollX, scrollY]; }\n// Back to the top at once, and quiet.\nasync function fresh() {\n  BOX.style.scrollBehavior = '';\n  scrollTo({top: 0, left: 0, behavior: 'instant'}); BOX.scrollTo({top: 0, left: 0, behavior: 'instant'});\n  await sleep(600); EVL.length = 0; T0 = performance.now();\n  if (scrollY || scrollX || BOX.scrollTop || BOX.scrollLeft) throw new Error('not at the top: ' + scrollY);\n}\n// f() runs in the frame callback (after a frame); then [t, ...get()] of each of n frames.\nasync function frames(f, n, get, keep) {\n  get = get || rooty;\n  await raf(); if (!keep) { EVL.length = 0; T0 = performance.now(); }\n  f();\n  const out = []; let t0;\n  for (let i = 0; i < n; i++) { const t = await raf(); if (t0 === undefined) t0 = t; out.push([Math.round(t - t0), ...get()]); }\n  return out;\n}\n// The frame at which the position stays.\nfunction endIndex(s) { let k = s.length - 1; while (k > 0 && String(s[k - 1].slice(1)) === String(s[k].slice(1))) k--; return k; }\n// The events as a string: runs of `scroll` are `s`, `scrollend` is `E`, the target after a colon where it is not the document.\nfunction seq() {\n  let out = '';\n  for (const [, n, target] of EVL) {\n    const c = (n === 'scroll' ? 's' : 'E') + (target === 'doc' ? '' : ':' + target);\n    if (!out.endsWith(c) && !out.endsWith(c + '+')) out += (out ? ' ' : '') + c;\n    else if (n === 'scroll' && !out.endsWith('+')) out += '+';\n  }\n  return out;\n}\n// Frames between the last `scroll` and the first `scrollend` after it.\nfunction lag() {\n  const ends = EVL.filter(e => e[1] === 'scrollend'); const scrolls = EVL.filter(e => e[1] === 'scroll');\n  if (!ends.length || !scrolls.length) return null;\n  return Math.round((ends[0][0] - scrolls[scrolls.length - 1][0]) / (1000 / 60));\n}\nasync function after(ms) { await sleep(ms); }\n</script><script>\nvar REC = [];\nfunction startRec(n) { REC.length = 0; EVL.length = 0; T0 = performance.now(); let k = 0; (function tick() { REC.push([Math.round(performance.now() - T0), Math.round(scrollY * 100) / 100, BOX.scrollTop]); if (++k < n) requestAnimationFrame(tick); })(); }\n// The frames in which the position changed: time:y:box.\nfunction thin() { let prev = null; const out = []; REC.forEach(x => { const key = x[1] + ',' + x[2]; if (key !== prev) out.push(x.join(':')); prev = key; }); return out.join(' '); }\n</script></body></html>",
+   "steps": [
+    {
+     "eval": "startRec(100)"
+    },
+    {
+     "xkey": "Down",
+     "settle": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "JSON.stringify({thin: thin(), ev: seq(), lag: lag(), last: EVL.filter(e => e[1] == 'scrollend').map(e => Math.round(e[0]))})"
+    }
+   ]
+  }
+ ]
+}
