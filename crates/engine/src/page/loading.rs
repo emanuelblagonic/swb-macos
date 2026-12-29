@@ -435,10 +435,8 @@ impl Page {
             return Err(essence.to_owned());
         };
         parsed.referrer_policy = swb_net::ReferrerPolicy::of_response(&response.headers);
-        if super::frame_load::REFRESHES_PAGES {
-            let values: Vec<&str> = response.headers.get_all("refresh").collect();
-            parsed.refresh = (!values.is_empty()).then(|| values.join(", "));
-        }
+        let values: Vec<&str> = response.headers.get_all("refresh").collect();
+        parsed.refresh = (!values.is_empty()).then(|| values.join(", "));
         Ok((parsed, images))
     }
 
@@ -504,6 +502,17 @@ impl Page {
         self.state = LoadState::Failed;
     }
 
+    /// Drops the document with its script runtime and its frames: its web fonts leave the
+    /// font context.
+    fn drop_document(&mut self) {
+        self.script = None;
+        self.agents.reset();
+        self.doc = None;
+        self.reset_frames();
+        self.lent = false;
+        self.fonts.reset_web_fonts();
+    }
+
     /// Commits the pending navigation with the document `parsed`. `images`
     /// contains images that are already loaded.
     fn set_document(&mut self, parsed: Parsed, url: Url, images: Images) {
@@ -515,6 +524,9 @@ impl Page {
         let (creator_origin, creator_url) = creator_of_blank(&url, initiator.as_ref());
         let cache = pending.map(|p| p.cache).unwrap_or_default();
         self.loader.set_cache_mode(cache);
+        let sent = pending
+            .and_then(|p| p.sent_referrer.as_ref())
+            .map_or(swb_net::Sent::NoHop, |slot| slot.get());
         let scroll_target = self.commit_navigation(&url);
         // The old document and its frames see `pagehide` and `unload` first.
         self.unload_frames();
@@ -531,14 +543,7 @@ impl Page {
         // Completions that waited for a rendering update belong to the old
         // document.
         self.held = super::completions::HeldCompletions::default();
-        // The old document goes first, with its script runtime and its
-        // frames: its web fonts leave the font context.
-        self.script = None;
-        self.agents.reset();
-        self.doc = None;
-        self.reset_frames();
-        self.lent = false;
-        self.fonts.reset_web_fonts();
+        self.drop_document();
         self.url = Some(url.clone());
         // The pointer stays where it is; the next mouse movement updates the
         // hover state for the new document.
@@ -605,7 +610,10 @@ impl Page {
         doc.user_activation = top.activation;
         doc.activation_seq = top.activation_seq;
         doc.activations = Rc::clone(&self.maker.activations);
-        doc.referrer = initiator.map_or_else(String::new, |i| i.referrer(doc.url()));
+        // `document.referrer` is the header of the last hop (Referrer Policy, "set the
+        // referrer of the document"); a document that no request made computes it.
+        doc.referrer = crate::referrer::document_referrer(sent)
+            .unwrap_or_else(|| initiator.map_or_else(String::new, |i| i.referrer(doc.url())));
         doc.dialogs = Some(Rc::clone(&self.maker.dialogs));
         self.maker.dialogs.page_changed(&doc.origin());
         doc.workers = Some(Arc::clone(self.workers.pool()));

@@ -169,7 +169,7 @@ impl Document {
         if disabled {
             return Err(AttachError::Disabled);
         }
-        // Step 4.
+        // Step 4: a declarative root of the same mode is used again.
         if element.is_shadow_host() {
             return self
                 .reuse_declarative(host, init.mode)?

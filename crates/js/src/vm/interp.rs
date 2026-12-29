@@ -630,6 +630,10 @@ impl Runtime {
                                 put!(dst, value);
                                 continue;
                             }
+                            if let Some(value) = self.heap.typed_index_get_fast(object, index) {
+                                put!(dst, value);
+                                continue;
+                            }
                             let found = tri!(self.get_property(target, key));
                             lookup!(dst, found);
                             continue;
@@ -726,13 +730,16 @@ impl Runtime {
                     // `undefined` past its end (`Heap::index_get_fast`).
                     if let (Value::Object(object), Value::Int(index)) = (target, key_value)
                         && index >= 0
-                        && let Some(value) = self
-                            .heap
-                            .index_get_fast(object, index as u32)
-                            .or_else(|| self.heap.typed_index_get_fast(object, index as u32))
                     {
-                        put!(dst, value);
-                        continue;
+                        if let Some(value) = self.heap.index_get_fast(object, index as u32) {
+                            put!(dst, value);
+                            continue;
+                        }
+                        // The elements of a typed array (out of line).
+                        if let Some(value) = self.heap.typed_index_get_fast(object, index as u32) {
+                            put!(dst, value);
+                            continue;
+                        }
                     }
                     save!();
                     let key = match key_value {

@@ -1,7 +1,9 @@
 //! The rows of the Chromium probe cases that several engine tests check
 //! (`cascade_layers.rs`, `container_queries.rs`, `css_small_features.rs`,
 //! `shadow_rendering.rs`, `top_layer.rs`, `backdrop_filter.rs`,
-//! `inline_alignment.rs`, `clip_path.rs`, `svg_text_dash.rs`, `smil.rs`): `ink`
+//! `inline_alignment.rs`, `clip_path.rs`, `svg_text_dash.rs`, `smil.rs`,
+//! `css_conic_gradient.rs`, `img_radius_clip.rs`, `exif_orientation.rs`,
+//! `static_position_align.rs`): `ink`
 //! areas and `ink` rows, `pixels` rows, `boxes` rows (border boxes, within a
 //! tolerance), `style` rows (computed values), and the loading of a probe
 //! file with Chromium's answers. Each test keeps its own `js` rows, its
@@ -11,6 +13,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::Value;
 use swb_engine::{Page, Pixmap, Size};
@@ -51,7 +54,8 @@ impl CaseSite {
         self
     }
 
-    /// The same site that also serves `data:` URLs.
+    /// The same site that also serves `data:` URLs and the `blob:` URLs that
+    /// the page made (the document gives such a request its content).
     pub(crate) fn with_data_urls(mut self) -> CaseSite {
         self.data_urls = true;
         self
@@ -60,7 +64,7 @@ impl CaseSite {
 
 impl Fetcher for CaseSite {
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
-        if self.data_urls && request.url.scheme() == "data" {
+        if self.data_urls && matches!(request.url.scheme(), "data" | "blob") {
             return NetworkFetcher::new().fetch(request);
         }
         let url = request.url.as_str();
@@ -356,6 +360,19 @@ pub(crate) fn pixels_row(
     result: &Value,
     limit: impl Fn([i64; 2], &[i32]) -> Option<i32>,
 ) -> Option<String> {
+    pixels_row_count(case, row, pixmap, result, limit).map(|(_, text)| text)
+}
+
+/// [`pixels_row`] with the number of points that differ, for a test that lets a few
+/// points differ.
+#[allow(clippy::cast_possible_truncation)]
+pub(crate) fn pixels_row_count(
+    case: &str,
+    row: usize,
+    pixmap: &Pixmap,
+    result: &Value,
+    limit: impl Fn([i64; 2], &[i32]) -> Option<i32>,
+) -> Option<(usize, String)> {
     let area = area_of(result);
     let (left, top) = (area[0].round() as i64, area[1].round() as i64);
     let points = result["points"].as_array().unwrap();
@@ -384,11 +401,22 @@ pub(crate) fn pixels_row(
     }
     (!bad.is_empty()).then(|| {
         let shown: Vec<String> = bad.iter().take(6).cloned().collect();
-        format!(
+        let text = format!(
             "{case} #{row} pixels: {} of {} points differ: {}",
             bad.len(),
             points.len(),
             shown.join("; ")
-        )
+        );
+        (bad.len(), text)
     })
+}
+
+/// The screenshot of a case page at device scale 2, loaded and settled, for the tests of
+/// `pixels` rows.
+pub(crate) fn case_screenshot(source: super::OnePage, answers: &Value) -> Pixmap {
+    let mut page: Page = super::new_page(Arc::new(source), 2, viewport_of(answers));
+    page.navigate(swb_engine::Url::parse(CASE_PAGE).unwrap());
+    assert!(page.wait_until_loaded(std::time::Duration::from_secs(20)));
+    super::settle(&mut page);
+    page.screenshot(true).unwrap()
 }

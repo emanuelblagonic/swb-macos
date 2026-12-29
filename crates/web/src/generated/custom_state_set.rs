@@ -81,24 +81,48 @@ fn op_has<H: CustomStateSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Native
 
 fn op_entries<H: CustomStateSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("CustomStateSet", "entries"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CUSTOM_STATE_SET)?;
-        let iterator = b::iterable::new_iterator::<H>(rt, call.realm(), super::CUSTOM_STATE_SET_ITERATOR, this.object, b::iterable::Kind::KeyValue)?;
+        let platform = b::glue::this_platform(rt, call, super::CUSTOM_STATE_SET)?;
+        let realm = call.realm();
+        let this = platform;
+        let mut values = Vec::new();
+        let mut index = 0;
+        while let Some((_, value)) = <H as CustomStateSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::CUSTOM_STATE_SET), this, index)? {
+            values.push(b::to_js::string(rt, &value)?);
+            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error("too many elements"))?;
+        }
+        let iterator = b::iterable::new_snapshot_iterator::<H>(rt, realm, super::CUSTOM_STATE_SET_ITERATOR, platform.object, b::iterable::Kind::KeyValue, values)?;
         Ok(swb_js::Value::Object(iterator))
     })
 }
 
 fn op_keys<H: CustomStateSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("CustomStateSet", "keys"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CUSTOM_STATE_SET)?;
-        let iterator = b::iterable::new_iterator::<H>(rt, call.realm(), super::CUSTOM_STATE_SET_ITERATOR, this.object, b::iterable::Kind::Key)?;
+        let platform = b::glue::this_platform(rt, call, super::CUSTOM_STATE_SET)?;
+        let realm = call.realm();
+        let this = platform;
+        let mut values = Vec::new();
+        let mut index = 0;
+        while let Some((_, value)) = <H as CustomStateSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::CUSTOM_STATE_SET), this, index)? {
+            values.push(b::to_js::string(rt, &value)?);
+            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error("too many elements"))?;
+        }
+        let iterator = b::iterable::new_snapshot_iterator::<H>(rt, realm, super::CUSTOM_STATE_SET_ITERATOR, platform.object, b::iterable::Kind::Key, values)?;
         Ok(swb_js::Value::Object(iterator))
     })
 }
 
 fn op_values<H: CustomStateSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("CustomStateSet", "values"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CUSTOM_STATE_SET)?;
-        let iterator = b::iterable::new_iterator::<H>(rt, call.realm(), super::CUSTOM_STATE_SET_ITERATOR, this.object, b::iterable::Kind::Value)?;
+        let platform = b::glue::this_platform(rt, call, super::CUSTOM_STATE_SET)?;
+        let realm = call.realm();
+        let this = platform;
+        let mut values = Vec::new();
+        let mut index = 0;
+        while let Some((_, value)) = <H as CustomStateSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::CUSTOM_STATE_SET), this, index)? {
+            values.push(b::to_js::string(rt, &value)?);
+            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error("too many elements"))?;
+        }
+        let iterator = b::iterable::new_snapshot_iterator::<H>(rt, realm, super::CUSTOM_STATE_SET_ITERATOR, platform.object, b::iterable::Kind::Value, values)?;
         Ok(swb_js::Value::Object(iterator))
     })
 }
@@ -106,20 +130,14 @@ fn op_values<H: CustomStateSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Nat
 fn iterator_next<H: CustomStateSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("CustomStateSet Iterator", "next"), super::DOM_EXCEPTION, |rt| {
         let realm = call.realm();
-        let (state, platform, kind, index) = b::iterable::step(rt, call, super::CUSTOM_STATE_SET_ITERATOR)?;
-        let this = platform;
-        let Some((key, value)) = <H as CustomStateSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::CUSTOM_STATE_SET), this, index)? else {
+        let (state, kind, current) = b::iterable::snapshot_step(rt, call, super::CUSTOM_STATE_SET_ITERATOR)?;
+        let Some(value) = current else {
             return Ok(b::iterable::iterator_result(rt, realm, None)?);
         };
         b::iterable::advance(rt, state)?;
         let result = match kind {
-            b::iterable::Kind::Key => b::to_js::string(rt, &key)?,
-            b::iterable::Kind::Value => b::to_js::string(rt, &value)?,
-            b::iterable::Kind::KeyValue => {
-                let key = b::to_js::string(rt, &key)?;
-                let value = b::to_js::string(rt, &value)?;
-                b::iterable::entry(rt, realm, key, value)?
-            }
+            b::iterable::Kind::Key | b::iterable::Kind::Value => value,
+            b::iterable::Kind::KeyValue => b::iterable::entry(rt, realm, value, value)?,
         };
         Ok(b::iterable::iterator_result(rt, realm, Some(result))?)
     })
@@ -131,13 +149,16 @@ fn op_for_each<H: CustomStateSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::N
         b::glue::require_arguments(call, 1)?;
         let callback = b::iterable::callback(rt, rt.arg(call, 0)).map_err(|e| e.argument(0))?;
         let this_arg = rt.arg(call, 1);
+        let realm = call.realm();
         let this = platform;
+        let mut values = Vec::new();
         let mut index = 0;
-        while let Some((key, value)) = <H as CustomStateSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::CUSTOM_STATE_SET), this, index)? {
-            let value = b::to_js::string(rt, &value)?;
-            let key = b::to_js::string(rt, &key)?;
-            rt.call(callback, this_arg, &[value, key, swb_js::Value::Object(platform.object)])?;
-            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error("too many pairs"))?;
+        while let Some((_, value)) = <H as CustomStateSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::CUSTOM_STATE_SET), this, index)? {
+            values.push(b::to_js::string(rt, &value)?);
+            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error("too many elements"))?;
+        }
+        for value in values {
+            rt.call(callback, this_arg, &[value, value, swb_js::Value::Object(platform.object)])?;
         }
         Ok(swb_js::Value::Undefined)
     })

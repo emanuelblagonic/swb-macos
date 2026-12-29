@@ -91,6 +91,24 @@ impl Options {
 
     /// Applies `RequestInit` (steps 12 to 27 of the constructor).
     fn apply(&mut self, rt: &mut Runtime, init: &mut RequestInit) -> b::Result<()> {
+        // Step 13: a non-empty `init` starts from the client and the empty policy.
+        let empty = init.body.is_none()
+            && init.cache.is_none()
+            && init.credentials.is_none()
+            && init.duplex.is_none()
+            && init.headers.is_none()
+            && init.integrity.is_none()
+            && init.keepalive.is_none()
+            && init.method.is_none()
+            && init.mode.is_none()
+            && init.redirect.is_none()
+            && init.referrer.is_none()
+            && init.referrer_policy.is_none()
+            && init.signal.is_none();
+        if !empty {
+            "about:client".clone_into(&mut self.referrer);
+            self.referrer_policy = ReferrerPolicy::Empty;
+        }
         if let Some(value) = init.mode {
             if value == RequestMode::Navigate {
                 return Err(Exception::type_error(
@@ -111,9 +129,15 @@ impl Options {
             self.referrer = if value.is_empty() || value == "about:client" {
                 value
             } else {
-                super::engine_parse_url(rt, &value)?.ok_or_else(|| {
+                let parsed = super::engine_parse_url(rt, &value)?.ok_or_else(|| {
                     Exception::type_error(format!("Failed to parse referrer URL: {value}"))
-                })?
+                })?;
+                // A URL of another origin (an opaque one too) is the client.
+                let own_origin = crate::state::engine(rt)?.origin_text();
+                match swb_net::Url::parse(&parsed) {
+                    Ok(url) if url.origin().ascii_serialization() == own_origin => parsed,
+                    _ => "about:client".to_owned(),
+                }
             };
         }
         if self.cache == RequestCache::OnlyIfCached && self.mode != RequestMode::SameOrigin {

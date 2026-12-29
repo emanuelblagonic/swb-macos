@@ -12,7 +12,7 @@
 //! layout: an edit reads it between its changes. An element without a
 //! computed style (made by the edit) is a block or not by its type.
 //!
-//! The positions are Chrome's (measured): between two text nodes the caret
+//! The positions are Chromium's (measured): between two text nodes the caret
 //! is at the end of the first ([`Paragraph::boundary`]).
 
 use std::cmp::Ordering;
@@ -163,7 +163,9 @@ pub(crate) struct View<'a> {
     pub(crate) editable: bool,
 }
 
-/// A place between nodes: in `parent`, before `next` (at its end without).
+/// A place between nodes: in `parent`, before `next` (at its end without). The deletions
+/// of `delete.rs` name a place by the node before it (`delete::Point`) because they move
+/// nodes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Gap {
     parent: NodeId,
@@ -280,13 +282,13 @@ impl Paragraph {
     pub(crate) fn end_point(&self, dom: &Document) -> Boundary {
         match self.end {
             Break::Br(br) => around(dom, br, true),
-            Break::Newline(node, at) => text_point(node, at + 1),
+            Break::Newline(node, at) => Boundary::new(node, to_u32(at + 1)),
             Break::Edge => self.boundary(dom, self.text.len()),
         }
     }
 
     /// The boundary point of the caret at offset `at` of the text: the end
-    /// of the text before it, or the start of the text after it (Chrome,
+    /// of the text before it, or the start of the text after it (Chromium,
     /// measured). After an element that is not editable, the text after it
     /// comes first.
     pub(crate) fn boundary(&self, dom: &Document, at: usize) -> Boundary {
@@ -294,13 +296,13 @@ impl Paragraph {
         let after = self.pieces.iter().find(|p| p.end() > at);
         match (before, after) {
             (Some(p), Some(next)) if p.kind != Kind::Text && p.fixed && next.kind == Kind::Text => {
-                text_point(next.node, next.offset + at.saturating_sub(next.at))
+                Boundary::new(next.node, to_u32(next.offset + at.saturating_sub(next.at)))
             }
             (Some(p), _) if p.kind == Kind::Text => {
-                text_point(p.node, p.offset + (at - p.at).min(p.len))
+                Boundary::new(p.node, to_u32(p.offset + (at - p.at).min(p.len)))
             }
             (Some(p), _) => around(dom, p.node, true),
-            (None, Some(p)) if p.kind == Kind::Text => text_point(p.node, p.offset),
+            (None, Some(p)) if p.kind == Kind::Text => Boundary::new(p.node, to_u32(p.offset)),
             (None, Some(p)) => around(dom, p.node, false),
             (None, None) => self.inner.boundary(dom),
         }
@@ -310,7 +312,7 @@ impl Paragraph {
     /// if there is one: the start of a selection.
     pub(crate) fn boundary_after(&self, dom: &Document, at: usize) -> Boundary {
         match self.pieces.iter().find(|p| p.end() > at && p.at <= at) {
-            Some(p) if p.kind == Kind::Text => text_point(p.node, p.offset + at - p.at),
+            Some(p) if p.kind == Kind::Text => Boundary::new(p.node, to_u32(p.offset + at - p.at)),
             Some(p) => around(dom, p.node, false),
             None => self.boundary(dom, at),
         }
@@ -345,16 +347,14 @@ impl Paragraph {
         self.pieces.get(index).map_or(self.text.len(), |p| p.at)
     }
 
-    /// The end of the grapheme cluster after `at`.
-    pub(crate) fn next_character(&self, at: usize) -> Option<usize> {
-        let cluster = self.text.get(at..)?.graphemes(true).next()?;
-        Some(at + cluster.len())
-    }
-
     /// The start of the grapheme cluster before `at`.
     pub(crate) fn previous_character(&self, at: usize) -> Option<usize> {
-        let cluster = self.text.get(..at)?.graphemes(true).next_back()?;
-        Some(at - cluster.len())
+        crate::edit::previous_grapheme(&self.text, at)
+    }
+
+    /// The end of the grapheme cluster after `at`.
+    pub(crate) fn next_character(&self, at: usize) -> Option<usize> {
+        crate::edit::next_grapheme(&self.text, at)
     }
 
     /// The end of the word after `at` (over the space before it).
@@ -374,7 +374,7 @@ impl Paragraph {
     }
 
     /// The words, spaces and marks of the text. As UAX #29, but a full stop
-    /// or a comma between letters is a boundary (Chrome, measured:
+    /// or a comma between letters is a boundary (Chromium, measured:
     /// `baz.qux` are three steps).
     fn words(&self) -> impl Iterator<Item = Range<usize>> + '_ {
         self.text
@@ -403,10 +403,6 @@ impl Paragraph {
 fn is_space(text: &str, range: &Range<usize>) -> bool {
     text.get(range.clone())
         .is_some_and(|w| w.chars().all(char::is_whitespace))
-}
-
-fn text_point(node: NodeId, offset: usize) -> Boundary {
-    Boundary::new(node, to_u32(offset))
 }
 
 pub(crate) fn to_u32(value: usize) -> u32 {
@@ -454,7 +450,7 @@ impl Start {
     fn boundary(self, dom: &Document) -> Boundary {
         match self {
             Start::Gap(gap) => gap.boundary(dom),
-            Start::Text(node, offset) => text_point(node, offset),
+            Start::Text(node, offset) => Boundary::new(node, to_u32(offset)),
         }
     }
 
@@ -964,7 +960,7 @@ impl Place {
 impl View<'_> {
     /// The place of the caret for boundary point `b`: in its paragraph; for
     /// a point between paragraphs at the start of the next one, or at the
-    /// end of the last one (Chrome, measured). `None` if the root has no
+    /// end of the last one (Chromium, measured). `None` if the root has no
     /// paragraph at all.
     pub(crate) fn place(&self, b: Boundary) -> Option<Place> {
         // A point in an object is before it.

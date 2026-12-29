@@ -4,7 +4,14 @@
 //! `webgl`, a WebGL context (ADR 0183 section 2). It is in windows and in
 //! workers. It is an `EventTarget`; its only events are those of a WebGL
 //! context (`webglcontextlost`, `webglcontextrestored`,
-//! `webglcontextcreationerror`).
+//! `webglcontextcreationerror`): a 2D context of swb is never lost.
+//!
+//! The bitmap counts in the canvas budget of the document or the worker, as the
+//! bitmap of a canvas element does, and the script heap sees a share of it, so
+//! that a loop that makes canvases collects them (ADR 0071 section 8). Sizes are
+//! `unsigned long`; a size past the limits of a bitmap
+//! ([`swb_canvas::bitmap_size_allowed`]) has no bitmap: its context draws
+//! nothing and reads transparent black.
 //!
 //! **A placeholder canvas element** (ADR 0183 section 3).
 //! `HTMLCanvasElement.transferControlToOffscreen()` gives an
@@ -30,10 +37,10 @@ use swb_js::{Gc, Object, Runtime, Tracer, Value};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::canvas_2d::{new_context, read_settings};
-use crate::canvas_source;
+use crate::canvas_source::{self, PIXELS_HEAP_DIVISOR};
 use crate::events::TargetData;
 use crate::generated as g;
-use crate::generated::types::ImageEncodeOptions;
+use crate::generated::types::{ImageEncodeOptions, OffscreenRenderingContextType};
 use crate::state::{Slot, WebState, engine_mut, side_object, state, state_mut};
 
 /// An `OffscreenCanvas` with a placeholder canvas element: what the
@@ -233,7 +240,6 @@ pub(crate) fn transfer_control(
     let placeholders = &mut state_mut(cx.rt)?.doc.placeholders;
     placeholders.elements.insert(node, placeholder);
     let realm = cx.realm();
-    let size = (u64::from(size.0), u64::from(size.1));
     new_object(cx.rt, realm, size, Some(frames))
 }
 
@@ -249,15 +255,14 @@ fn unavailable() -> Exception {
 fn new_object(
     rt: &mut Runtime,
     realm: u32,
-    size: (u64, u64),
+    size: (u32, u32),
     frames: Option<Arc<PlaceholderFrames>>,
 ) -> b::Result<Gc<Object>> {
     let Some(budget) = engine_mut(rt)?.canvas_budget() else {
         return Err(unavailable());
     };
-    let bitmap = (clamp(size.0), clamp(size.1));
     let canvas = Rc::new(RefCell::new(canvas_source::new_canvas(
-        rt, &budget, bitmap, false,
+        rt, &budget, size, false,
     )));
     let linked = frames.map(|frames| {
         Rc::new(Linked {
@@ -298,7 +303,7 @@ pub(crate) enum TransferState {
 /// to its placeholder canvas element.
 #[derive(Clone, Debug)]
 pub(crate) struct Moving {
-    size: (u64, u64),
+    size: (u32, u32),
     frames: Option<Arc<PlaceholderFrames>>,
 }
 
@@ -375,7 +380,7 @@ pub(crate) struct OffscreenData {
     budget: DocumentCanvasState,
     /// What `width` and `height` return (the canvas has no bitmap past its
     /// limits).
-    size: (u64, u64),
+    size: (u32, u32),
     context: Option<Gc<Object>>,
     /// The context is a WebGL context: the canvas has no bitmap then (its
     /// pixels are the drawing buffer of the context).
@@ -391,8 +396,8 @@ pub(crate) struct OffscreenData {
 pub(crate) enum OffscreenPixels {
     /// Nothing: the canvas was transferred.
     Detached,
-    /// The bitmap of the canvas.
-    Canvas(Rc<RefCell<Canvas>>),
+    /// The bitmap of the canvas, and whether the canvas has a context.
+    Canvas(Rc<RefCell<Canvas>>, bool),
     /// The drawing buffer of the WebGL context (the context object), for a
     /// canvas of this size.
     #[cfg(feature = "webgl")]
@@ -410,12 +415,13 @@ impl OffscreenData {
     /// so that a loop that makes canvases collects them. A detached canvas
     /// has no bitmap, whatever its size says.
     pub(crate) fn heap_size(&self) -> usize {
-        if self.detached {
-            return size_of::<OffscreenData>();
-        }
-        let bytes = self.size.0.saturating_mul(self.size.1).saturating_mul(4);
-        let bytes = bytes.min(swb_canvas::DOCUMENT_BYTES);
-        size_of::<OffscreenData>() + usize::try_from(bytes / 16).unwrap_or(0)
+        let bytes = if !self.detached && swb_canvas::bitmap_size_allowed(self.size.0, self.size.1) {
+            u64::from(self.size.0) * u64::from(self.size.1) * 4
+        } else {
+            0
+        };
+        size_of::<OffscreenData>()
+            + usize::try_from(bytes / PIXELS_HEAP_DIVISOR as u64).unwrap_or(usize::MAX)
     }
 
     /// The WebGL context of the canvas.
@@ -431,14 +437,10 @@ impl OffscreenData {
         }
         #[cfg(feature = "webgl")]
         if let Some(context) = self.gl_context() {
-            return OffscreenPixels::WebGl(context, (clamp(self.size.0), clamp(self.size.1)));
+            return OffscreenPixels::WebGl(context, self.size);
         }
-        OffscreenPixels::Canvas(Rc::clone(&self.canvas))
+        OffscreenPixels::Canvas(Rc::clone(&self.canvas), self.context.is_some())
     }
-}
-
-fn clamp(value: u64) -> u32 {
-    u32::try_from(value).unwrap_or(u32::MAX)
 }
 
 fn data_of(rt: &Runtime, this: Platform) -> b::Result<&OffscreenData> {
@@ -471,24 +473,21 @@ pub(crate) fn pixels_of(rt: &Runtime, value: Value) -> Option<OffscreenPixels> {
         .map(|data| data.pixels())
 }
 
-/// The pixels of the `OffscreenCanvas` `this` as a texture source of WebGL,
-/// and whether the canvas has a context.
+/// The pixels of the `OffscreenCanvas` `this` as a texture source of WebGL.
 #[cfg(feature = "webgl")]
-pub(crate) fn texture_pixels(rt: &Runtime, this: Platform) -> b::Result<(OffscreenPixels, bool)> {
-    let data = data_of(rt, this)?;
-    Ok((data.pixels(), data.context.is_some()))
+pub(crate) fn texture_pixels(rt: &Runtime, this: Platform) -> b::Result<OffscreenPixels> {
+    Ok(data_of(rt, this)?.pixels())
 }
 
-/// The size of the `OffscreenCanvas` object `canvas` (`width` and `height`
-/// within 32 bits), for the drawing buffer of its WebGL context.
+/// The size of the `OffscreenCanvas` object `canvas`, for the drawing buffer
+/// of its WebGL context.
 #[cfg(feature = "webgl")]
 pub(crate) fn canvas_size(rt: &Runtime, canvas: Gc<Object>) -> Option<(u32, u32)> {
     let (_, swb_js::HostData::Generic(handle)) = rt.host_object(Value::Object(canvas))? else {
         return None;
     };
     let data = rt.heap().generic::<TargetData>(handle).ok()?;
-    let size = data.offscreen.as_ref()?.size;
-    Some((clamp(size.0), clamp(size.1)))
+    Some(data.offscreen.as_ref()?.size)
 }
 
 /// Sets `width` or `height`: the bitmap and the context state reset. With
@@ -496,11 +495,12 @@ pub(crate) fn canvas_size(rt: &Runtime, canvas: Gc<Object>) -> Option<(u32, u32)
 fn resize(
     rt: &mut Runtime,
     this: Platform,
-    width: Option<u64>,
-    height: Option<u64>,
+    width: Option<u32>,
+    height: Option<u32>,
 ) -> b::Result<()> {
     let data = data_of(rt, this)?;
     let canvas = Rc::clone(&data.canvas);
+    let budget = data.budget.clone();
     let detached = data.detached;
     #[cfg(feature = "webgl")]
     let gl = data.gl_context();
@@ -527,75 +527,67 @@ fn resize(
     }
     #[cfg(feature = "webgl")]
     if let Some(context) = gl {
-        crate::webgl::offscreen_resized(rt, context, (clamp(size.0), clamp(size.1)));
+        crate::webgl::offscreen_resized(rt, context, size);
         return Ok(());
     }
     let set = || {
-        let mut canvas = canvas
-            .try_borrow_mut()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
-        canvas.set_size(clamp(size.0), clamp(size.1));
+        let mut canvas = canvas_source::borrow_mut(&canvas)?;
+        canvas.set_size(size.0, size.1);
         Ok::<_, Exception>(canvas.lacks_bitmap())
     };
-    if set()?
-        && let Some(budget) = engine_mut(rt)?.canvas_budget()
-        && canvas_source::collect_for_canvases(rt, &budget)
-    {
+    if set()? && canvas_source::collect_for_canvases(rt, &budget) {
         set()?;
     }
     Ok(())
 }
 
 impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
-    fn constructor(cx: &mut Cx<'_>, width: u64, height: u64) -> b::Result<Gc<Object>> {
+    fn constructor(cx: &mut Cx<'_>, width: u32, height: u32) -> b::Result<Gc<Object>> {
         let realm = cx.realm();
         new_object(cx.rt, realm, (width, height), None)
     }
 
-    fn width(cx: &mut Cx<'_>, this: Platform) -> b::Result<u64> {
+    fn width(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
         Ok(data_of(cx.rt, this)?.size.0)
     }
 
-    fn set_width(cx: &mut Cx<'_>, this: Platform, value: u64) -> b::Result<()> {
+    fn set_width(cx: &mut Cx<'_>, this: Platform, value: u32) -> b::Result<()> {
         resize(cx.rt, this, Some(value), None)
     }
 
-    fn height(cx: &mut Cx<'_>, this: Platform) -> b::Result<u64> {
+    fn height(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
         Ok(data_of(cx.rt, this)?.size.1)
     }
 
-    fn set_height(cx: &mut Cx<'_>, this: Platform, value: u64) -> b::Result<()> {
+    fn set_height(cx: &mut Cx<'_>, this: Platform, value: u32) -> b::Result<()> {
         resize(cx.rt, this, None, Some(value))
     }
 
+    /// `getContext(contextType, options)`: the context of the canvas (the same object at each
+    /// call), and `null` for a type that swb does not have and for a canvas with another kind of
+    /// context.
     fn get_context(
         cx: &mut Cx<'_>,
         this: Platform,
-        context_id: String,
+        context_type: OffscreenRenderingContextType,
         options: Value,
     ) -> b::Result<Option<Gc<Object>>> {
         if data_of(cx.rt, this)?.detached {
             return Err(detached_error("OffscreenCanvas object is detached"));
         }
-        match context_id.as_str() {
-            "2d" => {}
-            "webgl" | "webgl2" => {
-                #[cfg(feature = "webgl")]
-                return gl_context(cx, this, options, &context_id);
-                // A build without WebGL: a context that swb does not have.
-                #[cfg(not(feature = "webgl"))]
-                return Ok(None);
+        match context_type {
+            OffscreenRenderingContextType::V2d => {}
+            #[cfg(feature = "webgl")]
+            OffscreenRenderingContextType::Webgl => {
+                return gl_context(cx, this, options, crate::webgl::Version::WebGl1);
             }
-            // The other values of `OffscreenRenderingContextId`: contexts
-            // that swb does not have.
-            "bitmaprenderer" | "webgpu" => return Ok(None),
-            // HTML's `getContext` takes the enumeration: another string is
-            // a `TypeError` (Chromium, measured, also for
-            // `experimental-webgl`).
+            #[cfg(feature = "webgl")]
+            OffscreenRenderingContextType::Webgl2 => {
+                return gl_context(cx, this, options, crate::webgl::Version::WebGl2);
+            }
             _ => {
-                return Err(Exception::type_error(format!(
-                    "Failed to execute 'getContext' on 'OffscreenCanvas': The provided value '{context_id}' is not a valid enum value of type OffscreenRenderingContextId."
-                )));
+                log::debug!("OffscreenCanvas.getContext: swb has no such context; null");
+                return Ok(None);
             }
         }
         let data = data_of(cx.rt, this)?;
@@ -614,9 +606,7 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
             return Ok((!data.webgl).then_some(context));
         }
         if !settings.alpha {
-            let mut canvas = canvas
-                .try_borrow_mut()
-                .map_err(|_| Exception::type_error("the canvas is in use"))?;
+            let mut canvas = canvas_source::borrow_mut(&canvas)?;
             let (w, h) = (canvas.width(), canvas.height());
             // The old bitmap leaves the budget before the new one enters it.
             canvas.set_size(0, 0);
@@ -627,6 +617,9 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
         Ok(Some(context))
     }
 
+    /// `transferToImageBitmap()`: the bitmap now as an `ImageBitmap`, and a transparent canvas
+    /// instead (Chromium 148, measured: the state of the context stays; a canvas without a
+    /// bitmap is an `UnknownError`).
     fn transfer_to_image_bitmap(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         let data = data_of(cx.rt, this)?;
         if data.detached {
@@ -640,24 +633,30 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
                 "Cannot transfer an ImageBitmap from an OffscreenCanvas with no context",
             ));
         }
-        let canvas = Rc::clone(&data.canvas);
-        let failed = || Exception::dom("InvalidStateError", "ImageBitmap construction failed");
+        let (canvas, budget, (w, h)) = (Rc::clone(&data.canvas), data.budget.clone(), data.size);
         #[cfg(feature = "webgl")]
         if let Some(context) = data.gl_context() {
             // A lost context has no drawing buffer to give (Chromium,
             // measured: `InvalidStateError`).
+            let failed = || Exception::dom("InvalidStateError", "ImageBitmap construction failed");
             let pixels = crate::webgl::take_offscreen_image(cx.rt, context).ok_or_else(failed)?;
             let realm = cx.realm();
             return crate::canvas_bitmap::new_bitmap(cx.rt, realm, pixels, true)?
                 .ok_or_else(failed);
         }
+        let failed = || Exception::dom("UnknownError", "ImageBitmap construction failed");
+        if !swb_canvas::bitmap_size_allowed(w, h) {
+            return Err(failed());
+        }
+        // The bitmap's bytes are charged before the canvas gets a new one.
+        let bytes = u64::from(w) * u64::from(h) * 4;
+        let charge = canvas_source::charge(cx.rt, &budget, bytes).ok_or_else(failed)?;
         let (pixels, clean) = {
-            let mut canvas = canvas
-                .try_borrow_mut()
-                .map_err(|_| Exception::type_error("the canvas is in use"))?;
+            let mut canvas = canvas_source::borrow_mut(&canvas)?;
             let clean = canvas.origin_clean();
             (canvas.take_bitmap().ok_or_else(failed)?, clean)
         };
+        drop(charge);
         let realm = cx.realm();
         crate::canvas_bitmap::new_bitmap(cx.rt, realm, pixels, clean)?.ok_or_else(failed)
     }
@@ -671,16 +670,14 @@ impl g::offscreen_canvas::OffscreenCanvasImpl for WebState {
         if data.detached {
             return Err(detached_error("OffscreenCanvas object is detached."));
         }
-        let canvas = Rc::clone(&data.canvas);
+        let (canvas, has_context) = (Rc::clone(&data.canvas), data.context.is_some());
         let realm = cx.realm();
         #[cfg(feature = "webgl")]
         if let Some(context) = data.gl_context() {
-            let size = (clamp(data.size.0), clamp(data.size.1));
-            let blob = gl_blob(cx, context, size, &canvas, &options)?;
-            return b::convert::promise(cx.rt, realm, Value::Object(blob));
+            let size = data.size;
+            return gl_blob(cx, context, size, &canvas, &options);
         }
-        let blob = crate::canvas_blob::offscreen_blob(cx.rt, realm, &canvas, &options)?;
-        b::convert::promise(cx.rt, realm, Value::Object(blob))
+        crate::canvas_blob::convert_to_blob(cx.rt, realm, &canvas, has_context, &options)
     }
 }
 
@@ -697,12 +694,8 @@ fn gl_context(
     cx: &mut Cx<'_>,
     this: Platform,
     options: Value,
-    id: &str,
+    version: crate::webgl::Version,
 ) -> b::Result<Option<Gc<Object>>> {
-    let version = match id {
-        "webgl" => crate::webgl::Version::WebGl1,
-        _ => crate::webgl::Version::WebGl2,
-    };
     let existing = |rt: &mut Runtime| -> b::Result<Option<Option<Gc<Object>>>> {
         let data = data_of(rt, this)?;
         let (context, webgl) = (data.context, data.webgl);
@@ -740,7 +733,7 @@ fn gl_context(
     Ok(Some(context))
 }
 
-/// The blob of `convertToBlob()` of a canvas of `size` with the WebGL
+/// The promise of `convertToBlob()` of a canvas of `size` with the WebGL
 /// context `context`: the file of the drawing buffer now. `canvas` gives
 /// the budgets of the work.
 #[cfg(feature = "webgl")]
@@ -754,7 +747,7 @@ fn gl_blob(
     if size.0 == 0 || size.1 == 0 {
         return Err(Exception::dom(
             "IndexSizeError",
-            "The size of the OffscreenCanvas is zero.",
+            "The size of \"OffscreenCanvas\" is zero.",
         ));
     }
     // Chromium, measured: a lost context is a `NotReadableError`.
@@ -766,5 +759,5 @@ fn gl_blob(
         .and_then(|image| image.pixels)
         .ok_or_else(unreadable)?;
     let realm = cx.realm();
-    crate::canvas_blob::drawing_blob(cx.rt, realm, pixels, canvas, options)
+    crate::canvas_blob::drawing_to_blob(cx.rt, realm, pixels, canvas, options)
 }

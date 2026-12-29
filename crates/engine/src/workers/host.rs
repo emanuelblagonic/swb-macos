@@ -12,7 +12,6 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use swb_dom::{Document, NodeId};
 use swb_net::{CredentialsMode, Destination, Origin, Request, RequestMode, Url};
@@ -21,10 +20,11 @@ use swb_web::{
     WorkerScript, WorkerStart,
 };
 
+use crate::document::canvas_hooks;
+
 use super::network::{LocalModule, Network, Source, Waited};
 use super::script::{self, Kind, NoScript};
 use super::{Held, StorageOwner, WorkerOrigin, WorkerPool};
-use crate::document::canvas_hooks;
 
 /// The network of a worker, which its loop and its natives use.
 pub(super) struct HostNetwork {
@@ -54,7 +54,8 @@ pub struct WorkerHost {
     origin: WorkerOrigin,
     /// `None` for a worker without a thread: each request fails.
     network: Option<HostNetwork>,
-    /// The budgets of the worker's canvases (`OffscreenCanvas`).
+    /// The budgets of the worker's canvases (`OffscreenCanvas`, bitmaps and patterns): its
+    /// own, and the cap that the workers of the page share (ADR 0071 section 8).
     canvas_budget: swb_canvas::DocumentCanvasState,
     /// The system's fonts for canvas text, loaded at the first use.
     canvas_fonts: Option<swb_text::FontContext>,
@@ -90,8 +91,8 @@ impl WorkerHost {
             document: Document::new(),
             url,
             origin,
+            canvas_budget: swb_canvas::DocumentCanvasState::for_worker(&network.pool.canvas_bytes),
             network: Some(network),
-            canvas_budget: swb_canvas::DocumentCanvasState::default(),
             canvas_fonts: None,
         }
     }
@@ -150,6 +151,10 @@ impl EngineHost for WorkerHost {
         "UTF-8"
     }
 
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        canvas_hooks::svg_path(data)
+    }
+
     fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
         Some(self.canvas_budget.clone())
     }
@@ -169,12 +174,9 @@ impl EngineHost for WorkerHost {
         &mut self,
         value: &str,
         _element: Option<NodeId>,
+        font_size: f32,
     ) -> Option<swb_canvas::FilterState> {
-        canvas_hooks::filter_state(value, &swb_style::ComputedStyle::initial())
-    }
-
-    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
-        canvas_hooks::svg_path(data)
+        canvas_hooks::filter_state(value, &swb_style::ComputedStyle::initial(), font_size)
     }
 
     fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
@@ -192,6 +194,10 @@ impl EngineHost for WorkerHost {
         quality: Option<f64>,
     ) -> Option<Vec<u8>> {
         canvas_hooks::encode_image(pixels, mime, quality)
+    }
+
+    fn blank_canvas_png(&mut self, (width, height): (u32, u32)) -> Option<Vec<u8>> {
+        swb_canvas::Canvas::blank_png(width, height, &self.canvas_budget)
     }
 
     fn content_type(&self) -> &'static str {
@@ -226,12 +232,11 @@ impl EngineHost for WorkerHost {
         }
     }
 
-    fn fetch_and_wait(
-        &mut self,
-        request: Request,
-        timeout: Option<f64>,
-        _limit: Option<Duration>,
-    ) -> WaitedFetch {
+    fn fetch_and_wait(&mut self, request: Request, wait: Option<swb_web::Wait>) -> WaitedFetch {
+        let timeout = match wait {
+            Some(swb_web::Wait::PageMillis(ms)) => Some(ms),
+            _ => None,
+        };
         let Some((host, request)) = self.ask(request) else {
             return WaitedFetch::Refused;
         };

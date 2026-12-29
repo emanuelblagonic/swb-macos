@@ -3200,6 +3200,7 @@ dependencies = [
  "data-encoding",
  "jiff",
  "log",
+ "rustix 1.1.7",
  "serde",
  "serde_json",
  "swb-dom",

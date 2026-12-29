@@ -327,6 +327,20 @@ pub(crate) fn enqueue(rt: &mut Runtime, controller: Gc<Object>, chunk: Value) ->
     Ok(())
 }
 
+/// The promise that settles when the back pressure of `stream` changes, if
+/// there is back pressure now (the transform algorithm of a standard that
+/// makes many chunks for one input waits for it between chunks).
+pub(crate) fn backpressure_wait(
+    rt: &mut Runtime,
+    stream: Gc<Object>,
+) -> VmResult<Option<Gc<Object>>> {
+    let state = data(rt, stream)?;
+    Ok(match (state.backpressure, state.backpressure_change) {
+        (Some(true), Some(change)) => Some(change),
+        _ => None,
+    })
+}
+
 /// "Enqueue" `chunk` into the transform stream `stream` (Streams §9.3.1).
 pub(crate) fn enqueue_into(rt: &mut Runtime, stream: Gc<Object>, chunk: Value) -> b::Result<()> {
     let controller = controller_of(rt, stream)?;

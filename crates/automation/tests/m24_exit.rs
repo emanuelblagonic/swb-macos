@@ -58,49 +58,7 @@
 
 mod common;
 
-/// A test that a map names: the file and the function.
-type Named = (&'static str, &'static str);
-
-/// Where Chromium's answer of a probe case is.
-#[derive(Clone, Copy)]
-enum Answer {
-    /// `{"cases": [{"name": ..., "results": [rows]}]}` in this file (under `crates/`); the
-    /// covering test names its `tests/data/...` path.
-    Cases(&'static str),
-    /// An object with the case names as keys and a non-empty value in this file; the covering
-    /// test names the case in quotes.
-    Object(&'static str),
-    /// The answer is a row of the covering test's own table: the test names the case in quotes.
-    InTest,
-    /// No committed answer that a test reads; the reason.
-    Tool(&'static str),
-}
-
-/// What runs the cases of a part.
-#[derive(Clone, Copy)]
-enum How {
-    /// These test files (each names the probe file, or the case in quotes where the answer needs
-    /// it) with the tests that run them.
-    Tests(&'static [&'static str]),
-    /// No test; the reason, which starts with `backlog:` or `tool:`.
-    Gap(&'static str),
-}
-
-/// The cases of a probe file that one answer and one cover serve: a name, a prefix that ends
-/// with `-`, or `*` for all that no earlier part claims. The first part that fits claims a case.
-struct Part {
-    cases: &'static str,
-    count: usize,
-    answer: Answer,
-    how: How,
-}
-
-/// A probe file that an item owns: the number of its distinct cases and its parts.
-struct Probe {
-    file: &'static str,
-    count: usize,
-    parts: &'static [Part],
-}
+use common::exit_guards::Named;
 
 // The test files that many cases name.
 const ZOOM: &str = "crates/automation/tests/zoom.rs";
@@ -758,10 +716,11 @@ mod item9_owner {
 // ----- The probe files -----
 
 mod probes {
-    use super::{
+    use super::{IMAGE_SOURCE, LOADING, SCALE, ZOOM};
+    use crate::common::exit_guards::{
         Answer::{Cases, InTest, Object, Tool},
-        How::{Gap, Tests},
-        IMAGE_SOURCE, LOADING, Part, Probe, SCALE, ZOOM,
+        How::{Files, Gap},
+        Part, Probe,
     };
 
     /// The files of M24 (`git diff --name-status ad8163e5 HEAD -- tools/probes`).
@@ -774,6 +733,7 @@ mod probes {
 
     /// Items 1, 4 and 5: Chromium's zoom on a window (step 1a and 1b).
     const ZOOM_CHROMIUM: Probe = Probe {
+        answers: "",
         file: "tools/probes/zoom-chromium.json",
         count: 72,
         parts: &[
@@ -795,19 +755,20 @@ mod probes {
                 cases: "load-",
                 count: 2,
                 answer: Object("crates/automation/tests/data/zoom-loading.json"),
-                how: Tests(&[LOADING]),
+                how: Files(&[LOADING]),
             },
             Part {
                 cases: "*",
                 count: 52,
                 answer: Cases("crates/automation/tests/data/zoom-chromium.json"),
-                how: Tests(&[ZOOM]),
+                how: Files(&[ZOOM]),
             },
         ],
     };
 
     /// Item 2: the `z4-*` cases (step 4a) and the `z9-*` pages at a real scale (step 1c).
     const ZOOM_SCALE: Probe = Probe {
+        answers: "",
         file: "tools/probes/zoom-scale.json",
         count: 110,
         parts: &[
@@ -823,13 +784,14 @@ mod probes {
                 cases: "z4-",
                 count: 86,
                 answer: Cases("crates/automation/tests/data/zoom-scale.json"),
-                how: Tests(&[SCALE]),
+                how: Files(&[SCALE]),
             },
         ],
     };
 
     /// Item 2: the `srcset` choice under a page scale (steps 1c and 4b); item 6: failed images.
     const ZOOM_IMAGES: Probe = Probe {
+        answers: "",
         file: "tools/probes/zoom-images.json",
         count: 152,
         parts: &[
@@ -861,13 +823,13 @@ mod probes {
                 cases: "srcset-",
                 count: 40,
                 answer: InTest,
-                how: Tests(&[IMAGE_SOURCE]),
+                how: Files(&[IMAGE_SOURCE]),
             },
             Part {
                 cases: "srcsetb-",
                 count: 98,
                 answer: InTest,
-                how: Tests(&[IMAGE_SOURCE]),
+                how: Files(&[IMAGE_SOURCE]),
             },
         ],
     };
@@ -875,6 +837,7 @@ mod probes {
     /// Items 2 and 6: the diagnosis of Wikipedia at the widths and scales of the zoom levels
     /// (steps 4c to 4f).
     const WIKIPEDIA_WIDTHS: Probe = Probe {
+        answers: "",
         file: "tools/probes/wikipedia-widths.json",
         count: 27,
         parts: &[
@@ -985,16 +948,18 @@ const BACKLOG: &[(&str, &str)] = &[
 mod guards {
     //! The guards of the file (the module docs of the file).
 
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
 
     use serde_json::Value;
 
     use super::{
-        Answer, BACKLOG, How, Named, Part, Probe, item1_keys as i1, item2_whole_page as i2,
-        item3_toolbar as i3, item4_host as i4, item5_scroll_input as i5, item6_rendering as i6,
-        item7_timing as i7, item8_robustness as i8, item9_owner as i9, probes,
+        BACKLOG, item1_keys as i1, item2_whole_page as i2, item3_toolbar as i3, item4_host as i4,
+        item5_scroll_input as i5, item6_rendering as i6, item7_timing as i7,
+        item8_robustness as i8, item9_owner as i9, probes,
     };
-    use crate::common::exit_guards::{probe_cases, read, table_entries, table_rows, test_problem};
+    use crate::common::exit_guards::{
+        Files, Named, backlog_items, check_probe, read, table_entries, table_rows, test_problem,
+    };
     use crate::common::repo_root;
 
     /// The tests and files of every map.
@@ -1028,167 +993,6 @@ mod guards {
             }
         }
         assert!(problems.is_empty(), "{}", problems.join("\n"));
-    }
-
-    /// The parsed JSON files that the guards read, by path.
-    #[derive(Default)]
-    struct Files(BTreeMap<&'static str, Value>);
-
-    impl Files {
-        fn get(&mut self, file: &'static str) -> &Value {
-            self.0.entry(file).or_insert_with(|| {
-                // The probe tool writes `NaN` and `Infinity` for values that JSON lacks.
-                let text = read(file)
-                    .replace("-Infinity", "null")
-                    .replace("Infinity", "null")
-                    .replace("NaN", "null");
-                serde_json::from_str(&text).expect("answers are JSON")
-            })
-        }
-    }
-
-    /// Whether the part `cases` claims the case `name`.
-    fn claims(cases: &str, name: &str) -> bool {
-        match cases {
-            "*" => true,
-            prefix if prefix.ends_with('-') => name.starts_with(prefix),
-            exact => name == exact,
-        }
-    }
-
-    /// The part of `probe` that claims `name`: the first that fits.
-    fn part_of<'a>(probe: &'a Probe, name: &str) -> Option<&'a Part> {
-        probe.parts.iter().find(|p| claims(p.cases, name))
-    }
-
-    /// Whether the case `name` has Chromium's answer of the kind `answer`, as a problem text if it
-    /// has not.
-    fn answer_problem(files: &mut Files, name: &str, answer: Answer) -> Option<String> {
-        match answer {
-            Answer::Cases(file) => {
-                let found = files.get(file)["cases"]
-                    .as_array()
-                    .expect("answers have cases")
-                    .iter()
-                    .find(|a| a["name"] == name);
-                match found {
-                    None => Some(format!("{name} has no answer in {file}")),
-                    Some(a) if a["results"].as_array().is_none_or(Vec::is_empty) => {
-                        Some(format!("{name}: the answer in {file} has no rows"))
-                    }
-                    Some(_) => None,
-                }
-            }
-            Answer::Object(file) => match files.get(file)[name].as_object() {
-                Some(values) if !values.is_empty() => None,
-                _ => Some(format!("{name} has no values in {file}")),
-            },
-            Answer::InTest => None,
-            Answer::Tool(reason) => {
-                assert_ne!(reason, "", "{name}");
-                None
-            }
-        }
-    }
-
-    /// The problems of the cover of `name`: a test file that does not name the probe file, the
-    /// answer file or the case where it must, and a reason without a kind.
-    fn cover_problems(label: &str, probe: &Probe, name: &str, part: &Part, out: &mut Vec<String>) {
-        match part.how {
-            How::Gap(reason) => {
-                if !(reason.starts_with("backlog:") || reason.starts_with("tool:")) {
-                    out.push(format!("{label}: {name}: the reason has no kind: {reason}"));
-                }
-            }
-            How::Tests(tests) => {
-                assert!(!tests.is_empty(), "{name}");
-                let short = probe.file.trim_start_matches("tools/probes/");
-                for test in tests {
-                    let source = read(test);
-                    if !source.contains(probe.file) && !source.contains(short) {
-                        out.push(format!("{label}: {test} does not name the file"));
-                    }
-                    let quoted = source.contains(&format!("\"{name}\""));
-                    match part.answer {
-                        Answer::Cases(file) => {
-                            let tail = file.trim_start_matches("crates/automation/");
-                            if !source.contains(tail) {
-                                out.push(format!("{label}: {test} does not read {tail}"));
-                            }
-                        }
-                        Answer::Object(_) | Answer::InTest if !quoted => {
-                            out.push(format!("{label}: {test} does not name the case {name}"));
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
-    }
-
-    /// Checks one probe: the count, the claim of every case by one part, the counts of the parts,
-    /// the answers, the cover, and that each answer file holds exactly the cases that it is given.
-    fn check_probe(label: &str, probe: &Probe, problems: &mut Vec<String>, files: &mut Files) {
-        let mut names = probe_cases(probe.file);
-        names.sort_unstable();
-        names.dedup();
-        let label = format!("{label} {}", probe.file);
-        if names.len() != probe.count {
-            problems.push(format!(
-                "{label} has {} cases, the exit test expects {}: update it",
-                names.len(),
-                probe.count
-            ));
-        }
-        let mut claimed: BTreeMap<&str, usize> = BTreeMap::new();
-        let mut answered: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-        for name in &names {
-            let Some(part) = part_of(probe, name) else {
-                problems.push(format!("{label}: {name} belongs to no part"));
-                continue;
-            };
-            *claimed.entry(part.cases).or_default() += 1;
-            if let Some(problem) = answer_problem(files, name, part.answer) {
-                problems.push(format!("{label}: {problem}"));
-            }
-            if let Answer::Cases(file) | Answer::Object(file) = part.answer {
-                answered.entry(file).or_default().insert(name);
-            }
-            cover_problems(&label, probe, name, part, problems);
-        }
-        for part in probe.parts {
-            let got = claimed.get(part.cases).copied().unwrap_or(0);
-            if got != part.count {
-                problems.push(format!(
-                    "{label}: the part {} claims {got} cases, the map says {}",
-                    part.cases, part.count
-                ));
-            }
-        }
-        // An answer file holds the cases that the parts give it, no other.
-        for (file, mine) in answered {
-            let value = files.get(file);
-            let in_file: BTreeSet<String> = match value["cases"].as_array() {
-                Some(list) => list
-                    .iter()
-                    .map(|a| a["name"].as_str().unwrap_or_default().to_owned())
-                    .collect(),
-                None => value
-                    .as_object()
-                    .expect("an answer file is an object")
-                    .keys()
-                    .filter(|k| names.contains(k))
-                    .cloned()
-                    .collect(),
-            };
-            let mine: BTreeSet<String> = mine.iter().map(|n| (*n).to_owned()).collect();
-            if in_file != mine {
-                problems.push(format!(
-                    "{label}: {file} and the map differ: {:?}",
-                    in_file.symmetric_difference(&mine).collect::<Vec<_>>()
-                ));
-            }
-        }
     }
 
     /// Every case of the M24 probe files has the count of its map, Chromium's answer where a test
@@ -1257,29 +1061,6 @@ mod guards {
             138,
             "item 2: SCALE_CASES of image_source/tests.rs"
         );
-    }
-
-    /// The items of `docs/roadmap.md` under "## Backlog" (a line that starts with `- ` opens one),
-    /// each with its white space collapsed to one space.
-    fn backlog_items() -> Vec<String> {
-        let roadmap = read("docs/roadmap.md");
-        let start = roadmap
-            .find("\n## Backlog")
-            .expect("the roadmap has a backlog");
-        let mut items: Vec<String> = Vec::new();
-        for line in roadmap[start..].lines() {
-            if line.starts_with("- ") {
-                items.push(String::new());
-            }
-            if let Some(item) = items.last_mut() {
-                item.push(' ');
-                item.push_str(line.trim());
-            }
-        }
-        items
-            .iter()
-            .map(|i| i.split_whitespace().collect::<Vec<_>>().join(" "))
-            .collect()
     }
 
     /// Each departure that a map gives to the backlog has its item there (an item starts with the

@@ -63,13 +63,26 @@ fn split_name(text: &str) -> Option<(&str, &str)> {
     (length > 0).then(|| text.split_at(length))
 }
 
-fn tokens(text: &str) -> Result<Vec<Token>, Error> {
-    let mut out: Vec<Token> = Vec::new();
+/// The tokens of `text`, and the syntax error that ended the text early. The
+/// parser meets that error only after the tokens before it, so a prefix
+/// without a namespace before it is the error that the caller gets (measured:
+/// `a:b:c` is a `NamespaceError`).
+fn tokens(text: &str) -> Result<(Vec<Token>, Option<Error>), Error> {
+    let mut out = Vec::new();
+    match lex(text, &mut out) {
+        Ok(()) => Ok((out, None)),
+        Err(Error::Syntax) => Ok((out, Some(Error::Syntax))),
+        Err(error) => Err(error),
+    }
+}
+
+/// Appends the tokens of `text` to `out` up to the first error.
+fn lex(text: &str, out: &mut Vec<Token>) -> Result<(), Error> {
     let mut rest = text;
     loop {
         rest = rest.trim_start_matches(is_space);
         let Some(first) = rest.chars().next() else {
-            return Ok(out);
+            return Ok(());
         };
         if out.len() >= MAX_TOKENS {
             return Err(Error::TooComplex);
@@ -158,6 +171,8 @@ fn tokens(text: &str) -> Result<Vec<Token>, Error> {
 
 struct Parser<'a> {
     tokens: Vec<Token>,
+    /// The syntax error that ended the tokens early (see [`tokens`]).
+    lexical: Option<Error>,
     at: usize,
     depth: usize,
     /// The levels of the expression, the list of predicates or the list of
@@ -179,8 +194,10 @@ pub(super) fn parse(
     if text.len() > MAX_BYTES {
         return Err(Error::TooComplex);
     }
+    let (tokens, lexical) = tokens(text)?;
     let mut parser = Parser {
-        tokens: tokens(text)?,
+        tokens,
+        lexical,
         at: 0,
         depth: 0,
         height: 0,
@@ -189,7 +206,7 @@ pub(super) fn parse(
         resolve,
     };
     let expr = parser.expr()?;
-    if parser.at < parser.tokens.len() {
+    if parser.at < parser.tokens.len() || parser.lexical.is_some() {
         return Err(Error::Syntax);
     }
     Ok(expr)
@@ -459,6 +476,7 @@ impl Parser<'_> {
                 self.node(below)?;
                 steps.push(descendants());
             } else if !self.eat("/") {
+                merge_descendants(steps);
                 return Ok(());
             }
         }
@@ -486,20 +504,32 @@ impl Parser<'_> {
         } else {
             Axis::Child
         };
-        let test = self.test()?;
+        let (mut test, prefix) = self.test()?;
+        let predicates = self.predicates()?;
+        // The prefix of the test is resolved after the prefixes of its
+        // predicates (measured: Chromium asks its resolver in that order).
+        if let Some(prefix) = prefix {
+            let namespace = self.namespace(&prefix)?;
+            test = match test {
+                Test::Name(_, name) => Test::Name(Some(namespace), name),
+                _ => Test::InNamespace(namespace),
+            };
+        }
         Ok(Step {
             axis,
             test,
-            predicates: self.predicates()?,
+            predicates,
         })
     }
 
-    fn test(&mut self) -> Result<Test, Error> {
+    /// The node test, and the prefix of its name that still needs a
+    /// namespace.
+    fn test(&mut self) -> Result<(Test, Option<String>), Error> {
         let token = self.peek().cloned().ok_or(Error::Syntax)?;
         self.at += 1;
         match token {
-            Token::Star => Ok(Test::AnyName),
-            Token::PrefixStar(prefix) => Ok(Test::InNamespace(self.namespace(&prefix)?)),
+            Token::Star => Ok((Test::AnyName, None)),
+            Token::PrefixStar(prefix) => Ok((Test::InNamespace(String::new()), Some(prefix))),
             Token::Name(None, name) if is_node_type(&name) && self.eat("(") => {
                 let test = match &*name {
                     "node" => Test::Any,
@@ -515,10 +545,10 @@ impl Parser<'_> {
                     }
                 };
                 self.expect(")")?;
-                Ok(test)
+                Ok((test, None))
             }
-            Token::Name(None, name) => Ok(Test::Name(None, name)),
-            Token::Name(Some(prefix), name) => Ok(Test::Name(Some(self.namespace(&prefix)?), name)),
+            Token::Name(None, name) => Ok((Test::Name(None, name), None)),
+            Token::Name(Some(prefix), name) => Ok((Test::Name(None, name), Some(prefix))),
             _ => Err(Error::Syntax),
         }
     }
@@ -531,6 +561,75 @@ impl Parser<'_> {
             return Err(Error::TooComplex);
         }
         Ok(name)
+    }
+}
+
+/// Replaces `descendant-or-self::node()/child::test[predicates]` by
+/// `descendant::test[predicates]` where the predicates do not use the
+/// position: the nodes are the same, and a step over many context nodes then
+/// gives them in document order, as Chromium does (measured: `//*` is in
+/// document order, not by level).
+fn merge_descendants(steps: &mut Vec<Step>) {
+    let mut merged = Vec::with_capacity(steps.len());
+    let mut rest = std::mem::take(steps).into_iter().peekable();
+    while let Some(step) = rest.next() {
+        let any_descendants = step.axis == Axis::DescendantOrSelf
+            && step.test == Test::Any
+            && step.predicates.is_empty();
+        let child_next = rest.peek().is_some_and(|next| {
+            next.axis == Axis::Child && next.predicates.iter().all(|p| !uses_position(p))
+        });
+        if any_descendants
+            && child_next
+            && let Some(mut next) = rest.next()
+        {
+            next.axis = Axis::Descendant;
+            merged.push(next);
+        } else {
+            merged.push(step);
+        }
+    }
+    *steps = merged;
+}
+
+/// True if a predicate can be a number (then it compares with the position)
+/// or calls `position()` or `last()` for its own context.
+fn uses_position(predicate: &Expr) -> bool {
+    let numeric = match predicate {
+        Expr::Number(_) | Expr::Arithmetic(..) | Expr::Negate(_) => true,
+        Expr::Call(function, _) => matches!(
+            function,
+            Function::Last
+                | Function::Position
+                | Function::Count
+                | Function::StringLength
+                | Function::Number
+                | Function::Sum
+                | Function::Floor
+                | Function::Ceiling
+                | Function::Round
+        ),
+        _ => false,
+    };
+    numeric || calls_position(predicate)
+}
+
+/// True if `expr` calls `position()` or `last()` outside the predicates of
+/// its own steps (those have contexts of their own).
+fn calls_position(expr: &Expr) -> bool {
+    match expr {
+        Expr::Call(Function::Position | Function::Last, _) => true,
+        Expr::Call(_, arguments) => arguments.iter().any(calls_position),
+        Expr::Or(list) | Expr::And(list) | Expr::Union(list) => list.iter().any(calls_position),
+        Expr::Compare(_, sides) | Expr::Arithmetic(_, sides) => {
+            calls_position(&sides.0) || calls_position(&sides.1)
+        }
+        Expr::Negate(inner) => calls_position(inner),
+        Expr::Path(path) => match &path.start {
+            Start::Filter(expr, _) => calls_position(expr),
+            _ => false,
+        },
+        Expr::String(_) | Expr::Number(_) => false,
     }
 }
 

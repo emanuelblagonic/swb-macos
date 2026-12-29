@@ -11,7 +11,9 @@
 // `IntersectionObserverEntry` has no constructor and no
 // `IntersectionObserverEntryInit` (Chromium: "Illegal constructor"); Chromium's additions `scrollMargin`, `isVisible` and the
 // `delay` and `trackVisibility` members are here (swb accepts and reports the
-// options but does not apply them: ADR 0028, "Feature 9a notes").
+// options but does not apply them: ADR 0028, "Feature 9a notes"). M25 step 3b:
+// the targets are `[SwbAnyDocument]`: an element of another document gives no
+// entries (Chromium 148 gives them for a same-origin frame's element).
 
 callback IntersectionObserverCallback = undefined (sequence<IntersectionObserverEntry> entries, IntersectionObserver observer);
 

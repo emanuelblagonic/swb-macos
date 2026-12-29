@@ -209,10 +209,12 @@ impl Heap {
     /// `object[index] = value` (`[[Set]]` with an array index and the object
     /// as the receiver, §10.1.9.1) when it only replaces a value: the object
     /// has ordinary elements and stores this one in its dense vector, whose
-    /// elements are all writable data properties, or it is a typed array and
-    /// `value` needs no conversion by the runtime. Returns false for all
-    /// other cases (a hole, a mapped argument, the end of the vector, an
-    /// exotic object); the caller takes the general steps then. The
+    /// elements are all writable data properties (§10.1.9.2: `OrdinarySet`
+    /// finds the own data property and writes it), or it is a typed array and
+    /// `value` needs no conversion by the runtime (`TypedArraySetElement`).
+    /// Returns false for all other cases (a hole, a mapped argument, the end
+    /// of the vector, a sparse object, an exotic object, a value that needs
+    /// a conversion); the caller takes the general steps then. The
     /// interpreter's `a[i] = v` and `a[0] = v`.
     #[inline]
     pub(crate) fn index_set_fast(
@@ -237,10 +239,11 @@ impl Heap {
         Ok(false)
     }
 
-    /// The Number at `index` of a typed array; `None` for other objects,
-    /// an index that is not valid, and the elements that are `BigInt`s (a
-    /// read makes a new one).
-    #[inline]
+    /// The Number at `index` of a typed array (`[[Get]]` with an index, an
+    /// element read without effects); `None` for other objects, an index
+    /// that is not valid (the general steps give `undefined`), and the
+    /// elements that are `BigInt`s (a read makes a new one).
+    #[inline(never)]
     pub(crate) fn typed_index_get_fast(&self, object: Gc<Object>, index: u32) -> Option<Value> {
         let ObjectKind::TypedArray(data) = &self.object(object).ok()?.kind else {
             return None;

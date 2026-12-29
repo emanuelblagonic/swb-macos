@@ -4,6 +4,29 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: the original's M25 to M27 merged
+
+- The 31 commits of senko/swb up to 6f155a35 are in. Most of them took features from this port (from 71049cec) and measured
+  them again in Chromium 148, so both sides had a version of `WebSocket`, `contenteditable`, the 2D canvas, XML, XPath,
+  Resource Timing, `FontFace` and more. The original's version stays, because it was measured and reviewed twice; what it left
+  out was put back on top of it (docs/port-differences.md, "Features that began here and that the original has now").
+- Four switches for macOS are gone: the `Referer` and `Sec-Fetch-*` headers, `text-align` of boxes without offsets and the
+  refresh of a page work on all systems now.
+- What the compiler did not see: a trait method with a default body that the merge dropped. `EngineHost::set_control_value`
+  was gone, the code compiled, and no script could set the value of a field. A script that compares the methods of every
+  `impl` with those of both parents found it at once and found no other; it is worth running after each merge with many
+  conflicts in trait code.
+- Tests of both sides found the rest: a list that says "swb differs here" fails when swb does not differ any more, which
+  named each place where one side had what the other side only listed.
+- Chrome 159 (our measurements) and Chromium 148 (the original's) differ in small things: the `command` event is composed,
+  `shadowrootslotassignment` counts, `FontFace` has `width`. swb keeps `width` and follows 148 in the other two.
+- A test that failed under load was a real fault of macOS: a server that closes a kept connection between the check of the
+  pool and the next read makes the system refuse the time limit of the socket (`EINVAL`), and the request was not repeated.
+- The exit tests of the original pin its lists of departures and backlog lines. Nine tests failed because the port is closer
+  to Chromium in those places (requests with `crossorigin`, preloads in Resource Timing, `caret-color`); the lists are shorter now.
+- 8,585 tests pass on macOS; 2,050 of 2,071 WebGL pages of Khronos, as before.
+- Next: a layout of the changed part only.
+
 ## 2026-12-29: images do not stop a scroll
 
 - A page in a window has its images decoded and reduced on up to 4 threads of the loader, before their load ends (ADR
@@ -23,6 +46,480 @@ in commit messages, ADRs and other docs.
   images on eight real pages. The check mode of the paint-only path is the oracle for it, which made the test short.
 - To keep the last layouts for sliders that change a style and take it back brought nothing on these pages. It is not in.
 - Next: a layout of the changed part only. It is what the news page needs.
+
+## 2026-12-29: M27 exit test; M27 done
+
+- `m27_exit.rs`: the verdicts of the 7 works items with their maps and
+  six guards (tests, 1,950 probe cases in 15 files, departure tables,
+  backlog lines, 34 hostile cases, scores). The helpers that the exit
+  tests of M24 to M26 each copied are shared now; the three tests check
+  at least what they checked.
+- M27 added `WebSocket`, `EventSource` and `BroadcastChannel` (ADR 0072)
+  and editable content with `execCommand`, `Selection.modify()`, the
+  clipboard and compositions (ADR 0073), from the fork's commits
+  9c082ed4 and 7fc3005c, every value measured again in Chromium 148.
+- Decisions for the owner's review (each taken as recommended inside its
+  step):
+  1. The keys of Linux only; the fork's macOS keys are not taken. The
+     fork's editing cases were measured again with Ctrl for the word keys.
+  2. The fork's socket limits stay (64 sockets per page, 128 per
+     process), with Linux's limit of 1024 open files as the reason.
+  3. `BroadcastChannel` reaches the documents and workers of one page,
+     not other pages (swb has one page per window); a broadcast that the
+     budget cannot copy to every receiver goes to none.
+  4. Departures: `permessage-deflate` (swb offers none); an event stream
+     with a charset other than UTF-8 fails, as in Chromium; a closed
+     `EventSource` keeps its TCP connection until the server sends or
+     closes (backlog: the loader cannot wake a blocking read);
+     `caret-color` is not done (backlog); a `DataTransfer` holds at most
+     1,024 types (Chromium has no cap); 69 + 67 + 30 + 8 + 55 editing
+     rows, each with what Chromium does and what swb does.
+  5. Costs that a page controls: one `indent` costs time linear in the
+     nesting depth, so a loop that nests 10,000 levels takes 14 s (the
+     script time limit stops it); a motion step costs time linear in the
+     text of its paragraph; the nodes of deleted inserts stay in the
+     arena (no collection, limit 1,048,576 nodes).
+  6. The page has a clipboard of its own (in memory); the window gives it
+     the system's. The input method of the window has no window test:
+     Xvfb has none. The owner can try typing, Ctrl+B, undo, copy and
+     paste in a `contenteditable` page, and an input method, in the GUI.
+  7. js-senko-rts is bimodal at the base too (backlog). The net media
+     cache test failed in 5 of the 7 full checks of M27 (passes alone;
+     the WebSocket tests in its binary are the suspected cause); the
+     backlog item names the fix of the test.
+
+## 2026-12-29: M27 maintenance and the exit measurements
+
+- Exit measurements at f8377da9 on a quiet machine (`out/m27/exit/`): the
+  14 page fixtures equal the M26 exit; the hostile set passes in the
+  default (979 cases: 935 ok, the known failure `nest-div-100000`, 43
+  skipped), media (42) and WebGL (10) builds.
+- Learned: js-senko-rts is bimodal (pixels about 0.75 or about 0.998).
+  The base 4ca064b1 gives 4 low runs of 6 with its own binary, the final
+  code 6 of 9; the single run of the M26 exit was a high one. Not caused
+  by M27; a backlog item.
+- Maintenance: two read-only reviews; the code that `WebSocket` and
+  `EventSource` shared moved to `live_table.rs`, the editing tests share
+  one support module and one departure helper, grapheme steps exist once,
+  stale ADR text fixed (ADR 0073; pointers from ADR 0028, 0031 and 0057 to
+  ADR 0072). One contradiction was a doc error: the `DataTransfer` of an
+  input event keeps its data, as the backlog said. `just snapshot` byte
+  equal.
+
+## 2026-12-28: M27 step 6, motion, the clipboard and compositions
+
+- `Selection.modify()`, the caret keys, the clipboard events and the
+  paste of markup through allow-lists, compositions and the input method
+  of the window (ADR 0073 sections 10 to 13); 301 cases measured in
+  Chromium 148.
+- Decision: the page has a clipboard of its own (in memory) that the
+  window replaces with the system's, so the shortcuts work the same in
+  tests and in the window and no test touches the system clipboard.
+- Learned: the window had two `arboard` handles (the address field and
+  the page); on X11 two owners of the clipboard can take it from each
+  other (review). Chromium 148 keeps 100,000 types in a `DataTransfer`
+  (175 s to fill); swb stops at 1,024.
+
+## 2026-12-28: M27 step 5, execCommand
+
+- The formatting, block, link and insert commands and the
+  `queryCommand*` methods (ADR 0073 sections 7 to 9); 839 cases measured
+  in Chromium 148. The fork's 204 cases with these commands agree with
+  Chromium 148.
+- Learned: a command that changes nothing still fires `input` and makes
+  an undo step in Chromium 148. `outdent` on 20,000 paragraphs used 24
+  GB (quadratic); it now works from the last paragraph. Each
+  `insertImage` left its parsed fragment in the arena, which has no
+  collection (review).
+- Decision: one `indent` costs time linear in the nesting depth, so a
+  loop that nests 10,000 levels takes 14 s; the script time limit stops
+  such a loop between two calls.
+
+## 2026-12-28: M27 step 4, editable content
+
+- The fork's editor (7fc3005c, its ADR 0168; swb's ADR 0073) for `contenteditable` and
+  `designMode`: the edits, the events, the core commands and undo. The
+  fork's 873 cases from Chrome 159 on macOS became probe cases with key
+  steps; 737 of them (those of this step) measured in Chromium 148 on
+  Linux, with Ctrl for the word keys.
+- Learned: Chromium 148 makes every element editable in design mode,
+  also under `contenteditable=false` (the spec lets the nearest attribute
+  win). One key in a document of 100,000 elements costs a layout of
+  50 to 90 ms, as the same change by a script does.
+- Decision: no `caret-color` yet (swb has no computed value for it); the
+  caret has the color of the text.
+
+## 2026-12-28: M27 step 3, EventSource and BroadcastChannel
+
+- `EventSource` on the streaming bodies of `fetch()` and
+  `BroadcastChannel` on the port hub, from the fork's 9c082ed4 (ADR 0072
+  sections 8 to 10), measured again in Chromium 148. The simulated probe
+  server of the Rust tests got per-request answers, timed parts and held
+  bodies.
+- Decision: no messages between pages (the fork's `BroadcastGroup` for
+  tabs stays out); a broadcast that the budget cannot copy to every
+  receiver goes to none.
+- Learned: the step was built on step 2 before its review fixes, and one
+  fix removed a method as unused that this step calls; the stacked base
+  did not compile until the method came back. A review fix that removes
+  code must check the next step's patch.
+
+## 2026-12-28: M27 step 2, WebSocket
+
+- `WebSocket` and `CloseEvent` from the fork's 9c082ed4 (ADR 0072),
+  measured again in Chromium 148 through the probe files of step 1. The
+  Rust tests run the cases against a Rust version of the probe tool's
+  socket server; `SocketDialer::to_address` sends the cases' URLs to it.
+- Decision: the fork's limits stay (64 sockets per page, 128 per
+  process); the reason is Linux's soft limit of 1024 open files, which
+  the HTTP pool, fonts, media and the GPU process share.
+- Learned: a page that queued 64 MiB on a fast server held the shared
+  pump thread until all was written (review): writes now stop after
+  256 KiB per turn, as reads do. A failed socket logged a warning each
+  time; the hostile case with 10,000 constructors found it (now 20 a
+  process, then debug).
+
+## 2026-12-28: M27 step 1, sockets in the probe tool
+
+- The probe tool's case server speaks WebSocket (RFC 6455, written on the
+  Python standard library) with a script per socket resource, and a
+  resource can answer each request differently and keep its body open,
+  for `EventSource` reconnection.
+- Three probe files measured in Chromium 148: `websocket.json`,
+  `event-source.json`, `broadcast-channel.json` (68 cases). Chromium 148
+  agrees with every value of the fork's Chrome 159 tests.
+- Learned: Chromium splits a long message into frames of 31 to 131 KB,
+  waits more than 5 s for the answer to its close frame, follows 301 and
+  307 redirects of an event stream, and ignores the transfer list of
+  `BroadcastChannel.postMessage()`.
+
+## 2026-12-28: M26 accepted; the M27 plan
+
+- The owner accepted M26 and the five decisions of its review as
+  recommended (2026-12-28).
+- The plan and the step results of M26 moved to the milestone records
+  ("M26", text of 4ca064b1); the roadmap keeps a summary. `m26_exit.rs`
+  cites the records.
+- The M27 plan: 7 works items in 7 steps from the fork's commits
+  9c082ed4 (sockets) and 7fc3005c (editing), with the later changes of
+  their files up to the pin. The probe tool first gets a WebSocket server
+  and event streams that change per request; then `WebSocket`,
+  `EventSource` and `BroadcastChannel`; then editable content,
+  `execCommand`, `Selection.modify()`, the clipboard and compositions.
+  The fork's editing cases (Chrome 159, macOS) are measured again in
+  Chromium 148 on Linux, with the keys of Linux.
+
+## 2026-12-28: M26 exit test; M26 done
+
+- `m26_exit.rs`: the verdicts of the 10 works items with their maps (tests,
+  probe files and cases, departures, hostile cases, backlog lines) and seven
+  guards. Its review found that departures built in code were counted by
+  call sites (rows in loops escaped): the seven tests now assert their row
+  counts. The probe row counts of `dom-xpath.json` (2,416) and
+  `dom-view-members.json` (364) were one too low in the docs.
+- Decisions for the owner's review of M26:
+  1. The canvas departures: lossless WebP (Chromium is lossy below quality
+     1), JPEG without chroma subsampling (pixels up to 172 levels off at
+     sharp color edges), the blur of thin shapes (cause unknown), no taint
+     for `drop-shadow(currentcolor)`, SVG bitmaps past swb's bitmap limits
+     refused (Chromium makes 100000 x 100).
+  2. Each worker that draws text loads its own system fonts (about 6 MiB;
+     128 workers about 0.8 GiB): a thread-safe `FontContext` is a larger
+     change, in the backlog.
+  3. The set values of the initial-value table: only keywords (46 of 52
+     measured other values still read the initial value).
+  4. GitHub's polyfill of `command` no longer runs, because swb has the
+     native members (the GitHub tests pass).
+  5. Before the M27 exit test: move the helpers that the M24 to M26 exit
+     tests copy into the shared exit guards (backlog).
+- Next: the owner's review of M26. After it: the M26 plan and results move
+  to the milestone records, then the M27 plan (editing and sockets).
+
+## 2026-12-28: M26 maintenance and the exit measurements
+
+- Exit measurements at 76f0820a (`out/m26/exit/`): the 14 page fixtures
+  equal the M25 exit (the base of M26); the 17 JavaScript fixtures equal or
+  higher (js-senko-rts 0.9981 to 0.9983, js-super-on-and-off-road 0.9862
+  to 0.9864); the hostile set passes in the default (900 of 945 ok, the
+  known failure `nest-div-100000`, 43 skipped), media (42) and WebGL (10)
+  builds. `pointer-lock-motion` failed once under load (its steps send
+  motions while a new lock is pending) and passed 3 of 3 alone: added to
+  the load-sensitive items.
+- Maintenance (two read-only reviews, 25 cleanups and 4 behaviour items
+  found, 20 cleanups done by me): dead code in `swb-dom` and the command
+  buttons, one borrow helper for the canvases of `swb-web`, one lookup of
+  a canvas element's size, the PNG export in one function, comments
+  without the fork's Chrome 159 values or ADR numbers, ADR 0051 marks what
+  steps 8a and 8b superseded, the modules of steps 5 to 8b in
+  `docs/architecture.md`. `just snapshot` byte equal (418 files). The
+  behaviour items and five low-value refactorings are in the backlog.
+- The step 8b review found that each worker had its own canvas budget;
+  the shared cap is a rule for later features in workers: a budget that a
+  page can multiply by starting threads needs a cap shared by the page.
+- Next: the exit test `m26_exit.rs`, then the owner's review of M26.
+
+## 2026-12-28: M26 step 8b, bitmaps, offscreen canvases, SVG images
+
+- The fork's `ImageBitmap`, `OffscreenCanvas` and SVG images on canvases
+  (3c61292c, a273dbfe; ADR 0071 sections 8 to 10), measured again in
+  Chromium 148 (probe `canvas-2d-bitmaps.json`): the crop numbers wrap as
+  `long`s, a missing resize side rounds up, `low` and `medium` resizing
+  are equal, `none` and `from-image` both apply the Exif orientation, a
+  canvas draws an SVG without a size at its own size, and `convertToBlob`
+  settles after a `setTimeout(0)`.
+- The two 2D context interfaces share one implementation
+  (`context_members!`); a worker gets a canvas budget and the system
+  fonts at its first text.
+- Decision: the dedicated workers of one page share one canvas budget of
+  512 MiB (the review found 128 workers with 512 MiB each). The system
+  fonts of workers stay one copy per worker: sharing them needs a
+  thread-safe `FontContext` (backlog).
+
+## 2026-12-28: M26 step 8a, canvas shadows, filter and exports
+
+- The fork's canvas layers, filters and encoders (3c61292c, ADR 0071
+  sections 5 to 7), measured again in Chromium 148 (probe
+  `canvas-2d-effects.json`). The fork's three box blurs blurred nothing
+  below a deviation of 1.6; Chromium's edge follows a Gaussian within 3
+  levels, so swb uses the kernel below a deviation of 8 and the boxes
+  above it.
+- Chromium keeps more of the peak of a small shape (a 1 px point at
+  `shadowBlur` 2: alpha 57 against 37). One linear kernel does not give
+  both this and the edges of wide shapes; the cause is a backlog item.
+- Decision: WebP stays lossless (the `image` crate has no lossy
+  encoder; a script that decodes the file gets the exact pixels), and
+  JPEG has no chroma subsampling; both are listed departures.
+- The owner restored Chromium build 1223 in the shared Playwright cache.
+
+## 2026-12-27: M26 step 7, canvas text and paths
+
+- The fork's canvas text, `Path2D` and patterns (3c61292c, ADR 0071),
+  measured again in Chromium 148: Chromium shapes word by word unless
+  kerning or legibility is asked for, synthesizes small caps at 0.7 of the
+  size, and places `top`, `middle` and `bottom` by the OS/2 typographic
+  em box; swb follows all three.
+- The probe tool's Chromium 148 was missing during this step (another
+  project's Playwright removed build 1223 from the shared cache); the
+  implementer installed the same build privately in its worktree for its
+  probes. The owner is asked to restore the shared copy.
+- Decision: stroke coverage keeps swb's area sum where two half-covered
+  edges share a pixel (Chromium combines them as 1-(1-a)(1-b)); a listed
+  departure with its tolerance.
+
+## 2026-12-27: M26 step 6, declarative roots and view members
+
+- Declarative shadow roots of scripts, the view members and small
+  `Document` members from the fork (0d6be9d4, ADR 0036 amendment),
+  measured again in Chromium 148: `shadowrootslotassignment` is ignored,
+  `attachShadow()` on a declarative root keeps the template's flags, the
+  caret follows the element at the point (the fork took the nearest text).
+- Decision: `lastModified` stays the current time (swb does not keep the
+  `Last-Modified` header of a document; a listed departure).
+- The full check: fmt, clippy and cargo-deny passed; `just tools-check`
+  had 4 failures because Playwright's Chromium 148 (build 1223) was gone
+  from `~/.cache/ms-playwright` (another project's Playwright removed it at
+  17:53; none of the 4 tests reads step 6's code); `just test` then found
+  one departure row of `small_gaps.rs` that step 6 changed (`ShadowRoot`
+  has `getHTML` and `setHTMLUnsafe`), fixed and its test binary run again.
+
+## 2026-12-27: M26 step 5b, control members and button commands
+
+- `valueAsNumber`, `valueAsDate`, `stepUp()`, `stepDown()` and button
+  commands from the fork (0d6be9d4), measured again in Chromium 148:
+  `CommandEvent` is not composed, `close` names the button as the source
+  of the toggle events, steps of dates take whole units (Chrome 159
+  differed in each).
+- Decision: swb keeps stepping numbers as doubles (Chromium steps in
+  decimal; a listed departure).
+
+## 2026-12-27: M26 step 5a, customized built-ins and ElementInternals
+
+- Step 5 did not fit one session: 5a (customized built-ins,
+  `ElementInternals`, `:state()`) and 5b (the control members and the
+  commands) are separate commits.
+- From the fork's 0d6be9d4 (ADR 0035 amendment); Chromium 148 differs
+  from the fork's Chrome 159 values in the order of the form callbacks and
+  the place of `is` in `outerHTML`.
+- Review fix round: the cost of changes in trees outside the document,
+  the size check of FormData values before the copy.
+- Decision: `:state()` keeps the dependency on `:defined` (a change
+  restyles the document); an own key is in the backlog.
+
+## 2026-12-27: M26 step 4, fonts of scripts
+
+- `FontFace` and `document.fonts` as in Chromium 148 (fork 0d6be9d4, ADR
+  0051 section 13 amendment); the IDL generator knows `setlike`.
+- Review: five should-fix findings in a fix round (the cost of waiting
+  `load()` calls, a copy before a size check, the matching of rule faces
+  with a missing descriptor measured in Chromium, stale references, the
+  departure list).
+- Decision: a missing weight or style descriptor matches as `normal` for
+  all faces, as in Chromium (it changes the composite fonts of rule faces
+  that differ only so; no page snapshot changed).
+
+## 2026-12-27: M26 step 3, XPath
+
+- XPath 1.0 from the fork (ADR 0070), with Chromium 148's rules measured
+  in 2,416 probe rows; iterators become invalid after a change of their
+  document's tree (a version per document, counted only after the first
+  iterator).
+- Review fixes: the version count starts only for iterators; a throwing
+  resolver getter is reported, as in Chromium.
+- Decisions: swb keeps limits on expressions (nesting 128, height 256)
+  where Chromium has none; `namespace-uri()` keeps the empty string of
+  XPath 1.0.
+
+## 2026-12-27: M26 step 2, XML documents
+
+- XML documents of scripts, `CDATASection` nodes, `XMLSerializer`, the
+  XML parser of `DOMParser` and the XML documents of `XMLHttpRequest`
+  (ADR 0069, fork 0d6be9d4, 39d14ac7, cf68aa15, e68bcf2e). `innerHTML`
+  parses XML in an XML document (the fork parsed HTML there; Chromium 148
+  parses XML).
+- The fork's probe rows (Chrome 159) give the same values in Chromium 148.
+- Review fixes: the type of a partly copied `CDATASection`; a declared
+  UTF-16 label decodes as UTF-8.
+- Decisions: the depth limit stays 512, the same as for HTML (Chromium:
+  5,000; backlog); the error messages stay swb's (Chromium's come from
+  libxml2).
+
+## 2026-12-27: M26 step 1, set values and reflected members
+
+- `getComputedStyle` gives the keyword that a page sets to a property of
+  the initial-value table (60 properties, 8 prefixed names,
+  `font-synthesis`, `text-emphasis`), and the CSS-wide keywords and
+  `all`: the declaration goes through the cascade, and the computed style
+  keeps it in one optional shared record, inherited by the properties
+  that inherit. Layout, paint, the CSSOM, `CSS.supports` and `@supports`
+  do not see it. Other values keep the initial value (listed departures).
+- The obsolete members of the element interfaces and the string members
+  of `ARIAMixin` (fork 4e721b24): 122 + 44 members equal to Chromium 148.
+- Review fixes: a color alone in `text-emphasis`; `all` as a declaration
+  of each property, so `revert-layer` decides over it (the departure
+  "`all: revert-layer` acts as `unset`" went). The first full check found
+  two departure rows that the step changed; the second check ran on the
+  fixed tests.
+- Decision: the values that are not one keyword keep the initial value;
+  a grammar for each of the 60 properties would cost more than the pages
+  need.
+
+## 2026-12-27: M25 accepted; the M26 plan
+
+- The owner accepted M25 and its decisions (2026-12-27). The open item,
+  the initial-value table, takes the recommendation: the table stays,
+  and `getComputedStyle` also gives the keyword values that a page sets
+  (M26 step 1).
+- The plan and the step results of M25 moved to the milestone records
+  ("M25", text of e87e0e12); the roadmap keeps a summary.
+- The M26 plan (roadmap): 10 works items in 9 steps (step 8 in two),
+  from the fork's commits 0d6be9d4, 39d14ac7, 3c61292c, a273dbfe and
+  4e721b24: the reflected members, XML documents and their parser,
+  XPath, the fonts of scripts, custom elements and forms, declarative
+  shadow roots and the view members, and the rest of the 2D canvas with
+  SVG images. The fork's hand-written Chrome 159 outputs become probe
+  cases in Chromium 148.
+
+## 2026-12-27: M25 step 6, the exit test; M25 waits for the owner's review
+
+- `crates/automation/tests/m25_exit.rs`: the verdicts of the 8 works
+  items (4, 6, 7 and 8 met; 1, 2, 3 and 5 met with listed departures)
+  with their maps and guards (roadmap, "M25 step 6: results").
+- The decisions of M25 for the owner's review (each followed the
+  orchestrator's recommendation; the entries of the steps give the
+  reasons):
+  1. Open: the initial-value table of `getComputedStyle` (step 4, ADR
+     0067) gives the initial value also for a property that the page set
+     but swb does not parse (it read `""` before; Chromium reads the set
+     value). The table fixes miro.com; keeping the declared value of those
+     properties would fix both.
+  2. Behaviour changes that pages can see: web fonts over http(s) are CORS
+     requests, so a font of another origin without
+     `Access-Control-Allow-Origin` no longer loads (step 1, as Chromium);
+     `fetch()` and XHR refuse `about:` URLs (step 2, as Chromium); rounded
+     corners clip `<img>` content and `text-align` moves static positions
+     on all platforms (step 4, measured in Chromium 148 on Linux; round
+     avatars on github-swb).
+  3. Left out: the `Gamepad` interfaces and events (step 3a);
+     `IntersectionObserver` entries for elements of frames and the entry
+     of a worker's script in its owner's timeline (step 3b); the fork's
+     linear-gradient hints (step 4); image bands (step 5: faster, but one
+     level of difference in the bbc snapshots).
+  4. Method: step 3 split into 3a and 3b; step 3a and later steps started
+     on top of the previous step's patch before its review; the
+     maintenance before the exit test; the reviewer's fix for the unread
+     `fetch()` bodies replaced by an eviction of the oldest (step 3b).
+  5. Tests: three failures in the full checks counted as load-sensitive
+     (`slow_replay` in step 2 and `media_element` in step 5, both shown to
+     be older than their step; `youtube_watch` in step 3b, not reproduced
+     in 13 runs, cause not found); js-super-on-and-off-road counted as
+     within its spread (mean 0.0004 lower).
+  6. Costs: the interpreter's fast path makes plain array reads 3 %
+     slower (typed arrays 15 to 21 % faster, array writes 13 to 25 %).
+- Next: the owner's review of M25. After it: the plan and the results of
+  M25 move to the milestone records, then the M26 plan (DOM members, XML,
+  the 2D canvas).
+
+## 2026-12-27: M25 maintenance and the exit measurements
+
+- Exit measurements at 0774ce63 on a quiet machine (`out/m25/exit/`):
+  the 14 page fixtures at least at the base (github-swb up, the `<img>`
+  clip); JS fixtures: js-senko-rts pixels 0.7505 to 0.9981, no real loss
+  (js-ars-technica's 0.9980 was one run, three reruns give the base
+  0.9990; js-super-on-and-off-road is within its spread, see below); the
+  hostile set passes in the default (844 ok, the known failure
+  `nest-div-100000`), media (42) and WebGL (10) builds. The timing of
+  step 5 is in `docs/performance.md`.
+- Decision for the milestone review: js-super-on-and-off-road varies from
+  run to run in its animated scene: the base 0.9854 to 0.9868 (mean
+  0.9861, 8 runs), the final code 0.9852 to 0.9862 (mean 0.9857, 10
+  runs); outside the scene the pixels are equal, and two base runs differ
+  in the scene as much as base and final. Counted as within the spread.
+- Maintenance (two read-only reviews, one implementer, 40 items found, 30
+  done): the referrer rules in one place (`document_referrer`,
+  `swb_net::referrer_origin`), comments without the fork's Chrome 159
+  values, the probe-test helpers shared in `probe_site.rs`, the image
+  bands under a test switch with a test, ADR 0068 for the raster on
+  threads, hostile case names without the `m25-` prefix, ADR and
+  architecture pointers. `just snapshot` byte equal. The items that change
+  behaviour or need a measurement are in the backlog ("M25
+  maintenance").
+- The maintenance runs before the exit test this time, because it renamed
+  test helpers and hostile cases that the exit test maps.
+- Next: the exit test `m25_exit.rs`, then the owner's review of M25.
+
+## 2026-12-27: M25 step 5, the raster on threads
+
+- Composites of large layers, opaque video frames and image fast paths
+  run on up to 6 threads, from the fork's code (ec4716dc, db458fdc,
+  6367f900); the pixels are those of one thread, the snapshots are byte
+  equal. The paused-video fix is in.
+- Decision for the milestone review: image bands stay off on all
+  platforms (faster, but they change the bbc snapshots by one level);
+  their code stays for the backlog item on bit-exact bands.
+- The implementer's worktree was made in the fork's clone, because the
+  orchestrator's shell had changed into it before the agent started; the
+  agent worked in a clone of main, and the fork's clone is clean again.
+  The orchestrator no longer changes into other directories.
+- Next: the exit of M25.
+
+## 2026-12-27: M25 step 4, rule lookup, Exif, conic gradients
+
+- Rule lookup by the rarest class, initial values in `getComputedStyle`,
+  Exif orientation, conic gradients and gradient masks, the `<img>` clip
+  and static positions with `text-align`, from the fork's code
+  (ac85ce0d, dc4c69c2, 5bab7c2f, 6dba543a, 4e721b24) measured again in
+  Chromium 148. ADR 0067.
+- The two measure-first items: Chromium 148 on Linux clips `<img>`
+  content to rounded corners and moves static positions as the fork's
+  macOS code did, so both are on for all platforms (one difference: the
+  indent also applies after a block child).
+- Decisions for the milestone review: the initial-value table hides the
+  value that a page sets for a property that swb does not parse (it read
+  `""` before; Chromium reads the set value); the fork's linear-gradient
+  hints are not taken; WebP keeps its stored orientation (Chromium 148).
+- The review found no must-fix item. The hint curve is now made once per
+  gradient (it cost 6.5 times the time of a gradient without hints).
+- Next: step 5 (raster threads, image bands, the paused video).
 
 ## 2026-12-26: the original's M24 is done, merged
 
@@ -82,6 +579,112 @@ in commit messages, ADRs and other docs.
   device size.
 - The review found one defect of the merge: a tab that opened in the background got the zoom of the active page twice.
 - Next: the drawing. A page with an animation over the whole window draws 4 to 11 frames a second on a Retina screen.
+
+## 2026-12-26: M25 step 3b, Resource Timing
+
+- Resource Timing with the buffer, `PerformanceObserver`,
+  `Server-Timing` and the Timing-Allow-Origin check, an own `stack` on
+  thrown `DOMException`s, and observers that take elements of frames,
+  from the fork's code (6dba543a, ac85ce0d) measured again in Chromium
+  148: 53 probe cases. ADR 0066.
+- Five behaviours differ from the fork's code, because Chromium 148
+  differs (roadmap, "M25 step 3b: results").
+- Decisions for the milestone review: no `IntersectionObserver` entries
+  for elements of frames (a departure; `ResizeObserver` has them); no
+  entry for a worker's script in its owner's timeline; the reviewer's fix
+  for the unread bodies (free the slot when the body leaves the table)
+  would have lost the entries of bodies that arrive before the read, so
+  the oldest unread body gives its slot instead.
+- The step 3a check found two guards of the M22 exit test that the
+  implementer had not run; the brief of the agents now names the exit
+  tests.
+- The step 3b check failed once in `youtube_watch.rs` (the comments 54 px
+  higher after the description closes); 13 runs after it pass, also on
+  one CPU. Decision for the milestone review: counted as load-sensitive
+  (roadmap backlog); the cause is not found.
+- Next: step 4 (its implementer runs on top of step 3b).
+
+## 2026-12-26: M25 step 3a, console, compression streams, the fast path
+
+- All methods of `console`, `CompressionStream` and
+  `DecompressionStream`, `navigator.getGamepads()`, and a fast path of
+  the interpreter for array element writes and typed array reads, from
+  the fork's code (de0f4e5d, 4e721b24, 241ce14c, 6367f900) measured
+  again in Chromium 148.
+- Changed from the fork: the decompressor waits for back pressure, one
+  chunk of 64 KiB at a time (the fork's made all output of a chunk at
+  once); `getGamepads()` has 4 slots (Chromium 148 on Linux; the fork
+  8); the typed array read is out of line, because the fork's form made
+  plain array reads 10 % slower.
+- Decisions for the milestone review: the `Gamepad` interfaces and
+  events are left out (no gamepads in swb; backlog); `console` texts
+  follow the Console Standard and Node.js, because the probe tool cannot
+  read Chromium's console text.
+- The review found no must-fix item. Two limits are now documented.
+- Next: step 3b (Resource Timing), then step 4.
+
+## 2026-12-26: M25 step 2, synchronous XHR and Blob URLs
+
+- Synchronous `XMLHttpRequest` in a window and `blob:` URLs for images,
+  scripts, modules, `import()`, style sheets and fonts, from the fork's
+  code (a273dbfe, 05596c0e, 241ce14c) measured again in Chromium 148:
+  69 probe queries, two departures. Blob images that nothing names give
+  their pixels back. ADR 0065.
+- Found by measuring, not in the fork: a style sheet takes its blob when
+  its element is inserted, so a URL revoked in the same task still loads;
+  an `open()` in the listener of a synchronous request ends `send()`
+  quietly; `fetch()` and XHR refuse `about:` URLs.
+- Decisions for the milestone review: step 3 is split into 3a (console,
+  compression streams, `getGamepads`, the JS fast path) and 3b (Resource
+  Timing, `DOMException.stack`, observers), because its five features
+  are in four crates; step 3a started on top of step 2 before step 2's
+  review, because the two touch other files.
+- The review found no must-fix item. One fix: a count bound (4,096) for
+  the Blob URLs that a task revoked, with a hostile case.
+- Next: step 3a.
+
+## 2026-12-26: M25 step 1, the referrer, Fetch Metadata and the refresh
+
+- swb sends `Referer`, `Sec-Fetch-*` and `Upgrade-Insecure-Requests` on
+  all platforms, from the fork's code (88484747, d790de38) measured again
+  in Chromium 148: 239 probe cases (`tools/probes/referrer.json`), all
+  run in `referrer_probe.rs`. Six behaviours differ from the fork's code
+  because Chromium 148 differs (roadmap, "M25 step 1: results").
+- A top-level document follows `<meta http-equiv=refresh>` and the
+  `Refresh` header, at most 64 times in 10 s of page time, also on the
+  virtual clock. The certificate store loads at the first HTTPS request.
+- Behaviour change: web fonts over http(s) are CORS requests, as in
+  Chromium. A cross-origin font without `Access-Control-Allow-Origin` no
+  longer loads.
+- Decisions for the milestone review: the probe test lives in
+  `swb-automation` (it needs `run_steps`); `Sec-Fetch-User` without an
+  activation follows the spec, because the probe tool's `evaluate`
+  activates every page and Chromium cannot be measured there.
+- The review found no must-fix item. Two fixes (refresh and
+  `Sec-Fetch-User`, one source for the referrer rules) and three small
+  cleanups.
+- Next: step 2, synchronous XHR in a window and `blob:` URLs.
+
+## 2026-12-26: the M25 plan (small features from the swb-macos fork)
+
+- A static review of the fork swb-macos (104 commits, about 150k lines of
+  hand-written code) found good code inside the features, but commits
+  that mix unrelated features, behaviour that is on only on macOS in
+  shared code, and expected values from Chrome 159 on macOS. The owner
+  chose to take the shared-code features in five milestones, M25 to M29,
+  and to leave out the HTTP cache, SRI and CORS, IndexedDB, WebAssembly,
+  ICU4X, tabs and the macOS port itself (roadmap, "M25 to M29").
+- The code comes from the fork's commit 71049cec and is adapted; every
+  expected value is measured again in Chromium 148 with the probe tool.
+- The license: `LICENSE` now names "the swb contributors", listed in
+  the new `CONTRIBUTORS.md` (owner).
+- Each step is committed after its review and the full checks; the
+  owner reviews each milestone at its end. Decisions inside a step
+  follow the orchestrator's recommendation and are listed in the devlog
+  for that review.
+- Scores at the base (f8b88997) for the exit: `just compare` and
+  `compare --js --all`, kept in `out/m25/`.
+- Next: step 1, the referrer and the Fetch Metadata headers.
 
 ## 2026-12-25: pages that hang the GPU, how to build
 
@@ -207,6 +810,7 @@ in commit messages, ADRs and other docs.
   memory and back.
 - Next: a path that keeps the canvas frame on the GPU; the probe tool and the hostile runner on
   macOS; a Linux build of the shared changes, which nobody compiled.
+
 ## 2026-12-26: workflow review after M24
 
 - Measured from the session transcripts: of the 45.5 h of M24, agents

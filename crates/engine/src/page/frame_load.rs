@@ -12,12 +12,8 @@ use swb_web::{DispatchTarget, ScriptRuntime, TrustedEvent};
 use super::{HistoryHandling, Page};
 use crate::document::DocumentState;
 use crate::document::frames::DueRefresh;
-use crate::frames::{FrameId, FrameScript, FrameTarget};
+use crate::frames::{FrameId, FrameScript, MAX_NAVIGATIONS};
 use crate::resources::Pending;
-
-/// True if the page itself follows its `<meta http-equiv=refresh>` (the documents of
-/// frames do on all systems), and if all documents follow the header `Refresh`.
-pub(super) const REFRESHES_PAGES: bool = cfg!(target_os = "macos");
 
 impl Page {
     /// Hands a completion of a request of frame `id`'s document to it. Its
@@ -72,12 +68,50 @@ impl Page {
     /// loaded: the delay starts now.
     pub(super) fn note_page_refresh(&mut self) {
         // A listener of `load` may have started another navigation.
-        if !REFRESHES_PAGES || self.pending.is_some() {
+        if self.pending.is_some() {
             return;
         }
         let now = self.clock.now();
-        let refresh = self.doc.as_ref().and_then(|doc| doc.declarative_refresh());
-        self.frames.top_mut().refresh = refresh.map(|r| r.due(now));
+        let refresh = self
+            .doc
+            .as_deref_mut()
+            .and_then(|doc| doc.start_refresh(now, None));
+        self.frames.top_mut().refresh = refresh;
+    }
+
+    /// Arms the timers of the refreshes that scripts made by inserting or changing a `meta`
+    /// element. The earlier of two timers wins; the other goes with the navigation.
+    fn arm_script_refreshes(&mut self) {
+        let now = self.clock.now();
+        // A pending navigation of the page ends its refresh.
+        if self.pending.is_none() {
+            self.arm_script_refresh(FrameId::TOP, now);
+        }
+        if self.frames.count() == 0 {
+            return;
+        }
+        for id in self.frames.tree_order() {
+            if id != FrameId::TOP {
+                self.arm_script_refresh(id, now);
+            }
+        }
+    }
+
+    /// Arms the refresh that a script made in the document of frame `id`, if it is due
+    /// before the frame's timer.
+    fn arm_script_refresh(&mut self, id: FrameId, now: f64) {
+        let Some(due) = self
+            .doc_of_mut(id)
+            .and_then(|doc| doc.refresh_update.take())
+            .map(|r| r.due(now))
+        else {
+            return;
+        };
+        if let Some(frame) = self.frames.get_mut(id)
+            && frame.refresh.as_ref().is_none_or(|old| due.time < old.time)
+        {
+            frame.refresh = Some(due);
+        }
     }
 
     /// Navigates the page if its refresh is due. After a short delay, the new
@@ -92,7 +126,9 @@ impl Page {
         let Some(DueRefresh { url, short, .. }) = top.refresh.take() else {
             return false;
         };
-        if !super::is_loadable(&url) || !self.may_load_subresource(&url) {
+        // Chromium blocks the navigation of the top-level document to a `data:` URL that a
+        // page starts (measured, case `refresh-meta-content-data`).
+        if !super::is_loadable(&url) || url.scheme() == "data" || !self.may_load_subresource(&url) {
             log::warn!("no refresh to {url}");
             return false;
         }
@@ -100,13 +136,25 @@ impl Page {
         if self.navigate_to_fragment(&url) {
             return true;
         }
+        // The limit of the frames: a page that refreshes itself without a delay ends here,
+        // also in virtual time, where the page time stands still (ADR 0064).
+        let top = self.frames.top_mut();
+        if !top.note_navigation(now) {
+            if !std::mem::replace(&mut top.navigation_warned, true) {
+                log::warn!(
+                    "the page refreshed {MAX_NAVIGATIONS} times in 10 s; later refreshes are dropped"
+                );
+            }
+            return false;
+        }
         let handling = if short {
             HistoryHandling::Replace
         } else {
             HistoryHandling::Push
         };
         let initiator = self.document_initiator();
-        self.start_navigation(url, None, handling, None, initiator);
+        // A timer starts the refresh, not the user (Fetch Metadata, `Sec-Fetch-User`).
+        self.start_navigation_as(url, None, handling, None, initiator, false);
         true
     }
 
@@ -130,6 +178,7 @@ impl Page {
         if self.lent {
             return false;
         }
+        self.arm_script_refreshes();
         if self.run_page_refresh() {
             return true;
         }
@@ -154,8 +203,9 @@ impl Page {
         for (id, url) in due {
             log::debug!("{id}: refresh to {url}");
             // The frame's document starts it; elsewhere swb names the parent.
-            let own = self.initiator_of(id).filter(|_| swb_net::SENDS_REFERRER);
-            self.navigate_frame_with(id, FrameTarget::Url(url), None, own);
+            let own = self.initiator_of(id);
+            // A refresh to a fragment of the document scrolls it, as a link does.
+            self.navigate_frame_as(id, url, None, own, false);
         }
         any
     }

@@ -274,8 +274,11 @@ fn take_all(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
         match taken.end {
             Some(swb_net::BodyEnd::Complete) => {
                 let consume = state(rt, read)?;
+                let net = consume.net.take();
                 consume.finished = true;
-                consume.net = None;
+                if let Some(net) = net {
+                    network::read_to_end(rt, net.tag(), net.incoming())?;
+                }
                 return schedule(rt, read, 1);
             }
             Some(end @ swb_net::BodyEnd::Failed(_)) => {

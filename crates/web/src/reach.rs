@@ -251,7 +251,8 @@ impl Held {
             named: dom
                 .live_range_nodes()
                 .chain(doc.io.nodes())
-                .chain(doc.ro.nodes())
+                .chain(doc.ro.nodes(doc.key))
+                .chain(state.docs_iter().flat_map(|d| d.ro.nodes(doc.key)))
                 .chain(came)
                 .collect(),
             listening: doc.node_callbacks().map(|(node, _)| node).collect(),

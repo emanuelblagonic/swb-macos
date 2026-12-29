@@ -1,4 +1,4 @@
-//! The cleaning of pasted HTML (ADR 0168 section 6).
+//! The cleaning of pasted HTML (ADR 0073 section 11).
 //!
 //! The markup of the clipboard comes from another page and goes into the
 //! document of this one, so nothing in it may run, load a document or lie
@@ -32,6 +32,10 @@ const DROPPED_ELEMENTS: &str = "\
     track xmp";
 
 /// The attributes of HTML elements that stay, besides `data-*` and `aria-*`.
+/// `id` stays on purpose, although it can shadow a named property of `window`:
+/// Chromium 148 keeps it (measured). `contenteditable` stays with the values
+/// `false` and `plaintext-only` and goes with the others (`true`, empty,
+/// `inherit`), as in Chromium (measured): a pasted element is no new host.
 const HTML_ATTRIBUTES: &str = "\
     abbr align alt bgcolor border cellpadding cellspacing checked class clear color cols \
     colspan compact contenteditable controls datetime dir disabled face frame headers height \
@@ -79,7 +83,10 @@ const PROPERTIES: &str = "\
     overflow-wrap quotes tab-size table-layout unicode-bidi vertical-align white-space \
     white-space-collapse width word-break word-spacing writing-mode";
 
-/// The first parts of further names of properties that stay.
+/// The first parts of further names of properties that stay. `text-` has
+/// `text-shadow`, which can paint outside the pasted element: it stays on
+/// purpose, because Chromium 148 keeps it (measured) and the shadow only
+/// paints.
 const PROPERTY_GROUPS: &str = "\
     border- font- margin- padding- text-";
 
@@ -182,6 +189,10 @@ fn clean_attribute(element: &str, space: Space, name: &str, value: &str) -> Opti
                 "href" => element == "a" && is_safe_url(value, Use::Link),
                 "cite" => is_safe_url(value, Use::Link),
                 "src" | "poster" => is_safe_url(value, Use::Media),
+                "contenteditable" => matches!(
+                    value.to_ascii_lowercase().as_str(),
+                    "false" | "plaintext-only"
+                ),
                 "srcset" => srcset_urls(value).all(|url| is_safe_url(url, Use::Media)),
                 _ => {
                     is_on(HTML_ATTRIBUTES, &name)
@@ -413,6 +424,23 @@ mod tests {
         assert!(srcset("data:image/png;base64,AA 1x, b.png 2x"));
         assert!(!srcset("a.png 1x, javascript:x 2x"));
         assert!(!srcset("data:text/html,x 1x"));
+    }
+
+    /// `contenteditable` goes (but `false`), `id` and `text-shadow` stay, as in
+    /// Chromium.
+    #[test]
+    fn kept_as_in_chromium() {
+        for value in ["true", "", "inherit"] {
+            assert!(clean_attribute("div", Space::Html, "contenteditable", value).is_none());
+        }
+        for value in ["false", "plaintext-only"] {
+            assert!(clean_attribute("div", Space::Html, "contenteditable", value).is_some());
+        }
+        assert!(clean_attribute("div", Space::Html, "id", "zz").is_some());
+        assert_eq!(
+            clean_attribute("p", Space::Html, "style", "text-shadow: 9px 9px 0 red").as_deref(),
+            Some("text-shadow: 9px 9px 0 red;")
+        );
     }
 
     /// The lists have small letters only, and no name that runs or loads.

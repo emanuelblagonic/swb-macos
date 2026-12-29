@@ -1,5 +1,5 @@
 //! A parser of XML 1.0 documents with namespaces, for `DOMParser` (ADR
-//! 0182). [`parse`] reads a string and gives the events of the document
+//! 0069). [`parse`] reads a string and gives the events of the document
 //! in order, and the first well-formedness error if there is one; the
 //! events before the error stay. `xml/build.rs` makes the nodes.
 //!
@@ -24,7 +24,7 @@
 //! - The events and their bytes are at most the [`Room`] of the caller.
 //! - The parser has no recursion.
 //!
-//! The positions of errors are those where Chrome 159 reports the same
+//! The positions of errors are those where Chromium 148 reports the same
 //! error, as far as the probe cases of `tools/probes/dom-xml-parser.json`
 //! measure them. The messages are swb's own.
 
@@ -41,8 +41,8 @@ pub(crate) const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 /// The namespace of the attributes that declare namespaces.
 pub(crate) const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
 
-/// The deepest nesting of elements: that of the HTML parser. Chrome takes
-/// 5,000.
+/// The deepest nesting of elements: that of the HTML parser. Chromium takes
+/// 5,000 or more.
 pub(crate) const MAX_DEPTH: usize = MAX_TREE_DEPTH;
 
 /// The namespace declarations that can be in scope at once. A document
@@ -52,6 +52,10 @@ const MAX_BINDINGS: usize = 256;
 /// Up to this count the attributes of a tag are compared one with
 /// another; a tag with more uses a set.
 const SCANNED_ATTRIBUTES: usize = 8;
+
+/// The longest `encoding` of an XML declaration that a document keeps (a
+/// longer one reads as no encoding).
+const MAX_ENCODING_BYTES: usize = 256;
 
 /// The longest value of an entity of the internal subset that is expanded.
 const MAX_ENTITY_TEXT: usize = 1024;
@@ -110,9 +114,20 @@ pub(crate) struct Failure {
     pub(crate) message: String,
 }
 
+/// What the XML declaration says (`xmlEncoding`, `xmlStandalone`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Declaration {
+    /// The `encoding`, as written.
+    pub(crate) encoding: Option<String>,
+    /// True for `standalone="yes"`.
+    pub(crate) standalone: bool,
+}
+
 /// What [`parse`] gives.
 #[derive(Debug)]
 pub(crate) struct Parsed {
+    /// The XML declaration, if the text has a well-formed one.
+    pub(crate) declaration: Declaration,
     /// The events before the error, or all of them.
     pub(crate) events: Vec<Event>,
     /// The error, if the document is not well-formed.
@@ -203,12 +218,36 @@ struct Parser<'a> {
     open: Vec<&'a str>,
     /// The namespace declarations in scope: the prefix (empty for the
     /// default namespace) and the name.
-    bindings: Vec<(&'a str, String)>,
+    bindings: Vec<(Box<str>, String)>,
     /// For each open element, the count of the declarations outside it.
     scopes: Vec<usize>,
     doctype: Option<Doctype>,
     /// The bytes that entities of the document type gave so far.
     expanded: usize,
+    declaration: Declaration,
+}
+
+/// A parser at the start of `input`, with `scope` in scope.
+fn parser_of<'a>(input: &'a str, room: Room, scope: &[(String, String)]) -> Parser<'a> {
+    let bindings = scope
+        .iter()
+        .take(MAX_BINDINGS)
+        .map(|(prefix, namespace)| (prefix.as_str().into(), namespace.clone()))
+        .collect();
+    Parser {
+        input,
+        pos: 0,
+        events: Vec::new(),
+        room,
+        nodes: 0,
+        bytes: 0,
+        open: Vec::new(),
+        bindings,
+        scopes: Vec::new(),
+        doctype: None,
+        expanded: 0,
+        declaration: Declaration::default(),
+    }
 }
 
 /// Parses `input` as an XML document.
@@ -217,20 +256,33 @@ struct Parser<'a> {
 ///
 /// [`OverLimit`] if the document has more nodes or bytes than `room`.
 pub(crate) fn parse(input: &str, room: Room) -> Result<Parsed, OverLimit> {
-    let mut parser = Parser {
-        input,
-        pos: 0,
-        events: Vec::new(),
-        room,
-        nodes: 0,
-        bytes: 0,
-        open: Vec::new(),
-        bindings: Vec::new(),
-        scopes: Vec::new(),
-        doctype: None,
-        expanded: 0,
-    };
-    let failure = match parser.document() {
+    let mut parser = parser_of(input, room, &[]);
+    let result = parser.document();
+    finish(parser, result)
+}
+
+/// Parses `input` as the content of an element in whose scope the namespace
+/// declarations `scope` are (the prefix, empty for the default namespace,
+/// and the namespace name): "the XML fragment parsing algorithm".
+/// <https://w3c.github.io/DOM-Parsing/#dfn-fragment-parsing-algorithm>
+///
+/// # Errors
+///
+/// [`OverLimit`] if the content has more nodes or bytes than `room`.
+pub(crate) fn parse_fragment(
+    input: &str,
+    room: Room,
+    scope: &[(String, String)],
+) -> Result<Parsed, OverLimit> {
+    let mut parser = parser_of(input, room, scope);
+    let result = parser.fragment();
+    finish(parser, result)
+}
+
+/// The result of a parser that has stopped.
+fn finish(mut parser: Parser<'_>, result: Step<()>) -> Result<Parsed, OverLimit> {
+    let input = parser.input;
+    let failure = match result {
         Ok(()) => None,
         Err(Stop::Over(limit)) => return Err(limit),
         Err(Stop::Malformed(offset, message)) => {
@@ -247,6 +299,7 @@ pub(crate) fn parse(input: &str, room: Room) -> Result<Parsed, OverLimit> {
         }
     };
     Ok(Parsed {
+        declaration: parser.declaration,
         events: parser.events,
         failure,
     })
@@ -275,7 +328,7 @@ fn is_char(c: char) -> bool {
 }
 
 /// `NameStartChar` (XML 1.0 §2.3).
-fn is_name_start(c: char) -> bool {
+pub(super) fn is_name_start(c: char) -> bool {
     matches!(c,
         ':' | 'A'..='Z' | '_' | 'a'..='z'
         | '\u{C0}'..='\u{D6}' | '\u{D8}'..='\u{F6}' | '\u{F8}'..='\u{2FF}'
@@ -285,7 +338,7 @@ fn is_name_start(c: char) -> bool {
 }
 
 /// `NameChar` (XML 1.0 §2.3).
-fn is_name_char(c: char) -> bool {
+pub(super) fn is_name_char(c: char) -> bool {
     is_name_start(c)
         || matches!(c, '-' | '.' | '0'..='9' | '\u{B7}' | '\u{300}'..='\u{36F}' | '\u{203F}'..='\u{2040}')
 }
@@ -481,8 +534,17 @@ impl<'a> Parser<'a> {
         fail(self.pos, message)
     }
 
-    /// `XMLDecl` (XML 1.0 §2.8), after which the encoding and the
-    /// standalone declaration are not used: the input is a string.
+    /// The content of an element that is not in the text: every item up to
+    /// the end of the input, with no end tag left over.
+    fn fragment(&mut self) -> Step<()> {
+        while self.peek().is_some() || !self.open.is_empty() {
+            self.content()?;
+        }
+        Ok(())
+    }
+
+    /// `XMLDecl` (XML 1.0 §2.8). The text is a string, so the encoding
+    /// changes nothing; scripts read it as `xmlEncoding`.
     fn declaration(&mut self) -> Step<()> {
         self.pos += "<?xml".len();
         let mut spaced = self.skip_space();
@@ -498,6 +560,7 @@ impl<'a> Parser<'a> {
             );
         }
         spaced = self.skip_space();
+        let mut declared = Declaration::default();
         if spaced && self.eat("encoding") {
             let name = self.pseudo_value()?;
             let fits = name.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -507,6 +570,7 @@ impl<'a> Parser<'a> {
             if !fits {
                 return fail(self.pos, "the name of the encoding is not valid");
             }
+            declared.encoding = (name.len() <= MAX_ENCODING_BYTES).then(|| name.to_owned());
             spaced = self.skip_space();
         }
         if spaced && self.eat("standalone") {
@@ -514,11 +578,13 @@ impl<'a> Parser<'a> {
             if value != "yes" && value != "no" {
                 return fail(self.pos, "the standalone declaration is 'yes' or 'no'");
             }
+            declared.standalone = value == "yes";
             self.skip_space();
         }
         if !self.eat("?>") {
             return fail(self.pos, "the XML declaration is not closed");
         }
+        self.declaration = declared;
         Ok(())
     }
 
@@ -983,7 +1049,7 @@ impl<'a> Parser<'a> {
     /// The namespace name that `prefix` has in scope (the empty prefix is
     /// the default namespace).
     fn namespace(&self, prefix: &str) -> Option<&str> {
-        let bound = self.bindings.iter().rev().find(|(p, _)| *p == prefix);
+        let bound = self.bindings.iter().rev().find(|(p, _)| &**p == prefix);
         bound.map(|(_, name)| name.as_str())
     }
 
@@ -1014,7 +1080,7 @@ impl<'a> Parser<'a> {
             if self.bindings.len() >= MAX_BINDINGS {
                 return fail(self.pos, "too many namespace declarations are in scope");
             }
-            self.bindings.push((prefix, value.clone()));
+            self.bindings.push((prefix.into(), value.clone()));
         }
         Ok(())
     }

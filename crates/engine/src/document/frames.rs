@@ -102,17 +102,13 @@ impl DocumentState {
         !self.frame_changes.is_empty()
     }
 
-    /// The document as the source of requests.
-    pub(crate) fn initiator(&self) -> crate::referrer::Initiator {
-        let policy = if swb_net::SENDS_REFERRER {
-            self.referrer_policy
-        } else {
-            swb_net::ReferrerPolicy::default()
-        };
+    /// The document as the source of a navigation (a link, a form, a write to a `location`):
+    /// its own URL, also for `about:blank`, which is the source of the referrer of the target.
+    pub(crate) fn navigation_initiator(&self) -> crate::referrer::Initiator {
         crate::referrer::Initiator {
             origin: self.origin(),
             url: self.cookie_url().clone(),
-            policy,
+            policy: self.referrer_policy,
             partition: self.cache_partition(),
         }
     }
@@ -129,12 +125,25 @@ impl DocumentState {
         }
     }
 
+    /// The document as the source of its own requests (subresources, `fetch()`, workers; see
+    /// [`DocumentState::navigation_initiator`] for navigations):
+    /// an `about:blank` document has no URL to tell, though its navigations name its
+    /// creator's (measured, case `referrer-frame-blank`; a `srcdoc` document gives the
+    /// parent's URL).
+    pub(crate) fn request_initiator(&self) -> crate::referrer::Initiator {
+        let mut initiator = self.navigation_initiator();
+        if self.url.as_str() == "about:blank" {
+            initiator.url = self.url.clone();
+        }
+        initiator
+    }
+
     /// Starts the request of a subresource of the document: the initiator
     /// is the document's origin, the site for cookies the document's
     /// (frames), and the completion carries the document's client.
     pub(crate) fn start_subresource(&self, request: Request) -> RequestId {
         let mut request = request.with_site_for_cookies(self.site_for_cookies.clone());
-        self.initiator().sign(&mut request);
+        self.request_initiator().sign(&mut request);
         self.attach_blob(&mut request);
         if let Some(budget) = &self.body_budget
             && request.reservation.is_none()
@@ -288,11 +297,23 @@ impl DocumentState {
         }
     }
 
-    /// The declarative refresh of the document: the first `meta` element
-    /// in tree order whose `http-equiv` is `refresh` (ASCII
-    /// case-insensitive) with a `content` that parses, or the header `Refresh` if its
-    /// delay is shorter (measured in Chromium 159, which starts with the header; its URL
-    /// does not depend on a `base` element).
+    /// Starts the refresh of the document at the page time `now`: its timer, if it has one.
+    /// `header` is the `Refresh` header of its response if it has not been set yet.
+    pub(crate) fn start_refresh(&mut self, now: f64, header: Option<String>) -> Option<DueRefresh> {
+        if header.is_some() {
+            self.refresh_header = header;
+        }
+        self.refresh_seen = self.declarative_refresh();
+        self.refresh_update = None;
+        self.refresh_seen.clone().map(|r| r.due(now))
+    }
+
+    /// The declarative refresh of the document: the `meta` elements whose `http-equiv` is
+    /// `refresh` (ASCII case-insensitive) and whose `content` parses each start a timer, and
+    /// the header `Refresh` too; the shortest delay fires first (at equal delays the later
+    /// in tree order, the element after the header; measured in Chromium 148, cases
+    /// `refresh-meta-two-*`, `refresh-meta-first-*`, `refresh-header-*`). The URL of the
+    /// header does not depend on a `base` element.
     pub(crate) fn declarative_refresh(&self) -> Option<Refresh> {
         let dom = &self.dom;
         let header = self.refresh_header.as_deref();
@@ -305,8 +326,14 @@ impl DocumentState {
                 e.attr("http-equiv")
                     .is_some_and(|v| v.eq_ignore_ascii_case("refresh"))
             })
-            .find_map(|e| e.attr("content"))
-            .and_then(|content| parse_refresh(content, &self.url, self.base_url()));
+            .filter_map(|e| parse_refresh(e.attr("content")?, &self.url, self.base_url()))
+            .reduce(|first, next| {
+                if next.delay_s <= first.delay_s {
+                    next
+                } else {
+                    first
+                }
+            });
         match (header, meta) {
             (Some(header), Some(meta)) if meta.delay_s <= header.delay_s => Some(meta),
             (header, meta) => header.or(meta),
@@ -395,6 +422,38 @@ mod tests {
 
     fn url(s: &str) -> Url {
         Url::parse(s).expect("a valid URL")
+    }
+
+    /// The refresh of a document of `html` with the header `header`.
+    fn refresh_of(html: &str, header: Option<&str>) -> Option<(f64, String)> {
+        let mut doc = crate::document::tests::walked(html, &url("http://a.test/dir/p.html"));
+        doc.refresh_header = header.map(str::to_owned);
+        let refresh = doc.declarative_refresh()?;
+        Some((refresh.delay_s, refresh.url.to_string()))
+    }
+
+    #[test]
+    fn the_shortest_delay_of_the_elements_and_the_header_wins() {
+        let meta = |c: &str| format!("<meta http-equiv=Refresh content='{c}'>");
+        let at = |delay: f64, path: &str| Some((delay, format!("http://a.test/dir/{path}")));
+        // An element that does not parse does not count; the later of equal delays wins.
+        let html = meta("x;url=a") + &meta("0;url=b") + &meta("0;url=c");
+        assert_eq!(refresh_of(&html, None), at(0.0, "c"));
+        // The shortest delay wins, in any order.
+        let html = meta("2;url=a") + &meta("1;url=b");
+        assert_eq!(refresh_of(&html, None), at(1.0, "b"));
+        let html = meta("1;url=a") + &meta("2;url=b");
+        assert_eq!(refresh_of(&html, None), at(1.0, "a"));
+        // The header: the element wins an equal delay; its URL ignores `base`.
+        let html = meta("1;url=m") + "<base href=http://b.test/x/>";
+        assert_eq!(
+            refresh_of(&html, Some("1;url=h")),
+            Some((1.0, "http://b.test/x/m".to_owned()))
+        );
+        assert_eq!(refresh_of(&html, Some("0;url=h")), at(0.0, "h"));
+        assert_eq!(refresh_of("<p>x", Some("junk")), None);
+        assert_eq!(refresh_of("<p>x", Some("-1;url=h")), None);
+        assert_eq!(refresh_of("<p>x", Some("3")), at(3.0, "p.html"));
     }
 
     #[test]

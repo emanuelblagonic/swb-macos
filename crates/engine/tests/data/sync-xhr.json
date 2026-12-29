@@ -1,0 +1,522 @@
+{
+  "cases": [
+    {
+      "name": "events",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "get(D + 'hello.txt')",
+          "value": [
+            "ok",
+            [
+              "readystatechange:1:0:undefined/undefined",
+              "readystatechange:4:200:undefined/undefined",
+              "load:4:200:5/5c",
+              "loadend:4:200:5/5c",
+              "sent",
+              "after:4:200"
+            ]
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "get(D + 'hello.txt', x => { x.onreadystatechange = () => {}; })",
+          "value": [
+            "ok",
+            [
+              "readystatechange:1:0:undefined/undefined",
+              "readystatechange:4:200:undefined/undefined",
+              "load:4:200:5/5c",
+              "loadend:4:200:5/5c",
+              "sent",
+              "after:4:200"
+            ]
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const [r, log] = get(D + 'hello.txt'); return [r, log]; })()",
+          "value": [
+            "ok",
+            [
+              "readystatechange:1:0:undefined/undefined",
+              "readystatechange:4:200:undefined/undefined",
+              "load:4:200:5/5c",
+              "loadend:4:200:5/5c",
+              "sent",
+              "after:4:200"
+            ]
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const log = []; const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); log.push('opened:' + x.readyState); x.send(); log.push('done:' + x.readyState); return [log, x.status, x.statusText, x.responseURL.split('$ORIGIN').join('O'), x.responseText, x.response, x.getResponseHeader('x-a'), x.getResponseHeader('X-B'), x.getAllResponseHeaders().split('\\r\\n').filter(l => /^x-/.test(l)).join('|'), x.responseType === '', x.responseXML]; })()",
+          "value": [
+            [
+              "opened:1",
+              "done:4"
+            ],
+            200,
+            "OK",
+            "http://127.0.0.1:43463/case-1/hello.txt",
+            "hello",
+            "hello",
+            "1",
+            "two",
+            "x-a: 1|x-b: two",
+            true,
+            null
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "get(D + 'empty.txt')",
+          "value": [
+            "ok",
+            [
+              "readystatechange:1:0:undefined/undefined",
+              "readystatechange:4:200:undefined/undefined",
+              "load:4:200:0/0",
+              "loadend:4:200:0/0",
+              "sent",
+              "after:4:200"
+            ]
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "get(D + 'nf.txt')",
+          "value": [
+            "ok",
+            [
+              "readystatechange:1:0:undefined/undefined",
+              "readystatechange:4:404:undefined/undefined",
+              "load:4:404:4/4c",
+              "loadend:4:404:4/4c",
+              "sent",
+              "after:4:404"
+            ]
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'j.json', false); x.send(); return [x.responseText, x.getResponseHeader('content-type'), x.response]; })()",
+          "value": [
+            "{\"a\":[1,2]}",
+            "application/json",
+            "{\"a\":[1,2]}"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'latin.txt', false); x.send(); return [x.responseText, x.responseText.length]; })()",
+          "value": [
+            "café",
+            4
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('HEAD', D + 'hello.txt', false); x.send(); return [x.status, x.responseText, x.getResponseHeader('x-a')]; })()",
+          "value": [
+            200,
+            "",
+            "1"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.overrideMimeType('text/plain; charset=iso-8859-1'); x.send(); return x.getResponseHeader('content-type'); })()",
+          "value": "text/plain"
+        }
+      ]
+    },
+    {
+      "name": "states",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { const log = []; const x = new XMLHttpRequest(); x.onreadystatechange = () => log.push(x.readyState + ':' + x.status + ':' + x.responseText.length); log.push('start'); x.open('GET', D + 'hello.txt', false); log.push('open'); x.send(); log.push('send-returned'); return log; })()",
+          "value": [
+            "start",
+            "1:0:0",
+            "open",
+            "4:200:5",
+            "send-returned"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.send(); const r = []; for (const f of [() => x.send(), () => x.open('GET', D + 'hello.txt', false), () => x.send(), () => x.abort(), () => x.readyState]) { try { r.push(String(f())); } catch (e) { r.push(E(e)); } } return r; })()",
+          "value": [
+            "InvalidStateError: Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.",
+            "undefined",
+            "undefined",
+            "undefined",
+            "0"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.send(); x.abort(); return [x.readyState, x.status, x.responseText]; })()",
+          "value": [
+            0,
+            0,
+            ""
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.setRequestHeader('X-Test', 'a'); x.send(); try { x.setRequestHeader('X-Test', 'b'); return 'ok'; } catch (e) { return E(e); } })()",
+          "value": "InvalidStateError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': The object's state must be OPENED."
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); const log = []; x.onreadystatechange = () => { log.push(x.readyState); if (x.readyState == 4) x.open('GET', D + 'hello.txt', false); }; x.onload = () => log.push('load'); x.onloadend = () => log.push('loadend'); x.open('GET', D + 'hello.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, log, x.readyState]; })()",
+          "value": [
+            "ok",
+            [
+              1,
+              4,
+              1
+            ],
+            1
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); const log = []; x.onreadystatechange = () => { log.push(x.readyState); if (x.readyState == 4) x.abort(); }; x.onabort = () => log.push('abort'); x.onload = () => log.push('load'); x.onloadend = () => log.push('loadend'); x.open('GET', D + 'hello.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, log, x.readyState]; })()",
+          "value": [
+            "NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'http://127.0.0.1:43463/case-2/hello.txt'.",
+            [
+              1,
+              4
+            ],
+            0
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); const log = []; x.onreadystatechange = () => { log.push(x.readyState); if (x.readyState == 4) x.abort(); }; x.open('GET', D + 'hello.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, log, x.readyState]; })()",
+          "value": [
+            "NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'http://127.0.0.1:43463/case-2/hello.txt'.",
+            [
+              1,
+              4
+            ],
+            0
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); const log = []; x.onreadystatechange = () => { if (x.readyState == 4) throw new Error('boom'); }; x.addEventListener('load', () => log.push('load')); x.open('GET', D + 'hello.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, log]; })()",
+          "value": [
+            "ok",
+            [
+              "load"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "errors",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "get('http://127.0.0.1:1/x.txt')",
+          "value": [
+            "NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'http://127.0.0.1:1/x.txt'.",
+            [
+              "readystatechange:1:0:undefined/undefined",
+              "after:4:0"
+            ]
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "get(X + 'nocors.txt')",
+          "value": [
+            "NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'http://127.0.0.1:39545/case-3/nocors.txt'.",
+            [
+              "readystatechange:1:0:undefined/undefined",
+              "after:4:0"
+            ]
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "get(X + 'cors.txt')",
+          "value": [
+            "ok",
+            [
+              "readystatechange:1:0:undefined/undefined",
+              "readystatechange:4:200:undefined/undefined",
+              "load:4:200:4/4c",
+              "loadend:4:200:4/4c",
+              "sent",
+              "after:4:200"
+            ]
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const [r, log] = get(X + 'cors.txt', x => { }); return r; })()",
+          "value": "ok"
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', X + 'cors.txt', false); x.send(); return [x.status, x.responseText, x.getResponseHeader('x-exposed'), x.getResponseHeader('x-hidden'), x.getAllResponseHeaders().split('\\r\\n').filter(l => /^x-/.test(l)).join('|')]; })()",
+          "value": [
+            200,
+            "cors",
+            "y",
+            null,
+            "x-exposed: y"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', X + 'nocors.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, x.readyState, x.status, x.responseText, x.statusText]; })()",
+          "value": [
+            "NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'http://127.0.0.1:39545/case-3/nocors.txt'.",
+            4,
+            0,
+            "",
+            ""
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', 'http://127.0.0.1:1/x.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = [e.name, e.code, e instanceof DOMException]; } return r; })()",
+          "value": [
+            "NetworkError",
+            19,
+            true
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', 'foo:bar', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return r; })()",
+          "value": "NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'foo:bar'."
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', X + 'pre.txt', false); x.setRequestHeader('X-Custom', '1'); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, x.responseText]; })()",
+          "value": [
+            "ok",
+            "pre"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', X + 'cred.txt', false); x.withCredentials = true; x.send(); return x.responseText; })()",
+          "value": "cred"
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', X + 'cors.txt', false); x.withCredentials = true; let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return r; })()",
+          "value": "NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'http://127.0.0.1:39545/case-3/cors.txt'."
+        }
+      ]
+    },
+    {
+      "name": "restrictions",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { const out = []; const t = (name, f) => { const x = new XMLHttpRequest(); try { out.push(name + ':' + String(f(x)) + ':' + x.readyState); } catch (e) { out.push(name + ':' + E(e) + ':' + x.readyState); } }; t('open-sync-then-timeout', x => { x.open('GET', 'hello.txt', false); x.timeout = 5; return x.timeout; }); t('timeout-then-open-sync', x => { x.timeout = 5; x.open('GET', 'hello.txt', false); return x.timeout; }); t('open-sync-then-timeout0', x => { x.open('GET', 'hello.txt', false); x.timeout = 0; return x.timeout; }); t('open-sync-then-responseType-text', x => { x.open('GET', 'hello.txt', false); x.responseType = 'text'; return x.responseType; }); t('open-sync-then-responseType-empty', x => { x.open('GET', 'hello.txt', false); x.responseType = ''; return x.responseType; }); t('open-sync-then-responseType-json', x => { x.open('GET', 'hello.txt', false); x.responseType = 'json'; return x.responseType; }); t('open-sync-then-responseType-bad', x => { x.open('GET', 'hello.txt', false); x.responseType = 'foo'; return x.responseType; }); t('responseType-then-open-sync', x => { x.responseType = 'json'; x.open('GET', 'hello.txt', false); return x.responseType; }); t('responseType-text-then-open-sync', x => { x.responseType = 'text'; x.open('GET', 'hello.txt', false); return x.responseType; }); t('open-sync-then-withCredentials', x => { x.open('GET', 'hello.txt', false); x.withCredentials = true; return x.withCredentials; }); t('withCredentials-then-open-sync', x => { x.withCredentials = true; x.open('GET', 'hello.txt', false); return x.withCredentials; }); t('async-timeout-then-sync-open', x => { x.open('GET', 'hello.txt'); x.timeout = 5; x.open('GET', 'hello.txt', false); return x.timeout; }); t('sync-open-then-async-open-timeout', x => { x.open('GET', 'hello.txt', false); x.open('GET', 'hello.txt', true); x.timeout = 5; return x.timeout; }); t('open-sync-after-responseType-set-on-sync', x => { x.open('GET', 'hello.txt', false); try { x.responseType = 'json'; } catch (e) {} x.send(); return x.responseText; }); t('send-after-failed-open', x => { x.timeout = 5; try { x.open('GET', 'hello.txt', false); } catch (e) {} x.send(); return 1; }); t('responseType-after-done', x => { x.open('GET', 'hello.txt', false); x.send(); x.responseType = 'text'; return x.responseType; }); t('timeout-after-done', x => { x.open('GET', 'hello.txt', false); x.send(); x.timeout = 5; return x.timeout; }); t('upload', x => { x.open('POST', 'hello.txt', false); x.upload.onprogress = () => {}; x.send('abc'); return x.status; }); return out; })()",
+          "value": [
+            "open-sync-then-timeout:InvalidAccessError: Failed to set the 'timeout' property on 'XMLHttpRequest': Timeouts cannot be set for synchronous requests made from a document.:1",
+            "timeout-then-open-sync:InvalidAccessError: Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests must not set a timeout.:0",
+            "open-sync-then-timeout0:InvalidAccessError: Failed to set the 'timeout' property on 'XMLHttpRequest': Timeouts cannot be set for synchronous requests made from a document.:1",
+            "open-sync-then-responseType-text:InvalidAccessError: Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be changed for synchronous requests made from a document.:1",
+            "open-sync-then-responseType-empty:InvalidAccessError: Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be changed for synchronous requests made from a document.:1",
+            "open-sync-then-responseType-json:InvalidAccessError: Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be changed for synchronous requests made from a document.:1",
+            "open-sync-then-responseType-bad::1",
+            "responseType-then-open-sync:InvalidAccessError: Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests from a document must not set a response type.:0",
+            "responseType-text-then-open-sync:InvalidAccessError: Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests from a document must not set a response type.:0",
+            "open-sync-then-withCredentials:true:1",
+            "withCredentials-then-open-sync:true:1",
+            "async-timeout-then-sync-open:InvalidAccessError: Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests must not set a timeout.:0",
+            "sync-open-then-async-open-timeout:5:1",
+            "open-sync-after-responseType-set-on-sync:hello:4",
+            "send-after-failed-open:InvalidStateError: Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.:0",
+            "responseType-after-done:InvalidStateError: Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be set if the object's state is LOADING or DONE.:4",
+            "timeout-after-done:InvalidAccessError: Failed to set the 'timeout' property on 'XMLHttpRequest': Timeouts cannot be set for synchronous requests made from a document.:4",
+            "upload:200:4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "timing",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { const log = []; setTimeout(() => log.push('timer'), 0); Promise.resolve().then(() => log.push('micro')); const t0 = performance.now(); const x = new XMLHttpRequest(); x.open('GET', D + 'slow.txt', false); x.send(); log.push('sent:' + (performance.now() - t0 >= 380) + ':' + x.responseText); return new Promise(r => setTimeout(() => r(log), 50)); })()",
+          "value": [
+            "sent:true:slow",
+            "micro",
+            "timer"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { const p = fetch(D + 'slow.txt').then(r => r.text()); const log = []; const t0 = performance.now(); const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.send(); log.push(x.responseText + ':' + (performance.now() - t0 < 300)); log.push(await p); return log; })()",
+          "value": [
+            "hello:true",
+            "slow"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { const log = []; const mc = new MessageChannel(); mc.port1.onmessage = () => log.push('message'); mc.port2.postMessage(1); const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.send(); log.push('after'); await W(20); return log; })()",
+          "value": [
+            "after",
+            "message"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { const x = new XMLHttpRequest(); x.open('GET', D + 'slow.txt', false); const t0 = performance.now(); x.send(); const a = performance.now() - t0 >= 380; const y = new XMLHttpRequest(); y.open('GET', D + 'slow.txt', false); y.send(); return [a, y.responseText]; })()",
+          "value": [
+            true,
+            "slow"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "redirects",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'redir.txt', false); x.send(); return [x.status, x.responseText, x.responseURL.split('$ORIGIN').join('O')]; })()",
+          "value": [
+            200,
+            "hello",
+            "http://127.0.0.1:43463/case-6/hello.txt"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'redirx.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, x.status, x.responseText]; })()",
+          "value": [
+            "ok",
+            200,
+            "cors"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'redirn.txt', false); let r = 'ok'; try { x.send(); } catch (e) { r = E(e); } return [r, x.status, x.responseText]; })()",
+          "value": [
+            "NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'http://127.0.0.1:43463/case-6/redirn.txt'.",
+            0,
+            ""
+          ]
+        }
+      ]
+    },
+    {
+      "name": "requests",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt?s=1', false); x.send(); const y = new XMLHttpRequest(); y.open('POST', D + 'hello.txt?p=1', false); y.setRequestHeader('X-Test', 'a'); y.send('body=1'); const z = new XMLHttpRequest(); z.open('GET', X + 'cors.txt', false); z.send(); const w = new XMLHttpRequest(); w.open('GET', X + 'pre.txt', false); w.setRequestHeader('X-Custom', '1'); w.send(); return LOG(/\\.txt$/); })()",
+          "value": [
+            "GET | hello.txt | O/case-7/case-7.html | empty | cors | same-origin | - | - | ",
+            "POST | hello.txt | O/case-7/case-7.html | empty | cors | same-origin | - | text/plain;charset=UTF-8 | body=1",
+            "GET | cors.txt@X | O/ | empty | cors | same-site | - | - | ",
+            "OPTIONS | pre.txt@X | O/ | empty | cors | same-site | - | - | ",
+            "GET | pre.txt@X | O/ | empty | cors | same-site | - | - | "
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'empty.txt', false); x.setRequestHeader('Referer', 'http://evil.test/'); x.setRequestHeader('Sec-Fetch-Site', 'none'); x.send(); return LOG(/empty/); })()",
+          "value": [
+            "GET | empty.txt | O/case-7/case-7.html | empty | cors | same-origin | - | - | "
+          ]
+        }
+      ]
+    },
+    {
+      "name": "other-schemes",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { const out = []; for (const u of ['data:text/plain,hi', URL.createObjectURL(new Blob(['bl'], {type: 'text/x'})), 'about:blank']) { const x = new XMLHttpRequest(); x.open('GET', u, false); try { x.send(); out.push([x.status, x.responseText, x.getResponseHeader('content-type')].join('|')); } catch (e) { out.push(E(e)); } } return out; })()",
+          "value": [
+            "200|hi|text/plain",
+            "200|bl|text/x",
+            "NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'about:blank'."
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(async () => { const out = []; try { await fetch('about:blank'); out.push('ok'); } catch (e) { out.push(e.name); } const x = new XMLHttpRequest(); x.open('GET', 'about:blank'); out.push(await new Promise(r => { x.onload = () => r('load'); x.onerror = () => r('error'); x.send(); })); return out; })()",
+          "value": [
+            "TypeError",
+            "error"
+          ]
+        },
+        {
+          "kind": "js",
+          "label": "(() => { const u = URL.createObjectURL(new Blob(['bl'])); URL.revokeObjectURL(u); const x = new XMLHttpRequest(); x.open('GET', u, false); try { x.send(); return x.responseText; } catch (e) { return E(e); } })()",
+          "value": "NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'blob:http://127.0.0.1:43463/a83978ea-8398-43b8-9cde-da109c72177e'."
+        }
+      ]
+    },
+    {
+      "name": "xml-document",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { const x = new XMLHttpRequest(); x.open('GET', D + 'hello.txt', false); x.send(); return [typeof x.responseXML, x.responseXML === null]; })()",
+          "value": [
+            "object",
+            true
+          ]
+        }
+      ]
+    }
+  ]
+}

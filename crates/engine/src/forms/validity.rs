@@ -471,6 +471,22 @@ fn default_step(ty: InputType) -> f64 {
     }
 }
 
+/// The `step` of a control from its parsed attribute: dates, months and
+/// weeks take whole units, at least 1 (`1.5` is 2, `0.4` is 1), times take
+/// whole milliseconds, at least 1 (measured in Chromium 148).
+fn whole_step(ty: InputType, parsed: Option<f64>) -> f64 {
+    let Some(step) = parsed else {
+        return default_step(ty);
+    };
+    match ty {
+        InputType::Date(DateType::Date | DateType::Month | DateType::Week) => step.round().max(1.0),
+        InputType::Date(DateType::Time | DateType::DateTimeLocal) => {
+            (step * 1000.0).round().max(1.0) / 1000.0
+        }
+        _ => step,
+    }
+}
+
 /// The range of a control: parsed `min`, `max` and `step`.
 pub(super) struct Bounds {
     pub(super) min: Option<f64>,
@@ -487,11 +503,7 @@ pub(super) fn bounds(e: &ElementData, ty: InputType) -> Bounds {
     let max = attr("max");
     let step = match e.attr("step") {
         Some(s) if s.eq_ignore_ascii_case("any") => None,
-        Some(s) => Some(
-            parse_number(s)
-                .filter(|&v| v > 0.0)
-                .unwrap_or(default_step(ty)),
-        ),
+        Some(s) => Some(whole_step(ty, parse_number(s).filter(|&v| v > 0.0))),
         None => Some(default_step(ty)),
     };
     let base = min.or_else(|| attr("value")).unwrap_or(0.0);

@@ -1,6 +1,6 @@
 //! Form-associated custom elements (HTML §4.13.7.3,
 //! <https://html.spec.whatwg.org/multipage/custom-elements.html#form-associated-custom-elements>;
-//! ADR 0173): `formAssociatedCallback`, `formDisabledCallback` and
+//! the ADR 0035 amendment): `formAssociatedCallback`, `formDisabledCallback` and
 //! `formResetCallback`.
 //!
 //! The mutation sink keeps the form owner and the disabled state that each
@@ -8,12 +8,13 @@
 //! change of the tree or of an attribute that can change them (`form`,
 //! `disabled`, `id`), only for the elements that the change can concern: a
 //! page can have ten thousands of them. The callbacks tell the differences, in Chromium's
-//! order (measured in 159): before `connectedCallback` and
-//! `disconnectedCallback`, after `attributeChangedCallback`, and the form
-//! before the disabled state.
+//! order (measured in 148): the elements below a node that came or went get
+//! theirs after `connectedCallback` and `disconnectedCallback`, the elements
+//! that name a form that came or went with their `form` attribute before them,
+//! after `attributeChangedCallback`, and the form before the disabled state.
 
 use std::collections::hash_map::{DefaultHasher, Entry};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use swb_dom::{CustomElementState, Document, NodeId, QualName, ns};
@@ -46,6 +47,17 @@ struct DocumentForms {
     named: HashMap<u64, BTreeSet<NodeId>>,
     /// The hash under which `named` has an element.
     names: HashMap<NodeId, u64>,
+    /// Every element that was upgraded to a form-associated custom element
+    /// in this document, connected or not. Elements that stopped being
+    /// controls stay until [`is_control`] filters them. A change in a tree
+    /// outside the document asks these, not the nodes of the subtree.
+    all: HashSet<NodeId>,
+}
+
+/// What a change of the children concerns ([`Reactions::form_scan`]).
+pub(super) struct FormScan {
+    pub(super) inside: Vec<NodeId>,
+    pub(super) outside: Vec<NodeId>,
 }
 
 /// The form-associated custom elements of the documents that have (or had)
@@ -105,6 +117,93 @@ impl DocumentForms {
     }
 }
 
+/// The most controls that [`controls_below`] finds by their ancestors.
+const MAX_BY_ANCESTORS: usize = 64;
+
+/// The controls in the shadow-including subtrees of `roots`, in tree order
+/// (the roots in their order), and the work. The cost does not depend on
+/// the subtree size when it holds no control: the subtrees and the ancestors
+/// of the known controls are walked in turn with a doubling budget, and the
+/// cheaper walk ends it.
+fn controls_below(doc: &Document, all: &HashSet<NodeId>, roots: &[NodeId]) -> (Vec<NodeId>, usize) {
+    let mut work = 0;
+    let mut budget = 64;
+    loop {
+        if all.len() <= budget {
+            let (found, steps) = controls_by_ancestors(doc, all, roots, budget);
+            work += steps;
+            if let Some(found) = found {
+                return (found, work);
+            }
+        }
+        let mut found = Vec::new();
+        let mut visited = 0;
+        let mut complete = true;
+        'roots: for &root in roots {
+            for node in doc.shadow_including_descendants(root) {
+                visited += 1;
+                if visited > budget {
+                    complete = false;
+                    break 'roots;
+                }
+                if is_control(doc, node) {
+                    found.push(node);
+                }
+            }
+        }
+        work += visited;
+        if complete {
+            return (found, work);
+        }
+        budget = budget.saturating_mul(2);
+    }
+}
+
+/// The controls of `all` below `roots`, found by walking up from each, in
+/// tree order; `None` after more than `budget` steps or more than
+/// [`MAX_BY_ANCESTORS`] controls. Also the steps made.
+fn controls_by_ancestors(
+    doc: &Document,
+    all: &HashSet<NodeId>,
+    roots: &[NodeId],
+    budget: usize,
+) -> (Option<Vec<NodeId>>, usize) {
+    let position: HashMap<NodeId, usize> = roots.iter().enumerate().map(|(i, &r)| (r, i)).collect();
+    let mut steps = 0;
+    let mut found: Vec<(usize, NodeId)> = Vec::new();
+    for &control in all {
+        if !is_control(doc, control) {
+            continue;
+        }
+        let path = std::iter::once(control).chain(doc.shadow_including_ancestors(control));
+        for node in path {
+            steps += 1;
+            if steps > budget {
+                return (None, steps);
+            }
+            if let Some(&index) = position.get(&node) {
+                found.push((index, control));
+                break;
+            }
+        }
+    }
+    if found.len() > MAX_BY_ANCESTORS {
+        return (None, steps);
+    }
+    found.sort_by(|a, b| {
+        a.0.cmp(&b.0).then_with(|| {
+            if a.1 == b.1 {
+                std::cmp::Ordering::Equal
+            } else if doc.shadow_including_precedes(a.1, b.1) {
+                std::cmp::Ordering::Less
+            } else {
+                std::cmp::Ordering::Greater
+            }
+        })
+    });
+    (Some(found.into_iter().map(|f| f.1).collect()), steps)
+}
+
 impl FormElements {
     /// Elements went to another arena; their owners did not come along
     /// unless they moved too.
@@ -113,6 +212,16 @@ impl FormElements {
             return;
         };
         let mut moved: Vec<(NodeId, Known)> = Vec::new();
+        let all: Vec<NodeId> = {
+            let index: HashMap<NodeId, NodeId> = pairs.iter().copied().collect();
+            let mut after = Vec::new();
+            for before in pairs.iter().map(|p| p.0) {
+                if old.all.remove(&before) {
+                    after.extend(index.get(&before).copied());
+                }
+            }
+            after
+        };
         if !old.told.is_empty() || !old.names.is_empty() {
             let index: HashMap<NodeId, NodeId> = pairs.iter().copied().collect();
             for &(before, after) in pairs {
@@ -124,24 +233,41 @@ impl FormElements {
             }
         }
         // Also without a moved control in the tables: they can be inserted.
-        self.documents.entry(to).or_default().told.extend(moved);
+        let target = self.documents.entry(to).or_default();
+        target.told.extend(moved);
+        target.all.extend(all);
     }
 }
 
 impl Reactions {
-    /// The callbacks of the elements below the nodes that came or went, and
-    /// of the elements whose `form` attribute names an element that came or
-    /// went.
-    pub(super) fn form_children(
+    /// The elements below the nodes that came or went (`inside`), and the
+    /// elements whose `form` attribute names an element that came or went
+    /// (`outside`): those that the callbacks of the tree change do not
+    /// concern.
+    pub(super) fn form_scan(
         &mut self,
         key: DocKey,
         doc: &Document,
+        parent: NodeId,
         added: &[NodeId],
         removed: &[NodeId],
-    ) -> bool {
-        let Some(forms) = self.forms.documents.get_mut(&key) else {
-            return false;
-        };
+    ) -> Option<FormScan> {
+        let forms = self.forms.documents.get_mut(&key)?;
+        if !doc.is_connected(parent) {
+            // A change outside the document concerns no `form` attribute of
+            // a connected element, and the cost must not depend on the size
+            // of the subtrees: a page can build a deep tree bottom-up.
+            let roots: Vec<NodeId> = removed.iter().chain(added).copied().collect();
+            let (nodes, work) = controls_below(doc, &forms.all, &roots);
+            self.work += work + nodes.len();
+            for &node in &nodes {
+                forms.index(doc, node);
+            }
+            return Some(FormScan {
+                inside: nodes,
+                outside: Vec::new(),
+            });
+        }
         let mut nodes = Vec::new();
         // One look for each id: an insertion can have thousands with the same.
         let mut ids = BTreeSet::new();
@@ -158,12 +284,21 @@ impl Reactions {
                 }
             }
         }
-        let mut others: Vec<NodeId> = ids.iter().flat_map(|id| forms.named(id)).collect();
-        self.work += visited + nodes.len() + others.len();
-        others.sort_unstable();
-        others.dedup();
-        nodes.append(&mut others);
-        self.update_forms(key, doc, &nodes)
+        let mut outside: Vec<NodeId> = ids.iter().flat_map(|id| forms.named(id)).collect();
+        self.work += visited + nodes.len() + outside.len();
+        outside.sort_unstable();
+        outside.dedup();
+        let inside: HashSet<NodeId> = nodes.iter().copied().collect();
+        outside.retain(|n| !inside.contains(n));
+        Some(FormScan {
+            inside: nodes,
+            outside,
+        })
+    }
+
+    /// The callbacks of the elements in `nodes` (a part of [`FormScan`]).
+    pub(super) fn form_update(&mut self, key: DocKey, doc: &Document, nodes: &[NodeId]) -> bool {
+        self.update_forms(key, doc, nodes)
     }
 
     /// The callbacks of a change of the attribute `name` of `element`.
@@ -261,10 +396,9 @@ pub(super) fn upgraded(rt: &mut Runtime, place: Place) -> VmResult<()> {
     let attention = {
         let mut reactions = state(rt)?.custom.reactions.borrow_mut();
         let documents = &mut reactions.forms.documents;
-        documents
-            .entry(place.key)
-            .or_default()
-            .index(doc, place.node);
+        let forms = documents.entry(place.key).or_default();
+        forms.all.insert(place.node);
+        forms.index(doc, place.node);
         reactions.update_forms(place.key, doc, &[place.node])
     };
     reactions::after_sink(rt, attention)
@@ -273,10 +407,18 @@ pub(super) fn upgraded(rt: &mut Runtime, place: Place) -> VmResult<()> {
 /// The reset algorithm of `form` for its form-associated custom elements:
 /// `formResetCallback`, in tree order.
 pub(crate) fn reset(rt: &mut Runtime, form: NodeId) -> VmResult<()> {
-    if !super::any_definitions(rt) {
+    let key = crate::state::document_key(rt)?;
+    // Only a document that had a form-associated element has callbacks.
+    if !state(rt)?
+        .custom
+        .reactions
+        .borrow()
+        .forms
+        .documents
+        .contains_key(&key)
+    {
         return Ok(());
     }
-    let key = crate::state::document_key(rt)?;
     let doc = dom(rt)?;
     let elements: Vec<NodeId> = doc
         .shadow_including_descendants(doc.shadow_including_root(form))
@@ -315,10 +457,11 @@ mod tests {
     }
 
     /// An upgraded form-associated element with the definition 1.
-    fn control(doc: &mut Document) -> NodeId {
+    fn control(doc: &mut Document, r: &mut Reactions) -> NodeId {
         let node = element(doc, "x-a");
         doc.set_form_associated(node, true);
         doc.set_custom_element_state(node, CustomElementState::Custom, Some(1));
+        r.forms.documents.entry(KEY).or_default().all.insert(node);
         node
     }
 
@@ -334,15 +477,33 @@ mod tests {
         (Document::new(), reactions)
     }
 
+    impl Reactions {
+        /// The callbacks of a change of the children, in the order of the sink.
+        fn form_children(
+            &mut self,
+            key: DocKey,
+            doc: &Document,
+            parent: NodeId,
+            added: &[NodeId],
+            removed: &[NodeId],
+        ) {
+            if let Some(scan) = self.form_scan(key, doc, parent, added, removed) {
+                self.form_update(key, doc, &scan.outside);
+                self.form_update(key, doc, &scan.inside);
+            }
+        }
+    }
+
     /// Inserts `node` as the last child of `parent`.
     fn insert(doc: &mut Document, r: &mut Reactions, parent: NodeId, node: NodeId) {
         doc.append_child(parent, node).unwrap();
-        r.form_children(KEY, doc, &[node], &[]);
+        r.form_children(KEY, doc, parent, &[node], &[]);
     }
 
     fn remove(doc: &mut Document, r: &mut Reactions, node: NodeId) {
+        let parent = doc.parent(node).unwrap();
         doc.remove(node);
-        r.form_children(KEY, doc, &[], &[node]);
+        r.form_children(KEY, doc, parent, &[], &[node]);
     }
 
     fn set(doc: &mut Document, r: &mut Reactions, node: NodeId, name: &str, value: &str) {
@@ -371,7 +532,7 @@ mod tests {
         r.work = 0;
         let mut controls = Vec::new();
         for i in 0..5000 {
-            let node = control(&mut doc);
+            let node = control(&mut doc, &mut r);
             if i % 2 == 0 {
                 set(&mut doc, &mut r, node, "form", "f");
             }
@@ -394,6 +555,34 @@ mod tests {
         assert!(forms.told.is_empty() && forms.named.is_empty() && forms.names.is_empty());
     }
 
+    /// A change in a detached tree costs nothing in the size of the tree:
+    /// a chain built bottom-up, with the controls elsewhere or at its end.
+    #[test]
+    fn detached_chains_are_linear() {
+        let (mut doc, mut r) = setup();
+        let n = 5000;
+        let far = control(&mut doc, &mut r);
+        let mut top = element(&mut doc, "div");
+        r.work = 0;
+        for _ in 0..n {
+            let wrap = element(&mut doc, "div");
+            insert(&mut doc, &mut r, wrap, top);
+            top = wrap;
+        }
+        assert!(r.work <= 10 * n, "{}", r.work);
+        // A control at the bottom costs a walk of the depth, a constant times.
+        let (mut doc, mut r) = setup();
+        let mut top = control(&mut doc, &mut r);
+        r.work = 0;
+        for _ in 0..200 {
+            let wrap = element(&mut doc, "div");
+            insert(&mut doc, &mut r, wrap, top);
+            top = wrap;
+        }
+        assert!(r.work <= 4 * 200 * 200 / 2, "{}", r.work);
+        let _ = far;
+    }
+
     /// The elements with a `form` attribute follow the element with that
     /// id: when it comes and goes, and when an id changes.
     #[test]
@@ -401,7 +590,7 @@ mod tests {
         let (mut doc, mut r) = setup();
         let root = element(&mut doc, "div");
         insert(&mut doc, &mut r, NodeId::DOCUMENT, root);
-        let node = control(&mut doc);
+        let node = control(&mut doc, &mut r);
         set(&mut doc, &mut r, node, "form", "f");
         insert(&mut doc, &mut r, root, node);
         assert_eq!(told(&r, node).owner, None);
@@ -429,7 +618,7 @@ mod tests {
         let root = element(&mut doc, "div");
         insert(&mut doc, &mut r, NodeId::DOCUMENT, root);
         for _ in 0..300 {
-            let node = control(&mut doc);
+            let node = control(&mut doc, &mut r);
             set(&mut doc, &mut r, node, "form", "f");
             insert(&mut doc, &mut r, root, node);
         }
@@ -450,7 +639,7 @@ mod tests {
         let (mut doc, mut r) = setup();
         let fieldset = element(&mut doc, "fieldset");
         insert(&mut doc, &mut r, NodeId::DOCUMENT, fieldset);
-        let (inside, outside) = (control(&mut doc), control(&mut doc));
+        let (inside, outside) = (control(&mut doc, &mut r), control(&mut doc, &mut r));
         insert(&mut doc, &mut r, fieldset, inside);
         set(&mut doc, &mut r, fieldset, "disabled", "");
         assert!(told(&r, inside).disabled && !told(&r, outside).disabled);

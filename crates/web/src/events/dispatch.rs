@@ -133,7 +133,7 @@ pub enum EventInterface {
         /// with such a `source`: Chromium accepts it): the wrapper.
         foreign: Option<Gc<Object>>,
     },
-    /// `CommandEvent` (`command`; ADR 0173).
+    /// `CommandEvent` (`command`; M26 step 5b).
     Command {
         /// `command`.
         command: String,
@@ -284,13 +284,7 @@ pub(crate) fn dispatch_trusted(
             };
             (g::TOGGLE_EVENT, Extra::Other(Box::new(other)))
         }
-        EventInterface::Command { command, source } => {
-            let other = super::misc::Other::Command {
-                command: command.clone(),
-                source: Some(WebState::wrap_node(rt, realm, *source)?),
-            };
-            (g::COMMAND_EVENT, Extra::Other(Box::new(other)))
-        }
+        EventInterface::Command { command, source } => command_parts(rt, realm, command, *source)?,
         EventInterface::User(user) => {
             // Chromium makes a `wheel` event cancelable only when a
             // listener on its path can cancel it.
@@ -333,6 +327,20 @@ fn fire_playback(rt: &mut Runtime, id: u64, event: &TrustedEvent) -> VmResult<bo
     let extra = Extra::Other(Box::new(other));
     let class = g::ANIMATION_PLAYBACK_EVENT;
     fire_at_object(rt, target, class, &event.kind, event.cancelable, extra)
+}
+
+/// The interface and the data of a trusted `CommandEvent`.
+fn command_parts(
+    rt: &mut Runtime,
+    realm: u32,
+    command: &str,
+    source: NodeId,
+) -> VmResult<(ClassId, Extra)> {
+    let other = super::misc::Other::Command {
+        command: command.to_owned(),
+        source: Some(WebState::wrap_node(rt, realm, source)?),
+    };
+    Ok((g::COMMAND_EVENT, Extra::Other(Box::new(other))))
 }
 
 /// The interface and the data of a trusted `HashChangeEvent`, `ClipboardEvent`,

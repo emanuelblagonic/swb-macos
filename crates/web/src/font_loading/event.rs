@@ -11,10 +11,11 @@ use crate::generated as g;
 use crate::generated::types::FontFaceSetLoadEventInit;
 use crate::state::WebState;
 
-/// The frozen array of `faces` (the same array at each read of
-/// `fontfaces`).
-fn frozen(rt: &mut Runtime, realm: u32, faces: &[Value]) -> VmResult<Gc<Object>> {
-    let array = rt.new_array_of(realm, faces)?;
+/// The frozen array of `faces`: each read of `fontfaces` makes a new one
+/// (Chromium 148, measured; the standard has the same `FrozenArray`).
+fn frozen(rt: &mut Runtime, realm: u32, faces: &[Gc<Object>]) -> VmResult<Gc<Object>> {
+    let values: Vec<Value> = faces.iter().map(|face| Value::Object(*face)).collect();
+    let array = rt.new_array_of(realm, &values)?;
     rt.freeze(array)?;
     Ok(array)
 }
@@ -26,8 +27,13 @@ pub(super) fn fire(
     kind: &str,
     faces: &[Value],
 ) -> VmResult<()> {
-    let realm = crate::state::doc_realm(rt)?;
-    let faces = frozen(rt, realm, faces)?;
+    let faces = faces
+        .iter()
+        .filter_map(|face| match face {
+            Value::Object(object) => Some(*object),
+            _ => None,
+        })
+        .collect();
     let extra = Extra::Other(Box::new(Other::FontFaces { faces }));
     let class = g::FONT_FACE_SET_LOAD_EVENT;
     crate::events::fire_at_object(rt, target, class, kind, false, extra).map(drop)
@@ -39,20 +45,18 @@ impl g::font_face_set_load_event::FontFaceSetLoadEventImpl for WebState {
         kind: String,
         init: FontFaceSetLoadEventInit,
     ) -> b::Result<Gc<Object>> {
-        let realm = cx.realm();
-        let faces: Vec<Value> = init
-            .fontfaces
-            .iter()
-            .map(|face| Value::Object(face.object))
-            .collect();
-        let faces = frozen(cx.rt, realm, &faces)?;
+        let faces = init.fontfaces.iter().map(|face| face.object).collect();
         let flags = (init.bubbles, init.cancelable, init.composed);
         make(cx, kind, flags, Other::FontFaces { faces })
     }
 
     fn fontfaces(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         match other(cx, this)? {
-            Other::FontFaces { faces } => Ok(*faces),
+            Other::FontFaces { faces } => {
+                let faces = faces.clone();
+                let realm = cx.realm();
+                Ok(frozen(cx.rt, realm, &faces)?)
+            }
             _ => Err(b::glue::illegal_invocation()),
         }
     }

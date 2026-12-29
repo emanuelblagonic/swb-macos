@@ -1,0 +1,1792 @@
+{
+ "javascript": true,
+ "cases": [
+  {
+   "name": "compose-000",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>z|</p>\")"
+    },
+    {
+     "ime": "set:ni "
+    },
+    {
+     "ime": "set:ni h"
+    },
+    {
+     "ime": "set:ni hao"
+    },
+    {
+     "ime": "commit:ni hao"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-001",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>z|</p>\")"
+    },
+    {
+     "ime": "set:ni "
+    },
+    {
+     "ime": "set:ni"
+    },
+    {
+     "ime": "set:ni "
+    },
+    {
+     "ime": "commit:\u4f60"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-002",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>z|</p>\")"
+    },
+    {
+     "ime": "set:\u4f60"
+    },
+    {
+     "ime": "set:\u4f60 "
+    },
+    {
+     "ime": "set:\u4f60 \u597d"
+    },
+    {
+     "ime": "commit:\u4f60\u597d"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-003",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a&nbsp;|</p>\")"
+    },
+    {
+     "ime": "set: "
+    },
+    {
+     "ime": "set:  "
+    },
+    {
+     "ime": "set: b"
+    },
+    {
+     "ime": "commit:b"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-004",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a| c</p>\")"
+    },
+    {
+     "ime": "set:b"
+    },
+    {
+     "ime": "set:b "
+    },
+    {
+     "ime": "set: b "
+    },
+    {
+     "ime": "commit:b"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-005",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<b>|b</b></p>\")"
+    },
+    {
+     "ime": "set:x "
+    },
+    {
+     "ime": "set:x y "
+    },
+    {
+     "ime": "commit:x y"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-006",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<pre>z|</pre>\")"
+    },
+    {
+     "ime": "set:a "
+    },
+    {
+     "ime": "set:a  "
+    },
+    {
+     "ime": "set:a b"
+    },
+    {
+     "ime": "commit:a b"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-007",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>z|</p>\")"
+    },
+    {
+     "ime": "set:\ud83d\ude00"
+    },
+    {
+     "ime": "set:\ud83d\ude00 "
+    },
+    {
+     "ime": "set:"
+    },
+    {
+     "ime": "commit:\u00e9 "
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-008",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>x[yz]</p>\")"
+    },
+    {
+     "ime": "set:\u306b"
+    },
+    {
+     "ime": "set:\u306b\u307b "
+    },
+    {
+     "ime": "set:\u65e5\u672c "
+    },
+    {
+     "ime": "commit:\u65e5\u672c"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-009",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "ime": "set:\u00e9"
+    },
+    {
+     "ime": "commit:\u00e9"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-010",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p><p>b</p>\")"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "set:xy"
+    },
+    {
+     "ime": "commit:xyz"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-011",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "ime": "set:\n"
+    },
+    {
+     "ime": "commit:q"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-012",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "ime": "set:x\ny"
+    },
+    {
+     "ime": "commit:x\ny"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "compose-013",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "ime": "set:<b>x</b>"
+    },
+    {
+     "ime": "commit:<i>"
+    },
+    {
+     "eval": "window.R = [h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed]"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    },
+    {
+     "key": "Control+Shift+z"
+    },
+    {
+     "eval": "R.push(h.textContent.replace(/\\xa0/g, ' ') + '|' + getSelection().isCollapsed)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.join(' || ')"
+    },
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "events-basic",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "set:xy"
+    },
+    {
+     "ime": "commit:xyz"
+    },
+    {
+     "key": "x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-cancel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "cancel"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-cancel-selection",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "cancel"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-replace-selection",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "set:xy"
+    },
+    {
+     "ime": "commit:xy"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-commit-alone",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "commit:xy"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-cancel-alone",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "cancel"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-empty-set",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-same-text",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-commit-other",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:y"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-two-compositions",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:x"
+    },
+    {
+     "ime": "set:y"
+    },
+    {
+     "ime": "commit:y"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-plaintext",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "q.focus(); getSelection().collapse(q.firstChild, 1); LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:xy"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "q.innerHTML + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-bold",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "document.execCommand('bold'); LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:xy"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-listener-cancel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "document.addEventListener('beforeinput', (e) => e.preventDefault()); LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:xy"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-listener-cancel-textinput",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "document.addEventListener('textInput', (e) => e.preventDefault()); LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:xy"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-blur",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "eval": "i.focus()"
+    },
+    {
+     "ime": "set:y"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + ' ' + i.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-blur-then-commit",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "eval": "i.focus()"
+    },
+    {
+     "ime": "commit:y"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + ' ' + i.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-click-away",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "click": "#o"
+    },
+    {
+     "ime": "commit:y"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + ' ' + getSelection().anchorNode.nodeName + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-not-editable-any-more",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "eval": "h.contentEditable = 'false'"
+    },
+    {
+     "ime": "set:xy"
+    },
+    {
+     "ime": "commit:xy"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-host-removed",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "eval": "h.remove()"
+    },
+    {
+     "ime": "set:xy"
+    },
+    {
+     "ime": "commit:xy"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "document.body.children.length + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "events-selection-other-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "eval": "q.focus(); getSelection().collapse(q.firstChild, 1)"
+    },
+    {
+     "ime": "set:xy"
+    },
+    {
+     "ime": "commit:xy"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "show() + ' ' + q.innerHTML + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-input",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "set:xy"
+    },
+    {
+     "ime": "commit:xyz"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + t.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-input-cancel",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 2)"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "cancel"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + t.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-textarea",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "t.focus(); t.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + t.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-commit-alone",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "commit:x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + t.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-readonly",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "i.readOnly = true; i.focus()"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + t.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-blur",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "eval": "t.focus()"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + t.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-click",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "click": "#t"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + t.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-max",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "i.maxLength = 4; i.focus(); i.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:xyz"
+    },
+    {
+     "ime": "commit:xyz"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + t.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-number",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "i.type = 'number'; i.value = '1'; i.focus()"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:2a"
+    },
+    {
+     "ime": "commit:23"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + t.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-undo",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "i.focus(); i.setSelectionRange(1, 1)"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:x"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + t.value + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "control-then-host",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "i.focus()"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "eval": "put('<p>a|b</p>')"
+    },
+    {
+     "ime": "set:y"
+    },
+    {
+     "ime": "commit:y"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "i.value + '|' + show() + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  },
+  {
+   "name": "body",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>tt</textarea><p id=o>out text</p><button id=b>b</button>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "logev(document); LOG.length = 0;"
+    },
+    {
+     "eval": "document.activeElement.blur(); getSelection().removeAllRanges()"
+    },
+    {
+     "eval": "LOG.length = 0"
+    },
+    {
+     "ime": "set:x"
+    },
+    {
+     "ime": "commit:x"
+    },
+    {
+     "wait": 30
+    }
+   ],
+   "measure": [
+    {
+     "js": "document.body.textContent.length + '\\n' + LOG.join('\\n')"
+    }
+   ]
+  }
+ ]
+}

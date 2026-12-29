@@ -18,7 +18,7 @@ use std::collections::HashSet;
 
 use swb_dom::{Document, NodeData, NodeId};
 
-use super::{adopt, dom_result, node_name};
+use super::{adopt, dom_result, node_name_in};
 use crate::bindings::{self as b, Cx, Exception, NodeRef};
 use crate::generated::types::NodeOrDomString;
 use crate::state::{self, dom, dom_mut};
@@ -38,8 +38,8 @@ pub(crate) fn not_found(message: &str) -> Exception {
 fn type_message(dom: &Document, node_dom: &Document, node: NodeId, parent: NodeId) -> String {
     format!(
         "Nodes of type '{}' may not be inserted inside nodes of type '{}'.",
-        node_name(&node_dom.node(node).data),
-        node_name(&dom.node(parent).data)
+        node_name_in(node_dom, node),
+        node_name_in(dom, parent)
     )
 }
 

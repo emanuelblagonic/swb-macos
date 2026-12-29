@@ -7,11 +7,13 @@
 // (W3C Software and Document License; the full notice is in
 // THIRD_PARTY_NOTICES.md).
 //
-// swb keeps the attributes of Chromium 148 that the draft defines, without
-// `serverTiming`, `workerRouterEvaluationStart`, `workerCacheLookupStart`,
-// `workerMatchedRouterSource` and `workerFinalRouterSource`. `ByteString`
-// is a `DOMString` in the glue (the values are ASCII). The interface is also
-// that of the parent of the navigation entry.
+// swb keeps the attributes of Chromium 148 that the draft defines. The two
+// source types of the router (`workerMatchedSourceType`,
+// `workerFinalSourceType`) are `DOMString`s (the values are empty: swb has no
+// service workers); `ByteString` is a `DOMString` in the glue (the values are
+// ASCII). The interface is also that of the parent of the navigation entry.
+// `PerformanceServerTiming` is from Server Timing,
+// https://w3c.github.io/server-timing/, copied on 2026-12-26.
 
 [Exposed=(Window,Worker)]
 interface PerformanceResourceTiming : PerformanceEntry {
@@ -19,6 +21,10 @@ interface PerformanceResourceTiming : PerformanceEntry {
   readonly attribute DOMString deliveryType;
   readonly attribute DOMString nextHopProtocol;
   readonly attribute DOMHighResTimeStamp workerStart;
+  readonly attribute DOMHighResTimeStamp workerRouterEvaluationStart;
+  readonly attribute DOMHighResTimeStamp workerCacheLookupStart;
+  readonly attribute DOMString workerMatchedSourceType;
+  readonly attribute DOMString workerFinalSourceType;
   readonly attribute DOMHighResTimeStamp redirectStart;
   readonly attribute DOMHighResTimeStamp redirectEnd;
   readonly attribute DOMHighResTimeStamp fetchStart;
@@ -39,6 +45,15 @@ interface PerformanceResourceTiming : PerformanceEntry {
   readonly attribute RenderBlockingStatusType renderBlockingStatus;
   readonly attribute DOMString contentType;
   readonly attribute DOMString contentEncoding;
+  readonly attribute FrozenArray<PerformanceServerTiming> serverTiming;
+  object toJSON();
+};
+
+[Exposed=(Window,Worker)]
+interface PerformanceServerTiming {
+  readonly attribute DOMString name;
+  readonly attribute DOMHighResTimeStamp duration;
+  readonly attribute DOMString description;
   object toJSON();
 };
 

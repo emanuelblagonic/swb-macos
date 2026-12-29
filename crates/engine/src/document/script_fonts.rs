@@ -1,5 +1,6 @@
 //! The fonts that scripts make: `new FontFace()` and the faces that they
-//! add to `document.fonts` (CSS Font Loading Module Level 3; ADR 0173).
+//! add to `document.fonts` (CSS Font Loading Module Level 3,
+//! <https://drafts.csswg.org/css-font-loading/>; ADR 0051 section 13).
 //!
 //! A face lives in the font context next to the faces of the `@font-face`
 //! rules (`swb_text`, `web/script.rs`) and loads like them, with the same

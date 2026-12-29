@@ -198,7 +198,7 @@ impl g::processing_instruction::ProcessingInstructionImpl for WebState {
         })
     }
 
-    /// No sheet: swb has no XML documents that load one.
+    /// No sheet: swb loads no style sheet from a processing instruction.
     fn sheet(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
         Ok(None)
     }

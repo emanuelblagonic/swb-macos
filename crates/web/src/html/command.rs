@@ -1,25 +1,24 @@
-//! The commands of buttons (HTML §4.10.6, "the `command` attribute",
-//! <https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-command>;
-//! ADR 0173): `command`, `commandForElement`, the event `command` and the
-//! built-in commands of popovers and dialogs.
+//! The commands of buttons: `command`, `commandForElement`, the event
+//! `command` and the built-in commands of popovers and dialogs.
 //!
-//! Measured in Chromium 159: a button with `command` or `commandfor` and
-//! without a valid `type` is a button of the type `button`, which does
-//! nothing while it has a form owner; the event does not bubble and is
-//! composed; `CommandEvent.command` is a known command in lower case, or the
-//! custom command as it is written; `popovertarget` does nothing when there
-//! is a target of a command.
+//! <https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-command>
+//!
+//! Measured in Chromium 148 (probe `dom-control-members`): a button with
+//! `command` or `commandfor` and without a valid `type` has the type
+//! `button`, so it does nothing while it has a form owner (it neither
+//! submits nor runs its command) unless its `type` says `button`; the event
+//! does not bubble, is cancelable and is not composed; `CommandEvent.command`
+//! is a known command in lower case, or the custom command as it is written;
+//! `popovertarget` does nothing when there is a target of a command. Only a
+//! `button` runs a command, not an `input`.
 
 use swb_dom::{Document, NodeId, TargetAction};
-use swb_js::{Gc, Object, Runtime, VmResult};
+use swb_js::{Runtime, VmResult};
 
 use super::popover::{Association, WebHost, associated};
-use crate::bindings::{self as b, Cx, Exception, Platform};
-use crate::events::misc::{Other, make, other};
+use crate::bindings::{self as b, Cx, Exception};
 use crate::events::{DispatchTarget, EventInterface, TrustedEvent, fire_trusted};
-use crate::generated as g;
-use crate::generated::types::CommandEventInit;
-use crate::state::{WebState, dom};
+use crate::state::dom;
 
 /// A command of the browser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,17 +52,6 @@ fn parse(value: &str) -> Option<(&str, Option<Command>)> {
         .map(|&(name, command)| (name, Some(command)))
 }
 
-/// True for a `button` whose `type` is missing or invalid and that has an
-/// attribute of a command: it is no submit button.
-pub(crate) fn is_command_button(e: &swb_dom::ElementData) -> bool {
-    let typed = |t: &str| {
-        ["submit", "reset", "button"]
-            .iter()
-            .any(|k| t.eq_ignore_ascii_case(k))
-    };
-    (e.has_attr("command") || e.has_attr("commandfor")) && !e.attr("type").is_some_and(typed)
-}
-
 /// `button.command`.
 pub(super) fn command(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
     let value = dom(cx.rt)?.element(this).and_then(|e| e.attr("command"));
@@ -75,14 +63,16 @@ pub(super) fn command(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
 
 /// `button.type`: `submit` for a missing or invalid value, but `button` for
 /// a button with a command.
+///
+/// Departure: Chromium keeps the type `button` after a script removes the
+/// attribute `command` or `commandfor` (it stores the type when an attribute
+/// changes); swb reads the attributes each time.
 pub(super) fn button_type(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
     let Some(e) = dom(cx.rt)?.element(this) else {
         return Ok(String::new());
     };
-    let known = ["submit", "reset", "button"]
-        .into_iter()
-        .find(|k| e.attr("type").is_some_and(|t| t.eq_ignore_ascii_case(k)));
-    let default = if is_command_button(e) {
+    let known = e.button_type_keyword();
+    let default = if e.is_command_button() {
         "button"
     } else {
         "submit"
@@ -91,8 +81,8 @@ pub(super) fn button_type(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
 }
 
 /// The target of the command of `button` for its activation: `None` for a
-/// disabled button, for one that submits or resets its form, and for one of
-/// a form without `type=button`.
+/// disabled button, for one that submits or resets its form, and for one
+/// without `commandfor`.
 fn target_of(rt: &Runtime, button: NodeId) -> VmResult<Option<NodeId>> {
     let doc = dom(rt)?;
     let Some(e) = doc.element(button) else {
@@ -123,6 +113,8 @@ pub(super) fn invoke(rt: &mut Runtime, button: NodeId, event_target: NodeId) -> 
     }
 }
 
+/// HTML "command steps" of `target`: the `command` event, then the built-in
+/// command if the event was not canceled.
 fn activate(rt: &mut Runtime, button: NodeId, target: NodeId) -> VmResult<()> {
     let value = dom(rt)?.element(button).and_then(|e| e.attr("command"));
     let command = value.map(str::to_owned);
@@ -134,7 +126,6 @@ fn activate(rt: &mut Runtime, button: NodeId, target: NodeId) -> VmResult<()> {
     }
     let mut event = TrustedEvent::new("command");
     event.cancelable = true;
-    event.composed = true;
     event.interface = EventInterface::Command {
         command: name.to_owned(),
         source: button,
@@ -187,40 +178,14 @@ fn run(rt: &mut Runtime, command: Command, button: NodeId, target: NodeId) -> Vm
         }
         Command::ShowModal if open => return Ok(()),
         Command::ShowModal => swb_dom::show_modal(&mut host, target, Some(button)),
-        Command::Close => swb_dom::close_dialog(&mut host, target, value),
-        Command::RequestClose => swb_dom::request_close_dialog(&mut host, target, value),
+        Command::Close => swb_dom::close_dialog_from(&mut host, target, value, Some(button)),
+        Command::RequestClose => {
+            swb_dom::request_close_dialog_from(&mut host, target, value, Some(button))
+        }
     };
     // Other errors end the activation silently.
     match host.finish(result) {
         Err(Exception::Js(error)) => Err(error),
         _ => Ok(()),
-    }
-}
-
-/// <https://html.spec.whatwg.org/multipage/interaction.html#the-commandevent-interface>
-impl g::command_event::CommandEventImpl for WebState {
-    fn constructor(cx: &mut Cx<'_>, kind: String, init: CommandEventInit) -> b::Result<Gc<Object>> {
-        let flags = (init.bubbles, init.cancelable, init.composed);
-        let command = Other::Command {
-            command: init.command,
-            source: init.source.map(|node| node.object),
-        };
-        make(cx, kind, flags, command)
-    }
-
-    fn command(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
-        match other(cx, this)? {
-            Other::Command { command, .. } => Ok(command.clone()),
-            _ => Ok(String::new()),
-        }
-    }
-
-    /// The source, retargeted against the current target.
-    fn source(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
-        let source = match other(cx, this)? {
-            Other::Command { source, .. } => *source,
-            _ => None,
-        };
-        crate::events::misc::retargeted(cx, this, source)
     }
 }

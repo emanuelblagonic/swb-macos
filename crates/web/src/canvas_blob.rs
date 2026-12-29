@@ -1,7 +1,15 @@
-//! `toDataURL`, `toBlob` and `convertToBlob` (HTML "serializing bitmaps",
-//! <https://html.spec.whatwg.org/multipage/canvas.html#serialising-bitmaps-to-a-file>).
-//! The types are PNG, JPEG (quality as given, 0.92 by default) and lossless
-//! WebP; another type gives PNG.
+//! `toDataURL` and `toBlob` (HTML "serializing bitmaps",
+//! <https://html.spec.whatwg.org/multipage/canvas.html#serialising-bitmaps-to-a-file>;
+//! ADR 0071 section 6). The types are PNG, JPEG (quality as given, 0.92 by
+//! default; transparent pixels are black) and lossless WebP; another type
+//! gives PNG. The bytes are not Chromium's: a script that decodes the file
+//! gets the pixels (JPEG within its loss; Chromium's WebP is lossy).
+//!
+//! `toBlob` encodes at the call and calls the callback in a later task of
+//! the event loop ([`Task::CanvasBlob`]), with `null` when there is no file.
+//! `convertToBlob()` of an `OffscreenCanvas` encodes at the call and settles
+//! its promise in such a task too (Chromium 148, measured: after a
+//! `setTimeout(0)`).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -12,11 +20,23 @@ use swb_dom::NodeId;
 use swb_js::{Gc, Object, Runtime, ScriptError, Value};
 
 use crate::bindings::{self as b, Cx, Exception};
-use crate::canvas_source;
-use crate::event_loop::{Task, queue_task};
+use crate::event_loop::{BlobWait, Task, page_now};
 use crate::file_api::{BlobBytes, BlobData, new_blob_object};
 use crate::generated::types::{BlobCallback, ImageEncodeOptions};
 use crate::state::{dom, engine_mut, state_mut};
+
+/// The memory that the JPEG encoder holds besides the bitmap: the RGB copy
+/// (3 bytes) and the file (2 at most, measured on noise).
+const JPEG_BYTES_PER_PIXEL: u64 = 5;
+
+/// The memory that the WebP encoder holds besides the bitmap: the straight
+/// RGBA copy (4 bytes), its working arrays and the file (measured: a peak of
+/// 16 bytes a pixel with the 4 of the input, on noise).
+const WEBP_BYTES_PER_PIXEL: u64 = 12;
+
+/// The time between a `toBlob()` call and its callback's task, in ms of page
+/// time.
+const BLOB_DELAY_MS: f64 = 2.0;
 
 /// What a serialization reads.
 enum Subject {
@@ -26,7 +46,7 @@ enum Subject {
     /// `OffscreenCanvas`, the canvas without a bitmap that it keeps).
     #[cfg(feature = "webgl")]
     Drawing(Drawing, Rc<RefCell<Canvas>>),
-    /// A canvas without a bitmap: transparent, of this size.
+    /// A canvas without a context: transparent, of this size.
     Blank((u32, u32)),
 }
 
@@ -64,11 +84,9 @@ fn quality_of(value: Value) -> Option<f64> {
     value.as_number().filter(|q| (0.0..=1.0).contains(q))
 }
 
-/// The canvas of an element, `None` for a size of 0.
+/// The subject of the canvas element `node`, `None` for a size of 0.
 fn element_subject(rt: &mut Runtime, node: NodeId) -> b::Result<Option<Subject>> {
-    let size = dom(rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
+    let size = dom(rt)?.canvas_size_of(node);
     if size.0 == 0 || size.1 == 0 {
         return Ok(None);
     }
@@ -90,18 +108,15 @@ fn element_subject(rt: &mut Runtime, node: NodeId) -> b::Result<Option<Subject>>
 /// The `SecurityError` of a canvas that is not origin-clean.
 fn check_clean(subject: &Subject, message: &'static str) -> b::Result<()> {
     if let Subject::Canvas(canvas) = subject
-        && !canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?
-            .origin_clean()
+        && !crate::canvas_source::borrow(canvas)?.origin_clean()
     {
-        return Err(Exception::security(message));
+        return Err(Exception::dom("SecurityError", message));
     }
     Ok(())
 }
 
 /// The JPEG or WebP of the pixels of `canvas` (or of `drawing`), charged to
-/// the canvas's work budget.
+/// the document's work and memory budgets.
 fn encode_lossy(
     rt: &mut Runtime,
     canvas: &Rc<RefCell<Canvas>>,
@@ -109,21 +124,24 @@ fn encode_lossy(
     mime: &'static str,
     quality: Option<f64>,
 ) -> b::Result<Option<Encoded>> {
-    let pixels = {
-        let canvas = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
+    let bytes_per_pixel = if mime == "image/jpeg" {
+        JPEG_BYTES_PER_PIXEL
+    } else {
+        WEBP_BYTES_PER_PIXEL
+    };
+    let (pixels, _charge) = {
+        let canvas = crate::canvas_source::borrow(canvas)?;
         let Some(pixels) = drawing.cloned().or_else(|| canvas.snapshot()) else {
             return Ok(None);
         };
-        let allowed = match drawing {
-            Some(pixels) => canvas.encode_allowed_of(pixels),
-            None => canvas.encode_allowed(),
+        let charge = match drawing {
+            Some(pixels) => canvas.encode_allowed_of(pixels, bytes_per_pixel),
+            None => canvas.encode_allowed(bytes_per_pixel),
         };
-        if !allowed {
+        let Some(charge) = charge else {
             return Ok(None);
-        }
-        pixels
+        };
+        (pixels, charge)
     };
     rt.check_time()?;
     let bytes = engine_mut(rt)?.encode_image(&pixels, mime, quality);
@@ -140,35 +158,28 @@ fn encode(
 ) -> b::Result<Option<Encoded>> {
     let mime = mime_of(type_);
     if mime != "image/png" {
-        let lossy = match subject {
-            Subject::Canvas(canvas) => encode_lossy(rt, canvas, None, mime, quality)?,
+        return match subject {
+            Subject::Canvas(canvas) => encode_lossy(rt, canvas, None, mime, quality),
             #[cfg(feature = "webgl")]
             Subject::Drawing(drawing, canvas) => {
-                encode_lossy(rt, canvas, Some(&drawing.pixels), mime, quality)?
+                encode_lossy(rt, canvas, Some(&drawing.pixels), mime, quality)
             }
-            // A canvas without a context: transparent pixels of its size.
+            // A canvas without a context: transparent pixels of its size,
+            // in a canvas that the budget holds while it is encoded.
             Subject::Blank(size) => {
                 let Some(budget) = engine_mut(rt)?.canvas_budget() else {
                     return Ok(None);
                 };
-                let blank = canvas_source::new_canvas(rt, &budget, *size, false);
-                encode_lossy(rt, &Rc::new(RefCell::new(blank)), None, mime, quality)?
+                let blank = crate::canvas_source::new_canvas(rt, &budget, *size, false);
+                encode_lossy(rt, &Rc::new(RefCell::new(blank)), None, mime, quality)
             }
         };
-        if lossy.is_some() {
-            return Ok(lossy);
-        }
     }
     let png = match subject {
-        Subject::Canvas(canvas) => canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?
-            .to_png(),
+        Subject::Canvas(canvas) => crate::canvas_source::borrow(canvas)?.to_png(),
         #[cfg(feature = "webgl")]
         Subject::Drawing(drawing, canvas) => {
-            let canvas = canvas
-                .try_borrow()
-                .map_err(|_| Exception::type_error("the canvas is in use"))?;
+            let canvas = crate::canvas_source::borrow(canvas)?;
             let pixels = &drawing.pixels;
             match &drawing.straight {
                 Some(bytes) => canvas.png_of_straight(pixels.width(), pixels.height(), bytes),
@@ -181,19 +192,6 @@ fn encode(
         mime: "image/png",
         bytes,
     }))
-}
-
-/// A `Blob` of `realm` with the file.
-fn blob_of(rt: &mut Runtime, realm: u32, file: Encoded) -> b::Result<Gc<Object>> {
-    new_blob_object(
-        rt,
-        realm,
-        BlobData {
-            bytes: BlobBytes::from_vec(file.bytes),
-            kind: file.mime.to_owned(),
-            file: None,
-        },
-    )
 }
 
 /// `toDataURL(type, quality)` of the canvas element `node`: `data:,` for a
@@ -210,10 +208,7 @@ pub(crate) fn to_data_url(
     let Some(subject) = element_subject(cx.rt, node)? else {
         return Ok("data:,".to_owned());
     };
-    check_clean(
-        &subject,
-        "Failed to execute 'toDataURL' on 'HTMLCanvasElement': Tainted canvases may not be exported.",
-    )?;
+    check_clean(&subject, "Tainted canvases may not be exported.")?;
     let file = encode(cx.rt, &subject, type_, quality_of(quality))?;
     Ok(file.map_or_else(
         || "data:,".to_owned(),
@@ -246,31 +241,56 @@ pub(crate) fn to_blob(
     };
     let realm = cx.realm();
     let blob = match file {
-        Some(file) => Some(blob_of(cx.rt, realm, file)?),
+        Some(file) => Some(new_blob_object(
+            cx.rt,
+            realm,
+            BlobData {
+                bytes: BlobBytes::from_vec(file.bytes),
+                kind: file.mime.to_owned(),
+                file: None,
+            },
+        )?),
         None => None,
     };
-    let event_loop = &mut state_mut(cx.rt)?.event_loop;
-    let id = event_loop.next_blob;
-    event_loop.next_blob += 1;
-    event_loop.blobs.insert(id, (callback, blob));
-    queue_task(cx.rt, Task::CanvasBlob(id))?;
+    queue_blob(cx.rt, BlobWait::Callback(callback), blob)
+}
+
+/// Queues the task that settles `wait` with `blob`. Chromium encodes on another thread, so
+/// it runs after the timers and messages that are due at the call (measured: a
+/// `setTimeout(0)` and a message come first, a timer of 30 ms later).
+fn queue_blob(rt: &mut Runtime, wait: BlobWait, blob: Option<Gc<Object>>) -> b::Result<()> {
+    let due = page_now(rt) + BLOB_DELAY_MS;
+    let state = state_mut(rt)?;
+    let id = state.event_loop.next_blob;
+    state.event_loop.next_blob += 1;
+    state.event_loop.blobs.insert(id, (wait, blob));
+    state.event_loop.tasks.push(due, Task::CanvasBlob(id));
     Ok(())
 }
 
-/// The task of a `toBlob()` call: calls its callback with the blob or
-/// `null`. An exception is reported.
+/// The task of a `toBlob()` or `convertToBlob()` call: calls its callback with the blob or
+/// `null`, or resolves its promise with the blob. An exception is reported.
 pub(crate) fn run_blob(rt: &mut Runtime, id: u64) -> Result<(), ScriptError> {
     let Ok(state) = state_mut(rt) else {
         return Ok(());
     };
-    let Some((callback, blob)) = state.event_loop.blobs.remove(&id) else {
+    let Some((wait, blob)) = state.event_loop.blobs.remove(&id) else {
         return Ok(());
     };
-    b::keep(rt, Value::Object(callback.0));
+    b::keep(rt, Value::Object(wait.object()));
     if let Some(blob) = blob {
         b::keep(rt, Value::Object(blob));
     }
-    let argument = blob.map_or(Value::Null, Value::Object);
+    let callback = match wait {
+        BlobWait::Callback(callback) => callback,
+        BlobWait::Promise(promise) => {
+            let value = blob.map_or(Value::Undefined, Value::Object);
+            return rt
+                .resolve_pending_promise(promise, value)
+                .map_err(crate::runtime::task_error);
+        }
+    };
+    let argument: Value = blob.map_or(Value::Null, |blob: Gc<Object>| Value::Object(blob));
     let result = rt.call_function(Value::Object(callback.0), Value::Undefined, &[argument]);
     match result {
         Ok(_) => Ok(()),
@@ -283,37 +303,49 @@ pub(crate) fn run_blob(rt: &mut Runtime, id: u64) -> Result<(), ScriptError> {
     }
 }
 
-/// The blob of `convertToBlob()`; errors reject the promise.
-pub(crate) fn offscreen_blob(
+// ----- convertToBlob -----
+
+/// `convertToBlob(options)` of an `OffscreenCanvas` whose canvas is `canvas`: a promise that
+/// resolves in a later task with a blob of the bitmap now. The errors are rejections
+/// (Chromium 148, measured): `IndexSizeError` for a size of 0, `InvalidStateError` for a canvas
+/// without a context, `SecurityError` for one that is not origin-clean.
+pub(crate) fn convert_to_blob(
     rt: &mut Runtime,
     realm: u32,
     canvas: &Rc<RefCell<Canvas>>,
+    has_context: bool,
     options: &ImageEncodeOptions,
 ) -> b::Result<Gc<Object>> {
-    let (width, height) = {
-        let c = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
-        (c.width(), c.height())
-    };
-    if width == 0 || height == 0 {
-        return Err(Exception::dom(
-            "IndexSizeError",
-            "The size of the OffscreenCanvas is zero.",
-        ));
+    {
+        let canvas = crate::canvas_source::borrow(canvas)?;
+        if canvas.width() == 0 || canvas.height() == 0 {
+            return Err(Exception::dom(
+                "IndexSizeError",
+                "The size of \"OffscreenCanvas\" is zero.",
+            ));
+        }
+        if !has_context {
+            return Err(Exception::dom(
+                "InvalidStateError",
+                "\"OffscreenCanvas\" has no rendering context.",
+            ));
+        }
+        if !canvas.origin_clean() {
+            return Err(Exception::dom(
+                "SecurityError",
+                "Tainted \"OffscreenCanvas\" may not be exported.",
+            ));
+        }
     }
     let subject = Subject::Canvas(Rc::clone(canvas));
-    check_clean(&subject, "Tainted canvases may not be exported.")?;
-    let file = encode(rt, &subject, &options.type_, options.quality)?
-        .ok_or_else(|| Exception::dom("EncodingError", "The canvas could not be encoded."))?;
-    blob_of(rt, realm, file)
+    subject_to_blob(rt, realm, &subject, options)
 }
 
-/// The blob of `convertToBlob()` of an `OffscreenCanvas` with a WebGL
-/// context: the file of `pixels`, its drawing buffer. `canvas` is the
-/// canvas (without a bitmap) of the `OffscreenCanvas`, for the budgets.
+/// [`convert_to_blob`] of an `OffscreenCanvas` with a WebGL context: the file
+/// of `pixels`, its drawing buffer. `canvas` is the canvas (without a bitmap)
+/// of the `OffscreenCanvas`, for the budgets.
 #[cfg(feature = "webgl")]
-pub(crate) fn drawing_blob(
+pub(crate) fn drawing_to_blob(
     rt: &mut Runtime,
     realm: u32,
     pixels: Arc<Pixmap>,
@@ -325,7 +357,31 @@ pub(crate) fn drawing_blob(
         straight: None,
     };
     let subject = Subject::Drawing(drawing, Rc::clone(canvas));
-    let file = encode(rt, &subject, &options.type_, options.quality)?
-        .ok_or_else(|| Exception::dom("EncodingError", "The canvas could not be encoded."))?;
-    blob_of(rt, realm, file)
+    subject_to_blob(rt, realm, &subject, options)
+}
+
+/// A promise that resolves in a later task with a blob of the file of
+/// `subject`.
+fn subject_to_blob(
+    rt: &mut Runtime,
+    realm: u32,
+    subject: &Subject,
+    options: &ImageEncodeOptions,
+) -> b::Result<Gc<Object>> {
+    let quality = Some(options.quality).filter(|q| (0.0..=1.0).contains(q));
+    let file = encode(rt, subject, &options.type_, quality)?.ok_or_else(|| {
+        Exception::dom("EncodingError", "The OffscreenCanvas could not be encoded.")
+    })?;
+    let blob = new_blob_object(
+        rt,
+        realm,
+        BlobData {
+            bytes: BlobBytes::from_vec(file.bytes),
+            kind: file.mime.to_owned(),
+            file: None,
+        },
+    )?;
+    let promise = rt.new_pending_promise(realm)?;
+    queue_blob(rt, BlobWait::Promise(promise), Some(blob))?;
+    Ok(promise)
 }

@@ -60,7 +60,7 @@ use crate::fragment::{BoxContent, BoxFragment, Caret, Fragment, PositionedGlyph,
 use crate::geom::{Point, Rect, clamp_length};
 use crate::intrinsic::ContentSizes;
 use crate::list_marker::{PendingMarker, shape_marker};
-use crate::positioned::{ALIGN_STATIC_POSITIONS, StaticParent, placeholder};
+use crate::positioned::{StaticParent, placeholder};
 
 pub(crate) use lines::text_align_offset;
 use overflow::{Cut, GroupText, Purpose};
@@ -293,7 +293,7 @@ pub(crate) fn content_sizes(
     } else {
         shaped.break_before.clone()
     };
-    let indent = if ALIGN_STATIC_POSITIONS && ifc.is_empty() {
+    let indent = if ifc.is_empty() {
         // Only out-of-flow boxes: no line to indent.
         0.0
     } else {

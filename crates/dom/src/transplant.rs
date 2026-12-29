@@ -38,6 +38,8 @@ struct Entry {
     data: NodeData,
     /// The parent, in that arena; `None` for a root.
     parent: Option<NodeId>,
+    /// True for a `CDATASection` node.
+    cdata: bool,
     /// The `is` value of an element.
     is: Option<LocalName>,
     /// The internals of a custom element.
@@ -194,10 +196,12 @@ impl Document {
             node.element_child_count = 0;
             let data = std::mem::replace(&mut node.data, NodeData::Comment(String::new()));
             self.text_bytes = self.text_bytes.saturating_sub(data_bytes(&data));
+            let cdata = self.cdata_sections.remove(&old);
             let is = self.take_is_value(old);
             let internals = self.take_internals(old);
             subtree.push(old, data, is, parent, attached);
             if let Some(entry) = subtree.nodes.last_mut() {
+                entry.cdata = cdata;
                 entry.internals = internals;
             }
             if matches!(attached, Attached::Contents(_)) {
@@ -232,6 +236,9 @@ impl Document {
                 e.set_form_associated(false);
             }
             subtree.push(old, data, is, parent, attached);
+            if let Some(entry) = subtree.nodes.last_mut() {
+                entry.cdata = self.cdata_sections.contains(&old);
+            }
         }
         subtree
     }
@@ -280,6 +287,9 @@ impl Document {
                     let parent = entry.parent.and_then(|p| map.get(&p).copied());
                     let own = parent.map_or(owner, |p| self.node_document(p));
                     let id = self.push_node(entry.data, own);
+                    if entry.cdata {
+                        self.cdata_sections.insert(id);
+                    }
                     if let Some(is) = entry.is {
                         self.set_is_value(id, is);
                     }
@@ -340,6 +350,7 @@ impl Subtree {
             old,
             data,
             parent,
+            cdata: false,
             is,
             internals: None,
             attached,

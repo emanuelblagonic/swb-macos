@@ -270,7 +270,7 @@ enum JobState {
 struct Shared {
     /// The fetcher of the workers.
     fetcher: Arc<dyn Fetcher>,
-    /// The WebSocket connections of the page and its workers (ADR 0165).
+    /// The WebSocket connections of the page and its workers (ADR 0072).
     sockets: Arc<SocketPool>,
     page: Pool,
     api: Pool,
@@ -1106,7 +1106,7 @@ impl Loader {
     }
 
     /// Opens a WebSocket connection for one of the loader's own runtimes (ADR
-    /// 0165): its events signal [`Loader::body_wake`]. `None` if it fails at
+    /// 0072): its events signal [`Loader::body_wake`]. `None` if it fails at
     /// once: the fetcher has no network, the port is blocked, or the page has
     /// too many connections.
     pub fn open_socket(&self, request: SocketRequest) -> Option<Socket> {
@@ -1351,8 +1351,7 @@ impl Worker {
         // As for a fetcher: a panic of the reader (the transport, a decoder)
         // must not end the worker with the job and the body left open.
         let read = panic::catch_unwind(AssertUnwindSafe(|| {
-            let decoded = self.read_body(id, body, incoming);
-            let Some(decoded) = decoded else {
+            let Some(decoded) = self.read_body(id, body, incoming) else {
                 return;
             };
             // Before the end: who sees the end also sees the sizes.
@@ -1367,8 +1366,9 @@ impl Worker {
         incoming.release_thread();
     }
 
-    /// Reads `body` into `incoming` in parts of up to 64 KiB.
-    /// The bytes of a body that arrived whole, else `None`.
+    /// Reads `body` into `incoming` in parts of up to 64 KiB. Returns the
+    /// bytes of a body that arrived whole, else `None`; the caller ends the
+    /// body in the first case.
     fn read_body(
         &self,
         id: RequestId,
@@ -1379,9 +1379,7 @@ impl Worker {
         let mut decoded = 0;
         loop {
             let part = match body.read(&mut buffer) {
-                Ok(0) => {
-                    return Some(decoded);
-                }
+                Ok(0) => return Some(decoded),
                 Ok(n) => buffer.get(..n).unwrap_or_default().to_vec(),
                 Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(error) => {

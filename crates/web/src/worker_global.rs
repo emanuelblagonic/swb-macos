@@ -27,7 +27,7 @@
 //!   handled.
 //! - `importScripts()` is in `import_scripts.rs`.
 
-use swb_js::{Gc, Object, Runtime, SourceLocation, Value, VmResult};
+use swb_js::{Gc, NativeCall, NativeReturn, Object, Runtime, SourceLocation, Value, VmResult};
 
 use crate::bindings::{self as b, Cx, Platform, RealmTraits};
 use crate::clock::DocumentClock;
@@ -178,11 +178,9 @@ fn post_message(cx: &mut Cx<'_>, message: Value, transfer: &[Gc<Object>]) -> b::
 }
 
 impl g::worker_global_scope::WorkerGlobalScopeImpl for WebState {
-    fn create_image_bitmap(
-        rt: &mut Runtime,
-        call: &swb_js::NativeCall,
-    ) -> VmResult<swb_js::NativeReturn> {
-        crate::canvas_bitmap::create_image_bitmap(rt, call)
+    /// `createImageBitmap()` (see [`crate::canvas_bitmap`]).
+    fn create_image_bitmap(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+        crate::canvas_bitmap::create_image_bitmap(rt, call, "WorkerGlobalScope")
     }
 
     fn self_(_cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {

@@ -75,13 +75,10 @@
 //! - Network APIs: `fetch` (`fetch()`, `Headers`, `Request`,
 //!   `Response`), `xhr` (`XMLHttpRequest`) and `file_api` (`Blob`, `File`,
 //!   `FormData`, `FileReader`, Blob URLs).
-//! - Connections that stay (ADR 0165): `web_socket` (`WebSocket`) and
-//!   `event_source` (`EventSource`), with `live_table` (the objects by id, and
-//!   which of them the collector keeps); `broadcast_channel`
-//!   (`BroadcastChannel`, over the hub of the message ports).
-//! - Databases (ADR 0169): `indexed_db` (the objects of `IndexedDB` and their
-//!   events, `navigator.storage`; the databases are in `swb-idb`), with
-//!   `structured/stored` (records as bytes, key paths).
+//! - Connections that stay (ADR 0072): `web_socket` (`WebSocket`, `CloseEvent`) and
+//!   `event_source` (`EventSource`), with `live_table` (the objects by id, and which of
+//!   them the collector keeps); `broadcast_channel` (`BroadcastChannel`, over the hub of
+//!   the message ports).
 //! - Streams (ADR 0058): `streams` (`ReadableStream` with its default reader
 //!   and controller, `tee`, async iteration, the queuing strategies).
 //! - Other services: `clipboard` (`navigator.clipboard`) and
@@ -212,12 +209,13 @@ pub use broadcast_channel::BroadcastGroup;
 pub use clock::{ClockMode, ClockSeed, PageClock};
 pub use cssom_view::inner_height;
 pub use editing::data_transfer::TransferItems;
-pub use editing::user::{ClipboardAction, CompositionStep, UserEdit};
+pub use editing::user::{ClipboardAction, UserEdit};
 pub use editing::{
-    EditKind, EditOutcome, EditSettings, EditState, EditTarget, EditUnit, SelectionStep,
+    CompositionStep, EditKind, EditOutcome, EditSettings, EditState, EditTarget, EditUnit,
+    SelectionStep,
 };
 pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, modifiers};
-pub use fetch::WaitedFetch;
+pub use fetch::{Wait, WaitedFetch};
 pub use file_api::{BlobUrlStore, MAX_BLOB_BYTES};
 pub use host::{
     AnimationCommand, AnimationInfo, AnimationState, CaretHit, ChosenFile, ControlSnapshot,
@@ -245,7 +243,9 @@ pub use runtime::{
     EvaluationStart, HEAP_LIMIT, JsonForm, PageShared, SCRIPT_BUDGET, ScriptRuntime,
     TASK_TIME_LIMIT, WorkerShared,
 };
-pub use scripts::{FetchedScript, ModuleFetch, ScriptFetchMode, is_javascript_mime_type};
+pub use scripts::{
+    FetchedScript, ModuleFetch, ScriptFetchMode, is_javascript_mime_type, is_modulepreload,
+};
 pub use storage::{
     AREA_COST_BYTES, AREA_QUOTA_UNITS, KEY_COST_BYTES, MAX_KEYS_PER_AREA, PageStorage,
     QuotaExceeded, SharedStorage, StorageKey, StorageKind, StoragePartition, StorageStore,

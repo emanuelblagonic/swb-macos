@@ -1,6 +1,7 @@
 //! `input`: the members that depend on the type and on the state of the
 //! control: `value` (HTML "value" IDL attribute modes), `checked`,
-//! `indeterminate`, `form`, `formAction` and `list`.
+//! `indeterminate`, `form`, `formAction` and `list`, and (in `numbers.rs`)
+//! `valueAsNumber`, `valueAsDate`, `stepUp()` and `stepDown()`.
 //!
 //! The value of a text field, the checkedness of a checkbox or radio
 //! button and the selectedness of options are the engine's form state
@@ -10,6 +11,7 @@
 
 use swb_dom::NodeId;
 use swb_js::Value;
+use swb_js::{Gc, Object};
 
 use super::element::action_url;
 use super::popover::Association;
@@ -174,17 +176,14 @@ impl g::html_input_element::HTMLInputElementImpl for WebState {
         super::numbers::set_value_as_number(cx, this, value)
     }
 
-    fn value_as_date(
-        cx: &mut Cx<'_>,
-        this: NodeId,
-    ) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
+    fn value_as_date(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<Gc<Object>>> {
         super::numbers::value_as_date(cx, this)
     }
 
     fn set_value_as_date(
         cx: &mut Cx<'_>,
         this: NodeId,
-        value: Option<swb_js::Gc<swb_js::Object>>,
+        value: Option<Gc<Object>>,
     ) -> b::Result<()> {
         super::numbers::set_value_as_date(cx, this, value)
     }
@@ -211,7 +210,7 @@ impl g::html_input_element::HTMLInputElementImpl for WebState {
         super::popover::set_target_element(cx, this, Association::Popover, value)
     }
 
-    fn labels(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
+    fn labels(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<Gc<Object>>> {
         super::validation::labels(cx, this)
     }
 

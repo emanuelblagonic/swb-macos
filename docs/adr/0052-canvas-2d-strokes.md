@@ -2,6 +2,8 @@
 
 - Status: accepted (2026-12-08)
 - Date: 2026-12-08
+- Amended by ADR 0071 (M26 step 7): `strokeText`, `isPointInStroke`, `Path2D` and
+  `roundRect` exist.
 
 ## Context
 
@@ -222,8 +224,9 @@ list); `lineCap` and `lineJoin` are IDL enumerations (other
 strings are ignored). `strokeRect` does not touch the path; non-finite
 arguments draw nothing; negative sizes stroke the same rectangle from its top
 left corner; one side 0 is a closed line (joins at its ends), both 0 draw
-nothing. `strokeText` stays a stub that draws nothing; `isPointInStroke`,
-`Path2D` and `roundRect` do not exist (backlog).
+nothing. `strokeText`, `isPointInStroke`, `Path2D` and `roundRect` did not exist then;
+they exist since M26 step 7 (ADR 0071: `strokeText` strokes the glyph outlines
+with this stroker, `isPointInStroke` tests the outline of section 2).
 
 ### 5. Limits and work
 
@@ -282,7 +285,7 @@ nothing. `strokeText` stays a stub that draws nothing; `isPointInStroke`,
   measuring and hairline polygons; `stroke/tests.rs`: the finer outline of
   a circle and the end of a dash measured on the polygon of 16 sides, the
   dash list's memory in the budget.
-- `canvas_text.rs` `stroke_text_draws_nothing_and_stroke_draws`.
+- `canvas_text.rs` `stroke_text_and_stroke_draw`.
 
 ### 7. The exit test of M19 (step 6)
 

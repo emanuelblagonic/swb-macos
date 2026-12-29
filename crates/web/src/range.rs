@@ -284,7 +284,8 @@ pub(crate) fn create_for_document(cx: &mut Cx<'_>, document: NodeId) -> b::Resul
     create(cx.rt, realm, key, LiveRange::collapsed_at(point))
 }
 
-/// A new collapsed range at `point` in the realm of the method.
+/// A new collapsed range at `point` in the realm of the method
+/// (`caretRangeFromPoint()`).
 pub(crate) fn create_at(cx: &mut Cx<'_>, point: Boundary) -> b::Result<Gc<Object>> {
     let realm = cx.realm();
     let key = state::state(cx.rt)?.doc.key;

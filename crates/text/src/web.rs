@@ -596,6 +596,7 @@ impl FontContext {
             style: query.style,
         };
         let mut found: Vec<usize> = Vec::new();
+        let mut seen = vec![false; self.web.faces.len()];
         for &family in query.families {
             let Some(faces) = self.web_family(family) else {
                 continue;
@@ -614,7 +615,7 @@ impl FontContext {
                     && text
                         .chars()
                         .any(|c| ranges_contain(&web.range, u32::from(c)))
-                    && !found.contains(&face)
+                    && !std::mem::replace(&mut seen[face], true)
                 {
                     found.push(face);
                 }
@@ -938,9 +939,14 @@ fn face_style(style: WebFontStyle) -> FaceStyle {
 }
 
 /// True if two faces have the same `font-weight`, `font-stretch` and
-/// `font-style` descriptors: they belong to the same composite font.
+/// `font-style` descriptors for the matching (a missing descriptor and
+/// `normal` are the same, as for a face of a script that has all of them):
+/// they belong to the same composite font.
 fn same_descriptors(a: &WebFontFace, b: &WebFontFace) -> bool {
-    a.weight == b.weight && a.stretch == b.stretch && a.style == b.style
+    let plain = |style: WebFontStyle| matches!(style, WebFontStyle::Auto | WebFontStyle::Normal);
+    let (x, y) = (candidate(a), candidate(b));
+    let same_style = (plain(a.style) && plain(b.style)) || a.style == b.style;
+    x.weight == y.weight && x.stretch == y.stretch && same_style
 }
 
 /// A hash of the descriptors of a face, to find equal faces quickly.

@@ -1,0 +1,3333 @@
+{
+ "javascript": true,
+ "cases": [
+  {
+   "name": "modify-E-000",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-001",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-002",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'word'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-003",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'word'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-004",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'line'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-005",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'line'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-006",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'paragraph'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-007",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'paragraph'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-008",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'lineboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-009",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'lineboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-010",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'paragraphboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-011",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'paragraphboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-012",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'sentence'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-013",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'sentence'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-014",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'documentboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-015",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'documentboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-016",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|foo bar, baz.qux  (zip) don't 12.5</p><p>x</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'word'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-017",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>foo bar, baz.qux|  (zip) don't 12.5</p><p>x</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'word'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-018",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>aaa|aa bbbbb ccccc ddddd eeeee fffff ggggg</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'line'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-019",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>aaaaa bbbbb ccccc ddddd eeeee fffff ggg|gg</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'line'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-020",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>aaa|aa bbbbb ccccc ddddd eeeee fffff ggggg</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'lineboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-021",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>aaa|aa bbbbb ccccc ddddd eeeee fffff ggggg</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'lineboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-022",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a\\ud83d\\udc4d\\ud83c\\udffd|e\\u0301b</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-023",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a\\ud83d\\udc4d\\ud83c\\udffde\\u0301b|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-024",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|a  \\n  b</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-025",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|a</p>\\n  <p>b</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-026",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|a<span contenteditable=false>xy</span>b\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-027",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a<span contenteditable=false>xy</span>|b\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-028",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|a<span contenteditable=false>xy</span>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-029",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|a</p><div contenteditable=false>xy</div><p>b</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-030",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|a<input>b<hr>c<button>d</button>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-031",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>|a<td>b<tr><td>c<td></table>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-032",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>|a<td>b<tr><td>c<td>d</table>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'line'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-033",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|a</p><p style=\\\"display:none\\\">b</p><p>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-034",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|</p><p>a</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-035",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|\\u05d0\\u05d1 ab\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-036",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|\\u05d0\\u05d1 ab\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'right', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-E-037",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|\\u05d0\\u05d1 ab\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'left', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-000",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-001",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-002",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'word'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-003",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'word'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-004",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'line'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-005",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'line'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-006",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'paragraph'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-007",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'paragraph'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-008",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'lineboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-009",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'lineboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-010",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'paragraphboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-011",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'paragraphboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-012",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'sentence'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-013",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'sentence'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-014",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'documentboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-015",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab <b>cd</b> e</p><p><br></p><p>f<br>g<img src=x>h</p><ul><li>i</li><li><i>j</i>k|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'documentboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-016",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|foo bar, baz.qux  (zip) don't 12.5</p><p>x</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'word'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-017",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>foo bar, baz.qux|  (zip) don't 12.5</p><p>x</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'word'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-018",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>aaa|aa bbbbb ccccc ddddd eeeee fffff ggggg</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'line'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-019",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>aaaaa bbbbb ccccc ddddd eeeee fffff ggg|gg</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'line'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-020",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>aaa|aa bbbbb ccccc ddddd eeeee fffff ggggg</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'lineboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-021",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>aaa|aa bbbbb ccccc ddddd eeeee fffff ggggg</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'lineboundary'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-022",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a\\ud83d\\udc4d\\ud83c\\udffd|e\\u0301b</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-023",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a\\ud83d\\udc4d\\ud83c\\udffde\\u0301b|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-024",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|a  \\n  b</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-025",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|a</p>\\n  <p>b</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-026",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|a<span contenteditable=false>xy</span>b\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-027",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a<span contenteditable=false>xy</span>|b\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'backward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-028",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|a<span contenteditable=false>xy</span>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-029",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|a</p><div contenteditable=false>xy</div><p>b</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-030",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|a<input>b<hr>c<button>d</button>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-031",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>|a<td>b<tr><td>c<td></table>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-032",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>|a<td>b<tr><td>c<td>d</table>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'line'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-033",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|a</p><p style=\\\"display:none\\\">b</p><p>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-034",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|</p><p>a</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-035",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|\\u05d0\\u05d1 ab\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'forward', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-036",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|\\u05d0\\u05d1 ab\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'right', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "modify-N-037",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"|\\u05d0\\u05d1 ab\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = [sel()]; for (let i = 0; i < 40; i++) { getSelection().modify('move', 'left', 'character'); if (sel() === out.at(-1)) break; out.push(sel()); } return out.map((s) => s.replaceAll('#h', '')).join(' '); })()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-000",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward character\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward character\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-001",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend backward word\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-002",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move forward character\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-003",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move backward character\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-004",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend backward character\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend backward character\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-005",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move forward word\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-006",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move backward word\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-007",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move left word\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-008",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward line\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-009",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move forward line\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-010",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move left lineboundary\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-011",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward lineboundary\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend backward lineboundary\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-012",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|cd</p><p>ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward paragraph\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward paragraph\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-013",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|cd</p><p>ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward documentboundary\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"move backward documentboundary\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-E-014",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|cd. ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward sentenceboundary\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend backward sentenceboundary\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-000",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward character\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward character\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-001",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend backward word\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-002",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move forward character\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-003",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move backward character\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-004",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend backward character\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend backward character\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-005",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]cd</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move forward word\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-006",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move backward word\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-007",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move left word\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-008",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward line\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-009",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move forward line\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-010",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"move left lineboundary\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-011",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[bc]d ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward lineboundary\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend backward lineboundary\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-012",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|cd</p><p>ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward paragraph\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward paragraph\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-013",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|cd</p><p>ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward documentboundary\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"move backward documentboundary\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "extend-N-014",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|cd. ef</p>\")"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend forward sentenceboundary\".split(' '))"
+    },
+    {
+     "eval": "getSelection().modify(...\"extend backward sentenceboundary\".split(' '))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "modify-arguments",
+   "html": "<!DOCTYPE html><body style='font:16px/20px sans-serif'><p id=p>ab cd. ef gh</p><p id=q>xx yy</p><div id=h contenteditable>one two</div>",
+   "measure": [
+    {
+     "js": "(() => {\n  const t = document.getElementById('p').firstChild; const out = []; const s = getSelection();\n  const r = (f) => { s.collapse(t, 3); let e; try { e = String(f()); } catch (x) { e = x.name + ': ' + x.message; }\n    out.push(e + ' ' + s.anchorNode.nodeName + ':' + s.anchorOffset + ' ' + s.focusNode.nodeName + ':' + s.focusOffset); };\n  r(() => s.modify('move', 'forward', 'character')); r(() => s.modify('MOVE', 'FORWARD', 'CHARACTER'));\n  r(() => s.modify('move', 'right', 'word')); r(() => s.modify('move', 'forward', 'nope'));\n  r(() => s.modify('nope', 'forward', 'character')); r(() => s.modify('move', 'nope', 'character'));\n  r(() => s.modify('move', 'forward')); r(() => s.modify('move')); r(() => s.modify());\n  r(() => s.modify('extend', 'left', 'character')); r(() => s.modify('move', 'forward', 'sentence'));\n  r(() => s.modify('move', 'forward', 'line')); r(() => s.modify('move', 'forward', 'paragraph'));\n  r(() => s.modify('move', 'forward', 'lineboundary')); r(() => s.modify('move', 'forward', 'sentenceboundary'));\n  r(() => s.modify('move', 'forward', 'paragraphboundary')); r(() => s.modify('move', 'forward', 'documentboundary'));\n  r(() => s.modify('move', 'backward', 'documentboundary')); r(() => s.modify('move', 'forward', 'word '));\n  r(() => s.modify(' move', 'forward', 'word')); r(() => s.modify(undefined, null, 5));\n  r(() => s.modify('move', 'backward', 'sentence')); r(() => s.modify('move', 'backward', 'paragraph'));\n  r(() => s.modify('move', 'backward', 'line')); r(() => s.modify('move', 'forward', 'line'));\n  s.removeAllRanges(); out.push(String(s.modify('move', 'forward', 'character')) + ' ' + s.rangeCount);\n  return out.join('\\n'); })()"
+    },
+    {
+     "js": "Selection.prototype.modify.length + ' ' + typeof Selection.prototype.modify"
+    }
+   ]
+  },
+  {
+   "name": "modify-events",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>ab|cd</p>'); document.activeElement.blur(); window.L = []; document.addEventListener('selectionchange', () => L.push('sc ' + sel())); document.addEventListener('focusin', (e) => L.push('focusin ' + e.target.localName))"
+    },
+    {
+     "eval": "getSelection().modify('move', 'forward', 'character')"
+    },
+    {
+     "wait": 50
+    },
+    {
+     "eval": "getSelection().modify('extend', 'forward', 'character')"
+    },
+    {
+     "wait": 50
+    }
+   ],
+   "measure": [
+    {
+     "js": "L.join('|') + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "move-from-range-E",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>ab cd ef</p><p>gh ij kl</p>')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const t1 = h.firstChild.firstChild, t2 = h.lastChild.firstChild;\n  for (const [a, f] of [[[t1, 3], [t2, 4]], [[t2, 4], [t1, 3]]]) for (const g of [\"character\", \"word\", \"sentence\", \"line\", \"paragraph\", \"lineboundary\", \"sentenceboundary\", \"paragraphboundary\", \"documentboundary\"]) for (const d of ['forward', 'backward']) {\n    getSelection().setBaseAndExtent(a[0], a[1], f[0], f[1]); getSelection().modify('move', d, g);\n    out.push(g + ' ' + d + ' ' + sel().replaceAll('#h', '')); }\n  return out.join('\\n'); })()"
+    }
+   ]
+  },
+  {
+   "name": "move-from-range-N",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>ab cd ef</p><p>gh ij kl</p>')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(() => { const out = []; const t1 = h.firstChild.firstChild, t2 = h.lastChild.firstChild;\n  for (const [a, f] of [[[t1, 3], [t2, 4]], [[t2, 4], [t1, 3]]]) for (const g of [\"character\", \"word\", \"sentence\", \"line\", \"paragraph\", \"lineboundary\", \"sentenceboundary\", \"paragraphboundary\", \"documentboundary\"]) for (const d of ['forward', 'backward']) {\n    getSelection().setBaseAndExtent(a[0], a[1], f[0], f[1]); getSelection().modify('move', d, g);\n    out.push(g + ' ' + d + ' ' + sel().replaceAll('#h', '')); }\n  return out.join('\\n'); })()"
+    }
+   ]
+  },
+  {
+   "name": "keys-a",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|bcd ef</p><p>gh</p>\"); window.R = []"
+    },
+    {
+     "key": "ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowUp"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowLeft"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Shift+ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Shift+ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Home"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "End"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+ArrowLeft"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+Shift+ArrowLeft"
+    },
+    {
+     "eval": "R.push(sel())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.map((s) => s.replaceAll('#h', '')).join(' | ')"
+    }
+   ]
+  },
+  {
+   "name": "keys-b",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abcd|</p><p>a</p><p>abcd</p>\"); window.R = []"
+    },
+    {
+     "key": "ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowUp"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowUp"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowUp"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.map((s) => s.replaceAll('#h', '')).join(' | ')"
+    }
+   ]
+  },
+  {
+   "name": "keys-c",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab c|d</p><p>gh ij</p><p>kl</p>\"); window.R = []"
+    },
+    {
+     "key": "Control+Home"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+End"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+Shift+Home"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+ArrowUp"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+ArrowUp"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Shift+End"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Shift+Home"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowLeft"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.map((s) => s.replaceAll('#h', '')).join(' | ')"
+    }
+   ]
+  },
+  {
+   "name": "keys-d",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>aaa|aa bbbbb ccccc ddddd</p><p>x</p>\"); window.R = []"
+    },
+    {
+     "key": "ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowUp"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "End"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Home"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Shift+ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowLeft"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowLeft"
+    },
+    {
+     "eval": "R.push(sel())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.map((s) => s.replaceAll('#h', '')).join(' | ')"
+    }
+   ]
+  },
+  {
+   "name": "keys-e",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\"); window.R = []"
+    },
+    {
+     "key": "Insert"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+Shift+ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowLeft"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.map((s) => s.replaceAll('#h', '')).join(' | ')"
+    }
+   ]
+  },
+  {
+   "name": "keys-plain",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"width:100px;white-space:pre-wrap\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"ab|cd\\nef\"); window.R = []"
+    },
+    {
+     "key": "ArrowDown"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "ArrowUp"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "Control+ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    },
+    {
+     "key": "End"
+    },
+    {
+     "eval": "R.push(sel())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.map((s) => s.replaceAll('#h', '')).join(' | ')"
+    }
+   ]
+  },
+  {
+   "name": "keys-events",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\"); window.R = []"
+    },
+    {
+     "eval": "window.K = []; for (const k of ['keydown', 'keypress', 'keyup', 'beforeinput', 'input']) document.addEventListener(k, (e) => K.push(k + (e.key ? ' ' + e.key : '')))"
+    },
+    {
+     "key": "ArrowRight"
+    },
+    {
+     "eval": "R.push(sel())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "R.map((s) => s.replaceAll('#h', '')).join(' | ')"
+    },
+    {
+     "js": "K.join(',')"
+    }
+   ]
+  },
+  {
+   "name": "keys-canceled",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a|bc</p>'); document.addEventListener('keydown', (e) => e.preventDefault())"
+    },
+    {
+     "key": "ArrowRight"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  },
+  {
+   "name": "press-000",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc def</p><p>ghi</p>\"); document.activeElement.blur()"
+    },
+    {
+     "dblclick": [
+      20,
+      10
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-001",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc def</p><p>ghi</p>\"); document.activeElement.blur()"
+    },
+    {
+     "tripleclick": [
+      20,
+      10
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-002",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc def</p><p>ghi</p>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      90,
+      30
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-003",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc</p><p><br></p><p>ghi</p>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      50,
+      30
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-004",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc<br><br>ghi</p>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      50,
+      30
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-005",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<div style='height:100px'>abc</div>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      50,
+      80
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-006",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      50,
+      5
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-007",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc</p><p>def</p>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      5,
+      150
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-008",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      50,
+      150
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-009",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc</p><ul></ul>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      5,
+      150
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-010",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc</p><p><br></p>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      50,
+      150
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-011",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc</p>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      400,
+      10
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-012",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc</p><p style='margin-top:40px'>ghi</p>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      50,
+      45
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-013",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc</p><p style='margin-top:40px'>ghi</p>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      50,
+      30
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-014",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc def</p><p>ghi</p>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      20,
+      10
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-015",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>|abc def</p>\"); document.activeElement.blur()"
+    },
+    {
+     "click": [
+      20,
+      10
+     ],
+     "modifiers": [
+      "Shift"
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-016",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>abc def</p><p>ghi</p>\"); document.activeElement.blur()"
+    },
+    {
+     "tripleclick": [
+      20,
+      30
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-017",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>ab<b>cd</b>ef</p>\"); document.activeElement.blur()"
+    },
+    {
+     "dblclick": [
+      30,
+      10
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel() + ' ' + document.activeElement.localName"
+    }
+   ]
+  },
+  {
+   "name": "press-drag",
+   "html_file": "crates/engine/tests/editing/page.html",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable style=\"width:100px;height:200px\"></div>"
+    ],
+    [
+     "<style>",
+     "<style>#o{height:40px}"
+    ],
+    [
+     "</script>\n",
+     "</script><p id=o>outside text</p>\n"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>abc def</p>'); document.activeElement.blur()"
+    },
+    {
+     "hover": [
+      10,
+      10
+     ]
+    },
+    {
+     "mousedown": "left"
+    },
+    {
+     "hover": [
+      60,
+      10
+     ]
+    },
+    {
+     "hover": [
+      60,
+      150
+     ]
+    },
+    {
+     "mouseup": "left"
+    }
+   ],
+   "measure": [
+    {
+     "js": "sel()"
+    }
+   ]
+  }
+ ]
+}

@@ -18,7 +18,8 @@ pub(super) fn sanitize(e: &ElementData, ty: InputType, value: &str) -> String {
             .replace(['\n', '\r'], "")
             .trim_matches(is_html_whitespace)
             .to_owned(),
-        InputType::Number if !is_valid_float(value) => String::new(),
+        // A number that no double holds (`1e400`) is no number (Chromium).
+        InputType::Number if !is_valid_float(value) || !is_finite_number(value) => String::new(),
         InputType::Range => sanitize_range(e, value),
         InputType::Date(kind) => {
             let value = value.replace(['\n', '\r'], "");
@@ -52,17 +53,27 @@ fn sanitize_range(e: &ElementData, value: &str) -> String {
     let step = range_step(e);
     let mut result = number.clamp(min, max);
     if let Some(step) = step {
-        let steps = (result - min) / step;
+        let base = range_base(e);
+        let steps = (result - base) / step;
         if (steps - steps.round()).abs() > 1e-9 {
             // The nearest step; the higher one if two are equally near.
             let mut n = (steps + 0.5).floor();
-            while min + n * step > max && n > 0.0 {
+            if base + n * step > max {
                 n -= 1.0;
             }
-            result = min + n * step;
+            if base + n * step < min {
+                n += 1.0;
+            }
+            result = base + n * step;
         }
     }
     format_range(result)
+}
+
+/// True if the valid floating-point number `value` is in the range of a
+/// double.
+fn is_finite_number(value: &str) -> bool {
+    value.parse::<f64>().is_ok_and(f64::is_finite)
 }
 
 /// The least and the greatest value of a `type=range`.
@@ -75,6 +86,18 @@ pub(super) fn range_bounds(e: &ElementData) -> (f64, f64) {
     };
     let min = bound("min", 0.0);
     (min, bound("max", 100.0).max(min))
+}
+
+/// The step base of a `type=range`: `min`, else the `value` attribute, else
+/// 0 (so `<input type=range value=50 step=20>` has the value 50; measured in
+/// Chromium 148).
+pub(super) fn range_base(e: &ElementData) -> f64 {
+    let number = |name: &str| {
+        e.attr(name)
+            .filter(|v| is_valid_float(v))
+            .and_then(|v| v.parse::<f64>().ok())
+    };
+    number("min").or_else(|| number("value")).unwrap_or(0.0)
 }
 
 /// The step of a `type=range`; `None` for `any`.

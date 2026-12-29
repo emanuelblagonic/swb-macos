@@ -37,7 +37,9 @@
 //!   single image drawn 1:1 or with bilinear scaling, with opacity 1 (over
 //!   the surface, or in place of its pixels for an opaque video frame), into
 //!   whole pixels takes a fast path with the general path's bytes
-//!   (`raster/image_fast.rs`, M23 step 8c).
+//!   (`raster/image_fast.rs`, M23 step 8c). The fast paths and the composite
+//!   of a layer divide a large draw by rows among up to 6 threads (8 on macOS)
+//!   (`raster/parallel.rs`, M25 step 5): the same bytes.
 //! - Inline SVG (ADR 0023) draws path items (fills and strokes, in
 //!   `raster/path.rs`) with tiny-skia, directly in every frame. Each path
 //!   is charged an estimate of its work (`crate::path_cost`) against the
@@ -143,7 +145,7 @@ use gradient_layer::TilePlan;
 use image_fast::FastImage;
 use layers::{Budget, Layer, LayerKind, NewLayer, Skipped, SvgClipLayer};
 #[cfg(test)]
-pub(crate) use parallel::TEST_IMAGE_BANDS;
+pub(crate) use parallel::TEST_BANDS;
 use region::Region;
 use share::Share;
 pub(crate) use strips::rasterize_part;
@@ -1562,13 +1564,13 @@ impl Rasterizer<'_> {
         // A single image with opacity 1 that is drawn over the surface, or
         // instead of its pixels (`rounds_size`), can take a fast path with
         // the same bytes.
-        let over = match blend_mode {
+        let over_surface = match blend_mode {
             tiny_skia::BlendMode::SourceOver => Some(true),
             tiny_skia::BlendMode::Source => Some(false),
             _ => None,
         };
-        let over = over.filter(|_| !tiled && opacity == 1.0);
-        let fast = over.and_then(|over| FastImage::choose(over, tile, quality, (sx, sy)));
+        let plain = over_surface.filter(|_| !tiled && opacity == 1.0);
+        let fast = plain.and_then(|over| FastImage::choose(over, tile, quality, (sx, sy)));
         for piece in pieces {
             if let Some(fast) = fast
                 && self.draw_fast(piece, pixmap, tile, fast)

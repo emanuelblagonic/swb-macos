@@ -1140,8 +1140,7 @@ fn the_referrer_is_sent_for_each_hop() {
             value.map(|value| value.replace(&base, "/"))
         })
     };
-    let expected =
-        |values: [&str; 3]| values.map(|value| crate::SENDS_REFERRER.then(|| value.to_owned()));
+    let expected = |values: [&str; 3]| values.map(|value| Some(value.to_owned()));
     let default = crate::ReferrerPolicy::default();
     assert_eq!(sent(default, "origin"), expected(["/page", "/page", "/"]));
     let origin = crate::ReferrerPolicy::Origin;

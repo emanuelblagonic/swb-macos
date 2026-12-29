@@ -803,8 +803,8 @@ impl Page {
         if let Some(node) = scroll_into_view {
             self.in_frame(id, |p| p.scroll_into_view(node));
         }
-        if clipboard.is_some() {
-            self.clipboard_text = clipboard;
+        if let Some((text, html)) = clipboard {
+            self.script_wrote_clipboard(text, html);
         }
         if reveal_caret {
             self.in_frame(id, Page::reveal_requested_caret);
@@ -933,8 +933,8 @@ impl Page {
         if let Some(node) = requests.scroll_into_view {
             self.scroll_into_view(node);
         }
-        if requests.clipboard.is_some() {
-            self.clipboard_text = requests.clipboard;
+        if let Some((text, html)) = requests.clipboard {
+            self.script_wrote_clipboard(text, html);
         }
         if requests.reveal_caret {
             self.reveal_requested_caret();
@@ -965,12 +965,12 @@ impl Page {
                     self.check_file_source(FrameId::from_number(caller));
                 }
             }
-            Some(ScriptNavigation::Reload) => self.load_again(),
+            Some(ScriptNavigation::Reload) => self.reload_by_script(),
             None => {}
         }
         for delta in requests.traversals {
             match delta {
-                0 => self.load_again(),
+                0 => self.reload_by_script(),
                 delta if self.traversals.len() < MAX_PENDING_TRAVERSALS => {
                     self.traversals.push_back(delta as isize);
                 }

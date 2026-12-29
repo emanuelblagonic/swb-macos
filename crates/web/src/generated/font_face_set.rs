@@ -183,24 +183,48 @@ fn op_has<H: FontFaceSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCal
 
 fn op_entries<H: FontFaceSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("FontFaceSet", "entries"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::FONT_FACE_SET)?;
-        let iterator = b::iterable::new_iterator::<H>(rt, call.realm(), super::FONT_FACE_SET_ITERATOR, this.object, b::iterable::Kind::KeyValue)?;
+        let platform = b::glue::this_platform(rt, call, super::FONT_FACE_SET)?;
+        let realm = call.realm();
+        let this = platform;
+        let mut values = Vec::new();
+        let mut index = 0;
+        while let Some((_, value)) = <H as FontFaceSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::FONT_FACE_SET), this, index)? {
+            values.push(swb_js::VmResult::Ok(swb_js::Value::Object(value))?);
+            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error("too many elements"))?;
+        }
+        let iterator = b::iterable::new_snapshot_iterator::<H>(rt, realm, super::FONT_FACE_SET_ITERATOR, platform.object, b::iterable::Kind::KeyValue, values)?;
         Ok(swb_js::Value::Object(iterator))
     })
 }
 
 fn op_keys<H: FontFaceSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("FontFaceSet", "keys"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::FONT_FACE_SET)?;
-        let iterator = b::iterable::new_iterator::<H>(rt, call.realm(), super::FONT_FACE_SET_ITERATOR, this.object, b::iterable::Kind::Key)?;
+        let platform = b::glue::this_platform(rt, call, super::FONT_FACE_SET)?;
+        let realm = call.realm();
+        let this = platform;
+        let mut values = Vec::new();
+        let mut index = 0;
+        while let Some((_, value)) = <H as FontFaceSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::FONT_FACE_SET), this, index)? {
+            values.push(swb_js::VmResult::Ok(swb_js::Value::Object(value))?);
+            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error("too many elements"))?;
+        }
+        let iterator = b::iterable::new_snapshot_iterator::<H>(rt, realm, super::FONT_FACE_SET_ITERATOR, platform.object, b::iterable::Kind::Key, values)?;
         Ok(swb_js::Value::Object(iterator))
     })
 }
 
 fn op_values<H: FontFaceSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("FontFaceSet", "values"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::FONT_FACE_SET)?;
-        let iterator = b::iterable::new_iterator::<H>(rt, call.realm(), super::FONT_FACE_SET_ITERATOR, this.object, b::iterable::Kind::Value)?;
+        let platform = b::glue::this_platform(rt, call, super::FONT_FACE_SET)?;
+        let realm = call.realm();
+        let this = platform;
+        let mut values = Vec::new();
+        let mut index = 0;
+        while let Some((_, value)) = <H as FontFaceSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::FONT_FACE_SET), this, index)? {
+            values.push(swb_js::VmResult::Ok(swb_js::Value::Object(value))?);
+            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error("too many elements"))?;
+        }
+        let iterator = b::iterable::new_snapshot_iterator::<H>(rt, realm, super::FONT_FACE_SET_ITERATOR, platform.object, b::iterable::Kind::Value, values)?;
         Ok(swb_js::Value::Object(iterator))
     })
 }
@@ -208,20 +232,14 @@ fn op_values<H: FontFaceSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Native
 fn iterator_next<H: FontFaceSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("FontFaceSet Iterator", "next"), super::DOM_EXCEPTION, |rt| {
         let realm = call.realm();
-        let (state, platform, kind, index) = b::iterable::step(rt, call, super::FONT_FACE_SET_ITERATOR)?;
-        let this = platform;
-        let Some((key, value)) = <H as FontFaceSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::FONT_FACE_SET), this, index)? else {
+        let (state, kind, current) = b::iterable::snapshot_step(rt, call, super::FONT_FACE_SET_ITERATOR)?;
+        let Some(value) = current else {
             return Ok(b::iterable::iterator_result(rt, realm, None)?);
         };
         b::iterable::advance(rt, state)?;
         let result = match kind {
-            b::iterable::Kind::Key => swb_js::VmResult::Ok(swb_js::Value::Object(key))?,
-            b::iterable::Kind::Value => swb_js::VmResult::Ok(swb_js::Value::Object(value))?,
-            b::iterable::Kind::KeyValue => {
-                let key = swb_js::VmResult::Ok(swb_js::Value::Object(key))?;
-                let value = swb_js::VmResult::Ok(swb_js::Value::Object(value))?;
-                b::iterable::entry(rt, realm, key, value)?
-            }
+            b::iterable::Kind::Key | b::iterable::Kind::Value => value,
+            b::iterable::Kind::KeyValue => b::iterable::entry(rt, realm, value, value)?,
         };
         Ok(b::iterable::iterator_result(rt, realm, Some(result))?)
     })
@@ -233,13 +251,16 @@ fn op_for_each<H: FontFaceSetImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Nati
         b::glue::require_arguments(call, 1)?;
         let callback = b::iterable::callback(rt, rt.arg(call, 0)).map_err(|e| e.argument(0))?;
         let this_arg = rt.arg(call, 1);
+        let realm = call.realm();
         let this = platform;
+        let mut values = Vec::new();
         let mut index = 0;
-        while let Some((key, value)) = <H as FontFaceSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::FONT_FACE_SET), this, index)? {
-            let value = swb_js::VmResult::Ok(swb_js::Value::Object(value))?;
-            let key = swb_js::VmResult::Ok(swb_js::Value::Object(key))?;
-            rt.call(callback, this_arg, &[value, key, swb_js::Value::Object(platform.object)])?;
-            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error("too many pairs"))?;
+        while let Some((_, value)) = <H as FontFaceSetImpl>::pair_at(&mut b::Cx::new(rt, call, super::FONT_FACE_SET), this, index)? {
+            values.push(swb_js::VmResult::Ok(swb_js::Value::Object(value))?);
+            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error("too many elements"))?;
+        }
+        for value in values {
+            rt.call(callback, this_arg, &[value, value, swb_js::Value::Object(platform.object)])?;
         }
         Ok(swb_js::Value::Undefined)
     })

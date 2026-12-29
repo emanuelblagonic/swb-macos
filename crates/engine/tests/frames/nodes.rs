@@ -14,14 +14,8 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
     (
         "nodes-other-arguments",
         ".io",
-        "IntersectionObserver.observe of an element of another document: a TypeError in swb \
-         (ADR 0031, table of node arguments; an observer's targets are per document)",
-    ),
-    ("nodes-other-arguments", ".ro", "as above: ResizeObserver"),
-    (
-        "nodes-other-arguments",
-        ".ioUnobserve",
-        "as above: unobserve",
+        "IntersectionObserver.observe of an element of another document: no error, and no entry \
+         (Chromium reports the intersection with the frame's clip; ADR 0066 section 6)",
     ),
     (
         "nodes-attr",

@@ -1,5 +1,5 @@
 //! The faces that scripts make (`new FontFace()`, CSS Font Loading Module
-//! Level 3, <https://drafts.csswg.org/css-font-loading/>; ADR 0173).
+//! Level 3, <https://drafts.csswg.org/css-font-loading/>; ADR 0051 section 13).
 //!
 //! They live next to the faces of the `@font-face` rules and load in the
 //! same way. A face takes part in the matching only while it is attached
@@ -147,6 +147,13 @@ impl FontContext {
 
     /// [`FontContext::web_face_status`] of the faces with the numbers `raw`.
     pub fn web_face_statuses(&self, raw: &[u32]) -> Vec<Option<WebFaceStatus>> {
+        if raw.len() <= 4 {
+            let state = |id: &u32| self.web.faces.iter().find(|f| f.id.0 == *id);
+            return raw
+                .iter()
+                .map(|id| state(id).map(|f| f.state.status()))
+                .collect();
+        }
         let states: HashMap<u32, WebState> =
             self.web.faces.iter().map(|f| (f.id.0, f.state)).collect();
         raw.iter()

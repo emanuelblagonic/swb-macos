@@ -157,7 +157,8 @@ mod item1_first_view {
         ),
         (
             "crates/engine/tests/dom_cdata.rs",
-            "a_cdata_section_of_an_xml_document_is_a_text_node",
+            // M26 step 2 renamed the test: the XML documents exist now.
+            "the_nodes_of_xml_documents_include_cdata_sections",
         ),
         ("crates/web/tests/navigator_connection.rs", "probe_cases"),
         (

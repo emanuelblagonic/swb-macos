@@ -149,8 +149,8 @@ fn kind_of(dom: &Document, node: NodeId) -> Option<Kind> {
             Some("file") => Some(Kind::File),
             _ => None,
         },
-        "button" if super::command::is_command_button(e) => Some(Kind::Invoker),
-        "button" => match ty().as_deref() {
+        "button" if e.is_command_button() => Some(Kind::Invoker),
+        "button" => match e.button_type_keyword() {
             Some("reset") => Some(Kind::Reset),
             Some("button") => Some(Kind::Invoker),
             _ => Some(Kind::Submit),
@@ -207,7 +207,7 @@ pub(crate) fn find_target(
     }))
 }
 
-/// The first element of `nodes` that invokes a popover or a command, before a control
+/// The first element of `nodes` that invokes a popover or runs a command, before a control
 /// that takes the click for itself (a text field, a file or a color field;
 /// Chromium, measured: `invoker-inner-*`).
 fn first_invoker(rt: &Runtime, nodes: &[NodeId]) -> VmResult<Option<NodeId>> {

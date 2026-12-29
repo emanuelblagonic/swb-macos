@@ -1,6 +1,8 @@
 # ADR 0186: Drawing a frame on several cores
 
 - Status: accepted (2026-12-26)
+- Since the merge of 2026-12-29 the parts that ADR 0068 covers too follow ADR 0068; this ADR holds for the rest
+  (docs/port-differences.md, "Features that began here and that the original has now")
 - Applies to: `crates/paint/src/raster/bands.rs`, `raster/share.rs`,
   `raster/strips.rs`, `raster/composited.rs`, `raster/svg_clip.rs`,
   `raster/parallel.rs`, `raster/layers.rs`, `crates/text/src/glyphs.rs`,

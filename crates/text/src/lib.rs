@@ -39,7 +39,7 @@ mod web;
 
 pub use color_bitmap::{ColorGlyph, Picture};
 pub use context::{FontContext, FontInfo, Synthesis};
-pub use decode::decode_web_font;
+pub use decode::{MAX_FONT_FILE_SIZE, decode_web_font};
 pub use error::TextError;
 pub use glyphs::{Glyphs, MaskStyle};
 pub use itemize::FontRun;

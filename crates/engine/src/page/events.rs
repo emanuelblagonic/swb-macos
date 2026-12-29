@@ -62,6 +62,7 @@ fn spec(name: &str) -> Spec {
         "wheel" => (UserKind::Wheel, true, true, true),
         "keydown" | "keyup" | "keypress" => (UserKind::Keyboard, true, true, true),
         "beforeinput" => (UserKind::Input, true, true, true),
+        "textInput" => (UserKind::Text, true, true, true),
         "input" => (UserKind::Input, true, false, true),
         _ => (UserKind::Mouse, true, true, true),
     };
@@ -895,6 +896,16 @@ impl Page {
             ..UserEvent::default()
         };
         self.fire(kind, target, event)
+    }
+
+    /// Fires `textInput` (UI Events, "Legacy `TextEvent` events") at the text
+    /// control `target`. Returns false if a listener canceled it.
+    pub(super) fn fire_text_input(&mut self, target: NodeId, data: &str) -> bool {
+        let event = UserEvent {
+            data: Some(data.to_owned()),
+            ..UserEvent::default()
+        };
+        self.fire("textInput", target, event)
     }
 
     /// Fires `beforeinput` (`before`) or `input` (Input Events

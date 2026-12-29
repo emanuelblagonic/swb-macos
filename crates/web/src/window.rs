@@ -22,8 +22,8 @@ use std::collections::HashMap;
 
 use swb_dom::{Document, NodeId};
 use swb_js::{
-    ClassId, ClassSpec, Gc, HostHooks, Object, Property, PropertyDescriptor, PropertyKey, Runtime,
-    Value, VmResult,
+    ClassId, ClassSpec, Gc, HostHooks, NativeCall, NativeReturn, Object, Property,
+    PropertyDescriptor, PropertyKey, Runtime, Value, VmResult,
 };
 
 use crate::bindings::{self as b, Cx, Platform};
@@ -80,11 +80,9 @@ fn post_message(
 }
 
 impl g::window::WindowImpl for WebState {
-    fn create_image_bitmap(
-        rt: &mut Runtime,
-        call: &swb_js::NativeCall,
-    ) -> VmResult<swb_js::NativeReturn> {
-        crate::canvas_bitmap::create_image_bitmap(rt, call)
+    /// `createImageBitmap()` (see [`crate::canvas_bitmap`]).
+    fn create_image_bitmap(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+        crate::canvas_bitmap::create_image_bitmap(rt, call, "Window")
     }
 
     fn window(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {

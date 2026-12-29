@@ -1,14 +1,20 @@
 //! The numbers and dates of input controls for scripts (HTML §4.10.5.4,
 //! <https://html.spec.whatwg.org/multipage/input.html#common-input-element-apis>;
-//! ADR 0173): `valueAsNumber`, `valueAsDate`, `stepUp()` and `stepDown()`.
+//! ADR 0013 amendment of M26 step 5b): `valueAsNumber`, `valueAsDate`,
+//! `stepUp()` and `stepDown()`.
 //!
 //! The unit of the API is milliseconds for dates and times and months for
 //! `month`; the arithmetic of `min`, `max` and `step` is in the unit of
-//! `values::native_value`. Measured in Chromium 159: a number becomes the
-//! nearest month but the day, week or time that contains it; a time wraps
-//! at midnight; an empty control steps from 0 and always gets a value; a
-//! result has no more decimals than its operands (`0.1` two steps up is
-//! `0.3`).
+//! `values::native_value`. Measured in Chromium 148 (probe
+//! `dom-control-members`): a number becomes the nearest month (halves away
+//! from 0) and the day, week or millisecond that contains it (a
+//! `datetime-local` rounds to the millisecond); a time wraps at midnight; an
+//! empty control steps from 0 and always gets a value; a result has no more
+//! decimals than its operands (`0.1` two steps up is `0.3`). A value that is
+//! not on a step goes to the next step in the direction and that counts as
+//! one step; the value of a number stays in the range of a double; the
+//! dates stay in the range that a date can have (`0001-01-01` to
+//! `275760-09-13`).
 
 use std::fmt::Write as _;
 
@@ -16,7 +22,9 @@ use swb_dom::{ElementData, float_text, is_valid_float};
 use swb_web::StepError;
 
 use super::validity::{Bounds, bounds, is_whole, numeric};
-use super::values::{civil_from_days, days_from_civil, native_value, range_bounds, range_step};
+use super::values::{
+    civil_from_days, days_from_civil, native_value, range_base, range_bounds, range_step,
+};
 use super::{DateType, InputType};
 
 const DAY_MS: f64 = 86_400_000.0;
@@ -24,6 +32,11 @@ const DAY_MS: f64 = 86_400_000.0;
 /// `valueAsNumber` of a control with the value `value`: `None` for a type
 /// without numbers and for a value that is none.
 pub(crate) fn as_number(ty: InputType, value: &str) -> Option<f64> {
+    // `+ 0.0` turns -0 into 0.
+    number_of(ty, value).map(|x| x + 0.0)
+}
+
+fn number_of(ty: InputType, value: &str) -> Option<f64> {
     match ty {
         InputType::Range => value.parse().ok(),
         InputType::Number => numeric(ty, value),
@@ -112,11 +125,18 @@ fn month_text(months: f64) -> String {
 }
 
 fn date_text(kind: DateType, ms: f64) -> String {
-    let days = (ms / DAY_MS).floor();
-    let time = ms - days * DAY_MS;
+    // A `datetime-local` takes the nearest millisecond (halves away from 0).
+    let ms = if kind == DateType::DateTimeLocal {
+        ms.round()
+    } else {
+        ms
+    };
+    // `rem_euclid` of a double is exact (fmod), also for 1e20.
+    let time = ms.rem_euclid(DAY_MS);
     if kind == DateType::Time {
-        return time_text(time);
+        return time_text(time, true);
     }
+    let days = ((ms - time) / DAY_MS).round();
     if days.abs() > MAX_DAYS {
         return String::new();
     }
@@ -131,22 +151,29 @@ fn date_text(kind: DateType, ms: f64) -> String {
             format!("{year:04}-W{week:02}")
         }
         DateType::DateTimeLocal => {
-            format!("{year:04}-{month:02}-{day:02}T{}", time_text(time))
+            format!("{year:04}-{month:02}-{day:02}T{}", time_text(time, false))
         }
         _ => format!("{year:04}-{month:02}-{day:02}"),
     }
 }
 
-/// A time of day in milliseconds as `HH:MM`, with the seconds and the three
-/// digits of the milliseconds if they are not zero.
-fn time_text(ms: f64) -> String {
+/// A time of day in milliseconds as `HH:MM`, with the seconds if they are
+/// not zero and the milliseconds if they are not zero: three digits for a
+/// `time` (`10:00:00.500`), without the trailing zeros for a `datetime-local`
+/// (`10:00:00.5`; both measured in Chromium 148).
+fn time_text(ms: f64, padded: bool) -> String {
     let ms = (ms.floor() as i64).rem_euclid(86_400_000);
     let mut out = format!("{:02}:{:02}", ms / 3_600_000, ms / 60_000 % 60);
     if ms % 60_000 != 0 {
         let _ = write!(out, ":{:02}", ms / 1000 % 60);
     }
     if ms % 1000 != 0 {
-        let _ = write!(out, ".{:03}", ms % 1000);
+        if padded {
+            let _ = write!(out, ".{:03}", ms % 1000);
+        } else {
+            let fraction = format!("{:03}", ms % 1000);
+            let _ = write!(out, ".{}", fraction.trim_end_matches('0'));
+        }
     }
     out
 }
@@ -173,9 +200,38 @@ fn decimals(text: &str) -> i32 {
     fraction.saturating_sub(exponent.parse().unwrap_or(0))
 }
 
+/// The least and the greatest value that stepping can reach, in the unit of
+/// `step`, when `min` and `max` do not say: the numbers of a double and the
+/// dates and times that a control can have (measured in Chromium 148).
+fn implicit_limits(ty: InputType) -> (f64, f64) {
+    let native = |kind, min: &str, max: &str| {
+        (
+            native_value(kind, min).unwrap_or(f64::MIN),
+            native_value(kind, max).unwrap_or(f64::MAX),
+        )
+    };
+    match ty {
+        InputType::Date(kind @ DateType::Date) => native(kind, "0001-01-01", "275760-09-13"),
+        InputType::Date(kind @ DateType::Month) => native(kind, "0001-01", "275760-09"),
+        InputType::Date(kind @ DateType::Week) => native(kind, "0001-W01", "275760-W37"),
+        InputType::Date(kind @ DateType::DateTimeLocal) => {
+            native(kind, "0001-01-01T00:00", "275760-09-13T00:00")
+        }
+        InputType::Date(DateType::Time) => (0.0, 86_399.999),
+        _ => (-f64::MAX, f64::MAX),
+    }
+}
+
 /// `stepUp(count)`, or `stepDown(-count)`, of the control `e` with the value
 /// `value`: the new value string, or `None` if the value stays.
 /// <https://html.spec.whatwg.org/multipage/input.html#dom-input-stepup>
+///
+/// Differs from the standard in what Chromium 148 does (measured): a value
+/// that is not on a step goes to the next step in the direction, which
+/// counts as one step, and is then written even if that moves it against the
+/// direction (`10` with `max=10` and `step=3` steps up to `9`); a value on a
+/// step is not stepped against the direction; a result that clamps or
+/// changes is written, an equal one is not.
 pub(crate) fn stepped(
     e: &ElementData,
     ty: InputType,
@@ -191,24 +247,34 @@ pub(crate) fn stepped(
             min: Some(min),
             max: Some(max),
             step: range_step(e),
-            base: min,
+            base: range_base(e),
         }
     } else {
         bounds(e, ty)
     };
     let step = b.step.ok_or(StepError::NoStep)?;
-    if ty == InputType::Date(DateType::Time) {
-        b.min = b.min.or(Some(0.0));
-        b.max = b.max.or(Some(86_399.999));
-    }
+    let (least, greatest) = implicit_limits(ty);
+    b.min = b.min.or(Some(least));
+    b.max = b.max.or(Some(greatest));
+    // The distance of `x` from the base in steps (the difference of two
+    // doubles overflows for `-1.7e308` and `5e307`).
+    let steps_from_base = |x: f64| {
+        let d = x - b.base;
+        if d.is_finite() {
+            d / step
+        } else {
+            x / step - b.base / step
+        }
+    };
     // The values that `min`, `max` and `step` allow, nearest to `x`.
     let above = |x: f64| {
-        let q = (x - b.base) / step;
-        b.base + if is_whole(q) { q.round() } else { q.ceil() } * step
+        let q = steps_from_base(x);
+        // `mul_add` has no overflow in between (`-1e308 + 2 * 1e308`).
+        (if is_whole(q) { q.round() } else { q.ceil() }).mul_add(step, b.base)
     };
     let below = |x: f64| {
-        let q = (x - b.base) / step;
-        b.base + if is_whole(q) { q.round() } else { q.floor() } * step
+        let q = steps_from_base(x);
+        (if is_whole(q) { q.round() } else { q.floor() }).mul_add(step, b.base)
     };
     let (min, max) = (b.min.map(above), b.max.map(below));
     if count == 0.0 || matches!((min, max), (Some(min), Some(max)) if min > max) {
@@ -220,16 +286,25 @@ pub(crate) fn stepped(
         numeric(ty, value)
     };
     let start = before.unwrap_or(0.0);
-    let mut next = if is_whole((start - b.base) / step) {
-        start + count * step
-    } else if count > 0.0 {
-        above(start)
+    let up = count > 0.0;
+    let aligned = is_whole(steps_from_base(start));
+    let mut next = if aligned {
+        count.mul_add(step, start)
     } else {
-        below(start)
+        let snapped = if up { above(start) } else { below(start) };
+        (count - count.signum()).mul_add(step, snapped)
     };
-    next = min.map_or(next, |min| next.max(min));
-    next = max.map_or(next, |max| next.min(max));
-    if before.is_some_and(|v| if count > 0.0 { next < v } else { next > v }) || !next.is_finite() {
+    let mut clamped = false;
+    if let Some(min) = min.filter(|&min| next < min) {
+        (next, clamped) = (min, true);
+    }
+    if let Some(max) = max.filter(|&max| next > max) {
+        (next, clamped) = (max, true);
+    }
+    let against = |v: f64| if up { next < v } else { next > v };
+    if !next.is_finite()
+        || before.is_some_and(|v| (aligned && against(v)) || (!clamped && next == v))
+    {
         return Ok(None);
     }
     if matches!(ty, InputType::Number | InputType::Range) {
@@ -272,5 +347,35 @@ mod tests {
         assert_eq!(decimals("1e-3"), 3);
         assert_eq!(decimals("1.25e1"), 1);
         assert_eq!(decimals("1e99999999999"), 0);
+    }
+
+    fn input(attrs: &[(&str, &str)]) -> ElementData {
+        use swb_dom::{Attribute, LocalName, QualName, ns};
+        let attrs = attrs
+            .iter()
+            .map(|(name, value)| Attribute {
+                name: QualName::new(None, ns!(), LocalName::from(*name)),
+                value: (*value).to_owned(),
+            })
+            .collect();
+        let name = QualName::new(None, ns!(html), LocalName::from("input"));
+        ElementData::new(name, attrs)
+    }
+
+    fn step(attrs: &[(&str, &str)], ty: InputType, count: f64) -> Option<String> {
+        let e = input(attrs);
+        let value = e.attr("value").unwrap_or("").to_owned();
+        stepped(&e, ty, &value, count).unwrap()
+    }
+
+    /// A step past the range of a double stops at the last step that fits.
+    #[test]
+    fn steps_stay_in_the_range_of_a_double() {
+        let n = InputType::Number;
+        let a = [("value", "-1e308"), ("step", "1e308")];
+        assert_eq!(step(&a, n, 2.0).as_deref(), Some("1e+308"));
+        let b = [("value", "5e307"), ("step", "1e308")];
+        assert_eq!(step(&b, n, 8.0).as_deref(), Some("1.5e+308"));
+        assert_eq!(step(&b, n, -8.0).as_deref(), Some("-1.5e+308"));
     }
 }

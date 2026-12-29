@@ -43,6 +43,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_css::ColorScheme;
 use swb_dom::NodeId;
@@ -66,7 +67,7 @@ use crate::resources::Images;
 impl Page {
     /// The document of `frame` as the initiator of a navigation.
     pub(super) fn initiator_of(&self, frame: FrameId) -> Option<Initiator> {
-        Some(self.doc_of(frame)?.initiator())
+        Some(self.doc_of(frame)?.navigation_initiator())
     }
 
     /// The `referrerpolicy` of the element of frame `id` in the document of `parent`.
@@ -451,6 +452,7 @@ impl Page {
         initiator: Option<Initiator>,
         by_container: bool,
     ) -> bool {
+        let user = std::mem::take(&mut self.frame_user_activated);
         let now = self.clock.now();
         let Some(frame) = self.frames.get_mut(id) else {
             return false;
@@ -494,6 +496,7 @@ impl Page {
             let policy = self.container_policy(id, parent);
             Some(self.initiator_of(parent)?.with_policy(policy))
         });
+        let mut sent = None;
         let pending = match target {
             FrameTarget::Url(url) => {
                 let site = Some(self.frames.site_for_cookies(parent, None));
@@ -507,6 +510,7 @@ impl Page {
                     None => Request::get(url.clone(), Destination::IFrame),
                 };
                 let mut request = request.with_site_for_cookies(site);
+                request.user_activated = user;
                 if let Some(initiator) = &started_by {
                     initiator.sign(&mut request);
                 }
@@ -517,6 +521,9 @@ impl Page {
                 request.reservation = swb_net::Reservation::new(&self.frame_bodies, 0);
                 request.download = self.downloads.slot();
                 let download = request.download.clone();
+                let slot = Arc::new(swb_net::SentReferrer::default());
+                request.sent_referrer = Some(Arc::clone(&slot));
+                sent = Some(slot);
                 let request = self.loader.start(request);
                 self.frames.add_request(request, id);
                 if by_container {
@@ -538,6 +545,7 @@ impl Page {
         if let Some(frame) = self.frames.get_mut(id) {
             frame.pending = Some(pending);
             frame.pending_source = started_by;
+            frame.pending_sent = sent;
             frame.pending_sandbox = sandbox;
             frame.load_fired = false;
             frame.refresh = None;

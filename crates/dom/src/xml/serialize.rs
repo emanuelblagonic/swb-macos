@@ -1,7 +1,6 @@
 //! The XML serialization of a node
 //! (<https://w3c.github.io/DOM-Parsing/#xml-serialization>), as Chromium
-//! does it (measured in version 159,
-//! `crates/engine/tests/dom_members/xml.html`): void HTML elements end with
+//! does it (measured in version 148, `tools/probes/dom-xml.json`): void HTML elements end with
 //! ` />`, other empty HTML elements have an end tag, and text that is not
 //! well-formed is no error. The walk is iterative.
 
@@ -177,6 +176,11 @@ impl Writer<'_> {
         };
         match data {
             NodeData::Element(element) => self.element(node, element, inherited, stack),
+            NodeData::Text(text) if doc.is_cdata_section(node) => {
+                self.out.push_str("<![CDATA[");
+                self.out.push_str(text);
+                self.out.push_str("]]>");
+            }
             NodeData::Text(text) => escape(text, false, &mut self.out),
             NodeData::Comment(text) => {
                 self.out.push_str("<!--");

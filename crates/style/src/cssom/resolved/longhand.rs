@@ -1262,8 +1262,9 @@ fn radial_gradient(g: &crate::values::RadialGradient) -> String {
     )
 }
 
-/// A computed `conic-gradient()` as Chrome 159 serializes it: `from` unless
-/// the angle is 0, `at` unless the position is the center, then the stops.
+/// A computed `conic-gradient()` as Chromium 148 serializes it
+/// (`tools/probes/css-conic-gradient-style.json`): `from` unless the angle is
+/// 0, `at` unless the position is the center, then the stops.
 fn conic_gradient(g: &crate::values::ConicGradient) -> String {
     use crate::values::{ConicItem, ConicPosition};
     let turn = |p: &ConicPosition| match *p {

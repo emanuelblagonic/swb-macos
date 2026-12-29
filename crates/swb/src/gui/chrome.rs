@@ -752,9 +752,9 @@ mod tests {
         };
         toolbar.address.set_text("ab");
         toolbar.address.move_to(1, false);
-        let before = toolbar.caret_area(&mut fonts, 900.0).unwrap();
+        let before = toolbar.caret_area(&mut fonts, 900.0, false).unwrap();
         toolbar.address.set_composed("ni");
-        let after = toolbar.caret_area(&mut fonts, 900.0).unwrap();
+        let after = toolbar.caret_area(&mut fonts, 900.0, false).unwrap();
         assert!(after.x > before.x, "{after:?} after {before:?}");
         assert!(field_rect(900.0).x < before.x && after.bottom() < STRIP_HEIGHT + BAR_HEIGHT);
 

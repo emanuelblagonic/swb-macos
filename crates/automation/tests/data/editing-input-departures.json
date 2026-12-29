@@ -1,0 +1,332 @@
+[
+ [
+  "modify-E-020",
+  0,
+  "/0/0:3 /0/0:11",
+  "Chromium ends a line that wraps after the space; swb before it."
+ ],
+ [
+  "modify-E-030",
+  0,
+  "/0:0 /0:1 :2 /2:1 :3 :4 /4:1 :6",
+  "Chromium has more places around a rule, an input, a button and after a table at the end; swb has fewer (the places of the layout)."
+ ],
+ [
+  "modify-E-031",
+  0,
+  "/0/0/0/0/0:0 /0/0/0/0/0:1 /0/0/0/1/0:0 /0/0/0/1/0:1 /0/0/1/0/0:0 /0/0/1/0/0:1 /0/0/1/1:0",
+  "Chromium has more places around a rule, an input, a button and after a table at the end; swb has fewer (the places of the layout)."
+ ],
+ [
+  "modify-E-032",
+  0,
+  "/0/0/0/0/0:0 /0/0/0/1/0:0 /0/0/1/0/0:0 /0/0/1/1/0:0 /0/0/1/1/0:1",
+  "Chromium has more places around a rule, an input, a button and after a table at the end; swb has fewer (the places of the layout)."
+ ],
+ [
+  "modify-N-000",
+  0,
+  "/0/0:0 /0/0:1 /0/0:2 /0/0:3 /0/1/0:1 /0/1/0:2 /0/2:1 /0/2:2 /1:0 /2/0:0 /2/0:1 /2/2:0 /2/2:1 /2:4 /2/4:1 /3/0/0:0 /3/0/0:1 /3/1/0/0:0 /3/1/0/0:1 /3/1/1:1",
+  "In content that is not editable Chromium does not go past a broken image; swb does."
+ ],
+ [
+  "modify-N-001",
+  0,
+  "/3/1/1:1 /3/1/0/0:1 /3/1/0/0:0 /3/0/0:1 /3/0/0:0 /2/4:1 /2:4 /2/2:1 /2/2:0 /2/0:1 /2/0:0 /1:0 /0/2:2 /0/2:1 /0/1/0:2 /0/1/0:1 /0/0:3 /0/0:2 /0/0:1 /0/0:0",
+  "In content that is not editable Chromium does not go past a broken image; swb does."
+ ],
+ [
+  "modify-N-030",
+  0,
+  "/0:0 /0:1 :2 /2:1 :3 :4 /4:1 :6",
+  "Chromium has more places around a rule, an input, a button and after a table at the end; swb has fewer (the places of the layout)."
+ ],
+ [
+  "modify-N-031",
+  0,
+  "/0/0/0/0/0:0 /0/0/0/0/0:1 /0/0/0/1/0:0 /0/0/0/1/0:1 /0/0/1/0/0:0 /0/0/1/0/0:1 /0/0/1/1:0",
+  "Chromium has more places around a rule, an input, a button and after a table at the end; swb has fewer (the places of the layout)."
+ ],
+ [
+  "modify-N-032",
+  0,
+  "/0/0/0/0/0:0 /0/0/0/1/0:0 /0/0/1/0/0:0 /0/0/1/1/0:0 /0/0/1/1/0:1",
+  "Chromium has more places around a rule, an input, a button and after a table at the end; swb has fewer (the places of the layout)."
+ ],
+ [
+  "modify-arguments",
+  0,
+  "undefined #text:4 #text:4\nundefined #text:4 #text:4\nundefined #text:5 #text:5\nundefined #text:3 #text:3\nundefined #text:3 #text:3\nundefined #text:3 #text:3\nundefined #text:3 #text:3\nundefined #text:3 #text:3\nundefined #text:3 #text:3\nundefined #text:3 #text:2\nundefined #text:12 #text:12\nundefined #text:3 #text:3\nundefined #text:3 #text:3\nundefined #text:12 #text:12\nundefined #text:12 #text:12\nundefined #text:12 #text:12\nundefined #text:7 #text:7\nundefined #text:0 #text:0\nundefined #text:3 #text:3\nundefined #text:3 #text:3\nundefined #text:3 #text:3\nundefined #text:0 #text:0\nundefined #text:0 #text:0\nundefined #text:0 #text:0\nundefined #text:3 #text:3\nundefined 0",
+  "Chromium does not move into an editing host from outside: `documentboundary` forward stays; swb goes to the end of the host."
+ ],
+ [
+  "keys-d",
+  0,
+  "/0/0:15 | /1/0:1 | /0/0:15 | /0/0:23 | /0/0:12 | /0/0:12 /1/0:0 | /1/0:0 | /0/0:23 | /0/0:22",
+  "The same place as an offset in the paragraph (Chromium) and in its text (swb)."
+ ],
+ [
+  "press-011",
+  0,
+  "#h/0/0:3 body",
+  "A press beside the page's content: Chromium leaves no selection; swb puts the caret at the nearest text (the rule of the whole page)."
+ ],
+ [
+  "press-017",
+  0,
+  "#h/0/1/0:0 #h/0/1/0:2 div",
+  "A double click selects a word only inside one element in swb; Chromium goes over the boundaries of inline elements (backlog)."
+ ],
+ [
+  "roundtrip-style",
+  0,
+  "<p>\"Xb\"</p>|b",
+  "The markup of a copy is the selection as it is; Chromium adds the computed style of the text as inline style."
+ ],
+ [
+  "paste-html-only-plain",
+  0,
+  "paste #q   true:true:true text/html=<b>BOLD</b>\nbeforeinput #q insertFromPaste  true:true:true\ntextInput #q   true:true:true\n\nx|abc|tt",
+  "A paste of markup without text into plain text fires no `input` in swb (nothing changed); Chromium fires it."
+ ],
+ [
+  "paste-html-only-textarea",
+  0,
+  "paste #t   true:true:true text/html=<b>BOLD</b>\nbeforeinput #t insertFromPaste  true:true:true\ntextInput #t   true:true:true\n\nx|abc|tt",
+  "A paste of markup without text into plain text fires no `input` in swb (nothing changed); Chromium fires it."
+ ],
+ [
+  "paste-lines-host",
+  0,
+  "paste #h/0   true:true:true text/plain=one\ntwo\r\nthree\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=one\ntwo\r\nthree\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=one\ntwo\r\nthree\n<p>\"aone\"</p><p>\"two\"</p><p>\"three|bc\"</p>\nx|abc|tt",
+  "Chromium makes a text node for each pasted line; swb joins the last line with the text after it (the same text)."
+ ],
+ [
+  "paste-lines-host-sel",
+  0,
+  "paste #h/0   true:true:true text/plain=one\ntwo\r\nthree\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=one\ntwo\r\nthree\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=one\ntwo\r\nthree\n<p>\"aone\"</p><p>\"two\"</p><p>\"three|c\"</p>\nx|abc|tt",
+  "Chromium makes a text node for each pasted line; swb joins the last line with the text after it (the same text)."
+ ],
+ [
+  "paste-tab-host",
+  0,
+  "paste #h/0   true:true:true text/plain=a\tb\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=a\tb\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=a\tb\n<p>\"aa b|bc\"</p>\nx|abc|tt",
+  "A tab in a pasted text becomes a space in swb; Chromium keeps it in an element with `white-space: pre`."
+ ],
+ [
+  "paste-targets",
+  0,
+  "at host 3\npaste #h/0   true:true:true text/plain=P\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=P\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=P\n--\nat host 2\npaste #h   true:true:true text/plain=P\nbeforeinput #h insertFromPaste  true:true:true text/plain=P\ntextInput #h   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=P\n--\nat host 3\npaste #h/0/0   true:true:true text/plain=P\nbeforeinput #h/0/0 insertFromPaste  true:true:true text/plain=P\ntextInput #h/0/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=P\n--\npaste doc/1/1   true:true:true text/plain=P\n--\nat host 2\npaste #h   true:true:true text/plain=P\nbeforeinput #h insertFromPaste  true:true:true text/plain=P\ntextInput #h   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=P\n<p><b>\"P|aPb\"</b></p>\nx|abc|tt",
+  "A caret at the start of the host (`h`, 0) goes to the first text in Chromium before the paste; swb pastes at the host."
+ ],
+ [
+  "listener-copy-no-cancel",
+  0,
+  "<p>\"Xb|\"</p>|beforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\npaste #h/0   true:true:true text/plain=b,text/html=b\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=b,text/html=b\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=b,text/html=b",
+  "The markup of a copy is the selection as it is; Chromium adds the computed style of the text as inline style."
+ ],
+ [
+  "command-plain-sel",
+  0,
+  "true true false false false false true true false false  false\nbeforecopy #q   true:true:true\ncopy #q   true:true:true\nbeforecut #q   true:true:true\ncut #q   true:true:true\ninput #q deleteByCut  true:false:true\nbeforecopy #q   true:true:true\nbeforecut #q   true:true:true\n",
+  "After a cut that empties plain text, Chromium puts the caret in the `br` that stays; swb has it in the host."
+ ],
+ [
+  "command-click-plain-sel",
+  0,
+  "true true false false false false true true false false  false\nbeforecopy #q   true:true:true\ncopy #q   true:true:true\nbeforecut #q   true:true:true\ncut #q   true:true:true\ninput #q deleteByCut  true:false:true\nbeforecopy #q   true:true:true\nbeforecut #q   true:true:true\n",
+  "After a cut that empties plain text, Chromium puts the caret in the `br` that stays; swb has it in the host."
+ ],
+ [
+  "command-cut-click",
+  0,
+  "cut,true <p>\"abcd\"</p>",
+  "A press on a button removes the selection in swb (main); Chromium keeps it, so its `cut` finds it."
+ ],
+ [
+  "objects",
+  0,
+  "[\"none\",\"none\",[],0,0]\n[\"text/html\",\"text/uri-list\",\"foo/bar\",\"text/plain\"]\n[\"a2\",\"<b>b</b>\",\"http://x/\",\"http://x/\",\"c\",\"\",\"a2\"]\n[\"text/html\",\"text/uri-list\",\"foo/bar\"]\n[]\nnone none\nnone\nobject,,FileList,true,0,null,[object DataTransfer]\ndropEffect,effectAllowed,items,types,files,clearData,getData,setData,constructor clipboardData,constructor length,item,constructor\npaste,true,false,false,true,false,0\nnull\nTypeError: Failed to construct 'ClipboardEvent': 1 argument required, but only 0 present.\nTypeError: Failed to construct 'ClipboardEvent': Failed to read the 'clipboardData' property from 'ClipboardEventInit': Failed to convert value to 'DataTransfer'.\ntrue null\ntrue,true,true,true",
+  "`items` is an empty array, not a `DataTransferItemList`; `setDragImage` is absent."
+ ],
+ [
+  "harmless-000",
+  0,
+  "<b style=\"font-weight: normal;\" id=\"docs-1\"><p dir=\"ltr\" style=\"line-height: 1.38; margin-top: 0pt;\"><span style=\"font-size: 11pt; color: rgb(0, 0, 0);\">a</span></p></b>",
+  "Chromium drops the `b` of Google Docs and `font-weight: normal` and `color` of the text; swb keeps them."
+ ],
+ [
+  "harmless-009",
+  0,
+  "<div>a b</div><div>c</div>",
+  "Chromium keeps forms, labels, buttons and fieldsets; swb keeps their text (the lists of `clean.rs`)."
+ ],
+ [
+  "harmless-010",
+  0,
+  "<p>a<i>b</i>c</p>",
+  "Chromium keeps an unknown element; swb keeps its content only."
+ ],
+ [
+  "harmless-011",
+  0,
+  "<h1>t</h1><blockquote>q</blockquote><hr><p style=\"text-align: center;\">c</p>",
+  "swb writes the style attribute from the declarations that it kept; Chromium keeps the text or expands shorthands."
+ ],
+ [
+  "harmless-012",
+  0,
+  "<span style=\"color: red; background-color: initial;\">s</span><font color=\"red\" size=\"4\">f</font><center>c</center>",
+  "swb writes the style attribute from the declarations that it kept; Chromium keeps the text or expands shorthands."
+ ],
+ [
+  "compose-008",
+  0,
+  "x日本|true || xyz|false || x日本|true",
+  "After undo of a composition that replaced a selection (`x[yz]`, `日本`) Chromium collapses the selection (`isCollapsed` true) and swb selects the restored text (false)."
+ ],
+ [
+  "compose-009",
+  0,
+  "aéb|true || ab|true || aéb|true",
+  "After undo of the composition `é` at a caret, Chromium leaves a selection that is not collapsed (`isCollapsed` false) and swb a caret (true)."
+ ],
+ [
+  "compose-011",
+  1,
+  "<p>\"a\"</p><p>\"q|b\"</p>",
+  "A composition of `\\n` and `q` at a caret splits the paragraph. After redo Chromium puts the caret at the end of the first paragraph (`<p>a|</p><p>qb</p>`) and swb inside the second (`q|b`)."
+ ],
+ [
+  "compose-012",
+  0,
+  "axyb|true || ab|true || axyb|true",
+  "After undo of the composition `x\\ny` (a paragraph split) Chromium keeps the text (`axyb`, a selection that is not collapsed: the undo takes one step of the two) and swb removes all of it (`ab`, a caret)."
+ ],
+ [
+  "compose-012",
+  1,
+  "<p>\"ax\"</p><p>\"y|b\"</p>",
+  "After redo of the composition `x\\ny` Chromium puts the caret at the start of the second paragraph (`<p>ax</p><p>|yb</p>`) and swb after the `y` (`y|b`)."
+ ],
+ [
+  "events-cancel",
+  0,
+  "<p>\"a|b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"\" @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText null [] i @#h #h/0/0:1\nMO characterData\ncompositionend \"\" @#h #h/0/0:1\nselectionchange #h/0/0:1",
+  "Chromium fires `textInput` of the end after the removal of the text and puts the data of the first update in `input`; swb fires `textInput` before the change."
+ ],
+ [
+  "events-cancel-selection",
+  0,
+  "<p>\"a|d\"</p>\ncompositionstart \"bc\" @#h #h/0/0:1 #h/0/0:3\ncompositionupdate \"x\" @#h #h/0/0:1 #h/0/0:3\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:3] i @#h #h/0/0:1 #h/0/0:3\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"\" @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText null [] i @#h #h/0/0:1\nMO characterData\ncompositionend \"\" @#h #h/0/0:1\nselectionchange #h/0/0:1",
+  "Chromium fires `textInput` of the end after the removal of the text and puts the data of the first update in `input`; swb fires `textInput` before the change."
+ ],
+ [
+  "events-bold",
+  0,
+  "<p>\"a\"<b>\"xy|\"</b>\"b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/1/0:1\nMO characterData,childList\nselectionchange #h/0/1/0:1\ncompositionupdate \"xy\" @#h #h/0/1/0:0 #h/0/1/0:1\nbeforeinput insertCompositionText \"xy\" [#h/0/1/0:0-#h/0/1/0:1] i @#h #h/0/1/0:0 #h/0/1/0:1\ntextInput \"xy\" @#h #h/0/1/0:0 #h/0/1/0:1\ninput insertCompositionText \"xy\" [] i @#h #h/0/1/0:2\nMO childList\ncompositionend \"xy\" @#h #h/0/1/0:2\nselectionchange #h/0/1/0:2",
+  "swb replaces the text of the second step with a new node (`childList`); Chromium changes the text node."
+ ],
+ [
+  "events-listener-cancel-textinput",
+  0,
+  "<p>\"a[x]b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"xy\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"xy\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"xy\" @#h #h/0/0:1 #h/0/0:2\ncompositionend \"xy\" @#h #h/0/0:1 #h/0/0:2\nselectionchange #h/0/0:1 #h/0/0:2",
+  "After a canceled `textInput` at the end of a composition swb leaves the composed text selected; Chromium puts the caret after it."
+ ],
+ [
+  "events-blur",
+  0,
+  "<p>\"axb\"</p> abc\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\nselectionchange doc/1/1:2\ncompositionend \"x\" @#h doc/1/1:2",
+  "A script focuses an input during a composition. Chromium fires `compositionend` before the `selectionchange` of the move and the next composition (`y`) goes into the input (`yabc`); swb fires it after that `selectionchange`, at the next step, and the `y` does not reach the input (` abc`)."
+ ],
+ [
+  "events-blur-then-commit",
+  0,
+  "<p>\"axb\"</p> yabc\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\nselectionchange doc/1/1:2\ncompositionend \"x\" @#h doc/1/1:2\nbeforeinput insertText \"y\" [] c @#i doc/1/1:2\ntextInput \"y\" @#i doc/1/1:2\ninput insertText \"y\" [] @#i doc/1/1:2",
+  "A script focuses an input during a composition, then a commit. Chromium fires `compositionend` at #h/0/0:2 before the `selectionchange` of the move, and a `selectionchange` after the typed `y`; swb fires `compositionend` after the `selectionchange`, with the place of the input, and no `selectionchange` after the `y`."
+ ],
+ [
+  "events-click-away",
+  0,
+  "<p>\"axb\"</p> #text\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionend \"x\" @#h #h/0/0:2\nselectionchange #o/0:8",
+  "A click on other text ends a composition. Chromium fires `compositionend` and then `textInput` `y` at the document (the next typed text, on text that is not editable); swb fires `compositionend` and no `textInput` there."
+ ],
+ [
+  "events-not-editable-any-more",
+  0,
+  "<p>\"ax|b\"</p>\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\nMO attributes\ncompositionend \"x\" @#h #h/0/0:2",
+  "A script makes the host not editable during a composition. Chromium fires `compositionend` and then `textInput` `xy` at the document; swb fires `compositionend` after the change of the attribute and no `textInput`."
+ ],
+ [
+  "events-selection-other-host",
+  0,
+  "<p>\"axb\"</p> xxy\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"x\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"x\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"x\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\nselectionchange #q/0:1\ncompositionend \"x\" @#h #q/0:1\ncompositionstart \"\" @#q #q/0:1\ncompositionupdate \"xy\" @#q #q/0:1\nbeforeinput insertCompositionText \"xy\" [] i @#q #q/0:1\ninput insertCompositionText \"xy\" [] i @#q #q/0:3\nMO characterData\nselectionchange #q/0:3\ncompositionupdate \"xy\" @#q #q/0:1 #q/0:3\nbeforeinput insertCompositionText \"xy\" [] i @#q #q/0:1 #q/0:3\ntextInput \"xy\" @#q #q/0:1 #q/0:3\ninput insertCompositionText \"xy\" [] i @#q #q/0:3\ncompositionend \"xy\" @#q #q/0:3\nselectionchange #q/0:3",
+  "A script moves the selection to another host during a composition. Chromium fires `compositionend` at #h/0/0:2, before the `selectionchange` of the move; swb fires it after that `selectionchange`, at the next step, with the new place (#q/0:1)."
+ ],
+ [
+  "control-input",
+  0,
+  "axyzc|tt\nbeforeinput insertText \"xyz\" [] c @#i doc/1/1:2\ntextInput \"xyz\" @#i doc/1/1:2\ninput insertText \"xyz\" [] @#i doc/1/1:2",
+  "A composition in an input (`xyz` over `b`): Chromium fires `compositionstart`, three `compositionupdate` and `insertCompositionText` events and `compositionend`; swb fires one `beforeinput`, `textInput` and `input` of `insertText` `xyz` at the commit. The value is the same (`axyzc`)."
+ ],
+ [
+  "control-input-cancel",
+  0,
+  "abc|tt\n",
+  "A cancelled composition in an input over `b`: Chromium removes the `b` (value `ac`) and fires the composition events; swb changes nothing (value `abc`) and fires nothing."
+ ],
+ [
+  "control-textarea",
+  0,
+  "abc|txt\nbeforeinput insertText \"x\" [] c @#t doc/1/1:3\ntextInput \"x\" @#t doc/1/1:3\ninput insertText \"x\" [] @#t doc/1/1:3",
+  "A composition in a textarea: Chromium fires the composition events with `insertCompositionText`; swb fires one `insertText` `x` at the commit. The value is the same (`txt`)."
+ ],
+ [
+  "control-commit-alone",
+  0,
+  "axbc|tt\nbeforeinput insertText \"x\" [] c @#i doc/1/1:2\ntextInput \"x\" @#i doc/1/1:2\ninput insertText \"x\" [] @#i doc/1/1:2",
+  "A commit without an update in an input: both fire `insertText` `x` and have the value `axbc`; Chromium fires a `selectionchange` after it, swb none."
+ ],
+ [
+  "control-readonly",
+  0,
+  "abc|tt\n",
+  "A composition in a read-only input: Chromium fires `beforeinput` and `textInput` (`insertText` `x`) and changes nothing; swb fires nothing."
+ ],
+ [
+  "control-blur",
+  0,
+  "axbc|tt\nselectionchange doc/1/1:3",
+  "The input loses the focus during a composition: Chromium fires the composition events and `compositionend` (the `x` stays: `axbc`); swb fires no composition event and keeps the same value."
+ ],
+ [
+  "control-click",
+  0,
+  "axbc|tt\nbeforeinput insertText \"x\" [] c @#i doc/1/1:2\ntextInput \"x\" @#i doc/1/1:2\ninput insertText \"x\" [] @#i doc/1/1:2\nselectionchange doc/1/1:3",
+  "A click ends a composition in an input: Chromium fires the composition events, `compositionend` and a `selectionchange`; swb fires one `insertText` `x` at the click and the same `selectionchange`. The value is the same (`axbc`)."
+ ],
+ [
+  "control-max",
+  0,
+  "axyzbc|tt\nbeforeinput insertText \"xyz\" [] c @#i doc/1/1:2\ntextInput \"xyz\" @#i doc/1/1:2\ninput insertText \"xyz\" [] @#i doc/1/1:2",
+  "A composition `xyz` in an input with `maxlength`: Chromium keeps what fits (`x`, value `axbc`: `textInput` `x`); swb inserts the whole text (value `axyzbc`; backlog: `maxlength` in a composition)."
+ ],
+ [
+  "control-number",
+  0,
+  "123|tt\nbeforeinput insertText \"23\" [] c @#i none\ntextInput \"23\" @#i none\ninput insertText \"23\" [] @#i none",
+  "A composition in a number input: Chromium fires the composition events and swb one `insertText` `23`; the value is the same (`123`). The selection of the field shows as `doc/1/1:2` in Chromium and as `none` in swb."
+ ],
+ [
+  "control-undo",
+  0,
+  "abc|tt\nbeforeinput insertText \"x\" [] c @#i doc/1/1:2\ntextInput \"x\" @#i doc/1/1:2\ninput insertText \"x\" [] @#i doc/1/1:2\nkeydown Control @#i doc/1/1:2\nkeydown z @#i doc/1/1:2\nbeforeinput historyUndo null [] c @#i doc/1/1:2\ninput historyUndo null [] @#i doc/1/1:2\nkeyup z @#i doc/1/1:2\nkeyup Control @#i doc/1/1:2",
+  "A composition in an input, then Ctrl+Z: Chromium fires the composition events first, swb one `insertText`; the `historyUndo` events and the value (`abc`) are the same."
+ ],
+ [
+  "control-then-host",
+  0,
+  "xabc|<p>\"ay|b\"</p>\nMO childList,characterData\nselectionchange #h/0/0:1\ncompositionstart \"\" @#h #h/0/0:1\ncompositionupdate \"y\" @#h #h/0/0:1\nbeforeinput insertCompositionText \"y\" [#h/0/0:1-#h/0/0:1] i @#h #h/0/0:1\ninput insertCompositionText \"y\" [] i @#h #h/0/0:2\nMO characterData\nselectionchange #h/0/0:2\ncompositionupdate \"y\" @#h #h/0/0:1 #h/0/0:2\nbeforeinput insertCompositionText \"y\" [#h/0/0:1-#h/0/0:2] i @#h #h/0/0:1 #h/0/0:2\ntextInput \"y\" @#h #h/0/0:1 #h/0/0:2\ninput insertCompositionText \"y\" [] i @#h #h/0/0:2\ncompositionend \"y\" @#h #h/0/0:2\nselectionchange #h/0/0:2",
+  "A composition in an input, then one in a host: Chromium fires the composition events in the input; swb fires none there. The host's events and the values (`xabc`, `ay|b`) are the same."
+ ]
+]

@@ -149,7 +149,8 @@ pub fn resolved_value(property: &str, resolver: &Resolver<'_>) -> String {
         }
         Some(Canonical::Shorthand(name)) => shorthand::value(name, resolver),
         None if initial::knows(&name) => {
-            initial::value(&name, &longhand::value("color", resolver)).unwrap_or_default()
+            initial::value(&name, resolver.style, &longhand::value("color", resolver))
+                .unwrap_or_default()
         }
         None => String::new(),
     }

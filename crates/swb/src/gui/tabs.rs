@@ -50,6 +50,8 @@ pub(super) struct PageMaker {
     pub(super) zooms: swb_engine::ZoomHosts,
     /// Shows the dialogs of scripts.
     pub(super) dialogs: Option<swb_engine::DialogHandler>,
+    /// The system clipboard, which all tabs and the window share.
+    pub(super) clipboard: super::clipboard::SharedClipboard,
 }
 
 impl PageMaker {
@@ -81,6 +83,8 @@ impl PageMaker {
         page.set_pointer_lock_host(swb_engine::PointerLockHost::Ask);
         // Scrollbars take no space; overlay indicators show what scrolls.
         page.set_scroll_indicators(true);
+        let clipboard = super::clipboard::SystemClipboardHandle(self.clipboard.clone());
+        page.set_clipboard(Box::new(clipboard));
         page.set_opens_windows(super::BROWSER_UI);
         page.set_takes_downloads(super::BROWSER_UI);
         page.set_chooses_files(super::BROWSER_UI);

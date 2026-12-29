@@ -498,10 +498,7 @@ fn attr_argument(rt: &mut Runtime, call: &NativeCall, name: &str) -> Option<b::R
 
 /// Chromium's `HierarchyRequestError` for an `Attr` inserted into `parent`.
 fn hierarchy_error(rt: &Runtime, parent: NodeId, child: &str) -> Exception {
-    let parent = dom(rt).map_or_else(
-        |_| String::new(),
-        |dom| super::node_name(&dom.node(parent).data),
-    );
+    let parent = dom(rt).map_or_else(|_| String::new(), |dom| super::node_name_in(dom, parent));
     Exception::dom(
         "HierarchyRequestError",
         format!("Nodes of type '{child}' may not be inserted inside nodes of type '{parent}'."),

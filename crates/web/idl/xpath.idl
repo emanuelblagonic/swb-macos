@@ -12,7 +12,9 @@
 // `Attr`, which is no node of swb's arena, so the context node is `any` and
 // the nodes of a result are `object?` (`xpath.rs` converts them). The
 // members of XPathEvaluatorBase are written out on Document and
-// XPathEvaluator.
+// XPathEvaluator. The argument `result` is `object?` (Chromium 148 accepts
+// any object, and any other value gives "not of type 'object'"); it is
+// ignored: every call makes a new XPathResult.
 
 [Exposed=Window]
 interface XPathResult {
@@ -42,7 +44,7 @@ interface XPathResult {
 [Exposed=Window]
 interface XPathExpression {
   // XPathResult.ANY_TYPE = 0
-  XPathResult evaluate(any contextNode, optional unsigned short type = 0, optional XPathResult? result = null);
+  XPathResult evaluate(any contextNode, optional unsigned short type = 0, optional object? result = null);
 };
 
 callback interface XPathNSResolver {
@@ -53,7 +55,7 @@ partial interface Document {
   [NewObject] XPathExpression createExpression(DOMString expression, optional XPathNSResolver? resolver = null);
   object createNSResolver(any nodeResolver); // legacy
   // XPathResult.ANY_TYPE = 0
-  XPathResult evaluate(DOMString expression, any contextNode, optional XPathNSResolver? resolver = null, optional unsigned short type = 0, optional XPathResult? result = null);
+  XPathResult evaluate(DOMString expression, any contextNode, optional XPathNSResolver? resolver = null, optional unsigned short type = 0, optional object? result = null);
 };
 
 [Exposed=Window]
@@ -61,5 +63,5 @@ interface XPathEvaluator {
   constructor();
   [NewObject] XPathExpression createExpression(DOMString expression, optional XPathNSResolver? resolver = null);
   object createNSResolver(any nodeResolver); // legacy
-  XPathResult evaluate(DOMString expression, any contextNode, optional XPathNSResolver? resolver = null, optional unsigned short type = 0, optional XPathResult? result = null);
+  XPathResult evaluate(DOMString expression, any contextNode, optional XPathNSResolver? resolver = null, optional unsigned short type = 0, optional object? result = null);
 };

@@ -39,7 +39,7 @@ use crate::generated::types::{
     ResizeObserverBoxOptions, ResizeObserverCallback, ResizeObserverOptions,
 };
 use crate::host::DomRect;
-use crate::state::{WebState, dom, engine_mut, state, state_mut};
+use crate::state::{DocKey, WebState, dom, engine_mut, state, state_mut};
 
 /// The most targets that all resize observers of a document observe.
 pub(crate) const MAX_TARGETS: usize = 1 << 20;
@@ -55,6 +55,9 @@ enum BoxKind {
 /// One observation.
 #[derive(Clone, Copy, Debug)]
 struct Target {
+    /// The document of the target: an observer observes elements of other
+    /// documents of the runtime (a frame's) too.
+    document: DocKey,
     node: NodeId,
     kind: BoxKind,
     /// The last reported size of the observed box (none: nothing reported).
@@ -86,7 +89,7 @@ struct Observer {
     /// The observations in the order of the `observe()` calls, by number.
     targets: BTreeMap<u64, Target>,
     /// The number of the observation of each target node.
-    index: HashMap<NodeId, u64>,
+    index: HashMap<(DocKey, NodeId), u64>,
     next_seq: u64,
 }
 
@@ -94,20 +97,21 @@ impl Observer {
     /// Adds an observation at the end; one for the same node is replaced.
     /// Returns true if it replaced one.
     fn add(&mut self, target: Target) -> bool {
+        let key = (target.document, target.node);
         let replaced = self
             .index
-            .remove(&target.node)
+            .remove(&key)
             .is_some_and(|seq| self.targets.remove(&seq).is_some());
         self.next_seq += 1;
-        self.index.insert(target.node, self.next_seq);
+        self.index.insert(key, self.next_seq);
         self.targets.insert(self.next_seq, target);
         replaced
     }
 
     /// Removes the observation of `node`; true if there was one.
-    fn remove(&mut self, node: NodeId) -> bool {
+    fn remove(&mut self, document: DocKey, node: NodeId) -> bool {
         self.index
-            .remove(&node)
+            .remove(&(document, node))
             .is_some_and(|seq| self.targets.remove(&seq).is_some())
     }
 }
@@ -125,9 +129,9 @@ pub(crate) struct RoState {
 impl RoState {
     /// The element `node` went to another document. Departure (ADR 0031 "Done
     /// (feature 12b2)"): its observations end; Chromium keeps them.
-    pub(crate) fn forget_target(&mut self, node: NodeId) {
+    pub(crate) fn forget_target(&mut self, document: DocKey, node: NodeId) {
         for observer in self.observers.values_mut() {
-            if observer.remove(node) {
+            if observer.remove(document, node) {
                 self.targets = self.targets.saturating_sub(1);
             }
         }
@@ -145,10 +149,13 @@ impl RoState {
         }
     }
 
-    /// The observed nodes.
-    pub(crate) fn nodes(&self) -> impl Iterator<Item = NodeId> {
-        let observers = self.observers.values();
-        observers.flat_map(|o| o.targets.values().map(|t| t.node))
+    /// The observed nodes of the document `document`.
+    pub(crate) fn nodes(&self, document: DocKey) -> impl Iterator<Item = NodeId> {
+        self.observers
+            .values()
+            .flat_map(|observer| observer.targets.values())
+            .filter(move |target| target.document == document)
+            .map(|target| target.node)
     }
 
     /// True if an observer has targets.
@@ -243,12 +250,6 @@ impl g::resize_observer::ResizeObserverImpl for WebState {
         target: NodeRef,
         options: ResizeObserverOptions,
     ) -> b::Result<()> {
-        // Departure: an element of another document of the page (a frame) is
-        // not observed. Chromium observes it.
-        let Some(target) = target.here(cx.rt) else {
-            log::debug!("a resize observer does not observe other documents");
-            return Ok(());
-        };
         let id = observer_id(cx.rt, this)?;
         let kind = match options.box_ {
             ResizeObserverBoxOptions::ContentBox => BoxKind::Content,
@@ -268,7 +269,8 @@ impl g::resize_observer::ResizeObserverImpl for WebState {
         });
         // A second observation of a target replaces the first.
         let replaced = observer.add(Target {
-            node: target,
+            document: target.document,
+            node: target.node,
             kind,
             last: None,
         });
@@ -280,15 +282,12 @@ impl g::resize_observer::ResizeObserverImpl for WebState {
     }
 
     fn unobserve(cx: &mut Cx<'_>, this: Platform, target: NodeRef) -> b::Result<()> {
-        let Some(target) = target.here(cx.rt) else {
-            return Ok(());
-        };
         let id = observer_id(cx.rt, this)?;
         let ro = &mut state_mut(cx.rt)?.doc.ro;
         let Some(observer) = ro.observers.get_mut(&id) else {
             return Ok(());
         };
-        let removed = observer.remove(target);
+        let removed = observer.remove(target.document, target.node);
         if observer.targets.is_empty() {
             ro.observers.remove(&id);
         }
@@ -378,8 +377,18 @@ impl g::resize_observer_size::ResizeObserverSizeImpl for WebState {
 
 // ----- The loop of the rendering update -----
 
-/// The sizes of `node` now (after a layout flush).
-fn sizes_of(rt: &mut Runtime, node: NodeId, scale: f64) -> b::Result<Sizes> {
+/// The sizes of the target now (after a layout flush), measured in its own
+/// document.
+fn sizes_of(rt: &mut Runtime, target: &Target) -> b::Result<Sizes> {
+    let entered = crate::state::switch_if_other(rt, target.document)?;
+    let sizes = sizes_here(rt, target.node);
+    crate::state::leave(rt, entered);
+    sizes
+}
+
+/// [`sizes_of`] in the current document.
+fn sizes_here(rt: &mut Runtime, node: NodeId) -> b::Result<Sizes> {
+    let scale = engine_mut(rt)?.viewport().scale;
     let found = engine_mut(rt)?.observed_box(node);
     rt.check_time()?;
     let sizes = match found {
@@ -416,9 +425,26 @@ fn sizes_of(rt: &mut Runtime, node: NodeId, scale: f64) -> b::Result<Sizes> {
 }
 
 /// The depth of a node: the number of its ancestors.
-fn depth_of(rt: &Runtime, node: NodeId) -> i32 {
-    dom(rt).map_or(0, |d| {
-        i32::try_from(d.ancestors(node).count()).unwrap_or(i32::MAX)
+fn depth_of(rt: &mut Runtime, target: &Target) -> i32 {
+    let Ok(entered) = crate::state::switch_if_other(rt, target.document) else {
+        return 0;
+    };
+    let depth = dom(rt).map_or(0, |d| {
+        i32::try_from(d.ancestors(target.node).count()).unwrap_or(i32::MAX)
+    });
+    crate::state::leave(rt, entered);
+    depth
+}
+
+/// True if the target is an element of another document that went to a third
+/// one (adopted): departure, its observation is not followed (Chromium keeps it).
+fn has_left(rt: &Runtime, target: &Target) -> bool {
+    state(rt).is_ok_and(|s| {
+        s.doc.key != target.document
+            && s.docs
+                .get(target.document as usize)
+                .and_then(Option::as_ref)
+                .is_none_or(|record| record.retired || record.moved_contains(target.node))
     })
 }
 
@@ -477,7 +503,6 @@ pub(crate) fn clear_request(rt: &mut Runtime) {
 /// observations of the targets deeper than `limit`; `skipped` is set for
 /// the active ones that are not.
 pub(crate) fn gather(rt: &mut Runtime, limit: i32) -> b::Result<Gathered> {
-    let scale = engine_mut(rt)?.viewport().scale;
     let ids: Vec<u32> = state(rt)?.doc.ro.observers.keys().copied().collect();
     let mut gathered = Gathered::default();
     for id in ids {
@@ -487,11 +512,14 @@ pub(crate) fn gather(rt: &mut Runtime, limit: i32) -> b::Result<Gathered> {
         };
         let mut active = Vec::new();
         for (seq, target) in targets {
-            let sizes = sizes_of(rt, target.node, scale)?;
+            if has_left(rt, &target) {
+                continue;
+            }
+            let sizes = sizes_of(rt, &target)?;
             if target.last == Some(sizes.of(target.kind)) {
                 continue;
             }
-            if depth_of(rt, target.node) > limit {
+            if depth_of(rt, &target) > limit {
                 active.push(seq);
             } else {
                 gathered.skipped = true;
@@ -513,7 +541,6 @@ pub(crate) fn broadcast(
     id: u32,
 ) -> Result<i32, ScriptError> {
     let task = crate::runtime::task_error;
-    let scale = engine_mut(rt).map_err(task)?.viewport().scale;
     let seqs = gathered.targets_of(id);
     let (object, targets) = match state(rt).map_err(task)?.doc.ro.observers.get(&id) {
         Some(observer) => {
@@ -532,11 +559,14 @@ pub(crate) fn broadcast(
     let mut entries = Vec::new();
     let mut reported = Vec::new();
     for (seq, target) in targets {
-        let sizes = sizes_of(rt, target.node, scale).map_err(|e| task(exception_error(e)))?;
-        shallowest = shallowest.min(depth_of(rt, target.node));
+        if has_left(rt, &target) {
+            continue;
+        }
+        let sizes = sizes_of(rt, &target).map_err(|e| task(exception_error(e)))?;
+        shallowest = shallowest.min(depth_of(rt, &target));
         let data = rt
             .alloc_host_data(EntryData {
-                document: crate::state::document_key(rt).map_err(task)?,
+                document: target.document,
                 target: target.node,
                 sizes,
                 content_rect: None,
@@ -548,12 +578,12 @@ pub(crate) fn broadcast(
             .map_err(task)?;
         b::keep(rt, Value::Object(entry));
         entries.push(entry);
-        reported.push((seq, target.node, sizes.of(target.kind)));
+        reported.push((seq, target.document, target.node, sizes.of(target.kind)));
     }
     if let Some(observer) = state_mut(rt).map_err(task)?.doc.ro.observers.get_mut(&id) {
-        for (seq, node, size) in reported {
+        for (seq, document, node, size) in reported {
             if let Some(target) = observer.targets.get_mut(&seq)
-                && target.node == node
+                && (target.document, target.node) == (document, node)
             {
                 target.last = Some(size);
             }

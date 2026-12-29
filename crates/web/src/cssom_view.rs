@@ -486,9 +486,10 @@ pub(crate) fn scroll_into_view(
     Ok(())
 }
 
-/// `scrollIntoViewIfNeeded()` (Chromium's, measured): nothing for a visible
-/// box; one that is out of view goes to the center, or with `center` false
-/// to the nearest edge.
+/// `scrollIntoViewIfNeeded()` (Chromium's, measured in
+/// `tools/probes/dom-view-members.json`): nothing for a visible box; one
+/// that is out of view goes to the center, or with `center` false to the
+/// nearest edge; on both axes.
 pub(crate) fn scroll_into_view_if_needed(
     rt: &mut Runtime,
     element: NodeId,
@@ -504,7 +505,11 @@ pub(crate) fn scroll_into_view_if_needed(
     Ok(())
 }
 
-/// `checkVisibility()`.
+/// `checkVisibility()`: the element has a box, and, for each option that is
+/// set, is visible or opaque (`checkOpacity` and `opacityProperty` are the
+/// same, as `checkVisibilityCSS` and `visibilityProperty`). Departure: the
+/// content of `content-visibility: auto` counts as visible whatever
+/// `contentVisibilityAuto` says (swb lays out and paints it).
 /// <https://drafts.csswg.org/cssom-view/#dom-element-checkvisibility>
 pub(crate) fn check_visibility(
     rt: &mut Runtime,
@@ -518,17 +523,13 @@ pub(crate) fn check_visibility(
     Ok(seen.rendered && (visible || seen.visible) && (opaque || seen.opaque))
 }
 
-/// `x` and `y` of an image: the place of its border box in the document, or
-/// 0 without a box.
+/// `x` and `y` of an image: the place of its first border box in the
+/// viewport, without transforms, or 0 without a box.
 /// <https://drafts.csswg.org/cssom-view/#dom-htmlimageelement-x>
 pub(crate) fn image_place(rt: &mut Runtime, element: NodeId) -> b::Result<(i32, i32)> {
-    let rects = client_rects(rt, element)?;
-    let Some(rect) = rects.first() else {
-        return Ok((0, 0));
-    };
-    let (x, y) = crate::state::engine_laid_out(rt)?.scroll_position();
-    let whole = |value: f64| value.round() as i32;
-    Ok((whole(rect.x + x), whole(rect.y + y)))
+    let place = crate::state::engine_laid_out(rt)?.layout_origin(element);
+    rt.check_time()?;
+    Ok(place.unwrap_or((0, 0)))
 }
 
 // ----- Document -----

@@ -1,6 +1,6 @@
 //! `Path2D` and `roundRect` (HTML "path objects",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#path2d-objects>; ADR
-//! 0167): a `Path2D` keeps its calls in user space ([`PathCommand`]) and is
+//! 0071): a `Path2D` keeps its calls in user space ([`PathCommand`]) and is
 //! built in device space under the transform of the context that uses it.
 
 #![allow(
@@ -58,6 +58,8 @@ pub enum PathCommand {
 #[derive(Clone, Debug, Default)]
 pub struct Path2d {
     commands: Vec<PathCommand>,
+    /// True once a command past the limit was dropped (logged once per path).
+    overflowed: bool,
 }
 
 impl Path2d {
@@ -74,10 +76,22 @@ impl Path2d {
     /// Adds a command; dropped past [`MAX_PATH_COMMANDS`].
     pub fn push(&mut self, command: PathCommand) {
         if self.commands.len() >= MAX_PATH_COMMANDS {
-            log::warn!("a Path2D has more than {MAX_PATH_COMMANDS} commands: the rest is dropped");
+            if !self.overflowed {
+                self.overflowed = true;
+                log::warn!(
+                    "a Path2D has more than {MAX_PATH_COMMANDS} commands: the rest is dropped"
+                );
+            }
             return;
         }
         self.commands.push(command);
+    }
+
+    /// True if `addPath` of `other_len` commands would pass the limit (the
+    /// caller checks this before it makes the path unique: no copy of a
+    /// full path for a call that adds nothing).
+    pub fn add_path_overflows(&self, other_len: usize) -> bool {
+        self.commands.len() + other_len + 2 > MAX_PATH_COMMANDS
     }
 
     /// `addPath(other, transform)`: the commands of `other` under `m`.
@@ -86,8 +100,11 @@ impl Path2d {
         if !m.is_finite() || other.is_empty() {
             return;
         }
-        if self.commands.len() + other.len() + 2 > MAX_PATH_COMMANDS {
-            log::warn!("a Path2D is too long for addPath()");
+        if self.add_path_overflows(other.len()) {
+            if !self.overflowed {
+                self.overflowed = true;
+                log::warn!("a Path2D is too long for addPath()");
+            }
             return;
         }
         self.commands.push(PathCommand::Push(*m));

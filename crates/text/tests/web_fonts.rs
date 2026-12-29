@@ -954,3 +954,36 @@ fn script_faces_match_while_they_are_attached() {
         vec![None, None]
     );
 }
+
+/// Two faces of rules that differ only in a missing descriptor and its
+/// initial value (`font-weight: 400`, `font-style: normal`) are one
+/// composite font; a different weight is not (Chromium 148, probe case
+/// `rule-composite` of `tools/probes/font-faces.json`).
+#[test]
+fn rule_faces_with_a_missing_and_an_initial_descriptor_are_one_composite_font() {
+    let latin_a = |extra: WebFontFace| WebFontFace {
+        unicode_range: vec![(0x69, 0x69)],
+        ..extra
+    };
+    let plain = ranged("R", DV, &[(0x61, 0x61)]);
+    let initial_weight = latin_a(weighted("R", SERIF, (400.0, 400.0)));
+    let initial_style = latin_a(WebFontFace {
+        style: WebFontStyle::Normal,
+        ..face("R", SERIF)
+    });
+    let bold = latin_a(weighted("R", SERIF, (700.0, 700.0)));
+    let families = [Named("R"), Generic(GenericFamily::SansSerif)];
+    let q = query(&families, 400.0, FontStyle::Normal);
+    for (second, one_composite) in [(initial_weight, true), (initial_style, true), (bold, false)] {
+        let mut ctx = FontContext::for_tests();
+        ctx.set_web_fonts(vec![plain.clone(), second]);
+        run_sources(&mut ctx, "ai", &q);
+        load_requests(&mut ctx);
+        let i = if one_composite {
+            "LiberationSerif-Regular.ttf"
+        } else {
+            "LiberationSans-Regular.ttf"
+        };
+        assert_eq!(run_sources(&mut ctx, "ai", &q), ["DejaVuSans.ttf", i]);
+    }
+}

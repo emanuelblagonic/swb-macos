@@ -21,17 +21,11 @@ use common::{answer, on_page_thread, pump_for};
 /// Where swb differs: the page, the start of Chromium's line and swb's
 /// line.
 const DEPARTURES: &[(&str, &str, &str)] = &[
-    // No rectangle for a caret in a text control.
-    (
-        "document_members",
-        "caretPos: ",
-        r##"caretPos: [["#text",0,"CaretPosition",17],["#text",0,"CaretPosition",17],["#text",2,"CaretPosition",17],null,["INPUT",2,"CaretPosition",null]]"##,
-    ),
-    // The recorded VTT cases have the form of the standard (Chromium 148).
+    // `shadowrootslotassignment` is ignored, as in Chromium 148 (ADR 0036): `o000na`.
     (
         "declarative_roots",
-        "pi html: ",
-        r#"pi html: ["<?a b>","",1]"#,
+        "decl: ",
+        r#"decl: ["<template shadowrootmode=\"open\">a</template> -","<p><template shadowrootmode=\"open\" shadowrootdelegatesfocus=\"\" shadowrootserializable=\"\" shadowrootclonable=\"\">a<div></div></template><b>q</b><template shadowrootmode=\"open\">b</template></p> o111na<div></div>,-,-","<b><template shadowrootmode=\"open\">a</template></b> -,-","<p><template shadowrootmode=\"x\">a</template></p> -,-","<p></p> -","<p></p> o000na","<x-a>12</x-a> o000na","<div><template><p></p></template></div> -,-"]"#,
     ),
     // `ap`: swb lays out `content-visibility: auto` also when it is off
     // screen.
@@ -41,6 +35,9 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
         r#"cv auto: ["au111","ap111","oc000","op110","ci111","cib111","de111","dp000","vc110","tr110","ar000","opt000","te000","br111","g111","df111"]"#,
     ),
 ];
+
+/// The flags of a `CommandEvent` in Chromium 159.
+const COMPOSED_COMMAND: &str = "canc=true comp=true";
 
 /// Loads the page `name` and compares its text with Chromium's.
 fn compare(name: &'static str) {
@@ -66,7 +63,8 @@ fn compare(name: &'static str) {
                     .iter()
                     .find(|(page, start, _)| *page == name && line.starts_with(start))
                     .map_or(line, |(_, _, own)| own)
-                    .to_owned()
+                    // The event of a command button is not composed, as in Chromium 148.
+                    .replace(COMPOSED_COMMAND, "canc=true comp=false")
             })
             .collect();
         let actual: Vec<&str> = text.trim_end().lines().collect();

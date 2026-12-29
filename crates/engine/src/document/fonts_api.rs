@@ -67,13 +67,17 @@ impl DocumentState {
         .unwrap_or(0)
     }
 
-    /// The number of the face at `index` of those.
-    pub(crate) fn font_face_id_at(&mut self, index: usize) -> Option<u32> {
+    /// The numbers of those faces, in rule order.
+    pub(crate) fn font_face_ids(&mut self) -> Vec<u32> {
         self.with_lent_fonts(|doc, fonts| {
             doc.prepare_web_faces(fonts);
-            fonts.rule_face_ids().get(index).map(|id| id.raw())
+            fonts
+                .rule_face_ids()
+                .into_iter()
+                .map(WebFaceId::raw)
+                .collect()
         })
-        .flatten()
+        .unwrap_or_default()
     }
 
     /// The numbers of the faces that `font` and `text` find.

@@ -1,0 +1,1291 @@
+{
+  "cases": [
+    {
+      "name": "elements",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await W(800); return ALL(); })()",
+          "value": [
+            "async.js|script|resource|200|T|1|1|http/1.x||non-blocking|text/javascript| 000+++++0+0+++ ok",
+            "bg2.svg|css|resource|200|T|62|62|http/1.x||non-blocking|image/svg+xml| 000+++++0+0+++ ok",
+            "defer.js|script|resource|200|T|1|1|http/1.x||non-blocking|text/javascript| 000+++++0+0+++ ok",
+            "f.woff|css|resource|200|T|10|10|http/1.x||non-blocking|| 000+++++0+0+++ ok",
+            "fr.htm|iframe|resource|200|T|41|41|http/1.x||non-blocking|text/html| 000+++++0+0+++ ok",
+            "img.svg|img|resource|200|T|62|62|http/1.x||non-blocking|image/svg+xml| 000+++++0+0+++ ok",
+            "late.js|script|resource|200|T|1|1|http/1.x||non-blocking|text/javascript| 000+++++0+0+++ ok",
+            "mod.js|script|resource|200|T|19|19|http/1.x||non-blocking|text/javascript| 000+++++0+0+++ ok",
+            "s.css|link|resource|200|T|28|28|http/1.x||blocking|text/css| 000+++++0+0+++ ok",
+            "sync.js|script|resource|200|T|1|1|http/1.x||blocking|text/javascript| 000+++++0+0+++ ok"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "elements-other",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await W(800); return ALL(); })()",
+          "value": [
+            "in.svg|input|resource|200|T|62|62|http/1.x||non-blocking|image/svg+xml| 000+++++0+0+++ ok",
+            "mp.js|other|resource|200|T|19|19|http/1.x||non-blocking|text/javascript| 000+++++0+0+++ ok",
+            "obj.svg|object|resource|200|T|62|62|http/1.x||non-blocking|image/svg+xml| 000+++++0+0+++ ok",
+            "pf.txt|link|resource|200|T|1|1|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+            "pre.svg|link|resource|200|T|62|62|http/1.x||non-blocking|image/svg+xml| 000+++++0+0+++ ok",
+            "pre.txt|link|resource|200|T|1|1|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "script-requests-1",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fetch('t.txt').then(r => r.text()); const x = new XMLHttpRequest(); x.open('GET', 't2.txt'); x.send(); await new Promise(r => x.onloadend = r); const y = new XMLHttpRequest(); y.open('GET', 't3.txt', false); y.send(); await fetch('t.json', {method: 'POST', body: 'a'}).then(r => r.text()); await fetch('t.txt', {method: 'HEAD'}).then(r => r.text()); navigator.sendBeacon('beacon.txt', 'x'); await W(300); return ALL(); })()",
+          "value": [
+            "beacon.txt|beacon|resource|200|T|1|1|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+            "t.json|fetch|resource|200|T|2|2|http/1.x||non-blocking|application/json| 000+++++0+0+++ ok",
+            "t.txt|fetch|resource|200|T|5|5|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+            "t.txt|fetch|resource|200|T|0|0|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+            "t2.txt|xmlhttprequest|resource|200|T|9|9|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+            "t3.txt|xmlhttprequest|resource|200|T|11|11|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "script-requests-2",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const img = new Image(); img.src = 'dyn.svg'; await new Promise(r => img.onload = img.onerror = r); const s = document.createElement('script'); s.src = 'dyn.js'; document.head.append(s); await new Promise(r => s.onload = r); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'dyn.css'; document.head.append(l); await new Promise(r => l.onload = r); await import('./dyn-mod.js'); await fetch('t.txt', {cache: 'no-store'}).then(r => r.text()); await W(300); return ALL().filter(s => !/^(t|t2|t3|t.json|beacon).*\\|(fetch|xmlhttprequest|beacon)/.test(s)); })()",
+          "value": [
+            "dyn-mod.js|script|resource|200|T|19|19|http/1.x||non-blocking|text/javascript| 000+++++0+0+++ ok",
+            "dyn.css|link|resource|200|T|3|3|http/1.x||non-blocking|text/css| 000+++++0+0+++ ok",
+            "dyn.js|script|resource|200|T|1|1|http/1.x||non-blocking|text/javascript| 000+++++0+0+++ ok",
+            "dyn.svg|img|resource|200|T|62|62|http/1.x||non-blocking|image/svg+xml| 000+++++0+0+++ ok"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "which-requests-1",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const log = []; await fetch('t.txt').then(r => r.text()); await fetch('nf.txt').then(r => r.text()); await fetch('server-error.txt').then(r => r.text()); await fetch('empty.txt').then(r => r.text()); await fetch('data:text/plain,hi').then(r => r.text()); await fetch(URL.createObjectURL(new Blob(['a']))).then(r => r.text()); try { await fetch('http://127.0.0.1:1/refused.txt'); } catch (e) { log.push('refused:' + e.name); } try { await fetch('t.txt', {mode: 'same-origin', credentials: 'omit', redirect: 'error', method: 'GET', headers: {'x-a': '1'}, referrer: 'http://elsewhere.test/'}).then(r => r.text()); } catch (e) { log.push('err:' + e.name); } await W(200); return [log, ALL()]; })()",
+          "value": [
+            [
+              "refused:TypeError"
+            ],
+            [
+              "empty.txt|fetch|resource|200|T|0|0|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+              "http://127.0.0.1:1/refused.txt|fetch|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok",
+              "nf.txt|fetch|resource|404|T|4|4|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+              "server-error.txt|fetch|resource|500|T|3|3|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+              "t.txt|fetch|resource|200|T|5|5|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+              "t.txt|fetch|resource|200|T|5|5|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "which-requests-2",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fetch('unconsumed.txt'); await W(300); const a = R().map(e => nm(e.name)); const c = new AbortController(); const p = fetch('slow.txt', {signal: c.signal}).catch(e => e.name); await W(60); c.abort(); const r = await p; await W(300); const c2 = new AbortController(); const q = fetch('body-slow.txt', {signal: c2.signal}).then(r => r.text()).catch(e => e.name); await W(150); c2.abort(); await q; await W(300); const x = new XMLHttpRequest(); x.open('GET', 'slow.txt'); x.send(); await W(50); x.abort(); await W(400); const x2 = new XMLHttpRequest(); x2.open('GET', 'slow.txt'); x2.timeout = 60; x2.send(); await new Promise(r => x2.onloadend = r); await W(400); return [a, r, ALL()]; })()",
+          "value": [
+            [],
+            "AbortError",
+            [
+              "body-slow.txt|fetch|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok",
+              "slow.txt|fetch|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok",
+              "slow.txt|xmlhttprequest|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok",
+              "slow.txt|xmlhttprequest|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "which-requests-3",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const a = new Image(); a.src = 'missing.svg'; await new Promise(r => a.onerror = r); const b = new Image(); b.src = 'img.svg?1'; await new Promise(r => b.onload = r); const c = new Image(); c.src = 'img.svg?1'; await new Promise(r => c.onload = r); const d = document.createElement('script'); d.src = 'missing.js'; document.head.append(d); await new Promise(r => d.onerror = r); const e = document.createElement('script'); e.src = 'http://127.0.0.1:1/x.js'; document.head.append(e); await new Promise(r => e.onerror = r); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'missing.css'; document.head.append(l); await new Promise(r => l.onerror = r); const fr = document.createElement('iframe'); fr.src = 'missing.htm'; document.body.append(fr); await new Promise(r => fr.onload = r); await W(300); return ALL(); })()",
+          "value": [
+            "http://127.0.0.1:1/x.js|script|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok",
+            "img.svg?1|img|resource|200|T|62|62|http/1.x||non-blocking|image/svg+xml| 000+++++0+0+++ ok",
+            "missing.css|link|resource|404|T|0|0|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+            "missing.htm|iframe|resource|404|T|4|4|http/1.x||non-blocking|text/html| 000+++++0+0+++ ok",
+            "missing.js|script|resource|404|T|0|0|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+            "missing.svg|img|resource|404|T|4|4|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "which-requests-4",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const log = []; await fetch('redir.txt').then(r => r.text()); await fetch('redir2.txt').then(r => r.text()); await fetch('redir.txt', {redirect: 'manual'}).then(r => log.push(r.type)); await W(300); return [log, ALL(), R().filter(e => nm(e.name) == 'redir.txt').map(e => [e.redirectStart > 0, e.redirectEnd > 0, e.fetchStart >= e.redirectEnd, e.startTime <= e.redirectStart])]; })()",
+          "value": [
+            [
+              "opaqueredirect"
+            ],
+            [
+              "redir.txt|fetch|resource|200|T|5|5|http/1.x||non-blocking|text/plain| 0+++++++0+0+++ ok",
+              "redir.txt|fetch|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok",
+              "redir2.txt|fetch|resource|200|T|5|5|http/1.x||non-blocking|text/plain| 0+++++++0+0+++ ok"
+            ],
+            [
+              [
+                true,
+                true,
+                true,
+                true
+              ],
+              [
+                false,
+                false,
+                true,
+                false
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cross-origin-1",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const f = u => fetch(u, {mode: 'cors'}).then(r => r.text()).catch(e => e.name); const log = []; log.push(await f(X + 'cors.txt')); log.push(await f(X + 'cors-tao.txt')); log.push(await f(X + 'cors-tao-star.txt')); log.push(await f(X + 'cors-tao-other.txt')); log.push(await f(X + 'cors-tao-list.txt')); log.push(await f(X + 'cors-tao-null.txt')); await f(X + 'nocors.txt'); await f(X + 'redir-tao.txt'); await f(X + 'redir-tao-back.txt'); await W(300); return [log, ALL()]; })()",
+          "value": [
+            [
+              "c",
+              "c",
+              "c",
+              "c",
+              "c",
+              "c"
+            ],
+            [
+              "X:cors-tao-list.txt|fetch|resource|200|T|1|1|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+              "X:cors-tao-null.txt|fetch|resource|200|0|0|0|||non-blocking|text/plain| 000+000000000+ ok",
+              "X:cors-tao-other.txt|fetch|resource|200|0|0|0|||non-blocking|text/plain| 000+000000000+ ok",
+              "X:cors-tao-star.txt|fetch|resource|200|T|1|1|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+              "X:cors-tao.txt|fetch|resource|200|T|1|1|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+              "X:cors.txt|fetch|resource|200|0|0|0|||non-blocking|text/plain| 000+000000000+ ok",
+              "X:nocors.txt|fetch|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok",
+              "X:redir-tao-back.txt|fetch|resource|200|0|0|0|||non-blocking|text/plain| 000+000000000+ ok",
+              "X:redir-tao.txt|fetch|resource|200|T|1|1|http/1.x||non-blocking|text/plain| 0+++++++0+0+++ ok"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cross-origin-2",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const m = document.createElement('img'); m.src = X + 'img.svg'; await new Promise(r => m.onload = r); const n = document.createElement('img'); n.src = X + 'img-tao.svg'; await new Promise(r => n.onload = r); const s = document.createElement('script'); s.src = X + 'a.js'; document.head.append(s); await new Promise(r => s.onload = r); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = X + 's.css'; document.head.append(l); await new Promise(r => l.onload = r); const fr = document.createElement('iframe'); fr.src = X + 'fr.htm'; document.body.append(fr); await new Promise(r => fr.onload = r); await W(500); return ALL(); })()",
+          "value": [
+            "X:a.js|script|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok",
+            "X:fr.htm|iframe|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok",
+            "X:img-tao.svg|img|resource|0|T|62|62|http/1.x||non-blocking|| 000+++++0+0+++ ok",
+            "X:img.svg|img|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok",
+            "X:s.css|link|resource|0|0|0|0|||non-blocking|| 000+000000000+ ok"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cross-origin-3",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fetch(X + 'cors.txt', {mode: 'no-cors'}).then(r => r.text()); await fetch(X + 'cors-tao.txt', {mode: 'no-cors'}).then(r => r.type); await fetch(X + 'cors.txt?2', {mode: 'no-cors'}).then(r => r.arrayBuffer()); await W(300); return ALL(); })()",
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "cross-origin-4",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const x = new XMLHttpRequest(); x.open('GET', X + 'cors.txt'); x.send(); await new Promise(r => x.onloadend = r); const y = new XMLHttpRequest(); y.open('GET', X + 'cors-tao.txt'); y.send(); await new Promise(r => y.onloadend = r); await W(300); return ALL(); })()",
+          "value": [
+            "X:cors-tao.txt|xmlhttprequest|resource|200|T|1|1|http/1.x||non-blocking|text/plain| 000+++++0+0+++ ok",
+            "X:cors.txt|xmlhttprequest|resource|200|0|0|0|||non-blocking|text/plain| 000+000000000+ ok"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "attributes-1",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fetch('t.txt?a').then(r => r.text()); const e = R()[0]; const proto = Object.getPrototypeOf(e); return [Object.prototype.toString.call(e), e instanceof PerformanceEntry, e instanceof PerformanceResourceTiming, typeof PerformanceResourceTiming, Object.keys(e), Object.keys(e.toJSON()), Object.getOwnPropertyNames(PerformanceResourceTiming.prototype).sort(), e.toJSON().entryType, JSON.stringify(e.toJSON()).length > 100, e.duration > 0, e.startTime > 0, e.name.endsWith('t.txt?a'), typeof e.serverTiming, Array.isArray(e.serverTiming), e.serverTiming && e.serverTiming.length, 'workerRouterEvaluationStart' in e, 'firstInterimResponseStart' in e, 'finalResponseHeadersStart' in e, 'contentType' in e, 'contentEncoding' in e, 'deliveryType' in e, [e.workerRouterEvaluationStart, e.workerCacheLookupStart, e.workerMatchedSourceType, e.workerFinalSourceType], e.toJSON().deliveryType, e.toJSON().workerMatchedSourceType]; })()",
+          "value": [
+            "[object PerformanceResourceTiming]",
+            true,
+            true,
+            "function",
+            [],
+            [
+              "name",
+              "entryType",
+              "startTime",
+              "duration",
+              "initiatorType",
+              "deliveryType",
+              "nextHopProtocol",
+              "renderBlockingStatus",
+              "contentType",
+              "contentEncoding",
+              "workerStart",
+              "workerRouterEvaluationStart",
+              "workerCacheLookupStart",
+              "workerMatchedSourceType",
+              "workerFinalSourceType",
+              "redirectStart",
+              "redirectEnd",
+              "fetchStart",
+              "domainLookupStart",
+              "domainLookupEnd",
+              "connectStart",
+              "secureConnectionStart",
+              "connectEnd",
+              "requestStart",
+              "responseStart",
+              "firstInterimResponseStart",
+              "finalResponseHeadersStart",
+              "responseEnd",
+              "transferSize",
+              "encodedBodySize",
+              "decodedBodySize",
+              "responseStatus",
+              "serverTiming"
+            ],
+            [
+              "connectEnd",
+              "connectStart",
+              "constructor",
+              "contentEncoding",
+              "contentType",
+              "decodedBodySize",
+              "deliveryType",
+              "domainLookupEnd",
+              "domainLookupStart",
+              "encodedBodySize",
+              "fetchStart",
+              "finalResponseHeadersStart",
+              "firstInterimResponseStart",
+              "initiatorType",
+              "nextHopProtocol",
+              "redirectEnd",
+              "redirectStart",
+              "renderBlockingStatus",
+              "requestStart",
+              "responseEnd",
+              "responseStart",
+              "responseStatus",
+              "secureConnectionStart",
+              "serverTiming",
+              "toJSON",
+              "transferSize",
+              "workerCacheLookupStart",
+              "workerFinalSourceType",
+              "workerMatchedSourceType",
+              "workerRouterEvaluationStart",
+              "workerStart"
+            ],
+            "resource",
+            true,
+            true,
+            true,
+            true,
+            "object",
+            true,
+            0,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            [
+              0,
+              0,
+              "",
+              ""
+            ],
+            "",
+            ""
+          ]
+        }
+      ]
+    },
+    {
+      "name": "attributes-2",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { try { new PerformanceResourceTiming(); return 'no error'; } catch (e) { return e.name + ': ' + e.message; } })()",
+          "value": "TypeError: Failed to construct 'PerformanceResourceTiming': Illegal constructor"
+        }
+      ]
+    },
+    {
+      "name": "attributes-3",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fetch('t.txt?b').then(r => r.text()); await fetch('t.txt?b').then(r => r.text()); const n = performance.getEntriesByName(O + 't.txt?b').length; const m = performance.getEntriesByName(O + 't.txt?b', 'resource').length; const k = performance.getEntriesByName(O + 't.txt?b', 'mark').length; const a = performance.getEntries().filter(e => e.entryType == 'resource').length; const times = performance.getEntriesByType('resource').map(e => e.startTime); const sorted = times.every((t, i) => i == 0 || times[i - 1] <= t); return [n, m, k, a >= 2, sorted]; })()",
+          "value": [
+            2,
+            2,
+            0,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    {
+      "name": "attributes-4",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fetch('gz.txt').then(r => r.text()); const e = R().find(e => e.name.endsWith('gz.txt')); return [e.transferSize > 0, e.encodedBodySize, e.decodedBodySize, e.contentEncoding, e.contentType]; })()",
+          "value": [
+            true,
+            3000,
+            3000,
+            "",
+            "text/plain"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "attributes-5",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fetch('t.txt?c').then(r => r.text()); const e = R().find(e => e.name.endsWith('t.txt?c')); return [e.fetchStart > 0, e.startTime <= e.fetchStart, e.responseEnd >= e.responseStart, e.responseStart > e.fetchStart, e.duration == e.responseEnd - e.startTime, e.startTime == e.fetchStart, e.fetchStart <= e.connectStart, e.fetchStart <= e.requestStart, e.requestStart <= e.responseStart, e.domainLookupStart <= e.domainLookupEnd, e.connectEnd <= e.requestStart]; })()",
+          "value": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    {
+      "name": "buffer-1",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const log = []; let full = 0; performance.addEventListener('resourcetimingbufferfull', () => full++); const go = async n => { for (let i = 0; i < n; i++) await fetch('t.txt?' + i).then(r => r.text()); }; await go(255); await W(100); log.push(['after 255', R().length, full]); performance.clearResourceTimings(); log.push(['cleared', R().length]); await go(10); log.push(['after 10', R().length]); return log; })()",
+          "value": [
+            [
+              "after 255",
+              250,
+              5
+            ],
+            [
+              "cleared",
+              0
+            ],
+            [
+              "after 10",
+              10
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "buffer-2",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const log = []; let full = 0; let onh = 0; performance.onresourcetimingbufferfull = () => onh++; performance.addEventListener('resourcetimingbufferfull', () => full++); performance.setResourceTimingBufferSize(3); const go = async n => { for (let i = 0; i < n; i++) await fetch('t.txt?z' + i).then(r => r.text()); }; await go(5); await W(100); log.push(['size 3, 5 loads', R().length, full, onh]); performance.setResourceTimingBufferSize(0); log.push(['size 0', R().length]); performance.clearResourceTimings(); await go(2); await W(100); log.push(['size 0, 2 loads', R().length, full]); performance.setResourceTimingBufferSize(10); await go(2); await W(100); log.push(['size 10', R().length, full]); log.push(typeof performance.onresourcetimingbufferfull, 'setResourceTimingBufferSize' in performance); return log; })()",
+          "value": [
+            [
+              "size 3, 5 loads",
+              3,
+              2,
+              2
+            ],
+            [
+              "size 0",
+              3
+            ],
+            [
+              "size 0, 2 loads",
+              0,
+              4
+            ],
+            [
+              "size 10",
+              2,
+              4
+            ],
+            "function",
+            true
+          ]
+        }
+      ]
+    },
+    {
+      "name": "buffer-3",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const log = []; performance.addEventListener('resourcetimingbufferfull', () => { log.push('full:' + R().length); performance.setResourceTimingBufferSize(100); }); performance.setResourceTimingBufferSize(2); for (let i = 0; i < 6; i++) await fetch('t.txt?y' + i).then(r => r.text()); await W(200); log.push(['final', R().length]); return log; })()",
+          "value": [
+            "full:2",
+            [
+              "final",
+              6
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "buffer-4",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const log = []; performance.addEventListener('resourcetimingbufferfull', () => { log.push('full:' + R().length); performance.clearResourceTimings(); }); performance.setResourceTimingBufferSize(2); for (let i = 0; i < 7; i++) await fetch('t.txt?x' + i).then(r => r.text()); await W(200); log.push(['final', R().length]); return log; })()",
+          "value": [
+            "full:2",
+            "full:2",
+            "full:2",
+            [
+              "final",
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observer-1",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "PerformanceObserver.supportedEntryTypes",
+          "value": [
+            "element",
+            "event",
+            "first-input",
+            "largest-contentful-paint",
+            "layout-shift",
+            "long-animation-frame",
+            "longtask",
+            "mark",
+            "measure",
+            "navigation",
+            "paint",
+            "resource",
+            "visibility-state"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observer-2",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await W(200); const got = []; await new Promise(r => { new PerformanceObserver((l, o, opt) => { got.push(['buffered', l.getEntries().map(e => nm(e.name) + '|' + e.initiatorType), opt.droppedEntriesCount]); r(); }).observe({type: 'resource', buffered: true}); }); return got; })()",
+          "value": [
+            [
+              "buffered",
+              [
+                "img.svg|img"
+              ],
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observer-3",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const got = []; const obs = new PerformanceObserver((l, o, opt) => { got.push(l.getEntries().map(e => nm(e.name)), l.getEntriesByType('resource').length, l.getEntriesByName(O + 't.txt?o1').length, opt.droppedEntriesCount); }); obs.observe({type: 'resource'}); await fetch('t.txt?o1').then(r => r.text()); await fetch('t.txt?o2').then(r => r.text()); await W(100); const rec = obs.takeRecords().length; obs.disconnect(); await fetch('t.txt?o3').then(r => r.text()); await W(100); return [got, rec, R().filter(e => e.name.includes('o3')).length]; })()",
+          "value": [
+            [
+              [
+                "t.txt?o1"
+              ],
+              1,
+              1,
+              0,
+              [
+                "t.txt?o2"
+              ],
+              1,
+              0,
+              null
+            ],
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observer-4",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const got = []; const obs = new PerformanceObserver(l => got.push(l.getEntries().length)); obs.observe({entryTypes: ['resource', 'mark']}); performance.mark('m'); await fetch('t.txt?e1').then(r => r.text()); await W(100); obs.disconnect(); return got; })()",
+          "value": [
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observer-5",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const got = []; let n = 0; const obs = new PerformanceObserver(async l => { got.push(l.getEntries().length); if (n++ < 3) await fetch('t.txt?loop' + n).then(r => r.text()); }); obs.observe({type: 'resource'}); await fetch('t.txt?loop0').then(r => r.text()); await W(500); obs.disconnect(); return [got, R().filter(e => e.name.includes('loop')).length]; })()",
+          "value": [
+            [
+              1,
+              1,
+              1,
+              1
+            ],
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observer-6",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const got = []; const obs = new PerformanceObserver((l, o, opt) => { got.push(['mark', l.getEntries().length, JSON.stringify(opt), typeof opt.droppedEntriesCount]); }); obs.observe({type: 'mark'}); performance.mark('a'); await W(50); performance.mark('b'); await W(50); const o2 = new PerformanceObserver((l, o, opt) => { got.push(['mixed', JSON.stringify(opt)]); }); o2.observe({entryTypes: ['mark', 'resource']}); performance.mark('c'); await W(50); performance.mark('d'); await W(50); return got; })()",
+          "value": [
+            [
+              "mark",
+              1,
+              "{\"droppedEntriesCount\":0}",
+              "number"
+            ],
+            [
+              "mark",
+              1,
+              "{}",
+              "undefined"
+            ],
+            [
+              "mark",
+              1,
+              "{}",
+              "undefined"
+            ],
+            [
+              "mixed",
+              "{\"droppedEntriesCount\":0}"
+            ],
+            [
+              "mark",
+              1,
+              "{}",
+              "undefined"
+            ],
+            [
+              "mixed",
+              "{}"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observer-7",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { performance.setResourceTimingBufferSize(1); await fetch('t.txt?d1').then(r => r.text()); await fetch('t.txt?d2').then(r => r.text()); await fetch('t.txt?d3').then(r => r.text()); await W(100); const got = []; await new Promise(r => { new PerformanceObserver((l, o, opt) => { got.push(l.getEntries().length, opt.droppedEntriesCount); r(); }).observe({type: 'resource', buffered: true}); }); return got; })()",
+          "value": [
+            1,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "name": "frames-1",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await W(500); return [ALL(), ALL(document.getElementById('f').contentWindow.performance.getEntriesByType('resource'))]; })()",
+          "value": [
+            [
+              "fr.htm|iframe|resource|200|T|77|77|http/1.x||non-blocking|text/html| 000+++++0+0+++ ok"
+            ],
+            [
+              "fimg.svg|img|resource|200|T|62|62|http/1.x||non-blocking|image/svg+xml| 000+++++0+0+++ ok"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "frames-2",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const f = document.getElementById('h'); f.src = 'fr2.htm'; await new Promise(r => f.onload = r); await W(300); const a = IDS(); f.contentWindow.location = 'fr3.htm'; await new Promise(r => f.onload = r); await W(300); const b = IDS(); f.contentWindow.location.href = 'fr4.htm'; await new Promise(r => f.onload = r); await W(300); const c = IDS(); const fr = document.createElement('iframe'); fr.src = 'fr5.htm'; document.body.append(fr); await new Promise(r => fr.onload = r); await W(300); const d = IDS(); return [a, b, c, d, IDS(f.contentWindow.performance.getEntriesByType('resource'))]; })()",
+          "value": [
+            [
+              "fr.htm|iframe",
+              "fr2.htm|iframe"
+            ],
+            [
+              "fr.htm|iframe",
+              "fr2.htm|iframe"
+            ],
+            [
+              "fr.htm|iframe",
+              "fr2.htm|iframe"
+            ],
+            [
+              "fr.htm|iframe",
+              "fr2.htm|iframe",
+              "fr5.htm|iframe"
+            ],
+            []
+          ]
+        }
+      ]
+    },
+    {
+      "name": "frames-3",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const f = document.getElementById('h'); f.src = 'fr-redir.htm'; await new Promise(r => f.onload = r); await W(300); return [ALL().filter(s => s.includes('fr')), nm(f.contentWindow.location.href)]; })()",
+          "value": [
+            [
+              "fr-redir.htm|iframe|resource|200|T|23|23|http/1.x||non-blocking|text/html| 0+++++++0+0+++ ok",
+              "fr.htm|iframe|resource|200|T|77|77|http/1.x||non-blocking|text/html| 000+++++0+0+++ ok"
+            ],
+            "fr2.htm"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "workers-1",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const w = new Worker('w.js'); const r = await new Promise(res => { w.onmessage = e => res(e.data); w.postMessage('go'); }); await W(300); return [r, IDS()]; })()",
+          "value": [
+            [
+              "wf.txt|fetch|resource",
+              "wx.txt|xmlhttprequest|resource"
+            ],
+            [
+              "w.js|other"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "workers-2",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const w = new Worker('w2.js'); const r = await new Promise(res => { w.onmessage = e => res(e.data); }); await W(300); return [r, IDS()]; })()",
+          "value": [
+            [
+              "imp.js|other"
+            ],
+            [
+              "w2.js|other"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "workers-3",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const w = new Worker('w3.js'); const r = await new Promise(res => { w.onmessage = e => res(e.data); }); return r; })()",
+          "value": [
+            1,
+            1,
+            "function",
+            [
+              "mark",
+              "measure",
+              "resource"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "server-timing",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { await fetch('st.txt').then(r => r.text()); await fetch(X + 'st-x.txt', {mode: 'cors'}).then(r => r.text()); await fetch(X + 'st-tao.txt', {mode: 'cors'}).then(r => r.text()); return R().map(e => [nm(e.name), e.serverTiming.map(s => [s.name, s.duration, s.description, Object.keys(s.toJSON()).join()].join(':'))]); })()",
+          "value": [
+            [
+              "X:st-tao.txt",
+              [
+                "db:1::name,duration,description"
+              ]
+            ],
+            [
+              "X:st-x.txt",
+              []
+            ],
+            [
+              "st.txt",
+              [
+                "db:53.5:Database:name,duration,description",
+                "cache:0:hit:name,duration,description",
+                "app:0::name,duration,description"
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exception-stack-1",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { let e; try { atob('***'); } catch (x) { e = x; } const d = Object.getOwnPropertyDescriptor(e, 'stack'); return [typeof e.stack, d && Object.keys(d).sort().join(), d && d.enumerable, d && d.configurable, d && ('value' in d ? 'data' : 'accessor'), e.hasOwnProperty('stack'), Object.getOwnPropertyNames(e).sort(), e.stack.split('\\n')[0], e.stack.split('\\n').length > 1, /^\\s+at /.test(e.stack.split('\\n')[1] || '')]; })()",
+          "value": [
+            "string",
+            "configurable,enumerable,get,set",
+            false,
+            true,
+            "accessor",
+            true,
+            [
+              "stack"
+            ],
+            "InvalidCharacterError: Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.",
+            true,
+            true
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exception-stack-2",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { const e = new DOMException('m', 'DataError'); return [e.hasOwnProperty('stack'), typeof e.stack, Object.getOwnPropertyNames(e), 'stack' in e]; })()",
+          "value": [
+            false,
+            "undefined",
+            [],
+            false
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exception-stack-3",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { let e; try { atob('***'); } catch (x) { e = x; } const s = e.stack; e.name = 'Other'; e.message = 'changed'; return [s.split('\\n')[0], e.stack.split('\\n')[0], String(e)]; })()",
+          "value": [
+            "InvalidCharacterError: Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.",
+            "InvalidCharacterError: Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.",
+            "InvalidCharacterError: Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exception-stack-4",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { let e; try { JSON.parse('{'); } catch (x) { e = x; } let d; try { document.body.insertBefore(document.body, document.body); } catch (x) { d = x; } return [d.name, d.stack.split('\\n')[0], e.stack.split('\\n')[0].slice(0, 30)]; })()",
+          "value": [
+            "HierarchyRequestError",
+            "HierarchyRequestError: Failed to execute 'insertBefore' on 'Node': The new child element contains the parent.",
+            "SyntaxError: Expected property"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exception-stack-5",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { function inner() { atob('***'); } function outer() { inner(); } let e; try { outer(); } catch (x) { e = x; } return e.stack.split('\\n').map(l => l.trim().replace(/\\(.*\\)/, '(U)').replace(/ http.*$/, ' U')).slice(0, 3); })()",
+          "value": [
+            "InvalidCharacterError: Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.",
+            "at inner (U)",
+            "at outer (U)"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exception-stack-6",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const e = await new Promise(r => { const req = new XMLHttpRequest(); req.open('GET', 'x'); req.send(); try { req.send(); } catch (x) { r(x); } }); return [e.name, e.stack.split('\\n')[0]]; })()",
+          "value": [
+            "InvalidStateError",
+            "InvalidStateError: Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exception-stack-7",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const e = await fetch('t.txt').then(r => r.text()).then(() => structuredClone(new DOMException('m', 'DataError'))); const f = await (async () => { try { await fetch('t.txt', {signal: AbortSignal.abort()}); } catch (x) { return x; } })(); const g = (() => { try { return structuredClone(() => 1); } catch (x) { return x; } })(); return [e.hasOwnProperty('stack'), f.name, f.hasOwnProperty('stack'), typeof f.stack, g.name, g.hasOwnProperty('stack'), typeof g.stack]; })()",
+          "value": [
+            false,
+            "AbortError",
+            true,
+            "string",
+            "DataCloneError",
+            true,
+            "string"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exception-stack-8",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { const e = Object.assign(new DOMException('m', 'DataError'), {}); Error.captureStackTrace(e); return [typeof e.stack, e.stack.split('\\n')[0]]; })()",
+          "value": [
+            "string",
+            "DataError: m"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exception-stack-9",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { const old = Error.stackTraceLimit; Error.stackTraceLimit = 0; let e; try { atob('***'); } catch (x) { e = x; } Error.stackTraceLimit = old; return [typeof e.stack, e.stack.split('\\n').length]; })()",
+          "value": [
+            "string",
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exception-stack-10",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(() => { let e; try { atob('***'); } catch (x) { e = x; } e.stack = 'mine'; const a = e.stack; delete e.stack; return [a, e.hasOwnProperty('stack'), typeof e.stack]; })()",
+          "value": [
+            "mine",
+            false,
+            "undefined"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observers-other-documents-1",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('d'); const got = []; let thrown = 'none'; try { const ro = new ResizeObserver(es => es.forEach(e => got.push([e.target.id, e.contentRect.width, e.contentRect.height, e.borderBoxSize[0].inlineSize, e.target.ownerDocument === f.contentDocument]))); ro.observe(el); } catch (e) { thrown = e.name + ': ' + e.message; } await W(300); return [thrown, got]; })()",
+          "value": [
+            "none",
+            [
+              [
+                "d",
+                50,
+                30,
+                50,
+                true
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observers-other-documents-2",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('d'); const got = []; let thrown = 'none'; try { const io = new IntersectionObserver(es => es.forEach(e => got.push([e.target.id, e.isIntersecting, e.intersectionRatio, Math.round(e.boundingClientRect.width), Math.round(e.boundingClientRect.height), Math.round(e.rootBounds.width), Math.round(e.rootBounds.height)])), {}); io.observe(el); } catch (e) { thrown = e.name + ': ' + e.message; } await W(300); return [thrown, got]; })()",
+          "value": [
+            "none",
+            [
+              [
+                "d",
+                true,
+                1,
+                50,
+                30,
+                400,
+                300
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observers-other-documents-3",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('e'); const got = []; const io = new IntersectionObserver(es => es.forEach(e => got.push([e.target.id, e.isIntersecting, e.intersectionRatio])), {root: f.contentDocument}); io.observe(el); await W(300); return got; })()",
+          "value": [
+            [
+              "e",
+              false,
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observers-other-documents-4",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const el = new DOMParser().parseFromString('<!DOCTYPE html><div id=p style=width:5px;height:5px>x</div>', 'text/html').getElementById('p'); const got = []; let thrown = 'none'; try { new ResizeObserver(es => got.push(es.length)).observe(el); } catch (e) { thrown = e.name; } let t2 = 'none'; try { new IntersectionObserver(es => got.push(['io', es.length, es[0].isIntersecting])).observe(el); } catch (e) { t2 = e.name; } await W(300); return [thrown, t2, got]; })()",
+          "value": [
+            "none",
+            "none",
+            [
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observers-other-documents-5",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const t = document.createElement('template'); t.innerHTML = '<div id=q style=width:5px;height:5px>x</div>'; const el = t.content.firstChild; const got = []; let thrown = 'none'; try { new ResizeObserver(es => got.push(es.length)).observe(el); } catch (e) { thrown = e.name; } let t2 = 'none'; try { new IntersectionObserver(es => got.push(['io', es.length, es[0].isIntersecting])).observe(el); } catch (e) { t2 = e.name; } await W(300); return [thrown, t2, got]; })()",
+          "value": [
+            "none",
+            "none",
+            [
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observers-other-documents-6",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('d'); const got = []; const ro = new ResizeObserver(es => es.forEach(e => got.push(e.contentRect.width))); ro.observe(el); await W(200); el.style.width = '80px'; await W(200); f.style.display = 'none'; await W(200); f.style.display = ''; await W(200); return got; })()",
+          "value": [
+            50,
+            80,
+            0,
+            80
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observers-other-documents-7",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('d'); const got = []; const ro = new ResizeObserver(es => es.forEach(e => got.push(e.contentRect.width))); ro.observe(el); await W(200); const adopted = document.adoptNode(el); document.body.append(adopted); await W(200); return got; })()",
+          "value": [
+            50
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observers-other-documents-8",
+      "viewport": [
+        400,
+        300
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => { const f = document.getElementById('f'); const el = f.contentDocument.getElementById('d'); const got = []; const ro = new ResizeObserver(es => got.push(es.length)); ro.observe(el); ro.unobserve(el); ro.observe(el); ro.disconnect(); const io = new IntersectionObserver(es => got.push('io')); io.observe(el); io.unobserve(el); return [got, io.takeRecords().length]; })()",
+          "value": [
+            [],
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

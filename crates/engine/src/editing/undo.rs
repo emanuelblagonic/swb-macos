@@ -3,7 +3,7 @@
 //! A unit is what one undo takes back: one command, or a run of typed text or
 //! of deletions. It has the changes of the DOM ([`Op`]) and the selections
 //! before and after. A change by a script stays out of the history: undo
-//! leaves out each op whose place such a change took away (ADR 0168). One
+//! leaves out each op whose place such a change took away (ADR 0073). One
 //! history serves all editing hosts of a document; a host takes back its own
 //! units only.
 
@@ -24,10 +24,10 @@ pub(crate) type Ends = (Boundary, Boundary);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum UnitKind {
     Typing,
-    /// A composition: its steps join.
-    Composition,
     Backspace,
     ForwardDelete,
+    /// A composition: its steps join.
+    Composition,
     /// Joins nothing.
     Command,
 }
@@ -82,9 +82,9 @@ impl History {
             && *size + bytes < MAX_BYTES / 4
             && match unit.kind {
                 UnitKind::Command => false,
-                UnitKind::Composition => true,
                 UnitKind::Typing => began.0 == began.1 && last.after == began,
                 UnitKind::Backspace | UnitKind::ForwardDelete => last.after == began,
+                UnitKind::Composition => true,
             }
         {
             last.after = unit.after;

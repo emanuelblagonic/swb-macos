@@ -46,6 +46,15 @@ fn body_element(dom: &Document, doc: NodeId) -> Option<NodeId> {
     })
 }
 
+/// The `body` element of the document (not a `frameset`): the element that
+/// the obsolete color members of `Document` use (Chromium 148: a document
+/// with a `frameset` has none).
+fn plain_body(dom: &Document, doc: NodeId) -> Option<NodeId> {
+    let html = html_element(dom, doc)?;
+    dom.element_children(html)
+        .find(|&c| dom.is_html_element(c, &local_name!("body")))
+}
+
 /// The first `head` child of the html element ("the head element").
 fn head_element(dom: &Document, doc: NodeId) -> Option<NodeId> {
     let html = html_element(dom, doc)?;
@@ -96,7 +105,7 @@ fn is_main(this: NodeId) -> bool {
 }
 
 /// The `is` option of `createElement`; a string in the place of the options
-/// means nothing (measured in Chromium 159).
+/// means nothing (measured in Chromium).
 fn is_option(options: DomStringOrElementCreationOptions) -> Option<swb_dom::LocalName> {
     match options {
         DomStringOrElementCreationOptions::ElementCreationOptions(options) => {
@@ -129,17 +138,16 @@ impl g::document::DocumentImpl for WebState {
         crate::editing::commands::enabled(cx, this, &name)
     }
 
-    /// False for every command, as in Chrome (measured).
-    fn query_command_indeterm(_cx: &mut Cx<'_>, _this: NodeId, _name: String) -> b::Result<bool> {
-        Ok(false)
+    fn query_command_indeterm(cx: &mut Cx<'_>, this: NodeId, name: String) -> b::Result<bool> {
+        crate::editing::commands::command_indeterm(cx, this, &name)
     }
 
     fn query_command_state(cx: &mut Cx<'_>, this: NodeId, name: String) -> b::Result<bool> {
         crate::editing::commands::command_state(cx, this, &name)
     }
 
-    fn query_command_supported(_cx: &mut Cx<'_>, _this: NodeId, name: String) -> b::Result<bool> {
-        Ok(crate::editing::commands::supported(&name))
+    fn query_command_supported(_cx: &mut Cx<'_>, this: NodeId, name: String) -> b::Result<bool> {
+        Ok(crate::editing::commands::supported(this, &name))
     }
 
     fn query_command_value(cx: &mut Cx<'_>, this: NodeId, name: String) -> b::Result<String> {
@@ -252,7 +260,7 @@ impl g::document::DocumentImpl for WebState {
 
     fn content_type(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
         if let Some(kind) = dom(cx.rt)?.xml_document(this) {
-            return Ok(kind.content_type.to_owned());
+            return Ok(kind.content_type.clone());
         }
         if !is_main(this) {
             return Ok("text/html".to_owned());
@@ -401,7 +409,7 @@ impl g::document::DocumentImpl for WebState {
 
     /// <https://dom.spec.whatwg.org/#dom-document-createelement>, for an
     /// HTML document: the name in ASCII lowercase, an element of the HTML
-    /// namespace.
+    /// namespace; the `is` option gives the element an `is` value (ADR 0035).
     fn create_element(
         cx: &mut Cx<'_>,
         this: NodeId,
@@ -415,7 +423,10 @@ impl g::document::DocumentImpl for WebState {
             ));
         };
         if let Some(kind) = dom(cx.rt)?.xml_document(this) {
-            // The name as it is; HTML elements in XHTML documents only.
+            // "If this is an HTML document or this's content type is
+            // application/xhtml+xml, then the HTML namespace; the name as
+            // it is, for an XML document (the lowercase is for HTML
+            // documents only)".
             let ns = if kind.content_type == "application/xhtml+xml" {
                 ns!(html)
             } else {
@@ -479,15 +490,77 @@ impl g::document::DocumentImpl for WebState {
     }
 
     /// `createCDATASection(data)`: "If this is an HTML document, then throw
-    /// a `NotSupportedError`". Departure: it throws in XML documents too,
-    /// because the arena has no `CDATASection` nodes (ADR 0173 section 5).
+    /// a `NotSupportedError`".
     /// <https://dom.spec.whatwg.org/#dom-document-createcdatasection>
-    fn create_cdata_section(cx: &mut Cx<'_>, this: NodeId, _data: String) -> b::Result<NodeId> {
-        let message = match dom(cx.rt)?.xml_document(this) {
-            Some(_) => "swb has no CDATASection nodes.",
-            None => "This operation is not supported for HTML documents.",
-        };
-        Err(Exception::dom("NotSupportedError", message))
+    fn create_cdata_section(cx: &mut Cx<'_>, this: NodeId, data: String) -> b::Result<NodeId> {
+        super::xml::create_cdata_section(cx, this, data)
+    }
+
+    fn create_processing_instruction(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        target: String,
+        data: String,
+    ) -> b::Result<NodeId> {
+        super::xml::create_processing_instruction(cx, this, target, data)
+    }
+
+    fn constructor(cx: &mut Cx<'_>) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        super::xml::new_document(cx)
+    }
+
+    /// `rootElement` of SVG: the document element if it is an `svg` element.
+    fn root_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
+        Ok(svg_root(dom(cx.rt)?, this))
+    }
+
+    fn xml_encoding(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<String>> {
+        super::xml::xml_encoding(cx, this)
+    }
+
+    fn xml_version(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<String>> {
+        super::xml::xml_version(cx, this)
+    }
+
+    fn create_expression(
+        cx: &mut Cx<'_>,
+        _this: NodeId,
+        expression: String,
+        resolver: Option<g::types::XPathNSResolver>,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::xpath::create_expression(cx, &expression, resolver)
+    }
+
+    fn create_ns_resolver(
+        cx: &mut Cx<'_>,
+        _this: NodeId,
+        node_resolver: swb_js::Value,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::xpath::create_ns_resolver(cx, node_resolver)
+    }
+
+    fn evaluate(
+        cx: &mut Cx<'_>,
+        _this: NodeId,
+        expression: String,
+        context_node: swb_js::Value,
+        resolver: Option<g::types::XPathNSResolver>,
+        type_: u16,
+        _result: Option<swb_js::Gc<swb_js::Object>>,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::xpath::evaluate_text(cx, &expression, context_node, resolver, type_)
+    }
+
+    fn set_xml_version(cx: &mut Cx<'_>, this: NodeId, value: Option<String>) -> b::Result<()> {
+        super::xml::set_xml_version(cx, this, value)
+    }
+
+    fn xml_standalone(cx: &mut Cx<'_>, this: NodeId) -> b::Result<bool> {
+        super::xml::xml_standalone(cx, this)
+    }
+
+    fn set_xml_standalone(cx: &mut Cx<'_>, this: NodeId, value: bool) -> b::Result<()> {
+        super::xml::set_xml_standalone(cx, this, value)
     }
 
     fn create_comment(cx: &mut Cx<'_>, this: NodeId, data: String) -> b::Result<NodeId> {
@@ -811,19 +884,6 @@ impl g::document::DocumentImpl for WebState {
 
     parent_node_methods!("Document");
 
-    fn constructor(cx: &mut Cx<'_>) -> b::Result<swb_js::Gc<swb_js::Object>> {
-        super::xml::new_document(cx)
-    }
-
-    fn create_processing_instruction(
-        cx: &mut Cx<'_>,
-        this: NodeId,
-        target: String,
-        data: String,
-    ) -> b::Result<NodeId> {
-        super::xml::create_processing_instruction(cx, this, target, data)
-    }
-
     fn parse_html_unsafe(cx: &mut Cx<'_>, html: String) -> b::Result<NodeId> {
         super::unsafe_html::parse_document(cx, &html)
     }
@@ -843,52 +903,52 @@ impl g::document::DocumentImpl for WebState {
     }
 
     fn fg_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-        let body = body_element(dom(cx.rt)?, this);
+        let body = plain_body(dom(cx.rt)?, this);
         Ok(members::attribute(cx, body, "text"))
     }
 
     fn set_fg_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
-        let body = body_element(dom(cx.rt)?, this);
+        let body = plain_body(dom(cx.rt)?, this);
         members::set_attribute(cx, body, "text", &value)
     }
 
     fn link_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-        let body = body_element(dom(cx.rt)?, this);
+        let body = plain_body(dom(cx.rt)?, this);
         Ok(members::attribute(cx, body, "link"))
     }
 
     fn set_link_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
-        let body = body_element(dom(cx.rt)?, this);
+        let body = plain_body(dom(cx.rt)?, this);
         members::set_attribute(cx, body, "link", &value)
     }
 
     fn vlink_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-        let body = body_element(dom(cx.rt)?, this);
+        let body = plain_body(dom(cx.rt)?, this);
         Ok(members::attribute(cx, body, "vlink"))
     }
 
     fn set_vlink_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
-        let body = body_element(dom(cx.rt)?, this);
+        let body = plain_body(dom(cx.rt)?, this);
         members::set_attribute(cx, body, "vlink", &value)
     }
 
     fn alink_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-        let body = body_element(dom(cx.rt)?, this);
+        let body = plain_body(dom(cx.rt)?, this);
         Ok(members::attribute(cx, body, "alink"))
     }
 
     fn set_alink_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
-        let body = body_element(dom(cx.rt)?, this);
+        let body = plain_body(dom(cx.rt)?, this);
         members::set_attribute(cx, body, "alink", &value)
     }
 
     fn bg_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-        let body = body_element(dom(cx.rt)?, this);
+        let body = plain_body(dom(cx.rt)?, this);
         Ok(members::attribute(cx, body, "bgcolor"))
     }
 
     fn set_bg_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
-        let body = body_element(dom(cx.rt)?, this);
+        let body = plain_body(dom(cx.rt)?, this);
         members::set_attribute(cx, body, "bgcolor", &value)
     }
 
@@ -904,58 +964,12 @@ impl g::document::DocumentImpl for WebState {
         Ok(())
     }
 
-    fn xml_standalone(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<bool> {
-        Ok(false)
-    }
-
     fn prerendering(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<bool> {
         Ok(false)
     }
 
     fn was_discarded(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<bool> {
         Ok(false)
-    }
-
-    fn xml_encoding(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<Option<String>> {
-        Ok(None)
-    }
-
-    fn xml_version(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<String>> {
-        let xml = dom(cx.rt)?.xml_document(this).is_some();
-        Ok(xml.then(|| "1.0".to_owned()))
-    }
-
-    fn root_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
-        Ok(svg_root(dom(cx.rt)?, this))
-    }
-
-    fn create_expression(
-        cx: &mut Cx<'_>,
-        _this: NodeId,
-        expression: String,
-        resolver: Option<g::types::XPathNSResolver>,
-    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
-        crate::xpath::create_expression(cx, &expression, resolver)
-    }
-
-    fn create_ns_resolver(
-        cx: &mut Cx<'_>,
-        _this: NodeId,
-        node_resolver: swb_js::Value,
-    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
-        crate::xpath::create_ns_resolver(cx, node_resolver)
-    }
-
-    fn evaluate(
-        cx: &mut Cx<'_>,
-        _this: NodeId,
-        expression: String,
-        context_node: swb_js::Value,
-        resolver: Option<g::types::XPathNSResolver>,
-        type_: u16,
-        _result: Option<b::Platform>,
-    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
-        crate::xpath::evaluate_text(cx, &expression, context_node, resolver, type_)
     }
 
     fn caret_range_from_point(
@@ -972,8 +986,9 @@ impl g::document::DocumentImpl for WebState {
         this: NodeId,
         x: f64,
         y: f64,
+        options: g::types::CaretPositionFromPointOptions,
     ) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
-        crate::caret::position_from_point(cx, this, x, y)
+        crate::caret::position_from_point(cx, this, x, y, options)
     }
 
     fn scrolling_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {

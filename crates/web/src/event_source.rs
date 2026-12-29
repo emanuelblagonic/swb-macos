@@ -1,5 +1,5 @@
 //! `EventSource` (HTML §9.2 "Server-sent events",
-//! <https://html.spec.whatwg.org/multipage/server-sent-events.html>; ADR 0165).
+//! <https://html.spec.whatwg.org/multipage/server-sent-events.html>; ADR 0072).
 //!
 //! The stream is the body of a `fetch()` request: the same loader, queue, cookies, CORS
 //! check and memory budget ([`crate::fetch::start_request`]), and a
@@ -10,7 +10,7 @@
 //! the listeners ran.
 //!
 //! - A response with the status 200 and the type `text/event-stream` opens the stream;
-//!   another one ends the object, as a CORS failure does (measured in Chromium 159).
+//!   another one ends the object, as a CORS failure does (measured in Chromium 148).
 //! - The end of a stream and a network error fire `error` and connect again after the
 //!   reconnection time (3 s, or the `retry` of the stream, at least [`MIN_RECONNECT`]).
 //! - **Replay.** A URL without a recorded response ends the object: another try cannot
@@ -23,18 +23,19 @@
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use swb_js::{Gc, HostData, Object, Runtime, Value, VmError, VmResult};
 use swb_net::{BodyEnd, Incoming, NetError, Reservation, Response, Url};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::event_loop::{Task, TaskKey, page_now};
-use crate::events::{Extra, TargetData, fire_at_object};
+use crate::events::TargetData;
 use crate::fetch::PendingBody;
 use crate::fetch::network::{self, NetBody};
 use crate::generated as g;
 use crate::generated::types::EventSourceInit;
-use crate::live_table::{Live, LiveTable, Place, state_of};
+use crate::live_table::{self, Live, LiveTable, Place, fire_plain, state_of};
 use crate::state::{WebState, engine, engine_mut, state, state_mut};
 
 const CONNECTING: u16 = 0;
@@ -42,7 +43,7 @@ const OPEN: u16 = 1;
 const CLOSED: u16 = 2;
 
 /// The reconnection time before a stream sets one, in milliseconds (measured in Chromium
-/// 159).
+/// 148).
 const RECONNECT: f64 = 3000.0;
 
 /// The shortest reconnection time, in milliseconds: `retry: 0` must not make a loop without
@@ -65,6 +66,17 @@ const PARTS_PER_TASK: usize = 16;
 /// The largest event: its data, or a line that has not ended. As the largest message of a
 /// `WebSocket`.
 const MAX_EVENT: usize = 64 << 20;
+
+/// A warning about a limit that a page can reach in a loop: the first ones go to `warn`, the
+/// rest to `debug`, so that 1,000 objects do not make 1,000 lines.
+fn warn_limited(message: std::fmt::Arguments<'_>) {
+    static WARNED: AtomicU32 = AtomicU32::new(0);
+    if WARNED.fetch_add(1, Ordering::Relaxed) < 20 {
+        log::warn!("{message}");
+    } else {
+        log::debug!("{message}");
+    }
+}
 
 // ----- The parser -----
 
@@ -118,7 +130,11 @@ impl Parser {
     }
 
     fn size(&self) -> usize {
-        self.line.capacity() + self.data.capacity() + self.last_event_id.len() + self.ready_size
+        self.line.capacity()
+            + self.data.capacity()
+            + self.kind.capacity()
+            + self.last_event_id.len()
+            + self.ready_size
     }
 
     fn next_message(&mut self) -> Option<Message> {
@@ -394,7 +410,9 @@ fn new_incoming(rt: &mut Runtime) -> VmResult<Result<Option<Arc<Incoming>>, ()>>
 /// Starts the request of `object`. A request that cannot start fails in a task.
 fn connect(rt: &mut Runtime, object: Gc<Object>) -> VmResult<()> {
     let request = if state(rt)?.event_sources.len() > MAX_SOURCES {
-        log::warn!("{MAX_SOURCES} EventSource objects are open: one more fails");
+        warn_limited(format_args!(
+            "{MAX_SOURCES} EventSource objects are open: one more fails"
+        ));
         None
     } else {
         request_of(source_mut(rt, object)?)
@@ -456,7 +474,9 @@ pub(crate) fn completed(
                     // Without a place for one more endless body the thread would stay
                     // away from the other requests of the page.
                     if !incoming.want_stream() && !incoming.is_done() {
-                        log::warn!("too many responses stream: an EventSource waits");
+                        warn_limited(format_args!(
+                            "too many responses stream: an EventSource waits"
+                        ));
                         incoming.cancel();
                         return reestablish(rt, &sources, id, &live);
                     }
@@ -497,9 +517,14 @@ pub(crate) fn completed(
     }
 }
 
+/// A response with the status 200 and the type `text/event-stream`. Another `charset` than
+/// UTF-8 fails too (measured in Chromium 148, `es-failures`: `charset=iso-8859-1` ends the
+/// object; `charset=utf-8` and a parameter `foo=bar` open it); the standard says nothing.
 fn is_event_stream(response: &Response) -> bool {
     let kind = response.headers.get("content-type").unwrap_or_default();
-    response.status == 200 && crate::mime::essence(kind) == "text/event-stream"
+    response.status == 200
+        && crate::mime::essence(kind) == "text/event-stream"
+        && crate::mime::charset(kind).is_none_or(|charset| charset.eq_ignore_ascii_case("utf-8"))
 }
 
 /// True for an error that another try gives again: a refused request, a CORS failure, a
@@ -594,21 +619,10 @@ fn shut(rt: &mut Runtime, object: Gc<Object>) -> VmResult<()> {
 
 /// Queues the task of the object `id`, unless one is queued.
 fn queue(rt: &mut Runtime, sources: &LiveTable, id: u64) -> VmResult<()> {
-    let Some(live) = sources.get(id) else {
-        return Ok(());
-    };
-    if !sources.mark_queued(id) {
-        return Ok(());
-    }
-    let now = page_now(rt);
-    let tasks = &mut state_mut(rt)?.event_loop.tasks;
-    let seq = tasks.take_seq();
-    let task = Task::EventSource {
+    live_table::queue(rt, sources, id, |id| Task::EventSource {
         id,
         reconnect: false,
-    };
-    tasks.push_for(live.doc, now, seq, task);
-    Ok(())
+    })
 }
 
 /// The wake-up of the runtime's loop came: the streams with bytes or an end get a task.
@@ -664,10 +678,6 @@ pub(crate) fn run_task(rt: &mut Runtime, id: u64, reconnect: bool) -> VmResult<(
     Ok(())
 }
 
-fn fire_plain(rt: &mut Runtime, object: Gc<Object>, kind: &str) -> VmResult<()> {
-    fire_at_object(rt, object, g::EVENT, kind, false, Extra::None).map(drop)
-}
-
 fn fire_message(rt: &mut Runtime, object: Gc<Object>, message: &Message) -> VmResult<()> {
     let origin = source_mut(rt, object)?.origin.clone();
     let data = b::to_js::string(rt, &message.data)?;
@@ -694,11 +704,7 @@ pub(crate) fn end(rt: &mut Runtime, realm: Option<u32>) {
         return;
     };
     let sources = Rc::clone(&app.event_sources);
-    let gone = match realm {
-        Some(realm) => sources.take_realm(realm),
-        None => sources.take_all(),
-    };
-    close_each(rt, gone);
+    close_each(rt, sources.take(realm));
 }
 
 /// Closes the objects of the current document whose request is in flight (the page stopped

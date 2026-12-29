@@ -140,7 +140,7 @@ impl Document {
     }
 
     /// The nodes that [`Document::get_element_by_id`] visits at most, for a
-    /// caller with a budget.
+    /// caller with a budget (the `XPath` function `id()`).
     pub(crate) fn id_lookup_work(&self, root: NodeId, id: &str) -> usize {
         let ids = self.ids.borrow();
         if ids.walked_at == self.generation && ids.walked.contains_key(&(root, id.to_owned())) {

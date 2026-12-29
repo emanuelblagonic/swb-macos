@@ -61,14 +61,9 @@ impl Fetcher for Sites {
     }
 }
 
-/// `document.referrer` of a page that a page of `site` opened: only macOS
-/// sends the header.
+/// `document.referrer` of a page that a page of `site` opened.
 fn referrer(site: &str) -> String {
-    if swb_net::SENDS_REFERRER {
-        format!("{site}/")
-    } else {
-        String::new()
-    }
+    format!("{site}/")
 }
 
 fn url(site: &str, path: &str, js: &str) -> String {

@@ -134,7 +134,7 @@ impl App {
     }
 
     /// True while the toolbar shows the zoom button.
-    fn zoom_button_shown(&self) -> bool {
+    pub(super) fn zoom_button_shown(&self) -> bool {
         super::toolbar::zoom_button_shown(self.window_size().width, self.page.zoom())
     }
 

@@ -104,8 +104,7 @@ mod item1_interface {
     //!
     //! What no test checks: Chromium's `getComputedStyle` of forms outside the 35, a window
     //! other than 1280 x 800 or 800 x 640 with the interface, the interface after a long play,
-    //! `conic-gradient()` and `-webkit-radial-gradient()` (both paint nothing in swb; the game
-    //! uses neither), and a page that Chromium would lay out with `ch` in `font-size-adjust`.
+    //! `-webkit-radial-gradient()` (paints nothing in swb; the game uses neither), and a page that Chromium would lay out with `ch` in `font-size-adjust`.
 
     use super::Named;
 
@@ -352,6 +351,7 @@ mod item3_strokes {
         ),
         (
             "crates/engine/tests/canvas_text.rs",
+            // Renamed in M26 step 7: `strokeText` draws since then.
             "stroke_text_and_stroke_draw",
         ),
         (

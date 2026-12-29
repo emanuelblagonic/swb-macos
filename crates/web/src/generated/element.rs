@@ -183,12 +183,6 @@ pub trait ElementImpl: b::Host {
     /// `DOMString getHTML(optional GetHTMLOptions options)`.
     fn get_html(cx: &mut b::Cx<'_>, this: b::NodeId, options: super::types::GetHTMLOptions) -> b::Result<String>;
 
-    /// `boolean checkVisibility(optional CheckVisibilityOptions options)`.
-    fn check_visibility(cx: &mut b::Cx<'_>, this: b::NodeId, options: super::types::CheckVisibilityOptions) -> b::Result<bool>;
-
-    /// `undefined scrollIntoViewIfNeeded(optional boolean centerIfNeeded)`.
-    fn scroll_into_view_if_needed(cx: &mut b::Cx<'_>, this: b::NodeId, center_if_needed: bool) -> b::Result<()>;
-
     /// `DOMRectList getClientRects()`.
     fn get_client_rects(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -215,6 +209,12 @@ pub trait ElementImpl: b::Host {
 
     /// `undefined scrollBy(unrestricted double x, unrestricted double y)`.
     fn scroll_by_2(cx: &mut b::Cx<'_>, this: b::NodeId, x: f64, y: f64) -> b::Result<()>;
+
+    /// `boolean checkVisibility(optional CheckVisibilityOptions options)`.
+    fn check_visibility(cx: &mut b::Cx<'_>, this: b::NodeId, options: super::types::CheckVisibilityOptions) -> b::Result<bool>;
+
+    /// `undefined scrollIntoViewIfNeeded(optional boolean centerIfNeeded)`.
+    fn scroll_into_view_if_needed(cx: &mut b::Cx<'_>, this: b::NodeId, center_if_needed: bool) -> b::Result<()>;
 
     /// `Promise<undefined> requestFullscreen(optional FullscreenOptions options)`.
     fn request_fullscreen(cx: &mut b::Cx<'_>, this: b::NodeId, options: super::types::FullscreenOptions) -> b::Result<swb_js::Gc<swb_js::Object>>;
@@ -1778,26 +1778,6 @@ fn op_get_html<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCa
     })
 }
 
-fn op_check_visibility<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Operation("Element", "checkVisibility"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::ELEMENT)?;
-        let v = rt.arg(call, 0);
-        let a0 = if v.is_undefined() { super::types::CheckVisibilityOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::CheckVisibilityOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(0))? };
-        let result = <H as ElementImpl>::check_visibility(&mut b::Cx::new(rt, call, super::ELEMENT), this, a0)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::Bool(result))?)
-    })
-}
-
-fn op_scroll_into_view_if_needed<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Operation("Element", "scrollIntoViewIfNeeded"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::ELEMENT)?;
-        let v = rt.arg(call, 0);
-        let a0 = if v.is_undefined() { true } else { b::convert::boolean(rt, v).map_err(|e| e.argument(0))? };
-        <H as ElementImpl>::scroll_into_view_if_needed(&mut b::Cx::new(rt, call, super::ELEMENT), this, a0)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
 fn op_get_client_rects<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Element", "getClientRects"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::ELEMENT)?;
@@ -1905,6 +1885,26 @@ fn op_scroll_by<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeC
         Ok(swb_js::Value::Undefined)
             }
         }
+    })
+}
+
+fn op_check_visibility<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Element", "checkVisibility"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { super::types::CheckVisibilityOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::CheckVisibilityOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(0))? };
+        let result = <H as ElementImpl>::check_visibility(&mut b::Cx::new(rt, call, super::ELEMENT), this, a0)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Bool(result))?)
+    })
+}
+
+fn op_scroll_into_view_if_needed<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Element", "scrollIntoViewIfNeeded"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { true } else { b::convert::boolean(rt, v).map_err(|e| e.argument(0))? };
+        <H as ElementImpl>::scroll_into_view_if_needed(&mut b::Cx::new(rt, call, super::ELEMENT), this, a0)?;
+        Ok(swb_js::Value::Undefined)
     })
 }
 

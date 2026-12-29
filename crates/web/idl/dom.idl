@@ -24,15 +24,17 @@
 // StaticRange, Range and `Document.createRange` since M10 sub-feature 9b-1
 // (section 5 of the standard, copied on 2026-11-14; ADR 0039; the contents
 // operations since 9b-3).
-// Document: `createCDATASection` always throws (swb has no CDATASection
-// nodes); the constructor, createProcessingInstruction,
-// DOMImplementation.createDocument and XMLDocument since ADR 0173;
+// Document has a constructor (`new Document()` makes an XML document),
+// `createCDATASection` and `createProcessingInstruction`, and
+// DOMImplementation has `createDocument` and XMLDocument exists (ADR 0069);
+// Document lacks the other members that the roadmap backlog lists;
 // Element has `slot`, `attachShadow`, `shadowRoot` and `assignedSlot` since
-// M10 sub-feature 5a (ADR 0036); `getHTML` and `setHTMLUnsafe` (HTML §8.5) since ADR 0173;
+// M10 sub-feature 5a (ADR 0036), `getHTML` and `setHTMLUnsafe` (HTML §8.5,
+// copied on 2026-12-27, M26 step 6; not `setHTML` and `part`);
 // the members of InnerHTML and
 // insertAdjacentHTML come from the DOM Parsing specification and sit on
 // Element (Chromium: Element has them, DocumentFragment does not);
-// ProcessingInstruction has only `target`. One departure: the
+// ProcessingInstruction has `target` and `sheet` (always null). One departure: the
 // `[Unscopable]` attributes of the ParentNode and ChildNode methods are
 // left out (the generator has no @@unscopables yet). Attr extends Node since
 // M12 feature 2, with swb's attributes still kept in their element (see
@@ -226,6 +228,12 @@ interface Document : Node {
   readonly attribute DocumentType? doctype;
   readonly attribute Element? documentElement;
 
+  // The members of the XML declaration (Chromium has them on every
+  // document; the standard has dropped them).
+  readonly attribute DOMString? xmlEncoding;
+  attribute DOMString? xmlVersion;
+  attribute boolean xmlStandalone;
+
   [SameObject] readonly attribute DOMImplementation implementation;
 
   // DOM has [CEReactions] on these two, but "create an element" with the
@@ -302,7 +310,7 @@ interface ShadowRoot : DocumentFragment {
 
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString innerHTML;
 
-  // HTML §8.5 "DOM parsing and serialization APIs" (copied on 2026-12-23,
+  // HTML §8.5 "DOM parsing and serialization APIs" (copied on 2026-12-27,
   // https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html).
   // `(TrustedHTML or DOMString)` is `DOMString`: swb has no Trusted Types.
   [CEReactions] undefined setHTMLUnsafe(DOMString html);
@@ -513,11 +521,10 @@ interface Text : CharacterData {
   readonly attribute DOMString wholeText;
 };
 
-// M20 step 2: the interface object and the prototype only. swb has no XML
-// documents (ADR 0028 section 3), and `createCDATASection` throws in an HTML
-// document, so no CDATASection node exists; the HTML parser makes Text nodes
-// of the CDATA sections of foreign content. The page scripts of YouTube
-// (ShadyDOM) patch `CDATASection.prototype`.
+// `CDATASection` nodes come from `createCDATASection` and the XML parser (ADR
+// 0069). The HTML parser makes Text nodes of the CDATA sections of foreign
+// content. The page scripts of YouTube (ShadyDOM) patch
+// `CDATASection.prototype`.
 [Exposed=Window]
 interface CDATASection : Text {
 };
@@ -525,7 +532,7 @@ interface CDATASection : Text {
 [Exposed=Window]
 interface ProcessingInstruction : CharacterData {
   readonly attribute DOMString target;
-  readonly attribute object? sheet; // CSSOM LinkStyle
+  readonly attribute object? sheet; // CSSOM LinkStyle; null: swb loads no style sheet from a PI
 };
 
 [Exposed=Window]

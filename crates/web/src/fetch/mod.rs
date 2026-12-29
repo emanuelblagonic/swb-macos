@@ -47,7 +47,6 @@ pub(crate) mod response;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
-use std::time::Instant;
 
 pub(crate) use body::utf8_text;
 
@@ -138,6 +137,17 @@ pub(crate) struct NetFacts {
     pub(crate) timing: Option<Box<swb_net::Timing>>,
     /// The response is that of another request (a preload): no entry.
     pub(crate) followed: bool,
+}
+
+/// How long [`crate::EngineHost::fetch_and_wait`] waits: a worker in milliseconds of page
+/// time, a document in what is left of the time of its task (a request of a document has
+/// no timeout of its own).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Wait {
+    /// A worker's `timeout`, in milliseconds of page time.
+    PageMillis(f64),
+    /// A document: at most this long.
+    Task(std::time::Duration),
 }
 
 /// The answer of [`crate::EngineHost::fetch_and_wait`].
@@ -279,6 +289,10 @@ pub(crate) fn complete(
     net: NetFacts,
 ) -> VmResult<()> {
     let load = take_load(rt, id, net)?;
+    // A response that the page cannot read has no entry (measured in
+    // Chromium 148: `fetch()` with `no-cors` to another origin), unlike an
+    // opaque-redirect response, which has an entry without details.
+    let load = load.filter(|_| kind != swb_net::ResponseKind::Opaque);
     // A streamed body makes its entry when it ends; the others now, before
     // any event or promise of the answer.
     let streams = state(rt)?
@@ -542,20 +556,24 @@ fn queue_local_as(rt: &mut Runtime, id: u64, local: Local) -> VmResult<()> {
 }
 
 /// Runs `request` and waits for the answer: a synchronous `XMLHttpRequest`. `timeout` is in
-/// milliseconds. A document waits no longer than its task may run. The Blob of a Blob URL comes with the answer, which has a copy of its
-/// bytes: it is held ([`crate::file_api::HeldBlobs`]), and the caller releases it when the copy is
-/// in the script heap.
+/// milliseconds (a worker). A document waits no longer than its task may run. The Blob of a
+/// Blob URL comes with the answer, which has a copy of its bytes: it is held
+/// ([`crate::file_api::HeldBlobs`]), and the caller releases it when the copy is in the script
+/// heap.
 pub(crate) fn fetch_and_wait(
     rt: &mut Runtime,
     request: swb_net::Request,
     timeout: Option<f64>,
 ) -> VmResult<(WaitedFetch, Option<crate::file_api::BlobBytes>)> {
     if request.url.scheme() != "blob" {
+        let wait = if crate::worker_global::is_worker(rt) {
+            timeout.map(Wait::PageMillis)
+        } else {
+            rt.deadline()
+                .map(|end| Wait::Task(end.saturating_duration_since(std::time::Instant::now())))
+        };
         let load = resource_load(rt, &request.url, "xmlhttprequest")?;
-        let limit = rt
-            .deadline()
-            .map(|end| end.saturating_duration_since(Instant::now()));
-        let answer = engine_mut(rt)?.fetch_and_wait(request, timeout, limit);
+        let answer = engine_mut(rt)?.fetch_and_wait(request, wait);
         if let WaitedFetch::Answer(completion) = &answer {
             let timing = completion.timing.clone();
             record(rt, Some(ResourceLoad { timing, ..load }))?;

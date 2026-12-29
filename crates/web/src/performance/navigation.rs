@@ -270,6 +270,37 @@ impl g::performance_resource_timing::PerformanceResourceTimingImpl for WebState 
         Ok(0.0)
     }
 
+    fn worker_router_evaluation_start(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+        Ok(0.0)
+    }
+
+    fn worker_cache_lookup_start(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+        Ok(0.0)
+    }
+
+    fn worker_matched_source_type(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+        Ok(String::new())
+    }
+
+    fn worker_final_source_type(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+        Ok(String::new())
+    }
+
+    fn server_timing(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<Gc<Object>>> {
+        let Some(r) = super::resource::of(cx.rt, this) else {
+            return Ok(Vec::new());
+        };
+        let realm = cx.realm();
+        let values = super::resource::server_timing_array(cx.rt, realm, &r.server_timing)?;
+        Ok(values
+            .into_iter()
+            .filter_map(|value| match value {
+                Value::Object(object) => Some(object),
+                _ => None,
+            })
+            .collect())
+    }
+
     fn redirect_start(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
         if let Some(r) = super::resource::of(cx.rt, this) {
             return Ok(r.redirect_start);

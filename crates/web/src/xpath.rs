@@ -1,5 +1,5 @@
 //! `document.evaluate()`, `XPathEvaluator`, `XPathExpression` and
-//! `XPathResult` (DOM §8, <https://dom.spec.whatwg.org/#xpath>; ADR 0173)
+//! `XPathResult` (DOM §8, <https://dom.spec.whatwg.org/#xpath>; ADR 0070)
 //! over [`swb_dom::xpath`].
 //!
 //! A result keeps node ids, not wrappers: an expression can find every node
@@ -9,7 +9,7 @@
 //! the moves, and an arena lives as long as the runtime. The attributes of a result
 //! are `Attr` objects from the start, because a later change of the element
 //! moves their places. The messages are Chromium's (measured in version
-//! 159, `crates/engine/tests/dom_members/xpath.html`).
+//! 148, `tools/probes/dom-xpath.json`).
 
 use std::rc::Rc;
 
@@ -82,9 +82,10 @@ struct ResultData {
     answer: Answer,
     /// The next node of an iterator.
     next: usize,
-    /// The generation of the DOM at the evaluation: an iterator is invalid
-    /// after a change.
-    generation: u64,
+    /// The document node of the context node, and its tree version at the
+    /// evaluation: an iterator is invalid after a change of that tree.
+    tree: NodeId,
+    version: u64,
     /// The document whose arena the ids are of, with its document node, which
     /// never moves.
     word: u64,
@@ -135,16 +136,36 @@ fn exception(error: Error, text: &str) -> Exception {
     }
 }
 
-/// Calls the resolver for `prefix`. An exception of the page's function is
-/// reported, and the prefix then has no namespace (measured).
+/// Calls the resolver for `prefix`. An exception of the page's function or
+/// of the getter of its `lookupNamespaceURI` is reported, and the prefix
+/// then has no namespace (measured, case `api`).
 fn look_up(rt: &mut Runtime, resolver: Gc<Object>, prefix: &str) -> VmResult<Option<String>> {
     let object = Value::Object(resolver);
     let (function, this) = if rt.callable(object)? {
         (object, Value::Undefined)
     } else {
         let key = rt.key_from_str("lookupNamespaceURI")?;
-        (rt.get_key(object, key)?, object)
+        let thrown = match rt.get_key(object, key) {
+            Ok(function) => return call_resolver(rt, resolver, function, object, prefix),
+            Err(VmError::Throw(value)) => value,
+            Err(VmError::Raise { kind, message }) => Value::Object(rt.new_error(kind, &message)?),
+            Err(other) => return Err(other),
+        };
+        b::keep(rt, thrown);
+        crate::errors::report_value(rt, thrown)?;
+        return Ok(None);
     };
+    call_resolver(rt, resolver, function, this, prefix)
+}
+
+/// Calls `function` of the resolver with `this` for `prefix`.
+fn call_resolver(
+    rt: &mut Runtime,
+    resolver: Gc<Object>,
+    function: Value,
+    this: Value,
+    prefix: &str,
+) -> VmResult<Option<String>> {
     if !rt.callable(function)? {
         return Ok(None);
     }
@@ -165,6 +186,29 @@ fn look_up(rt: &mut Runtime, resolver: Gc<Object>, prefix: &str) -> VmResult<Opt
             Ok(None)
         }
     }
+}
+
+/// The namespaces of `prefixes`, in order; the first prefix without one is
+/// a `NamespaceError` and the resolver is not asked for the later ones.
+fn look_up_all(
+    rt: &mut Runtime,
+    resolver: XPathNSResolver,
+    prefixes: &[String],
+    text: &str,
+    held: &mut usize,
+) -> b::Result<Vec<String>> {
+    let mut namespaces = Vec::with_capacity(prefixes.len());
+    for prefix in prefixes {
+        let Some(namespace) = look_up(rt, resolver.0, prefix)? else {
+            return Err(exception(Error::Namespace, text));
+        };
+        *held += namespace.len();
+        if *held > MAX_HELD {
+            return Err(exception(Error::TooComplex, text));
+        }
+        namespaces.push(namespace);
+    }
+    Ok(namespaces)
 }
 
 /// Compiles `text`; also the bytes that the expression holds.
@@ -188,17 +232,15 @@ fn compile(
     let xpath = match (resolver, parsed) {
         (Some(resolver), Ok(_)) if !prefixes.is_empty() => {
             let mut namespaces = std::collections::VecDeque::with_capacity(prefixes.len());
-            for prefix in &prefixes {
-                let Some(namespace) = look_up(rt, resolver.0, prefix)? else {
-                    return Err(exception(Error::Namespace, text));
-                };
-                held += namespace.len();
-                if held > MAX_HELD {
-                    return Err(exception(Error::TooComplex, text));
-                }
+            for namespace in look_up_all(rt, resolver, &prefixes, text, &mut held)? {
                 namespaces.push_back(namespace);
             }
             XPath::parse(text, &mut |_| namespaces.pop_front())
+        }
+        // The prefixes before a syntax error are looked up too (measured).
+        (Some(resolver), Err(Error::Syntax)) if !prefixes.is_empty() => {
+            look_up_all(rt, resolver, &prefixes, text, &mut held)?;
+            Err(Error::Syntax)
         }
         (_, parsed) => parsed,
     };
@@ -297,6 +339,9 @@ fn evaluate(
     let value = xpath
         .evaluate(dom(rt)?, node)
         .map_err(|error| exception(error, text))?;
+    let tree = match node {
+        XNode::Tree(node) | XNode::Attribute(node, _) => dom(rt)?.node_document(node),
+    };
     rt.check_time()?;
     let kind = match kind {
         ANY | 10.. => match value {
@@ -337,7 +382,14 @@ fn evaluate(
         kind,
         answer,
         next: 0,
-        generation: dom(rt)?.generation(),
+        tree,
+        // Only an iterator reads the version: asking for it starts the count
+        // of the arena's changes.
+        version: if matches!(kind, UNORDERED_ITERATOR | ORDERED_ITERATOR) {
+            dom(rt)?.tree_version(tree)
+        } else {
+            0
+        },
         word: b::word_of(crate::state::document_key(rt)?, NodeId::DOCUMENT),
     };
     let data = rt.alloc_host_data(data)?;
@@ -414,7 +466,7 @@ impl g::x_path_evaluator::XPathEvaluatorImpl for WebState {
         context_node: Value,
         resolver: Option<XPathNSResolver>,
         type_: u16,
-        _result: Option<Platform>,
+        _result: Option<Gc<Object>>,
     ) -> b::Result<Gc<Object>> {
         evaluate_text(cx, &expression, context_node, resolver, type_)
     }
@@ -426,7 +478,7 @@ impl g::x_path_expression::XPathExpressionImpl for WebState {
         this: Platform,
         context_node: Value,
         type_: u16,
-        _result: Option<Platform>,
+        _result: Option<Gc<Object>>,
     ) -> b::Result<Gc<Object>> {
         let xpath = Rc::clone(&b::glue::generic_data::<ExpressionData>(cx.rt, this)?.0);
         let realm = cx.realm();
@@ -467,7 +519,7 @@ fn object_of(cx: &mut Cx<'_>, found: Option<Found>) -> b::Result<Option<Gc<Objec
 fn is_invalid(rt: &Runtime, this: Platform) -> b::Result<bool> {
     let data = data(rt, this)?;
     Ok(matches!(data.kind, UNORDERED_ITERATOR | ORDERED_ITERATOR)
-        && data.generation != dom(rt)?.generation())
+        && data.version != dom(rt)?.tree_version(data.tree))
 }
 
 impl g::x_path_result::XPathResultImpl for WebState {

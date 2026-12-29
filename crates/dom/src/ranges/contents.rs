@@ -198,7 +198,12 @@ impl Document {
             },
             _ => return Err(DomError::InvalidNodeType),
         };
-        self.create_node_in(node, data)
+        let cdata = self.is_cdata_section(node);
+        let copy = self.create_node_in(node, data)?;
+        if cdata {
+            self.mark_cdata_section(copy);
+        }
+        Ok(copy)
     }
 
     /// A clone of `node` (with `deep` its subtree) for `out`.

@@ -2,7 +2,7 @@
 //! `canvas_2d.rs` (M18 step 4, ADR 0051 section 13): a face whose file is
 //! missing rejects `load()` and ends in `error`, the status and `ready`,
 //! text that needs a face starts its load, the faces of a frame document,
-//! `toDataURL` (PNG and JPEG, `data:,`, the taint check), `strokeText` and
+//! `toDataURL` (the PNG, `data:,`, the taint check), and `strokeText` and
 //! `stroke`.
 
 // Test helpers outside `#[test]` functions unwrap too.
@@ -211,28 +211,32 @@ fn to_data_url_of_a_canvas_without_a_context_is_charged_to_the_budget() {
 }
 
 #[test]
-fn the_set_lists_the_faces_of_the_rules() {
+fn the_set_is_a_set_of_faces_without_length_and_item() {
     on_page_thread(|| {
         let (mut page, _site) = open(FONTS);
         assert_eq!(
             answer(
                 &mut page,
-                "[typeof FontFace, typeof FontFaceSet, document.fonts === document.fonts, \
-                 [...document.fonts][0] === Array.from(document.fonts)[0], \
+                "(() => { const rule = Array.from(document.fonts)[0]; \
+                 return [typeof FontFace, document.fonts === document.fonts, \
+                 document.fonts[0], document.fonts.length, typeof document.fonts.item, \
                  Object.prototype.toString.call(document.fonts), \
                  (() => { try { document.fonts.add({}); } catch (e) { return e.name; } })(), \
-                 document.fonts.add([...document.fonts][0]) === document.fonts, \
-                 document.fonts.delete([...document.fonts][0])]"
+                 document.fonts.add(rule) === document.fonts, document.fonts.has(rule), \
+                 document.fonts.delete(rule), document.fonts.size]; })()"
             ),
             serde_json::json!([
                 "function",
-                "function",
                 true,
-                true,
+                null,
+                null,
+                "undefined",
                 "[object FontFaceSet]",
                 "TypeError",
                 true,
-                false
+                true,
+                false,
+                3
             ])
         );
     });
@@ -312,8 +316,9 @@ fn a_tainted_canvas_cannot_be_exported() {
     });
 }
 
-/// `strokeText` strokes the glyph outlines and `stroke()` the path (their
-/// pixels are checked in `canvas_api.rs` and `canvas_strokes.rs`).
+/// `strokeText` draws since M26 step 7 (ADR 0071; its pixels are checked in
+/// `canvas_text_paths.rs`) and leaves the current path alone; `stroke()`
+/// draws since M19 step 2 (ADR 0052; `canvas_strokes.rs`).
 #[test]
 fn stroke_text_and_stroke_draw() {
     on_page_thread(|| {

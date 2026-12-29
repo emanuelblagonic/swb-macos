@@ -41,7 +41,6 @@ use std::collections::{HashMap, HashSet};
 
 use swb_dom::NodeId;
 use swb_layout::{FragmentRef, Point, Rect, Size};
-
 use swb_text::FontContext;
 
 use super::DocumentState;

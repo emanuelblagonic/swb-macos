@@ -6,12 +6,12 @@ mod color;
 pub(crate) mod color_mix;
 mod effects;
 pub use color_mix::{ColorId, reset_color_table_warnings};
+mod conic;
 mod filter;
 mod font_variant;
 mod grid;
 #[macro_use]
 mod keywords;
-mod conic;
 mod length;
 mod mask;
 pub(crate) mod matrix4;

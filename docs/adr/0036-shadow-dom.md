@@ -640,6 +640,9 @@ Amended by ADR 0173 section 4: `getHTML()`, `setHTMLUnsafe()` and
   (`declarative-js-on`, `declarative-js-off`). No target needs them, and
   they bring `setHTMLUnsafe`, `parseHTMLUnsafe`, `getHTML` and the
   serialization of roots with them. Open question 7.
+- (M26 step 6 added the roots of scripts: `setHTMLUnsafe()`,
+  `Document.parseHTMLUnsafe()` and `getHTML()`. The parser of the page
+  still makes none; see "Amendment: M26 step 6" at the end.)
 
 ### 11. Scope and departures
 
@@ -650,8 +653,9 @@ scoping with `:host`, `:host()`, `:host-context()`, `::slotted()`,
 and `adoptedStyleSheets`; retargeting, `composedPath`, `relatedTarget`;
 `activeElement`, `:focus`, `:focus-within`, `delegatesFocus`, the Tab order.
 
-Out (backlog): declarative shadow roots and the HTML serialization of roots
-(`getHTML`, `setHTMLUnsafe`, `parseHTMLUnsafe`); `exportparts`; scoped custom
+Out (backlog): declarative shadow roots of the parser of the page (the
+roots and the HTML serialization of roots of scripts came with M26 step 6);
+`exportparts`; scoped custom
 element registries; `ElementInternals.shadowRoot`; `:has-slotted` (Chromium
 148: invalid); `slotchange` timing relative to Chromium's other microtasks
 beyond the measured cases; `@import` in constructed sheets (dropped, as
@@ -1856,3 +1860,166 @@ tests for each source of handlers (`event_fast_path.rs`), each checked with
 a mutation that removes the source; the two probe cases and their steps.
 (6) The probe file has 41 cases; three equal runs of the whole file; the
 only changes against the data are the two added cases.
+
+## Amendment: M26 step 6 (2026-12-27): declarative shadow roots of scripts, the view members, small members of `Document`
+
+M26 takes the DOM members that pages call without a test (roadmap "M25 to
+M29"). This step adds the declarative shadow roots of scripts (section 10
+stays as it is for the parser of the page), and with them the members that
+ask the layout of the page: `checkVisibility()`, `scrollIntoViewIfNeeded()`,
+the carets at a point, the `x` and `y` of images, and three small members
+of `Document`. The fork's code (swb-macos, commit 0d6be9d4) was the start;
+every value was measured again in Chromium 148 with
+`tools/probes/dom-view-members.json` (8 cases, 364 rows, three equal
+runs; `crates/engine/tests/dom_view_members.rs` compares swb with it).
+
+**Declarative shadow roots of scripts.** `Element.setHTMLUnsafe()`,
+`ShadowRoot.setHTMLUnsafe()` and `Document.parseHTMLUnsafe()` parse as
+`innerHTML` does (for a root, in the context of its host; an XML document
+gets the XML fragment parser of ADR 0069), and then
+`swb_dom::Document::attach_declarative_roots` turns `template` elements into
+shadow roots. The rules are Chromium's:
+
+1. `shadowrootmode` is `open` or `closed`, ASCII case-insensitive, not
+   trimmed. Another value, or the old attribute `shadowroot`, leaves an
+   ordinary template.
+2. `shadowrootdelegatesfocus`, `shadowrootclonable` and
+   `shadowrootserializable` are boolean attributes (`=false` counts). The
+   slot assignment is always named, and `shadowrootslotassignment`,
+   `shadowrootcustomelementregistry` and `shadowrootreferencetarget` mean
+   nothing (Chromium 148).
+3. The parent of the template must accept a shadow root (the 18 names of
+   `attachShadow()` and the custom element names); a template that is a child
+   of the fragment itself (`el.setHTMLUnsafe('<template shadowrootmode=open>')`,
+   also for a shadow root or a host that has a root) stays. Of the templates of
+   one host the first with a valid mode wins; the others stay as children.
+4. The contents of the template become the children of the root; templates
+   in the contents of other templates, and in the new roots, become roots
+   too. The pass is iterative: it collects the templates in tree order,
+   with the contents of each after the template, and attaches them in reverse
+   order (inner first), so that one document of nested templates adopts the
+   nodes once and 100,000 templates cost linear time. The parser limits the
+   depth of the tree (the cases `deep` and `deep light`: 300 nested roots
+   work; the limit is 512 elements in Chromium, 511 in the fragments of swb).
+5. The scripts of the markup are marked "already started" (no script runs).
+   `innerHTML`, `outerHTML`, `insertAdjacentHTML()`, `createContextualFragment()`
+   and `DOMParser` make no roots.
+6. `attachShadow()` on a host with a declarative root (the flag
+   `ShadowRootData::declarative`) of the same mode returns that root after
+   it removed the children and cleared the flag. The flags stay those of the
+   template, not those of the new options (measured). The other mode is a
+   `NotSupportedError` ("The requested mode does not match the existing
+   declarative shadow root's mode"; `AttachError::Mode`). A second call
+   is the old "already hosts a shadow tree".
+7. `parseHTMLUnsafe()` makes a document with the URL `about:blank`, no
+   window, `readyState` `complete` and the quirks mode of its markup.
+
+`getHTML({serializableShadowRoots, shadowRoots})` is `swb_dom::html_with_roots`:
+the children of the node as HTML, with the root of each element (also the
+node itself, written first) that is serializable (with the option) or that
+the list names, as `<template shadowrootmode="open|closed"` followed by
+`shadowrootdelegatesfocus`, `shadowrootserializable` and `shadowrootclonable`
+(in that order, each `=""`) and the children of the root. The root of a
+`ShadowRoot` that calls it is not written; a void element gives "". The list
+takes roots of any document; a value that is not a `ShadowRoot` is Chromium's
+`TypeError`. In an XML document `getHTML()` gives the XML serialization, as
+`innerHTML` does.
+
+**The view members** (CSSOM View). They run after a layout flush, through new
+methods of `EngineHost` (`visibility`, `caret_at`, `control_caret_rect`,
+`layout_origin`; `document/script_view.rs` and the end of `document/geometry.rs`
+of the engine).
+
+- `checkVisibility(options)`: true if the element has a box (not
+  `display: none` or `contents`, no ancestor with `display: none` or
+  `content-visibility: hidden`, not in a closed `details`, not an option of
+  a drop-down list); `checkOpacity` and `opacityProperty` (and
+  `checkVisibilityCSS` and `visibilityProperty`) are the same check: no
+  `opacity: 0` on the element or an ancestor (`visibility: visible`).
+  `contentVisibilityAuto` has no effect (the departure of the other
+  `content-visibility: auto` rows, ADR 0038 "7b"). The options are read in the
+  order of the dictionary's members; a primitive is a `TypeError`, `null`
+  means `{}`.
+- `scrollIntoViewIfNeeded(centerIfNeeded = true)`: on both axes, `true` is
+  "center if needed" (no scroll for a visible box, the nearest edge for a box
+  that is partly visible, else the center) and `false` is "nearest"; the
+  scrolls are instant (a new `ScrollAlign::CenterIfNeeded`).
+- `caretRangeFromPoint(x, y)` and `caretPositionFromPoint(x, y, {shadowRoots})`:
+  `null` outside the viewport and for a document that is not the window's.
+  The element at the point (`elementsFromPoint`) gives the position by
+  Chromium's descent (`script_caret_below`): a text control gives the control
+  with an offset in its value (`caretRangeFromPoint`: the place of the control
+  in its parent); a replaced element (an image, a frame, a video, a canvas,
+  an `svg` root, a drop-down list) gives the place before it, or after it when
+  the point is right of its middle; an element without children the start of
+  the element; any other element its child with the nearest box (the
+  vertical distance first; floats, absolutely positioned boxes and boxes that
+  are not visible do not count), then the same for that child, up to a text,
+  where the nearest caret stop of the nearest line is the answer. The descent
+  looks at 4,096 children per level and 64 levels. A position in a shadow tree
+  becomes the place before the host, except in the roots that `shadowRoots`
+  names (also closed ones); deep nests take the outermost host after 256
+  steps. A text control above its first or below its last line gives the
+  start or the end of its text (a `textarea`). `CaretPosition` has `offsetNode`,
+  `offset` and `getClientRect()` (the rectangle of the caret; for a control
+  the rectangle at the caret stop of its text, all zero for a control without
+  text, and an empty rectangle for a node that left the document).
+- `x` and `y` of `HTMLImageElement`: the border box as painted, with the
+  scroll offsets of scroll containers, the viewport scroll (not for a fixed
+  box) and sticky positioning, but not moved by transforms, cut to whole px
+  toward zero (a box at 10.6 px gives 10 and one at -0.5 px gives 0); 0 without a
+  box.
+
+**Small members of `Document`.** `lastModified` is "MM/DD/YYYY hh:mm:ss" in
+the time zone of the page. Chromium takes the time of the `Last-Modified`
+header of the response, and the current time without it (also for an invalid
+header, `about:blank`, `srcdoc`, `document.write()` and created documents);
+swb never reads the header, so it always gives the current time. `dir` is the
+`dir` of the `html` element, lowercased, if it is `ltr`, `rtl` or `auto`, else
+""; the setter writes the attribute as given (a document without an `html`
+element does nothing). `fgColor`, `linkColor`, `vlinkColor`, `alinkColor` and
+`bgColor` reflect `text`, `link`, `vlink`, `alink` and `bgcolor` of the `body`
+element; a `frameset` is no body element for them (get "", set nothing).
+
+**Departures (listed in the tests).** (1) `lastModified` ignores the
+`Last-Modified` header. (2) `checkVisibility()`: an `area` has a box in
+Chromium (true), none in swb; the content of an off-screen
+`content-visibility: auto` box is visible for `contentVisibilityAuto` (swb
+lays it out); a frame with `display: none` still has boxes for its own
+document. (3) The carets are only for the window's document (a frame's
+document gives `null`; Chromium gives positions in the frame); the descent
+ignores transforms and does not know `display: contents` children, and a
+point over text that another element covers is decided by the hit test, as in
+Chromium. (4) `setHTMLUnsafe()` in an XML document parses XML (ADR 0069);
+Chromium parses HTML. (5) Chromium does not restyle the links of the page when
+`linkColor` changes; swb applies the new color. (6) The depth limit of
+the fragment parser is 511 in swb, 512 in Chromium (`innerHTML` too).
+(7) A custom element with the `disabledFeatures: ['shadow']` static field
+still gets a declarative root (the check is in `attachShadow()` only).
+(8) The descent of the carets looks at 4,096 children per level (Chromium has
+no such cap), and finds the place of a child among its siblings by a walk,
+so a parent with 100,000 children costs a walk per call.
+
+**Cost.** The pass over the parsed tree allocates the list of templates once
+and visits each node once; an `attachShadow` and two moves per template. The
+carets and `checkVisibility()` flush the layout as `getBoundingClientRect()`
+does and then cost the ancestors of the element, or at most 4,096 children
+for each of at most 64 levels.
+
+**Tests.** `crates/engine/tests/dom_view_members.rs`, the unit tests of
+`crates/dom/src/shadow/declarative.rs`, the hostile cases `roots-*`
+(`tools/swbtools/hostile_cases/declarative_roots.py`: 100,000 nested
+templates, `setHTMLUnsafe()` in a loop on a tree of 20,000 elements,
+`getHTML()` of 20,000 nested roots, the view members in a loop on a large
+page). The probe rows of `shadow-dom.json` `api-surface` changed by the new
+members; `declarative-js-on` and `-off` stay backlog (the parser of the
+page).
+
+**Backlog.** The parser of the page with declarative roots (the layout cases
+`declarative-js-on` and `-off`); `Element.setHTML()` and the Sanitizer API;
+`Element.part`; `shadowrootcustomelementregistry` and scoped registries;
+`Last-Modified` in `lastModified`; `Document.clear()`, `captureEvents()` and
+`releaseEvents()`; the `x` and `y` of `SVGImageElement`; `dir` set by a
+script on the `html` element and `writing-mode: vertical-rl` in the layout (two
+rows of the first probe of this step did not match and were dropped: the `x`
+of an image after `documentElement.dir = 'rtl'` and in a vertical box).

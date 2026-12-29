@@ -14,7 +14,7 @@ use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
 use crate::color;
-use crate::{Canvas, DocumentCanvasState, MAX_PIXELS, MAX_SIDE, Pixmap, get};
+use crate::{ByteCharge, Canvas, DocumentCanvasState, MAX_PIXELS, MAX_SIDE, Pixmap, get};
 
 /// The work of encoding one pixel, in solid pixels (about 6 ns with the
 /// fast compression level).
@@ -24,7 +24,7 @@ const PIXEL_WORK: u64 = 3;
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
 /// The largest PNG that [`Canvas::to_png`] makes: 64 MiB.
-pub(crate) const MAX_PNG_BYTES: usize = 64 << 20;
+const MAX_PNG_BYTES: usize = 64 << 20;
 
 impl Canvas {
     /// The bitmap as a PNG file, or `None` if the canvas has no bitmap
@@ -32,30 +32,28 @@ impl Canvas {
     /// encoding, or the file would pass [`MAX_PNG_BYTES`] (the script gets
     /// `data:,` then).
     pub fn to_png(&self) -> Option<Vec<u8>> {
-        let bitmap = self.bitmap.as_ref()?;
-        let (width, height) = (self.width, self.height);
-        charge(&self.budget, width, height)?;
-        let data = bitmap.data();
-        encode(width, height, |y, row| {
-            for x in 0..width {
-                let p = get(data, width, x, y)?;
-                row.extend_from_slice(&color::straight(p));
-            }
-            Some(())
-        })
+        encode_pixmap(self.bitmap.as_ref()?, &self.budget)
     }
 
-    /// Charges the work of encoding the bitmap in another format (the caller
-    /// encodes); false when the task's work does not allow it.
-    pub fn encode_allowed(&self) -> bool {
-        charge(&self.budget, self.width, self.height).is_some()
+    /// Takes the work and the memory of encoding the bitmap as a JPEG or a
+    /// WebP (the caller encodes, `bytes_per_pixel` is the memory of the
+    /// encoder's copy); `None` (with the one warning) when the task's work or
+    /// the document's memory does not allow it. The memory comes back when
+    /// the charge is dropped.
+    pub fn encode_allowed(&self, bytes_per_pixel: u64) -> Option<ByteCharge> {
+        charge_lossy(&self.budget, self.width, self.height, bytes_per_pixel)
     }
 
     /// [`Canvas::encode_allowed`] for `pixels` that are not the canvas's
     /// bitmap (the drawing buffer of a WebGL context), which can have
     /// another size.
-    pub fn encode_allowed_of(&self, pixels: &Pixmap) -> bool {
-        charge(&self.budget, pixels.width(), pixels.height()).is_some()
+    pub fn encode_allowed_of(&self, pixels: &Pixmap, bytes_per_pixel: u64) -> Option<ByteCharge> {
+        charge_lossy(
+            &self.budget,
+            pixels.width(),
+            pixels.height(),
+            bytes_per_pixel,
+        )
     }
 
     /// The PNG of a transparent image of `width` by `height` pixels: what
@@ -120,6 +118,36 @@ fn charge(budget: &DocumentCanvasState, width: u32, height: u32) -> Option<()> {
         return None;
     }
     budget.spend_work(cost).then_some(())
+}
+
+/// The work of encoding one pixel as a JPEG or a lossless WebP, in solid
+/// pixels. Measured in a release build on 16.7 Mpx: a JPEG takes 15 ns a
+/// pixel (a gradient) to 35 ns (noise), a lossless WebP 3 ns to 7 ns, a PNG
+/// about 6 ns for [`PIXEL_WORK`] of 3. A task exports about 33 Mpx (a canvas
+/// of 5,800 x 5,800), in one second at most.
+const LOSSY_PIXEL_WORK: u64 = 8;
+
+/// [`charge`] for the JPEG and WebP encoders, which also hold a copy of the
+/// pixels while they run.
+fn charge_lossy(
+    budget: &DocumentCanvasState,
+    width: u32,
+    height: u32,
+    bytes_per_pixel: u64,
+) -> Option<ByteCharge> {
+    let pixels = u64::from(width) * u64::from(height);
+    let cost = pixels.saturating_mul(LOSSY_PIXEL_WORK);
+    if cost > budget.work_left() {
+        budget.note_skipped("an export of a bitmap");
+        return None;
+    }
+    let held = budget.charge(pixels.saturating_mul(bytes_per_pixel));
+    if held.is_none() {
+        budget.note_skipped("an export of a bitmap (memory)");
+        return None;
+    }
+    budget.spend_work(cost).then_some(())?;
+    held
 }
 
 /// The PNG file of `height` rows of `width` pixels. `fill(y, row)` appends

@@ -148,7 +148,9 @@ impl Images {
                     let pixels = self.pixels_of(key);
                     self.blobs.new_pixels = self.blobs.new_pixels.saturating_add(pixels);
                 } else {
-                    // The page has no room now; it can have some later.
+                    // The page has no room now; it can have some later. Until then a canvas
+                    // draws nothing of it (ADR 0065 section 3).
+                    log::warn!("image {key}: no room for its pixels; it is not drawn");
                     self.by_url.insert(key.clone(), ImageState::Packed(size));
                 }
             }

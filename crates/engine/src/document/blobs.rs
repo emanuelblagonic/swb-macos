@@ -8,9 +8,10 @@
 //! runs a script; another document gets it with its first task. The request takes the content along
 //! ([`swb_net::Request::blob`]): a script can revoke the URL after the load has started.
 //! That is when the element's fetch starts, which for a script or a module is at once, and
-//! for an image or a style sheet at the end of the task. Chrome 159 takes the content of an
-//! image at that time too (an image whose URL the same task revokes fires `error`), but
-//! that of a style sheet at once.
+//! for an image or a style sheet at the end of the task. Chromium 148 takes the content of an
+//! image in the microtask after `src` is set, and that of a style sheet at once (measured,
+//! cases `img-revoke` and `sheet-revoke`; `DEPARTURES` of `blob_sync_probe.rs`, row
+//! `img-revoke`: swb takes the image at the end of the task, after the microtasks).
 //!
 //! The bytes of the requests that are on their way count in a budget of [`MAX_BLOB_BODIES`]:
 //! one for the top-level document and one for all frame documents. Without it a page could
@@ -20,12 +21,15 @@
 
 use std::sync::Arc;
 
-use swb_net::{ByteBudget, Request, Reservation, Url};
+use swb_net::{ByteBudget, Destination, Request, Reservation, Url};
 use swb_web::BlobUrlStore;
 
 use super::DocumentState;
 
-/// The most bytes of blobs in requests: what the Blob URL store of a page can hold.
+/// The most bytes of blobs in requests that are on their way. The number is the same as
+/// `swb_web`'s `MAX_BLOB_URL_BYTES` (what the Blob URL stores keep alive), but the two
+/// bounds are independent: this one counts the copies that requests carry, which a
+/// revoked URL does not free.
 const MAX_BLOB_BODIES: usize = 256 << 20;
 
 /// The Blob URLs of a document.
@@ -69,7 +73,9 @@ impl DocumentState {
             return;
         };
         let mut reservation = None;
-        let body = urls.body(request.url.as_str(), |len| {
+        // A style sheet is fetched when its element is inserted: its URL can have gone since.
+        let revoked = request.destination == Destination::Style;
+        let body = urls.body(request.url.as_str(), revoked, |len| {
             reservation = usize::try_from(len)
                 .ok()
                 .and_then(|len| Reservation::new(&self.blobs.budget, len));

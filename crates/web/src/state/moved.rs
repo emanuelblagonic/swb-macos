@@ -50,6 +50,13 @@ fn node_slots() -> impl Iterator<Item = Slot> {
     .into_iter()
 }
 
+impl DocState {
+    /// True if `node` of this document went to another document.
+    pub(crate) fn moved_contains(&self, node: NodeId) -> bool {
+        self.moved.contains_key(&node)
+    }
+}
+
 /// True if `node` of the current document went to another document.
 pub(crate) fn has_moved(rt: &Runtime, node: NodeId) -> VmResult<bool> {
     let doc = &state(rt)?.doc;
@@ -170,7 +177,7 @@ pub(crate) fn move_node_state(
         }
         from.style_blocks.forget(old);
         from.io.forget_target(old);
-        from.ro.forget_target(old);
+        from.ro.forget_target(from.key, old);
         move_attr_objects(&mut from, to, old, new);
     }
     if !with_wrapper.is_empty() {

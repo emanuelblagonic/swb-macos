@@ -2,7 +2,7 @@
 //! formatting, for the text of the selection.
 //!
 //! <https://w3c.github.io/editing/docs/execCommand/#inline-formatting-command-definitions>
-//! with Chrome's elements and order (measured): an element that gives a
+//! with Chromium's elements and order (measured): an element that gives a
 //! conflicting value is split around the selection and loses it, its other
 //! content gets it back, and each run of selected siblings gets one new
 //! element.
@@ -191,7 +191,7 @@ fn family_text(families: &[FontFamily]) -> String {
 }
 
 /// The value of `prop` in a computed style.
-fn computed_value(prop: Prop, style: &ComputedStyle) -> String {
+pub(super) fn computed_value(prop: Prop, style: &ComputedStyle) -> String {
     let decoration = |line, name: &str| {
         if style.text_decoration_line.contains(line) {
             name.to_owned()
@@ -250,9 +250,7 @@ impl Cx<'_> {
         let e = self.dom().element(element).filter(|e| e.is_html())?;
         let name: &str = e.local_name();
         if prop == Prop::Link {
-            return (name == "a")
-                .then(|| e.attr("href").map(str::to_owned))
-                .flatten();
+            return (name == "a").then(|| e.attr("href").unwrap_or_default().to_owned());
         }
         if let Some(text) = e.attr("style") {
             let block = StyleDeclarations::parse(text, false);
@@ -336,10 +334,14 @@ impl Cx<'_> {
             return;
         };
         let prop = change.prop;
-        let wanted = match prop {
+        let mut wanted = match prop {
             Prop::Color | Prop::Background => plain_color(&change.value),
             _ => change.value.clone(),
         };
+        if prop == Prop::Background && wanted.ends_with(", 0)") {
+            // Transparent is no style.
+            prop.off().clone_into(&mut wanted);
+        }
         let mut changed = HashSet::new();
         for owner in self.owners(&chosen, |cx, e| {
             cx.own_value(e, prop)
@@ -699,6 +701,16 @@ impl Cx<'_> {
                 };
                 if rest.is_empty() {
                     block.remove_property(prop.css());
+                    // The rest of the expanded shorthand.
+                    for name in [
+                        "text-decoration-style",
+                        "text-decoration-color",
+                        "text-decoration-thickness",
+                    ] {
+                        if block.property_value(name) == "initial" {
+                            block.remove_property(name);
+                        }
+                    }
                 } else {
                     block.set_property(prop.css(), &rest.join(" "), "");
                 }
@@ -864,7 +876,9 @@ impl Cx<'_> {
                 return None;
             }
             let parent = dom.parent(first).filter(|&p| view.is_inline(p))?;
-            if view.is_named(parent, name) {
+            // With `styleWithCSS` the element that has only the run in it
+            // takes the style, whatever it is (measured).
+            if view.is_named(parent, name) || (self.css && dom.element(parent).is_some()) {
                 return Some(parent);
             }
             (first, last) = (parent, parent);
@@ -924,13 +938,13 @@ impl Cx<'_> {
     }
 
     /// Before the inline `node` moves into `block`: its text keeps the font
-    /// and the color that the page gave it (Chrome). The font of a heading
+    /// and the color that the page gave it (Chromium). The font of a heading
     /// or a `<pre>` is not one that the page gave. Returns the node to move:
     /// `node`, or an element around it.
     pub(crate) fn keep_look(&mut self, node: NodeId, block: NodeId) -> NodeId {
         let view = self.view();
         if view.is_named(block, "pre") {
-            // Text that joins a `<pre>` becomes a part of it (Chrome, measured).
+            // Text that joins a `<pre>` becomes a part of it (Chromium, measured).
             return node;
         }
         let source = view.block_of(node);
@@ -1030,8 +1044,35 @@ impl Cx<'_> {
         }
         match self.style_leaf() {
             Some(leaf) => self.effective(leaf, prop, &HashSet::new()),
-            None => prop.off().to_owned(),
+            // No text: the style of the host.
+            None => self
+                .styles
+                .and_then(|s| s.get(self.root))
+                .map_or_else(|| prop.off().to_owned(), |s| computed_value(prop, s)),
         }
+    }
+
+    /// How the selection has the value `on` of `prop`: all of its text, or
+    /// some of it (and not all). A caret has the value of the text before it
+    /// and what the next text gets.
+    pub(crate) fn has_value(&self, prop: Prop, on: &str) -> (bool, bool) {
+        let leaves = self.selected_leaves();
+        if self.is_collapsed() || leaves.is_empty() {
+            return (self.current_value(prop) == on, false);
+        }
+        let none = HashSet::new();
+        let (mut yes, mut no) = (false, false);
+        for leaf in leaves {
+            if self.effective(leaf, prop, &none) == on {
+                yes = true;
+            } else {
+                no = true;
+            }
+            if yes && no {
+                break;
+            }
+        }
+        (yes && !no, yes && no)
     }
 
     /// The node whose style the queries tell: the first selected text, or

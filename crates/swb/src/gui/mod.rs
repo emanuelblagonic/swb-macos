@@ -5,11 +5,13 @@ mod automation;
 #[cfg(target_os = "macos")]
 mod card;
 mod chrome;
+mod clipboard;
 mod command;
 mod compose;
 mod downloads;
 mod find;
 mod framelog;
+mod ime;
 mod input_batch;
 mod lock;
 #[cfg(target_os = "macos")]
@@ -31,15 +33,14 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use swb_automation::Automation;
 use swb_engine::{
-    ClockMode, CompositionStep, Cursor, FindStep, Modifiers, Page, PageClock, Pixmap, Size,
-    TextEdit, Url, ZoomStep,
+    ClockMode, Cursor, FindStep, Modifiers, Page, PageClock, Pixmap, Size, TextEdit, Url, ZoomStep,
 };
 use swb_net::Fetcher;
 use swb_text::FontContext;
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{
-    DeviceEvent, DeviceId, ElementState, Ime, KeyEvent, MouseScrollDelta, StartCause, WindowEvent,
+    DeviceEvent, DeviceId, ElementState, KeyEvent, MouseScrollDelta, StartCause, WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey, SmolStr};
@@ -249,6 +250,7 @@ pub(crate) fn run(
             dialogs: native.as_ref().map(mac::Native::dialogs),
             #[cfg(not(target_os = "macos"))]
             dialogs: None,
+            clipboard: clipboard::SharedClipboard::default(),
         },
         start_url,
     );
@@ -315,17 +317,10 @@ struct App {
     page_aux_pressed: [bool; 2],
     /// The pointer is over the window (a move since the last `CursorLeft`).
     pointer_inside: bool,
-    /// The system clipboard. `None` until the first use, and after a failed
-    /// open (the next use tries again).
-    clipboard: Option<arboard::Clipboard>,
-    /// The input method composes a text in the page.
-    composition: Composition,
+    /// The system clipboard, shared with the pages'.
+    clipboard: clipboard::SharedClipboard,
     /// Input came that can move the caret: [`App::place_candidates`].
     caret_moved: bool,
-    /// The place of the caret that the input method has.
-    caret_area: Option<swb_layout::Rect>,
-    /// Only keyboard layouts are allowed ([`App::sync_input_method`]).
-    only_layouts: bool,
     automation: Option<Automation>,
     /// The pointer move and the wheel delta that the current batch of
     /// window events left for its end (ADR 0040 section 1).
@@ -349,6 +344,13 @@ struct App {
     frame_log: FrameLog,
     /// The kept pixmaps of the frame (`None` before the first frame).
     composer: Option<Composer>,
+    /// The text that an input method composes in the page (`ime.rs`).
+    composition: ime::Composition,
+    /// The window allows input methods that show candidates (`ime.rs`).
+    ime_allowed: bool,
+    /// The area of the caret that the window last told the input method, in
+    /// device pixels.
+    caret_area: Option<swb_layout::Rect>,
     /// The window size in device pixels at the last `Resized` event.
     window_pixels: (u32, u32),
     /// The last `WindowEvent::Occluded` (the window is fully covered).
@@ -422,6 +424,7 @@ impl App {
     fn new(mut maker: PageMaker, start_url: Option<Url>) -> Self {
         let tabs = Tabs::new();
         let page = maker.make(tabs.slots.active_id());
+        let clipboard = maker.clipboard.clone();
         App {
             page,
             tabs,
@@ -444,11 +447,8 @@ impl App {
             page_pressed: false,
             page_aux_pressed: [false; 2],
             pointer_inside: false,
-            clipboard: None,
-            composition: Composition::None,
+            clipboard,
             caret_moved: false,
-            caret_area: None,
-            only_layouts: false,
             automation: None,
             batch: InputBatch::default(),
             drawn: None,
@@ -458,6 +458,9 @@ impl App {
             shown_cursor: ShownCursor::Unset,
             frame_log: FrameLog::new(),
             composer: None,
+            composition: ime::Composition::None,
+            ime_allowed: MAC,
+            caret_area: None,
             window_pixels: (1, 1),
             occluded: false,
             minimized: None,
@@ -664,158 +667,6 @@ impl App {
         }
     }
 
-    /// Text from an input method or a dead key: it goes to the focused field.
-    fn insert_composed(&mut self, text: &str) {
-        if text.chars().any(char::is_control) {
-            return;
-        }
-        // The event belongs to a composition that has just ended.
-        if self.sync_input_method() {
-            return;
-        }
-        if let Some(field) = self.toolbar.field() {
-            field.insert(text);
-            self.find_typed();
-        } else if self.page.has_editable_focus() {
-            self.composition = Composition::None;
-            self.page.compose(&CompositionStep::Commit(text.to_owned()));
-        }
-    }
-
-    /// The text that the input method composes: the focused field or the
-    /// editable content shows it.
-    /// winit sends an empty text before the end of each composition, with or
-    /// without a result: [`App::end_composition`] finds out which.
-    fn show_composed(&mut self, text: String) {
-        // The event belongs to a composition that has just ended.
-        if self.sync_input_method() {
-            return;
-        }
-        if let Some(field) = self.toolbar.field() {
-            field.set_composed(&text);
-            return;
-        }
-        if !self.page.has_editable_focus() {
-            return;
-        }
-        if !text.is_empty() {
-            self.composition = Composition::Shown;
-            self.page.compose(&CompositionStep::Update(text));
-        } else if self.composition == Composition::Shown {
-            self.composition = Composition::Ending;
-        }
-    }
-
-    /// Ends the composition because the user pressed the mouse or shows another
-    /// tab: the composed text stays where it is, and the input method starts
-    /// again.
-    fn finish_composition(&mut self) {
-        let mut ended = self.toolbar.finish_composition(false);
-        if std::mem::replace(&mut self.composition, Composition::None) != Composition::None {
-            self.page.finish_composition();
-            ended = true;
-        }
-        if ended {
-            self.find_typed();
-            #[cfg(target_os = "macos")]
-            self.restart_input_method();
-        }
-    }
-
-    /// Ends a composition whose field lost the focus or cannot be edited any
-    /// more, and allows input methods with candidates, except in a password
-    /// field: their window would show the password. Returns true if a
-    /// composition ended.
-    fn sync_input_method(&mut self) -> bool {
-        if !MAC {
-            return false;
-        }
-        let in_page = !self.toolbar.has_focus();
-        let mut ended = self.toolbar.finish_composition(true);
-        if self.composition != Composition::None && !(in_page && self.page.is_composing()) {
-            self.composition = Composition::None;
-            self.page.finish_composition();
-            ended = true;
-        }
-        if ended {
-            self.find_typed();
-            #[cfg(target_os = "macos")]
-            self.restart_input_method();
-        }
-        let password = in_page && self.page.is_password_focused();
-        if password != self.only_layouts {
-            self.only_layouts = password;
-            #[cfg(target_os = "macos")]
-            if let Some(gfx) = &self.gfx {
-                swb_macos::allow_only_layouts(&*gfx.window, password);
-            }
-        }
-        ended
-    }
-
-    /// Makes the input method forget what it composes. winit keeps its own copy
-    /// of the text, which it drops when the input methods go off.
-    #[cfg(target_os = "macos")]
-    fn restart_input_method(&self) {
-        if let Some(gfx) = &self.gfx {
-            swb_macos::discard_composition(&*gfx.window);
-            gfx.window.set_ime_allowed(false);
-            gfx.window.set_ime_allowed(true);
-        }
-    }
-
-    /// After the events of the input method: an empty text without a result
-    /// after it ended the composition.
-    fn end_composition(&mut self) {
-        if self.composition == Composition::Ending {
-            self.composition = Composition::None;
-            self.page.compose(&CompositionStep::Cancel);
-        }
-    }
-
-    /// Tells the input method where the caret is: its window with the
-    /// candidates goes there. Only macOS has input methods in the window
-    /// (`set_ime_allowed`).
-    fn place_candidates(&mut self) {
-        // A scroll or a script can move the field during a composition.
-        let composing = self.composition != Composition::None;
-        if !MAC || !(std::mem::take(&mut self.caret_moved) || composing) {
-            return;
-        }
-        let width = self.window_size().width;
-        let area = if self.toolbar.has_focus() {
-            self.toolbar.caret_area(self.page.fonts(), width)
-        } else if self.page.has_editable_focus() {
-            let area = self.page.caret_area();
-            area.map(|area| self.page_rect_in_window(area))
-        } else {
-            None
-        };
-        let scale = self.scale();
-        if let (Some(area), Some(gfx)) = (area, &self.gfx)
-            && self.caret_area != Some(area)
-        {
-            self.caret_area = Some(area);
-            gfx.window.set_ime_cursor_area(
-                PhysicalPosition::new(area.x * scale, area.y * scale),
-                PhysicalSize::new(area.width * scale, area.height * scale),
-            );
-        }
-    }
-
-    /// Pastes the clipboard into the page. A script gets the `paste` event
-    /// also where nothing is editable.
-    fn paste_into_page(&mut self) {
-        if !self.page.has_editable_focus() && !self.page.has_script_runtime() {
-            return;
-        }
-        let html = self.clipboard().and_then(|c| c.get().html().ok());
-        let text = self.paste();
-        if text.is_some() || html.is_some() {
-            self.page.paste(&text.unwrap_or_default(), html.as_deref());
-        }
-    }
-
     /// The modifiers for the event of a key that goes down (`pressed`) or up:
     /// those of the window, with the flag of the key itself set after its
     /// press and cleared after its release when it is a modifier key. winit
@@ -841,33 +692,21 @@ impl App {
         if text.is_empty() {
             return;
         }
-        let Some(clipboard) = self.clipboard() else {
-            return;
-        };
-        let result = if primary {
-            set_primary(clipboard, text)
-        } else {
-            clipboard.set_text(text)
-        };
-        if let Err(e) = result {
+        let result = self.clipboard.with(|clipboard| {
+            if primary {
+                set_primary(clipboard, text)
+            } else {
+                clipboard.set_text(text)
+            }
+        });
+        if let Some(Err(e)) = result {
             log::warn!("cannot copy to the clipboard: {e}");
         }
     }
 
     /// The text on the clipboard.
     fn paste(&mut self) -> Option<String> {
-        self.clipboard()?.get_text().ok()
-    }
-
-    /// The system clipboard. Opens it on first use; logs a warning and
-    /// returns `None` if it cannot be opened.
-    fn clipboard(&mut self) -> Option<&mut arboard::Clipboard> {
-        if self.clipboard.is_none() {
-            self.clipboard = arboard::Clipboard::new()
-                .map_err(|e| log::warn!("cannot open the clipboard: {e}"))
-                .ok();
-        }
-        self.clipboard.as_mut()
+        self.clipboard.with(|c| c.get_text().ok()).flatten()
     }
 
     /// The click count of a press at (x, y): 2 or 3 if it follows earlier
@@ -1184,29 +1023,23 @@ impl App {
             Command::Quit => event_loop.exit(),
             Command::Copy | Command::Cut => {
                 let cut = command == Command::Cut;
-                if self.page_takes(if cut { "x" } else { "c" }) {
-                    return;
-                }
-                let text = if let Some(field) = self.toolbar.field() {
+                if let Some(field) = self.toolbar.field() {
                     let text = field.selected_text().to_owned();
                     if cut {
                         field.delete_selection();
                     }
-                    text
-                } else if cut && self.page.has_editable_focus() {
-                    self.page.cut_selection()
+                    self.copy(text, false);
                 } else {
-                    self.page.copy_selection()
-                };
-                self.copy(text, false);
+                    self.page_takes(if cut { "x" } else { "c" });
+                }
+            }
+            // The key is the whole command in a page: it has the clipboard, and
+            // whether it took the text is not a reason to paste again.
+            Command::Paste if !self.toolbar.has_focus() => {
+                self.page_takes("v");
             }
             Command::Paste => {
-                if self.page_takes("v") {
-                    return;
-                }
-                if !self.toolbar.has_focus() {
-                    self.paste_into_page();
-                } else if let Some(text) = self.paste()
+                if let Some(text) = self.paste()
                     && let Some(field) = self.toolbar.field()
                 {
                     // The fields of the browser have one line.
@@ -1590,26 +1423,20 @@ impl App {
         }
     }
 
-    /// A key press while the page has the focus: copy, back and stop here;
-    /// the page handles focus navigation, activation and scrolling. While
-    /// a text field of the page has the focus, typed text, Backspace and
-    /// cut and paste go to the field.
+    /// A key press while the page has the focus. Typed text goes to the
+    /// editable content that has the focus; Backspace outside it goes back
+    /// in the history; Escape goes to the page and, if it does not handle
+    /// it, stops the load. Every other key, with the clipboard shortcuts
+    /// (Ctrl+C, Ctrl+X, Ctrl+V and the others, with Command on macOS), goes to
+    /// the page: it handles the focus navigation, the activation, the scrolling
+    /// and the editing keys, and its `copy`, `cut` and `paste` events come first.
     fn handle_page_key(&mut self, event: &KeyPress) {
         let modifiers = self.engine_modifiers();
-        let command = self.command_key();
         let editing = self.page.has_editable_focus();
+        // Ctrl+C, Ctrl+X, Ctrl+V and the other shortcuts of the clipboard go
+        // to the page as keys: its `copy`, `cut` and `paste` come first
+        // (`swb_engine::Page::set_clipboard`).
         match &event.logical_key {
-            Key::Character(c) if command && c.eq_ignore_ascii_case("c") => {
-                let text = self.page.copy_selection();
-                self.copy(text, false);
-            }
-            Key::Character(c) if editing && command && c.eq_ignore_ascii_case("x") => {
-                let text = self.page.cut_selection();
-                self.copy(text, false);
-            }
-            Key::Character(c) if editing && command && c.eq_ignore_ascii_case("v") => {
-                self.paste_into_page();
-            }
             // Typed text (also composed characters and Space) without
             // shortcut modifiers. On macOS, Option is how a keyboard writes
             // further characters (`@` on many layouts), not a shortcut.
@@ -1682,16 +1509,6 @@ impl App {
             if enabled { "on" } else { "off" }
         );
     }
-}
-
-/// The text that the input method composes in the page.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Composition {
-    None,
-    /// The page shows it.
-    Shown,
-    /// It ended; the result can follow.
-    Ending,
 }
 
 /// A move in the session history.
@@ -1960,7 +1777,7 @@ impl ApplicationHandler<UserEvent> for App {
             let _ = proxy.send_event(UserEvent::Screen);
         });
         let screen = match Screen::new(&window, wake) {
-            Ok(s) => s,
+            Ok(screen) => screen,
             Err(e) => {
                 log::error!("cannot show frames: {e}");
                 event_loop.exit();
@@ -2042,9 +1859,6 @@ impl ApplicationHandler<UserEvent> for App {
         self.choose_files();
         self.show_choices();
         self.end_composition();
-        if let Some(text) = self.page.take_clipboard_text() {
-            self.copy(text, false);
-        }
         let parked = self.pump_parked();
         self.follow_window_requests();
         self.save_downloads();
@@ -2067,7 +1881,7 @@ impl ApplicationHandler<UserEvent> for App {
             event_loop.exit();
             return;
         }
-        self.sync_input_method();
+        self.sync_ime();
         self.place_candidates();
         // A window that has no place for a frame yet wakes the loop when it does.
         let frame = self.frame_wanted() && self.gfx.as_mut().is_none_or(|gfx| gfx.screen.ready());
@@ -2144,6 +1958,7 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::ThemeChanged(theme) if BROWSER_UI => {
                 self.set_dark(theme == winit::window::Theme::Dark);
             }
+            WindowEvent::Ime(ime) => self.ime_event(ime),
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::KeyboardInput {
                 event,
@@ -2160,15 +1975,6 @@ impl ApplicationHandler<UserEvent> for App {
                 self.frame_log.counts_mut().keys += 1;
                 self.before_input(Input::Key);
                 self.handle_key(event_loop, &KeyPress::of(event));
-            }
-            WindowEvent::Ime(Ime::Commit(text)) => {
-                self.frame_log.counts_mut().keys += 1;
-                self.before_input(Input::Key);
-                self.insert_composed(&text);
-            }
-            WindowEvent::Ime(Ime::Preedit(text, _)) => {
-                self.before_input(Input::Key);
-                self.show_composed(text);
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.frame_log.counts_mut().moves += 1;

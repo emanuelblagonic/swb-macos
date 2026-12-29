@@ -73,6 +73,16 @@ number that the original repository gives to one of its own.
 | 0061 | [The GLSL ES 3.00 shader checker](0061-glsl-shader-checker.md) | 2026-12-21 | accepted, amended |
 | 0062 | [Pointer lock and modifier keys](0062-pointer-lock-and-modifier-keys.md) | 2026-12-22 | accepted, amended |
 | 0063 | [Page zoom](0063-page-zoom.md) | 2026-12-24 | accepted |
+| 0064 | [The referrer, Fetch Metadata and the refresh of pages](0064-referrer-and-fetch-metadata.md) | 2026-12-26 | accepted |
+| 0065 | [Synchronous XHR in a window, Blob URLs of subresources, blob images](0065-sync-xhr-blob-urls-blob-images.md) | 2026-12-26 | accepted |
+| 0066 | [Resource Timing, the `stack` of a `DOMException`, observers of other documents](0066-resource-timing-and-exception-stacks.md) | 2026-12-26 | accepted |
+| 0067 | [Rule lookup by the rarest class, initial values, Exif orientation, conic gradients, static positions](0067-rule-lookup-exif-conic-gradients-initial-values.md) | 2026-12-26 | accepted |
+| 0068 | [The raster on threads](0068-the-raster-on-threads.md) | 2026-12-27 | accepted |
+| 0069 | [XML documents, `CDATASection`, `XMLSerializer` and an XML parser](0069-xml-documents-serializer-and-parser.md) | 2026-12-27 | accepted |
+| 0070 | [XPath 1.0 (`document.evaluate()`)](0070-xpath-1-0.md) | 2026-12-27 | accepted |
+| 0071 | [The rest of the 2D canvas](0071-the-rest-of-the-2d-canvas.md) | 2026-12-27 | accepted |
+| 0072 | [`WebSocket`, `EventSource` and `BroadcastChannel`](0072-websocket-event-source-broadcast-channel.md) | 2026-12-28 | accepted (M27 steps 2 and 3: `WebSocket`, `EventSource`, `BroadcastChannel`) |
+| 0073 | [Editable content](0073-editable-content.md) | 2026-12-28 | accepted (M27 step 4: the core) |
 | 0162 | [The window on macOS](0162-macos-window.md) | 2026-12-22 | accepted |
 | 0163 | [Tabs and the browser UI on macOS](0163-browser-ui-macos.md) | 2026-12-22 | accepted |
 | 0164 | [The profile on macOS: history, bookmarks, cookies, downloads](0164-profile.md) | 2026-12-22 | accepted |

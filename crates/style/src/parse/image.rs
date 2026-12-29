@@ -386,9 +386,9 @@ fn parse_conic_position(p: &mut Parser<'_>) -> ParseResult<ConicPosition> {
             (degrees, CalcKind::Percentage) => {
                 Ok(ConicPosition::Percent(finite_degrees(degrees) / 360.0))
             }
-            (degrees, CalcKind::Angle | CalcKind::AnglePercentage) => {
-                Ok(ConicPosition::Degrees(finite_degrees(degrees)))
-            }
+            (degrees, CalcKind::Angle) => Ok(ConicPosition::Degrees(finite_degrees(degrees))),
+            // A sum of an angle and a percentage is invalid (Chromium 148,
+            // measured, case `cgs-computed-style` of `css-conic-gradient-style.json`).
             _ => Err(ParseError::Invalid),
         }
     })
@@ -728,9 +728,9 @@ mod tests {
                 Some(At::Percent(0.5))
             ]
         );
-        // Math functions, also with angles and percentages mixed.
+        // Math functions of angles or of percentages.
         let g = conic(
-            "conic-gradient(from calc(0.5turn), red calc(10% + 5%), blue calc(10% + 5deg), red calc(2 * 90deg))",
+            "conic-gradient(from calc(0.5turn), red calc(10% + 5%), blue calc(2 * 45deg), red calc(2 * 90deg))",
         );
         assert_eq!(g.from_deg, 180.0);
         let at: Vec<f64> = g
@@ -742,7 +742,7 @@ mod tests {
             })
             .collect();
         assert!((at[0] - 0.15).abs() < 1e-6, "{at:?}");
-        assert!((at[1] - 41.0 / 360.0).abs() < 1e-6, "{at:?}");
+        assert!((at[1] - 0.25).abs() < 1e-6, "{at:?}");
         assert!((at[2] - 0.5).abs() < 1e-6, "{at:?}");
         for bad in [
             "conic-gradient(red 10px, blue)",
@@ -751,6 +751,7 @@ mod tests {
             "conic-gradient(at 10px 20px from 10deg, red, blue)",
             "conic-gradient(circle, red, blue)",
             "conic-gradient(red calc(10px + 1%), blue)",
+            "conic-gradient(red calc(10% + 5deg), blue)",
             "conic-gradient(from 0deg,)",
             // As for the other gradients, no color interpolation method.
             "conic-gradient(in oklab, red, blue)",

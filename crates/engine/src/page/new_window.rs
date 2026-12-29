@@ -356,7 +356,7 @@ impl Page {
             return;
         }
         let (url, post, replace) = match what {
-            Destination::Reload if id == FrameId::TOP => return self.load_again(),
+            Destination::Reload if id == FrameId::TOP => return self.reload_by_script(),
             Destination::Reload => return,
             Destination::Url(url, post, replace) => (url, post, replace),
         };

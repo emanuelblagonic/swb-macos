@@ -3049,6 +3049,39 @@ the shell show no slowdown (the read-modify-write of 1,000 elements
 1,000 times 42 → 31 ms, case conversions 412 → 300 ms, the mapped
 arguments and the array pattern rows equal).
 
+### Element writes and typed array reads (M25 step 3a)
+
+The interpreter's `a[i] = v` and `a[0] = v` replace the value of a stored
+element without the general `put_value`, and `a[i]` of a typed array reads
+the element without the general `get_property` (ADR 0026 section 16; the idea
+is from the swb-macos fork). Five new `vm_bench` rows, and the rows around
+them, before and after on the same machine (`target/release/examples/vm_bench
+--only ROW`, alternating before and after, three rounds each, best of the
+best-of-5 of each run; the machine was busy with another agent's tests and
+the orchestrator's `just check`, load average 3 to 8, and the numbers of
+both sides moved by less than 1.5 % between rounds):
+
+| Row | Before (ms) | After (ms) | After / before |
+|---|---:|---:|---:|
+| `array: a[i] = a[i] + 1` over 1M elements, 5 passes | 276.9 | 240.9 | 0.87 |
+| `Uint8Array: a[i] = a[i] + 1` over 1M elements, 5 passes | 458.3 | 362.9 | 0.79 |
+| `Float64Array: a[i] = a[i] * 1.5` over 1M elements, 5 passes | 460.6 | 380.6 | 0.83 |
+| 4 x 4 matrix products in `Float32Array`s, 100k times | 552.0 | 462.7 | 0.84 |
+| 4 x 4 matrix products in an array, `a[0] = v`, 100k times | 27.6 | 20.8 | 0.75 |
+| `typed: sum a Float64Array of 1M elements` | 68.1 | 63.1 | 0.93 |
+| `typed: fill a Uint8Array of 1M elements` | 28.6 | 24.2 | 0.85 |
+| `for loop over 1M elements` (array reads, unchanged path) | 35.8 | 36.8 | 1.03 |
+| `fib(27)`, `o.x = o.x + o.y` (controls) | 30.0, 116.3 | 30.1, 112.2 | 1.00, 0.96 |
+
+The read of a typed array comes after the read of a dense array in the same
+instruction (two separate `if`s), and its function is out of line
+(`#[inline(never)]`): with `Option::or_else` in one expression, or the
+function inlined, the plain array read loop took 10 % and 5 % more time
+(36 to 40 ms), because the interpreter's big `match` is compiled
+differently. What stays is a 2 to 4 % loss on that one row, which the typed
+array and write rows pay back many times. Not run: the whole `just jsbench`
+(the machine was not idle).
+
 ### Global allocator (M8 11a2)
 
 jemalloc is the global allocator of `swb` and `swb-js` (ADR 0029; the
@@ -3585,3 +3618,32 @@ What is left is script: 71 % of the time of a frame of the aquarium with
 for JavaScript (ADR 0025). Link-time optimization over all crates
 (`lto = "fat"`, one codegen unit) did not help: the loop of the interpreter
 became 10 to 25 % slower.
+## The raster on threads (M25 step 5)
+
+Layers, copies and scaled images of 192 Ki pixels or more divide their
+rows among up to 6 threads (ADR 0068). Measured at the exit of M25 on a
+machine with 20 cores and a load average of 2 to 3 (nothing else ran;
+`out/m25/exit-measure.sh`), the commands A B A B:
+
+- `cargo test --release -p swb-paint --lib --no-run`, then with the printed
+  binary `taskset -c 0 BINARY time_of_a_scaled_canvas --ignored
+  --nocapture` (one thread: the number of threads follows the cores of the
+  process) and `BINARY time_of_a_scaled_canvas --ignored --nocapture`.
+  A canvas of 1024 x 1024 px scaled to a window of 2560 x 1636 px (the fast
+  path, the first of five runs left out): 10.0 to 10.5 ms on one core, 2.7
+  to 3.1 ms on all (3.4 times); the general path takes 39.2 to 40.4 ms in
+  both. Step 5's own runs at a load of 8 to 80 gave the same numbers.
+- `cargo test --release -p swb-paint --lib
+  parallel::tests::time_of_bands -- --ignored --nocapture`: the general path
+  in one pass against bands, 1280 x 818 px: 9.9 ms and 2.8 ms; 2560 x 1636 px:
+  39.5 ms and 9.3 ms (the second and third of three runs). The bands are off
+  (the pixels differ by one level).
+- `swbtools perf --swb BINARY --runs 5 bbc ars-technica youtube-watch`,
+  the binary of step 4 (9a7415f8) against that of step 5, two rounds: the
+  raster stage (1280 x 800 px) of bbc 1.51 and 1.50 ms against 1.40 and
+  1.34 ms, ars-technica 2.53 and 2.52 against 2.48 and 2.45 ms,
+  youtube-watch 1.48 and 1.49 against 1.14 and 1.10 ms; the other stages
+  within 0.2 ms. These pages have no layer of 192 Ki pixels or more, so the
+  threads do not start; the shorter raster comes from another part of step
+  5 (the image paths of `image_fast.rs` are the likely one; not traced).
+  `just snapshot` before and after: byte equal.

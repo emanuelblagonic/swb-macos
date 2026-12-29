@@ -64,7 +64,7 @@ pub trait Fetcher: Send + Sync {
     }
 
     /// Returns what opens the WebSocket connections, if the fetcher has a
-    /// network (ADR 0165). `None` (the default, and a replay): every
+    /// network (ADR 0072). `None` (the default, and a replay): every
     /// connection fails at once. A fetcher that wraps another one passes the
     /// dialer of the inner fetcher.
     fn socket_dialer(&self) -> Option<&SocketDialer> {
@@ -287,6 +287,8 @@ mod tests {
     #[derive(Default)]
     struct MockFetcher {
         routes: HashMap<String, (u16, Option<String>)>,
+        /// The `Referrer-Policy` header of the answer at a URL.
+        policies: HashMap<String, String>,
         log: Mutex<Vec<Request>>,
     }
 
@@ -315,6 +317,9 @@ mod tests {
             let mut headers = Headers::new();
             if let Some(location) = location {
                 headers.append("Location", location);
+            }
+            if let Some(policy) = self.policies.get(key.as_str()) {
+                headers.append("Referrer-Policy", policy);
             }
             Ok(Response {
                 url: request.url.clone(),
@@ -360,6 +365,62 @@ mod tests {
         assert!(location_url(&current, &response(&["/a", "/b"])).is_err());
         let same = location_url(&current, &response(&["/a", "/a"])).unwrap();
         assert_eq!(same.unwrap().as_str(), "https://a.test/a");
+    }
+
+    /// What the hops of a request send as `Referer`, as the last hop notes it (`SentReferrer`).
+    fn referrers_of(request: Request, fetcher: &MockFetcher) -> (Vec<Option<String>>, crate::Sent) {
+        let slot = Arc::new(crate::SentReferrer::default());
+        let mut request = request;
+        request.sent_referrer = Some(Arc::clone(&slot));
+        fetch_following_redirects(fetcher, request).unwrap();
+        let sent = fetcher.log().iter().map(Request::referrer_header).collect();
+        (sent, slot.get())
+    }
+
+    #[test]
+    fn a_redirect_does_not_bring_back_what_an_earlier_hop_took_away() {
+        // The page is at https://a.test/page?x. The first hop goes to another origin and gets
+        // its origin; the second goes back to the page's origin and cannot get more.
+        let fetcher = MockFetcher::default()
+            .route("https://b.test/r", 302, Some("https://a.test/back"))
+            .route("https://a.test/back", 200, None);
+        let mut request = Request::get(url("https://b.test/r"), Destination::Image);
+        request.set_client(
+            Some(url("https://a.test/page?x#frag")),
+            ReferrerPolicy::default(),
+        );
+        let (sent, last) = referrers_of(request, &fetcher);
+        assert_eq!(
+            sent,
+            [
+                Some("https://a.test/".to_owned()),
+                Some("https://a.test/".to_owned())
+            ]
+        );
+        assert_eq!(last, crate::Sent::Header("https://a.test/".to_owned()));
+    }
+
+    #[test]
+    fn a_redirect_can_tighten_the_policy_and_not_loosen_it() {
+        let headers_for = |policy: &str| {
+            let mut fetcher = MockFetcher::default();
+            fetcher
+                .policies
+                .insert("https://a.test/1".to_owned(), policy.to_owned());
+            fetcher
+                .route("https://a.test/1", 302, Some("/2"))
+                .route("https://a.test/2", 200, None)
+        };
+        let mut request = Request::get(url("https://a.test/1"), Destination::Image);
+        request.set_client(Some(url("https://a.test/page")), ReferrerPolicy::UnsafeUrl);
+        let (sent, _) = referrers_of(request, &headers_for("no-referrer"));
+        assert_eq!(sent, [Some("https://a.test/page".to_owned()), None]);
+        // A policy that is looser than the first reduction brings nothing back.
+        let mut request = Request::get(url("https://a.test/1"), Destination::Image);
+        request.set_client(Some(url("https://a.test/page")), ReferrerPolicy::Origin);
+        let (sent, last) = referrers_of(request, &headers_for("unsafe-url"));
+        assert_eq!(sent, vec![Some("https://a.test/".to_owned()); 2]);
+        assert_eq!(last, crate::Sent::Header("https://a.test/".to_owned()));
     }
 
     #[test]

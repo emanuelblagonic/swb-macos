@@ -64,7 +64,7 @@ section 3; messages with transfer; errors; `terminate`; nested workers.
 Out of scope: `SharedWorker`, service workers, worklets,
 `SharedArrayBuffer` and `Atomics.wait`, `OffscreenCanvas` and
 `requestAnimationFrame` in workers, Media Source Extensions in workers,
-`FileReaderSync`, `BroadcastChannel`, `WebSocket`, Content Security
+`FileReaderSync`, `BroadcastChannel`, `WebSocket` (both since M27, ADR 0072), Content Security
 Policy (swb has none, so `worker-src` does nothing).
 
 Amended: `OffscreenCanvas` with a 2D context is in workers since ADR

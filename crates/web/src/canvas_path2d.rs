@@ -38,6 +38,17 @@ pub(crate) fn path_of(rt: &Runtime, value: Value) -> Option<Rc<Path2d>> {
         .map(|data| Rc::clone(&data.0))
 }
 
+/// The path of the `Path2D` that `this` is.
+fn path_of_this(rt: &Runtime, this: &Platform) -> Option<Rc<Path2d>> {
+    let swb_js::HostData::Generic(handle) = this.data else {
+        return None;
+    };
+    rt.heap()
+        .generic::<PathData>(handle)
+        .ok()
+        .map(|data| Rc::clone(&data.0))
+}
+
 /// Adds commands to the path of `this` and charges the memory to the heap.
 fn add(rt: &mut Runtime, this: Platform, f: impl FnOnce(&mut Path2d)) -> b::Result<()> {
     let swb_js::HostData::Generic(handle) = this.data else {
@@ -59,11 +70,16 @@ fn finite(values: &[f64]) -> bool {
     values.iter().all(|v| v.is_finite())
 }
 
-/// A corner radius of `roundRect`: a number, or a `DOMPointInit`.
-fn read_radius(rt: &mut Runtime, value: Value) -> b::Result<(f64, f64)> {
+/// A corner radius of `roundRect`: a number (`.2` is false), or a
+/// `DOMPointInit` (`.2` is true; so `undefined` and `null` are the point 0,
+/// 0, measured).
+fn read_radius(rt: &mut Runtime, value: Value) -> b::Result<(f64, f64, bool)> {
+    if matches!(value, Value::Undefined | Value::Null) {
+        return Ok((0.0, 0.0, true));
+    }
     let Value::Object(object) = value else {
         let r = b::convert::unrestricted_double(rt, value)?;
-        return Ok((r, r));
+        return Ok((r, r, false));
     };
     let member = |rt: &mut Runtime, name: &str| -> b::Result<f64> {
         let key = rt.key_from_str(name)?;
@@ -73,16 +89,32 @@ fn read_radius(rt: &mut Runtime, value: Value) -> b::Result<(f64, f64)> {
         }
         b::convert::unrestricted_double(rt, v)
     };
-    Ok((member(rt, "x")?, member(rt, "y")?))
+    Ok((member(rt, "x")?, member(rt, "y")?, true))
 }
 
-/// The `radii` of `roundRect` (a radius or a sequence of 1 to 4 radii).
-/// `None` for a number that is not finite: the call does nothing. A negative
-/// radius and another count are a `RangeError`.
-pub(crate) fn read_radii(rt: &mut Runtime, value: Value) -> b::Result<Option<Radii>> {
+/// The `RangeError` of a negative radius.
+fn negative_radius((x, y, point): (f64, f64, bool)) -> Exception {
+    let text = match (point, x < 0.0 && x.is_finite()) {
+        (false, _) => format!("Radius value {x} is negative."),
+        (true, true) => format!("X-radius value {x} is negative."),
+        (true, false) => format!("Y-radius value {y} is negative."),
+    };
+    Exception::range_error(text)
+}
+
+/// The `radii` of `roundRect` (a radius or a sequence of 1 to 4 radii) for
+/// the rectangle `rect`. The order of the checks is Chromium's (measured):
+/// another count than 1 to 4 is a `RangeError` always; a negative radius is
+/// one only if the rectangle's numbers are finite; `None` (the call does
+/// nothing) for a number of the rectangle or a radius that is not finite.
+pub(crate) fn read_radii(
+    rt: &mut Runtime,
+    value: Value,
+    rect: [f64; 4],
+) -> b::Result<Option<Radii>> {
     let mut list = Vec::new();
     if value.is_undefined() {
-        list.push((0.0, 0.0));
+        list.push((0.0, 0.0, false));
     } else if matches!(value, Value::Object(_))
         && let Some(method) = b::convert::iterator_method(rt, value)?
     {
@@ -93,21 +125,27 @@ pub(crate) fn read_radii(rt: &mut Runtime, value: Value) -> b::Result<Option<Rad
     } else {
         list.push(read_radius(rt, value)?);
     }
-    if list.iter().any(|r| !r.0.is_finite() || !r.1.is_finite()) {
+    let pairs: Vec<(f64, f64)> = list.iter().map(|r| (r.0, r.1)).collect();
+    let count = pairs.len();
+    let Some(radii) = corner_radii(&pairs) else {
+        return Err(Exception::range_error(format!(
+            "{count} radii provided. Between one and four radii are necessary."
+        )));
+    };
+    if !finite(&rect) {
         return Ok(None);
     }
-    if let Some(r) = list.iter().flat_map(|r| [r.0, r.1]).find(|&r| r < 0.0) {
-        return Err(Exception::range_error(format!(
-            "Radius value {r} is negative."
-        )));
+    // A radius of minus infinity is "not finite", not "negative".
+    let negative = |v: f64| v < 0.0 && v.is_finite();
+    if let Some(r) = list.iter().find(|r| negative(r.0) || negative(r.1)) {
+        return Err(negative_radius(*r));
     }
-    let count = list.len();
-    match corner_radii(&list) {
-        Some(radii) => Ok(Some(radii)),
-        None => Err(Exception::range_error(format!(
-            "{count} radii provided. Between one and four radii are necessary."
-        ))),
+    // A radius that is not finite as a `float` is not drawn either.
+    let limit = f64::from(f32::MAX);
+    if pairs.iter().any(|r| !(r.0 <= limit && r.1 <= limit)) {
+        return Ok(None);
     }
+    Ok(Some(radii))
 }
 
 impl g::path2_d::Path2DImpl for WebState {
@@ -146,6 +184,13 @@ impl g::path2_d::Path2DImpl for WebState {
             ));
         };
         cx.rt.check_time()?;
+        // Past the limit nothing is added: do not copy the path (`other` can
+        // be the path itself, which makes `Rc::make_mut` copy it).
+        if path_of_this(cx.rt, &this).is_some_and(|p| p.add_path_overflows(other.commands().len()))
+        {
+            log::debug!("addPath: the Path2D is full");
+            return Ok(());
+        }
         add(cx.rt, this, |p| {
             p.add_path(other.commands(), &Matrix::new(m11, m12, m21, m22, dx, dy));
         })
@@ -200,7 +245,7 @@ impl g::path2_d::Path2DImpl for WebState {
         y2: f64,
         radius: f64,
     ) -> b::Result<()> {
-        if radius < 0.0 {
+        if finite(&[x1, y1, x2, y2, radius]) && radius < 0.0 {
             return Err(negative(radius));
         }
         push(cx.rt, this, PathCommand::ArcTo((x1, y1), (x2, y2), radius))
@@ -246,8 +291,11 @@ impl g::path2_d::Path2DImpl for WebState {
         counterclockwise: bool,
     ) -> b::Result<()> {
         let all = [x, y, radius_x, radius_y, rotation, start_angle, end_angle];
-        if finite(&all) && (radius_x < 0.0 || radius_y < 0.0) {
-            return Err(negative(radius_x.min(radius_y)));
+        if finite(&all) && radius_x < 0.0 {
+            return Err(negative_axis("major-axis ", radius_x));
+        }
+        if finite(&all) && radius_y < 0.0 {
+            return Err(negative_axis("minor-axis ", radius_y));
         }
         let command = PathCommand::Ellipse(
             (x, y),
@@ -268,7 +316,7 @@ impl g::path2_d::Path2DImpl for WebState {
         h: f64,
         radii: Value,
     ) -> b::Result<()> {
-        if let Some(radii) = read_radii(cx.rt, radii)? {
+        if let Some(radii) = read_radii(cx.rt, radii, [x, y, w, h])? {
             push(cx.rt, this, PathCommand::RoundRect((x, y, w, h), radii))?;
         }
         Ok(())
@@ -277,8 +325,14 @@ impl g::path2_d::Path2DImpl for WebState {
 
 /// The `IndexSizeError` of a negative radius.
 fn negative(radius: f64) -> Exception {
+    negative_axis("", radius)
+}
+
+/// The `IndexSizeError` of a negative radius of an ellipse (`what` names
+/// the axis).
+fn negative_axis(what: &str, radius: f64) -> Exception {
     Exception::dom(
         "IndexSizeError",
-        format!("The radius provided ({radius}) is negative."),
+        format!("The {what}radius provided ({radius}) is negative."),
     )
 }

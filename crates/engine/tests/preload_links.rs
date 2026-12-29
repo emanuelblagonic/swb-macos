@@ -211,8 +211,7 @@ fn a_redirected_preload_keeps_the_redirect_mode() {
 }
 
 /// The element asks first, and the preload link comes while the file loads: one
-/// download for an image and a script. A font is loaded twice, as in Chromium: here
-/// because its request has not the mode of the preload. The links are in the task
+/// download for an image, a font and a script (Chromium loads the font twice). The links are in the task
 /// of the use: a timer of the test waits for the requests in flight.
 #[test]
 fn a_preload_after_its_use_shares_the_download() {
@@ -230,7 +229,7 @@ fn a_preload_after_its_use_shares_the_download() {
     for event in ["img", "p:load", "f:load", "ran", "s:load"] {
         assert_eq!(log.split(' ').filter(|x| *x == event).count(), 1, "{log}");
     }
-    assert_eq!(requests.len(), 4, "{requests:?}");
+    assert_eq!(requests.len(), 3, "{requests:?}");
 }
 
 /// `<script crossorigin>` is a CORS request, and what shares its download passed

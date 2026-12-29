@@ -28,18 +28,6 @@ const SWB_VALUES: &[Departure] = &[
         "an Attr is no Node in swb (ADR 0028 section 3), so it cannot be a root",
     ),
     (
-        "xml",
-        0,
-        r#"["ALL: #document r pi:pi t:cd c:x e t:tx","ELEMENT: r e","ATTRIBUTE: ","TEXT: t:cd t:tx","CDATA: ","ENTITY_REFERENCE: ","ENTITY: ","PI: pi:pi","COMMENT: c:x","DOCUMENT: #document","DOCUMENT_TYPE: ","DOCUMENT_FRAGMENT: ","NOTATION: ","ZERO: ","EL+TEXT: r t:cd e t:tx","TEXT+COMMENT: t:cd c:x t:tx","HIGH: ","BIT12: ","BIT31: "]"#,
-        "a CDATA section of a parsed XML document is a text node in swb (ADR 0182): the arena has no CDATASection nodes",
-    ),
-    (
-        "xml",
-        1,
-        r#"[7,"pi","data","ProcessingInstruction","pi:pi>",5,["7:pi","3:#text","8:#comment","1:e","3:#text"]]"#,
-        "as above",
-    ),
-    (
         "filter",
         1,
         r#""RangeError: vo""#,

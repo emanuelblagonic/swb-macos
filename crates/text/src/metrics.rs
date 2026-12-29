@@ -76,6 +76,13 @@ pub struct FontMetrics {
     /// The font is one of the families whose lines Chrome makes higher on
     /// macOS ([`FontMetrics::line_ascent`]). Always false on other systems.
     pub taller_ascent: bool,
+    /// The OS/2 typographic ascender in pixels (`sTypoAscender`), else the
+    /// `ascent` (a font without an OS/2 table). The canvas `top`, `middle`
+    /// and `bottom` baselines use it (measured in Chromium 148).
+    pub typo_ascent: f32,
+    /// The OS/2 typographic descender in pixels, positive down
+    /// (`sTypoDescender`), else the `descent`.
+    pub typo_descent: f32,
 }
 
 impl FontMetrics {
@@ -123,6 +130,8 @@ impl FontMetrics {
             max_char_width: size,
             units_per_em: 1000,
             taller_ascent: false,
+            typo_ascent: size * 0.8,
+            typo_descent: size * 0.2,
         }
     }
 }
@@ -158,6 +167,7 @@ pub(crate) fn compute(face: &LoadedFace, coords: &[NormalizedCoord], size: f32) 
             underline_thickness,
         ),
     };
+    let (typo_ascent, typo_descent) = typographic(&font, size).unwrap_or((ascent, -m.descent));
     FontMetrics {
         ascent,
         descent: -m.descent,
@@ -172,6 +182,8 @@ pub(crate) fn compute(face: &LoadedFace, coords: &[NormalizedCoord], size: f32) 
         max_char_width: m.bounds.map_or(0.0, |b| (b.x_max - b.x_min).max(0.0)),
         units_per_em: face.units_per_em,
         taller_ascent: face.taller_ascent,
+        typo_ascent,
+        typo_descent,
     }
 }
 
@@ -187,6 +199,20 @@ pub(crate) fn has_taller_ascent(font: &FontRef<'_>) -> bool {
                     .iter()
                     .any(|family| name.chars().eq(family.chars()))
             })
+}
+
+/// The OS/2 `sTypoAscender` and `-sTypoDescender` in pixels, `None` without
+/// an OS/2 table or units per em.
+fn typographic(font: &FontRef<'_>, size: f32) -> Option<(f32, f32)> {
+    use skrifa::raw::TableProvider;
+    let os2 = font.os2().ok()?;
+    let upm = f32::from(font.head().ok()?.units_per_em());
+    (upm > 0.0).then(|| {
+        (
+            f32::from(os2.s_typo_ascender()) * size / upm,
+            -f32::from(os2.s_typo_descender()) * size / upm,
+        )
+    })
 }
 
 /// The x-height: the OS/2 value if it is positive, else the measured

@@ -461,14 +461,21 @@ fn changed_entries(
         ..TrustedEvent::new("formdata")
     };
     crate::events::fire_trusted(rt, DispatchTarget::Node(form), &event)?;
-    let after = to_host_entries(rt, form_data)?;
+    let after = to_host_entries(rt, form_data, HOST_ENTRIES_BUDGET)?;
     Ok((after != before).then_some(after))
 }
 
-/// The entries of a `FormData` as the engine's entries.
+/// The most bytes of values that [`to_host_entries`] copies for the form
+/// code (the budget of the engine's form control values, 64 MiB).
+pub(crate) const HOST_ENTRIES_BUDGET: usize = 64 << 20;
+
+/// The entries of a `FormData` as the engine's entries. The sizes of the
+/// values are summed first: more than `max_bytes` ends the task before
+/// anything is copied.
 pub(crate) fn to_host_entries(
     rt: &mut Runtime,
     form_data: Gc<Object>,
+    max_bytes: usize,
 ) -> b::Result<Vec<FormDataEntry>> {
     let list: Vec<(String, Result<String, Gc<Object>>)> = state_of(rt, form_data)?
         .entries
@@ -483,6 +490,18 @@ pub(crate) fn to_host_entries(
             )
         })
         .collect();
+    let mut total = 0usize;
+    for (name, value) in &list {
+        let size = match value {
+            Ok(text) => text.len(),
+            // The bytes of a file are shared, not copied.
+            Err(_) => 0,
+        };
+        total = total.saturating_add(name.len()).saturating_add(size);
+        if total > max_bytes {
+            return Err(rt.terminate("the budget of form control values").into());
+        }
+    }
     let mut out = Vec::with_capacity(list.len());
     for (name, value) in list {
         let value = match value {

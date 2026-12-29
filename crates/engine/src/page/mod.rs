@@ -78,7 +78,7 @@ use swb_dom::{Document, NodeId};
 use swb_layout::{FragmentTree, Point, Size};
 use swb_net::{
     CacheMode, CookieJar, Destination, DownloadSlot, Fetcher, HeadSeen, Loader, Method, Request,
-    RequestId, Url,
+    RequestId, SentReferrer, Url,
 };
 use swb_style::StyleMap;
 use swb_text::FontContext;
@@ -91,6 +91,7 @@ pub use crate::document::ElementScroll;
 pub use agents::{AgentLimits, MAX_AGENTS};
 pub use choices::{ChoiceItem, ChoiceRequest};
 pub use downloads::{Download, OpenDownload};
+pub use editing::{ClipboardContents, SystemClipboard};
 pub use find::{FindStep, Found};
 pub(crate) use frames::clamp_viewport;
 pub use new_window::NewWindow;
@@ -403,6 +404,9 @@ struct PendingNavigation {
     /// body arrives (the zoom during the load, ADR 0063 section 3). `None`
     /// for a navigation without a request.
     head_seen: Option<Arc<HeadSeen>>,
+    /// The `Referer` that the last hop of the request sent, for `document.referrer`.
+    /// `None` for a navigation without a request.
+    sent_referrer: Option<Arc<SentReferrer>>,
 }
 
 /// A page.
@@ -491,6 +495,9 @@ pub struct Page {
     /// that are due (`pump`). The deltas are relative to the entry that is
     /// current when the traversal runs.
     traversals: std::collections::VecDeque<isize>,
+    /// The clipboard that the shortcuts of the keyboard and
+    /// `execCommand("copy")` use (`page/editing.rs`).
+    system_clipboard: Box<dyn SystemClipboard>,
     /// The frame tree (ADR 0031 section 2): the frames of the `iframe`
     /// elements, each with its document. The top-level frame's document is
     /// `doc`. During a script task the registry holds it, and this is an empty
@@ -538,13 +545,14 @@ pub struct Page {
     /// has it too.
     seat: Option<Rc<crate::windows::Seat>>,
     downloads: downloads::Downloads,
-    /// The text that a script put on the clipboard (`page/editing.rs`).
-    clipboard_text: Option<String>,
     file_chooser: files::FileChooser,
     choices: choices::Choices,
     /// A listener canceled the `contextmenu` event of the last press of the
     /// secondary button, in any document.
     menu_canceled: bool,
+    /// The next navigation of a frame is a user's (`Sec-Fetch-User`); `navigate_frame_with`
+    /// takes it.
+    frame_user_activated: bool,
     /// While [`Page::in_frame`] runs: what the frame's document replaced.
     exchange: Option<frame_input::Exchange>,
     /// The bodies of frame documents that the workers have read and the page
@@ -636,6 +644,7 @@ impl Page {
             input: input::InputState::default(),
             drawn: None,
             traversals: std::collections::VecDeque::new(),
+            system_clipboard: Box::<editing::MemoryClipboard>::default(),
             frames: new_frames(&activations),
             registry,
             maker,
@@ -653,10 +662,10 @@ impl Page {
             new_windows: new_window::NewWindows::default(),
             seat: None,
             downloads: downloads::Downloads::default(),
-            clipboard_text: None,
             file_chooser: files::FileChooser::default(),
             choices: choices::Choices::default(),
             menu_canceled: false,
+            frame_user_activated: false,
             exchange: None,
             frame_bodies,
             frame_fonts,
@@ -969,7 +978,7 @@ impl Page {
     /// the pending `POST` goes on. A reload requests the entry again with
     /// its `POST` body and its initiator (ADR 0012, ADR 0013).
     pub fn reload(&mut self) {
-        self.load_again();
+        self.reload_by(false);
         self.note_user_navigation();
     }
 
@@ -981,8 +990,14 @@ impl Page {
         self.around_cache = false;
     }
 
-    /// [`Page::reload`] for the page or a script.
-    pub(super) fn load_again(&mut self) {
+    /// [`Page::reload`] for `location.reload()` and `history.go(0)`: a script's reload has the
+    /// document itself as its source, so the request names it as the referrer (measured, case
+    /// `referrer-nav-reload`); the reload of the user keeps the source of the entry.
+    pub(super) fn reload_by_script(&mut self) {
+        self.reload_by(true);
+    }
+
+    fn reload_by(&mut self, script: bool) {
         if let Some(pending) = self.pending.clone()
             && pending.post.is_none()
         {
@@ -1005,12 +1020,17 @@ impl Page {
         }
         if let Some(entry) = self.history.current().cloned() {
             let scroll = self.scroll_position();
+            let initiator = if script {
+                self.document_initiator()
+            } else {
+                entry.commit.initiator
+            };
             self.start_navigation(
                 entry.commit.url,
                 entry.commit.post,
                 HistoryHandling::Reload,
                 Some(scroll),
-                entry.commit.initiator,
+                initiator,
             );
         }
     }
@@ -1115,6 +1135,7 @@ impl Page {
             from_browser: false,
             cache: CacheMode::Default,
             head_seen: None,
+            sent_referrer: None,
         });
         self.url = Some(commit.url);
         self.show_message(
@@ -1195,6 +1216,33 @@ impl Page {
         restore_scroll: Option<Point>,
         initiator: Option<Initiator>,
     ) {
+        // `Sec-Fetch-User`: the user typed the URL, or clicked in the document.
+        let user_activated = initiator.is_none()
+            || self
+                .frames
+                .has_transient_activation(FrameId::TOP, self.clock.now());
+        self.start_navigation_as(
+            url,
+            post,
+            handling,
+            restore_scroll,
+            initiator,
+            user_activated,
+        );
+    }
+
+    /// [`Self::start_navigation`] with the value of `Sec-Fetch-User` given: false for a
+    /// navigation that no user action started, such as a refresh, also within the
+    /// transient activation of a click.
+    fn start_navigation_as(
+        &mut self,
+        url: Url,
+        post: Option<PostData>,
+        handling: HistoryHandling,
+        restore_scroll: Option<Point>,
+        initiator: Option<Initiator>,
+        user_activated: bool,
+    ) {
         // The response may be a file, and then the document stays: it goes on until
         // another one takes its place.
         let keeps_document = self.downloads.is_enabled() && self.doc.is_some();
@@ -1218,6 +1266,8 @@ impl Page {
         }
         self.frames.top_mut().refresh = None;
         let slot = self.downloads.slot();
+        let head_seen = Arc::new(HeadSeen::default());
+        let sent_referrer = Arc::new(SentReferrer::default());
         let mut request = document_request(url.clone(), post.clone());
         let around = std::mem::take(&mut self.around_cache);
         // Measured in Chromium: a reload validates the document, and its
@@ -1235,12 +1285,7 @@ impl Page {
         if let Some(initiator) = &initiator {
             initiator.sign(&mut request);
         }
-        request.user_activated = initiator.is_none()
-            || self
-                .frames
-                .has_transient_activation(FrameId::TOP, self.clock.now());
-        let head_seen = Arc::new(HeadSeen::default());
-        request.head_seen = Some(Arc::clone(&head_seen));
+        request.user_activated = user_activated;
         self.pending = Some(PendingNavigation {
             handling,
             restore_scroll,
@@ -1255,10 +1300,13 @@ impl Page {
             by_user: false,
             from_browser: false,
             cache,
-            head_seen: Some(head_seen),
+            head_seen: Some(Arc::clone(&head_seen)),
+            sent_referrer: Some(Arc::clone(&sent_referrer)),
         });
         self.state = LoadState::LoadingDocument;
         self.error = None;
+        request.head_seen = Some(head_seen);
+        request.sent_referrer = Some(sent_referrer);
         request.download = slot;
         // The images and the API calls of the old document may fill their pools.
         let id = if keeps_document {
@@ -1379,7 +1427,7 @@ impl Page {
     /// The origin of the current document: the initiator of its
     /// subresource requests and of the navigations it starts.
     fn document_initiator(&self) -> Option<Initiator> {
-        self.doc.as_ref().map(|d| d.initiator())
+        self.doc.as_ref().map(|d| d.navigation_initiator())
     }
 
     /// True if the current document may load `url` (see

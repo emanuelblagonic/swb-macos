@@ -7,9 +7,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use swb_engine::{
-    Evaluation, EvaluationId, EvaluationStart, FlushCounters, FrameId, JsonForm, Key, KeypadButton,
-    LoadState, MAX_ZOOM, MIN_ZOOM, Modifiers, MouseButton, NodeId, Page, Point, Rect, Size, Url,
-    WHEEL_NOTCH, ZoomStep, check_scale, check_viewport_size,
+    ClipboardContents, CompositionStep, Evaluation, EvaluationId, EvaluationStart, FlushCounters,
+    FrameId, JsonForm, Key, KeypadButton, LoadState, MAX_ZOOM, MIN_ZOOM, Modifiers, MouseButton,
+    NodeId, Page, Point, Rect, Size, Url, WHEEL_NOTCH, ZoomStep, check_scale, check_viewport_size,
 };
 use swb_net::CookieJar;
 
@@ -160,6 +160,12 @@ pub(crate) fn execute(page: &mut Page, method: &str, params: Value) -> Outcome {
         "input.keyDown" => key_hold(page, params, true),
         "input.keyUp" => key_hold(page, params, false),
         "input.type" => type_text(page, params),
+        "input.ime" => ime(page, params),
+        "clipboard.get" => {
+            let contents = page.clipboard_contents();
+            Ok(json!({ "text": contents.text, "html": contents.html }))
+        }
+        "clipboard.set" => set_clipboard(page, params),
         "selection.get" => Ok(json!({ "text": page.selected_text() })),
         "selection.selectAll" => Ok(json!({ "changed": page.select_all() })),
         "selection.clear" => Ok(json!({ "changed": page.clear_selection() })),
@@ -1092,6 +1098,49 @@ fn type_chunk(page: &mut Page, chunk: &str) {
             page.insert_text(&c.to_string());
         }
     }
+}
+
+#[derive(Deserialize)]
+struct ImeParams {
+    /// `set`, `commit` or `cancel`.
+    step: String,
+    #[serde(default)]
+    text: String,
+}
+
+/// `input.ime`: a step of an input method or a dead key (`Page::compose`).
+fn ime(page: &mut Page, params: Value) -> MethodResult {
+    let p: ImeParams = parse(params)?;
+    let step = match p.step.as_str() {
+        "set" => CompositionStep::Update(p.text),
+        "commit" => CompositionStep::Commit(p.text),
+        "cancel" => CompositionStep::Cancel,
+        other => {
+            return Err(RpcError::invalid_params(format!(
+                "step is \"set\", \"commit\" or \"cancel\", not {other:?}"
+            )));
+        }
+    };
+    Ok(json!({ "handled": page.compose(&step) }))
+}
+
+#[derive(Deserialize)]
+struct ClipboardParams {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    html: Option<String>,
+}
+
+/// `clipboard.set`: the text and the markup that a paste reads (the page's
+/// clipboard; headless runs have one in memory).
+fn set_clipboard(page: &mut Page, params: Value) -> MethodResult {
+    let p: ClipboardParams = parse(params)?;
+    page.set_clipboard_contents(&ClipboardContents {
+        text: p.text,
+        html: p.html,
+    });
+    Ok(json!({}))
 }
 
 fn key(page: &mut Page, params: Value) -> MethodResult {

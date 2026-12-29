@@ -78,36 +78,6 @@ pub trait OffscreenCanvasRenderingContext2DImpl: b::Host {
     /// The setter of `attribute DOMString filter`.
     fn set_filter(cx: &mut b::Cx<'_>, this: b::Platform, value: String) -> b::Result<()>;
 
-    /// `attribute unrestricted double lineWidth`.
-    fn line_width(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
-
-    /// The setter of `attribute unrestricted double lineWidth`.
-    fn set_line_width(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
-
-    /// `attribute CanvasLineCap lineCap`.
-    fn line_cap(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<super::types::CanvasLineCap>;
-
-    /// The setter of `attribute CanvasLineCap lineCap`.
-    fn set_line_cap(cx: &mut b::Cx<'_>, this: b::Platform, value: super::types::CanvasLineCap) -> b::Result<()>;
-
-    /// `attribute CanvasLineJoin lineJoin`.
-    fn line_join(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<super::types::CanvasLineJoin>;
-
-    /// The setter of `attribute CanvasLineJoin lineJoin`.
-    fn set_line_join(cx: &mut b::Cx<'_>, this: b::Platform, value: super::types::CanvasLineJoin) -> b::Result<()>;
-
-    /// `attribute unrestricted double miterLimit`.
-    fn miter_limit(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
-
-    /// The setter of `attribute unrestricted double miterLimit`.
-    fn set_miter_limit(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
-
-    /// `attribute unrestricted double lineDashOffset`.
-    fn line_dash_offset(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
-
-    /// The setter of `attribute unrestricted double lineDashOffset`.
-    fn set_line_dash_offset(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
-
     /// `attribute DOMString lang`.
     fn lang(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
 
@@ -173,6 +143,36 @@ pub trait OffscreenCanvasRenderingContext2DImpl: b::Host {
 
     /// The setter of `attribute DOMString wordSpacing`.
     fn set_word_spacing(cx: &mut b::Cx<'_>, this: b::Platform, value: String) -> b::Result<()>;
+
+    /// `attribute unrestricted double lineWidth`.
+    fn line_width(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
+
+    /// The setter of `attribute unrestricted double lineWidth`.
+    fn set_line_width(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
+
+    /// `attribute CanvasLineCap lineCap`.
+    fn line_cap(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<super::types::CanvasLineCap>;
+
+    /// The setter of `attribute CanvasLineCap lineCap`.
+    fn set_line_cap(cx: &mut b::Cx<'_>, this: b::Platform, value: super::types::CanvasLineCap) -> b::Result<()>;
+
+    /// `attribute CanvasLineJoin lineJoin`.
+    fn line_join(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<super::types::CanvasLineJoin>;
+
+    /// The setter of `attribute CanvasLineJoin lineJoin`.
+    fn set_line_join(cx: &mut b::Cx<'_>, this: b::Platform, value: super::types::CanvasLineJoin) -> b::Result<()>;
+
+    /// `attribute unrestricted double miterLimit`.
+    fn miter_limit(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
+
+    /// The setter of `attribute unrestricted double miterLimit`.
+    fn set_miter_limit(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
+
+    /// `attribute unrestricted double lineDashOffset`.
+    fn line_dash_offset(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
+
+    /// The setter of `attribute unrestricted double lineDashOffset`.
+    fn set_line_dash_offset(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
 
     /// `CanvasRenderingContext2DSettings getContextAttributes()`.
     fn get_context_attributes(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<super::types::CanvasRenderingContext2DSettings>;
@@ -252,15 +252,6 @@ pub trait OffscreenCanvasRenderingContext2DImpl: b::Host {
     /// `isPointInStroke`, written by hand (`[SwbCustom]`).
     fn is_point_in_stroke(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn>;
 
-    /// `undefined fillText(DOMString text, unrestricted double x, unrestricted double y, optional unrestricted double maxWidth)`.
-    fn fill_text(cx: &mut b::Cx<'_>, this: b::Platform, text: String, x: f64, y: f64, max_width: Option<f64>) -> b::Result<()>;
-
-    /// `undefined strokeText(DOMString text, unrestricted double x, unrestricted double y, optional unrestricted double maxWidth)`.
-    fn stroke_text(cx: &mut b::Cx<'_>, this: b::Platform, text: String, x: f64, y: f64, max_width: Option<f64>) -> b::Result<()>;
-
-    /// `TextMetrics measureText(DOMString text)`.
-    fn measure_text(cx: &mut b::Cx<'_>, this: b::Platform, text: String) -> b::Result<swb_js::Gc<swb_js::Object>>;
-
     /// `drawImage`, written by hand (`[SwbCustom]`).
     fn draw_image(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn>;
 
@@ -278,12 +269,6 @@ pub trait OffscreenCanvasRenderingContext2DImpl: b::Host {
 
     /// `undefined putImageData(ImageData imageData, long dx, long dy, long dirtyX, long dirtyY, long dirtyWidth, long dirtyHeight)`.
     fn put_image_data_2(cx: &mut b::Cx<'_>, this: b::Platform, image_data: b::Platform, dx: i32, dy: i32, dirty_x: i32, dirty_y: i32, dirty_width: i32, dirty_height: i32) -> b::Result<()>;
-
-    /// `undefined setLineDash(sequence<unrestricted double> segments)`.
-    fn set_line_dash(cx: &mut b::Cx<'_>, this: b::Platform, segments: Vec<f64>) -> b::Result<()>;
-
-    /// `sequence<unrestricted double> getLineDash()`.
-    fn get_line_dash(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Vec<f64>>;
 
     /// `undefined closePath()`.
     fn close_path(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
@@ -314,6 +299,21 @@ pub trait OffscreenCanvasRenderingContext2DImpl: b::Host {
 
     /// `undefined roundRect(unrestricted double x, unrestricted double y, unrestricted double w, unrestricted double h, optional any radii)`.
     fn round_rect(cx: &mut b::Cx<'_>, this: b::Platform, x: f64, y: f64, w: f64, h: f64, radii: swb_js::Value) -> b::Result<()>;
+
+    /// `undefined fillText(DOMString text, unrestricted double x, unrestricted double y, optional unrestricted double maxWidth)`.
+    fn fill_text(cx: &mut b::Cx<'_>, this: b::Platform, text: String, x: f64, y: f64, max_width: Option<f64>) -> b::Result<()>;
+
+    /// `undefined strokeText(DOMString text, unrestricted double x, unrestricted double y, optional unrestricted double maxWidth)`.
+    fn stroke_text(cx: &mut b::Cx<'_>, this: b::Platform, text: String, x: f64, y: f64, max_width: Option<f64>) -> b::Result<()>;
+
+    /// `TextMetrics measureText(DOMString text)`.
+    fn measure_text(cx: &mut b::Cx<'_>, this: b::Platform, text: String) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
+    /// `undefined setLineDash(sequence<unrestricted double> segments)`.
+    fn set_line_dash(cx: &mut b::Cx<'_>, this: b::Platform, segments: Vec<f64>) -> b::Result<()>;
+
+    /// `sequence<unrestricted double> getLineDash()`.
+    fn get_line_dash(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Vec<f64>>;
 
 }
 
@@ -487,104 +487,6 @@ fn set_filter<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime
         let v = rt.arg(call, 0);
         let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
         <H as OffscreenCanvasRenderingContext2DImpl>::set_filter(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_line_width<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvasRenderingContext2D", "lineWidth"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as OffscreenCanvasRenderingContext2DImpl>::line_width(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
-    })
-}
-
-fn set_line_width<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvasRenderingContext2D", "lineWidth"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
-        <H as OffscreenCanvasRenderingContext2DImpl>::set_line_width(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_line_cap<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvasRenderingContext2D", "lineCap"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as OffscreenCanvasRenderingContext2DImpl>::line_cap(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(b::to_js::string(rt, result.as_str())?)
-    })
-}
-
-fn set_line_cap<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvasRenderingContext2D", "lineCap"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let v = rt.arg(call, 0);
-        let value = match super::types::CanvasLineCap::from_js(rt, v) {
-            Ok(value) => value,
-            Err(b::Exception::Type(_) | b::Exception::NotOfType(_)) => return Ok(swb_js::Value::Undefined),
-            Err(error) => return Err(error.nested()),
-        };
-        <H as OffscreenCanvasRenderingContext2DImpl>::set_line_cap(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_line_join<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvasRenderingContext2D", "lineJoin"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as OffscreenCanvasRenderingContext2DImpl>::line_join(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(b::to_js::string(rt, result.as_str())?)
-    })
-}
-
-fn set_line_join<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvasRenderingContext2D", "lineJoin"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let v = rt.arg(call, 0);
-        let value = match super::types::CanvasLineJoin::from_js(rt, v) {
-            Ok(value) => value,
-            Err(b::Exception::Type(_) | b::Exception::NotOfType(_)) => return Ok(swb_js::Value::Undefined),
-            Err(error) => return Err(error.nested()),
-        };
-        <H as OffscreenCanvasRenderingContext2DImpl>::set_line_join(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_miter_limit<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvasRenderingContext2D", "miterLimit"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as OffscreenCanvasRenderingContext2DImpl>::miter_limit(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
-    })
-}
-
-fn set_miter_limit<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvasRenderingContext2D", "miterLimit"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
-        <H as OffscreenCanvasRenderingContext2DImpl>::set_miter_limit(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_line_dash_offset<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvasRenderingContext2D", "lineDashOffset"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as OffscreenCanvasRenderingContext2DImpl>::line_dash_offset(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
-    })
-}
-
-fn set_line_dash_offset<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvasRenderingContext2D", "lineDashOffset"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
-        <H as OffscreenCanvasRenderingContext2DImpl>::set_line_dash_offset(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
         Ok(swb_js::Value::Undefined)
     })
 }
@@ -811,6 +713,104 @@ fn set_word_spacing<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::R
         let v = rt.arg(call, 0);
         let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
         <H as OffscreenCanvasRenderingContext2DImpl>::set_word_spacing(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_line_width<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvasRenderingContext2D", "lineWidth"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as OffscreenCanvasRenderingContext2DImpl>::line_width(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
+    })
+}
+
+fn set_line_width<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvasRenderingContext2D", "lineWidth"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
+        <H as OffscreenCanvasRenderingContext2DImpl>::set_line_width(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_line_cap<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvasRenderingContext2D", "lineCap"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as OffscreenCanvasRenderingContext2DImpl>::line_cap(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(b::to_js::string(rt, result.as_str())?)
+    })
+}
+
+fn set_line_cap<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvasRenderingContext2D", "lineCap"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let v = rt.arg(call, 0);
+        let value = match super::types::CanvasLineCap::from_js(rt, v) {
+            Ok(value) => value,
+            Err(b::Exception::Type(_) | b::Exception::NotOfType(_)) => return Ok(swb_js::Value::Undefined),
+            Err(error) => return Err(error.nested()),
+        };
+        <H as OffscreenCanvasRenderingContext2DImpl>::set_line_cap(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_line_join<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvasRenderingContext2D", "lineJoin"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as OffscreenCanvasRenderingContext2DImpl>::line_join(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(b::to_js::string(rt, result.as_str())?)
+    })
+}
+
+fn set_line_join<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvasRenderingContext2D", "lineJoin"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let v = rt.arg(call, 0);
+        let value = match super::types::CanvasLineJoin::from_js(rt, v) {
+            Ok(value) => value,
+            Err(b::Exception::Type(_) | b::Exception::NotOfType(_)) => return Ok(swb_js::Value::Undefined),
+            Err(error) => return Err(error.nested()),
+        };
+        <H as OffscreenCanvasRenderingContext2DImpl>::set_line_join(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_miter_limit<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvasRenderingContext2D", "miterLimit"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as OffscreenCanvasRenderingContext2DImpl>::miter_limit(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
+    })
+}
+
+fn set_miter_limit<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvasRenderingContext2D", "miterLimit"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
+        <H as OffscreenCanvasRenderingContext2DImpl>::set_miter_limit(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_line_dash_offset<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("OffscreenCanvasRenderingContext2D", "lineDashOffset"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as OffscreenCanvasRenderingContext2DImpl>::line_dash_offset(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
+    })
+}
+
+fn set_line_dash_offset<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("OffscreenCanvasRenderingContext2D", "lineDashOffset"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
+        <H as OffscreenCanvasRenderingContext2DImpl>::set_line_dash_offset(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, value)?;
         Ok(swb_js::Value::Undefined)
     })
 }
@@ -1078,51 +1078,6 @@ fn op_begin_path<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runt
     })
 }
 
-fn op_fill_text<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "fillText"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        b::glue::require_arguments(call, 3)?;
-        let v = rt.arg(call, 0);
-        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
-        let v = rt.arg(call, 1);
-        let a1 = b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(1))?;
-        let v = rt.arg(call, 2);
-        let a2 = b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(2))?;
-        let v = rt.arg(call, 3);
-        let a3 = if v.is_undefined() { None } else { Some(b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(3))?) };
-        <H as OffscreenCanvasRenderingContext2DImpl>::fill_text(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, a0, a1, a2, a3)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn op_stroke_text<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "strokeText"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        b::glue::require_arguments(call, 3)?;
-        let v = rt.arg(call, 0);
-        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
-        let v = rt.arg(call, 1);
-        let a1 = b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(1))?;
-        let v = rt.arg(call, 2);
-        let a2 = b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(2))?;
-        let v = rt.arg(call, 3);
-        let a3 = if v.is_undefined() { None } else { Some(b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(3))?) };
-        <H as OffscreenCanvasRenderingContext2DImpl>::stroke_text(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, a0, a1, a2, a3)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn op_measure_text<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "measureText"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        b::glue::require_arguments(call, 1)?;
-        let v = rt.arg(call, 0);
-        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
-        let result = <H as OffscreenCanvasRenderingContext2DImpl>::measure_text(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, a0)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
-    })
-}
-
 fn op_create_image_data<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "createImageData"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
@@ -1212,25 +1167,6 @@ fn op_put_image_data<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::
         Ok(swb_js::Value::Undefined)
             }
         }
-    })
-}
-
-fn op_set_line_dash<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "setLineDash"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        b::glue::require_arguments(call, 1)?;
-        let v = rt.arg(call, 0);
-        let a0 = b::convert::sequence(rt, v, |rt: &mut swb_js::Runtime, item0: swb_js::Value| b::convert::unrestricted_double(rt, item0)).map_err(|e| e.argument(0))?;
-        <H as OffscreenCanvasRenderingContext2DImpl>::set_line_dash(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, a0)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn op_get_line_dash<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "getLineDash"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as OffscreenCanvasRenderingContext2DImpl>::get_line_dash(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(b::to_js::sequence(rt, call.realm(), &result, |_rt, item0| swb_js::VmResult::Ok(swb_js::Value::number(*item0)))?)
     })
 }
 
@@ -1407,6 +1343,70 @@ fn op_round_rect<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runt
     })
 }
 
+fn op_fill_text<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "fillText"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        b::glue::require_arguments(call, 3)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(1))?;
+        let v = rt.arg(call, 2);
+        let a2 = b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(2))?;
+        let v = rt.arg(call, 3);
+        let a3 = if v.is_undefined() { None } else { Some(b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(3))?) };
+        <H as OffscreenCanvasRenderingContext2DImpl>::fill_text(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, a0, a1, a2, a3)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_stroke_text<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "strokeText"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        b::glue::require_arguments(call, 3)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(1))?;
+        let v = rt.arg(call, 2);
+        let a2 = b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(2))?;
+        let v = rt.arg(call, 3);
+        let a3 = if v.is_undefined() { None } else { Some(b::convert::unrestricted_double(rt, v).map_err(|e| e.argument(3))?) };
+        <H as OffscreenCanvasRenderingContext2DImpl>::stroke_text(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, a0, a1, a2, a3)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_measure_text<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "measureText"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
+        let result = <H as OffscreenCanvasRenderingContext2DImpl>::measure_text(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, a0)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
+fn op_set_line_dash<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "setLineDash"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::sequence(rt, v, |rt: &mut swb_js::Runtime, item0: swb_js::Value| b::convert::unrestricted_double(rt, item0)).map_err(|e| e.argument(0))?;
+        <H as OffscreenCanvasRenderingContext2DImpl>::set_line_dash(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this, a0)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_get_line_dash<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("OffscreenCanvasRenderingContext2D", "getLineDash"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as OffscreenCanvasRenderingContext2DImpl>::get_line_dash(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(b::to_js::sequence(rt, call.realm(), &result, |_rt, item0| swb_js::VmResult::Ok(swb_js::Value::number(*item0)))?)
+    })
+}
+
 /// Creates the interface object and the prototype of `OffscreenCanvasRenderingContext2D` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
@@ -1425,11 +1425,6 @@ pub fn define<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime
     rt.define_accessor(realm, target, "shadowBlur", (Some(get_shadow_blur::<H> as swb_js::NativeFn), Some(set_shadow_blur::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "shadowColor", (Some(get_shadow_color::<H> as swb_js::NativeFn), Some(set_shadow_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "filter", (Some(get_filter::<H> as swb_js::NativeFn), Some(set_filter::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "lineWidth", (Some(get_line_width::<H> as swb_js::NativeFn), Some(set_line_width::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "lineCap", (Some(get_line_cap::<H> as swb_js::NativeFn), Some(set_line_cap::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "lineJoin", (Some(get_line_join::<H> as swb_js::NativeFn), Some(set_line_join::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "miterLimit", (Some(get_miter_limit::<H> as swb_js::NativeFn), Some(set_miter_limit::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "lineDashOffset", (Some(get_line_dash_offset::<H> as swb_js::NativeFn), Some(set_line_dash_offset::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "lang", (Some(get_lang::<H> as swb_js::NativeFn), Some(set_lang::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "font", (Some(get_font::<H> as swb_js::NativeFn), Some(set_font::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "textAlign", (Some(get_text_align::<H> as swb_js::NativeFn), Some(set_text_align::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
@@ -1441,6 +1436,11 @@ pub fn define<H: OffscreenCanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime
     rt.define_accessor(realm, target, "fontVariantCaps", (Some(get_font_variant_caps::<H> as swb_js::NativeFn), Some(set_font_variant_caps::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "textRendering", (Some(get_text_rendering::<H> as swb_js::NativeFn), Some(set_text_rendering::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "wordSpacing", (Some(get_word_spacing::<H> as swb_js::NativeFn), Some(set_word_spacing::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "lineWidth", (Some(get_line_width::<H> as swb_js::NativeFn), Some(set_line_width::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "lineCap", (Some(get_line_cap::<H> as swb_js::NativeFn), Some(set_line_cap::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "lineJoin", (Some(get_line_join::<H> as swb_js::NativeFn), Some(set_line_join::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "miterLimit", (Some(get_miter_limit::<H> as swb_js::NativeFn), Some(set_miter_limit::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "lineDashOffset", (Some(get_line_dash_offset::<H> as swb_js::NativeFn), Some(set_line_dash_offset::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "arc", 5, op_arc::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "arcTo", 5, op_arc_to::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "beginPath", 0, op_begin_path::<H>, swb_js::Attributes::MEMBER)?;

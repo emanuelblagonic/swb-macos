@@ -13,6 +13,114 @@ pub trait HTMLMarqueeElementImpl: b::Host {
 
 impl<T: b::Host> HTMLMarqueeElementImpl for T {}
 
+fn get_bg_color<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLMarqueeElement", "bgColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let result = b::reflect::get_string::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "bgcolor")?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_bg_color<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("HTMLMarqueeElement", "bgColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| b::reflect::set_string::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "bgcolor", &value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_height<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLMarqueeElement", "height"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let result = b::reflect::get_string::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "height")?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_height<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("HTMLMarqueeElement", "height"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| b::reflect::set_string::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "height", &value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_width<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLMarqueeElement", "width"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let result = b::reflect::get_string::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "width")?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_width<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("HTMLMarqueeElement", "width"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| b::reflect::set_string::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "width", &value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_hspace<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLMarqueeElement", "hspace"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let result = b::reflect::get_unsigned_long::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "hspace", b::reflect::UnsignedLimit::None, None)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
+    })
+}
+
+fn set_hspace<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("HTMLMarqueeElement", "hspace"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| b::reflect::set_unsigned_long::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "hspace", b::reflect::UnsignedLimit::None, None, value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_vspace<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLMarqueeElement", "vspace"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let result = b::reflect::get_unsigned_long::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "vspace", b::reflect::UnsignedLimit::None, None)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
+    })
+}
+
+fn set_vspace<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("HTMLMarqueeElement", "vspace"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| b::reflect::set_unsigned_long::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "vspace", b::reflect::UnsignedLimit::None, None, value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_true_speed<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLMarqueeElement", "trueSpeed"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let result = b::reflect::get_boolean::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "truespeed")?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Bool(result))?)
+    })
+}
+
+fn set_true_speed<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("HTMLMarqueeElement", "trueSpeed"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_MARQUEE_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::boolean(rt, v).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| b::reflect::set_boolean::<H>(&mut b::Cx::new(rt, call, super::HTML_MARQUEE_ELEMENT), this, "truespeed", value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 pub(super) fn construct<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Constructor("HTMLMarqueeElement"), super::DOM_EXCEPTION, |rt| {
         if call.new_target().is_undefined() {
@@ -28,6 +136,12 @@ pub fn define<H: HTMLMarqueeElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -
     let interface = rt.begin_interface(realm, super::HTML_MARQUEE_ELEMENT)?;
     let target = interface.prototype;
     let _ = target;
+    rt.define_accessor(realm, target, "bgColor", (Some(get_bg_color::<H> as swb_js::NativeFn), Some(set_bg_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "height", (Some(get_height::<H> as swb_js::NativeFn), Some(set_height::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "width", (Some(get_width::<H> as swb_js::NativeFn), Some(set_width::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "hspace", (Some(get_hspace::<H> as swb_js::NativeFn), Some(set_hspace::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "vspace", (Some(get_vspace::<H> as swb_js::NativeFn), Some(set_vspace::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "trueSpeed", (Some(get_true_speed::<H> as swb_js::NativeFn), Some(set_true_speed::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

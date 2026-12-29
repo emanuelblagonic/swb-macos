@@ -1,5 +1,6 @@
 //! The edits of a document: where an edit acts, what it would delete, its
-//! run, and the answers to the queries.
+//! run, and the answers to the queries (the `execCommand` standard,
+//! <https://w3c.github.io/editing/docs/execCommand/>).
 
 use swb_dom::{Boundary, EditingHost, LiveRange, NodeId};
 use swb_web::{EditKind, EditOutcome, EditSettings, EditState, EditTarget, EditUnit};
@@ -9,13 +10,14 @@ use super::delete::{Target, Unit as Amount};
 use super::edits::Edits;
 use super::flow::around;
 use super::lines;
-use super::style::{Prop, StyleChange};
+use super::style::{self, Prop, StyleChange};
 use super::undo::{Ends, Unit, UnitKind, valid};
 use super::{CaretPoint, Editor, block, clean};
 use crate::document::DocumentState;
+use crate::selection::Selection;
 
-/// The longest markup that a command or a paste inserts, in bytes.
-const MAX_MARKUP: usize = 16 << 20;
+/// The longest text or markup that an edit inserts, in bytes.
+const MAX_TEXT: usize = 16 << 20;
 
 impl DocumentState {
     /// The editing host that contains the selection.
@@ -75,6 +77,58 @@ impl DocumentState {
         focused.then_some(CaretPoint { host, at })
     }
 
+    /// The caret that `focus()` puts into the editing host `host`: at its
+    /// start, unless the selection is there already. False if the host starts
+    /// with content that is not editable (measured).
+    pub(crate) fn enter_host(&mut self, host: NodeId) -> bool {
+        let inside = self
+            .dom
+            .selection()
+            .filter(|s| s.control.is_none())
+            .is_some_and(|s| {
+                let at = s.range.start.node;
+                at == host || self.dom.ancestors(at).any(|n| n == host)
+            });
+        if inside {
+            return false;
+        }
+        let view = super::flow::View {
+            dom: &self.dom,
+            styles: self.styles.as_ref(),
+            copies: None,
+            root: host,
+            editable: true,
+        };
+        let first = self.dom.node(host).first_child();
+        if first.is_some_and(|n| view.kind(n) == super::flow::Kind::Island) {
+            return false;
+        }
+        let at = match view.edge_paragraph(false) {
+            Some(paragraph) => super::flow::Place { paragraph, at: 0 }.boundary(&self.dom),
+            None => Boundary::new(host, 0),
+        };
+        self.editor.typing = None;
+        self.set_selection(Some(Selection::new(at, at)))
+    }
+
+    /// The selection of the whole content of the editing host that has the
+    /// selection.
+    pub(crate) fn select_all_edited(&self) -> Option<Selection> {
+        let host = self.selected_host()?.node;
+        let view = super::flow::View {
+            dom: &self.dom,
+            styles: self.styles.as_ref(),
+            copies: None,
+            root: host,
+            editable: true,
+        };
+        let (first, last) = (view.edge_paragraph(false)?, view.edge_paragraph(true)?);
+        Some(Selection::new(
+            first.boundary_after(&self.dom, 0),
+            last.boundary(&self.dom, last.text.len()),
+        ))
+    }
+
     /// Brings the styles up to date without a frame.
     fn flush_styles(&mut self) {
         let outer = std::mem::replace(&mut self.in_query, true);
@@ -86,7 +140,13 @@ impl DocumentState {
     fn edit_cx(&mut self, host: EditingHost) -> Option<Cx<'_>> {
         let s = self.dom.selection()?;
         let typing = match &self.editor.typing {
-            Some((at, typing)) if s.range.is_collapsed() && *at == s.range.start => typing.clone(),
+            Some((at, typing))
+                if s.range.is_collapsed()
+                    && *at == s.range.start
+                    && self.editor.typing_at == self.dom.generation() =>
+            {
+                typing.clone()
+            }
             _ => Typing::default(),
         };
         let selection = (
@@ -124,8 +184,8 @@ impl DocumentState {
         self.editor.separate_with_p = settings.separator == "p";
     }
 
-    /// The part of the deletion `unit` that needs the layout: the end of the
-    /// line.
+    /// How much a deletion of `unit` takes. The end of the line needs the
+    /// layout.
     fn amount(&mut self, host: EditingHost, unit: EditUnit, forward: bool) -> Amount {
         match unit {
             EditUnit::Character => Amount::Character,
@@ -159,7 +219,14 @@ impl DocumentState {
                 match cx.delete_target(amount, forward) {
                     Some(Target::Range(places)) => {
                         range.start = places.0.boundary(dom);
-                        range.end = places.1.boundary(dom);
+                        // The start of a block is the point in the block
+                        // (measured).
+                        range.end = if places.1.at_start() && places.1.paragraph.block != host.node
+                        {
+                            Boundary::new(places.1.paragraph.block, 0)
+                        } else {
+                            places.1.boundary(dom)
+                        };
                     }
                     Some(Target::Object(node)) => {
                         range.start = around(dom, node, false);
@@ -180,14 +247,15 @@ impl DocumentState {
         let Some(host) = self.selected_host() else {
             return EditOutcome::default();
         };
-        if value.len() > MAX_MARKUP {
+        if value.len() > MAX_TEXT {
             log::warn!("an edit with {} bytes of text is not made", value.len());
             return EditOutcome::default();
         }
         if matches!(kind, EditKind::Undo | EditKind::Redo) {
             let changed = self.step_history(host.node, kind == EditKind::Redo);
             return EditOutcome {
-                handled: true,
+                // Nothing to undo: false (measured).
+                handled: changed,
                 changed,
                 text: None,
             };
@@ -203,11 +271,13 @@ impl DocumentState {
             Err(outcome) => return outcome,
         };
         let Some(before) = self.dom.selection() else {
+            self.recycle_parsed(fragment);
             return EditOutcome::default();
         };
         let ends: Ends = (before.anchor(), before.focus());
         if kind == EditKind::Compose && self.is_composed(before.range, value) {
-            // The text is there already: the document does not change (Chrome).
+            // The text is there already: the document does not change
+            // (measured).
             self.editor.typed = Some((before.range.start, before.range.end));
             self.put_selection((before.range.end, before.range.end), false);
             return EditOutcome {
@@ -217,23 +287,29 @@ impl DocumentState {
             };
         }
         let Some(mut cx) = self.edit_cx(host) else {
+            self.recycle_parsed(fragment);
             return EditOutcome::default();
         };
         let parked = cx.edits.park_selection();
         let had = cx.typing.clone();
-        let mut undo_ends = ends;
-        let handled = perform(&mut cx, kind, value, amount, fragment, &mut undo_ends);
+        let handled = perform(&mut cx, kind, value, amount, fragment);
         let typing = std::mem::take(&mut cx.typing);
         let (start, end) = cx.range();
         let typed_from = cx.typed_from.map(|spot| spot.boundary(cx.dom()));
         let ops = cx.edits.into_ops();
+        let ops = Self::without_fragment(ops, fragment);
+        self.recycle_parsed(fragment);
         let changed = !ops.is_empty();
+        // Most commands fire `input` when they changed nothing (measured).
+        let fires = changed || (handled && runs_unchanged(kind, before.range.is_collapsed()));
         if parked {
             // If the DOM changed, `finish_edit` replaces it.
             self.dom.unpark_selection(before.range);
         }
-        if changed {
-            self.finish_edit(kind, host.node, (ends, undo_ends), (start, end), ops);
+        if fires {
+            // A command that found nothing to change is a step of the
+            // history too (measured).
+            self.finish_edit(kind, host.node, ends, (start, end), ops);
         } else if handled && typing == had && (start, end) != (before.range.start, before.range.end)
         {
             self.put_selection((start, end), false);
@@ -243,73 +319,44 @@ impl DocumentState {
         self.editor.typing = caret
             .filter(|_| !typing.is_empty())
             .map(|caret| (caret, typing));
+        self.editor.typing_at = self.dom.generation();
         EditOutcome {
             handled,
-            changed,
+            changed: fires,
             text: None,
         }
     }
 
-    /// True if `range` has just the text `text`, in one node.
-    fn is_composed(&self, range: LiveRange, text: &str) -> bool {
-        let LiveRange { start, end } = range;
-        start.node == end.node
-            && !range.is_collapsed()
-            && self
-                .dom
-                .char_data(start.node)
-                .and_then(|t| t.get(start.offset as usize..end.offset as usize))
-                == Some(text)
+    /// The ops without the moves in and out of `fragment`. The history must
+    /// not keep the fragment: an undo would put nodes back into it, and the
+    /// next parse reuses it (a node that left a fragment that nobody sees
+    /// has no place to go back to).
+    fn without_fragment(
+        mut ops: Vec<super::edits::Op>,
+        fragment: Option<NodeId>,
+    ) -> Vec<super::edits::Op> {
+        use super::edits::Op;
+        if let Some(fragment) = fragment {
+            ops.retain(|op| {
+                !matches!(op, Op::Insert { parent, .. } | Op::Remove { parent, .. } if *parent == fragment)
+            });
+        }
+        ops
     }
 
-    /// After the changes `ops`: the selection, the history, the scroll to the
-    /// caret.
-    fn finish_edit(
-        &mut self,
-        kind: EditKind,
-        host: NodeId,
-        (began, before): (Ends, Ends),
-        (start, end): (Boundary, Boundary),
-        ops: Vec<super::edits::Op>,
-    ) {
-        let formats = !matches!(
-            kind,
-            EditKind::InsertText
-                | EditKind::Paste
-                | EditKind::PasteHtml
-                | EditKind::Delete { .. }
-                | EditKind::Cut
-        );
-        let backward = formats && self.dom.compare_boundaries(began.1, began.0).is_lt();
-        self.put_selection((start, end), backward);
-        let after = if backward { (end, start) } else { (start, end) };
-        let unit_kind = match kind {
-            EditKind::InsertText => UnitKind::Typing,
-            EditKind::Compose => UnitKind::Composition,
-            EditKind::Delete { forward, .. } if began.0 == began.1 => {
-                if forward {
-                    UnitKind::ForwardDelete
-                } else {
-                    UnitKind::Backspace
-                }
-            }
-            _ => UnitKind::Command,
+    /// Gives back the fragment of `fragment_for` after the command: the
+    /// children that it did not move into the document leave the fragment
+    /// (they stay in the arena, which has no collection), so that the next
+    /// parse reuses the fragment node instead of making a new one.
+    pub(super) fn recycle_parsed(&mut self, fragment: Option<NodeId>) {
+        let Some(fragment) = fragment else {
+            return;
         };
-        let unit = Unit {
-            host,
-            kind: unit_kind,
-            ops,
-            before,
-            after,
-        };
-        self.editor.history.push(unit, began);
-        self.editor.column = None;
-        self.script_requests.reveal_caret = true;
-    }
-
-    fn put_selection(&mut self, (start, end): (Boundary, Boundary), backward: bool) {
-        self.dom
-            .set_selection(Some(LiveRange { start, end }), backward, true);
+        let rest: Vec<NodeId> = self.dom.children(fragment).collect();
+        for node in rest {
+            self.dom.remove(node);
+        }
+        self.dom.recycle_fragment(fragment);
     }
 
     /// The nodes that a command inserts, from its value: markup, a rule, an
@@ -325,6 +372,7 @@ impl DocumentState {
             EditKind::InsertHtml | EditKind::PasteHtml => value.to_owned(),
             EditKind::HorizontalRule if value.is_empty() => "<hr>".to_owned(),
             EditKind::HorizontalRule => format!("<hr id=\"{}\">", quoted()),
+            EditKind::Image if value.is_empty() => "<img>".to_owned(),
             EditKind::Image => format!("<img src=\"{}\">", quoted()),
             _ => return Ok(None),
         };
@@ -343,6 +391,25 @@ impl DocumentState {
             .unwrap_or(host.node);
         match swb_dom::parse_fragment(&mut self.dom, context, &markup) {
             Ok(fragment) => {
+                // Chromium keeps no `style`, `link`, `meta`, `title` or `base`
+                // of inserted markup (measured). Scripts stay, as inert
+                // elements.
+                let head: Vec<NodeId> = self
+                    .dom
+                    .descendants(fragment)
+                    .filter(|&n| {
+                        self.dom.element(n).is_some_and(|e| {
+                            e.is_html()
+                                && matches!(
+                                    &**e.local_name(),
+                                    "style" | "link" | "meta" | "title" | "base"
+                                )
+                        })
+                    })
+                    .collect();
+                for node in head {
+                    self.dom.remove(node);
+                }
                 if kind == EditKind::PasteHtml {
                     clean::clean(&mut self.dom, fragment);
                 }
@@ -355,35 +422,55 @@ impl DocumentState {
         }
     }
 
-    /// Undo and redo in `host`.
-    fn step_history(&mut self, host: NodeId, redo: bool) -> bool {
-        let Some(unit) = self.editor.history.take(host, redo) else {
-            return false;
+    /// After the changes `ops`: the selection, the history, the scroll to the
+    /// caret.
+    fn finish_edit(
+        &mut self,
+        kind: EditKind,
+        host: NodeId,
+        began: Ends,
+        (start, end): (Boundary, Boundary),
+        ops: Vec<super::edits::Op>,
+    ) {
+        let formats = !kind.is_plain_edit();
+        let backward = formats && self.dom.compare_boundaries(began.1, began.0).is_lt();
+        self.put_selection((start, end), backward);
+        let after = if backward { (end, start) } else { (start, end) };
+        let unit_kind = match kind {
+            EditKind::InsertText => UnitKind::Typing,
+            EditKind::Compose => UnitKind::Composition,
+            EditKind::Delete { forward, .. } if began.0 == began.1 => {
+                if forward {
+                    UnitKind::ForwardDelete
+                } else {
+                    UnitKind::Backspace
+                }
+            }
+            _ => UnitKind::Command,
         };
-        let parked = self.dom.selection().filter(|_| self.dom.park_selection());
-        let ends = if redo {
-            unit.replay(&mut self.dom);
-            unit.after
-        } else {
-            unit.revert(&mut self.dom);
-            unit.before
+        let before = began;
+        let unit = Unit {
+            host,
+            kind: unit_kind,
+            ops,
+            before,
+            after,
         };
-        let ends = valid(&self.dom, host, ends.0).zip(valid(&self.dom, host, ends.1));
-        let start = Boundary::new(host, 0);
-        let ends = ends.or(parked.map(|_| (start, start)));
-        if let Some(before) = parked {
-            // `set_selection` replaces it, and reports the change.
-            self.dom.unpark_selection(before.range);
-        }
-        if let Some((anchor, focus)) = ends {
-            self.set_selection(Some(crate::selection::Selection::new(anchor, focus)));
-        }
-        self.editor.history.put(unit, !redo);
-        self.editor.history.close();
-        self.editor.typing = None;
-        self.editor.composition = None;
+        self.editor.history.push(unit, began);
+        self.editor.column = None;
         self.script_requests.reveal_caret = true;
-        true
+    }
+
+    /// True if `range` has just the text `text`, in one node.
+    fn is_composed(&self, range: LiveRange, text: &str) -> bool {
+        let LiveRange { start, end } = range;
+        start.node == end.node
+            && !range.is_collapsed()
+            && self
+                .dom
+                .char_data(start.node)
+                .and_then(|t| t.get(start.offset as usize..end.offset as usize))
+                == Some(text)
     }
 
     /// Selects the text that the last step of the composition inserted, so
@@ -408,6 +495,47 @@ impl DocumentState {
         }
     }
 
+    fn put_selection(&mut self, (start, end): (Boundary, Boundary), backward: bool) {
+        self.dom
+            .set_selection(Some(LiveRange { start, end }), backward, true);
+    }
+
+    /// Undo and redo in `host`.
+    fn step_history(&mut self, host: NodeId, redo: bool) -> bool {
+        let Some(unit) = self.editor.history.take(host, redo) else {
+            return false;
+        };
+        let parked = self.dom.selection().filter(|_| self.dom.park_selection());
+        let ends = if redo {
+            unit.replay(&mut self.dom);
+            unit.after
+        } else {
+            unit.revert(&mut self.dom);
+            unit.before
+        };
+        let ends = valid(&self.dom, host, ends.0).zip(valid(&self.dom, host, ends.1));
+        if let Some(before) = parked {
+            // `set_selection` replaces it, and reports the change.
+            self.dom.unpark_selection(before.range);
+        }
+        // A step of nodes that a script replaced leaves the selection where
+        // it is (measured), unless it is not in the host any more.
+        let start = Boundary::new(host, 0);
+        let ends = ends.or_else(|| {
+            let lost = parked.is_some() && self.selected_host().is_none_or(|h| h.node != host);
+            lost.then_some((start, start))
+        });
+        if let Some((anchor, focus)) = ends {
+            self.set_selection(Some(Selection::new(anchor, focus)));
+        }
+        self.editor.history.put(unit, !redo);
+        self.editor.history.close();
+        self.editor.typing = None;
+        self.editor.composition = None;
+        self.script_requests.reveal_caret = true;
+        true
+    }
+
     /// `queryCommandEnabled` for an edit.
     pub(crate) fn edit_is_enabled(&mut self, kind: EditKind) -> bool {
         if let Some(control) = self.edited_control() {
@@ -420,7 +548,9 @@ impl DocumentState {
         match kind {
             EditKind::Undo => self.editor.history.has(host.node, false),
             EditKind::Redo => self.editor.history.has(host.node, true),
-            EditKind::Cut | EditKind::Unlink | EditKind::RemoveFormat => range && !host.plain,
+            // A cut works in plain text too (measured).
+            EditKind::Cut => range,
+            EditKind::Unlink | EditKind::RemoveFormat => range && !host.plain,
             EditKind::InsertText
             | EditKind::InsertHtml
             | EditKind::InsertParagraph
@@ -433,29 +563,34 @@ impl DocumentState {
         }
     }
 
-    /// `queryCommandState` and `queryCommandValue` for an edit.
+    /// `queryCommandState`, `queryCommandValue` and `queryCommandIndeterm`
+    /// for an edit: in an editing host, from the text of the selection; in a
+    /// text control and where nothing is editable, from the style of the
+    /// element at the selection.
     pub(crate) fn state_of_edit(&mut self, kind: EditKind) -> EditState {
-        let Some(host) = self
-            .selected_host()
-            .filter(|_| self.edited_control().is_none())
-        else {
-            return EditState::default();
-        };
         self.flush_styles();
+        let control = self.edited_control();
+        let Some(host) = self.selected_host().filter(|_| control.is_none()) else {
+            return self.state_outside(kind, control);
+        };
         let Some(cx) = self.edit_cx(host) else {
             return EditState::default();
         };
-        let flag = |on: bool| EditState {
+        let flag = |(on, mixed): (bool, bool)| EditState {
             on,
+            mixed,
             value: on.to_string(),
         };
         if let Some((prop, on)) = toggled(kind) {
-            return flag(cx.current_value(prop) == on);
+            return flag(cx.has_value(prop, on));
         }
-        let text = |value: String| EditState { on: false, value };
+        let text = |value: String| EditState {
+            value,
+            ..EditState::default()
+        };
         match kind {
-            EditKind::OrderedList => flag(cx.in_list("ol")),
-            EditKind::UnorderedList => flag(cx.in_list("ul")),
+            EditKind::OrderedList => flag((cx.in_list("ol"), false)),
+            EditKind::UnorderedList => flag((cx.in_list("ul"), false)),
             EditKind::FormatBlock => text(cx.block_name()),
             EditKind::ForeColor => text(css_color(&cx.current_value(Prop::Color))),
             EditKind::BackColor => {
@@ -472,12 +607,81 @@ impl DocumentState {
             EditKind::JustifyLeft
             | EditKind::JustifyCenter
             | EditKind::JustifyRight
-            | EditKind::JustifyFull => {
+            | EditKind::JustifyFull
+            | EditKind::JustifyNone => {
                 let block = cx.caret().map_or(cx.root, |p| p.paragraph.block);
                 let own = cx.alignment_of(block);
+                let wanted = alignment(kind).filter(|_| kind != EditKind::JustifyNone);
+                let aligned = cx.paragraphs();
+                let same = aligned
+                    .iter()
+                    .filter(|p| Some(cx.alignment_of(p.block)) == wanted)
+                    .count();
+                let all = wanted.is_some() && (same == aligned.len() || aligned.is_empty());
                 EditState {
-                    on: Some(own) == alignment(kind),
+                    on: if aligned.is_empty() {
+                        Some(own) == wanted
+                    } else {
+                        all
+                    },
+                    mixed: same > 0 && same < aligned.len(),
                     value: own.to_owned(),
+                }
+            }
+            _ => EditState::default(),
+        }
+    }
+
+    /// [`DocumentState::state_of_edit`] where nothing is editable: the style
+    /// of the focused text control, or of the element at the start of the
+    /// selection. Without a selection, only the toggles and the lists answer
+    /// (false).
+    fn state_outside(&self, kind: EditKind, control: Option<NodeId>) -> EditState {
+        let off = EditState {
+            value: "false".to_owned(),
+            ..EditState::default()
+        };
+        let element = control.or_else(|| {
+            let s = self.dom.selection()?;
+            let node = s.range.start.node;
+            self.dom
+                .element(node)
+                .map(|_| node)
+                .or_else(|| self.dom.parent_element(node))
+        });
+        let toggles = toggled(kind).is_some()
+            || matches!(kind, EditKind::OrderedList | EditKind::UnorderedList);
+        let Some(style) = element.and_then(|e| self.styles.as_ref()?.get(e)) else {
+            return if toggles { off } else { EditState::default() };
+        };
+        let flag = |on: bool| EditState {
+            on,
+            value: on.to_string(),
+            ..EditState::default()
+        };
+        let text = |value: String| EditState {
+            value,
+            ..EditState::default()
+        };
+        if let Some((prop, on)) = toggled(kind) {
+            return flag(style::computed_value(prop, style) == on);
+        }
+        match kind {
+            EditKind::OrderedList | EditKind::UnorderedList => off,
+            EditKind::ForeColor => text(css_color(&style::computed_value(Prop::Color, style))),
+            EditKind::BackColor => text(css_color(&style::computed_value(Prop::Background, style))),
+            EditKind::FontName => text(style::computed_value(Prop::Family, style)),
+            EditKind::FontSize => text(font_size_number(&style::computed_value(Prop::Size, style))),
+            EditKind::JustifyLeft
+            | EditKind::JustifyCenter
+            | EditKind::JustifyRight
+            | EditKind::JustifyFull
+            | EditKind::JustifyNone => {
+                let own = block::alignment_name(style);
+                EditState {
+                    on: Some(own) == alignment(kind).filter(|_| kind != EditKind::JustifyNone),
+                    value: own.to_owned(),
+                    ..EditState::default()
                 }
             }
             _ => EditState::default(),
@@ -513,6 +717,20 @@ impl DocumentState {
             Some(place) => lines::caret_mark(&view, tree, offsets, &place),
             None => lines::host_mark(&view, tree, offsets),
         }
+    }
+
+    /// The markup of the selection for the clipboard: the serialization of a
+    /// copy of its contents. `None` for a selection in a text control, an
+    /// empty one, one that is too long or one that the DOM does not copy.
+    pub(crate) fn selection_markup(&mut self) -> Option<String> {
+        let s = self.dom.selection().filter(|s| s.control.is_none())?;
+        if s.range.is_collapsed() {
+            return None;
+        }
+        let contents = self.dom.clone_contents(s.range).ok()?;
+        let markup = swb_dom::inner_html(&self.dom, contents.fragment);
+        self.dom.recycle_fragment(contents.fragment);
+        (markup.len() <= MAX_TEXT).then_some(markup)
     }
 
     /// The caret of editing host `host` in viewport coordinates. The layout
@@ -558,6 +776,38 @@ impl DocumentState {
     }
 }
 
+/// True for the commands that fire `input` when they changed nothing: all
+/// but the plain edits, and the changes of the style of the next text at a
+/// caret (measured).
+fn runs_unchanged(kind: EditKind, caret: bool) -> bool {
+    match kind {
+        EditKind::InsertText
+        | EditKind::InsertHtml
+        | EditKind::Paste
+        | EditKind::PasteHtml
+        | EditKind::Compose
+        | EditKind::Cut
+        | EditKind::InsertParagraph
+        | EditKind::InsertLineBreak
+        | EditKind::Delete { .. }
+        | EditKind::Undo
+        | EditKind::Redo
+        | EditKind::HorizontalRule
+        | EditKind::Image => false,
+        EditKind::FormatBlock
+        | EditKind::OrderedList
+        | EditKind::UnorderedList
+        | EditKind::Indent
+        | EditKind::Outdent
+        | EditKind::JustifyLeft
+        | EditKind::JustifyCenter
+        | EditKind::JustifyRight
+        | EditKind::JustifyFull
+        | EditKind::JustifyNone => true,
+        _ => !caret,
+    }
+}
+
 fn separator(editor: &Editor) -> &'static str {
     if editor.separate_with_p { "p" } else { "div" }
 }
@@ -577,7 +827,7 @@ fn toggled(kind: EditKind) -> Option<(Prop, &'static str)> {
 
 fn alignment(kind: EditKind) -> Option<&'static str> {
     Some(match kind {
-        EditKind::JustifyLeft => "left",
+        EditKind::JustifyLeft | EditKind::JustifyNone => "left",
         EditKind::JustifyCenter => "center",
         EditKind::JustifyRight => "right",
         EditKind::JustifyFull => "justify",
@@ -606,6 +856,7 @@ fn valued(kind: EditKind, value: &str) -> Option<StyleChange> {
     let (prop, value) = match kind {
         EditKind::ForeColor => (Prop::Color, color()?),
         EditKind::BackColor => (Prop::Background, color()?),
+        EditKind::FontName if value.is_empty() => return None,
         EditKind::FontName => (Prop::Family, value.to_owned()),
         EditKind::FontSize => (Prop::Size, font_size(value)?.to_string()),
         EditKind::CreateLink => (Prop::Link, value.to_owned()),
@@ -664,15 +915,13 @@ fn css_color(text: &str) -> String {
     }
 }
 
-/// Makes the edit. Returns whether it applies here; `ends` becomes the
-/// selection that undo sets.
+/// Makes the edit. Returns whether it applies here.
 fn perform(
     cx: &mut Cx<'_>,
     kind: EditKind,
     value: &str,
     amount: Amount,
     fragment: Option<NodeId>,
-    ends: &mut Ends,
 ) -> bool {
     if let Some(fragment) = fragment {
         cx.insert_fragment(fragment);
@@ -685,7 +934,7 @@ fn perform(
         EditKind::Cut => {
             cx.delete_selection();
         }
-        EditKind::Delete { forward, .. } => delete(cx, amount, forward, ends),
+        EditKind::Delete { forward, .. } => delete(cx, amount, forward),
         _ if cx.plain => return false,
         EditKind::FormatBlock => match block::format_block_name(value) {
             Some(name) => cx.format_block(name),
@@ -712,18 +961,13 @@ fn perform(
     true
 }
 
-fn delete(cx: &mut Cx<'_>, amount: Amount, forward: bool, ends: &mut Ends) {
+fn delete(cx: &mut Cx<'_>, amount: Amount, forward: bool) {
     if cx.delete_selection() {
         return;
     }
     let Some(target) = cx.delete_target(amount, forward) else {
         return;
     };
-    // Undo selects what comes back.
-    if let Target::Range(places) = &target {
-        let end = if forward { &places.1 } else { &places.0 };
-        ends.1 = end.boundary(cx.dom());
-    }
     cx.delete_found(target);
 }
 
@@ -731,8 +975,9 @@ fn delete(cx: &mut Cx<'_>, amount: Amount, forward: bool, ends: &mut Ends) {
 fn style_command(cx: &mut Cx<'_>, kind: EditKind, value: &str) -> bool {
     let change = match toggled(kind) {
         Some((prop, on)) => {
-            let old = cx.current_value(prop);
-            let value = if old == on { prop.off() } else { on };
+            // Style all of the selection unless all of it has the style.
+            let (all, _) = cx.has_value(prop, on);
+            let value = if all { prop.off() } else { on };
             StyleChange {
                 prop,
                 value: value.to_owned(),
@@ -740,7 +985,7 @@ fn style_command(cx: &mut Cx<'_>, kind: EditKind, value: &str) -> bool {
         }
         None => match valued(kind, value) {
             Some(change) => change,
-            // An invalid color changes nothing (Chrome returns true).
+            // An invalid color changes nothing (Chromium returns true).
             None => return kind != EditKind::FontSize,
         },
     };
@@ -752,8 +997,10 @@ fn style_command(cx: &mut Cx<'_>, kind: EditKind, value: &str) -> bool {
             if kind == EditKind::Unlink {
                 return false;
             }
-            // The URL becomes the text (Chrome).
+            // The URL becomes the text, without the style of the next text
+            // (measured).
             let url = change.value.clone();
+            cx.typing = Typing::default();
             cx.insert_text(&url);
             let (Spot::Text(node, end), _) = cx.selection else {
                 return true;

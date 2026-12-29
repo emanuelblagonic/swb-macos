@@ -386,6 +386,10 @@ impl Gen<'_> {
         };
         let key_js = self.rust_to_js(key_ty, "key", "realm", true, 0);
         let value_js = self.rust_to_js(&it.value, "value", "realm", true, 0);
+        if it.set {
+            self.set_iterator_glue(iface, &value_js, glue);
+            return;
+        }
         for (function, method, kind) in [
             ("op_entries", "entries", "KeyValue"),
             ("op_keys", "keys", "Key"),
@@ -409,6 +413,44 @@ impl Gen<'_> {
         let _ = writeln!(
             glue,
             "fn op_for_each<H: {name}Impl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {{\n    b::glue::run(rt, call, b::Context::Operation({lit}, \"forEach\"), super::DOM_EXCEPTION, |rt| {{\n        {realm}let platform = b::glue::this_platform(rt, call, super::{class})?;\n        b::glue::require_arguments(call, 1)?;\n        let callback = b::iterable::callback(rt, rt.arg(call, 0)).map_err(|e| e.argument(0))?;\n        let this_arg = rt.arg(call, 1);\n        {this_conv}\n        let mut index = 0;\n        while let Some((key, value)) = <H as {name}Impl>::pair_at(&mut b::Cx::new(rt, call, super::{class}), this, index)? {{\n            let value = {value_js}?;\n            let key = {key_js}?;\n            rt.call(callback, this_arg, &[value, key, swb_js::Value::Object(platform.object)])?;\n            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error(\"too many pairs\"))?;\n        }}\n        Ok(swb_js::Value::Undefined)\n    }})\n}}\n"
+        );
+    }
+
+    /// The natives of `setlike<V>`: the iteration works on the elements that
+    /// the set had when `entries`, `keys`, `values` or `forEach` ran (a copy;
+    /// measured in Chromium 148 for `FontFaceSet`: a change during the
+    /// iteration is not seen). `pair_at` of the host reads the live set.
+    fn set_iterator_glue(&self, iface: &Iface, value_js: &str, glue: &mut String) {
+        let name = &iface.name;
+        let lit = literal(name);
+        let class = constant(name);
+        let iterator_class = iterator_constant(name);
+        let this_conv = if self.model.is_node(name) {
+            "let this = b::legacy::node(platform)?;"
+        } else {
+            "let this = platform;"
+        };
+        let collect = format!(
+            "let realm = call.realm();\n        {this_conv}\n        let mut values = Vec::new();\n        let mut index = 0;\n        while let Some((_, value)) = <H as {name}Impl>::pair_at(&mut b::Cx::new(rt, call, super::{class}), this, index)? {{\n            values.push({value_js}?);\n            index = index.checked_add(1).ok_or_else(|| b::Exception::range_error(\"too many elements\"))?;\n        }}\n"
+        );
+        for (function, method, kind) in [
+            ("op_entries", "entries", "KeyValue"),
+            ("op_keys", "keys", "Key"),
+            ("op_values", "values", "Value"),
+        ] {
+            let _ = writeln!(
+                glue,
+                "fn {function}<H: {name}Impl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {{\n    b::glue::run(rt, call, b::Context::Operation({lit}, \"{method}\"), super::DOM_EXCEPTION, |rt| {{\n        let platform = b::glue::this_platform(rt, call, super::{class})?;\n        {collect}        let iterator = b::iterable::new_snapshot_iterator::<H>(rt, realm, super::{iterator_class}, platform.object, b::iterable::Kind::{kind}, values)?;\n        Ok(swb_js::Value::Object(iterator))\n    }})\n}}\n"
+            );
+        }
+        let _ = writeln!(
+            glue,
+            "fn iterator_next<H: {name}Impl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {{\n    b::glue::run(rt, call, b::Context::Operation({iterator_lit}, \"next\"), super::DOM_EXCEPTION, |rt| {{\n        let realm = call.realm();\n        let (state, kind, current) = b::iterable::snapshot_step(rt, call, super::{iterator_class})?;\n        let Some(value) = current else {{\n            return Ok(b::iterable::iterator_result(rt, realm, None)?);\n        }};\n        b::iterable::advance(rt, state)?;\n        let result = match kind {{\n            b::iterable::Kind::Key | b::iterable::Kind::Value => value,\n            b::iterable::Kind::KeyValue => b::iterable::entry(rt, realm, value, value)?,\n        }};\n        Ok(b::iterable::iterator_result(rt, realm, Some(result))?)\n    }})\n}}\n",
+            iterator_lit = literal(&format!("{name} Iterator"))
+        );
+        let _ = writeln!(
+            glue,
+            "fn op_for_each<H: {name}Impl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {{\n    b::glue::run(rt, call, b::Context::Operation({lit}, \"forEach\"), super::DOM_EXCEPTION, |rt| {{\n        let platform = b::glue::this_platform(rt, call, super::{class})?;\n        b::glue::require_arguments(call, 1)?;\n        let callback = b::iterable::callback(rt, rt.arg(call, 0)).map_err(|e| e.argument(0))?;\n        let this_arg = rt.arg(call, 1);\n        {collect}        for value in values {{\n            rt.call(callback, this_arg, &[value, value, swb_js::Value::Object(platform.object)])?;\n        }}\n        Ok(swb_js::Value::Undefined)\n    }})\n}}\n"
         );
     }
 

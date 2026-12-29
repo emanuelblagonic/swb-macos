@@ -1,0 +1,2441 @@
+{
+ "javascript": true,
+ "html_file": "crates/engine/tests/editing/page.html",
+ "cases": [
+  {
+   "name": "query-000",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"bold\")"
+    }
+   ]
+  },
+  {
+   "name": "query-001",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"foreColor\")"
+    }
+   ]
+  },
+  {
+   "name": "query-002",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"backColor\")"
+    }
+   ]
+  },
+  {
+   "name": "query-003",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"hiliteColor\")"
+    }
+   ]
+  },
+  {
+   "name": "query-004",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontSize\")"
+    }
+   ]
+  },
+  {
+   "name": "query-005",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-006",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"justifyLeft\")"
+    }
+   ]
+  },
+  {
+   "name": "query-007",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"justifyCenter\")"
+    }
+   ]
+  },
+  {
+   "name": "query-008",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertOrderedList\")"
+    }
+   ]
+  },
+  {
+   "name": "query-009",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"createLink\")"
+    }
+   ]
+  },
+  {
+   "name": "query-010",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"defaultParagraphSeparator\")"
+    }
+   ]
+  },
+  {
+   "name": "query-011",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"styleWithCSS\")"
+    }
+   ]
+  },
+  {
+   "name": "query-012",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"undo\")"
+    }
+   ]
+  },
+  {
+   "name": "query-013",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"selectAll\")"
+    }
+   ]
+  },
+  {
+   "name": "query-014",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<b>[b]</b>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"bold\")"
+    }
+   ]
+  },
+  {
+   "name": "query-015",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<b>c]d</b></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"bold\")"
+    }
+   ]
+  },
+  {
+   "name": "query-016",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<b>c|d</b></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"bold\")"
+    }
+   ]
+  },
+  {
+   "name": "query-017",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<b>|cd</b></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"bold\")"
+    }
+   ]
+  },
+  {
+   "name": "query-018",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|<b>cd</b></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"bold\")"
+    }
+   ]
+  },
+  {
+   "name": "query-019",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a</b>c]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"bold\")"
+    }
+   ]
+  },
+  {
+   "name": "query-020",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<ol><li>a|</li></ol>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertOrderedList\")"
+    }
+   ]
+  },
+  {
+   "name": "query-021",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<ol><li>a|</li></ol>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertUnorderedList\")"
+    }
+   ]
+  },
+  {
+   "name": "query-022",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<ol><li>a|</li></ol>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-023",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<ol><li>[a</li></ol><p>b]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertOrderedList\")"
+    }
+   ]
+  },
+  {
+   "name": "query-024",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<ol><li>[a</li></ol><p>b]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-025",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|</h1>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"bold\")"
+    }
+   ]
+  },
+  {
+   "name": "query-026",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|</h1>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-027",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|</h1>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontSize\")"
+    }
+   ]
+  },
+  {
+   "name": "query-028",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<font size=5 color=red face=\\\"X, Y\\\">a|</font>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontSize\")"
+    }
+   ]
+  },
+  {
+   "name": "query-029",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<font size=5 color=red face=\\\"X, Y\\\">a|</font>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"foreColor\")"
+    }
+   ]
+  },
+  {
+   "name": "query-030",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<font size=5 color=red face=\\\"X, Y\\\">a|</font>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontName\")"
+    }
+   ]
+  },
+  {
+   "name": "query-031",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"font-size:20px;text-align:center;font-family:'A B'\\\">a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontSize\")"
+    }
+   ]
+  },
+  {
+   "name": "query-032",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"font-size:20px;text-align:center;font-family:'A B'\\\">a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"justifyCenter\")"
+    }
+   ]
+  },
+  {
+   "name": "query-033",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"font-size:20px;text-align:center;font-family:'A B'\\\">a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontName\")"
+    }
+   ]
+  },
+  {
+   "name": "query-034",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<pre>a|</pre>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-035",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<pre>a|</pre>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontName\")"
+    }
+   ]
+  },
+  {
+   "name": "query-036",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<blockquote><p>a|</p></blockquote>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-037",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a|\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-038",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<a href=x>a|</a>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"unlink\")"
+    }
+   ]
+  },
+  {
+   "name": "query-039",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<a href=x>[a]</a>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"unlink\")"
+    }
+   ]
+  },
+  {
+   "name": "query-040",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<h1>[a</h1><h2>b]</h2>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-041",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:center\\\">[a</p><p>b]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"justifyCenter\")"
+    }
+   ]
+  },
+  {
+   "name": "query-042",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:center\\\">[a</p><p>b]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"justifyLeft\")"
+    }
+   ]
+  },
+  {
+   "name": "query-043",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"indent\")"
+    }
+   ]
+  },
+  {
+   "name": "query-044",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<blockquote>a|</blockquote>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"outdent\")"
+    }
+   ]
+  },
+  {
+   "name": "query-045",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p><i>a</i><u>[b]</u><s>c</s></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"italic\")"
+    }
+   ]
+  },
+  {
+   "name": "query-046",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p><i>a</i><u>[b]</u><s>c</s></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"underline\")"
+    }
+   ]
+  },
+  {
+   "name": "query-047",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p><i>a</i><u>[b]</u><s>c</s></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"strikeThrough\")"
+    }
+   ]
+  },
+  {
+   "name": "query-048",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p><u>a[b</u><s>c]</s></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"underline\")"
+    }
+   ]
+  },
+  {
+   "name": "query-049",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<sub>[b]</sub>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"subscript\")"
+    }
+   ]
+  },
+  {
+   "name": "query-050",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<sup>[b]</sup>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"superscript\")"
+    }
+   ]
+  },
+  {
+   "name": "query-051",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<sub>[b]</sub>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"superscript\")"
+    }
+   ]
+  },
+  {
+   "name": "query-052",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"font-weight:700\\\">[b]</span>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"bold\")"
+    }
+   ]
+  },
+  {
+   "name": "query-053",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"font-weight:600\\\">[b]</span>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"bold\")"
+    }
+   ]
+  },
+  {
+   "name": "query-054",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"color:#0f0\\\">[b]</span>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"foreColor\")"
+    }
+   ]
+  },
+  {
+   "name": "query-055",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"color:#0f0\\\">[b</span><span style=\\\"color:red\\\">c]</span></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"foreColor\")"
+    }
+   ]
+  },
+  {
+   "name": "query-056",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"background-color:yellow\\\">[b]</span>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"backColor\")"
+    }
+   ]
+  },
+  {
+   "name": "query-057",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"background-color:yellow\\\">[b]</span>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"hiliteColor\")"
+    }
+   ]
+  },
+  {
+   "name": "query-058",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"background-color:yellow\\\">a[b]c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"backColor\")"
+    }
+   ]
+  },
+  {
+   "name": "query-059",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a<font size=2>[b]</font>c</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontSize\")"
+    }
+   ]
+  },
+  {
+   "name": "query-060",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"font-size:xx-large\\\">a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontSize\")"
+    }
+   ]
+  },
+  {
+   "name": "query-061",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"font-size:7px\\\">a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontSize\")"
+    }
+   ]
+  },
+  {
+   "name": "query-062",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"font-size:100px\\\">a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontSize\")"
+    }
+   ]
+  },
+  {
+   "name": "query-063",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"font-family:serif\\\">a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontName\")"
+    }
+   ]
+  },
+  {
+   "name": "query-064",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"font-family:Arial, sans-serif\\\">a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"fontName\")"
+    }
+   ]
+  },
+  {
+   "name": "query-065",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p><p>d</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"justifyFull\")"
+    }
+   ]
+  },
+  {
+   "name": "query-066",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p align=right>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"justifyRight\")"
+    }
+   ]
+  },
+  {
+   "name": "query-067",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<div style=\\\"text-align:justify\\\">a|</div>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"justifyFull\")"
+    }
+   ]
+  },
+  {
+   "name": "query-068",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"justifyNone\")"
+    }
+   ]
+  },
+  {
+   "name": "query-069",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertUnorderedList\")"
+    }
+   ]
+  },
+  {
+   "name": "query-070",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertOrderedList\")"
+    }
+   ]
+  },
+  {
+   "name": "query-071",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"indent\")"
+    }
+   ]
+  },
+  {
+   "name": "query-072",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"outdent\")"
+    }
+   ]
+  },
+  {
+   "name": "query-073",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>a|</td></tr></table>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-074",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<div>a|</div>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-075",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<address>a|</address>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"formatBlock\")"
+    }
+   ]
+  },
+  {
+   "name": "query-076",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"heading\")"
+    }
+   ]
+  },
+  {
+   "name": "query-077",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<a href=\\\"http://x/\\\">[a]</a>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"createLink\")"
+    }
+   ]
+  },
+  {
+   "name": "query-078",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<a href=\\\"http://x/\\\">[a]</a>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"unlink\")"
+    }
+   ]
+  },
+  {
+   "name": "query-079",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>[a]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertHorizontalRule\")"
+    }
+   ]
+  },
+  {
+   "name": "query-080",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>[a]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertImage\")"
+    }
+   ]
+  },
+  {
+   "name": "query-081",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>[a]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertHTML\")"
+    }
+   ]
+  },
+  {
+   "name": "query-082",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>[a]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertText\")"
+    }
+   ]
+  },
+  {
+   "name": "query-083",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>[a]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"delete\")"
+    }
+   ]
+  },
+  {
+   "name": "query-084",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>[a]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"removeFormat\")"
+    }
+   ]
+  },
+  {
+   "name": "query-085",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"removeFormat\")"
+    }
+   ]
+  },
+  {
+   "name": "query-086",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"removeFormat\")"
+    }
+   ]
+  },
+  {
+   "name": "query-087",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"unlink\")"
+    }
+   ]
+  },
+  {
+   "name": "query-088",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"redo\")"
+    }
+   ]
+  },
+  {
+   "name": "query-089",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"copy\")"
+    }
+   ]
+  },
+  {
+   "name": "query-090",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"copy\")"
+    }
+   ]
+  },
+  {
+   "name": "query-091",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"cut\")"
+    }
+   ]
+  },
+  {
+   "name": "query-092",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"cut\")"
+    }
+   ]
+  },
+  {
+   "name": "query-093",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"paste\")"
+    }
+   ]
+  },
+  {
+   "name": "query-094",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"unselect\")"
+    }
+   ]
+  },
+  {
+   "name": "query-095",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"useCSS\")"
+    }
+   ]
+  },
+  {
+   "name": "query-096",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"insertBrOnReturn\")"
+    }
+   ]
+  },
+  {
+   "name": "query-097",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "query(\"contentReadOnly\")"
+    }
+   ]
+  },
+  {
+   "name": "matrix-range",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-caret",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a|c</p>')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-bold",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a<b>[b]</b>c</p>')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-styled",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<h1 style=\"text-align:center;color:red;font:italic 20px serif\">a|</h1>')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-empty-host",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-plaintext",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "q.focus()"
+    },
+    {
+     "eval": "getSelection().setBaseAndExtent(q.firstChild,0,q.firstChild,1)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-plaintext-caret",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "q.focus()"
+    },
+    {
+     "eval": "getSelection().collapse(q.firstChild,1)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-outside",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('')"
+    },
+    {
+     "eval": "getSelection().collapse(o.firstChild,1)"
+    },
+    {
+     "eval": "h.blur()"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-nothing",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('')"
+    },
+    {
+     "eval": "getSelection().removeAllRanges()"
+    },
+    {
+     "eval": "h.blur()"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-input",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "i.focus()"
+    },
+    {
+     "eval": "i.setSelectionRange(1,2)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-textarea",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "t.focus()"
+    },
+    {
+     "eval": "t.setSelectionRange(0,0)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-after-edit",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a|</p>')"
+    },
+    {
+     "eval": "document.execCommand('insertText',false,'x')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-after-undo",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a|</p>')"
+    },
+    {
+     "eval": "document.execCommand('insertText',false,'x')"
+    },
+    {
+     "eval": "document.execCommand('undo')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-design-mode",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "document.designMode='on'"
+    },
+    {
+     "eval": "getSelection().setBaseAndExtent(o.firstChild,0,o.firstChild,2)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-island",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a</p><p contenteditable=false>[b]</p>')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "matrix-across",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a[b</p><ul><li>c</li></ul><table><tr><td>d]</td></tr></table>')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "matrix()"
+    }
+   ]
+  },
+  {
+   "name": "fires-caret",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "firesAll(()=>{put('<p>a|c</p>')})"
+    }
+   ]
+  },
+  {
+   "name": "fires-range",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "firesAll(()=>{put('<p>a[b]c</p>')})"
+    }
+   ]
+  },
+  {
+   "name": "fires-styled",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "firesAll(()=>{put('<p><b><u><a href=y>[b]</a></u></b></p>')})"
+    }
+   ]
+  },
+  {
+   "name": "fires-list",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "firesAll(()=>{put('<ul><li>[a]</li></ul>')})"
+    }
+   ]
+  },
+  {
+   "name": "fires-empty",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "firesAll(()=>{put('')})"
+    }
+   ]
+  },
+  {
+   "name": "fires-heading",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "firesAll(()=>{put('<h1 style=\\'text-align:left\\'>a[b]c</h1>')})"
+    }
+   ]
+  },
+  {
+   "name": "fires-quote",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "firesAll(()=>{put('<blockquote><p>[a]</p></blockquote>')})"
+    }
+   ]
+  },
+  {
+   "name": "fires-plaintext",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "firesAll(()=>{q.textContent='xy',q.focus(),getSelection().setBaseAndExtent(q.firstChild,0,q.firstChild,1)})"
+    }
+   ]
+  },
+  {
+   "name": "fires-two",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "firesAll(()=>{put('<p>[a</p><p>b]</p>')})"
+    }
+   ]
+  },
+  {
+   "name": "controls",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable><p>ab</p></div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "controlsRun()"
+    }
+   ]
+  },
+  {
+   "name": "input-types",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "inputTypes()"
+    }
+   ]
+  },
+  {
+   "name": "settings",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "(()=>{const r=[];const q=(c)=>r.push(c+' '+document.queryCommandState(c)+' '+JSON.stringify(document.queryCommandValue(c)));q('styleWithCSS');q('defaultParagraphSeparator');r.push(document.execCommand('styleWithCSS',false,true));q('styleWithCSS');r.push(document.execCommand('styleWithCSS',false,'false'));q('styleWithCSS');r.push(document.execCommand('styleWithCSS',false,'x'));q('styleWithCSS');r.push(document.execCommand('styleWithCSS'));q('styleWithCSS');r.push(document.execCommand('useCSS',false,true));q('styleWithCSS');q('useCSS');r.push(document.execCommand('useCSS',false,false));q('styleWithCSS');r.push(document.execCommand('defaultParagraphSeparator',false,'P'));q('defaultParagraphSeparator');r.push(document.execCommand('defaultParagraphSeparator',false,'br'));q('defaultParagraphSeparator');r.push(document.execCommand('defaultParagraphSeparator',false,'div'));q('defaultParagraphSeparator');r.push(document.execCommand('defaultParagraphSeparator'));q('defaultParagraphSeparator');return r.join('\\n')})()"
+    }
+   ]
+  },
+  {
+   "name": "odd-calls",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(()=>{const e=(...a)=>{try{return String(document.execCommand(...a))}catch(x){return x.name}};return [e('bold'),e('BOLD'),e(' bold'),e('bold',true),e('bold',false,'x'),e('bold',0,undefined),e(''),e('nope'),e(),e('insertText'),e('insertText',false),e('insertText',false,undefined),e('insertText',false,null),e('insertText',false,1),e('foreColor'),e('foreColor',false,'nocolor'),e('fontSize'),e('fontSize',false,'x'),e('fontSize',false,'0'),e('fontSize',false,'8'),e('fontSize',false,'+9'),e('formatBlock'),e('formatBlock',false,'<h2>'),e('formatBlock',false,'span'),e('formatBlock',false,'nope'),e('createLink'),e('createLink',false,''),e('insertHTML'),e('insertHTML',false,''),e('insertImage'),e('insertImage',false,''),show()].join('\\n')})()"
+    }
+   ]
+  },
+  {
+   "name": "document-kinds",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "(()=>{const d=document.implementation.createHTMLDocument('x');d.body.contentEditable='true';const f=document.createElement('iframe');document.body.append(f);const fd=f.contentDocument;return [d.execCommand('bold'),d.queryCommandSupported('bold'),d.queryCommandEnabled('bold'),d.queryCommandValue('bold'),fd.queryCommandSupported('bold'),fd.queryCommandEnabled('selectAll'),fd.execCommand('selectAll')].join()})()"
+    }
+   ]
+  },
+  {
+   "name": "in-listeners",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div><input id=i value=abc><textarea id=t>abc</textarea><p id=o>out</p>"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put('<p>a[b]c</p>')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "(()=>{const r=[];document.addEventListener('input',(e)=>{r.push('input '+e.inputType+' '+document.execCommand('italic')+' '+document.queryCommandState('italic'))});r.push(document.execCommand('bold'));r.push(show());return r.join('\\n')})()"
+    }
+   ]
+  }
+ ]
+}

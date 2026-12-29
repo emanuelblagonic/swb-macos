@@ -39,6 +39,7 @@ use crate::bindings::reflect::UnsignedLimit;
 use crate::bindings::{self as b, Cx, Exception};
 use crate::events::{DispatchTarget, TrustedEvent, fire_trusted};
 use crate::generated as g;
+use crate::generated::types::BlobCallback;
 use crate::state::{Slot, WebState, side_object};
 
 /// The context ids of WebGL (the WebGL specification: `webgl` and `webgl2`;
@@ -220,7 +221,7 @@ impl g::html_canvas_element::HTMLCanvasElementImpl for WebState {
     fn to_blob(
         cx: &mut Cx<'_>,
         this: NodeId,
-        callback: crate::generated::types::BlobCallback,
+        callback: BlobCallback,
         type_: String,
         quality: Value,
     ) -> b::Result<()> {

@@ -20,6 +20,15 @@ use swb_style::{ComputedStyle, ElementStates};
 
 use crate::storage::{SharedStorage, StorageKind};
 
+/// Why an `input` has no steps ([`EngineHost::control_step`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepError {
+    /// The type has no steps.
+    NotSteppable,
+    /// `step=any`.
+    NoStep,
+}
+
 /// The result of a script write to the value of a control.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlWrite {
@@ -220,9 +229,8 @@ pub enum ScrollAlign {
 /// What `checkVisibility()` asks about an element.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ElementVisibility {
-    /// It has a box (`display` is not `none` or `contents`, also of an
-    /// ancestor for `none`) that no `content-visibility: hidden` or closed
-    /// `details` hides.
+    /// It has a box (neither it nor an ancestor has `display: none`, and no
+    /// `content-visibility: hidden` ancestor or closed `details` hides it).
     pub rendered: bool,
     /// Its `visibility` is `visible`.
     pub visible: bool,
@@ -230,7 +238,7 @@ pub struct ElementVisibility {
     pub opaque: bool,
 }
 
-/// The caret position nearest to a point.
+/// The caret position nearest to a point (`caretPositionFromPoint()`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CaretHit {
     /// The position in the text; for a text control its place in its parent.
@@ -389,8 +397,8 @@ pub enum SubmissionValue {
 }
 
 impl SubmissionValue {
-    /// The bytes of the texts, for the limit (the bytes of files are
-    /// shared with their objects).
+    /// The bytes of the texts, for the limit (the bytes of files are shared
+    /// with their objects).
     pub fn bytes(&self) -> usize {
         let of = |value: &FormDataValue| match value {
             FormDataValue::Text(text) => text.len(),
@@ -464,8 +472,7 @@ pub struct VectorDraw {
 pub enum ImageDraw {
     /// A decoded raster image.
     Pixels(ImagePixels),
-    /// An SVG image: [`EngineHost::vector_pixels`] draws it at the size
-    /// that the script needs.
+    /// An SVG image: [`EngineHost::vector_pixels`] draws it at the size that the script needs.
     Vector(VectorDraw),
     /// Nothing to draw and no error: the image is not complete or has no
     /// `src`.
@@ -509,7 +516,7 @@ pub struct FontFaceInfo {
     pub status: FontFaceStatus,
 }
 
-/// A face that a script made (`new FontFace()`, ADR 0173).
+/// A face that a script made (`new FontFace()`, ADR 0051 section 13).
 #[derive(Debug)]
 pub struct ScriptFontFace {
     /// The face's number in the page.
@@ -517,15 +524,6 @@ pub struct ScriptFontFace {
     /// The object of the face holds it: the engine drops a face that is not
     /// in `document.fonts` when nothing else holds its token.
     pub token: Arc<()>,
-}
-
-/// Why an `input` has no steps ([`EngineHost::control_step`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StepError {
-    /// The type has no steps.
-    NotSteppable,
-    /// `step=any`.
-    NoStep,
 }
 
 /// Why the engine did not make a face for a script.
@@ -1314,6 +1312,13 @@ pub trait EngineHost: Any {
         None
     }
 
+    /// True if requests go to servers, whose answer can last for ever (the
+    /// stream of an `EventSource`, ADR 0072). The default is a host without a
+    /// network.
+    fn is_live(&self) -> bool {
+        false
+    }
+
     /// Drops the call `id` of [`EngineHost::start_api_fetch`] (its signal
     /// aborted): a queued request is not sent, and the result of one in
     /// flight is ignored.
@@ -1331,7 +1336,7 @@ pub trait EngineHost: Any {
         None
     }
 
-    /// Opens the connection of a `WebSocket` (ADR 0165): the engine signs the
+    /// Opens the connection of a `WebSocket` (ADR 0072): the engine signs the
     /// request as it signs that of a `fetch()`, and the events of the socket
     /// signal the wake-up of [`EngineHost::body_wake`]. `None` (the default)
     /// if the connection fails at once: a replay, a blocked port, too many
@@ -1341,24 +1346,19 @@ pub trait EngineHost: Any {
         None
     }
 
-    /// True if requests go to servers, whose answer can last for ever (the
-    /// stream of an `EventSource`). The default is a host without a network.
-    fn is_live(&self) -> bool {
-        false
-    }
-
     /// Runs a request as [`EngineHost::start_api_fetch`] does and waits for
     /// its answer: a synchronous `XMLHttpRequest`. It blocks the thread. A
-    /// worker waits for at most `timeout` milliseconds of page time; a
-    /// document, whose requests have no timeout, for at most `limit`, what is
-    /// left of the time of the task.
+    /// worker waits for at most `wait` milliseconds of page time
+    /// ([`crate::Wait::PageMillis`]); a document, whose requests have no
+    /// timeout, for at most what is left of the time of the task
+    /// ([`crate::Wait::Task`]). `None`: no bound of the script. Another host
+    /// refuses.
     fn fetch_and_wait(
         &mut self,
         request: swb_net::Request,
-        timeout: Option<f64>,
-        limit: Option<std::time::Duration>,
+        wait: Option<crate::Wait>,
     ) -> crate::WaitedFetch {
-        let _ = (request, timeout, limit);
+        let _ = (request, wait);
         crate::WaitedFetch::Refused
     }
 
@@ -1988,9 +1988,9 @@ pub trait EngineHost: Any {
         None
     }
 
-    /// The SVG image that the `img` element `node` shows
-    /// ([`ImageDraw::Vector`]), drawn at about `size` pixels. `None` if there
-    /// is nothing to draw. The default has no images.
+    /// The SVG image that the `img` element `node` shows ([`ImageDraw::Vector`]), drawn at
+    /// about `size` pixels (ADR 0071 section 9). `None` if there is nothing to draw. The
+    /// default has no images.
     fn vector_pixels(
         &mut self,
         node: NodeId,
@@ -2006,6 +2006,14 @@ pub trait EngineHost: Any {
     /// `None` for a video without a frame. The default has no videos.
     fn video_pixels(&mut self, node: NodeId) -> Option<VideoPixels> {
         let _ = node;
+        None
+    }
+
+    /// The pixels of an image file (PNG, JPEG, GIF, WebP, BMP, ICO or AVIF; the orientation
+    /// of its Exif data applied), for `createImageBitmap()` of a `Blob`; `None` if it does not
+    /// decode. The default decodes nothing.
+    fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
+        let _ = data;
         None
     }
 
@@ -2040,45 +2048,55 @@ pub trait EngineHost: Any {
         let _ = node;
     }
 
+    /// The budgets that the canvases of this document share (memory and the
+    /// work of a task): a pattern charges the pixels that it holds to them.
+    /// `None` in the default, which has no canvases.
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        None
+    }
+
+    /// The commands of SVG path data for `new Path2D(data)`: the segments up
+    /// to the first error, at most [`swb_canvas::MAX_PATH_COMMANDS`]. The
+    /// default has none.
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        let _ = data;
+        Vec::new()
+    }
+
+    /// The filter of `ctx.filter = value` for the canvas element `element`:
+    /// the string as a CSS `filter` list, its `currentcolor` computed
+    /// against the element's style and its `em` against `font_size`, the
+    /// size in px of the context's `font`. `None` if the string is no
+    /// filter list. The default has none.
+    fn canvas_filter(
+        &mut self,
+        value: &str,
+        element: Option<NodeId>,
+        font_size: f32,
+    ) -> Option<swb_canvas::FilterState> {
+        let _ = (value, element, font_size);
+        None
+    }
+
+    /// The pixels as a JPEG (`image/jpeg`; transparent pixels are black;
+    /// `quality` from 0 to 1) or a lossless WebP (`image/webp`), `None` for
+    /// another type or if the encoder fails. The default has no encoders.
+    fn encode_image(
+        &mut self,
+        pixels: &swb_canvas::Pixmap,
+        mime: &str,
+        quality: Option<f64>,
+    ) -> Option<Vec<u8>> {
+        let _ = (pixels, mime, quality);
+        None
+    }
+
     /// The PNG of a transparent image of `size`, for `toDataURL()` of a
     /// canvas without a context; its work is charged to the document's
     /// canvas budget. `None` past the budget or the size limits (and in the
     /// default, which has no canvases).
     fn blank_canvas_png(&mut self, size: (u32, u32)) -> Option<Vec<u8>> {
         let _ = size;
-        None
-    }
-
-    /// What the canvases without an element (`OffscreenCanvas`,
-    /// `ImageBitmap`) share: the memory and work budgets of the document's
-    /// canvases. The default has no canvases.
-    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
-        None
-    }
-
-    /// The `filter` of a 2D context for the string `value`, `None` for a
-    /// value that is not a filter list. `element` is the canvas element (for
-    /// relative units and `currentcolor`).
-    fn canvas_filter(
-        &mut self,
-        value: &str,
-        element: Option<NodeId>,
-    ) -> Option<swb_canvas::FilterState> {
-        let _ = (value, element);
-        None
-    }
-
-    /// The commands of the SVG path data `data` for `Path2D`: the commands up
-    /// to the first error.
-    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
-        let _ = data;
-        Vec::new()
-    }
-
-    /// The pixels (premultiplied RGBA) of an encoded image, for
-    /// `createImageBitmap(blob)`; `None` if it cannot be decoded.
-    fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
-        let _ = data;
         None
     }
 
@@ -2089,18 +2107,6 @@ pub trait EngineHost: Any {
     /// [`EngineHost::decode_image`]).
     fn decode_image_straight(&mut self, data: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
         let _ = data;
-        None
-    }
-
-    /// `pixels` (premultiplied RGBA) as a JPEG (on black) or a lossless
-    /// WebP, `None` for another type.
-    fn encode_image(
-        &mut self,
-        pixels: &swb_canvas::Pixmap,
-        mime: &str,
-        quality: Option<f64>,
-    ) -> Option<Vec<u8>> {
-        let _ = (pixels, mime, quality);
         None
     }
 
@@ -2170,11 +2176,10 @@ pub trait EngineHost: Any {
         0
     }
 
-    /// The number ([`FontFaceInfo::id`]) of the rule's face at `index` in rule
+    /// The numbers ([`FontFaceInfo::id`]) of the faces of the rules, in rule
     /// order. The default has none.
-    fn font_face_id_at(&mut self, index: usize) -> Option<u32> {
-        let _ = index;
-        None
+    fn font_face_ids(&mut self) -> Vec<u32> {
+        Vec::new()
     }
 
     /// The faces that `document.fonts.load()` or `check()` find for `font`
@@ -2685,6 +2690,36 @@ pub trait EngineHost: Any {
         None
     }
 
+    /// What `checkVisibility()` asks about `element`, after a layout flush;
+    /// nothing is true for an element that is not in the document.
+    fn visibility(&mut self, element: NodeId) -> ElementVisibility {
+        let _ = element;
+        ElementVisibility::default()
+    }
+
+    /// The caret position nearest to the point (`x`, `y`) of the viewport,
+    /// after a layout flush; `None` without layout or text.
+    fn caret_at(&mut self, x: f64, y: f64) -> Option<CaretHit> {
+        let _ = (x, y);
+        None
+    }
+
+    /// The rectangle of the caret at the UTF-16 `offset` of the value of the
+    /// text control `control`, in viewport coordinates, after a flush.
+    fn control_caret_rect(&mut self, control: NodeId, offset: u32) -> Option<DomRect> {
+        let _ = (control, offset);
+        None
+    }
+
+    /// The place of the first border box of `element` in the viewport (the
+    /// `x` and `y` of an image): its layout position with the scroll offsets
+    /// and sticky offsets, without transforms, in whole px; `None` without a
+    /// box.
+    fn layout_origin(&mut self, element: NodeId) -> Option<(i32, i32)> {
+        let _ = element;
+        None
+    }
+
     /// The viewport (`innerWidth`, `devicePixelRatio`).
     fn viewport(&self) -> Viewport {
         Viewport {
@@ -2748,7 +2783,7 @@ pub trait EngineHost: Any {
     }
 
     /// What an edit would change now: the text control or the editing host
-    /// that has the selection (ADR 0168). `None`: nothing there is editable.
+    /// that has the selection (ADR 0073). `None`: nothing there is editable.
     fn edit_target(&mut self) -> Option<EditTarget> {
         None
     }
@@ -2797,23 +2832,20 @@ pub trait EngineHost: Any {
     /// the editing host that has the selection, or the page.
     fn select_everything(&mut self) {}
 
+    /// Removes the selection (`unselect`); in a text control the caret goes
+    /// to the start of the value.
+    fn unselect_everything(&mut self) {}
+
     /// Moves the selection by one step, or with `extend` its focus
-    /// (`Selection.modify`).
+    /// (`Selection.modify`, ADR 0073 section 10).
     fn move_selection(&mut self, extend: bool, forward: bool, step: SelectionStep) {
         let _ = (extend, forward, step);
     }
 
-    /// The editing host `node` got the focus: the caret goes to its start,
-    /// unless the selection is in it.
-    fn enter_editing_host(&mut self, node: NodeId) {
-        let _ = node;
-    }
-
-    /// Puts `text` on the system's clipboard, for `execCommand("copy")`.
-    /// False without the user's activation.
-    fn write_clipboard(&mut self, text: String) -> bool {
-        let _ = text;
-        false
+    /// Puts `text` on the clipboard, for `execCommand("copy")` and
+    /// `("cut")`. The window writes it to the system clipboard.
+    fn write_clipboard(&mut self, text: String, html: Option<String>) {
+        let _ = (text, html);
     }
 
     /// Selects the text that the last step of the composition inserted.
@@ -2825,6 +2857,12 @@ pub trait EngineHost: Any {
         let _ = running;
     }
 
+    /// The editing host `node` got the focus: the caret goes to its start,
+    /// unless the selection is in it.
+    fn enter_editing_host(&mut self, node: NodeId) {
+        let _ = node;
+    }
+
     /// `range` with its boundary points moved to the caret positions that
     /// show them (`swb_dom::Document::visual_range`), for
     /// `Selection.containsNode` (ADR 0039 section 3), after a layout flush.
@@ -2833,20 +2871,6 @@ pub trait EngineHost: Any {
     fn visual_range(&mut self, range: swb_dom::LiveRange) -> swb_dom::LiveRange {
         let dom = self.dom();
         dom.visual_range(range, &|node| swb_dom::Flow::of_dom(dom, node))
-    }
-
-    /// What `checkVisibility()` needs to know about `element`, after a style
-    /// flush. A host without rendering says that nothing is visible.
-    fn visibility(&mut self, element: NodeId) -> ElementVisibility {
-        let _ = element;
-        ElementVisibility::default()
-    }
-
-    /// The caret position nearest to a point of the viewport
-    /// (`caretRangeFromPoint`), after a layout flush.
-    fn caret_at(&mut self, x: f64, y: f64) -> Option<CaretHit> {
-        let _ = (x, y);
-        None
     }
 
     /// `Range.getClientRects` (CSSOM View §6.2; ADR 0039 section 2): the

@@ -114,6 +114,9 @@ pub(crate) fn declaration_bytes(declaration: &Declaration) -> usize {
     } else {
         entries
     };
+    // The properties that swb keeps only as keywords add cascade entries
+    // (`crate::set_keywords`), and none to the CSSOM block.
+    let entries = entries.saturating_add(crate::set_keywords::entries_of(&declaration.name));
     declaration_bytes_without_entries(declaration.name.len(), values_bytes(&declaration.value))
         .saturating_add(entries.saturating_mul(CASCADE_ENTRY_BYTES))
         .saturating_add(cssom_entries.saturating_mul(CSSOM_ENTRY_BYTES))

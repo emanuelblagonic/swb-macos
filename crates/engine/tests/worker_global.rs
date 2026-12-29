@@ -65,7 +65,7 @@ const MISSING: &str = "\
     ImageDecoder ImageTrack ImageTrackList Lock LockManager MediaCapabilities \
     MediaSource MediaSourceHandle NavigationPreloadManager NavigatorUAData Notification \
     Observable Origin \
-    PerformanceServerTiming PeriodicSyncManager PermissionStatus Permissions \
+    PeriodicSyncManager PermissionStatus Permissions \
     PressureObserver PressureRecord PushManager PushSubscription PushSubscriptionOptions \
     QuotaExceededError RTCDataChannel RTCEncodedAudioFrame RTCEncodedVideoFrame \
     RTCRtpScriptTransformer RTCTransformEvent ReadableByteStreamController \
@@ -570,9 +570,6 @@ fn the_members_of_the_prototypes() {
     });
 }
 
-/// Members of the standard that swb has and Chromium does not.
-const SPEC_ONLY: &[&str] = &["TextMetrics.emHeightAscent", "TextMetrics.emHeightDescent"];
-
 /// No interface has a member that Chromium's worker does not have: the
 /// members for a window only are absent.
 #[test]
@@ -598,8 +595,7 @@ fn the_members_of_the_interfaces() {
                 extra.extend(
                     names
                         .filter(|name| !known.contains(name))
-                        .map(|name| format!("{interface}.{name}"))
-                        .filter(|name| !SPEC_ONLY.contains(&name.as_str())),
+                        .map(|name| format!("{interface}.{name}")),
                 );
             }
         }

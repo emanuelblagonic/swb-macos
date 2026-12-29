@@ -125,6 +125,9 @@ pub(crate) struct WebFonts {
     /// The faces of `document.fonts` that loaded or failed since `loading`
     /// became true (`FontFaceSetLoadEvent.fontfaces`).
     finished: Vec<WebFaceId>,
+    /// The faces that left `document.fonts` while they loaded. Chromium lists
+    /// them in the next `loadingdone` (measured).
+    departed: HashSet<WebFaceId>,
     /// `loading` became true since the page last told the script (the event
     /// `loading`).
     started: bool,
@@ -155,7 +158,7 @@ impl WebFonts {
     /// `document.fonts` counts for its own promise only).
     pub(crate) fn face_ends(&mut self, id: WebFaceId) {
         self.dirty = true;
-        if self.waiting.remove(&id) {
+        if self.waiting.remove(&id) | self.departed.remove(&id) {
             self.finished.push(id);
         }
     }
@@ -164,6 +167,7 @@ impl WebFonts {
     pub(crate) fn face_leaves(&mut self, id: WebFaceId) {
         if self.waiting.remove(&id) {
             self.dirty = true;
+            self.departed.insert(id);
         }
         self.finished.retain(|&face| face != id);
     }
@@ -233,6 +237,8 @@ impl WebFonts {
         self.held_by_faces.retain(|&id, _| kept(id));
         let loading = self.waiting.len();
         self.waiting.retain(|&id| kept(id));
+        self.departed.retain(|&id| kept(id));
+        self.finished.retain(|&id| kept(id));
         if self.waiting.len() != loading {
             self.dirty = true;
         }

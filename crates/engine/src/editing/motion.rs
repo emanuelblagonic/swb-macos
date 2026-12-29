@@ -2,12 +2,13 @@
 //! keys in editable content, and `Selection.modify`
 //! (<https://w3c.github.io/selection-api/#dom-selection-modify>).
 //!
-//! Chrome's rules (measured): a word step stops at the end of the next word
+//! Chromium's rules (measured): a word step stops at the end of the next word
 //! (backward: at its start) and at each mark; at the end of a paragraph the
 //! next step goes to the start of the next one. A step by a line keeps the
 //! horizontal position; past the last line it goes to the end. A step without
-//! `extend` from a selection that is not empty goes from its end in the
-//! direction of the step, and a step by a character only collapses it.
+//! `extend` from a selection that is not empty goes from its focus, and a step
+//! by a character only collapses it (to its end going forward, to its start
+//! going backward). On macOS more steps go from these ends ([`RANGE_EDGES`]).
 
 use swb_dom::{Boundary, NodeId};
 use swb_web::SelectionStep;
@@ -17,6 +18,19 @@ use super::flow::{Break, Place, View};
 use super::lines::{Lines, caret_mark};
 use crate::document::DocumentState;
 use crate::selection::Selection;
+
+/// True on macOS: a step that is not by a character, word or sentence goes from the
+/// end of the selection in its direction, not from its focus (Chrome 159 on macOS,
+/// measured; Chromium 148 on Linux goes from the focus).
+const RANGE_EDGES: bool = cfg!(target_os = "macos");
+
+/// True for the steps that go from the focus on all systems.
+fn from_the_focus(step: SelectionStep) -> bool {
+    matches!(
+        step,
+        SelectionStep::Character | SelectionStep::Word | SelectionStep::Sentence
+    )
+}
 
 impl DocumentState {
     /// The view of the paragraphs around the selection: the editing host, or
@@ -73,10 +87,12 @@ impl DocumentState {
             let to = if forward { s.range.end } else { s.range.start };
             return self.set_selection(Some(Selection::new(to, to)));
         }
-        let from = match (extend, forward) {
-            (true, _) => focus,
-            (false, true) => s.range.end,
-            (false, false) => s.range.start,
+        // From the focus, in whichever direction (measured); only a step by a
+        // character collapses the selection first (above).
+        let from = if RANGE_EDGES && !extend && !from_the_focus(step) {
+            if forward { s.range.end } else { s.range.start }
+        } else {
+            focus
         };
         let column = self
             .editor
@@ -189,58 +205,6 @@ impl DocumentState {
         Place { paragraph, at }
     }
 
-    /// The caret that `focus()` puts into the editing host `host`: at its
-    /// start, unless the selection is there already. False if the host starts
-    /// with content that is not editable (Chrome, measured).
-    pub(crate) fn enter_host(&mut self, host: NodeId) -> bool {
-        let inside = self
-            .dom
-            .selection()
-            .filter(|s| s.control.is_none())
-            .is_some_and(|s| {
-                let at = s.range.start.node;
-                at == host || self.dom.ancestors(at).any(|n| n == host)
-            });
-        if inside {
-            return false;
-        }
-        let view = View {
-            dom: &self.dom,
-            styles: self.styles.as_ref(),
-            copies: None,
-            root: host,
-            editable: true,
-        };
-        let first = self.dom.node(host).first_child();
-        if first.is_some_and(|n| view.kind(n) == super::flow::Kind::Island) {
-            return false;
-        }
-        let at = match view.edge_paragraph(false) {
-            Some(paragraph) => Place { paragraph, at: 0 }.boundary(&self.dom),
-            None => Boundary::new(host, 0),
-        };
-        self.editor.typing = None;
-        self.set_selection(Some(Selection::new(at, at)))
-    }
-
-    /// The selection of the whole content of the editing host that has the
-    /// selection.
-    pub(crate) fn select_all_edited(&self) -> Option<Selection> {
-        let host = self.selected_host()?.node;
-        let view = View {
-            dom: &self.dom,
-            styles: self.styles.as_ref(),
-            copies: None,
-            root: host,
-            editable: true,
-        };
-        let (first, last) = (view.edge_paragraph(false)?, view.edge_paragraph(true)?);
-        Some(Selection::new(
-            first.boundary_after(&self.dom, 0),
-            last.boundary(&self.dom, last.text.len()),
-        ))
-    }
-
     /// The caret for a press at a point of the editing host that shows no
     /// text there (an empty line, below the content): `found` is the nearest
     /// text position, if there is one.
@@ -312,7 +276,7 @@ impl DocumentState {
         }
         let (top, bottom) = span(&place)?;
         if point.y < top {
-            // Above a line: at its start (Chrome).
+            // Above a line: at its start (Chromium).
             let lines = Lines::of(&view, tree, offsets, &place.paragraph);
             let line = lines.line_of(place.at).and_then(|line| lines.ends(line));
             place.at = line.map_or(place.at, |(from, _)| from);

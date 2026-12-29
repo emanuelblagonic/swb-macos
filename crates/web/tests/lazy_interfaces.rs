@@ -97,7 +97,8 @@ fn the_runtime_starts_small() {
         let clock = swb_web::PageClock::new(swb_web::ClockMode::Virtual, None);
         let rt = swb_web::ScriptRuntime::with_config(config, clock).unwrap();
         // The goal of the lazy creation: about 500 KB (1,197,385 bytes
-        // before it).
+        // before it). Each interface name adds about 1 KB (M25 step 3a:
+        // `CompressionStream` and `DecompressionStream` took it past 520,000).
         let size = rt.heap_size();
         assert!(size < 530_000, "a new runtime has {size} bytes of heap");
     });

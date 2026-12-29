@@ -1,17 +1,18 @@
 //! Editable content: `contenteditable`, `document.designMode` and the
-//! commands of `document.execCommand` (ADR 0168).
+//! commands of `document.execCommand` (ADR 0073).
 //!
 //! An edit is one call of [`DocumentState::edit`]: it brings the styles
 //! up to date, reads the paragraphs around the selection from the DOM and the
 //! styles ([`flow`]), changes the DOM through the change functions of
 //! `swb_dom` with a record for undo ([`edits`], [`undo`]), and sets the
-//! selection. The edits are in [`insert`], [`delete`], [`style`], [`block`]
-//! and [`html`] (a paste goes through [`clean`] first), on the context [`cx::Cx`]. The caret in the layout is in
-//! [`lines`], its movement in [`motion`].
+//! selection. The edits are in [`insert`], [`delete`], [`style`], [`block`] and
+//! [`html`] (markup that a command inserts; a paste goes through [`clean`]
+//! first), on the context [`cx::Cx`]. The caret in the layout is in [`lines`],
+//! its movement in [`motion`].
 //!
 //! The behavior follows the draft
-//! <https://w3c.github.io/editing/docs/execCommand/> where Chrome 159 does,
-//! else Chrome (measured with local pages); the departures are in the ADR.
+//! <https://w3c.github.io/editing/docs/execCommand/> where Chromium 148 does,
+//! else Chromium (measured with local pages); the departures are in the ADR.
 //!
 //! [`DocumentState::edit`]: crate::document::DocumentState::edit
 
@@ -41,6 +42,13 @@ pub(crate) struct Editor {
     history: History,
     /// The style of the next typed text, while the caret is at the point.
     typing: Option<(Boundary, Typing)>,
+    /// The generation of the DOM when `typing` was set: a change of the
+    /// document (by a script) ends the style of the next text.
+    typing_at: u64,
+    /// `styleWithCSS`.
+    css: bool,
+    /// `defaultParagraphSeparator` is `p`.
+    separate_with_p: bool,
     /// The horizontal position that up and down keep, while the focus of the
     /// selection is at the point.
     column: Option<(Boundary, f32)>,
@@ -48,10 +56,6 @@ pub(crate) struct Editor {
     composition: Option<Ends>,
     /// The text that the last edit typed.
     typed: Option<Ends>,
-    /// `styleWithCSS`.
-    css: bool,
-    /// `defaultParagraphSeparator` is `p`.
-    separate_with_p: bool,
 }
 
 /// The place of the caret of editable content, for painting: the editing

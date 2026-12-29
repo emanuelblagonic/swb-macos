@@ -1,5 +1,5 @@
 //! `CanvasPattern` (HTML "patterns",
-//! <https://html.spec.whatwg.org/multipage/canvas.html#patterns>; ADR 0167):
+//! <https://html.spec.whatwg.org/multipage/canvas.html#patterns>; ADR 0071):
 //! a snapshot of an image that a fill or stroke style tiles, with the
 //! transform of the pattern under the transform of the context.
 //!
@@ -169,5 +169,164 @@ impl PatternPaint<'_> {
             .data()
             .get(i..i + 4)
             .map_or([0; 4], |p| [p[0], p[1], p[2], p[3]])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::px;
+    use crate::{Canvas, DocumentCanvasState, FillStyle};
+
+    /// A 4 x 4 tile: red top left 2 x 2, blue bottom right 2 x 2, the rest
+    /// transparent.
+    fn tile() -> Arc<Pixmap> {
+        let mut pixmap = Pixmap::new(4, 4).expect("a pixmap");
+        let data = pixmap.data_mut();
+        for y in 0..4usize {
+            for x in 0..4usize {
+                let i = (y * 4 + x) * 4;
+                let color = match (x < 2 && y < 2, x >= 2 && y >= 2) {
+                    (true, _) => [255, 0, 0, 255],
+                    (_, true) => [0, 0, 255, 255],
+                    _ => [0, 0, 0, 0],
+                };
+                data[i..i + 4].copy_from_slice(&color);
+            }
+        }
+        Arc::new(pixmap)
+    }
+
+    /// A canvas of 12 x 12 whose fill style is a pattern of the tile.
+    fn filled(repeat: (bool, bool), transform: Option<Matrix>) -> Canvas {
+        let mut c = Canvas::new(12, 12, false, &DocumentCanvasState::default());
+        let pattern = Pattern::new(tile(), (1.0, 1.0), repeat, true);
+        if let Some(m) = transform {
+            pattern.set_transform(&m);
+        }
+        c.state_mut().fill = FillStyle {
+            pattern: Some(PatternRef(pattern)),
+            ..FillStyle::default()
+        };
+        c.state_mut().smoothing = false;
+        c.fill_rect(0.0, 0.0, 12.0, 12.0);
+        c
+    }
+
+    #[test]
+    fn a_repeating_pattern_tiles_the_plane() {
+        let c = filled((true, true), None);
+        for (x, y, want) in [
+            (0, 0, "ff0000ff"),
+            (4, 4, "ff0000ff"),
+            (9, 1, "ff0000ff"),
+            (2, 2, "0000ffff"),
+            (11, 11, "0000ffff"),
+            (3, 0, "00000000"),
+        ] {
+            assert_eq!(px(&c, x, y), want, "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn the_repetitions_leave_the_other_directions_empty() {
+        let x_only = filled((true, false), None);
+        assert_eq!(px(&x_only, 4, 0), "ff0000ff");
+        assert_eq!(px(&x_only, 0, 4), "00000000");
+        let y_only = filled((false, true), None);
+        assert_eq!(px(&y_only, 0, 4), "ff0000ff");
+        assert_eq!(px(&y_only, 4, 0), "00000000");
+        let neither = filled((false, false), None);
+        assert_eq!(px(&neither, 0, 0), "ff0000ff");
+        assert_eq!(px(&neither, 4, 4), "00000000");
+        assert_eq!(px(&neither, 2, 2), "0000ffff");
+    }
+
+    #[test]
+    fn the_transform_of_the_pattern_moves_and_scales_it() {
+        let moved = filled(
+            (true, true),
+            Some(Matrix::new(1.0, 0.0, 0.0, 1.0, 1.0, 0.0)),
+        );
+        assert_eq!(px(&moved, 0, 0), "00000000");
+        assert_eq!(px(&moved, 1, 0), "ff0000ff");
+        let scaled = filled(
+            (true, true),
+            Some(Matrix::new(2.0, 0.0, 0.0, 2.0, 0.0, 0.0)),
+        );
+        assert_eq!(px(&scaled, 3, 3), "ff0000ff");
+        assert_eq!(px(&scaled, 4, 4), "0000ffff");
+        // A matrix with a non-finite number is ignored.
+        let p = Pattern::new(tile(), (1.0, 1.0), (true, true), true);
+        p.set_transform(&Matrix::new(f64::NAN, 0.0, 0.0, 1.0, 0.0, 0.0));
+        assert!(p.paint(&Matrix::IDENTITY, false).is_some());
+    }
+
+    #[test]
+    fn a_singular_matrix_paints_nothing_and_the_origin_flag_is_kept() {
+        let p = Pattern::new(tile(), (1.0, 1.0), (true, true), false);
+        assert!(!p.origin_clean());
+        assert!(
+            p.paint(&Matrix::new(0.0, 0.0, 0.0, 0.0, 0.0, 0.0), true)
+                .is_none()
+        );
+        let clear = filled(
+            (true, true),
+            Some(Matrix::new(0.0, 0.0, 0.0, 1.0, 0.0, 0.0)),
+        );
+        assert_eq!(px(&clear, 0, 0), "00000000");
+    }
+
+    #[test]
+    fn the_density_of_an_image_scales_the_tile() {
+        let mut c = Canvas::new(8, 8, false, &DocumentCanvasState::default());
+        // 2 image pixels per pattern unit: the tile is 2 units wide.
+        let p = Pattern::new(tile(), (2.0, 2.0), (true, true), true);
+        c.state_mut().fill.pattern = Some(PatternRef(p));
+        c.state_mut().smoothing = false;
+        c.fill_rect(0.0, 0.0, 8.0, 8.0);
+        assert_eq!(px(&c, 0, 0), "ff0000ff");
+        assert_eq!(px(&c, 1, 1), "0000ffff");
+        assert_eq!(px(&c, 2, 2), "ff0000ff");
+    }
+
+    #[test]
+    fn the_saved_states_hold_their_patterns() {
+        let mut c = Canvas::new(4, 4, false, &DocumentCanvasState::default());
+        let p = PatternRef(Pattern::new(tile(), (1.0, 1.0), (true, true), true));
+        let id = p.id();
+        c.state_mut().stroke.pattern = Some(p);
+        assert!(c.pattern_ids().contains(&id));
+        c.save();
+        c.state_mut().stroke = FillStyle::default();
+        assert!(c.pattern_ids().contains(&id));
+        c.restore();
+        c.restore();
+        assert!(c.pattern_ids().contains(&id));
+        c.state_mut().stroke = FillStyle::default();
+        assert!(c.pattern_ids().is_empty());
+    }
+
+    #[test]
+    fn a_pattern_of_another_origin_taints_by_the_flag_only() {
+        let mut c = Canvas::new(4, 4, false, &DocumentCanvasState::default());
+        assert!(c.origin_clean());
+        c.taint();
+        assert!(!c.origin_clean());
+    }
+
+    #[test]
+    fn the_charge_of_the_pixels_is_shared_by_the_patterns_of_one_image() {
+        let budget = DocumentCanvasState::new(1 << 20);
+        let pixels = tile();
+        let a = budget.charge_shared(&pixels).expect("a charge");
+        let b = budget.charge_shared(&pixels).expect("a charge");
+        assert_eq!(budget.used(), 64);
+        drop(a);
+        assert_eq!(budget.used(), 64);
+        drop(b);
+        assert_eq!(budget.used(), 0);
+        let big = Arc::new(Pixmap::new(1000, 1000).expect("a pixmap"));
+        assert!(budget.charge_shared(&big).is_none());
     }
 }

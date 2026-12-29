@@ -32,11 +32,15 @@
 //!   `SelectionState::stale_type`);
 //! - `modify` moves by the engine's lines and words ([`SelectionStep`]);
 //! - a selection that a script puts into an editing host gives the host the
-//!   focus (measured; ADR 0168).
+//!   focus (measured; ADR 0073).
+//!
+//! - `modify` (Chromium's; not in the standard) moves the selection by the
+//!   engine's characters, words, sentences, lines and paragraphs
+//!   ([`SelectionStep`]), in editable and in other content; the words are not
+//!   case-sensitive and a word that Chromium does not know does nothing.
 //!
 //! Departures: anchor and focus in different trees (a shadow tree) collapse at
-//! the focus; `getComposedRanges` and `ShadowRoot.getSelection` are
-//! absent.
+//! the focus; `getComposedRanges` and `ShadowRoot.getSelection` are absent.
 
 use std::cmp::Ordering;
 
@@ -395,8 +399,7 @@ impl g::selection::SelectionImpl for WebState {
         Ok(object)
     }
 
-    /// `modify` (not in the standard's text yet; Chrome's behavior): unknown
-    /// words do nothing.
+    /// `modify`: unknown words do nothing (measured).
     fn modify(
         cx: &mut Cx<'_>,
         _this: Platform,
@@ -418,7 +421,8 @@ impl g::selection::SelectionImpl for WebState {
             return Ok(());
         };
         engine_mut(cx.rt)?.move_selection(extend, forward, step);
-        finish(cx)
+        finish(cx)?;
+        focus_host(cx)
     }
 
     fn remove_all_ranges(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {

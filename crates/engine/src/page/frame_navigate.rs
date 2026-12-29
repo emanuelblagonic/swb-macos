@@ -166,7 +166,13 @@ impl Page {
             // traversal of the page, whose `load` may never come.
             self.loader.set_cache_mode(swb_net::CacheMode::Default);
         }
-        self.navigate_frame_as(chosen, url, post, initiator)
+        // `Sec-Fetch-User`: the link or form was used by the user, or the document that
+        // navigates has a transient activation (a script's `click()` after the user's click).
+        let activated = !by_script
+            || self
+                .frames
+                .has_transient_activation(source, self.clock.now());
+        self.navigate_frame_as(chosen, url, post, initiator, activated)
     }
 
     /// A `javascript:` link or form in a frame without a realm: one with a realm
@@ -251,13 +257,14 @@ impl Page {
 
     /// A navigation of frame `id` by a link or form: to a fragment of its
     /// document it scrolls, else the frame loads the URL (a `POST` with its
-    /// body).
-    fn navigate_frame_as(
+    /// body). `activated`: the user started it (`Sec-Fetch-User`).
+    pub(super) fn navigate_frame_as(
         &mut self,
         id: FrameId,
         url: Url,
         post: Option<PostData>,
         initiator: Option<Initiator>,
+        activated: bool,
     ) -> bool {
         if !is_loadable(&url) {
             log::info!("{id}: ignoring a link with the scheme {}:", url.scheme());
@@ -271,6 +278,7 @@ impl Page {
         if same_document {
             return self.navigate_frame_to_fragment(id, url);
         }
+        self.frame_user_activated = activated;
         self.navigate_frame_with(id, FrameTarget::Url(url), post, initiator);
         true
     }

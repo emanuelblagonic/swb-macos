@@ -1,6 +1,6 @@
 //! `BroadcastChannel` (HTML §9.5 "Broadcasting to other browsing contexts",
 //! <https://html.spec.whatwg.org/multipage/web-messaging.html#broadcasting-to-other-browsing-contexts>;
-//! ADR 0165 section 6).
+//! ADR 0072 section 9, ADR 0165 section 6).
 //!
 //! A channel is an entry of the port hub without a partner (`message_port/channels.rs`): it
 //! has the queue, the tasks, the budget and the mails between threads that a `MessagePort`
@@ -8,7 +8,7 @@
 //! their name. The hubs of the pages of one process can form a [`BroadcastGroup`]: a message
 //! then goes to the channels of all of them.
 //!
-//! Measured in Chromium 159: the receivers are those that are open at the call, in the order
+//! Measured in Chromium 148: the receivers are those that are open at the call, in the order
 //! of their creation; the sender gets nothing; `event.origin` is the origin of the sender;
 //! a closed channel throws before the message is serialized. A document with an opaque
 //! origin reaches only itself and its workers.

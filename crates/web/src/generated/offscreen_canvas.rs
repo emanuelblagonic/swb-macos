@@ -9,23 +9,23 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `OffscreenCanvas`.
 pub trait OffscreenCanvasImpl: b::Host {
-    /// `attribute unsigned long long width`.
-    fn width(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<u64>;
+    /// `attribute unsigned long width`.
+    fn width(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<u32>;
 
-    /// The setter of `attribute unsigned long long width`.
-    fn set_width(cx: &mut b::Cx<'_>, this: b::Platform, value: u64) -> b::Result<()>;
+    /// The setter of `attribute unsigned long width`.
+    fn set_width(cx: &mut b::Cx<'_>, this: b::Platform, value: u32) -> b::Result<()>;
 
-    /// `attribute unsigned long long height`.
-    fn height(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<u64>;
+    /// `attribute unsigned long height`.
+    fn height(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<u32>;
 
-    /// The setter of `attribute unsigned long long height`.
-    fn set_height(cx: &mut b::Cx<'_>, this: b::Platform, value: u64) -> b::Result<()>;
+    /// The setter of `attribute unsigned long height`.
+    fn set_height(cx: &mut b::Cx<'_>, this: b::Platform, value: u32) -> b::Result<()>;
 
-    /// `constructor(unsigned long long width, unsigned long long height)`.
-    fn constructor(cx: &mut b::Cx<'_>, width: u64, height: u64) -> b::Result<swb_js::Gc<swb_js::Object>>;
+    /// `constructor(unsigned long width, unsigned long height)`.
+    fn constructor(cx: &mut b::Cx<'_>, width: u32, height: u32) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
-    /// `object? getContext(DOMString contextId, optional any options)`.
-    fn get_context(cx: &mut b::Cx<'_>, this: b::Platform, context_id: String, options: swb_js::Value) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
+    /// `object? getContext(OffscreenRenderingContextType contextType, optional any options)`.
+    fn get_context(cx: &mut b::Cx<'_>, this: b::Platform, context_type: super::types::OffscreenRenderingContextType, options: swb_js::Value) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
 
     /// `ImageBitmap transferToImageBitmap()`.
     fn transfer_to_image_bitmap(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
@@ -39,7 +39,7 @@ fn get_width<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Na
     b::glue::run(rt, call, b::Context::Getter("OffscreenCanvas", "width"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS)?;
         let result = <H as OffscreenCanvasImpl>::width(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result as f64))?)
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
     })
 }
 
@@ -47,7 +47,7 @@ fn set_width<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Na
     b::glue::run(rt, call, b::Context::Setter("OffscreenCanvas", "width"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS)?;
         let v = rt.arg(call, 0);
-        let value = b::convert::unsigned_long_long(rt, v, b::convert::IntMode::EnforceRange).map_err(b::Exception::nested)?;
+        let value = b::convert::unsigned_long(rt, v, b::convert::IntMode::EnforceRange).map_err(b::Exception::nested)?;
         <H as OffscreenCanvasImpl>::set_width(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS), this, value)?;
         Ok(swb_js::Value::Undefined)
     })
@@ -57,7 +57,7 @@ fn get_height<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_js::N
     b::glue::run(rt, call, b::Context::Getter("OffscreenCanvas", "height"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS)?;
         let result = <H as OffscreenCanvasImpl>::height(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result as f64))?)
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
     })
 }
 
@@ -65,7 +65,7 @@ fn set_height<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_js::N
     b::glue::run(rt, call, b::Context::Setter("OffscreenCanvas", "height"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS)?;
         let v = rt.arg(call, 0);
-        let value = b::convert::unsigned_long_long(rt, v, b::convert::IntMode::EnforceRange).map_err(b::Exception::nested)?;
+        let value = b::convert::unsigned_long(rt, v, b::convert::IntMode::EnforceRange).map_err(b::Exception::nested)?;
         <H as OffscreenCanvasImpl>::set_height(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS), this, value)?;
         Ok(swb_js::Value::Undefined)
     })
@@ -107,9 +107,9 @@ pub(super) fn construct<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: 
     b::glue::run(rt, call, b::Context::Constructor("OffscreenCanvas"), super::DOM_EXCEPTION, |rt| {
         b::glue::require_arguments(call, 2)?;
         let v = rt.arg(call, 0);
-        let a0 = b::convert::unsigned_long_long(rt, v, b::convert::IntMode::EnforceRange).map_err(|e| e.argument(0))?;
+        let a0 = b::convert::unsigned_long(rt, v, b::convert::IntMode::EnforceRange).map_err(|e| e.argument(0))?;
         let v = rt.arg(call, 1);
-        let a1 = b::convert::unsigned_long_long(rt, v, b::convert::IntMode::EnforceRange).map_err(|e| e.argument(1))?;
+        let a1 = b::convert::unsigned_long(rt, v, b::convert::IntMode::EnforceRange).map_err(|e| e.argument(1))?;
         let result = <H as OffscreenCanvasImpl>::constructor(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS), a0, a1)?;
         Ok(swb_js::Value::Object(result))
     })
@@ -120,7 +120,7 @@ fn op_get_context<H: OffscreenCanvasImpl>(rt: &mut swb_js::Runtime, call: &swb_j
         let this = b::glue::this_platform(rt, call, super::OFFSCREEN_CANVAS)?;
         b::glue::require_arguments(call, 1)?;
         let v = rt.arg(call, 0);
-        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
+        let a0 = super::types::OffscreenRenderingContextType::from_js(rt, v).map_err(|e| e.argument(0))?;
         let v = rt.arg(call, 1);
         let a1 = if v.is_undefined() { swb_js::Value::Null } else { b::Result::Ok(v).map_err(|e| e.argument(1))? };
         let result = <H as OffscreenCanvasImpl>::get_context(&mut b::Cx::new(rt, call, super::OFFSCREEN_CANVAS), this, a0, a1)?;

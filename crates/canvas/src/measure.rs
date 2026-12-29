@@ -1,18 +1,23 @@
 //! `measureText` (HTML "text preparation algorithm" and `TextMetrics`,
 //! <https://html.spec.whatwg.org/multipage/canvas.html#textmetrics>; ADR
-//! 0167): the advance of the shaped text and the boxes of its glyphs, as
+//! 0071): the advance of the shaped text and the boxes of its glyphs, as
 //! distances from the alignment point of `fillText` with the same state.
 //!
-//! The box of the ink (`actualBoundingBox*`) is the union of the exact
-//! bounds of the glyph outlines (the extrema of their curves); the font box
-//! is the rounded ascent and descent of the primary font.
+//! The members are Chromium 148's (measured; `emHeightAscent` and
+//! `emHeightDescent` do not exist there). The box of the ink
+//! (`actualBoundingBox*`) is the union of the boxes of the glyphs, each the
+//! bounds of its outline rounded out to whole pixels at the glyph's own
+//! position, as Chromium takes them from the glyph bounds of its font
+//! library; a glyph without ink has an empty box, which counts only when
+//! no glyph has ink (then the box is the point of the last glyph). The font
+//! box is the rounded ascent and descent of the primary font.
 
 use std::collections::HashMap;
 
 use swb_text::{FontContext, FontId, GlyphId, OutlineSegment};
 
 use crate::Canvas;
-use crate::text::{Laid, align_fraction, baseline_offset, lay_out, prepare};
+use crate::text::{Laid, align_fraction, baseline_offset, is_rtl, lay_out, prepare};
 
 /// The most glyph boxes that a canvas keeps.
 const CACHE_ENTRIES: usize = 4096;
@@ -36,10 +41,6 @@ pub struct TextMetrics {
     pub actual_ascent: f64,
     /// The bottom of the ink below it.
     pub actual_descent: f64,
-    /// The top of the em box above it.
-    pub em_ascent: f64,
-    /// The bottom of the em box below it.
-    pub em_descent: f64,
     /// `hangingBaseline`.
     pub hanging_baseline: f64,
     /// `alphabeticBaseline`.
@@ -48,33 +49,29 @@ pub struct TextMetrics {
     pub ideographic_baseline: f64,
 }
 
-/// The box of one glyph, relative to its origin (y down).
-type Bounds = Option<[f32; 4]>;
+/// The box of one glyph, relative to its origin (y down), in whole pixels;
+/// an empty box is a glyph without ink.
+type Bounds = [f32; 4];
 
 /// The glyph boxes by font, glyph and size.
 #[derive(Debug, Default)]
-pub(crate) struct BoundsCache(HashMap<(FontId, GlyphId, u32), Bounds>);
+pub(crate) struct BoundsCache(HashMap<(FontId, GlyphId, u32), Option<Bounds>>);
 
 impl BoundsCache {
     fn get(&mut self, fonts: &mut FontContext, font: FontId, glyph: GlyphId, size: f32) -> Bounds {
         let key = (font, glyph, size.to_bits());
         if let Some(&found) = self.0.get(&key) {
-            return found;
+            return found.unwrap_or([0.0; 4]);
         }
         if self.0.len() >= CACHE_ENTRIES {
             self.0.clear();
         }
-        let bounds = if fonts.has_pictures(font) {
-            fonts
-                .color_glyph(font, glyph, size)
-                .map(|g| [0.0, g.top, g.side, g.top + g.side])
-        } else {
-            fonts
-                .glyph_outline(font, glyph, size)
-                .and_then(|o| outline_bounds(&o))
-        };
+        let bounds = fonts
+            .glyph_outline(font, glyph, size)
+            .and_then(|o| outline_bounds(&o))
+            .map(|[x0, y0, x1, y1]| [x0.floor(), y0.floor(), x1.ceil(), y1.ceil()]);
         self.0.insert(key, bounds);
-        bounds
+        bounds.unwrap_or([0.0; 4])
     }
 }
 
@@ -115,8 +112,9 @@ fn extrema(range: &mut (f32, f32), p: &[f32]) {
     }
 }
 
-/// The bounds `[x0, y0, x1, y1]` of an outline.
-fn outline_bounds(outline: &[OutlineSegment]) -> Bounds {
+/// The exact bounds `[x0, y0, x1, y1]` of an outline, `None` without
+/// points.
+fn outline_bounds(outline: &[OutlineSegment]) -> Option<Bounds> {
     let (mut x, mut y) = ((f32::MAX, f32::MIN), (f32::MAX, f32::MIN));
     let mut current = (0.0, 0.0);
     let point = |x: &mut (f32, f32), y: &mut (f32, f32), p: (f32, f32)| {
@@ -151,23 +149,34 @@ fn outline_bounds(outline: &[OutlineSegment]) -> Bounds {
     (x.0 <= x.1).then_some([x.0, y.0, x.1, y.1])
 }
 
-/// The box of the ink of shaped text, relative to the pen at its start.
-pub(crate) fn ink(fonts: &mut FontContext, cache: &mut BoundsCache, laid: &Laid) -> Bounds {
-    let mut all: Bounds = None;
+/// True for a box without area.
+fn is_empty(b: &Bounds) -> bool {
+    b[2] <= b[0] || b[3] <= b[1]
+}
+
+/// The box of the ink of shaped text, relative to the pen at its start:
+/// the union of the glyph boxes. Empty boxes count only if all are empty
+/// (the last one is the result).
+pub(crate) fn ink(fonts: &mut FontContext, cache: &mut BoundsCache, laid: &Laid) -> Option<Bounds> {
+    // Without a glyph the box is the point of the pen (measured: an empty
+    // text has an actual ascent of minus the baseline offset).
+    let empty = laid.runs.iter().all(|r| r.glyphs.is_empty());
+    let mut all: Option<Bounds> = empty.then_some([0.0; 4]);
     for run in &laid.runs {
         for g in &run.glyphs {
-            let Some([x0, y0, x1, y1]) = cache.get(fonts, run.font, g.id, run.size) else {
-                continue;
-            };
+            let [x0, y0, x1, y1] = cache.get(fonts, run.font, g.id, run.size);
             let b = [g.x + x0, g.y + y0, g.x + x1, g.y + y1];
-            all = Some(all.map_or(b, |a| {
-                [
+            all = Some(match all {
+                None => b,
+                Some(a) if is_empty(&b) && !is_empty(&a) => a,
+                Some(a) if is_empty(&a) => b,
+                Some(a) => [
                     a[0].min(b[0]),
                     a[1].min(b[1]),
                     a[2].max(b[2]),
                     a[3].max(b[3]),
-                ]
-            }));
+                ],
+            });
         }
     }
     all
@@ -188,33 +197,19 @@ impl Canvas {
         }
         let state = self.state.text.clone();
         let laid = lay_out(fonts, &state, &text);
-        let rtl = match state.direction {
-            crate::TextDirection::Ltr => false,
-            crate::TextDirection::Rtl => true,
-            crate::TextDirection::Inherit => inherited_rtl,
-        };
-        let (ascent, descent) = (f64::from(laid.ascent), f64::from(laid.descent));
-        let box_ascent = f64::from(laid.box_ascent);
-        let box_descent = f64::from(laid.box_descent);
+        let rtl = is_rtl(state.direction, inherited_rtl);
+        let (box_ascent, descent) = (laid.metrics.box_ascent, laid.metrics.descent);
         let width = f64::from(laid.advance);
         let align = -width * align_fraction(state.align, rtl);
         // The baseline of the call is below the alignment point by `base`.
-        let base = baseline_offset(&state, ascent as f32, descent as f32);
-        let size = f64::from(state.font.size);
-        let em_top = if ascent + descent > 0.0 {
-            size * ascent / (ascent + descent)
-        } else {
-            size
-        };
+        let base = baseline_offset(&state, &laid.metrics);
         let mut metrics = TextMetrics {
             width,
             font_ascent: box_ascent - base,
-            font_descent: box_descent + base,
-            em_ascent: em_top - base,
-            em_descent: size - em_top + base,
+            font_descent: descent + base,
             hanging_baseline: f64::from((box_ascent * 0.8) as f32) - base,
             alphabetic_baseline: -base,
-            ideographic_baseline: -box_descent - base,
+            ideographic_baseline: -descent - base,
             ..TextMetrics::default()
         };
         if let Some([x0, y0, x1, y1]) = ink(fonts, &mut self.glyph_bounds, &laid) {

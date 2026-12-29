@@ -163,8 +163,12 @@ pub(crate) fn fields_of(
                 f.ranges.push(object);
             }
             if let Some(items) = &event.transfer {
-                let transfer =
-                    crate::editing::data_transfer::transfer_object(rt, realm, items.clone())?;
+                let transfer = crate::editing::data_transfer::transfer_object(
+                    rt,
+                    realm,
+                    items.clone(),
+                    false,
+                )?;
                 crate::bindings::keep(rt, transfer.into());
                 f.transfer = Some(transfer);
             }

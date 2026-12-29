@@ -1,0 +1,129 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "xml-members",
+   "html": "<!DOCTYPE html><html><head><title>t</title><script>\nconst S=v=>v===undefined?'undefined':v===null?'null':Number.isNaN(v)?'NaN':typeof v==='string'?JSON.stringify(v):Array.isArray(v)?'['+v.map(S).join(',')+']':typeof v==='object'&&v.constructor?v.constructor.name:Object.is(v,-0)?'-0':String(v);\nconst T=(n,f)=>{try{return n+': '+S(f())}catch(e){return n+': THROW '+e.name+': '+e.message}};\nconst own=(c)=>Object.getOwnPropertyNames(c.prototype).join();\n</script></head><body><div id=h><p class=\"a&quot;b\">x &amp; <br>y<!--c--><img src=a></p><svg viewBox=\"0 0 1 1\"><use xlink:href=\"#a\"/><foreignObject><div>d</div></foreignObject></svg></div><script>\nconst X=new XMLSerializer(),ser=n=>X.serializeToString(n),P=(s,m='application/xml')=>new DOMParser().parseFromString(s,m)\nconst I=document.implementation\nconst N=(ns,q,at=[],...c)=>{const e=document.createElementNS(ns,q);for(const [a,b,v] of at)e.setAttributeNS(a,b,v);e.append(...c);return e};const XN='http://www.w3.org/2000/xmlns/'\n</script></body></html>",
+   "measure": [
+    {
+     "js": "T('html',()=>ser(h))"
+    },
+    {
+     "js": "T('frag',()=>{const f=document.createDocumentFragment();f.append('a<b',document.createElement('br'),document.createComment('z'));return ser(f)})"
+    },
+    {
+     "js": "T('text',()=>ser(document.createTextNode('a & <b> \"q\" \\' \\u00a0 ]]>')))"
+    },
+    {
+     "js": "T('attr esc',()=>{const e=document.createElement('a');e.setAttribute('x','<\"\\'&>\\n\\t\\r\\u00a0');return ser(e)})"
+    },
+    {
+     "js": "T('attr node',()=>{const e=document.createElement('a');e.setAttribute('x','1&2');return ser(e.getAttributeNode('x'))})"
+    },
+    {
+     "js": "T('empty',()=>{const r=[];for(const n of ['div','br','p','script','input','x-a','template','area','wbr'])r.push(ser(document.createElement(n)));return r})"
+    },
+    {
+     "js": "T('template',()=>{const e=document.createElement('template');e.innerHTML='<b>q</b>';return ser(e)})"
+    },
+    {
+     "js": "T('ns3',()=>{const d=document.implementation.createDocument(null,'r',null);const e=d.createElementNS('v','p:x');e.setAttributeNS('http://www.w3.org/2000/xmlns/','xmlns:p','zz');d.documentElement.append(e);return ser(d)})"
+    },
+    {
+     "js": "T('ns4',()=>{const d=document.implementation.createDocument('http://www.w3.org/1999/xhtml','div',null);d.documentElement.append(d.createElementNS('http://www.w3.org/2000/svg','svg'));return ser(d)})"
+    },
+    {
+     "js": "T('ns5',()=>{const e=document.createElementNS('u','a:b');e.setAttributeNS('v','a:c','1');e.setAttributeNS('u','c:d','1');return ser(e)})"
+    },
+    {
+     "js": "T('doctype',()=>[ser(document.implementation.createDocumentType('html','','')),ser(document.implementation.createDocumentType('html','p','s')),ser(document.implementation.createDocumentType('html','','s')),ser(document.implementation.createDocumentType('html','p',''))])"
+    },
+    {
+     "js": "T('document',()=>ser(document.implementation.createHTMLDocument('T')))"
+    },
+    {
+     "js": "T('comment pi cdata',()=>{const d=document.implementation.createDocument(null,'r');return [ser(d.createComment('a--b')),ser(d.createProcessingInstruction('a','b')),ser(d.createProcessingInstruction('a',''))]})"
+    },
+    {
+     "js": "T('bad',()=>ser(null))"
+    },
+    {
+     "js": "T('bad2',()=>X.serializeToString())"
+    },
+    {
+     "js": "T('create',()=>{const d=I.createDocument('u','p:r',I.createDocumentType('p:r','',''));return [d.constructor.name,d.contentType,d.documentElement.localName,d.documentElement.prefix,d.childNodes.length,d.doctype.name,d.URL,d.origin,d.compatMode,d.characterSet,d.defaultView,d instanceof XMLDocument,Object.prototype.toString.call(d)]})"
+    },
+    {
+     "js": "T('create types',()=>[I.createDocument('http://www.w3.org/1999/xhtml','html').contentType,I.createDocument('http://www.w3.org/2000/svg','svg').contentType,I.createDocument(null,'a').contentType,I.createDocument(null,null).documentElement,I.createDocument(null,'').childNodes.length,I.createDocument('http://www.w3.org/1999/xhtml','html').constructor.name])"
+    },
+    {
+     "js": "T('create bad',()=>I.createDocument(null,'p:a'))"
+    },
+    {
+     "js": "T('create bad2',()=>I.createDocument(null,'1'))"
+    },
+    {
+     "js": "T('create few',()=>I.createDocument('x'))"
+    },
+    {
+     "js": "T('case',()=>{const d=I.createDocument(null,'r');const e=d.createElement('DIV');e.setAttribute('ID','k');d.documentElement.append(e);return [e.localName,e.namespaceURI,e.tagName,e.constructor.name,d.documentElement.constructor.name,ser(e),e.getAttribute('id'),d.getElementsByTagName('div').length,d.getElementsByTagName('DIV').length,d.querySelectorAll('div').length,d.querySelectorAll('DIV').length,e.innerHTML,e.outerHTML]})"
+    },
+    {
+     "js": "T('xhtml',()=>{const d=I.createDocument('http://www.w3.org/1999/xhtml','html');const e=d.createElement('Br');const f=d.createElement('br');d.documentElement.append(e,f);return [e.tagName,e.namespaceURI,e.constructor.name,f.tagName,f.constructor.name,f.nodeName,d.documentElement.innerHTML,d.documentElement.outerHTML,d.body,d.title,d.head,ser(d),d.querySelectorAll('br').length,d.createAttribute('aB').name,d.createEvent('Event').type]})"
+    },
+    {
+     "js": "T('move',()=>{const d=I.createDocument('http://www.w3.org/1999/xhtml','html');const e=document.createElement('div');d.documentElement.append(e);return [e.tagName,e.ownerDocument===d,(document.adoptNode(e),e.tagName)]})"
+    },
+    {
+     "js": "T('xmlns attr',()=>{const e=document.createElement('div');e.innerHTML='<p xmlns=\"http://www.w3.org/1999/xhtml\">a</p><p xmlns=\"zz\">a</p><svg xmlns=\"http://www.w3.org/2000/svg\"></svg><p xmlns:a=\"b\" a:c=\"d\">e</p>';return ser(e)})"
+    },
+    {
+     "js": "T('raw',()=>{const e=document.createElement('div');e.innerHTML='<script>a<b&&c<\\/script><style>a>b</style><noscript>x</noscript>';return ser(e)})"
+    },
+    {
+     "js": "T('null ns',()=>{const e=document.createElement('p');e.append(document.createElementNS(null,'x'));e.firstChild.append(document.createElement('b'));return [ser(e),ser(e.firstChild)]})"
+    },
+    {
+     "js": "T('q1',()=>ser(N('u','a:b',[[XN,'xmlns:a','u']],N('v','a:c'),N('u','d'),N('u','z:d'))))"
+    },
+    {
+     "js": "T('q2',()=>ser(N('u','a:b',[],N('u','a:c',[['v','a:x','1']]))))"
+    },
+    {
+     "js": "T('q3',()=>ser(N('u','b',[[XN,'xmlns','u'],['u','x','1']],N('u','c',[['u','y','2'],['u','p:y2','2']]))))"
+    },
+    {
+     "js": "T('q4',()=>ser(N('u','b',[[XN,'xmlns','w']],N('w','c'),N('u','c'),N(null,'e'))))"
+    },
+    {
+     "js": "T('q5',()=>ser(N(null,'b',[[XN,'xmlns:p','u'],[XN,'xmlns:q','u']],N('u','p:c'),N('u','q:c'),N('u','c'),N('u','r:c'))))"
+    },
+    {
+     "js": "T('q6',()=>ser(N('u','b',[['http://www.w3.org/1999/xlink','href','1'],['http://www.w3.org/XML/1998/namespace','lang','1'],['v','ns1:a','2'],['w','c','3']])))"
+    },
+    {
+     "js": "T('q7',()=>ser(N('http://www.w3.org/XML/1998/namespace','xml:x',[[XN,'xmlns:e','']])))"
+    },
+    {
+     "js": "T('q8',()=>ser(N(null,'x',[[null,'xmlns-a','1']],N(null,'y',[[XN,'xmlns','']]))))"
+    },
+    {
+     "js": "T('q9',()=>ser(N('u','x',[[XN,'xmlns:p','v'],['v','p:a','1'],['v','q:a2','1']],N('w','p:y',[['v','p:a','1']]))))"
+    },
+    {
+     "js": "T('newdoc',()=>{const d=new Document();return [d.constructor.name,d.contentType,d.documentElement,d.URL,d.compatMode,d.createElement('A').localName,d.createElement('a').namespaceURI,d instanceof XMLDocument,Object.prototype.toString.call(d)]})"
+    },
+    {
+     "js": "T('clone',()=>{const d=I.createDocument('u','r');const c=d.cloneNode(true);return [c.constructor.name,c.contentType,ser(c)]})"
+    },
+    {
+     "js": "T('proto',()=>[Object.getPrototypeOf(XMLDocument).name,own(XMLDocument),own(XMLSerializer)])"
+    }
+   ]
+  }
+ ]
+}

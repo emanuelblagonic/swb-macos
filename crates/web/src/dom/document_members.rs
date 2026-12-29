@@ -1,5 +1,12 @@
-//! Small members of `Document` (ADR 0173): `lastModified`, `dir` and the
-//! colors of the body.
+//! Small members of `Document` (ADR 0036 section 10): `lastModified`, `dir`
+//! and the obsolete colors of the body.
+//!
+//! The standards: HTML "dom-document-lastmodified"
+//! (<https://html.spec.whatwg.org/multipage/dom.html#dom-document-lastmodified>),
+//! "dom-document-dir" and the obsolete features of `Document`
+//! (<https://html.spec.whatwg.org/multipage/obsolete.html#dom-document-fgcolor>).
+//! Values and edge cases are Chromium 148's (measured in
+//! `tools/probes/dom-view-members.json`).
 
 use swb_dom::{LocalName, NodeId, QualName, ns};
 
@@ -8,9 +15,8 @@ use crate::bindings::{self as b, Cx};
 use crate::state::{dom, state};
 
 /// `document.lastModified`: "MM/DD/YYYY hh:mm:ss" in the time zone of the
-/// user. swb does not read the `Last-Modified` header, so it is the current
-/// time, as for a document without the header.
-/// <https://html.spec.whatwg.org/multipage/dom.html#dom-document-lastmodified>
+/// user. Departure: swb does not read the `Last-Modified` header, so it is
+/// the current time, as Chromium gives it for a document without the header.
 pub(super) fn last_modified(cx: &mut Cx<'_>) -> b::Result<String> {
     let now = state(cx.rt)?.doc.clock.page.wall_now();
     let [year, month, day, hour, minute, second] = cx.rt.local_time_parts(now);
@@ -19,8 +25,8 @@ pub(super) fn last_modified(cx: &mut Cx<'_>) -> b::Result<String> {
     ))
 }
 
-/// `document.dir`: the `dir` of the `html` element.
-/// <https://html.spec.whatwg.org/multipage/dom.html#dom-document-dir>
+/// `document.dir`: the `dir` of the `html` element, if it is `ltr`, `rtl` or
+/// `auto` (ASCII case-insensitive, in lowercase), else "".
 pub(super) fn dir(cx: &Cx<'_>, html: Option<NodeId>) -> String {
     let value = html.and_then(|html| dom(cx.rt).ok()?.element(html)?.attr("dir"));
     let known = ["ltr", "rtl", "auto"]

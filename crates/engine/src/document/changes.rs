@@ -95,7 +95,7 @@ impl Kind {
             local_name!("source") => Kind::Source,
             local_name!("base") => Kind::Base,
             local_name!("title") => Kind::Title,
-            local_name!("meta") if swb_net::SENDS_REFERRER => Kind::Meta,
+            local_name!("meta") => Kind::Meta,
             local_name!("iframe") => Kind::IFrame,
             _ => return None,
         })
@@ -310,9 +310,7 @@ impl DocumentState {
         let (dom, url) = (&self.dom, &self.base_fallback);
         self.base_url.rebuild(generation, |_| base_url(dom, url));
         self.title.rebuild(generation, |_| document_title(dom));
-        if swb_net::SENDS_REFERRER
-            && let Some(policy) = crate::referrer::meta_policy(dom)
-        {
+        if let Some(policy) = crate::referrer::meta_policy(dom) {
             self.referrer_policy = policy;
         }
         self.frame_changes.rescan = true;
@@ -629,6 +627,16 @@ impl DocumentState {
         self.clean_up_states();
     }
 
+    /// The `<img>` elements among `nodes`.
+    fn images_among(&self, nodes: &[NodeId]) -> Vec<NodeId> {
+        let kind = |n: NodeId| self.dom.element(n).and_then(Kind::of);
+        nodes
+            .iter()
+            .copied()
+            .filter(|&n| matches!(kind(n), Some(Kind::Img)))
+            .collect()
+    }
+
     /// Reconciles the elements that a drain touched, in tree order, then
     /// starts their loads and invalidates.
     fn finish_batch(&mut self, mut batch: Batch) {
@@ -644,12 +652,7 @@ impl DocumentState {
         self.frame_changes.attributes.extend(frames.attributes);
         let mut stylist_dirty = self.refresh_base_and_title(&batch);
         // Images have events also outside the document (`new Image()`).
-        let images: Vec<NodeId> = batch
-            .candidates
-            .iter()
-            .copied()
-            .filter(|&n| matches!(self.dom.element(n).and_then(Kind::of), Some(Kind::Img)))
-            .collect();
+        let images = self.images_among(&batch.candidates);
         batch.candidates.retain(|&n| in_document(&self.dom, n));
         sort_in_tree_order(&self.dom, &mut batch.candidates);
         let mut plan = LoadPlan::default();
@@ -687,7 +690,10 @@ impl DocumentState {
                     if kind == Kind::Link
                         && self.parser_drain
                         && self.dom.scripting()
-                        && self.dom.element(node).is_some_and(is_modulepreload_link)
+                        && self
+                            .dom
+                            .element(node)
+                            .is_some_and(swb_web::is_modulepreload)
                     {
                         self.parser_links.push(node);
                     }
@@ -820,6 +826,16 @@ impl DocumentState {
             && let Some(policy) = crate::referrer::meta_policy(dom)
         {
             self.referrer_policy = policy;
+        }
+        // A refresh element that is inserted or changed starts a refresh of its own; a
+        // removed one does not stop one that runs (measured, cases `refresh-meta-inserted`,
+        // `-changed` and `-removed`).
+        if batch.meta {
+            let refresh = self.declarative_refresh();
+            if refresh.is_some() && refresh != self.refresh_seen {
+                self.refresh_update.clone_from(&refresh);
+            }
+            self.refresh_seen = refresh;
         }
         if batch.base || self.base_url.is_unbuilt() {
             let old = self.base_url.value().clone();
@@ -1107,16 +1123,6 @@ fn sort_in_tree_order(dom: &Document, nodes: &mut [NodeId]) {
 /// `text/css`, ASCII case-insensitive (HTML Standard §4.2.6).
 fn is_css_type(value: &str) -> bool {
     value.is_empty() || value.eq_ignore_ascii_case("text/css")
-}
-
-/// True if the `rel` of a `link` has the token `modulepreload` (ASCII
-/// case-insensitive).
-/// <https://html.spec.whatwg.org/multipage/links.html#link-type-modulepreload>
-fn is_modulepreload_link(element: &ElementData) -> bool {
-    element.attr("rel").is_some_and(|rel| {
-        rel.split_ascii_whitespace()
-            .any(|token| token.eq_ignore_ascii_case("modulepreload"))
-    })
 }
 
 /// True for a `rel` value that makes a `link` a primary stylesheet:

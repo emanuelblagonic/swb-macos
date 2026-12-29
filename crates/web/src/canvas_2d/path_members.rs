@@ -8,7 +8,7 @@ use std::rc::Rc;
 use swb_canvas::{Canvas, FillRule, Path2d, PathCommand};
 use swb_js::{NativeCall, NativeReturn, Runtime, Value, VmResult};
 
-use super::{this_context, with_canvas};
+use super::with_canvas;
 use crate::bindings::{self as b, Context, Exception, Platform};
 use crate::canvas_path2d::path_of;
 use crate::generated as g;
@@ -20,13 +20,15 @@ fn member(
     name: &'static str,
     body: impl FnOnce(&mut Runtime, Platform) -> b::Result<Value>,
 ) -> VmResult<NativeReturn> {
+    let interface =
+        super::this_context(rt, call).map_or("CanvasRenderingContext2D", |(_, name)| name);
     b::glue::run(
         rt,
         call,
-        Context::Operation("CanvasRenderingContext2D", name),
+        Context::Operation(interface, name),
         g::DOM_EXCEPTION,
         |rt| {
-            let this = this_context(rt, call)?;
+            let (this, _) = super::this_context(rt, call)?;
             body(rt, this)
         },
     )
@@ -120,7 +122,12 @@ fn point(rt: &mut Runtime, call: &NativeCall, first: usize) -> b::Result<(f64, f
 /// `isPointInPath(path, x, y, fillRule)`.
 pub(super) fn is_point_in_path(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
     member(rt, call, "isPointInPath", |rt, this| {
-        let (path, next) = path_argument(rt, call);
+        // With two arguments the form is `(x, y)`, whatever the first is.
+        let (path, next) = if call.argc() >= 3 {
+            path_argument(rt, call)
+        } else {
+            (None, 0)
+        };
         let count = call.argc();
         if path.is_none() && count >= 4 {
             return Err(not_a_path());
@@ -145,7 +152,11 @@ pub(super) fn is_point_in_path(rt: &mut Runtime, call: &NativeCall) -> VmResult<
 /// `isPointInStroke(path, x, y)`.
 pub(super) fn is_point_in_stroke(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
     member(rt, call, "isPointInStroke", |rt, this| {
-        let (path, next) = path_argument(rt, call);
+        let (path, next) = if call.argc() >= 3 {
+            path_argument(rt, call)
+        } else {
+            (None, 0)
+        };
         let count = call.argc();
         if path.is_none() && count >= 3 {
             return Err(not_a_path());

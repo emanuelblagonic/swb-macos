@@ -6,8 +6,6 @@
 
 use swb_style::TextAlignLast;
 
-use crate::positioned::ALIGN_STATIC_POSITIONS;
-
 use super::{
     Arc, BoxContent, BoxEdges, BoxFragment, ComputedStyle, Cut, Display, EPSILON, FIT_TOLERANCE,
     Fill, FloatAt, FloatSite, Flow, FlowY, Fragment, Group, GroupText, InlineBoxEdges, InlineItem,
@@ -146,7 +144,7 @@ impl LineBuilder<'_, '_> {
             .collect();
         let line_start = self.fragments.len();
         let mut pieces = Vec::new();
-        let mut line_indent = if ALIGN_STATIC_POSITIONS { indent } else { 0.0 };
+        let mut line_indent = indent;
         for line in break_lines(groups, self.width, indent) {
             let open = std::mem::take(&mut self.open);
             let (state, open) = self.build_line(groups, &line, line_indent, &[], &open);
@@ -1102,19 +1100,17 @@ impl LineBuilder<'_, '_> {
 
     /// Appends the fragments of an empty line: zero height at the current
     /// position, `left` px from the content box's left edge (Chromium gives
-    /// its inline boxes zero-height fragments). With [`ALIGN_STATIC_POSITIONS`],
-    /// `text-align` moves them in the free range of `width` px.
+    /// its inline boxes zero-height fragments). `text-align` moves them in the
+    /// free range of `width` px: the static position of a box that was
+    /// inline-level is where the line would start (Chromium 148, measured:
+    /// `tools/probes/static-position-align.json`).
     pub(super) fn finish_empty_line(
         &mut self,
         mut state: LineState,
         left: f32,
         width: f32,
     ) -> Vec<usize> {
-        let left = if ALIGN_STATIC_POSITIONS {
-            left + self.align_offset(0.0, width, true)
-        } else {
-            left
-        };
+        let left = left + self.align_offset(0.0, width, true);
         for fragment in &mut state.top_level {
             collapse_to_line_top(fragment);
             fragment.move_by(left, self.y);

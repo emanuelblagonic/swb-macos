@@ -82,6 +82,7 @@ pub(crate) fn fetch_request_with<T>(
     let mut redirected_at = None;
     loop {
         set_tainting(&mut request)?;
+        request.note_sent_referrer();
         let redirected_from = (redirect_count > 0).then(|| start_url.clone());
         let cors_error = |failure, preflight| {
             NetError::Cors(Box::new(CorsError {
@@ -124,7 +125,10 @@ pub(crate) fn fetch_request_with<T>(
             RedirectMode::Follow => check_redirect_scheme(&request.url, &response, &location)?,
             RedirectMode::Manual => {
                 let kind = ResponseKind::OpaqueRedirect;
-                return Ok((finish(&request, response, kind, trace), extra));
+                return Ok((
+                    finish(&request, response, kind, trace.opaque_redirect()),
+                    extra,
+                ));
             }
             RedirectMode::Error => return Err(redirect_error(&request)),
         }

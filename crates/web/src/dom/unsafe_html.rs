@@ -1,6 +1,13 @@
 //! `setHTMLUnsafe()`, `getHTML()` and `Document.parseHTMLUnsafe()` (HTML
 //! §8.5, <https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html>;
-//! ADR 0173): markup with declarative shadow roots.
+//! ADR 0036 section 10): markup with declarative shadow roots.
+//!
+//! The setters parse as `innerHTML` does and then turn the `template`
+//! elements with `shadowrootmode` into shadow roots
+//! ([`swb_dom::Document::attach_declarative_roots`]). No other parser makes
+//! declarative roots: not `innerHTML`, `insertAdjacentHTML()`, `DOMParser`,
+//! and not the parser of the page (backlog). There is no sanitizer and no
+//! Trusted Types: the arguments are plain strings.
 
 use swb_dom::{NodeId, ShadowOptions};
 
@@ -20,7 +27,8 @@ fn attach_roots(cx: &mut Cx<'_>, top: NodeId) -> b::Result<()> {
 }
 
 /// `setHTMLUnsafe()` of an element or a shadow root `target`, whose markup
-/// is parsed in the context of `context`.
+/// is parsed in the context of `context` (the element itself, or the host of
+/// a root).
 /// <https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-element-sethtmlunsafe>
 pub(super) fn set_html(
     cx: &mut Cx<'_>,
@@ -40,11 +48,15 @@ pub(super) fn get_html(cx: &Cx<'_>, this: NodeId, options: GetHTMLOptions) -> b:
         serializable: options.serializable_shadow_roots,
         roots: options.shadow_roots.into_iter().collect(),
     };
-    Ok(swb_dom::html_with_roots(dom(cx.rt)?, this, &options))
+    let dom = dom(cx.rt)?;
+    if dom.is_in_xml_document(this) {
+        return Ok(markup::xml_children(dom, this));
+    }
+    Ok(swb_dom::html_with_roots(dom, this, &options))
 }
 
-/// `Document.parseHTMLUnsafe()`: an `about:blank` document whose scripts do
-/// not run.
+/// `Document.parseHTMLUnsafe()`: a document of its own (the URL is
+/// `about:blank`) whose scripts do not run.
 /// <https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-parsehtmlunsafe>
 pub(super) fn parse_document(cx: &mut Cx<'_>, html: &str) -> b::Result<NodeId> {
     let result = swb_dom::parse_document(dom_mut(cx.rt)?, html);

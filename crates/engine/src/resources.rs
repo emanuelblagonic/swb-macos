@@ -439,7 +439,8 @@ impl Sheets {
 
 /// True if a response from `response` (the final URL after redirects) to
 /// a request of the document with the origin `document` leaves a canvas
-/// origin-clean (HTML "origin-clean"): a `data:` URL, or the same origin.
+/// origin-clean (HTML "origin-clean"): a `data:` URL, a `blob:` URL that loaded (a document
+/// finds only the blobs of its own origin, also if that is opaque), or the same origin.
 /// `document` is the document's origin (`DocumentState::origin`: opaque for
 /// a sandboxed frame without `allow-same-origin`, the creator's for
 /// `about:blank` and `srcdoc`), not its URL. An opaque origin is never the
@@ -653,6 +654,18 @@ struct VideoImage {
 }
 
 impl Images {
+    /// The natural size of an image whose pixels went ([`ImageState::Packed`]).
+    fn packed_size(&self, image: &ImageRef) -> Option<NaturalSize> {
+        let state = match image {
+            ImageRef::Node(node) => self.by_url.get(&self.by_node.get(node)?.key)?,
+            ImageRef::Url(url) => self.by_url.get(&*self.addresses.key(url)?)?,
+        };
+        match state {
+            ImageState::Packed(size) => Some(*size),
+            _ => None,
+        }
+    }
+
     /// The images that elements of the document show or wait for.
     pub(crate) fn selected(&self) -> impl Iterator<Item = &ImageKey> {
         let selections = self.by_node.values().chain(self.pending.values());
@@ -1243,7 +1256,10 @@ impl ImageSizes for Images {
                 stream()
             };
         }
-        let size = self.get(image)?.natural_size();
+        let size = match self.get(image) {
+            Some(image) => image.natural_size(),
+            None => self.packed_size(image)?,
+        };
         match image {
             ImageRef::Node(node) => Some(density_corrected(size, self.by_node.get(node)?.density)),
             ImageRef::Url(_) => Some(size),

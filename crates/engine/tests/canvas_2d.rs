@@ -15,8 +15,8 @@
 //!   [`PIXEL_TOLERANCE`].
 //!
 //! The keys that differ from Chromium are in [`DEPARTURES`] with their
-//! reason (strokes, `measureText` and the other members that M18 does not
-//! have; text in the system fonts, which Chromium hints). A departure that
+//! reason (members that the later steps add; text in the system fonts, which
+//! Chromium hints). A departure that
 //! is equal to Chromium now fails the test (the list is out of date).
 
 // Test helpers outside `#[test]` functions unwrap too.
@@ -185,7 +185,7 @@ const PIXEL_DEPARTURES: &[(&str, [i64; 2], &str)] = &[
 ];
 
 /// The reason of the keys of text in the system fonts.
-const SYSTEM_FONT_TEXT: &str = "system fonts: hinted glyphs and the `top` baseline of Chromium";
+const SYSTEM_FONT_TEXT: &str = "system fonts: Chromium hints the glyphs";
 
 /// The reason of the hash keys of text at a fractional x.
 const TEXT_COVERAGE: &str = "glyph coverage at a fractional x: one level off in some pixels";
@@ -257,11 +257,8 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
     ),
     // Text in the system fonts (`Liberation Sans`, `Serif` and `Mono` in the
     // tests): Chromium hints the glyphs, swb does not (the total ink differs
-    // by up to 2.5 %, the bottom row by one), and its `top` baseline of the
-    // sans and serif families is 1 or 2 px higher than the em box rule of
-    // swb's (`text.rs`, `TextBaseline::offset`: the rule fits the 8 px pixel
-    // font and the monospace family, whose bounding boxes are equal).
-    // Every key of the case differs now (the probe draws before the web
+    // by up to 2.5 %, the bottom row by one; since M26 step 7 the `top`
+    // baseline of every family is Chromium's, ADR 0071 section 1). Every key of the case differs now (the probe draws before the web
     // font arrives, so even the Press Start keys use a system font); the
     // keys are listed so that a key that a later probe adds is checked.
     ("text-fallback-fonts", "16px monospace", SYSTEM_FONT_TEXT),

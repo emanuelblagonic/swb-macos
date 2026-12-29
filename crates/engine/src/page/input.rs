@@ -1025,6 +1025,9 @@ impl Page {
         if key.is_modifier() {
             return KeyOutcome::Handled(false);
         }
+        if let Some(handled) = self.clipboard_key(key, modifiers) {
+            return KeyOutcome::Handled(handled);
+        }
         if let Some(handled) = self.control_key(key, modifiers) {
             return KeyOutcome::Handled(handled);
         }

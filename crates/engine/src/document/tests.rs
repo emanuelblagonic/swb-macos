@@ -82,7 +82,7 @@ fn state_with(
 }
 
 /// The state of `html` parsed without pauses (the walk).
-fn walked(html: &str, url: &Url) -> DocumentState {
+pub(super) fn walked(html: &str, url: &Url) -> DocumentState {
     state(swb_dom::parse_html(html), None, url)
 }
 
@@ -770,6 +770,66 @@ fn api_fetches_run_up_to_the_limit_and_the_rest_wait() {
     doc2.abandon_api_fetches();
     assert!(!doc2.has_pending_api_fetches());
     assert_eq!(doc2.api_fetches.queued(), 0);
+    hang.release();
+}
+
+/// A fetcher that answers the path `/fast` at once and hangs on the others until it is
+/// released.
+struct HangExceptFast(Hang);
+
+impl Fetcher for HangExceptFast {
+    fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+        if request.url.path() == "/fast" {
+            return Ok(Response {
+                url: request.url.clone(),
+                status: 200,
+                headers: swb_net::Headers::new(),
+                body: b"fast".to_vec(),
+                redirected: false,
+            });
+        }
+        self.0.fetch(request)
+    }
+}
+
+#[test]
+fn a_synchronous_request_does_not_wait_behind_the_queued_calls() {
+    use crate::request_queue::DOCUMENT_LIMITS;
+    let fetcher = Arc::new(HangExceptFast(Hang::default()));
+    let loader = Rc::new(Loader::new(fetcher.clone(), 1, Arc::new(|| {})));
+    let mut doc = state_with(swb_dom::parse_html("<p>x"), None, &url(), loader);
+    // The calls to one host fill its places and four more wait (the other threads stay free).
+    for i in 0..DOCUMENT_LIMITS.per_host + 4 {
+        doc.start_api_fetch(api_request_to("slow", &format!("{i}")))
+            .unwrap();
+    }
+    assert_eq!(doc.api_fetches.queued(), 4);
+    let started = std::time::Instant::now();
+    let answer = doc.api_fetch_and_wait(api_request_to("s", "fast"), Duration::from_secs(10));
+    assert!(started.elapsed() < Duration::from_secs(5));
+    match answer {
+        swb_web::WaitedFetch::Answer(completion) => {
+            assert_eq!(completion.result.unwrap().body, b"fast");
+        }
+        _ => panic!("no answer"),
+    }
+    // The queue is as before; the request took no place in it.
+    assert_eq!(doc.api_fetches.queued(), 4);
+    fetcher.0.release();
+}
+
+#[test]
+fn a_synchronous_request_ends_at_its_limit() {
+    let hang = Arc::new(Hang::default());
+    let mut doc = hanging_doc(&hang);
+    let started = std::time::Instant::now();
+    let answer = doc.api_fetch_and_wait(api_request_to("s", "silent"), Duration::from_millis(150));
+    let waited = started.elapsed();
+    assert!(matches!(answer, swb_web::WaitedFetch::Refused));
+    assert!(waited >= Duration::from_millis(140), "{waited:?}");
+    assert!(waited < Duration::from_secs(5), "{waited:?}");
+    // The page is usable: a call after it starts.
+    assert!(doc.start_api_fetch(api_request_to("a", "r")).is_some());
     hang.release();
 }
 

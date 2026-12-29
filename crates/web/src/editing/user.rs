@@ -1,8 +1,10 @@
 //! The edits of the user in editable content, with their events (Input
 //! Events Level 2, <https://w3c.github.io/input-events/>, UI Events §5.6 and
-//! §5.7, <https://w3c.github.io/uievents/#events-compositionevents>).
+//! §5.7, <https://w3c.github.io/uievents/#events-compositionevents>), the
+//! clipboard events (<https://w3c.github.io/clipboard-apis/#clipboard-events-and-interfaces>)
+//! and the compositions of input methods and dead keys.
 //!
-//! The order of Chrome 159 (measured): `beforeinput` at the editing host;
+//! The order of Chromium (measured): `beforeinput` at the editing host;
 //! `textInput` for inserted text; the change of the document and of the
 //! selection; `input`; then the microtasks (`MutationObserver`), and
 //! `selectionchange` in a task. Editors depend on it: they cancel
@@ -15,7 +17,7 @@ use swb_dom::NodeId;
 use swb_js::{Runtime, VmResult};
 
 use super::data_transfer::{TransferItems, event_target, items_of};
-use super::{EditKind, EditOutcome, EditTarget};
+use super::{CompositionStep, EditKind, EditOutcome, EditTarget};
 use crate::bindings::ce;
 use crate::events::{
     DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, fire_trusted,
@@ -44,20 +46,6 @@ impl UserEdit {
             html: None,
         }
     }
-}
-
-/// A step of a composition (dead keys, the accent menu, input methods).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum CompositionStep {
-    /// The text is now this.
-    Update(String),
-    /// The composition ends with this text.
-    Commit(String),
-    /// The composition ends without a new text.
-    Cancel,
-    /// The composition ends and the text that it shows stays: the focus left
-    /// (Chrome 159). The text is the one of the last update.
-    Finish(String),
 }
 
 /// The clipboard events of a gesture.
@@ -166,25 +154,28 @@ pub(crate) fn user_edit(rt: &mut Runtime, edit: &UserEdit) -> VmResult<bool> {
     };
     let UserEdit { text, html, .. } = edit;
     let rich = !target.control && !target.plain;
-    let kind = match edit.kind {
-        // Enter in plain text makes a line break (measured).
-        EditKind::InsertParagraph if !rich => EditKind::InsertLineBreak,
-        kind => kind,
-    };
+    // Ctrl+B, Ctrl+I and Ctrl+U do nothing in plain text, and fire nothing
+    // (measured).
     if !rich
         && matches!(
-            kind,
+            edit.kind,
             EditKind::Bold | EditKind::Italic | EditKind::Underline
         )
     {
         return Ok(false);
     }
+    let kind = match edit.kind {
+        // Enter in plain text makes a line break (measured).
+        EditKind::InsertParagraph if !rich => EditKind::InsertLineBreak,
+        kind => kind,
+    };
     let paste = kind == EditKind::Paste;
+    // `dataTransfer` of the events of a paste in rich content; in plain text
+    // `data` is the text (measured).
     let transfer: Option<TransferItems> = (paste && rich).then(|| {
+        let plain = (!text.is_empty()).then(|| ("text/plain".to_owned(), text.clone()));
         let markup = html.iter().map(|h| ("text/html".to_owned(), h.clone()));
-        std::iter::once(("text/plain".to_owned(), text.clone()))
-            .chain(markup)
-            .collect()
+        plain.into_iter().chain(markup).collect()
     });
     let event = InputEvent {
         kind,
@@ -203,7 +194,8 @@ pub(crate) fn user_edit(rt: &mut Runtime, edit: &UserEdit) -> VmResult<bool> {
         return Ok(true);
     }
     let typed = match kind {
-        EditKind::Paste if rich => Some(""),
+        // No `textInput` for a paste of nothing (measured).
+        EditKind::Paste if rich => (!text.is_empty() || html.is_some()).then_some(""),
         EditKind::InsertText | EditKind::Paste => Some(text.as_str()),
         EditKind::InsertParagraph | EditKind::InsertLineBreak => Some("\n"),
         _ => None,
@@ -224,7 +216,15 @@ pub(crate) fn user_edit(rt: &mut Runtime, edit: &UserEdit) -> VmResult<bool> {
         _ => run(rt, kind, text)?,
     };
     if outcome.changed {
-        event.after(rt, target.node)?;
+        // The `input` event of a paste in plain text has the line breaks as
+        // `\n`; `beforeinput` and `textInput` have the text as it came
+        // (measured).
+        let normalized = (paste && !rich).then(|| text.replace("\r\n", "\n").replace('\r', "\n"));
+        let after = InputEvent {
+            data: normalized.as_deref().or(event.data),
+            ..event
+        };
+        after.after(rt, target.node)?;
     }
     Ok(true)
 }
@@ -259,12 +259,14 @@ pub(crate) fn compose(rt: &mut Runtime, step: &CompositionStep) -> VmResult<bool
                 }
                 state_mut(rt)?.doc.composition = Some(target.node);
                 engine_mut(rt)?.note_composition(false);
-                composition_event(rt, target.node, "compositionstart", "")?;
+                // The data is the text that the composition replaces.
+                let replaced = engine_mut(rt)?.selection_text();
+                composition_event(rt, target.node, "compositionstart", &replaced)?;
             }
-            composed(rt, target, text, false)?;
+            composed(rt, target, text, Ends::Update)?;
         }
         CompositionStep::Commit(text) if composing => {
-            composed(rt, target, text, true)?;
+            composed(rt, target, text, Ends::Commit)?;
             end_composition(rt, Some(target.node), text)?;
         }
         CompositionStep::Commit(text) => {
@@ -272,7 +274,7 @@ pub(crate) fn compose(rt: &mut Runtime, step: &CompositionStep) -> VmResult<bool
         }
         CompositionStep::Cancel => {
             if composing {
-                composed(rt, target, "", false)?;
+                composed(rt, target, "", Ends::Cancel)?;
                 end_composition(rt, Some(target.node), "")?;
             }
         }
@@ -282,8 +284,20 @@ pub(crate) fn compose(rt: &mut Runtime, step: &CompositionStep) -> VmResult<bool
     Ok(true)
 }
 
+/// How a step of a composition ends the composition, or not.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ends {
+    /// It goes on.
+    Update,
+    /// It ends with the text: `textInput` comes before `input`.
+    Commit,
+    /// It ends without text: `textInput` with no text, and `input` with no
+    /// `data` (measured).
+    Cancel,
+}
+
 /// `compositionupdate`, `beforeinput`, the change, `input`.
-fn composed(rt: &mut Runtime, target: EditTarget, text: &str, commit: bool) -> VmResult<()> {
+fn composed(rt: &mut Runtime, target: EditTarget, text: &str, ends: Ends) -> VmResult<()> {
     engine_mut(rt)?.select_composition();
     note_document_change(rt)?;
     composition_event(rt, target.node, "compositionupdate", text)?;
@@ -294,7 +308,7 @@ fn composed(rt: &mut Runtime, target: EditTarget, text: &str, commit: bool) -> V
         composing: true,
     };
     event.before(rt, target.node)?;
-    if commit && !text_input(rt, target.node, text)? {
+    if ends != Ends::Update && !text_input(rt, target.node, text)? {
         return Ok(());
     }
     if engine_mut(rt)?.edit_target().is_none_or(|t| t.control) {
@@ -303,7 +317,11 @@ fn composed(rt: &mut Runtime, target: EditTarget, text: &str, commit: bool) -> V
     let outcome = run(rt, EditKind::Compose, text)?;
     engine_mut(rt)?.note_composition(true);
     if outcome.changed {
-        event.after(rt, target.node)?;
+        let after = InputEvent {
+            data: (ends != Ends::Cancel).then_some(text),
+            ..event
+        };
+        after.after(rt, target.node)?;
     }
     Ok(())
 }
@@ -325,8 +343,8 @@ fn composition_event(rt: &mut Runtime, at: NodeId, kind: &str, data: &str) -> Vm
         data: Some(data.to_owned()),
         ..UserEvent::default()
     };
-    // `compositionstart` can be canceled in the standard; that has no effect
-    // in Chrome.
+    // `compositionstart` is cancelable in the standard; that has no effect in
+    // Chromium.
     dispatch(rt, at, &event_of(kind, kind == "compositionstart", user))?;
     Ok(())
 }
@@ -340,7 +358,10 @@ pub(crate) fn clipboard_event(
 ) -> VmResult<(bool, TransferItems)> {
     let target = event_target(rt)?;
     let realm = doc_realm(rt)?;
-    let transfer = super::data_transfer::transfer_object(rt, realm, items)?;
+    // Listeners of `copy` and `cut` set the data; those of `paste` can read it
+    // only (measured). The object is empty after the event.
+    let writable = matches!(kind, "copy" | "cut");
+    let transfer = super::data_transfer::transfer_object(rt, realm, items, writable)?;
     crate::bindings::keep(rt, transfer.into());
     let mut event = TrustedEvent::new(kind);
     event.bubbles = true;
@@ -348,7 +369,9 @@ pub(crate) fn clipboard_event(
     event.composed = true;
     event.interface = EventInterface::Clipboard { data: transfer };
     let goes_on = fire_trusted(rt, DispatchTarget::Node(target), &event)?;
-    Ok((goes_on, items_of(rt, transfer)))
+    let items = items_of(rt, transfer);
+    super::data_transfer::disable(rt, transfer);
+    Ok((goes_on, items))
 }
 
 /// [`clipboard_event`] for a gesture of the user: with `beforecopy` or
@@ -359,10 +382,12 @@ pub(crate) fn user_clipboard(
     items: TransferItems,
 ) -> VmResult<(bool, TransferItems)> {
     with_listener_checkpoints(rt, |rt| {
+        // `beforecut` comes only with a selection (measured).
+        let selected = dom(rt)?.selection().is_some();
         match action {
             ClipboardAction::Copy => clipboard_event(rt, "beforecopy", Vec::new())?.0,
-            ClipboardAction::Cut => clipboard_event(rt, "beforecut", Vec::new())?.0,
-            ClipboardAction::Paste => true,
+            ClipboardAction::Cut if selected => clipboard_event(rt, "beforecut", Vec::new())?.0,
+            ClipboardAction::Cut | ClipboardAction::Paste => true,
         };
         clipboard_event(rt, action.name(), items)
     })

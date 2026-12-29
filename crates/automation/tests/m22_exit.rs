@@ -820,10 +820,10 @@ mod item5_streams {
     //! streams fed without end, `text()` of an endless stream and of a long queue, 20,000 bodies
     //! that nobody reads, a body cloned in a loop, the largest Blob as a stream).
     //!
-    //! Departures: the table `DEPARTURES` in `streams.rs` has 21 entries (steps 5.1 to 5.3): no
-    //! byte streams (the BYOB reader, the byte stream controller; the pages that ask for `byob`
-    //! take the normal reader), no `CompressionStream`, a `ReadableStream` as the body of a
-    //! `Request` or of `fetch()` is a `TypeError` (ADR 0058 section 1; axios tests for it inside
+    //! Departures: the table `DEPARTURES` in `streams.rs` has 21 entries (steps 5.1 to 5.3; M25
+    //! step 3a removed those of `CompressionStream`): no byte streams (the BYOB reader, the byte
+    //! stream controller; the pages that ask for `byob` take the normal reader), a
+    //! `ReadableStream` as the body of a `Request` or of `fetch()` is a `TypeError` (ADR 0058 section 1; axios tests for it inside
     //! `try`), the order in which the members of `QueuingStrategy`, `UnderlyingSink` and
     //! `Transformer` are read, `type` is an enumeration, and a transformer has no `cancel` (as in
     //! Chromium 148). Backlog: `Blob.text()` and its siblings settle at once, Chromium takes two
@@ -1905,6 +1905,7 @@ mod guards {
         );
         assert_eq!(
             table_entries("crates/engine/tests/streams.rs", "DEPARTURES"),
+            // 27 at the exit of M22; M25 step 3a removed the 6 of the compression streams.
             21,
             "item 5: DEPARTURES of streams.rs"
         );

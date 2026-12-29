@@ -679,8 +679,8 @@ mod item8_hostile {
 mod item9_errors_targets_no_media {
     //! Works item 9: no script error that Chromium does not have (the page's Socket.IO client
     //! opens a `WebSocket` after the click; a replay refuses it, as Chromium's does; swb had no
-    //! `WebSocket` before ADR 0165); the other targets keep their scores with JavaScript on and off; without the
-    //! feature `media` swb builds and passes its tests.
+    //! `WebSocket` before M27 step 2, ADR 0072); the other targets keep their scores with
+    //! JavaScript on and off; without the feature `media` swb builds and passes its tests.
     //!
     //! The map: `onefm.rs` (both tests assert no console error), `engineio_polling.rs` (step
     //! 2d: a local Engine.IO server; polling works in swb,

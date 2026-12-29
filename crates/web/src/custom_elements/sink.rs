@@ -174,17 +174,25 @@ impl Reactions {
         if (added.is_empty() && removed.is_empty()) || !doc.has_custom_names() {
             return false;
         }
-        // The insertion and removing steps reset the form owner before the
-        // reactions, also in a tree outside the document.
-        let mut attention = self.form_children(key, doc, added, removed);
-        if !doc.is_connected(parent) {
-            return attention || self.work >= WORK_PER_CHECK;
+        let scan = self.form_scan(key, doc, parent, added, removed);
+        let mut attention = false;
+        if let Some(scan) = &scan {
+            attention |= self.form_update(key, doc, &scan.outside);
         }
-        for &node in removed {
-            attention |= self.walk(key, doc, node, Walk::Disconnect);
+        if doc.is_connected(parent) {
+            for &node in removed {
+                attention |= self.walk(key, doc, node, Walk::Disconnect);
+            }
+            for &node in added {
+                attention |= self.walk(key, doc, node, Walk::Connect);
+            }
         }
-        for &node in added {
-            attention |= self.walk(key, doc, node, Walk::Connect);
+        // The form owner of the moved elements changes after
+        // `disconnectedCallback` and `connectedCallback`, that of the other
+        // elements before (measured in Chromium 148), also in a tree outside
+        // the document.
+        if let Some(scan) = &scan {
+            attention |= self.form_update(key, doc, &scan.inside);
         }
         attention || self.work >= WORK_PER_CHECK
     }

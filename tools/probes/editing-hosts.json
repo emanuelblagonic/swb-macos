@@ -1,0 +1,1050 @@
+{
+ "javascript": true,
+ "html_file": "crates/engine/tests/editing/page.html",
+ "cases": [
+  {
+   "name": "host-000",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-001",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"X\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-002",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "key": "Enter"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-003",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa\\n[bb\\n]cc\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"X\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-004",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa\\n|bb\")"
+    },
+    {
+     "key": "Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-005",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa|\\nbb\")"
+    },
+    {
+     "key": "Delete"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-006",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa bb|\")"
+    },
+    {
+     "key": "Control+Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-008",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"ab|\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-009",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"ab|\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "key": "Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-010",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "key": "Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-011",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"ab|\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-012",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"[aa\\nbb]\")"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-013",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"[aa\\nbb]\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"X\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-014",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa\\n|\\n\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-015",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, \"\")"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-016",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-017",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"X\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-018",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "key": "Enter"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-019",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa\\n[bb\\n]cc\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"X\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-020",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa\\n|bb\")"
+    },
+    {
+     "key": "Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-021",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa|\\nbb\")"
+    },
+    {
+     "key": "Delete"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-022",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa bb|\")"
+    },
+    {
+     "key": "Control+Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-024",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"ab|\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-025",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"ab|\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "key": "Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-026",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "key": "Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-027",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"ab|\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-028",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"[aa\\nbb]\")"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-029",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"[aa\\nbb]\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"X\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-030",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa\\n|\\n\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-031",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\" style=\"white-space: pre-wrap\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, \"\")"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-032",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-033",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"X\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-034",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "key": "Enter"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-035",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa\\n[bb\\n]cc\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"X\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-036",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa\\n|bb\")"
+    },
+    {
+     "key": "Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-037",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa|\\nbb\")"
+    },
+    {
+     "key": "Delete"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-038",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa bb|\")"
+    },
+    {
+     "key": "Control+Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-040",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"ab|\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-041",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"ab|\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "key": "Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-042",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "key": "Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-043",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"ab|\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-044",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"[aa\\nbb]\")"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-045",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"[aa\\nbb]\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertText\", false, \"X\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-046",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"aa\\n|\\n\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "host-047",
+   "html_replace": [
+    [
+     "<div id=h contenteditable>",
+     "<div id=h contenteditable=\"plaintext-only\">"
+    ]
+   ],
+   "steps": [
+    {
+     "eval": "put(\"a[a\\nb]b\\nzz\")"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, \"\")"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  }
+ ]
+}

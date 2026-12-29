@@ -1,7 +1,11 @@
-//! `WebSocket`, `EventSource` and `BroadcastChannel` in pages and workers (ADR 0165): in
-//! real time and in virtual time against a server on 127.0.0.1, and in pages without a
-//! network. The values are those of Chromium 159 (ADR 0165 section 7), measured by hand
-//! with a local server; the probe tool has none.
+//! `WebSocket`, `EventSource` and `BroadcastChannel` in pages and workers (ADR 0072) on the
+//! real network path: in real time and in virtual time against a server on 127.0.0.1, and in
+//! pages without a network. The probe cases of `tools/probes/websocket.json`, `event-source.json`
+//! and `broadcast-channel.json` (values of Chromium 148, `swb-automation`'s
+//! `websocket_probe.rs`, `event_source_probe.rs` and `broadcast_probe.rs`) cover the protocol,
+//! the errors of the calls and the events; this file covers what a probe cannot: the life of an
+//! object (documents, the collector, workers), the limits, a page that does not read, replays
+//! and virtual time.
 
 #![allow(clippy::unwrap_used, reason = "a test program")]
 
@@ -20,7 +24,12 @@ use server::Server;
 
 const PATIENCE: Duration = Duration::from_secs(60);
 
-fn page_at(server: &Server, mode: ClockMode, group: Option<&BroadcastGroup>) -> Page {
+fn page_at(server: &Server, mode: ClockMode) -> Page {
+    page_in(server, mode, None)
+}
+
+/// A page whose channels reach the other pages of `group`.
+fn page_in(server: &Server, mode: ClockMode, group: Option<&BroadcastGroup>) -> Page {
     let fetcher = Arc::new(NetworkFetcher::new());
     let mut page = new_page(fetcher, 4, Size::new(400.0, 300.0));
     page.set_javascript(true);
@@ -34,7 +43,7 @@ fn page_at(server: &Server, mode: ClockMode, group: Option<&BroadcastGroup>) -> 
 }
 
 fn load(server: &Server) -> Page {
-    page_at(server, ClockMode::Real, None)
+    page_at(server, ClockMode::Real)
 }
 
 /// Lets the pages run until `source` is true in the first one.
@@ -170,138 +179,6 @@ fn a_page_talks_with_a_server() {
 }
 
 #[test]
-fn a_connection_that_fails_or_breaks() {
-    on_page_thread(|| {
-        let server = Server::start();
-        let mut page = load(&server);
-        run(&mut page, NOTE);
-        for (path, first) in [
-            ("/refused", json!(["error", 3, "Event"])),
-            ("/drop", json!(["open", 1, "", "Event"])),
-        ] {
-            run(
-                &mut page,
-                &format!("log = []; ws = note(new WebSocket('{path}'))"),
-            );
-            until(&mut page, "ws.readyState === 3 && log.length === 2");
-            assert_eq!(
-                log(&mut page),
-                json!([first, ["close", 3, 1006, "", false, "CloseEvent"]]),
-                "{path}"
-            );
-        }
-        // A blocked port, and `close()` before the answer.
-        run(
-            &mut page,
-            "log = []; note(new WebSocket('ws://127.0.0.1:25/'))",
-        );
-        until(&mut page, "log.length === 2");
-        run(
-            &mut page,
-            "log.push('-'); ws = note(new WebSocket('/echo')); ws.close(); log.push(ws.readyState)",
-        );
-        until(&mut page, "log.length === 6");
-        // The server has accepted, but the page has not heard of it.
-        run(
-            &mut page,
-            "log.push('-'); ws = note(new WebSocket('/echo')); \
-             for (const end = Date.now() + 300; Date.now() < end;); ws.close(); log.push(ws.readyState)",
-        );
-        until(&mut page, "log.length === 10");
-        let failed = [
-            json!(["error", 3, "Event"]),
-            json!(["close", 3, 1006, "", false, "CloseEvent"]),
-        ];
-        assert_eq!(
-            log(&mut page),
-            json!([
-                failed[0], failed[1], "-", 2, failed[0], failed[1], "-", 2, failed[0], failed[1]
-            ])
-        );
-    });
-}
-
-#[test]
-fn the_errors_of_the_calls() {
-    on_page_thread(|| {
-        let server = Server::start();
-        let mut page = load(&server);
-        run(
-            &mut page,
-            "function E(f) { try { return String(f()); } catch (e) { return e.name + ': ' + e.message; } } \
-             var ws = new WebSocket('/silent')",
-        );
-        let construct = "Failed to construct 'WebSocket': ";
-        for (call, expected) in [
-            (
-                "new WebSocket('ws://[bad')",
-                "SyntaxError: ~The URL 'ws://[bad' is invalid.",
-            ),
-            (
-                "new WebSocket('ftp://a/')",
-                "SyntaxError: ~The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. 'ftp' is not allowed.",
-            ),
-            (
-                "new WebSocket('/#x')",
-                "SyntaxError: ~The URL contains a fragment identifier ('x'). Fragment identifiers are not allowed in WebSocket URLs.",
-            ),
-            (
-                "new WebSocket('/', ['a', 'a'])",
-                "SyntaxError: ~The subprotocol 'a' is duplicated.",
-            ),
-            (
-                "new WebSocket('/', 'a b')",
-                "SyntaxError: ~The subprotocol 'a b' is invalid.",
-            ),
-            (
-                "WebSocket('/')",
-                "TypeError: ~Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
-            ),
-            (
-                "ws.send('x')",
-                "InvalidStateError: Failed to execute 'send' on 'WebSocket': Still in CONNECTING state.",
-            ),
-            (
-                "ws.close(1001)",
-                "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 1001 is neither.",
-            ),
-            (
-                "ws.close(undefined, 'x')",
-                "InvalidAccessError: Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. 0 is neither.",
-            ),
-            (
-                "ws.close(1000, 'x'.repeat(124))",
-                "SyntaxError: Failed to execute 'close' on 'WebSocket': The close reason must not be greater than 123 UTF-8 bytes.",
-            ),
-            (
-                "new EventSource('http://[bad')",
-                "SyntaxError: Failed to construct 'EventSource': Cannot open an EventSource to 'http://[bad'. The URL is invalid.",
-            ),
-            (
-                "{ const c = new BroadcastChannel('a'); c.close(); c.close(); c.postMessage(() => 1); }",
-                "InvalidStateError: Failed to execute 'postMessage' on 'BroadcastChannel': Channel is closed",
-            ),
-            (
-                "new BroadcastChannel('a').postMessage(() => 1)",
-                "DataCloneError: Failed to execute 'postMessage' on 'BroadcastChannel': () => 1 could not be cloned.",
-            ),
-            ("new BroadcastChannel(null).name", "null"),
-        ] {
-            let body = if call.starts_with('{') {
-                call.to_owned()
-            } else {
-                format!("{{ return {call} }}")
-            };
-            assert_eq!(
-                evaluate_json(&mut page, &format!("E(() => {body})")),
-                json!(expected.replace('~', construct)),
-                "{call}"
-            );
-        }
-    });
-}
-
-#[test]
 fn a_worker_has_the_same_interfaces() {
     on_page_thread(|| {
         let server = Server::start();
@@ -311,8 +188,7 @@ fn a_worker_has_the_same_interfaces() {
              ws.onopen = () => {{ ws.send('a'); ws.send(new Uint8Array(3)); }}; \
              ws.onmessage = (e) => postMessage(typeof e.data === 'string' ? e.data : e.data.byteLength); \
              ws.onclose = (e) => postMessage([e.code]); \
-             onmessage = () => {{ ws.close(); \
-               var es = new EventSource('http://{host}/events'); es.addEventListener('add', (e) => {{ postMessage(e.data); es.close(); }}); }};",
+             onmessage = () => ws.close();",
             host = server.host()
         );
         run(
@@ -324,12 +200,12 @@ fn a_worker_has_the_same_interfaces() {
         );
         until(&mut page, "log.length === 2");
         run(&mut page, "w.postMessage(0)");
-        until(&mut page, "log.length === 4");
+        until(&mut page, "log.length === 3");
         run(
             &mut page,
             "log.sort((a, b) => String(a).localeCompare(String(b)))",
         );
-        assert_eq!(log(&mut page), json!([[1005], 3, "a", "two\nlines"]));
+        assert_eq!(log(&mut page), json!([[1005], 3, "a"]));
         // `terminate()` ends the connection.
         run(
             &mut page,
@@ -451,6 +327,8 @@ fn a_replay_gets_a_failed_connection_at_once() {
             );
             (log(&mut page), evaluate_json(&mut page, "worker"))
         };
+        // The same order of events every time, whatever the speed of the machine: the script
+        // first, then the events of the failed socket in tasks (also in the worker).
         let first = run();
         let list = first.0.as_array().unwrap().clone();
         assert_eq!(list[0], json!("sync"));
@@ -459,6 +337,8 @@ fn a_replay_gets_a_failed_connection_at_once() {
             list[failed + 1],
             json!(["close", 3, 1006, "", false, "CloseEvent"])
         );
+        // A recorded stream arrives whole and its end is the end of the stream: the object
+        // reconnects (`error`, state 0); the replay has no second answer, so it ends.
         let events: Vec<&Json> = list
             .iter()
             .skip_while(|e| **e != json!("es open"))
@@ -476,7 +356,7 @@ fn a_replay_gets_a_failed_connection_at_once() {
 fn an_open_connection_does_not_stop_the_virtual_clock() {
     on_page_thread(|| {
         let server = Server::start();
-        let mut page = page_at(&server, ClockMode::Virtual, None);
+        let mut page = page_at(&server, ClockMode::Virtual);
         run(&mut page, NOTE);
         run(
             &mut page,
@@ -499,6 +379,40 @@ fn an_open_connection_does_not_stop_the_virtual_clock() {
         assert!(started.elapsed() < Duration::from_secs(20));
         // The message still comes.
         until(&mut page, "log.some((e) => e[1] === 'hello')");
+    });
+}
+
+/// Loops of a hostile page: the limits hold, and the page goes on.
+#[test]
+fn many_connections_stop_at_the_limits() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var ended = 0, opened = 0; var all = Array.from({length: 1000}, () => { const s = new WebSocket('/silent'); \
+             s.onopen = () => opened++; s.onclose = () => ended++; return s; })",
+        );
+        until(&mut page, "opened + ended === 1000");
+        assert_eq!(evaluate_json(&mut page, "opened"), json!(64));
+        run(&mut page, "all.forEach((s) => s.close())");
+        until(&mut page, "ended === 1000");
+        // A place is free again.
+        run(&mut page, "var s = new WebSocket('/silent')");
+        until(&mut page, "s.readyState === 1");
+        // A message of 1 MiB until the queue is full: the connection ends.
+        run(
+            &mut page,
+            "var late = 'x'.repeat(1 << 20), sent = 0; s.onclose = (e) => log.push(e.code); s.onerror = () => log.push('error'); \
+             while (s.readyState === 1 && sent < 2000) { s.send(late); sent++; }",
+        );
+        until(&mut page, "log.length === 2");
+        assert_eq!(log(&mut page), json!(["error", 1006]));
+        run(
+            &mut page,
+            "log = []; for (let i = 0; i < 1000; i++) new EventSource('/none').onerror = () => log.push(1)",
+        );
+        until(&mut page, "log.length === 1000");
     });
 }
 
@@ -534,10 +448,13 @@ fn an_event_source_reads_and_connects_again() {
         assert_eq!(server.count("/events origin=- cookie=page=1 id=-"), 1);
         assert_eq!(server.count("/events origin=- cookie=page=1 id=7"), 1);
         run(&mut page, "es.close(); log = [es.readyState]");
-        // An open stream with a listener stays, one that failed or closed does not come back.
+        // A stream that was closed does not come back.
         common::pump_for(&mut page, Duration::from_millis(300));
         assert_eq!(log(&mut page), json!([2]));
         assert_eq!(server.count("/events"), 2);
+        wait_for("the end of the open stream", || {
+            server.count("eof /events") == 1
+        });
     });
 }
 
@@ -589,6 +506,134 @@ fn an_event_source_that_fails_stays_closed() {
             1
         );
         assert_eq!(other.count("/no-cors"), 1);
+    });
+}
+
+#[test]
+fn the_collector_keeps_an_event_source_with_a_listener() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var kept; (() => { new EventSource('/hold'); new EventSource('/hold'); \
+             kept = new EventSource('/hold'); kept.onopen = () => log.push(1); \
+             const a = new EventSource('/hold'); a.onopen = () => { a.onopen = null; log.push(2); } })()",
+        );
+        until(&mut page, "log.length === 2");
+        wait_for("the four requests", || server.count("/hold") == 4);
+        // Without a listener nothing keeps an object; one that has a listener (also an
+        // `onopen` that stays) is kept, and one that lost its listener goes.
+        page.collect_all_runtimes();
+        wait_for("the end of the collected streams", || {
+            server.count("eof /hold") == 3
+        });
+        common::pump_for(&mut page, Duration::from_millis(200));
+        assert_eq!(server.count("eof /hold"), 3);
+        run(&mut page, "kept.close()");
+        wait_for("the end of the closed stream", || {
+            server.count("eof /hold") == 4
+        });
+    });
+}
+
+#[test]
+fn the_streams_of_a_document_end_with_it() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var f = document.body.appendChild(document.createElement('iframe')); \
+             var es = new f.contentWindow.EventSource('/hold'); es.onopen = () => log.push('open'); \
+             es.onerror = () => log.push('error')",
+        );
+        until(&mut page, "log.length === 1");
+        run(&mut page, "f.remove()");
+        wait_for("the end of the stream of the frame", || {
+            server.count("eof /hold") == 1
+        });
+        assert_eq!(evaluate_json(&mut page, "es.readyState"), json!(2));
+        // A navigation, then the drop of the page.
+        run(
+            &mut page,
+            "var es = new EventSource('/hold'); es.onopen = () => {}",
+        );
+        wait_for("the open stream", || server.count("/hold") == 2);
+        page.navigate(server.url("/frame.html"));
+        finish_loading(&mut page, PATIENCE);
+        wait_for("the end at the navigation", || {
+            server.count("eof /hold") == 2
+        });
+        run(
+            &mut page,
+            "var es = new EventSource('/hold'); es.onopen = () => {}",
+        );
+        wait_for("the stream of the last document", || {
+            server.count("/hold") == 3
+        });
+        drop(page);
+        wait_for("the end at the drop of the page", || {
+            server.count("eof /hold") == 3
+        });
+    });
+}
+
+#[test]
+fn an_event_source_in_a_worker() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var w = new Worker(URL.createObjectURL(new Blob([`const es = new EventSource(location.origin + '/events'); \
+             es.onmessage = (e) => { postMessage([e.data, e.lastEventId, e.origin]); if (e.data === 'again') es.close(); }`]))); \
+             w.onmessage = (e) => log.push(e.data)",
+        );
+        until(&mut page, "log.length === 2");
+        let origin = format!("http://{}", server.host());
+        assert_eq!(
+            log(&mut page),
+            json!([["one", "7", origin], ["again", "7", origin]])
+        );
+        wait_for("the end of the stream", || server.count("eof /events") == 1);
+        run(
+            &mut page,
+            "var e = new Worker(URL.createObjectURL(new Blob([`new EventSource(location.origin + '/hold').onopen = () => postMessage('open')`]))); \
+             e.onmessage = () => log.push('hold')",
+        );
+        until(&mut page, "log.includes('hold')");
+        run(&mut page, "e.terminate()");
+        wait_for("the end of the stream of the worker", || {
+            server.count("eof /hold") == 1
+        });
+    });
+}
+
+/// More streams than the page may have open: the others fail, and the page goes on.
+#[test]
+fn many_streams_stop_at_the_limit() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = [], opened = 0, failed = 0; var all = Array.from({length: 40}, () => { const es = new EventSource('/hold'); \
+             es.onopen = () => opened++; es.onerror = () => failed++; return es; })",
+        );
+        until(&mut page, "opened + failed >= 40");
+        assert_eq!(evaluate_json(&mut page, "opened"), json!(32));
+        run(&mut page, "all.forEach((es) => es.close())");
+        // The streams that failed for lack of a place connected again as well.
+        wait_for("the end of the open streams", || {
+            server.count("eof /hold") >= 32
+        });
+        // The page works, and a place is free.
+        run(
+            &mut page,
+            "var again = new EventSource('/hold'); again.onopen = () => log.push('open')",
+        );
+        until(&mut page, "log.length === 1");
     });
 }
 
@@ -646,34 +691,53 @@ fn a_channel_reaches_the_documents_and_workers_of_the_page() {
 }
 
 #[test]
-fn a_channel_reaches_the_other_tabs_of_a_group() {
+fn a_channel_of_another_page_is_not_reached() {
     on_page_thread(|| {
         let server = Server::start();
-        let group = BroadcastGroup::default();
-        let mut one = page_at(&server, ClockMode::Real, Some(&group));
-        let mut two = page_at(&server, ClockMode::Real, Some(&group));
-        let mut alone = load(&server);
+        let mut one = load(&server);
+        let mut two = load(&server);
         let hear = "var log = []; var c = new BroadcastChannel('x'); c.onmessage = (e) => log.push(e.data)";
-        for page in [&mut one, &mut two, &mut alone] {
-            run(page, hear);
-        }
-        run(
-            &mut two,
-            "new Worker(URL.createObjectURL(new Blob([`const c = new BroadcastChannel('x'); c.onmessage = (e) => c.postMessage('worker')`])))",
-        );
-        // The worker starts at some time.
-        run(&mut one, "setInterval(() => c.postMessage('hello'), 20)");
-        until_all(&mut [&mut two, &mut one], "log.includes('hello')");
-        until_all(&mut [&mut one, &mut two], "log.includes('worker')");
-        common::pump_for(&mut alone, Duration::from_millis(50));
-        assert_eq!(log(&mut alone), json!([]));
-        // The next document of a tab is in the group too; the last one is not.
-        two.navigate(server.url("/frame.html"));
-        finish_loading(&mut two, PATIENCE);
+        run(&mut one, hear);
         run(&mut two, hear);
-        until_all(&mut [&mut two, &mut one], "log.includes('hello')");
-        drop(two);
-        run(&mut one, "c.postMessage('nobody')");
+        run(
+            &mut one,
+            "c.postMessage('hello'); new BroadcastChannel('x').postMessage('own')",
+        );
+        until(&mut one, "log.length === 1");
+        common::pump_for(&mut two, Duration::from_millis(100));
+        assert_eq!(log(&mut one), json!(["own"]));
+        assert_eq!(log(&mut two), json!([]));
+    });
+}
+
+#[test]
+fn a_channel_that_nobody_keeps_goes() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let mut page = load(&server);
+        run(
+            &mut page,
+            "var log = []; var a = new BroadcastChannel('x'); var listener = new BroadcastChannel('x'); \
+             listener.onmessage = (e) => log.push(e.data); \
+             for (let i = 0; i < 20000; i++) new BroadcastChannel('x'); \
+             a.postMessage(1)",
+        );
+        until(&mut page, "log.length === 1");
+        // The 20,000 channels without a listener are garbage: the place of the budget returns.
+        page.collect_all_runtimes();
+        run(
+            &mut page,
+            "for (let i = 0; i < 20000; i++) new BroadcastChannel('y')",
+        );
+        // A collected channel receives nothing and a closed one throws.
+        run(
+            &mut page,
+            "a.close(); var thrown; try { a.postMessage(2) } catch (e) { thrown = e.name }",
+        );
+        assert_eq!(
+            evaluate_json(&mut page, "thrown"),
+            json!("InvalidStateError")
+        );
     });
 }
 
@@ -694,40 +758,6 @@ fn a_window_without_a_document_gets_nothing() {
         common::pump_for(&mut page, Duration::from_millis(200));
         assert_eq!(log(&mut page), json!([]));
         assert_eq!(server.log().len(), 1, "{:?}", server.log());
-    });
-}
-
-/// Loops of a hostile page: the limits hold, and the page goes on.
-#[test]
-fn many_connections_stop_at_the_limits() {
-    on_page_thread(|| {
-        let server = Server::start();
-        let mut page = load(&server);
-        run(
-            &mut page,
-            "var log = []; var ended = 0, opened = 0; var all = Array.from({length: 1000}, () => { const s = new WebSocket('/silent'); \
-             s.onopen = () => opened++; s.onclose = () => ended++; return s; })",
-        );
-        until(&mut page, "opened + ended === 1000");
-        assert_eq!(evaluate_json(&mut page, "opened"), json!(64));
-        run(&mut page, "all.forEach((s) => s.close())");
-        until(&mut page, "ended === 1000");
-        // A place is free again.
-        run(&mut page, "var s = new WebSocket('/silent')");
-        until(&mut page, "s.readyState === 1");
-        // A message of 1 MiB until the queue is full: the connection ends.
-        run(
-            &mut page,
-            "var late = 'x'.repeat(1 << 20), sent = 0; s.onclose = (e) => log.push(e.code); s.onerror = () => log.push('error'); \
-             while (s.readyState === 1 && sent < 2000) { s.send(late); sent++; }",
-        );
-        until(&mut page, "log.length === 2");
-        assert_eq!(log(&mut page), json!(["error", 1006]));
-        run(
-            &mut page,
-            "log = []; for (let i = 0; i < 1000; i++) new EventSource('/none').onerror = () => log.push(1)",
-        );
-        until(&mut page, "log.length === 1000");
     });
 }
 
@@ -776,5 +806,37 @@ fn a_secure_page_opens_no_insecure_socket() {
         );
         until(&mut page, "log !== undefined");
         assert_eq!(log(&mut page), expected);
+    });
+}
+
+#[test]
+fn a_channel_reaches_the_other_tabs_of_a_group() {
+    on_page_thread(|| {
+        let server = Server::start();
+        let group = BroadcastGroup::default();
+        let mut one = page_in(&server, ClockMode::Real, Some(&group));
+        let mut two = page_in(&server, ClockMode::Real, Some(&group));
+        let mut alone = load(&server);
+        let hear = "var log = []; var c = new BroadcastChannel('x'); c.onmessage = (e) => log.push(e.data)";
+        for page in [&mut one, &mut two, &mut alone] {
+            run(page, hear);
+        }
+        run(
+            &mut two,
+            "new Worker(URL.createObjectURL(new Blob([`const c = new BroadcastChannel('x'); c.onmessage = (e) => c.postMessage('worker')`])))",
+        );
+        // The worker starts at some time.
+        run(&mut one, "setInterval(() => c.postMessage('hello'), 20)");
+        until_all(&mut [&mut two, &mut one], "log.includes('hello')");
+        until_all(&mut [&mut one, &mut two], "log.includes('worker')");
+        common::pump_for(&mut alone, Duration::from_millis(50));
+        assert_eq!(log(&mut alone), json!([]));
+        // The next document of a tab is in the group too; the last one is not.
+        two.navigate(server.url("/frame.html"));
+        finish_loading(&mut two, PATIENCE);
+        run(&mut two, hear);
+        until_all(&mut [&mut two, &mut one], "log.includes('hello')");
+        drop(two);
+        run(&mut one, "c.postMessage('nobody')");
     });
 }

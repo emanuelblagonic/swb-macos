@@ -1,13 +1,17 @@
 //! Shadows and filters of the 2D context (HTML "drawing model",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#drawing-model>; ADR
-//! 0167): a draw with a shadow or a filter renders its shape on a layer,
+//! 0071 section 5): a draw with a shadow or a filter renders its shape on a layer,
 //! filters the layer, composites the blurred, tinted shadow of the layer and
 //! then the layer itself with the composite operation and the clip.
 //!
 //! The shadow of a shape uses the transform only through the shape: the
-//! offsets and the blur are canvas pixels. The blur is the three box blurs of
-//! the Gaussian with a standard deviation of half of `shadowBlur`, the same
-//! approximation as CSS `blur()`, capped at [`MAX_SIGMA`].
+//! offsets and the blur are canvas pixels. The blur is a Gaussian with a
+//! standard deviation of half of `shadowBlur`, capped at [`MAX_SIGMA`]: the
+//! three box blurs of the CSS `blur()` approximation from a deviation of
+//! [`GAUSSIAN_BELOW`], below it the kernel itself (measured in Chromium 148:
+//! the edge of a wide shape follows the Gaussian within 3 levels from
+//! `shadowBlur` 2; the boxes of a deviation below 1.6 are one pixel wide and
+//! blur nothing, and at `shadowBlur` 4 their tails are 4 levels short).
 //!
 //! The layer of the shadow is rendered apart from the layer of the shape, so
 //! that a shape outside the canvas that shadows into it is drawn. A layer
@@ -29,8 +33,18 @@ pub const MAX_SIGMA: f32 = 256.0;
 /// clear, the scan and the composite.
 const LAYER_WORK: u64 = 2;
 
-/// The work of blurring one pixel.
+/// The work of blurring one pixel with the boxes.
 const BLUR_WORK: u64 = 6;
+
+/// The work of blurring one pixel with the kernel, per offset of the kernel:
+/// one multiply-add in each of the two passes.
+const GAUSSIAN_TAP_WORK: u64 = 1;
+
+/// The deviation below which the blur is the Gaussian kernel itself.
+const GAUSSIAN_BELOW: f32 = 8.0;
+
+/// The weights of the kernel add up to this.
+const WEIGHT_ONE: u32 = 1 << 16;
 
 /// The work of copying one point of the path to a layer.
 const POINT_WORK: u64 = 8;
@@ -106,8 +120,20 @@ fn box_size(sigma: f32) -> usize {
     d as usize
 }
 
-/// How far the three box blurs reach.
+/// The distance in pixels to which the kernel of a deviation reaches: three
+/// deviations, at least one pixel.
+fn kernel_radius(sigma: f32) -> usize {
+    (sigma * 3.0).ceil().max(1.0) as usize
+}
+
+/// How far the blur reaches.
 fn blur_reach(sigma: f32) -> u32 {
+    if sigma <= 0.0 {
+        return 0;
+    }
+    if sigma < GAUSSIAN_BELOW {
+        return u32::try_from(kernel_radius(sigma)).unwrap_or(u32::MAX);
+    }
     let d = box_size(sigma);
     if d < 2 {
         0
@@ -152,9 +178,88 @@ fn box_line(
     }
 }
 
+/// The error function (Abramowitz and Stegun 7.1.26, an error below 2e-7).
+fn erf(x: f64) -> f64 {
+    let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
+    let poly = t
+        * (0.254_829_592
+            + t * (-0.284_496_736
+                + t * (1.421_413_741 + t * (-1.453_152_027 + t * 1.061_405_429))));
+    (1.0 - poly * (-x * x).exp()).copysign(x)
+}
+
+/// The weights of the Gaussian kernel of `sigma` for the offsets `-r` to
+/// `r`, as the integral of the density over each pixel, in units of
+/// `1 / WEIGHT_ONE`; the rounding goes to the center.
+fn gaussian_kernel(sigma: f32) -> Vec<u32> {
+    let r = kernel_radius(sigma);
+    let s = f64::from(sigma) * std::f64::consts::SQRT_2;
+    let cdf = |x: f64| f64::midpoint(1.0, erf(x / s));
+    let raw: Vec<f64> = (0..=2 * r)
+        .map(|i| {
+            let x = i as f64 - r as f64;
+            cdf(x + 0.5) - cdf(x - 0.5)
+        })
+        .collect();
+    let total: f64 = raw.iter().sum();
+    let mut weights: Vec<u32> = raw
+        .iter()
+        .map(|w| (w / total * f64::from(WEIGHT_ONE)).round() as u32)
+        .collect();
+    let sum: u32 = weights.iter().sum();
+    if let Some(center) = weights.get_mut(r) {
+        *center = (*center + WEIGHT_ONE).saturating_sub(sum);
+    }
+    weights
+}
+
+/// The Gaussian blur of a plane of alphas: a pass along the rows into 16 bits
+/// (alpha times 256), then along the columns.
+fn gaussian_alpha(data: &mut [u8], width: usize, height: usize, sigma: f32) {
+    let kernel = gaussian_kernel(sigma);
+    let r = kernel.len() / 2;
+    let mut rows = vec![0u16; data.len()];
+    for (src, out) in data.chunks_exact(width).zip(rows.chunks_exact_mut(width)) {
+        for (x, o) in out.iter_mut().enumerate() {
+            let mut sum = 0u32;
+            for (k, &w) in kernel.iter().enumerate() {
+                if let Some(&a) = (x + k).checked_sub(r).and_then(|i| src.get(i)) {
+                    sum += w * u32::from(a);
+                }
+            }
+            *o = u16::try_from((sum + (WEIGHT_ONE >> 9)) >> 8).unwrap_or(u16::MAX);
+        }
+    }
+    for x in 0..width {
+        for y in 0..height {
+            let mut sum = 0u64;
+            for (k, &w) in kernel.iter().enumerate() {
+                if let Some(&a) = (y + k)
+                    .checked_sub(r)
+                    .filter(|&j| j < height)
+                    .and_then(|j| rows.get(j * width + x))
+                {
+                    sum += u64::from(w) * u64::from(a);
+                }
+            }
+            let level = (sum + (u64::from(WEIGHT_ONE) << 7)) >> 24;
+            if let Some(o) = data.get_mut(y * width + x) {
+                *o = u8::try_from(level).unwrap_or(u8::MAX);
+            }
+        }
+    }
+}
+
 /// Blurs a `width` by `height` plane of alphas with the standard deviation
 /// `sigma`.
 fn blur_alpha(data: &mut Vec<u8>, width: usize, height: usize, sigma: f32) {
+    if sigma <= 0.0 || width == 0 {
+        return;
+    }
+    if sigma < GAUSSIAN_BELOW {
+        gaussian_alpha(data, width, height, sigma);
+        return;
+    }
     let d = box_size(sigma);
     if d < 2 {
         return;
@@ -470,10 +575,15 @@ impl Canvas {
         let (bx0, by0, bx1, by1) = bounds.unwrap_or((0, 0, 0, 0));
         let (bw, bh) = (bx1 - bx0, by1 - by0);
         let area = bw as u64 * bh as u64;
-        if !self.budget.spend_work(area.saturating_mul(BLUR_WORK)) || area > pixels {
+        let per_pixel = if sigma < GAUSSIAN_BELOW {
+            (2 * kernel_radius(sigma) as u64 + 1).saturating_mul(GAUSSIAN_TAP_WORK)
+        } else {
+            BLUR_WORK
+        };
+        if !self.budget.spend_work(area.saturating_mul(per_pixel)) || area > pixels {
             return;
         }
-        if !self.budget.reserve_bytes(area.saturating_mul(2)) {
+        if !self.budget.reserve_bytes(area.saturating_mul(4)) {
             self.budget
                 .note_skipped("a shadow: the memory of the canvases is used up");
             return;
@@ -508,7 +618,7 @@ impl Canvas {
             ];
             Source::from_premul(premul, 1.0, float)
         });
-        self.budget.release_bytes(area.saturating_mul(2));
+        self.budget.release_bytes(area.saturating_mul(4));
     }
 }
 

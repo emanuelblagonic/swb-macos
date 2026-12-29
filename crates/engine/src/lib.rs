@@ -51,11 +51,12 @@ pub use hit_test::HitResult;
 pub use input::{Key, KeypadButton, Modifiers, MouseButton, Side};
 pub use media::{MediaCounters, MediaSync};
 pub use page::{
-    AgentLimits, ChoiceItem, ChoiceRequest, Download, ElementScroll, FindStep, FlushCounters,
-    Found, LoadState, MAX_AGENTS, MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, MAX_ZOOM,
-    MIN_ZOOM, NewWindow, OpenDownload, Page, PageConfig, PointerLockHost, Pump, RestylePaths,
-    ScreenshotError, StageTimings, ViewportError, WHEEL_NOTCH, ZOOM_STEPS, ZoomHosts, ZoomStep,
-    check_scale, check_viewport_size, device_size, zoom_key,
+    AgentLimits, ChoiceItem, ChoiceRequest, ClipboardContents, Download, ElementScroll, FindStep,
+    FlushCounters, Found, LoadState, MAX_AGENTS, MAX_SCALE, MAX_SCREENSHOT_PIXELS,
+    MAX_VIEWPORT_SIDE, MAX_ZOOM, MIN_ZOOM, NewWindow, OpenDownload, Page, PageConfig,
+    PointerLockHost, Pump, RestylePaths, ScreenshotError, StageTimings, SystemClipboard,
+    ViewportError, WHEEL_NOTCH, ZOOM_STEPS, ZoomHosts, ZoomStep, check_scale, check_viewport_size,
+    device_size, zoom_key,
 };
 pub use selection::{Selection, TextPosition};
 pub use swb_dom::NodeId;

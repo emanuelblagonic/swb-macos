@@ -1,0 +1,356 @@
+{
+ "copy-host": [
+  "beforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\n<p>\"a[b]c\"</p>\nx|abc|tt"
+ ],
+ "cut-host": [
+  "beforecut #h/0   true:true:true\ncut #h/0   true:true:true\nbeforeinput #h/0 deleteByCut  true:true:true\ninput #h deleteByCut  true:false:true\n<p>\"a|c\"</p>\nx|abc|tt"
+ ],
+ "copy-caret": [
+  "beforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\n<p>\"a|bc\"</p>\nx|abc|tt"
+ ],
+ "cut-caret": [
+  "beforecut #h/0   true:true:true\ncut #h/0   true:true:true\n<p>\"a|bc\"</p>\nx|abc|tt"
+ ],
+ "copy-insert": [
+  "beforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\n<p>\"a[b]c\"</p>\nx|abc|tt"
+ ],
+ "cut-shift-delete": [
+  "beforecut #h/0   true:true:true\ncut #h/0   true:true:true\nbeforeinput #h/0 deleteByCut  true:true:true\ninput #h deleteByCut  true:false:true\n<p>\"a|c\"</p>\nx|abc|tt"
+ ],
+ "copy-in-host-root": [
+  "beforecopy #h   true:true:true\ncopy #h   true:true:true\n\"a[b]c\"\nx|abc|tt"
+ ],
+ "copy-in-two-blocks": [
+  "beforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\n<p>\"a[b\"</p><p>\"c]d\"</p>\nx|abc|tt"
+ ],
+ "cut-in-two-blocks": [
+  "beforecut #h/0   true:true:true\ncut #h/0   true:true:true\nbeforeinput #h/0 deleteByCut  true:true:true\ninput #h deleteByCut  true:false:true\n<p>\"a|d\"</p>\nx|abc|tt"
+ ],
+ "copy-plain": [
+  "beforecopy #q   true:true:true\ncopy #q   true:true:true\n\nx|abc|tt"
+ ],
+ "cut-plain": [
+  "beforecut #q   true:true:true\ncut #q   true:true:true\nbeforeinput #q deleteByCut  true:true:true\ninput #q deleteByCut  true:false:true\n\n<br>|abc|tt"
+ ],
+ "copy-input": [
+  "beforecopy #i   true:true:true\ncopy #i   true:true:true\n\nx|abc|tt"
+ ],
+ "cut-input": [
+  "beforecut #i   true:true:true\ncut #i   true:true:true\nbeforeinput #i deleteByCut  true:true:true\ninput #i deleteByCut  true:false:true\n\nx|ac|tt"
+ ],
+ "copy-input-empty": [
+  "beforecopy #i   true:true:true\ncopy #i   true:true:true\n\nx|abc|tt"
+ ],
+ "cut-input-empty": [
+  "beforecut #i   true:true:true\ncut #i   true:true:true\n\nx|abc|tt"
+ ],
+ "copy-textarea": [
+  "beforecopy #t   true:true:true\ncopy #t   true:true:true\n\nx|abc|tt"
+ ],
+ "cut-textarea": [
+  "beforecut #t   true:true:true\ncut #t   true:true:true\nbeforeinput #t deleteByCut  true:true:true\ninput #t deleteByCut  true:false:true\n\nx|abc|"
+ ],
+ "copy-nonedit": [
+  "beforecopy #o   true:true:true\ncopy #o   true:true:true\n\nx|abc|tt"
+ ],
+ "cut-nonedit": [
+  "beforecut #o   true:true:true\ncut #o   true:true:true\n\nx|abc|tt"
+ ],
+ "copy-nonedit-focus-body": [
+  "beforecopy #o   true:true:true\ncopy #o   true:true:true\n\nx|abc|tt"
+ ],
+ "cut-readonly": [
+  "beforecut #i   true:true:true\ncut #i   true:true:true\n\nx|abc|tt"
+ ],
+ "copy-no-selection": [
+  "beforecopy doc/1/1   true:true:true\ncopy doc/1/1   true:true:true\n\nx|abc|tt"
+ ],
+ "cut-no-selection": [
+  "cut doc/1/1   true:true:true\n\nx|abc|tt"
+ ],
+ "roundtrip-host": [
+  "<p>\"X\"<b>\"b\"</b>\"c\"</p>|bc"
+ ],
+ "roundtrip-two-blocks": [
+  "<p>\"Xb\"</p><p>\"c\"</p>|b\n\nc"
+ ],
+ "roundtrip-cut": [
+  "<p>\"Xb\"</p>|b"
+ ],
+ "roundtrip-link": [
+  "<p>\"X\"<a href=\"https://x.test/\">\"b\"</a></p>|b"
+ ],
+ "roundtrip-style": [
+  "<p>\"X\"<span style=\"color: rgb(255, 0, 0);\">\"b\"</span></p>|b"
+ ],
+ "roundtrip-input": [
+  "<p>\"Xbc\"</p>|bc"
+ ],
+ "roundtrip-nonedit": [
+  "<p>\"Xout text\"</p>|out text"
+ ],
+ "paste-plain-host": [
+  "paste #h/0   true:true:true text/plain=PLAIN\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=PLAIN\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=PLAIN\n<p>\"aPLAIN|bc\"</p>\nx|abc|tt"
+ ],
+ "paste-plain-host-sel": [
+  "paste #h/0   true:true:true text/plain=PLAIN\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=PLAIN\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=PLAIN\n<p>\"aPLAIN|c\"</p>\nx|abc|tt"
+ ],
+ "paste-plain-plain": [
+  "paste #q   true:true:true text/plain=PLAIN\nbeforeinput #q insertFromPaste PLAIN true:true:true\ntextInput #q  PLAIN true:true:true\ninput #q insertFromPaste PLAIN true:false:true\n\nxPLAIN|abc|tt"
+ ],
+ "paste-plain-input": [
+  "paste #i   true:true:true text/plain=PLAIN\nbeforeinput #i insertFromPaste PLAIN true:true:true\ntextInput #i  PLAIN true:true:true\ninput #i insertFromPaste PLAIN true:false:true\n\nx|aPLAINc|tt"
+ ],
+ "paste-plain-textarea": [
+  "paste #t   true:true:true text/plain=PLAIN\nbeforeinput #t insertFromPaste PLAIN true:true:true\ntextInput #t  PLAIN true:true:true\ninput #t insertFromPaste PLAIN true:false:true\n\nx|abc|tPLAINt"
+ ],
+ "paste-plain-nonedit": [
+  "paste #o   true:true:true text/plain=PLAIN\n\nx|abc|tt"
+ ],
+ "paste-both-host": [
+  "paste #h/0   true:true:true text/plain=PLAIN,text/html=<b>BOLD</b> and <i>it</i>\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=PLAIN,text/html=<b>BOLD</b> and <i>it</i>\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=PLAIN,text/html=<b>BOLD</b> and <i>it</i>\n<p>\"a\"<b>\"BOLD\"</b>\" and \"<i>\"it|\"</i>\"bc\"</p>\nx|abc|tt"
+ ],
+ "paste-both-host-sel": [
+  "paste #h/0   true:true:true text/plain=PLAIN,text/html=<b>BOLD</b> and <i>it</i>\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=PLAIN,text/html=<b>BOLD</b> and <i>it</i>\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=PLAIN,text/html=<b>BOLD</b> and <i>it</i>\n<p>\"a\"<b>\"BOLD\"</b>\" and \"<i>\"it|\"</i>\"c\"</p>\nx|abc|tt"
+ ],
+ "paste-both-plain": [
+  "paste #q   true:true:true text/plain=PLAIN,text/html=<b>BOLD</b> and <i>it</i>\nbeforeinput #q insertFromPaste PLAIN true:true:true\ntextInput #q  PLAIN true:true:true\ninput #q insertFromPaste PLAIN true:false:true\n\nxPLAIN|abc|tt"
+ ],
+ "paste-both-input": [
+  "paste #i   true:true:true text/plain=PLAIN,text/html=<b>BOLD</b> and <i>it</i>\nbeforeinput #i insertFromPaste PLAIN true:true:true\ntextInput #i  PLAIN true:true:true\ninput #i insertFromPaste PLAIN true:false:true\n\nx|aPLAINc|tt"
+ ],
+ "paste-both-textarea": [
+  "paste #t   true:true:true text/plain=PLAIN,text/html=<b>BOLD</b> and <i>it</i>\nbeforeinput #t insertFromPaste PLAIN true:true:true\ntextInput #t  PLAIN true:true:true\ninput #t insertFromPaste PLAIN true:false:true\n\nx|abc|tPLAINt"
+ ],
+ "paste-both-nonedit": [
+  "paste #o   true:true:true text/plain=PLAIN,text/html=<b>BOLD</b> and <i>it</i>\n\nx|abc|tt"
+ ],
+ "paste-html-only-host": [
+  "paste #h/0   true:true:true text/html=<b>BOLD</b>\nbeforeinput #h/0 insertFromPaste  true:true:true text/html=<b>BOLD</b>\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/html=<b>BOLD</b>\n<p>\"a\"<b>\"BOLD|\"</b>\"bc\"</p>\nx|abc|tt"
+ ],
+ "paste-html-only-host-sel": [
+  "paste #h/0   true:true:true text/html=<b>BOLD</b>\nbeforeinput #h/0 insertFromPaste  true:true:true text/html=<b>BOLD</b>\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/html=<b>BOLD</b>\n<p>\"a\"<b>\"BOLD|\"</b>\"c\"</p>\nx|abc|tt"
+ ],
+ "paste-html-only-plain": [
+  "paste #q   true:true:true text/html=<b>BOLD</b>\nbeforeinput #q insertFromPaste  true:true:true\ntextInput #q   true:true:true\ninput #q insertFromPaste  true:false:true\n\nx|abc|tt"
+ ],
+ "paste-html-only-input": [
+  "paste #i   true:true:true text/html=<b>BOLD</b>\nbeforeinput #i insertFromPaste  true:true:true\ntextInput #i   true:true:true\ninput #i insertFromPaste  true:false:true\n\nx|ac|tt"
+ ],
+ "paste-html-only-textarea": [
+  "paste #t   true:true:true text/html=<b>BOLD</b>\nbeforeinput #t insertFromPaste  true:true:true\ntextInput #t   true:true:true\ninput #t insertFromPaste  true:false:true\n\nx|abc|tt"
+ ],
+ "paste-html-only-nonedit": [
+  "paste #o   true:true:true text/html=<b>BOLD</b>\n\nx|abc|tt"
+ ],
+ "paste-empty-host": [
+  "paste #h/0   true:true:true\nbeforeinput #h/0 insertFromPaste  true:true:true\n<p>\"a|bc\"</p>\nx|abc|tt"
+ ],
+ "paste-empty-input": [
+  "paste #i   true:true:true\nbeforeinput #i insertFromPaste  true:true:true\ntextInput #i   true:true:true\ninput #i insertFromPaste  true:false:true\n\nx|ac|tt"
+ ],
+ "paste-lines-host": [
+  "paste #h/0   true:true:true text/plain=one\ntwo\r\nthree\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=one\ntwo\r\nthree\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=one\ntwo\r\nthree\n<p>\"aone\"</p><p>\"two\"</p><p>\"three|\"\"bc\"</p>\nx|abc|tt"
+ ],
+ "paste-lines-host-sel": [
+  "paste #h/0   true:true:true text/plain=one\ntwo\r\nthree\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=one\ntwo\r\nthree\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=one\ntwo\r\nthree\n<p>\"aone\"</p><p>\"two\"</p><p>\"three|\"\"c\"</p>\nx|abc|tt"
+ ],
+ "paste-lines-plain": [
+  "paste #q   true:true:true text/plain=one\ntwo\r\nthree\nbeforeinput #q insertFromPaste one\ntwo\r\nthree true:true:true\ntextInput #q  one\ntwo\r\nthree true:true:true\ninput #q insertFromPaste one\ntwo\nthree true:false:true\n\nxone\ntwo\nthree|abc|tt"
+ ],
+ "paste-lines-input": [
+  "paste #i   true:true:true text/plain=one\ntwo\r\nthree\nbeforeinput #i insertFromPaste one\ntwo\r\nthree true:true:true\ntextInput #i  one\ntwo\r\nthree true:true:true\ninput #i insertFromPaste one two three true:false:true\n\nx|aone two threec|tt"
+ ],
+ "paste-lines-textarea": [
+  "paste #t   true:true:true text/plain=one\ntwo\r\nthree\nbeforeinput #t insertFromPaste one\ntwo\r\nthree true:true:true\ntextInput #t  one\ntwo\r\nthree true:true:true\ninput #t insertFromPaste one\ntwo\nthree true:false:true\n\nx|abc|tone\ntwo\nthreet"
+ ],
+ "paste-lines-nonedit": [
+  "paste #o   true:true:true text/plain=one\ntwo\r\nthree\n\nx|abc|tt"
+ ],
+ "paste-tab-host": [
+  "paste #h/0   true:true:true text/plain=a\tb\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=a\tb\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=a\tb\n<p>\"aa\"<span style=\"white-space: pre;\">\"\t\"</span>\"b|\"\"bc\"</p>\nx|abc|tt"
+ ],
+ "paste-tab-input": [
+  "paste #i   true:true:true text/plain=a\tb\nbeforeinput #i insertFromPaste a\tb true:true:true\ntextInput #i  a\tb true:true:true\ninput #i insertFromPaste a\tb true:false:true\n\nx|aa\tbc|tt"
+ ],
+ "paste-html-block-host": [
+  "paste #h/0   true:true:true text/plain=p,text/html=<p>one</p><p>two</p>\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=p,text/html=<p>one</p><p>two</p>\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=p,text/html=<p>one</p><p>two</p>\n<p>\"aone\"</p><p>\"two|bc\"</p>\nx|abc|tt"
+ ],
+ "paste-html-block-host-sel": [
+  "paste #h/0   true:true:true text/plain=p,text/html=<p>one</p><p>two</p>\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=p,text/html=<p>one</p><p>two</p>\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=p,text/html=<p>one</p><p>two</p>\n<p>\"aone\"</p><p>\"two|c\"</p>\nx|abc|tt"
+ ],
+ "paste-html-block-plain": [
+  "paste #q   true:true:true text/plain=p,text/html=<p>one</p><p>two</p>\nbeforeinput #q insertFromPaste p true:true:true\ntextInput #q  p true:true:true\ninput #q insertFromPaste p true:false:true\n\nxp|abc|tt"
+ ],
+ "paste-html-block-input": [
+  "paste #i   true:true:true text/plain=p,text/html=<p>one</p><p>two</p>\nbeforeinput #i insertFromPaste p true:true:true\ntextInput #i  p true:true:true\ninput #i insertFromPaste p true:false:true\n\nx|apc|tt"
+ ],
+ "paste-html-block-textarea": [
+  "paste #t   true:true:true text/plain=p,text/html=<p>one</p><p>two</p>\nbeforeinput #t insertFromPaste p true:true:true\ntextInput #t  p true:true:true\ninput #t insertFromPaste p true:false:true\n\nx|abc|tpt"
+ ],
+ "paste-html-block-nonedit": [
+  "paste #o   true:true:true text/plain=p,text/html=<p>one</p><p>two</p>\n\nx|abc|tt"
+ ],
+ "paste-nbsp-host": [
+  "paste #h/0   true:true:true text/plain=a  b\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=a  b\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=a  b\n<p>\"aa_ b|bc\"</p>\nx|abc|tt"
+ ],
+ "paste-nbsp-input": [
+  "paste #i   true:true:true text/plain=a  b\nbeforeinput #i insertFromPaste a  b true:true:true\ntextInput #i  a  b true:true:true\ninput #i insertFromPaste a  b true:false:true\n\nx|aa  bc|tt"
+ ],
+ "paste-long-line-host": [
+  "paste #h/0   true:true:true text/plain=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n<p>\"axxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|bc\"</p>\nx|abc|tt"
+ ],
+ "paste-long-line-input": [
+  "paste #i   true:true:true text/plain=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nbeforeinput #i insertFromPaste xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx true:true:true\ntextInput #i  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx true:true:true\ninput #i insertFromPaste xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx true:false:true\n\nx|axxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxc|tt"
+ ],
+ "paste-targets": [
+  "at host 3\npaste #h/0   true:true:true text/plain=P\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=P\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=P\n--\nat host 2\npaste #h   true:true:true text/plain=P\nbeforeinput #h insertFromPaste  true:true:true text/plain=P\ntextInput #h   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=P\n--\nat host 3\npaste #h/0/0   true:true:true text/plain=P\nbeforeinput #h/0/0 insertFromPaste  true:true:true text/plain=P\ntextInput #h/0/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=P\n--\npaste doc/1/1   true:true:true text/plain=P\n--\nat host 3\npaste #h/0/0   true:true:true text/plain=P\nbeforeinput #h/0/0 insertFromPaste  true:true:true text/plain=P\ntextInput #h/0/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=P\n<p><b>\"|P\"\"a\"\"P\"\"b\"</b></p>\nx|abc|tt"
+ ],
+ "listener-copy-cancel": [
+  "<p>\"XQ|\"</p>|beforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\npaste #h/0   true:true:true text/plain=Q\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=Q\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=Q"
+ ],
+ "listener-copy-empty": [
+  "<p>\"XPRE|\"</p>|beforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\npaste #h/0   true:true:true text/plain=PRE\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=PRE\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=PRE"
+ ],
+ "listener-copy-no-cancel": [
+  "<p>\"Xb|\"</p>|beforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\npaste #h/0   true:true:true text/plain=b,text/html=<span style=\"color: rgb(0, 0, 0); font-family: sans-serif; font-size: 16px; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; font-weight: 400; letter-spacing: normal; orphans: 2; text-align: start; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: normal; text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial; display: inline !important; float: none;\">b</span>\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=b,text/html=<span style=\"color: rgb(0, 0, 0); font-family: sans-serif; font-size: 16px; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; font-weight: 400; letter-spacing: normal; orphans: 2; text-align: start; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: normal; text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial; display: inline !important; float: none;\">b</span>\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=b,text/html=<span style=\"color: rgb(0, 0, 0); font-family: sans-serif; font-size: 16px; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; font-weight: 400; letter-spacing: normal; orphans: 2; text-align: start; text-indent: 0px; text-transform: none; widows: 2; word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: normal; text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial; display: inline !important; float: none;\">b</span>"
+ ],
+ "listener-cut-cancel": [
+  "beforecut #h/0   true:true:true\ncut #h/0   true:true:true\n<p>\"a[b]c\"</p>\nx|abc|tt"
+ ],
+ "listener-paste-cancel": [
+  "P/<b>P</b>|paste #h/0   true:true:true text/plain=P,text/html=<b>P</b>\n<p>\"a[b]c\"</p>\nx|abc|tt"
+ ],
+ "listener-paste-set": [
+  "[\"text/plain\",\"text/html\"]|paste #h/0   true:true:true text/plain=P,text/html=<b>P</b>\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=P,text/html=<b>P</b>\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=P,text/html=<b>P</b>\n<p>\"a\"<b>\"P|\"</b>\"c\"</p>\nx|abc|tt"
+ ],
+ "listener-beforeinput-cancel": [
+  "paste #h/0   true:true:true text/plain=P\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=P\nbeforecut #h/0   true:true:true\ncut #h/0   true:true:true\nbeforeinput #h/0 deleteByCut  true:true:true\n<p>\"a[b]c\"</p>\nx|abc|tt"
+ ],
+ "listener-textinput-cancel": [
+  "paste #h/0   true:true:true text/plain=P\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=P\ntextInput #h/0   true:true:true\n<p>\"a|c\"</p>\nx|abc|tt"
+ ],
+ "listener-keydown-cancel": [
+  "\n<p>\"a[b]c\"</p>\nx|abc|tt"
+ ],
+ "listener-input-paste": [
+  "inputpaste i P\npaste #i   true:true:true text/plain=P\nbeforeinput #i insertFromPaste P true:true:true\ntextInput #i  P true:true:true\ninput #i insertFromPaste P true:false:true\n\nx|aPc|tt"
+ ],
+ "listener-copy-changes-selection": [
+  "beforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\n<p>|\"abc\"</p>\nx|abc|tt"
+ ],
+ "listener-paste-removes-host": [
+  "paste #h/0   true:true:true text/plain=P"
+ ],
+ "command-host-sel": [
+  "true true false false false false true true false false  false\nbeforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\nbeforecut #h/0   true:true:true\ncut #h/0   true:true:true\ninput #h deleteByCut  true:false:true\nbeforecopy #h/0   true:true:true\nbeforecut #h/0   true:true:true\n<p>\"a|c\"</p>"
+ ],
+ "command-click-host-sel": [
+  "true true false false false false true true false false  false\nbeforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\nbeforecut #h/0   true:true:true\ncut #h/0   true:true:true\ninput #h deleteByCut  true:false:true\nbeforecopy #h/0   true:true:true\nbeforecut #h/0   true:true:true\n<p>\"a|c\"</p>"
+ ],
+ "command-host-caret": [
+  "true true false false false false true true false false  false\nbeforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\nbeforecut #h/0   true:true:true\ncut #h/0   true:true:true\nbeforecopy #h/0   true:true:true\nbeforecut #h/0   true:true:true\n<p>\"a|bc\"</p>"
+ ],
+ "command-click-host-caret": [
+  "true true false false false false true true false false  false\nbeforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\nbeforecut #h/0   true:true:true\ncut #h/0   true:true:true\nbeforecopy #h/0   true:true:true\nbeforecut #h/0   true:true:true\n<p>\"a|bc\"</p>"
+ ],
+ "command-plain-sel": [
+  "true true false false false false true true false false  false\nbeforecopy #q   true:true:true\ncopy #q   true:true:true\nbeforecut #q   true:true:true\ncut #q   true:true:true\ninput #q deleteByCut  true:false:true\nbeforecopy #q/0   true:true:true\nbeforecut #q/0   true:true:true\n"
+ ],
+ "command-click-plain-sel": [
+  "true true false false false false true true false false  false\nbeforecopy #q   true:true:true\ncopy #q   true:true:true\nbeforecut #q   true:true:true\ncut #q   true:true:true\ninput #q deleteByCut  true:false:true\nbeforecopy #q/0   true:true:true\nbeforecut #q/0   true:true:true\n"
+ ],
+ "command-input-sel": [
+  "true true false false false false true true false false  false\nbeforecopy #i   true:true:true\ncopy #i   true:true:true\nbeforecut #i   true:true:true\ncut #i   true:true:true\ninput #i deleteByCut  true:false:true\nbeforecopy #i   true:true:true\nbeforecut #i   true:true:true\n"
+ ],
+ "command-click-input-sel": [
+  "true true false false false false true true false false  false\nbeforecopy #i   true:true:true\ncopy #i   true:true:true\nbeforecut #i   true:true:true\ncut #i   true:true:true\ninput #i deleteByCut  true:false:true\nbeforecopy #i   true:true:true\nbeforecut #i   true:true:true\n"
+ ],
+ "command-input-caret": [
+  "true true false false false false true true false false  false\nbeforecopy #i   true:true:true\ncopy #i   true:true:true\nbeforecut #i   true:true:true\ncut #i   true:true:true\nbeforecopy #i   true:true:true\nbeforecut #i   true:true:true\n"
+ ],
+ "command-click-input-caret": [
+  "true true false false false false true true false false  false\nbeforecopy #i   true:true:true\ncopy #i   true:true:true\nbeforecut #i   true:true:true\ncut #i   true:true:true\nbeforecopy #i   true:true:true\nbeforecut #i   true:true:true\n"
+ ],
+ "command-nonedit-sel": [
+  "true true false true false false true true false false  false\nbeforecopy #o   true:true:true\ncopy #o   true:true:true\nbeforecut #o   true:true:true\ncut #o   true:true:true\nbeforecopy #o   true:true:true\nbeforecut #o   true:true:true\n"
+ ],
+ "command-click-nonedit-sel": [
+  "true true false true false false true true false false  false\nbeforecopy #o   true:true:true\ncopy #o   true:true:true\nbeforecut #o   true:true:true\ncut #o   true:true:true\nbeforecopy #o   true:true:true\nbeforecut #o   true:true:true\n"
+ ],
+ "command-none": [
+  "true true false false false false true true false false  false\nbeforecopy doc/1/1   true:true:true\ncopy doc/1/1   true:true:true\nbeforecut doc/1/1   true:true:true\ncut doc/1/1   true:true:true\nbeforecopy doc/1/1   true:true:true\nbeforecut doc/1/1   true:true:true\n"
+ ],
+ "command-click-none": [
+  "true true false false false false true true false false  false\nbeforecopy doc/1/1   true:true:true\ncopy doc/1/1   true:true:true\nbeforecut doc/1/1   true:true:true\ncut doc/1/1   true:true:true\nbeforecopy doc/1/1   true:true:true\nbeforecut doc/1/1   true:true:true\n"
+ ],
+ "command-readonly-sel": [
+  "true true false true false false true true false false  false\nbeforecopy #i   true:true:true\ncopy #i   true:true:true\nbeforecut #i   true:true:true\ncut #i   true:true:true\nbeforecopy #i   true:true:true\nbeforecut #i   true:true:true\n"
+ ],
+ "command-click-readonly-sel": [
+  "true true false true false false true true false false  false\nbeforecopy #i   true:true:true\ncopy #i   true:true:true\nbeforecut #i   true:true:true\ncut #i   true:true:true\nbeforecopy #i   true:true:true\nbeforecut #i   true:true:true\n"
+ ],
+ "command-early": [
+  "false false"
+ ],
+ "command-in-listener": [
+  "true true|beforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\nbeforecopy #h/0   true:true:true\ncopy #h/0   true:true:true\nbeforecut #h/0   true:true:true\ncut #h/0   true:true:true\ninput #h deleteByCut  true:false:true\n<p>\"a|c\"</p>\nx|abc|tt"
+ ],
+ "command-copy-click": [
+  "paste #h/0   true:true:true text/plain=CC,text/html=<i>CC</i>\nbeforeinput #h/0 insertFromPaste  true:true:true text/plain=CC,text/html=<i>CC</i>\ntextInput #h/0   true:true:true\ninput #h insertFromPaste  true:false:true text/plain=CC,text/html=<i>CC</i>\n<p>\"a\"<i>\"CC|\"</i>\"b\"</p>\nx|abc|tt"
+ ],
+ "command-cut-click": [
+  "cut,true <p>\"a|d\"</p>"
+ ],
+ "objects": [
+  "[\"none\",\"none\",[],0,0]\n[\"text/html\",\"text/uri-list\",\"foo/bar\",\"text/plain\"]\n[\"a2\",\"<b>b</b>\",\"http://x/\",\"http://x/\",\"c\",\"\",\"a2\"]\n[\"text/html\",\"text/uri-list\",\"foo/bar\"]\n[]\nnone none\nnone\nobject,[object DataTransferItemList],FileList,true,0,null,[object DataTransfer]\ndropEffect,effectAllowed,items,types,files,clearData,getData,setData,setDragImage,constructor clipboardData,constructor length,item,constructor\npaste,true,false,false,true,false,0\nnull\nTypeError: Failed to construct 'ClipboardEvent': 1 argument required, but only 0 present.\nTypeError: Failed to construct 'ClipboardEvent': Failed to read the 'clipboardData' property from 'ClipboardEventInit': Failed to convert value to 'DataTransfer'.\ntrue null\ntrue,true,true,true"
+ ],
+ "object-after-event": [
+  "[[],\"\",\"\",\"none\",\"uninitialized\",0]"
+ ],
+ "object-copy-event": [
+  "[\"text/plain\"][[],\"none\",\"uninitialized\"]"
+ ],
+ "harmless-000": [
+  "<span id=\"docs-1\"><p dir=\"ltr\" style=\"line-height: 1.38; margin-top: 0pt;\"><span style=\"font-size: 11pt;\">a</span></p></span>"
+ ],
+ "harmless-001": [
+  "<p class=\"c\" data-id=\"1\" aria-label=\"l\">a <a href=\"https://a.test/?q=a:b#c\" target=\"_blank\" rel=\"noopener\">b</a> <a href=\"mailto:a@a.test\">c</a></p>"
+ ],
+ "harmless-002": [
+  "<ul><li>a<ol start=\"3\"><li>b</li></ol></li></ul>"
+ ],
+ "harmless-003": [
+  "<table border=\"1\"><tbody><tr><td colspan=\"2\" width=\"40\">a</td></tr></tbody></table>"
+ ],
+ "harmless-004": [
+  "<p><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"p\" width=\"4\"></p>"
+ ],
+ "harmless-005": [
+  "<p><svg viewBox=\"0 0 9 9\"><defs><linearGradient id=\"g\"><stop offset=\"0\" stop-color=\"red\"></stop></linearGradient></defs><path d=\"M0 0h9\" fill=\"url(#g)\"></path></svg></p>"
+ ],
+ "harmless-006": [
+  "<p><math display=\"inline\"><mfrac><mi>a</mi><mn>2</mn></mfrac></math></p>"
+ ],
+ "harmless-007": [
+  "<pre><code class=\"language-rust\">fn a()</code></pre>"
+ ],
+ "harmless-008": [
+  "<p><input type=\"checkbox\" checked=\"\"> a<span contenteditable=\"false\" data-mention=\"x\">@x</span></p>"
+ ],
+ "harmless-009": [
+  "<form action=\"x\"><label>a</label> <button>b</button></form><fieldset>c</fieldset>"
+ ],
+ "harmless-010": [
+  "<p>a<x-y><i>b</i></x-y>c</p>"
+ ],
+ "harmless-011": [
+  "<h1>t</h1><blockquote>q</blockquote><hr><p style=\"text-align:center\">c</p>"
+ ],
+ "harmless-012": [
+  "<span style=\"color: red; background-image: url(&quot;x&quot;); background-position: initial; background-size: initial; background-repeat: initial; background-attachment: initial; background-origin: initial; background-clip: initial;\">s</span><font color=\"red\" size=\"4\">f</font><center>c</center>"
+ ],
+ "harmless-013": [
+  "<div>a</div><div>b<br>c</div>"
+ ]
+}

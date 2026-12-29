@@ -433,10 +433,14 @@ mod tests {
         assert!(s.contains("let values = rt.define_method(realm, interface.prototype, \"values\""));
         assert!(s.contains("b::iterable::define_pair_iterator(rt, interface.prototype, values)?;"));
         assert!(!s.contains("let entries"));
+        // The iterators and `forEach` work on a copy of the elements.
+        assert!(s.contains("b::iterable::new_snapshot_iterator::<H>"));
+        assert!(s.contains("b::iterable::snapshot_step"));
         let p = file(idl, "p.rs");
         assert!(
             p.contains("b::iterable::define_pair_iterator(rt, interface.prototype, entries)?;")
         );
+        assert!(!p.contains("new_snapshot_iterator"));
     }
 
     #[test]

@@ -32,8 +32,8 @@ const SWB_VALUES: &[Departure] = &[
     (
         "navigation-departures",
         1,
-        r#"[true,true,false,true,"undefined","undefined","undefined","undefined"]"#,
-        "the loader gives no times for the phases of the request (`responseEnd` and the others are 0); no `activationStart`, `notRestoredReasons`, `confidence` and `serverTiming`",
+        r#"[true,true,false,true,"undefined","undefined","undefined","object"]"#,
+        "the loader gives no times for the phases of the request (`responseEnd` and the others are 0); no `activationStart`, `notRestoredReasons` and `confidence` (`serverTiming` is an empty array: swb does not read the `Server-Timing` header of the document)",
     ),
     (
         "navigation-departures",

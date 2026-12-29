@@ -1,9 +1,12 @@
 """The local HTTP server for the probe cases with resources."""
 
+import contextlib
 import json
 import logging
 import mimetypes
+import select
 import shutil
+import socket
 import threading
 import time
 from collections.abc import Sequence
@@ -14,6 +17,7 @@ from typing import Any
 
 from swbtools.live_stream import Connection, LiveServer, RecordError, file_recording
 from swbtools.probe_cases import Case, ProbeError, Resource
+from swbtools.probe_socket import Session, is_upgrade
 
 log = logging.getLogger(__name__)
 
@@ -26,11 +30,26 @@ class Route:
     """The resource, with `$ORIGIN` and `$OTHER` replaced."""
     body: bytes
     content_type: str
+    answers: tuple["Route", ...] = ()
+    """The per-request answers of the resource (see `Resource.answers`)."""
 
 
 # The request headers that the log of the case server keeps (the others
-# differ between browsers and say nothing about CORS).
-_LOGGED_HEADERS = ("accept", "authorization", "content-type", "range")
+# differ between browsers and say nothing about CORS): the CORS and body
+# headers, the Referer, and the headers of Fetch Metadata.
+_LOGGED_HEADERS = (
+    "accept",
+    "authorization",
+    "content-type",
+    "last-event-id",
+    "range",
+    "referer",
+    "sec-fetch-dest",
+    "sec-fetch-mode",
+    "sec-fetch-site",
+    "sec-fetch-user",
+    "upgrade-insecure-requests",
+)
 
 
 class CaseServer:
@@ -63,7 +82,15 @@ class CaseServer:
         self.live_entries: list[tuple[dict[str, Any], Connection]] = []
         """The log entry of each live request and its connection: `__log` copies
         what the server has seen so far (`_live_fields`) into the entry."""
+        self.counts: dict[str, int] = {}
+        """URL path to the number of requests that a resource with `answers` has
+        had since its case page was loaded (`OPTIONS` does not count)."""
         self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._sessions: dict[int, tuple[threading.Thread, socket.socket]] = {}
+        self._holds: dict[int, threading.Thread] = {}
+        """The handler threads that hold a body open (`hold_ms`)."""
+        """The open WebSocket connections: `close` ends them."""
         self._httpds = [self._listen(directory, name) for name in ("main", "other")]
         for httpd in self._httpds:
             httpd.daemon_threads = True
@@ -234,6 +261,8 @@ class CaseServer:
                 if method == "GET" and path.endswith(".html"):
                     with server._lock:
                         server.requests[folder] = []
+                        for counted in [p for p in server.counts if p.startswith(f"/{folder}/")]:
+                            del server.counts[counted]
                 elif path != "/favicon.ico":
                     entry = server._log(folder, which, self, path, body)
                 live = server.live.get(path)
@@ -251,14 +280,25 @@ class CaseServer:
                     return
                 if route.resource.delay_ms:
                     time.sleep(route.resource.delay_ms / 1000)
+                if (
+                    route.resource.socket is not None
+                    and method == "GET"
+                    and is_upgrade(self.headers)
+                ):
+                    self._socket(route, entry)
+                    return
                 if method == "OPTIONS":
                     status, headers = server._options_answer(route.resource, self.headers)
                     self._send(status, headers, b"", False)
                     return
+                if route.answers:
+                    route = server._answer_for(path, route, entry)
+                    if route.resource.delay_ms:
+                        time.sleep(route.resource.delay_ms / 1000)
                 headers = list(route.resource.headers)
                 if not any(name.lower() == "content-type" for name, _ in headers):
                     headers.insert(0, ("Content-Type", route.content_type))
-                if route.resource.parts or route.resource.cut:
+                if route.resource.parts or route.resource.cut or route.resource.hold_ms:
                     self._send_parts(route, headers, method == "HEAD")
                     return
                 self._send(route.resource.status, headers, route.body, method == "HEAD")
@@ -268,14 +308,20 @@ class CaseServer:
             ) -> None:
                 """Sends the body of a resource with `parts` in steps: the text,
                 then each part after its delay. With `cut` the length promises
-                100 bytes more and the connection closes after the last part."""
+                100 bytes more and the connection closes after the last part. With
+                `hold_ms` there is no length, and the connection stays open after the
+                last part until the client closes or the time has passed."""
                 parts = [server.substitute(text).encode() for _, text in route.resource.parts]
                 length = len(route.body) + sum(len(part) for part in parts)
                 self.send_response(route.resource.status)
                 for name, value in headers:
                     self.send_header(name, value)
-                self.send_header("Content-Length", str(length + (100 if route.resource.cut else 0)))
-                if route.resource.cut:
+                hold = route.resource.hold_ms
+                if not hold:
+                    self.send_header(
+                        "Content-Length", str(length + (100 if route.resource.cut else 0))
+                    )
+                if route.resource.cut or hold:
                     self.send_header("Connection", "close")
                 self.end_headers()
                 if head:
@@ -286,8 +332,27 @@ class CaseServer:
                     time.sleep(delay / 1000)
                     self.wfile.write(part)
                     self.wfile.flush()
-                if route.resource.cut:
+                if hold:
+                    server._hold(self.connection, hold / 1000)
+                if route.resource.cut or hold:
                     self.close_connection = True
+
+            def _socket(self, route: Route, entry: dict[str, Any] | None) -> None:
+                """Answers a WebSocket handshake with a `Session` on this
+                thread, which keeps the connection to the end."""
+                self.close_connection = True
+                _path, _, query = self.path.partition("?")
+                session = Session(
+                    self.connection, route.resource.socket, entry, server._lock, server._stop
+                )
+                key = id(session)
+                with server._lock:
+                    server._sessions[key] = (threading.current_thread(), self.connection)
+                try:
+                    session.run(self.command, self.headers, query)
+                finally:
+                    with server._lock:
+                        server._sessions.pop(key, None)
 
             do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _serve
 
@@ -327,6 +392,42 @@ class CaseServer:
         with self._lock:
             self.requests.setdefault(folder, []).append(entry)
         return entry
+
+    def _answer_for(self, path: str, route: Route, entry: dict[str, Any] | None) -> Route:
+        """The answer of a resource with `answers` for this request: the
+        first request gets the first, the last answer repeats. The log entry
+        gets its index as `answer`."""
+        with self._lock:
+            index = min(self.counts.get(path, 0), len(route.answers) - 1)
+            self.counts[path] = self.counts.get(path, 0) + 1
+            if entry is not None:
+                entry["answer"] = index
+        return route.answers[index]
+
+    def _hold(self, connection: socket.socket, seconds: float) -> None:
+        """Keeps a connection open until the client closes it, `seconds`
+        have passed or the server closes. `close` joins the thread."""
+        key = id(connection)
+        with self._lock:
+            self._holds[key] = threading.current_thread()
+        try:
+            self._hold_open(connection, seconds)
+        finally:
+            with self._lock:
+                self._holds.pop(key, None)
+
+    def _hold_open(self, connection: socket.socket, seconds: float) -> None:
+        end = time.monotonic() + seconds
+        while not self._stop.is_set() and time.monotonic() < end:
+            try:
+                ready, _, _ = select.select([connection], [], [], 0.05)
+                if ready and connection.recv(1, socket.MSG_PEEK) == b"":
+                    return
+                if ready:
+                    # Data that the client sent (nothing is expected): drop it.
+                    connection.recv(4096)
+            except OSError:
+                return
 
     @staticmethod
     def _options_answer(resource: Resource, request: Any) -> tuple[int, list[tuple[str, str]]]:
@@ -391,6 +492,17 @@ class CaseServer:
         )
 
     def close(self) -> None:
+        self._stop.set()
+        with self._lock:
+            sessions = list(self._sessions.values())
+            holds = list(self._holds.values())
+        for _thread, connection in sessions:
+            with contextlib.suppress(OSError):
+                connection.shutdown(socket.SHUT_RDWR)
+        for thread, _connection in sessions:
+            thread.join(2)
+        for thread in holds:
+            thread.join(2)
         for live in self.live.values():
             live.stop()
         for httpd in self._httpds:
@@ -465,6 +577,25 @@ def _resource_type(resource: Resource) -> str:
     return mimetypes.guess_type(resource.name)[0] or "text/plain"
 
 
+def _substituted_socket(resource: Resource, server: CaseServer, folder: str) -> Any:
+    """The socket spec of a resource with `$ORIGIN` and the others replaced in
+    its headers (a `Location` of a redirect)."""
+    spec = resource.socket
+    if spec is None:
+        return None
+    headers = tuple((n, server.substitute(v, folder)) for n, v in spec.headers)
+    return replace(spec, headers=headers)
+
+
+def _answer_route(answer: Resource, server: CaseServer, folder: str, parent: Resource) -> Route:
+    """The route of one answer of a resource, with the placeholders replaced."""
+    text = server.substitute(answer.text, folder)
+    headers = tuple((n, server.substitute(v, folder)) for n, v in answer.headers)
+    parts = tuple((delay, server.substitute(part, folder)) for delay, part in answer.parts)
+    done = replace(answer, text=text, headers=headers, parts=parts, name=parent.name)
+    return Route(done, text.encode("utf-8"), _resource_type(done))
+
+
 def write_case_files(case: Case, directory: Path) -> None:
     """Copies the `files` of a case into `directory`."""
     for name, source in case.files:
@@ -520,10 +651,22 @@ def serve_case(case: Case, number: int, directory: Path, server: CaseServer) -> 
                 **options,
                 "headers": tuple((n, server.substitute(v, folder)) for n, v in options["headers"]),
             }
-        replaced = replace(resource, text=text, headers=headers, options=options)
-        server.routes[f"/{folder}/{resource.name}"] = Route(
-            replaced, text.encode("utf-8"), _resource_type(resource)
+        replaced = replace(
+            resource,
+            text=text,
+            headers=headers,
+            options=options,
+            answers=(),
+            socket=_substituted_socket(resource, server, folder),
         )
+        answers = tuple(
+            _answer_route(answer, server, folder, resource) for answer in resource.answers
+        )
+        path = f"/{folder}/{resource.name}"
+        server.routes[path] = Route(
+            replaced, text.encode("utf-8"), _resource_type(resource), answers
+        )
+        server.counts.pop(path, None)
     page_path = case_dir / f"case-{number}.html"
     page_path.write_text(server.substitute(case.html, folder), encoding="utf-8")
     return page_path, f"{server.origin}/{folder}/{page_path.name}"

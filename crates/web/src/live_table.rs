@@ -1,12 +1,11 @@
-//! The objects of a runtime that hold a connection: `WebSocket`
-//! (`web_socket.rs`) and `EventSource` (`event_source.rs`); ADR 0165 section 5.
+//! The objects of a runtime that hold a connection: `WebSocket` (`web_socket.rs`) and
+//! `EventSource` (`event_source.rs`); ADR 0072 section 4.
 //!
 //! A task and the network know such an object by an id, and the table is the only way
 //! from the id to the object. It does not hold the object: the collector keeps the object
 //! while a script can reach it, while it has a task, and while the rule of its interface
-//! says so (the "garbage collection" sections of the standards,
-//! <https://websockets.spec.whatwg.org/#garbage-collection> and
-//! <https://html.spec.whatwg.org/multipage/server-sent-events.html#garbage-collection>).
+//! says so (the "garbage collection" section of the standard,
+//! <https://websockets.spec.whatwg.org/#garbage-collection>).
 //! An object that the collector frees takes its entry along ([`Place`]).
 
 use std::cell::{Cell, RefCell};
@@ -15,8 +14,10 @@ use std::rc::Rc;
 
 use swb_js::{Gc, Generic, HostData, Object, Runtime, Tracer, VmError, VmResult};
 
-use crate::events::TargetData;
-use crate::state::{DocKey, state};
+use crate::event_loop::{Task, page_now};
+use crate::events::{Extra, TargetData, fire_at_object};
+use crate::generated as g;
+use crate::state::{DocKey, state, state_mut};
 
 /// An object of the table.
 #[derive(Clone, Copy, Debug)]
@@ -124,12 +125,13 @@ impl LiveTable {
         Some(*live)
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.entries.borrow().len()
-    }
-
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.borrow().is_empty()
+    }
+
+    /// The number of objects in the table.
+    pub(crate) fn len(&self) -> usize {
+        self.entries.borrow().len()
     }
 
     /// True if an object waits for an answer ([`Live::busy`]).
@@ -159,6 +161,14 @@ impl LiveTable {
         gone
     }
 
+    /// Takes the objects of the realm `realm`, or all of them, out of the table.
+    pub(crate) fn take(&self, realm: Option<u32>) -> Vec<Gc<Object>> {
+        match realm {
+            Some(realm) => self.take_realm(realm),
+            None => self.take_all(),
+        }
+    }
+
     /// Takes all objects out of the table.
     pub(crate) fn take_all(&self) -> Vec<Gc<Object>> {
         let entries = std::mem::take(&mut *self.entries.borrow_mut());
@@ -182,6 +192,31 @@ impl LiveTable {
             }
         }
     }
+}
+
+/// Queues the task of the object `id` (`task` makes it), unless one is queued.
+pub(crate) fn queue(
+    rt: &mut Runtime,
+    table: &LiveTable,
+    id: u64,
+    task: impl FnOnce(u64) -> Task,
+) -> VmResult<()> {
+    let Some(live) = table.get(id) else {
+        return Ok(());
+    };
+    if !table.mark_queued(id) {
+        return Ok(());
+    }
+    let now = page_now(rt);
+    let tasks = &mut state_mut(rt)?.event_loop.tasks;
+    let seq = tasks.take_seq();
+    tasks.push_for(live.doc, now, seq, task(id));
+    Ok(())
+}
+
+/// Fires the plain event `kind` (no data, no bubbling) at `object`.
+pub(crate) fn fire_plain(rt: &mut Runtime, object: Gc<Object>, kind: &str) -> VmResult<()> {
+    fire_at_object(rt, object, g::EVENT, kind, false, Extra::None).map(drop)
 }
 
 /// The state of the object `object`, which `part` finds in the data of its event target.

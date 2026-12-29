@@ -56,10 +56,12 @@ In scope: `ReadableStream` with its default reader and controller,
 `CountQueuingStrategy` and `ByteLengthQueuingStrategy`;
 `TextDecoderStream` and `TextEncoderStream`; `body` of `Request` and
 `Response`; `new Response(stream)`; `Blob.stream()`; bodies of `fetch()`
-from the network in parts. All of it in pages and in workers.
+from the network in parts. All of it in pages and in workers. (M25 step
+3a adds `CompressionStream` and `DecompressionStream`; see "Implementation
+notes (M25 step 3a)".)
 
-Out of scope: byte streams (`type: 'bytes'`, the BYOB reader),
-`CompressionStream`, the transfer of streams in `postMessage`,
+Out of scope: byte streams (`type: 'bytes'`, the BYOB reader), the
+transfer of streams in `postMessage`,
 `ReadableStream.from`, streams as request bodies, progressive
 `responseText` of `XMLHttpRequest`.
 
@@ -483,12 +485,61 @@ the head. A connection that breaks in the body then rejects `text()`, not
   carries the generation of its slot, every access compares it, and the
   realm index stays valid.
 
-## Note of 2026-12-23: compression streams
+## Implementation notes (M25 step 3a)
 
-`CompressionStream` and `DecompressionStream` came later
-(`streams/deflate.rs`, `streams/compression.rs`), because the live examples of
-MDN need them. They are transform streams with a native transformer, like the
-text streams. `flate2` (already a dependency of `swb-net`) does raw DEFLATE;
-swb makes and checks the frames of zlib and gzip itself, so that a wrong
-checksum, a wrong length and data after the end are different errors, as in
-Chrome 159. One chunk of input gives at most 256 MiB of output.
+`CompressionStream` and `DecompressionStream` (Compression Standard,
+https://compression.spec.whatwg.org/) with the formats `deflate`,
+`deflate-raw` and `gzip`, in pages and workers
+(`web/src/streams/compression.rs`, `deflate.rs`, `web/idl/compression.idl`).
+The idea and the first code are from the swb-macos fork (commit 4e721b24;
+`CONTRIBUTORS.md`); the back pressure, the sizes of the chunks and the
+messages are measured in Chromium 148 (`tools/probes/streams-compression.json`,
+`crates/engine/tests/streams.rs`, `crates/web/tests/streams.rs`).
+
+- Each object owns a `TransformStream` made by "set up"
+  (`Transformer::Codec`), like the text streams. The codec is `flate2`
+  (raw DEFLATE, `miniz_oxide`); the frames of zlib and gzip (the header, the
+  Adler-32 or CRC-32 and length trailer) are made and checked in swb, so
+  that each defect has Chromium's message and the checks come at the byte
+  where zlib makes them (the check sum after its four bytes, the length
+  after the other four). A chunk must be an `ArrayBuffer` or a view of one
+  that is not resizable (`TypeError`, Chromium's texts); the bytes are copied
+  (at most 64 MiB).
+- **Bounds.** A decompression stream makes its output one chunk of 64 KiB at
+  a time and waits for the back pressure of the transform stream to go
+  before it enqueues the next one (Chromium does the same: with 64 MiB of
+  output and no reader, the write stays pending and the first chunk has 64
+  KiB). A data bomb (an input of 8 MiB that expands to 1.3 GiB) is therefore
+  never held: the memory is the input chunk, which the page made, and one
+  chunk of output. The last chunk of an input chunk waits for no read. The
+  header of a gzip member is limited to 128 KiB. A compression stream makes
+  all the output of an input chunk at once, in chunks of 16 KiB: it is about
+  as large as the input chunk, which the page holds. A page that writes
+  without end and does not wait for the promises queues the writes in the
+  writable stream, which counts in the heap (section 2). The hostile cases
+  `streams-decompression-bomb-unread`, `streams-decompression-bomb-read`,
+  `streams-compression-endless-input` and `streams-compression-unread-writes`
+  test it.
+- The output chunks are those of Chromium: a compressor gives the header
+  with its first call (alone when it makes no other output: 2 and 14 bytes
+  for `deflate` of a short text), the rest at the end; a decompressor gives
+  chunks of 64 KiB and a smaller one at the end of each input chunk. A
+  defect of the data (`Invalid`) drops the output that came with the same
+  call but is not yet a full chunk; trailing data (`Junk`) come after it.
+- Messages: `The compressed data was not valid: <reason>.` (the reasons of
+  zlib for the headers and the checks), `Junk found after end of compressed
+  data.`, `Compressed input was truncated.` (at the close). When the
+  algorithm runs synchronously inside the call of `writer.write()` or
+  `close()` (not the first write, which waits for the start, and not a write
+  that follows another one), Chromium puts `Failed to execute '<method>' on
+  'WritableStreamDefaultWriter': ` before the message; swb does the same
+  (`WebState::writer_call`).
+- Departures: the reason of an error in the DEFLATE data is always "invalid
+  deflate data" (`flate2` has no reason; zlib says "invalid block type",
+  "invalid stored block lengths" and others), and `miniz_oxide` makes other
+  bytes than zlib for data that is not trivial (the sizes of the compressed
+  data differ by 0.01 %; both decompress everywhere). The probe reports
+  properties of the output instead of its sizes. The header of a gzip
+  member is limited to 128 KiB (its extra field, name and comment): a longer
+  one fails with "incorrect header check", which zlib accepts (not
+  measured).

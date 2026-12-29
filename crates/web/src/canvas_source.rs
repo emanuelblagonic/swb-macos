@@ -2,12 +2,17 @@
 //! <https://html.spec.whatwg.org/multipage/canvas.html#canvasimagesource>):
 //! what `drawImage`, `createPattern` and `createImageBitmap` read from a
 //! `<canvas>`, `<img>` or `<video>` element, an `ImageBitmap` or an
-//! `OffscreenCanvas`. A `<video>` element gives the frame that it shows now
-//! (ADR 0181); one without a frame draws nothing. An SVG image is drawn at the
-//! size at which it shows on the canvas ([`VectorUse`]), so that it stays
-//! sharp; an SVG `image` element draws nothing.
+//! `OffscreenCanvas` (ADR 0071 section 8). A `<video>` element gives the frame
+//! that it shows now (ADR 0181); one without a frame draws nothing. An SVG
+//! image is drawn at the size at which it shows on the canvas ([`VectorUse`]),
+//! so that it stays sharp; an SVG `image` element draws nothing.
+//!
+//! The memory of bitmaps, patterns and canvases counts in the budget of the
+//! document or the worker ([`swb_canvas::DocumentCanvasState`]). The script heap
+//! sees a share of it, so that a loop that makes them collects the dead ones;
+//! a full budget runs a collection once ([`collect_for_canvases`]).
 
-use std::cell::RefCell;
+use std::cell::{Ref, RefCell, RefMut};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -21,13 +26,57 @@ use crate::generated as g;
 use crate::reach::collect_canvases;
 use crate::state::{dom, engine_mut};
 
-/// The type that Chromium names in the `TypeError` of a `drawImage` source
-/// that is no image source.
-const IMAGE_SOURCE_TYPE: &str = "(CSSImageValue or HTMLImageElement or SVGImageElement or HTMLVideoElement or HTMLCanvasElement or ImageBitmap or OffscreenCanvas or VideoFrame)";
+/// The member that takes the image: Chromium's messages differ by it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SourceUse {
+    DrawImage,
+    /// `drawImage` of an `OffscreenCanvasRenderingContext2D` (Chromium 148 lists the types in
+    /// the order of `createPattern`).
+    DrawImageOffscreen,
+    CreatePattern,
+    CreateImageBitmap,
+}
+
+impl SourceUse {
+    /// The type that the `TypeError` of a source that is no image source
+    /// names (the order of the names is Chromium's, measured).
+    fn source_type(self) -> &'static str {
+        match self {
+            SourceUse::DrawImage => {
+                "(CSSImageValue or HTMLImageElement or SVGImageElement or HTMLVideoElement or HTMLCanvasElement or ImageBitmap or OffscreenCanvas or VideoFrame)"
+            }
+            SourceUse::CreatePattern | SourceUse::DrawImageOffscreen => {
+                "(CSSImageValue or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or OffscreenCanvas or SVGImageElement or VideoFrame)"
+            }
+            SourceUse::CreateImageBitmap => {
+                "(Blob or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or ImageData or OffscreenCanvas or SVGImageElement or VideoFrame)"
+            }
+        }
+    }
+
+    /// The `InvalidStateError` message of an image in the broken state.
+    fn broken_message(self) -> &'static str {
+        match self {
+            SourceUse::DrawImage | SourceUse::DrawImageOffscreen | SourceUse::CreateImageBitmap => {
+                "The HTMLImageElement provided is in the 'broken' state."
+            }
+            SourceUse::CreatePattern => "Source image is in the 'broken' state.",
+        }
+    }
+}
 
 /// The fewest heap bytes allocated since the last collection that make a
 /// full canvas budget collect again.
 const GC_RETRY_BYTES: usize = 1 << 20;
+
+/// A full canvas budget collects again only after the script has allocated this part
+/// (1 / 16) of the heap since the last collection (at least [`GC_RETRY_BYTES`]).
+const GC_RETRY_HEAP_DIVISOR: usize = 16;
+
+/// The part (1 / 16) of the pixels of a bitmap, a canvas or a pattern that the object adds
+/// to its heap size, so that a loop that makes them collects them (the canvas budget counts
+/// all of the pixels).
+pub(crate) const PIXELS_HEAP_DIVISOR: usize = 16;
 
 /// Runs a collection, so that the pixels of dead bitmaps, patterns and
 /// canvases leave the canvas budget (also of canvas elements that left the
@@ -39,7 +88,8 @@ const GC_RETRY_BYTES: usize = 1 << 20;
 pub(crate) fn collect_for_canvases(rt: &mut Runtime, budget: &DocumentCanvasState) -> bool {
     let heap = rt.heap();
     if !budget.collection_pays()
-        && heap.allocated_since_gc() < (heap.heap_size() / 16).max(GC_RETRY_BYTES)
+        && heap.allocated_since_gc()
+            < (heap.heap_size() / GC_RETRY_HEAP_DIVISOR).max(GC_RETRY_BYTES)
     {
         return false;
     }
@@ -127,20 +177,21 @@ pub(crate) enum Source {
     Image(NodeId),
     /// An `ImageBitmap`: its pixels, `None` after `close()`.
     Bitmap(Option<(Arc<Pixmap>, bool)>),
-    /// An `OffscreenCanvas` without a WebGL context.
-    Offscreen(Rc<RefCell<Canvas>>),
+    /// An `OffscreenCanvas` without a WebGL context: its canvas, and whether
+    /// it has a context.
+    Offscreen(Rc<RefCell<Canvas>>, bool),
     /// An `OffscreenCanvas` of this size with a WebGL context (the context
     /// object).
     #[cfg(feature = "webgl")]
     OffscreenGl(swb_js::Gc<swb_js::Object>, (u32, u32)),
     /// An `HTMLVideoElement`.
     Video(NodeId),
-    /// A source that draws nothing without an error (an SVG `image`).
+    /// An SVG `image` element: it draws nothing.
     Nothing,
 }
 
 /// The kind of source of the value, or the `TypeError` for any other value.
-pub(crate) fn source_of(rt: &Runtime, value: Value) -> b::Result<Source> {
+pub(crate) fn source_of(rt: &Runtime, value: Value, usage: SourceUse) -> b::Result<Source> {
     if rt.implements(value, g::HTML_CANVAS_ELEMENT) {
         let node = b::convert::node(rt, value, g::HTML_CANVAS_ELEMENT, "HTMLCanvasElement")?;
         return Ok(Source::Canvas(node));
@@ -161,18 +212,20 @@ pub(crate) fn source_of(rt: &Runtime, value: Value) -> b::Result<Source> {
     }
     match crate::canvas_offscreen::pixels_of(rt, value) {
         Some(OffscreenPixels::Detached) => return Ok(Source::Bitmap(None)),
-        Some(OffscreenPixels::Canvas(canvas)) => return Ok(Source::Offscreen(canvas)),
+        Some(OffscreenPixels::Canvas(canvas, has_context)) => {
+            return Ok(Source::Offscreen(canvas, has_context));
+        }
         #[cfg(feature = "webgl")]
         Some(OffscreenPixels::WebGl(context, size)) => {
             return Ok(Source::OffscreenGl(context, size));
         }
         None => {}
     }
-    Err(Exception::NotOfType(IMAGE_SOURCE_TYPE.into()))
+    Err(Exception::NotOfType(usage.source_type().into()))
 }
 
-/// The pixels and size of a source, copied out of the document state so that
-/// a draw does not hold borrows of it.
+/// The pixels and size of a source, copied out of the document state so
+/// that a draw does not hold borrows of it.
 pub(crate) struct Resolved {
     /// The size that the source draws at, in CSS pixels.
     pub(crate) natural: (f64, f64),
@@ -194,26 +247,41 @@ pub(crate) enum Pixels {
     Nothing,
 }
 
-/// The `InvalidStateError` of a canvas source without a size.
-fn empty_canvas() -> Exception {
+/// The `InvalidStateError` of a canvas source without a size (`what` is `a canvas` or
+/// `an OffscreenCanvas`: Chromium 148 names the kind).
+fn empty_canvas(what: &str) -> Exception {
     Exception::dom(
         "InvalidStateError",
-        "The image argument is a canvas element with a width or height of 0.",
+        format!("The image argument is {what} element with a width or height of 0."),
     )
+}
+
+/// The canvas `canvas`, borrowed: a `TypeError` while a draw of it runs a
+/// script that reaches it again.
+pub(crate) fn borrow(canvas: &RefCell<Canvas>) -> b::Result<Ref<'_, Canvas>> {
+    canvas
+        .try_borrow()
+        .map_err(|_| Exception::type_error("the canvas is in use"))
+}
+
+/// [`borrow`] for a change of the canvas.
+pub(crate) fn borrow_mut(canvas: &RefCell<Canvas>) -> b::Result<RefMut<'_, Canvas>> {
+    canvas
+        .try_borrow_mut()
+        .map_err(|_| Exception::type_error("the canvas is in use"))
 }
 
 /// The pixels of a canvas, `Own` if it is `own`.
 fn of_canvas(
     canvas: &Rc<RefCell<Canvas>>,
     own: Option<&Rc<RefCell<Canvas>>>,
+    what: &str,
 ) -> b::Result<Resolved> {
     let is_own = own.is_some_and(|own| Rc::ptr_eq(own, canvas));
-    let canvas = canvas
-        .try_borrow()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?;
+    let canvas = borrow(canvas)?;
     let (w, h) = (canvas.width(), canvas.height());
     if w == 0 || h == 0 {
-        return Err(empty_canvas());
+        return Err(empty_canvas(what));
     }
     let pixels = if is_own {
         Pixels::Own
@@ -242,20 +310,21 @@ pub(crate) struct VectorUse<'a> {
 }
 
 /// Finds the pixels of the source; `own` is the canvas that draws, `vector` says how it draws an
-/// SVG image.
+/// SVG image; `usage` selects the messages of Chromium.
 pub(crate) fn resolve(
     rt: &mut Runtime,
     source: &Source,
     own: Option<&Rc<RefCell<Canvas>>>,
     vector: &VectorUse<'_>,
+    usage: SourceUse,
 ) -> b::Result<Resolved> {
-    let nothing = |natural: (f64, f64)| Resolved {
-        natural,
+    let nothing = Resolved {
+        natural: (0.0, 0.0),
         scale: (1.0, 1.0),
         pixels: Pixels::Nothing,
     };
     match source {
-        Source::Nothing => Ok(nothing((0.0, 0.0))),
+        Source::Nothing => Ok(nothing),
         Source::Bitmap(bitmap) => {
             let Some((pixels, clean)) = bitmap else {
                 return Err(Exception::dom(
@@ -269,17 +338,17 @@ pub(crate) fn resolve(
                 pixels: Pixels::Shared(Arc::clone(pixels), *clean),
             })
         }
-        Source::Offscreen(canvas) => of_canvas(canvas, own),
+        Source::Offscreen(canvas, _) => of_canvas(canvas, own, "an OffscreenCanvas"),
         #[cfg(feature = "webgl")]
         Source::OffscreenGl(context, (w, h)) => {
             if *w == 0 || *h == 0 {
-                return Err(empty_canvas());
+                return Err(empty_canvas("an OffscreenCanvas"));
             }
             let image = crate::webgl::offscreen_image(rt, *context);
             Ok(of_drawing_buffer(image, (f64::from(*w), f64::from(*h))))
         }
         Source::Canvas(node) => of_element(rt, *node, own),
-        Source::Image(node) => of_image(rt, *node, vector),
+        Source::Image(node) => of_image(rt, *node, vector, usage),
         // HTML "check the usability of the image argument": a video without
         // a frame (its `readyState` is `HAVE_NOTHING` or `HAVE_METADATA`) is
         // "bad" and draws nothing.
@@ -295,7 +364,7 @@ pub(crate) fn resolve(
                     pixels: Pixels::Shared(frame.pixels, frame.origin_clean),
                 }
             }
-            None => nothing((0.0, 0.0)),
+            None => nothing,
         }),
     }
 }
@@ -306,11 +375,9 @@ fn of_element(
     node: NodeId,
     own: Option<&Rc<RefCell<Canvas>>>,
 ) -> b::Result<Resolved> {
-    let (w, h) = dom(rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
+    let (w, h) = dom(rt)?.canvas_size_of(node);
     if w == 0 || h == 0 {
-        return Err(empty_canvas());
+        return Err(empty_canvas("a canvas"));
     }
     let natural = (f64::from(w), f64::from(h));
     let resolved = |pixels| Resolved {
@@ -323,7 +390,7 @@ fn of_element(
         return Ok(of_drawing_buffer(Some(image), natural));
     }
     match crate::canvas_offscreen::element_canvas(rt, node)? {
-        Some(canvas) => of_canvas(&canvas, own),
+        Some(canvas) => of_canvas(&canvas, own, "a canvas"),
         // A canvas that never made a context is transparent.
         None => Ok(resolved(Pixels::Transparent)),
     }
@@ -353,7 +420,12 @@ fn of_drawing_buffer(image: Option<crate::webgl::CanvasImage>, natural: (f64, f6
 }
 
 /// [`resolve`] of an `<img>` element.
-fn of_image(rt: &mut Runtime, node: NodeId, vector: &VectorUse<'_>) -> b::Result<Resolved> {
+fn of_image(
+    rt: &mut Runtime,
+    node: NodeId,
+    vector: &VectorUse<'_>,
+    usage: SourceUse,
+) -> b::Result<Resolved> {
     let nothing = Resolved {
         natural: (0.0, 0.0),
         scale: (1.0, 1.0),
@@ -390,10 +462,7 @@ fn of_image(rt: &mut Runtime, node: NodeId, vector: &VectorUse<'_>) -> b::Result
         // HTML: an image in the "broken" state is an `InvalidStateError`
         // (Chromium, measured).
         crate::ImageDraw::Broken => {
-            return Err(Exception::dom(
-                "InvalidStateError",
-                "The HTMLImageElement provided is in the 'broken' state.",
-            ));
+            return Err(Exception::dom("InvalidStateError", usage.broken_message()));
         }
     };
     let natural = (f64::from(image.width), f64::from(image.height));

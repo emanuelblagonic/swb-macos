@@ -3,17 +3,66 @@
 //! A request has a source and a policy, as in Fetch ([`ReferrerSource`],
 //! `Request::referrer_policy`). The value depends on the URL of the hop, so the network
 //! code computes it for each one, and a redirect response can change the policy.
-//!
-//! swb sends the header on macOS only ([`SENDS_REFERRER`]): the port does not change what
-//! swb does on Linux.
+
+use std::sync::{Mutex, PoisonError};
 
 use url::Url;
 
 use crate::headers::Headers;
 use crate::site::is_downgrade;
 
-/// True if requests carry `Referer` and pages of the top level get `document.referrer`.
-pub const SENDS_REFERRER: bool = cfg!(target_os = "macos");
+/// Where the fetch of a request notes the `Referer` of its last hop, for the `referrer` of
+/// the document that a navigation commits: a redirect can change the policy, so the
+/// document cannot compute the header from its own policy alone. `Request::sent_referrer`
+/// holds it.
+#[derive(Default)]
+pub struct SentReferrer {
+    value: Mutex<Sent>,
+}
+
+/// What [`SentReferrer`] knows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Sent {
+    /// No hop of the request went out yet.
+    #[default]
+    NoHop,
+    /// The last hop had no `Referer`.
+    NoHeader,
+    /// The last hop sent this `Referer`.
+    Header(String),
+}
+
+impl SentReferrer {
+    /// Notes the header of the hop that goes out now (`None`: it has none).
+    pub(crate) fn note(&self, header: Option<String>) {
+        *self.value.lock().unwrap_or_else(PoisonError::into_inner) =
+            header.map_or(Sent::NoHeader, Sent::Header);
+    }
+
+    /// The header of the last hop that went out.
+    pub fn get(&self) -> Sent {
+        self.value
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl PartialEq for SentReferrer {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
+impl Eq for SentReferrer {}
+
+impl std::fmt::Debug for SentReferrer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SentReferrer")
+            .field("value", &self.get())
+            .finish()
+    }
+}
 
 /// A longer referrer is cut to its origin ("determine request's Referrer", step 5).
 const MAX_LENGTH: usize = 4096;
@@ -98,6 +147,27 @@ pub enum ReferrerSource {
     Url(Url),
 }
 
+/// The origin of `source` and `/`, as a referrer that holds only the origin; `None` for an
+/// opaque origin (Referrer Policy "strip url for use as a referrer", origin-only flag).
+///
+/// <https://w3c.github.io/webappsec-referrer-policy/#strip-url>
+pub fn referrer_origin(source: &Url) -> Option<String> {
+    let origin = source.origin();
+    origin
+        .is_tuple()
+        .then(|| format!("{}/", origin.ascii_serialization()))
+}
+
+/// `url` without its credentials (Referrer Policy "strip url for use as a referrer"). The
+/// fragment stays: [`referrer_for`] removes it itself.
+pub fn without_credentials(url: &Url) -> Url {
+    let mut url = url.clone();
+    // A URL that cannot have credentials has none to remove.
+    let _ = url.set_username("");
+    let _ = url.set_password(None);
+    url
+}
+
 /// The referrer that a request of a document at `source` sends to `target`: `None` under
 /// a policy that says so, and for a source that is no `http:` or `https:` URL.
 ///
@@ -106,13 +176,11 @@ pub fn referrer_for(source: &Url, policy: ReferrerPolicy, target: &Url) -> Optio
     if !matches!(source.scheme(), "http" | "https") {
         return None;
     }
-    let origin = || format!("{}/", source.origin().ascii_serialization());
+    // `http:` and `https:` URLs have a tuple origin.
+    let origin = || referrer_origin(source).unwrap_or_default();
     let full = || {
-        let mut url = source.clone();
+        let mut url = without_credentials(source);
         url.set_fragment(None);
-        // A URL that cannot have credentials has none.
-        let _ = url.set_username("");
-        let _ = url.set_password(None);
         let url = String::from(url);
         if url.len() > MAX_LENGTH {
             origin()

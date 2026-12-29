@@ -1,4 +1,4 @@
-//! `WebSocket` (the standard "`WebSockets`", <https://websockets.spec.whatwg.org/>; ADR 0165).
+//! `WebSocket` (the standard "`WebSockets`", <https://websockets.spec.whatwg.org/>; ADR 0072).
 //!
 //! The constructor checks its arguments and gives the engine a
 //! [`swb_net::SocketRequest`] ([`crate::EngineHost::open_socket`]); the connection is in
@@ -7,10 +7,10 @@
 //! to [`poll`], which queues one task ([`Task::Socket`]) for each socket with an event. The
 //! task takes one event, and queues the next task after the listeners ran. So a page that is
 //! slow, or that floods itself, leaves the messages in the connection, whose reading stops at
-//! its limit (ADR 0165 section 4).
+//! its limit (ADR 0072 section 3).
 //!
-//! Measured in Chromium 159 (`tools/probes` has no server for sockets; the numbers are in
-//! ADR 0165 section 7):
+//! Measured in Chromium 148 (`tools/probes/websocket.json`; the test is
+//! `crates/automation/tests/websocket_probe.rs`, the numbers are in ADR 0072 section 5):
 //! - a connection that fails fires `error` and `close` with the code 1006; a server that only
 //!   closes the TCP connection gives `close` alone;
 //! - `readyState` is 3 in both events;
@@ -29,12 +29,12 @@ use swb_js::{Gc, Object, Runtime, Value, VmResult};
 use swb_net::{Socket, SocketEnd, SocketEvent, SocketMessage, SocketRequest, Url};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
-use crate::event_loop::{Task, page_now};
+use crate::event_loop::Task;
 use crate::events::{Extra, TargetData, fire_at_object, misc::Other};
 use crate::generated as g;
 use crate::generated::types::{BinaryType, DomStringOrDomStringSequence};
-use crate::live_table::{Live, LiveTable, Place, state_of};
-use crate::state::{WebState, engine, engine_mut, state, state_mut};
+use crate::live_table::{self, Live, LiveTable, Place, fire_plain, state_of};
+use crate::state::{WebState, engine, engine_mut, state};
 
 const CONNECTING: u16 = 0;
 const OPEN: u16 = 1;
@@ -126,16 +126,15 @@ fn socket_url(rt: &mut Runtime, text: &str) -> b::Result<Url> {
     Ok(url)
 }
 
-/// `text` as Chromium shows a subprotocol: each byte that is no printable ASCII character is
-/// an escape.
+/// `text` as Chromium shows a subprotocol: each UTF-16 code unit that is no printable ASCII
+/// character is an escape (measured: `é` is `\u00E9`).
 fn shown_protocol(text: &str) -> String {
     let mut shown = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if matches!(byte, b' '..=b'~') {
-            shown.push(char::from(byte));
-        } else {
+    for unit in text.encode_utf16() {
+        match u8::try_from(unit) {
+            Ok(byte @ b' '..=b'~') => shown.push(char::from(byte)),
             // Writing to a `String` cannot fail.
-            let _ = write!(shown, "\\u{byte:04X}");
+            _ => drop(write!(shown, "\\u{unit:04X}")),
         }
     }
     shown
@@ -224,17 +223,7 @@ fn put_state(rt: &mut Runtime, object: Gc<Object>, socket: SocketState) -> VmRes
 
 /// Queues the task of the socket `id`, unless one is queued.
 fn queue(rt: &mut Runtime, sockets: &LiveTable, id: u64) -> VmResult<()> {
-    let Some(live) = sockets.get(id) else {
-        return Ok(());
-    };
-    if !sockets.mark_queued(id) {
-        return Ok(());
-    }
-    let now = page_now(rt);
-    let tasks = &mut state_mut(rt)?.event_loop.tasks;
-    let seq = tasks.take_seq();
-    tasks.push_for(live.doc, now, seq, Task::Socket(id));
-    Ok(())
+    live_table::queue(rt, sockets, id, Task::Socket)
 }
 
 /// The wake-up of the runtime's loop came: the sockets with an event get a task, and
@@ -308,10 +297,6 @@ fn deliver(
         }
         SocketEvent::End(end) => finish(rt, sockets, id, object, end),
     }
-}
-
-fn fire_plain(rt: &mut Runtime, object: Gc<Object>, kind: &str) -> VmResult<()> {
-    fire_at_object(rt, object, g::EVENT, kind, false, Extra::None).map(drop)
 }
 
 /// A message came (<https://websockets.spec.whatwg.org/#feedback-from-the-protocol>).
@@ -393,11 +378,7 @@ pub(crate) fn end(rt: &mut Runtime, realm: Option<u32>) {
         return;
     };
     let sockets = Rc::clone(&app.sockets);
-    let gone = match realm {
-        Some(realm) => sockets.take_realm(realm),
-        None => sockets.take_all(),
-    };
-    for object in gone {
+    for object in sockets.take(realm) {
         if let Ok(socket) = socket_mut(rt, object) {
             socket.ready = CLOSED;
             socket.failed = false;
@@ -573,6 +554,7 @@ mod tests {
         assert!(!check(&["a,b"]));
         assert!(!check(&["ž"]));
         assert_eq!(shown_protocol("a b"), "a b");
-        assert_eq!(shown_protocol("ž"), "\\u00C5\\u00BE");
+        assert_eq!(shown_protocol("ž"), "\\u017E");
+        assert_eq!(shown_protocol("é"), "\\u00E9");
     }
 }

@@ -1,6 +1,8 @@
 # ADR 0178: Resource Timing, and the stack of a DOMException
 
 - Status: accepted (2026-12-23)
+- Since the merge of 2026-12-29 the parts that ADR 0066 covers too follow ADR 0066; this ADR holds for the rest
+  (docs/port-differences.md, "Features that began here and that the original has now")
 - Applies to: `crates/net/src/timing.rs`, `crates/net/src/loader.rs`,
   `crates/web/src/performance/`, `crates/engine/src/document/resource_entries.rs`,
   `crates/web/src/bindings/dom_exception.rs`

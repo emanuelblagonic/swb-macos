@@ -1,6 +1,8 @@
 # ADR 0184: Synchronous `XMLHttpRequest` in a window
 
 - Status: accepted (2026-12-24)
+- Since the merge of 2026-12-29 the parts that ADR 0065 covers too follow ADR 0065; this ADR holds for the rest
+  (docs/port-differences.md, "Features that began here and that the original has now")
 - Applies to: `crates/web/src/xhr.rs`, `crates/web/src/fetch/mod.rs`,
   `crates/engine/src/document/api_fetches.rs`
 - Amends: ADR 0028 section 12 (`open(…, false)` threw in a window)

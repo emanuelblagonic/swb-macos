@@ -912,6 +912,7 @@ mod tests {
         // `Animation`.
         idl.extend(idl_names(include_str!("../../idl/web-animations.idl")));
         idl.extend(idl_names(include_str!("../../idl/indexed-db.idl")));
+        idl.extend(idl_names(include_str!("../../idl/resource-timing.idl")));
         // `FontFaceSet`.
         idl.extend(idl_names(include_str!("../../idl/css-font-loading.idl")));
         idl.extend(idl_names(include_str!("../../idl/resource-timing.idl")));

@@ -317,9 +317,7 @@ fn make_context(
     version: Version,
 ) -> VmResult<Option<Context>> {
     let size = match owner {
-        Owner::Element(node) => dom(rt)?
-            .element(node)
-            .map_or((300, 150), swb_dom::canvas_size),
+        Owner::Element(node) => dom(rt)?.canvas_size_of(node),
         Owner::Offscreen(_) => canvas
             .and_then(|canvas| crate::canvas_offscreen::canvas_size(rt, canvas))
             .unwrap_or((300, 150)),

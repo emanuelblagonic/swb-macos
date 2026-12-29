@@ -14,7 +14,7 @@ use crate::headers::Headers;
 use crate::incoming::Incoming;
 use crate::integrity::Integrity;
 use crate::loader::{Prepare, Share};
-use crate::referrer::{ReferrerPolicy, ReferrerSource, referrer_for};
+use crate::referrer::{ReferrerPolicy, ReferrerSource, SentReferrer, referrer_for};
 
 /// The HTTP request method.
 ///
@@ -423,6 +423,9 @@ pub struct Request {
     /// completes ([`Completion::prepared`](crate::Completion)); only the loader looks at
     /// it. Not for a body that arrives in parts ([`Request::incoming`]).
     pub prepare: Option<Prepare>,
+    /// Where the fetch notes the `Referer` of the last hop of the request
+    /// ([`SentReferrer`]); `None` for a request that nobody asks about.
+    pub sent_referrer: Option<Arc<SentReferrer>>,
 }
 
 /// The content of a `blob:` URL ([`Request::blob`]).
@@ -486,6 +489,7 @@ impl Request {
             blob: None,
             head_seen: None,
             prepare: None,
+            sent_referrer: None,
         }
     }
 
@@ -537,13 +541,32 @@ impl Request {
         self.redirect_distance = self.redirect_distance.max(here);
     }
 
+    /// The headers that the network fetcher adds for the current URL besides the ones of the
+    /// request: `Referer`, the `Sec-Fetch-*` headers and `Upgrade-Insecure-Requests`, as
+    /// (lowercase name, value). A fetcher that is not the network's (a test server) uses
+    /// this to see what a browser would send.
+    pub fn computed_headers(&self) -> Vec<(&'static str, String)> {
+        let referer = ("referer", self.referrer_header());
+        std::iter::once(referer)
+            .chain(crate::fetch_metadata::headers(self))
+            .filter_map(|(name, value)| Some((name, value?)))
+            .collect()
+    }
+
+    /// Tells [`Request::sent_referrer`] what the hop to the current URL sends.
+    pub(crate) fn note_sent_referrer(&self) {
+        if let Some(slot) = &self.sent_referrer {
+            slot.note(self.referrer_header());
+        }
+    }
+
     /// The value of the `Referer` header for the current URL.
     pub(crate) fn referrer_header(&self) -> Option<String> {
         match &self.referrer {
-            ReferrerSource::Url(source) if crate::SENDS_REFERRER => {
+            ReferrerSource::Url(source) => {
                 referrer_for(source, self.referrer_policy.unwrap_or_default(), &self.url)
             }
-            _ => None,
+            ReferrerSource::Client | ReferrerSource::Nothing => None,
         }
     }
 

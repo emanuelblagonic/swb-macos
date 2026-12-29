@@ -19,10 +19,10 @@ use super::{Extra, base, construct, this_data, this_data_mut};
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{
-    AnimationEventInit, AnimationPlaybackEventInit, CloseEventInit, DeviceMotionEventInit,
-    DeviceOrientationEventInit, FormDataEventInit, HashChangeEventInit, IDBVersionChangeEventInit,
-    MessageEventInit, PopStateEventInit, ProgressEventInit, StorageEventInit, SubmitEventInit,
-    ToggleEventInit, TrackEventInit, TransitionEventInit,
+    AnimationEventInit, AnimationPlaybackEventInit, CloseEventInit, CommandEventInit,
+    DeviceMotionEventInit, DeviceOrientationEventInit, FormDataEventInit, HashChangeEventInit,
+    IDBVersionChangeEventInit, MessageEventInit, PopStateEventInit, ProgressEventInit,
+    StorageEventInit, SubmitEventInit, ToggleEventInit, TrackEventInit, TransitionEventInit,
 };
 use crate::state::WebState;
 
@@ -116,15 +116,16 @@ pub(crate) enum Other {
         new_state: String,
         source: Option<Gc<Object>>,
     },
-    /// `CommandEvent` (`html/command.rs`).
+    /// `CommandEvent` (HTML `command`; `html/command.rs`).
     Command {
         command: String,
         source: Option<Gc<Object>>,
     },
-    /// `FontFaceSetLoadEvent` (`font_loading/event.rs`): the frozen array of
-    /// the faces.
+    /// `FontFaceSetLoadEvent` (`font_loading/event.rs`): the faces. Each
+    /// read of `fontfaces` makes a new frozen array (measured in Chromium
+    /// 148).
     FontFaces {
-        faces: Gc<Object>,
+        faces: Vec<Gc<Object>>,
     },
     /// `TrackEvent` (`text_tracks.rs`): the track that the event is about.
     Track {
@@ -204,7 +205,11 @@ impl Other {
             }
             | Other::Clipboard { data: Some(object) } => tracer.object(*object),
             Other::FormData { form_data } => tracer.object(*form_data),
-            Other::FontFaces { faces } => tracer.object(*faces),
+            Other::FontFaces { faces } => {
+                for face in faces {
+                    tracer.object(*face);
+                }
+            }
             Other::PopState { state, .. } => tracer.value(*state),
             Other::Message {
                 data,
@@ -240,29 +245,16 @@ impl Other {
                 pseudo_element,
                 ..
             } => property_name.capacity() + pseudo_element.capacity(),
-            Other::Command { command, .. } => command.capacity(),
             Other::Toggle {
                 old_state,
                 new_state,
                 ..
             } => old_state.capacity() + new_state.capacity(),
+            Other::Command { command, .. } => command.capacity(),
+            Other::FontFaces { faces } => faces.capacity() * size_of::<Gc<Object>>(),
             _ => 0,
         }
     }
-}
-
-/// `source` of the event `this` for its getter: retargeted against the
-/// current target.
-pub(crate) fn retargeted(
-    cx: &mut Cx<'_>,
-    this: Platform,
-    source: Option<Gc<Object>>,
-) -> b::Result<Option<Gc<Object>>> {
-    let Some(source) = source else {
-        return Ok(None);
-    };
-    let current = this_data(cx, this)?.current_target;
-    Ok(Some(super::retarget_object(cx.rt, source, current)?))
 }
 
 /// The state of the event `this`, or `Illegal invocation`.
@@ -779,7 +771,45 @@ impl g::toggle_event::ToggleEventImpl for WebState {
             Other::Toggle { source, .. } => *source,
             _ => None,
         };
-        retargeted(cx, this, source)
+        let Some(source) = source else {
+            return Ok(None);
+        };
+        let current = this_data(cx, this)?.current_target;
+        Ok(Some(super::retarget_object(cx.rt, source, current)?))
+    }
+}
+
+/// <https://html.spec.whatwg.org/multipage/interaction.html#the-commandevent-interface>
+impl g::command_event::CommandEventImpl for WebState {
+    fn constructor(cx: &mut Cx<'_>, kind: String, init: CommandEventInit) -> b::Result<Gc<Object>> {
+        let flags = (init.bubbles, init.cancelable, init.composed);
+        let other = Other::Command {
+            command: init.command,
+            source: init.source.map(|node| node.object),
+        };
+        make(cx, kind, flags, other)
+    }
+
+    fn command(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        match other(cx, this)? {
+            Other::Command { command, .. } => Ok(command.clone()),
+            _ => Ok(String::new()),
+        }
+    }
+
+    /// `source`: the source retargeted against the current target (HTML:
+    /// "retargeting source against this's currentTarget"), as
+    /// `ToggleEvent.source`.
+    fn source(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
+        let source = match other(cx, this)? {
+            Other::Command { source, .. } => *source,
+            _ => None,
+        };
+        let Some(source) = source else {
+            return Ok(None);
+        };
+        let current = this_data(cx, this)?.current_target;
+        Ok(Some(super::retarget_object(cx.rt, source, current)?))
     }
 }
 

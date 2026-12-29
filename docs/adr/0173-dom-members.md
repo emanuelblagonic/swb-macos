@@ -1,6 +1,9 @@
 # ADR 0173: Members of the DOM that pages expect
 
 - Status: accepted (2026-12-23)
+- Since the merge of 2026-12-29 the parts that the original has too follow its ADRs: 0069 and 0070 (XML, XPath), 0051
+  section 13 (fonts), 0035 and 0036 (custom elements, declarative shadow roots); this ADR holds for the rest
+  (docs/port-differences.md, "Features that began here and that the original has now")
 - Applies to: `crates/dom/src/{xml,xpath,internals}`, `crates/dom/src/shadow/declarative.rs`,
   `crates/text/src/web/script.rs`, `crates/style/src/font_face/script.rs`,
   `crates/web/src/{font_loading,xpath,caret}*`, `crates/web/src/custom_elements/`,

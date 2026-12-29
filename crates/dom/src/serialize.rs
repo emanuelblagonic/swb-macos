@@ -8,7 +8,8 @@
 //! usual. Departure from the algorithm, as in Chromium (measured in
 //! `tools/probes/web-dom-query.json`): the tag name of every element is its
 //! qualified name (the algorithm uses the local name in the HTML, SVG and
-//! `MathML` namespaces), and a `pre` gets no extra line feed. The walk is
+//! `MathML` namespaces), a `pre` gets no extra line feed, and a processing
+//! instruction ends with `?>` (the algorithm has `>`). The walk is
 //! iterative, so a tree of any depth serializes.
 
 use std::collections::HashSet;
@@ -33,13 +34,13 @@ pub fn inner_html(doc: &Document, node: NodeId) -> String {
 pub struct ShadowOptions {
     /// The roots with the serializable flag.
     pub serializable: bool,
-    /// These roots too.
+    /// These roots too, serializable or not.
     pub roots: HashSet<NodeId>,
 }
 
 /// The value of `getHTML()` for an element or a shadow root: the children of
-/// `node` as HTML, with the shadow roots that `options` name; that of `node`
-/// itself comes first.
+/// `node` as HTML, with the shadow roots that `options` name; the root of
+/// `node` itself comes first. A void element gives "".
 /// <https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-element-gethtml>
 pub fn html_with_roots(doc: &Document, node: NodeId, options: &ShadowOptions) -> String {
     if doc.element(node).is_some_and(is_void) {
@@ -57,7 +58,8 @@ enum Step {
 }
 
 /// The steps for the shadow root of `node` (if `options` names it) and for
-/// its children, the first step last.
+/// its children, the first step last. A `template` has its contents as
+/// children.
 fn children_steps(doc: &Document, node: NodeId, options: Option<&ShadowOptions>) -> Vec<Step> {
     let content = doc
         .element(node)
@@ -81,7 +83,7 @@ fn children_steps(doc: &Document, node: NodeId, options: Option<&ShadowOptions>)
 }
 
 /// The start tag of a shadow root (the order of the attributes is
-/// Chromium's, measured).
+/// Chromium's, measured in `tools/probes/dom-view-members.json`).
 fn root_tag(data: &ShadowRootData, out: &mut String) {
     out.push_str(match data.mode {
         ShadowRootMode::Open => "<template shadowrootmode=\"open\"",
@@ -152,8 +154,9 @@ fn serialize(doc: &Document, mut stack: Vec<Step>, options: Option<&ShadowOption
                 out.push_str(target);
                 out.push(' ');
                 out.push_str(data);
-                // As the standard and Chromium 148. Chromium 159 writes "?>".
-                out.push('>');
+                // The standard has ">"; Chromium 148 writes "?>" (measured,
+                // `tools/probes/dom-xml-documents.json`).
+                out.push_str("?>");
             }
             NodeData::Doctype { name, .. } => {
                 out.push_str("<!DOCTYPE ");
@@ -183,10 +186,11 @@ fn tag_name(element: &ElementData) -> String {
 fn start_tag(element: &ElementData, name: &str, is: Option<&LocalName>, out: &mut String) {
     out.push('<');
     out.push_str(name);
-    // An `is` value without its attribute (`createElement` with the option).
+    // An `is` value without its attribute (`createElement` with the option, a
+    // removed attribute) comes first (measured in Chromium 148).
     if let Some(is) = is.filter(|_| element.attr("is").is_none()) {
         out.push_str(" is=\"");
-        escape(is, true, out);
+        escape(is, true, &mut *out);
         out.push('"');
     }
     for attr in element.attributes() {

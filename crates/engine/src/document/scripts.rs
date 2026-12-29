@@ -156,11 +156,13 @@ impl DocumentState {
             log::warn!("not allowed to load the script {url}");
             return false;
         }
+        // The content of a `blob:` URL goes with the request now: the page can revoke the URL
+        // while the fetch waits for a place.
         let mut request = Box::new(Request::get(url, Destination::Script));
         request.integrity = integrity;
         self.attach_blob(&mut request);
         if request.url.scheme() == "blob" && request.blob.is_none() {
-            // Without a request, as in Chrome: `import()` rejects before the next task.
+            // The URL names nothing: the load fails at once.
             log::warn!("{} names no blob of the document", request.url);
             return false;
         }
@@ -202,8 +204,10 @@ impl DocumentState {
             request.referrer_policy = crate::referrer::element_policy(&self.dom, node);
         }
         self.share_request_download(&mut request);
-        // A classic script of the parser in the `head` blocks rendering.
-        let blocking = !matches!(mode, ScriptFetchMode::Module { .. })
+        // A classic script of the parser in the `head` blocks rendering (a script that
+        // a script inserts after the parse does not).
+        let blocking = self.parser.is_some()
+            && !matches!(mode, ScriptFetchMode::Module { .. })
             && matches!(target, ScriptTarget::Element(node)
                 if self.is_in_head(node)
                     && self.dom.element(node).is_some_and(|e| e.attr("async").is_none() && e.attr("defer").is_none()));
@@ -259,7 +263,8 @@ impl DocumentState {
             return None;
         }
         let module = matches!(mode, ScriptFetchMode::Module { .. });
-        // Chrome 159 runs a classic script of a Blob of any type, also `image/png`.
+        // Chromium 148 runs a classic script of a Blob of any type, also `image/png` (measured,
+        // case `script-types`).
         let any_type = !module && response.url.scheme() == "blob";
         if !any_type && script_type_is_refused(response, module) {
             return None;

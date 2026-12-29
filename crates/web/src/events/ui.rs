@@ -141,7 +141,7 @@ pub(crate) struct Fields {
     pub(crate) data: Option<String>,
     /// `InputEvent.inputType`.
     pub(crate) input_type: String,
-    /// `InputEvent.dataTransfer`, `DragEvent.dataTransfer`.
+    /// `InputEvent.dataTransfer`.
     pub(crate) transfer: Option<Gc<Object>>,
     /// `InputEvent.getTargetRanges()`.
     pub(crate) ranges: Vec<Gc<Object>>,

@@ -1,10 +1,10 @@
-//! The nodes of a parsed XML document (ADR 0182): `DOMParser` with an XML
+//! The nodes of a parsed XML document (ADR 0069): `DOMParser` with an XML
 //! type. `xml/parse.rs` gives the events; this module makes an XML
 //! document of the arena from them.
 //!
 //! A document that is not well-formed has the nodes before its first
 //! error and one `parsererror` element that reports the error, as in
-//! Chrome 159 (probe cases of `tools/probes/dom-xml-parser.json`): the
+//! Chromium 148 (probe cases of `tools/probes/dom-xml-parser.json`): the
 //! first child of the document element, or the child of an HTML `body` in
 //! an `html` element when the document has no element yet. The HTML
 //! Standard wants a document with only a `parsererror` element of
@@ -14,15 +14,23 @@
 //!
 //! The scripts of the document never run: every HTML `script` element is
 //! "already started", as in the documents of the HTML parser of
-//! `DOMParser`. A CDATA section is a text node: the arena has no
-//! `CDATASection` nodes (ADR 0173 section 5).
+//! `DOMParser`. A CDATA section is a `CDATASection` node (`xml.rs`).
 
 use html5ever::{LocalName, QualName, local_name, ns};
 
 use super::XmlDocument;
-use super::parse::{Event, Failure, OverLimit, Room, parse};
+use super::parse::{Declaration, Event, Failure, OverLimit, Room, parse, parse_fragment};
 use crate::mutation::{DomError, data_bytes};
 use crate::tree::{Attribute, Document, ElementData, NodeData, NodeId};
+
+/// Why [`Document::parse_xml_fragment`] gives no fragment.
+#[derive(Debug, PartialEq, Eq)]
+pub enum XmlFragmentError {
+    /// The text is not well-formed in the scope.
+    Malformed,
+    /// The nodes do not fit the limits of the arena.
+    Limit(DomError),
+}
 
 /// The `style` attribute of the `parsererror` element (Chrome's value).
 const ERROR_STYLE: &str = "display: block; white-space: pre; border: 2px solid #c77; \
@@ -40,9 +48,13 @@ const REPORT_NODES: usize = 9;
 /// More than the bytes of the names and attributes of a report.
 const REPORT_BYTES: usize = 512;
 
+/// A node to make: its data, and whether it is a `CDATASection`.
+type Built = (NodeData, bool);
+
 /// The node of an event; `None` for the end of an element.
-fn node_data(event: Event) -> Option<NodeData> {
-    Some(match event {
+fn node_data(event: Event) -> Option<Built> {
+    let cdata = matches!(event, Event::Cdata(_));
+    let data = match event {
         Event::Doctype {
             name,
             public_id,
@@ -61,7 +73,8 @@ fn node_data(event: Event) -> Option<NodeData> {
         Event::Text(text) | Event::Cdata(text) => NodeData::Text(text),
         Event::Comment(text) => NodeData::Comment(text),
         Event::Instruction { target, data } => NodeData::ProcessingInstruction { target, data },
-    })
+    };
+    Some((data, cdata))
 }
 
 /// True for the data of an HTML `template` element.
@@ -90,8 +103,36 @@ impl Document {
     pub fn parse_xml_document(
         &mut self,
         text: &str,
-        content_type: &'static str,
+        content_type: &str,
     ) -> Result<NodeId, DomError> {
+        Ok(self
+            .parse_xml(text, content_type, true)?
+            .expect("a document with a report is always made"))
+    }
+
+    /// [`parse_xml_document`](Self::parse_xml_document) for the response of
+    /// an `XMLHttpRequest`: `None`, and nothing added, for a text that is
+    /// not well-formed.
+    ///
+    /// # Errors
+    ///
+    /// As [`parse_xml_document`](Self::parse_xml_document).
+    pub fn parse_xml_response(
+        &mut self,
+        text: &str,
+        content_type: &str,
+    ) -> Result<Option<NodeId>, DomError> {
+        self.parse_xml(text, content_type, false)
+    }
+
+    /// The parse of both: with `report`, an error document for a text
+    /// that is not well-formed, else `None`.
+    fn parse_xml(
+        &mut self,
+        text: &str,
+        content_type: &str,
+        report: bool,
+    ) -> Result<Option<NodeId>, DomError> {
         let limits = self.limits();
         let room = Room {
             nodes: limits.max_nodes.saturating_sub(self.len()),
@@ -101,16 +142,23 @@ impl Document {
             OverLimit::Nodes => DomError::NodeLimit(limits.max_nodes),
             OverLimit::Bytes => DomError::ByteLimit(limits.max_text_bytes),
         })?;
+        if parsed.failure.is_some() && !report {
+            return Ok(None);
+        }
         let report = parsed.failure.as_ref().map(report_text);
-        let nodes: Vec<Option<NodeData>> = parsed.events.into_iter().map(node_data).collect();
+        let nodes: Vec<Option<Built>> = parsed.events.into_iter().map(node_data).collect();
         let count = nodes.iter().flatten().count();
-        let bytes: usize = nodes.iter().flatten().map(data_bytes).sum();
+        let bytes: usize = nodes
+            .iter()
+            .flatten()
+            .map(|(data, _)| data_bytes(data))
+            .sum();
         // Each HTML template has its contents, and the first one makes
         // the inert document of the contents.
         let templates = nodes
             .iter()
             .flatten()
-            .filter(|data| is_template(data))
+            .filter(|(data, _)| is_template(data))
             .count();
         let count = count + templates + usize::from(templates > 0);
         let (report_nodes, report_bytes) = match &report {
@@ -119,27 +167,100 @@ impl Document {
         };
         self.check_room(1 + count + report_nodes, bytes + report_bytes)?;
         let kind = XmlDocument {
-            content_type,
+            content_type: content_type.to_owned(),
             plain: false,
         };
         let document = self.create_xml_document(kind)?;
-        let root = self.build_xml(document, nodes);
+        let declaration = parsed.declaration;
+        if declaration != Declaration::default() {
+            self.xml_declarations.insert(
+                document,
+                super::XmlDeclaration {
+                    version: true,
+                    encoding: declaration.encoding,
+                    standalone: declaration.standalone,
+                },
+            );
+        }
+        let root = self.build_xml(document, nodes, false);
         if let Some(text) = report {
             self.report_xml_error(document, root, text);
         }
-        Ok(document)
+        Ok(Some(document))
+    }
+
+    /// Parses `text` as the content of the element whose scope has the
+    /// namespace declarations `scope` (the prefix, empty for the default
+    /// namespace, and the namespace) and returns a new document fragment
+    /// of the document `owner` with its nodes: the XML fragment parsing
+    /// of `innerHTML`, `outerHTML` and `insertAdjacentHTML` in an XML
+    /// document. The scripts of the fragment never run.
+    /// <https://w3c.github.io/DOM-Parsing/#dfn-fragment-parsing-algorithm>
+    ///
+    /// # Errors
+    ///
+    /// [`XmlFragmentError::Malformed`] if the text is not well-formed in
+    /// that scope, [`XmlFragmentError::Limit`] if it does not fit the
+    /// limits of the arena. Nothing is added then.
+    pub fn parse_xml_fragment(
+        &mut self,
+        text: &str,
+        owner: NodeId,
+        scope: &[(String, String)],
+    ) -> Result<NodeId, XmlFragmentError> {
+        let limits = self.limits();
+        let room = Room {
+            nodes: limits.max_nodes.saturating_sub(self.len()),
+            bytes: limits.max_text_bytes.saturating_sub(self.text_bytes()),
+        };
+        let parsed = parse_fragment(text, room, scope).map_err(|over| {
+            XmlFragmentError::Limit(match over {
+                OverLimit::Nodes => DomError::NodeLimit(limits.max_nodes),
+                OverLimit::Bytes => DomError::ByteLimit(limits.max_text_bytes),
+            })
+        })?;
+        if parsed.failure.is_some() {
+            return Err(XmlFragmentError::Malformed);
+        }
+        let nodes: Vec<Option<Built>> = parsed.events.into_iter().map(node_data).collect();
+        let bytes: usize = nodes
+            .iter()
+            .flatten()
+            .map(|(data, _)| data_bytes(data))
+            .sum();
+        let templates = nodes
+            .iter()
+            .flatten()
+            .filter(|(data, _)| is_template(data))
+            .count();
+        let count = nodes.iter().flatten().count() + templates + usize::from(templates > 0);
+        self.check_room(1 + count, bytes)
+            .map_err(XmlFragmentError::Limit)?;
+        let fragment = self
+            .create_node_in(owner, NodeData::DocumentFragment)
+            .map_err(XmlFragmentError::Limit)?;
+        self.build_xml(fragment, nodes, true);
+        Ok(fragment)
     }
 
     /// Makes the nodes of `nodes` (`None` ends an element) in `document`,
     /// whose room was checked. The document element, if there is one. It
     /// is linked into the document when it is complete, or at the end if
-    /// its end tag is missing.
-    fn build_xml(&mut self, document: NodeId, nodes: Vec<Option<NodeData>>) -> Option<NodeId> {
+    /// its end tag is missing. With `fragment`, `document` is a document
+    /// fragment: every top node is linked at once.
+    fn build_xml(
+        &mut self,
+        document: NodeId,
+        nodes: Vec<Option<Built>>,
+        fragment: bool,
+    ) -> Option<NodeId> {
         let mut open: Vec<NodeId> = Vec::new();
         let mut root = None;
         for data in nodes {
-            let Some(data) = data else {
-                if let (Some(element), true) = (open.pop(), open.is_empty()) {
+            let Some((data, cdata)) = data else {
+                if let (Some(element), true) = (open.pop(), open.is_empty())
+                    && !fragment
+                {
                     self.insert(element, document, None, false);
                 }
                 continue;
@@ -152,10 +273,14 @@ impl Document {
                 let contents = self.element(parent).and_then(|e| e.template_contents);
                 contents.unwrap_or(parent)
             });
-            let owner = parent.map_or(document, |parent| self.node_document(parent));
+            let owner = self.node_document(parent.unwrap_or(document));
             let node = self.push_node(data, owner);
+            if cdata {
+                self.mark_cdata_section(node);
+            }
             match parent {
                 Some(parent) => self.link(parent, node, None),
+                None if fragment => self.link(document, node, None),
                 None if element => root = Some(node),
                 None => self.insert(node, document, None, false),
             }
@@ -163,7 +288,9 @@ impl Document {
                 open.push(node);
             }
         }
-        if let Some(&unclosed) = open.first() {
+        if let Some(&unclosed) = open.first()
+            && !fragment
+        {
             self.insert(unclosed, document, None, false);
         }
         root
@@ -239,7 +366,7 @@ mod tests {
                 "<p:a xmlns:p='urn:p' xmlns='urn:d'><b p:c='1'/></p:a>",
                 "<p:a xmlns:p=\"urn:p\" xmlns=\"urn:d\"><b p:c=\"1\"/></p:a>",
             ),
-            ("<a><![CDATA[1 < 2]]></a>", "<a>1 &lt; 2</a>"),
+            ("<a><![CDATA[1 < 2]]></a>", "<a><![CDATA[1 < 2]]></a>"),
         ] {
             assert_eq!(round_trip(text), want, "{text}");
         }
@@ -250,7 +377,7 @@ mod tests {
         let mut doc = Document::new();
         let document = doc.parse_xml_document("<a/>", "image/svg+xml").unwrap();
         let kind = doc.xml_document(document).unwrap();
-        assert_eq!((kind.content_type, kind.plain), ("image/svg+xml", false));
+        assert_eq!((&*kind.content_type, kind.plain), ("image/svg+xml", false));
         let root = doc.children(document).next().unwrap();
         assert_eq!(doc.node_document(root), document);
         assert!(doc.is_in_xml_document(root));

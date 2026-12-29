@@ -1,0 +1,111 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "console-shape",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return e.constructor.name + ': ' + e.message; } }\nconst M = ['debug','error','info','log','warn','dir','dirxml','table','trace','group','groupCollapsed','groupEnd','clear','count','countReset','assert','profile','profileEnd','time','timeLog','timeEnd','timeStamp'];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "Object.getOwnPropertyNames(console).join()"
+    },
+    {
+     "js": "Object.getOwnPropertySymbols(console).map(String).join() + '|' + Object.prototype.toString.call(console) + '|' + JSON.stringify(Object.getOwnPropertyDescriptor(console, Symbol.toStringTag))"
+    },
+    {
+     "js": "M.map((n) => { const d = Object.getOwnPropertyDescriptor(console, n); return n + ':' + typeof d.value + ':' + d.value.name + '/' + d.value.length + ':' + d.writable + d.enumerable + d.configurable; }).join('\\n')"
+    },
+    {
+     "js": "[Object.getPrototypeOf(console) === Object.prototype, Object.getOwnPropertyNames(Object.getPrototypeOf(console)).join(), Object.getPrototypeOf(Object.getPrototypeOf(console)) === Object.prototype, typeof console, String(console)].join('|')"
+    },
+    {
+     "js": "[console.log.toString(), console.log.hasOwnProperty('prototype'), E(() => new console.log()), E(() => Reflect.construct(function () {}, [], console.log))].join('|')"
+    }
+   ]
+  },
+  {
+   "name": "console-calls",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return e.constructor.name + ': ' + e.message; } }\nconst M = ['debug','error','info','log','warn','dir','dirxml','table','trace','group','groupCollapsed','groupEnd','clear','count','countReset','assert','profile','profileEnd','time','timeLog','timeEnd','timeStamp'];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "M.map((n) => n + '=' + E(() => console[n]())).join()"
+    },
+    {
+     "js": "M.map((n) => n + '=' + E(() => console[n](1, {a: 1}, 'x'))).join()"
+    },
+    {
+     "js": "M.map((n) => n + '=' + E(() => console[n](Symbol('s')))).join()"
+    },
+    {
+     "js": "M.map((n) => n + '=' + E(() => console[n]({toString() { throw new Error('boom'); }}))).join()"
+    },
+    {
+     "js": "M.map((n) => n + '=' + E(() => console[n].call(undefined, 'a'))).join()"
+    },
+    {
+     "js": "M.map((n) => n + '=' + E(() => { const f = console[n]; return f('a'); })).join()"
+    },
+    {
+     "js": "[E(() => console.assert(false)), E(() => console.assert(0, 'x')), E(() => console.assert(true, {toString() { throw 1; }})), E(() => console.assert(Symbol(), 1))].join()"
+    },
+    {
+     "js": "[E(() => console.count(Symbol())), E(() => console.countReset(Symbol())), E(() => console.time(Symbol())), E(() => console.timeEnd(Symbol())), E(() => console.timeLog(Symbol()))].join()"
+    },
+    {
+     "js": "[E(() => console.count({toString() { throw new RangeError('lab'); }})), E(() => console.countReset({toString() { throw new RangeError('lab'); }})), E(() => console.time({toString() { throw new RangeError('lab'); }})), E(() => console.timeEnd({toString() { throw new RangeError('lab'); }})), E(() => console.timeLog({toString() { throw new RangeError('lab'); }}))].join()"
+    },
+    {
+     "js": "(() => { let n = 0; const l = {toString() { n++; return 'L'; }}; console.count(l); console.countReset(l); console.time(l); console.timeLog(l); console.timeEnd(l); return n; })()"
+    },
+    {
+     "js": "(() => { const o = {get a() { throw new Error('getter'); }}; const c = {}; c.c = c; const big = Array.from({length: 100000}, (_, i) => i); return [E(() => console.dir(o)), E(() => console.table(o)), E(() => console.dir(c)), E(() => console.table(c)), E(() => console.table(big)), E(() => console.dirxml(c)), E(() => console.log(c)), E(() => console.table(null)), E(() => console.table(1, 5)), E(() => console.table([[1, 2]], {}))].join(); })()"
+    },
+    {
+     "js": "(() => { const p = new Proxy({}, {get() { throw new Error('trap'); }, ownKeys() { throw new Error('keys'); }, getPrototypeOf() { throw new Error('proto'); }}); return [E(() => console.log(p)), E(() => console.dir(p)), E(() => console.table(p)), E(() => console.group(p)), E(() => console.assert(false, p))].join(); })()"
+    },
+    {
+     "js": "(() => { for (let i = 0; i < 100000; i++) console.group(); for (let i = 0; i < 100001; i++) console.groupEnd(); return 'ok'; })()"
+    }
+   ]
+  },
+  {
+   "name": "gamepads",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return e.constructor.name + ': ' + e.message; } }\nconst M = ['debug','error','info','log','warn','dir','dirxml','table','trace','group','groupCollapsed','groupEnd','clear','count','countReset','assert','profile','profileEnd','time','timeLog','timeEnd','timeStamp'];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "[typeof navigator.getGamepads, navigator.getGamepads.name, navigator.getGamepads.length, Object.getOwnPropertyDescriptor(Navigator.prototype, 'getGamepads') ? 'proto' : 'noproto', Object.getOwnPropertyNames(navigator).join(), window.isSecureContext].join('|')"
+    },
+    {
+     "js": "(() => { const d = Object.getOwnPropertyDescriptor(Navigator.prototype, 'getGamepads'); return [d.writable, d.enumerable, d.configurable].join(); })()"
+    },
+    {
+     "js": "[JSON.stringify(navigator.getGamepads()), Array.isArray(navigator.getGamepads()), navigator.getGamepads() === navigator.getGamepads(), navigator.getGamepads().length, Object.isFrozen(navigator.getGamepads()), Object.getPrototypeOf(navigator.getGamepads()) === Array.prototype, 0 in navigator.getGamepads(), Object.keys(navigator.getGamepads()).join()].join('|')"
+    },
+    {
+     "js": "[E(() => navigator.getGamepads.call({}).length), E(() => navigator.getGamepads.call(undefined).length), E(() => navigator.getGamepads(1, 2).length), E(() => new navigator.getGamepads())].join('|')"
+    },
+    {
+     "js": "(() => { const a = navigator.getGamepads(); a.push(1); a[0] = 5; return [a.length, navigator.getGamepads().length, navigator.getGamepads()[0]].join(); })()"
+    },
+    {
+     "js": "['Gamepad', 'GamepadEvent', 'GamepadButton', 'GamepadHapticActuator', 'GamepadPose', 'GamepadAxisMoveEvent', 'GamepadButtonEvent'].map((n) => n + ':' + typeof window[n]).join()"
+    },
+    {
+     "js": "['ongamepadconnected', 'ongamepaddisconnected'].map((n) => n + ':' + (n in window) + ':' + String(window[n])).join()"
+    },
+    {
+     "js": "[E(() => new GamepadEvent('gamepadconnected').gamepad), E(() => new GamepadEvent('gamepadconnected', {})), E(() => new GamepadEvent('gamepadconnected', {gamepad: null}).gamepad), E(() => new GamepadEvent('gamepadconnected', {gamepad: {}})), E(() => new Gamepad()), E(() => GamepadEvent.length + ':' + Gamepad.length)].join('|')"
+    },
+    {
+     "js": "[Object.getOwnPropertyNames(GamepadEvent.prototype).join(), Object.getOwnPropertyNames(Gamepad.prototype).join(), Object.getPrototypeOf(GamepadEvent.prototype) === Event.prototype, Object.prototype.toString.call(GamepadEvent.prototype), Object.prototype.toString.call(Gamepad.prototype)].join('|')"
+    },
+    {
+     "js": "(() => { let n = 0; window.addEventListener('gamepadconnected', () => n++); window.dispatchEvent(new Event('gamepadconnected')); return n; })()"
+    }
+   ]
+  }
+ ]
+}

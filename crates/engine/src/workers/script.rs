@@ -47,6 +47,8 @@ pub(super) struct Script {
     pub(super) timing: Option<Box<swb_net::Timing>>,
     /// What its text counts. Dropped with it.
     pub(super) held: Held,
+    /// The policy of its `Referrer-Policy` header, if it has one: the policy of the worker.
+    pub(super) policy: Option<swb_net::ReferrerPolicy>,
 }
 
 /// Why there is no script.
@@ -103,16 +105,19 @@ pub(super) fn load(
             url,
             timing: None,
             held,
+            policy: None,
         });
     }
     let (response, timing) = fetch(kind, &url, from, network, clock)?;
     let content_type = response.content_type();
+    let policy = swb_net::ReferrerPolicy::of_response(&response.headers);
     let source = decode(&mut held, content_type.as_ref(), response.body)?;
     Ok(Script {
         source,
         url: response.url,
         timing,
         held,
+        policy,
     })
 }
 

@@ -76,9 +76,9 @@ pub(super) fn fract_euclid(value: f64) -> f64 {
 #[derive(Debug)]
 pub(super) struct Ramp {
     stops: Vec<Stop>,
-    /// For each pair of stops, the position of the transition hint between
-    /// them, if any.
-    hints: Vec<Option<f64>>,
+    /// For each pair of stops, the transition hint between them, if any,
+    /// with its curve made once (see [`Hint`]).
+    hints: Vec<Option<Hint>>,
     repeating: bool,
     /// The colors of a smooth stop list at equal steps (see [`Table`]).
     table: Option<Table>,
@@ -116,13 +116,22 @@ impl Ramp {
             }
         }
         let at = spread(&at);
-        let stops = colors
+        let stops: Vec<Stop> = colors
             .iter()
             .zip(&at)
             .map(|(&(rgba, _), &at)| Stop {
                 at,
                 color: premultiply(rgba),
                 rgba,
+            })
+            .collect();
+        // The hint after stop `i`, relative to the pair of stops `i` and `i + 1`.
+        let hints = hints
+            .iter()
+            .enumerate()
+            .map(|(i, hint)| {
+                let (from, to) = (stops.get(i)?, stops.get(i + 1)?);
+                Hint::between(hint.as_ref().copied()?, from.at, to.at)
             })
             .collect();
         let mut ramp = Ramp {
@@ -221,10 +230,9 @@ impl Ramp {
         let hint = after
             .checked_sub(1)
             .and_then(|i| self.hints.get(i))
-            .copied()
-            .flatten();
-        if let Some(h) = hint {
-            u = apply_hint(u, ((h - from.at) / width).clamp(0.0, 1.0));
+            .and_then(Option::as_ref);
+        if let Some(hint) = hint {
+            u = hint.apply(u);
         }
         let mut out = [0.0; 4];
         for (o, (a, b)) in out.iter_mut().zip(from.color.iter().zip(&to.color)) {
@@ -239,12 +247,14 @@ impl Ramp {
 /// hint at `hint` (above 0, below 1). CSS Images 3 §3.5.3 asks for the
 /// exponent that makes the color at the hint the average of the two stops.
 ///
-/// Chrome 159 draws the curve as straight pieces through nine of its points,
-/// which differ from it by up to 38 levels before an early hint. The points
-/// are fitted to conic gradients with hints at 10, 20, 30, 50, 70, 80 and
-/// 90% (every pixel of a circle, within a quarter of a level): for a hint
-/// after the middle, 7/13 to 12/13 of the way to the hint, the hint, and the
-/// thirds after it; for an early hint the mirror image.
+/// Chromium 148 draws the curve as straight pieces through nine of its
+/// points, which differ from it where it is steep (before an early hint). The
+/// points are fitted to the conic gradients of `tools/probes/css-conic-gradient.json`
+/// (hints at 10, 65 and 80% of the interval: within 3 levels at every point of
+/// the boxes) and to the radial gradients of `css-radial-gradient.json`: for a
+/// hint after the middle, 7/13 to 12/13 of the way to the hint, the hint, and
+/// the thirds after it; for an early hint the mirror image. The rule is a fit
+/// to those measurements, not Chromium's algorithm.
 pub(super) fn hint_points(hint: f64) -> [(f64, f64); 9] {
     let exponent = 0.5_f64.ln() / hint.ln();
     let rest = 1.0 - hint;
@@ -260,27 +270,57 @@ pub(super) fn hint_points(hint: f64) -> [(f64, f64); 9] {
     })
 }
 
-/// The interpolation parameter after a transition hint at `hint` (0 to 1,
-/// the relative position between the two stops), for the parameter `u`
-/// without it: on the straight pieces through [`hint_points`].
-fn apply_hint(u: f64, hint: f64) -> f64 {
-    if hint <= 0.0 {
-        return 1.0;
-    }
-    if hint >= 1.0 {
-        return 0.0;
-    }
-    // The piece of `u`: from the last point before it to the first after it.
-    let (mut a, mut b) = ((0.0, 0.0), (1.0, 1.0));
-    for point in hint_points(hint) {
-        if point.0 <= u {
-            a = point;
-        } else {
-            b = point;
-            break;
+/// A transition hint between two stops, made once per gradient: the points
+/// of [`hint_points`] cost a logarithm and nine powers, too much for each
+/// pixel.
+#[derive(Clone, Copy, Debug)]
+enum Hint {
+    /// At the first stop or before it: the color of the second stop.
+    AtStart,
+    /// At the second stop or after it: the color of the first stop.
+    AtEnd,
+    /// The straight pieces through these points.
+    Curve([(f64, f64); 9]),
+}
+
+impl Hint {
+    /// The hint at `at` between the stops at `from` and `to`; `None` for a
+    /// pair without width, whose colors no pixel mixes.
+    fn between(at: f64, from: f64, to: f64) -> Option<Hint> {
+        let width = to - from;
+        if !width.is_finite() || width <= 0.0 {
+            return None;
         }
+        let hint = ((at - from) / width).clamp(0.0, 1.0);
+        Some(if hint <= 0.0 {
+            Hint::AtStart
+        } else if hint >= 1.0 {
+            Hint::AtEnd
+        } else {
+            Hint::Curve(hint_points(hint))
+        })
     }
-    a.1 + (b.1 - a.1) * (u - a.0) / (b.0 - a.0)
+
+    /// The interpolation parameter after the hint, for the parameter `u`
+    /// (0 to 1) without it.
+    fn apply(&self, u: f64) -> f64 {
+        let points = match self {
+            Hint::AtStart => return 1.0,
+            Hint::AtEnd => return 0.0,
+            Hint::Curve(points) => points,
+        };
+        // The piece of `u`: from the last point before it to the first after it.
+        let (mut a, mut b) = ((0.0, 0.0), (1.0, 1.0));
+        for &point in points {
+            if point.0 <= u {
+                a = point;
+            } else {
+                b = point;
+                break;
+            }
+        }
+        a.1 + (b.1 - a.1) * (u - a.0) / (b.0 - a.0)
+    }
 }
 
 /// The premultiplied color as bytes: each channel rounded (the values are

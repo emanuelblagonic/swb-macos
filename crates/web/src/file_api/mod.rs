@@ -69,8 +69,8 @@ pub(crate) use file_list::{
     drop_old_lists, empty_file_list, file_input_value, files_of_input, set_files_of_input,
 };
 pub(crate) use form_data::{
-    is_form_data, multipart_body, new_form_data, parse_multipart, submission_entries,
-    urlencoded_entries,
+    HOST_ENTRIES_BUDGET, is_form_data, multipart_body, new_form_data, parse_multipart,
+    submission_entries, to_host_entries, urlencoded_entries,
 };
 pub(crate) use reader::{ReaderState, reader_task};
 pub use urls::BlobUrlStore;
@@ -92,7 +92,9 @@ pub(crate) const MAX_BLOB_URLS: usize = 16_384;
 
 /// The most bytes that Blob URLs keep alive (the sizes of the vectors,
 /// [`BlobBytes::backing_len`]): in the top level's runtime, and in the runtimes of
-/// the page's frames together.
+/// the page's frames together. The engine's bound of the blob copies in requests
+/// (`MAX_BLOB_BODIES` in `engine/src/document/blobs.rs`) has the same number and is
+/// independent of this one.
 pub(crate) const MAX_BLOB_URL_BYTES: u64 = 256 << 20;
 
 /// A slice of a shared byte vector.
@@ -157,7 +159,7 @@ impl BlobBytes {
 
     /// The bytes in one vector: a copy, unless the blob is all of a vector.
     pub(crate) fn shared(&self) -> Arc<Vec<u8>> {
-        match &*self.pieces {
+        match self.pieces.as_slice() {
             [one] if one.start == 0 && one.end == one.data.len() => Arc::clone(&one.data),
             _ => Arc::new(self.to_vec()),
         }

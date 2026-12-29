@@ -141,19 +141,24 @@ pub(crate) enum PropertyDeclaration {
     CssWide(LonghandId, CssWideKeyword),
     /// A value with `var()` references, substituted at computed-value time.
     WithVariables(LonghandId, Arc<UnparsedValue>),
+    /// A property that swb keeps only as a keyword (slot of the table in
+    /// `crate::set_keywords`, or `all`). Only [`DeclarationBlock::parse`]
+    /// makes them.
+    Keyword(u8, crate::set_keywords::KeywordValue),
     /// A custom property.
     Custom(Arc<str>, CustomDeclaration),
 }
 
 impl PropertyDeclaration {
-    /// The longhand this declaration sets, or `None` for a custom property.
+    /// The longhand this declaration sets, or `None` for a custom property
+    /// or a keyword declaration.
     pub(crate) fn longhand(&self) -> Option<LonghandId> {
         match self {
             PropertyDeclaration::Value(v) => Some(v.id()),
             PropertyDeclaration::CssWide(id, _) | PropertyDeclaration::WithVariables(id, _) => {
                 Some(*id)
             }
-            PropertyDeclaration::Custom(..) => None,
+            PropertyDeclaration::Custom(..) | PropertyDeclaration::Keyword(..) => None,
         }
     }
 }
@@ -187,7 +192,12 @@ impl DeclarationBlock {
             } else {
                 &mut block.normal
             };
-            parse_declaration(&d.name, &d.value, cx, target);
+            if !parse_declaration(&d.name, &d.value, cx, target) || d.name == "all" {
+                // A property that swb keeps only as a keyword (the CSSOM and
+                // `@supports` still call it unknown: the result of
+                // `parse_declaration` stays false).
+                crate::set_keywords::parse(&d.name, &d.value, target);
+            }
         }
         dedup(&mut block.normal);
         dedup(&mut block.important);
@@ -208,10 +218,12 @@ fn dedup(list: &mut Vec<PropertyDeclaration>) {
     }
     let mut seen = [false; LonghandId::COUNT];
     let mut seen_custom: HashSet<Arc<str>> = HashSet::new();
+    let mut seen_keyword: HashSet<u8> = HashSet::new();
     let mut keep = vec![true; list.len()];
     for (i, decl) in list.iter().enumerate().rev() {
         let duplicate = match decl {
             PropertyDeclaration::Custom(name, _) => !seen_custom.insert(Arc::clone(name)),
+            PropertyDeclaration::Keyword(slot, _) => !seen_keyword.insert(*slot),
             other => {
                 let index = other.longhand().map_or(0, |id| id as usize);
                 std::mem::replace(&mut seen[index], true)

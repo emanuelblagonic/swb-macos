@@ -61,10 +61,16 @@ const SWB_VALUES: &[Departure] = &[
 
 const MISSING_MEMBERS: &str = "getComposedRanges is absent (ADR 0039 section 5; backlog)";
 
+/// `modify` moves by the engine's paragraphs and lines: the test document here has no layout
+/// engine (M27 step 6; the values of Chromium are compared in
+/// `crates/automation/tests/editing_input.rs`).
+const ENGINE_MODIFY: &str = "Selection.modify needs the engine's layout";
+
 /// The cases and queries that run elsewhere or later: (case, query index or
 /// `None` for all, why). The queries still run, so that none of them panics.
 const ELSEWHERE: &[(&str, Option<usize>, &str)] = &[
     ("api", Some(4), ENGINE_FRAMES),
+    ("collapse-extend", Some(6), ENGINE_MODIFY),
     ("add-remove", Some(1), ENGINE_FRAMES),
     ("collapse-extend", Some(6), ENGINE_TEXT),
     ("to-string", None, ENGINE_TEXT),

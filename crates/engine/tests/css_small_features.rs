@@ -153,7 +153,7 @@ const LATER: &[(&str, &[usize], &str)] = &[
     (
         "cv-auto-state",
         &[1],
-        "`checkVisibility({contentVisibilityAuto: true})`: swb lays out the skipped content of `auto` (ADR 0173)",
+        "`checkVisibility({contentVisibilityAuto: true})` is true for the content of an off-screen `content-visibility: auto` box: swb lays it out and paints it (the departure of `cv-auto-offscreen`, M26 step 6)",
     ),
     (
         "cv-details-content",

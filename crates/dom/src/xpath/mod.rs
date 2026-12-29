@@ -1,23 +1,37 @@
 //! `XPath` 1.0 (<https://www.w3.org/TR/1999/REC-xpath-19991116/>) over a
 //! document, for `document.evaluate()` (DOM §8,
-//! <https://dom.spec.whatwg.org/#xpath>; ADR 0173).
+//! <https://dom.spec.whatwg.org/#xpath>; ADR 0070).
 //!
-//! `parse.rs` turns an expression into an [`Expr`]; `eval.rs` evaluates it.
-//! Where Chromium departs from `XPath` 1.0, this module follows Chromium
-//! (measured in version 159, `crates/engine/tests/dom_members/xpath.html`):
+//! `parse.rs` turns an expression into an [`Expr`]; `eval.rs` evaluates it;
+//! `version.rs` counts the changes of a document for the iterators of the
+//! results. Where Chromium departs from `XPath` 1.0, this module follows
+//! Chromium (measured in version 148, `tools/probes/dom-xpath.json`):
 //!
-//! - A name without a prefix matches the HTML elements of an HTML document
-//!   whatever its case, and elements without a namespace otherwise.
+//! - In an HTML document a name without a prefix means the HTML namespace,
+//!   and the names of HTML elements match without case (also with a prefix
+//!   for that namespace); in an XML document it means no namespace and the
+//!   case counts. The name of an attribute is lowercased for the attributes
+//!   of HTML elements in an HTML document. `*` and a name match elements
+//!   (attributes on the `attribute` axis).
 //! - A number becomes a string with six significant digits.
 //! - The nodes of a set stay in the order in which the steps found them;
-//!   [`NodeSet::sort`] gives the document order. A union is not sorted.
+//!   [`NodeSet::sort`] gives the document order. A union is not sorted. The
+//!   steps `//name` are `descendant::name`.
 //! - `$name` is an empty string, and the `namespace` axis is empty.
+//! - The root of an attribute is the attribute, `lang()` of an attribute is
+//!   false, and `id()` looks in the document of its context node.
 //!
 //! Expressions come from pages: the nesting of an expression, its length and
 //! the work of an evaluation are limited ([`Error::TooComplex`]).
 
 mod eval;
 mod parse;
+mod version;
+
+#[cfg(test)]
+mod tests;
+
+pub(crate) use version::TreeVersions;
 
 use crate::tree::{Document, NodeId};
 

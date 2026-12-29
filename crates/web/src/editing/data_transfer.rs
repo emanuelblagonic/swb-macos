@@ -4,8 +4,12 @@
 //!
 //! A `DataTransfer` holds strings by type. swb has no drag and drop: the
 //! objects are those of the clipboard and input events, and of scripts.
-//! Departures: `items` is empty, `files` too; the data stays readable after
-//! the event.
+//! The data of a `paste` event and of an input event can be read and not
+//! changed (`setData` and `clearData` do nothing); that of `copy` and `cut` can
+//! be changed. After the event the object is empty and stays so (all measured
+//! in Chromium 148). Departures: `items` is an empty array (Chromium has a
+//! `DataTransferItemList`), `files` is the empty `FileList`, and there is no
+//! `setDragImage`.
 
 use swb_dom::NodeId;
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, VmResult};
@@ -17,6 +21,18 @@ use crate::generated as g;
 use crate::generated::types::ClipboardEventInit;
 use crate::state::WebState;
 
+/// The most bytes that the strings of one `DataTransfer` hold: `setData` past
+/// it does nothing, so that a listener of `copy` cannot make the page, and
+/// the clipboard of the window, take memory without limit (Chromium has a
+/// limit of its own that was not measured).
+const MAX_TRANSFER_BYTES: usize = 32 << 20;
+
+/// The most types that one `DataTransfer` holds: `setData` with a new type
+/// past it does nothing, so that a listener cannot make each call walk a
+/// longer list. Chromium 148 has no limit (100,000 types stayed, and the
+/// calls took 175 s); real pages use a handful of types.
+const MAX_TRANSFER_TYPES: usize = 1024;
+
 /// Strings by type (`text/plain`, `text/html`), in the order of the types.
 pub type TransferItems = Vec<(String, String)>;
 
@@ -24,6 +40,9 @@ pub type TransferItems = Vec<(String, String)>;
 #[derive(Debug, Default)]
 pub(crate) struct TransferData {
     items: TransferItems,
+    /// `setData` and `clearData` change the data: an object of a script, or of
+    /// `copy` and `cut` while the event runs.
+    writable: bool,
     /// `effectAllowed`; `None`: the object of an event.
     effect_allowed: Option<String>,
     /// The list that `files` returns.
@@ -47,17 +66,32 @@ impl GenericData for TransferData {
     }
 }
 
-/// A `DataTransfer` with `items`, for an event.
+/// A `DataTransfer` with `items`, for an event; `writable` if the listeners
+/// can change the data.
 pub(crate) fn transfer_object(
     rt: &mut Runtime,
     realm: u32,
     items: TransferItems,
+    writable: bool,
 ) -> VmResult<Gc<Object>> {
     let data = rt.alloc_host_data(TransferData {
         items,
+        writable,
         ..TransferData::default()
     })?;
     rt.new_host_object(realm, g::DATA_TRANSFER, data)
+}
+
+/// Ends the event of a `DataTransfer`: it has no data from now on, and keeps
+/// none.
+pub(crate) fn disable(rt: &mut Runtime, object: Gc<Object>) {
+    let Some((_, HostData::Generic(handle))) = rt.host_object(object.into()) else {
+        return;
+    };
+    if let Ok(data) = rt.heap_mut().generic_mut::<TransferData>(handle) {
+        data.items = Vec::new();
+        data.writable = false;
+    }
 }
 
 /// The strings that a `DataTransfer` has now.
@@ -88,6 +122,7 @@ impl g::data_transfer::DataTransferImpl for WebState {
     fn constructor(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
         let realm = cx.realm();
         let data = cx.rt.alloc_host_data(TransferData {
+            writable: true,
             effect_allowed: Some("none".to_owned()),
             ..TransferData::default()
         })?;
@@ -141,14 +176,31 @@ impl g::data_transfer::DataTransferImpl for WebState {
 
     fn set_data(cx: &mut Cx<'_>, this: Platform, format: String, value: String) -> b::Result<()> {
         let ty = type_of(&format);
-        let items = &mut data(cx.rt, this)?.items;
+        let state = data(cx.rt, this)?;
+        if !state.writable {
+            return Ok(());
+        }
+        let items = &mut state.items;
         items.retain(|(t, _)| *t != ty);
+        if items.len() >= MAX_TRANSFER_TYPES {
+            log::debug!("a DataTransfer does not take more than {MAX_TRANSFER_TYPES} types");
+            return Ok(());
+        }
+        let held: usize = items.iter().map(|(t, v)| t.len() + v.len()).sum();
+        if held + ty.len() + value.len() > MAX_TRANSFER_BYTES {
+            log::warn!("a DataTransfer does not take {} bytes more", value.len());
+            return Ok(());
+        }
         items.push((ty, value));
         Ok(cx.rt.check_time()?)
     }
 
     fn clear_data(cx: &mut Cx<'_>, this: Platform, format: Option<String>) -> b::Result<()> {
-        let items = &mut data(cx.rt, this)?.items;
+        let state = data(cx.rt, this)?;
+        if !state.writable {
+            return Ok(());
+        }
+        let items = &mut state.items;
         match format {
             Some(format) => {
                 let ty = type_of(&format);

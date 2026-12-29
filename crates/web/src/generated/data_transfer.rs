@@ -33,14 +33,14 @@ pub trait DataTransferImpl: b::Host {
     /// `constructor()`.
     fn constructor(cx: &mut b::Cx<'_>) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
+    /// `undefined clearData(optional DOMString format)`.
+    fn clear_data(cx: &mut b::Cx<'_>, this: b::Platform, format: Option<String>) -> b::Result<()>;
+
     /// `DOMString getData(DOMString format)`.
     fn get_data(cx: &mut b::Cx<'_>, this: b::Platform, format: String) -> b::Result<String>;
 
     /// `undefined setData(DOMString format, DOMString data)`.
     fn set_data(cx: &mut b::Cx<'_>, this: b::Platform, format: String, data: String) -> b::Result<()>;
-
-    /// `undefined clearData(optional DOMString format)`.
-    fn clear_data(cx: &mut b::Cx<'_>, this: b::Platform, format: Option<String>) -> b::Result<()>;
 
 }
 
@@ -111,6 +111,16 @@ pub(super) fn construct<H: DataTransferImpl>(rt: &mut swb_js::Runtime, call: &sw
     })
 }
 
+fn op_clear_data<H: DataTransferImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("DataTransfer", "clearData"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::DATA_TRANSFER)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { None } else { Some(b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?) };
+        <H as DataTransferImpl>::clear_data(&mut b::Cx::new(rt, call, super::DATA_TRANSFER), this, a0)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn op_get_data<H: DataTransferImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("DataTransfer", "getData"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::DATA_TRANSFER)?;
@@ -131,16 +141,6 @@ fn op_set_data<H: DataTransferImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Nat
         let v = rt.arg(call, 1);
         let a1 = b::convert::dom_string(rt, v).map_err(|e| e.argument(1))?;
         <H as DataTransferImpl>::set_data(&mut b::Cx::new(rt, call, super::DATA_TRANSFER), this, a0, a1)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn op_clear_data<H: DataTransferImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Operation("DataTransfer", "clearData"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::DATA_TRANSFER)?;
-        let v = rt.arg(call, 0);
-        let a0 = if v.is_undefined() { None } else { Some(b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?) };
-        <H as DataTransferImpl>::clear_data(&mut b::Cx::new(rt, call, super::DATA_TRANSFER), this, a0)?;
         Ok(swb_js::Value::Undefined)
     })
 }

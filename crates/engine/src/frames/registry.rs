@@ -195,7 +195,7 @@ impl ChildInit {
             sandbox_attr: element.attr("sandbox").map(str::to_owned),
             base_url: doc.base_url().clone(),
             creator_url: doc.cookie_url().clone(),
-            referrer_policy: doc.initiator().policy,
+            referrer_policy: doc.navigation_initiator().policy,
             initial_referrer: crate::referrer::initial_referrer(doc.url()),
             target: attribute_target(doc, container),
             history: doc.history.clone(),

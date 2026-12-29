@@ -2,9 +2,10 @@
 //!
 //! One thread serves the sockets of all pages. It starts with the first
 //! socket and then stays, asleep in `poll` while nothing happens. Each round
-//! gives every socket that has something to do one turn: it writes what the
-//! page queued, then reads at most [`TURN`] bytes, so that a fast server does
-//! not hold up the others. A socket whose page is behind is not read, and
+//! gives every socket that has something to do one turn: it writes at most
+//! [`TURN`] bytes of what the page queued, then reads at most [`TURN`] bytes,
+//! so that a fast server or a page that sends much does not hold up the
+//! others. A socket whose page is behind is not read, and
 //! not watched, until the page has taken its messages.
 //!
 //! What a page wants comes through the [`Shared`] of its socket; [`wake`]
@@ -17,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use log::{debug, error, warn};
+use log::{debug, error};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use tungstenite::error::ProtocolError;
 use tungstenite::protocol::frame::CloseFrame;
@@ -32,7 +33,8 @@ use super::{
     TCP_CLOSE_TIMEOUT, Ticket,
 };
 
-/// The most bytes that a socket reads in one turn.
+/// The most bytes that a socket reads in one turn, and the most that it
+/// writes.
 const TURN: usize = 256 << 10;
 
 /// The size of the read buffer of a socket.
@@ -175,7 +177,7 @@ fn wait(bell: &UnixStream, open: &mut [Connection]) {
         Err(error) => {
             // No memory for the call, for example: look at all sockets, but
             // do not spin.
-            warn!("cannot wait for the WebSocket connections: {error}");
+            warn_limited!("cannot wait for the WebSocket connections: {error}");
             std::thread::sleep(Duration::from_millis(50));
             true
         }
@@ -197,6 +199,9 @@ struct Metered {
     stream: Stream,
     /// What the socket may still read in this turn.
     left: usize,
+    /// What it may still write in this turn: then `write` would block, and
+    /// the rest goes out in the next rounds.
+    write_left: usize,
     /// What it read since its last whole message.
     unclaimed: usize,
 }
@@ -216,7 +221,13 @@ impl Read for Metered {
 
 impl Write for Metered {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.stream.write(buf)
+        if self.write_left == 0 && !buf.is_empty() {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+        let max = buf.len().min(self.write_left);
+        let written = self.stream.write(buf.get(..max).unwrap_or_default())?;
+        self.write_left -= written;
+        Ok(written)
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -268,6 +279,7 @@ impl Connection {
         let metered = Metered {
             stream,
             left: 0,
+            write_left: 0,
             unclaimed: tail.len(),
         };
         Connection {
@@ -321,6 +333,9 @@ impl Connection {
         if self.left.is_none() && self.shared.has_left() {
             self.left = Some(now);
         }
+        // Both writes of the turn share it: a page that queued much waits for
+        // the next round (`blocked` asks `poll` for it).
+        self.ws.get_mut().write_left = TURN;
         let turn = self.write(now).and_then(|()| {
             self.read(now)?;
             // The answers to pings and to a close frame.
@@ -346,7 +361,8 @@ impl Connection {
         }
     }
 
-    /// Writes what waits, until the network takes nothing more.
+    /// Writes what waits, until the network takes nothing more or the turn's
+    /// [`TURN`] bytes are out.
     fn write(&mut self, now: Instant) -> Turn {
         if self.broken || self.blocked && !std::mem::take(&mut self.writable) {
             return Ok(());
@@ -447,7 +463,7 @@ impl Connection {
                 self.claim_control(bytes.len());
                 self.pings += 1;
                 if self.pings > MAX_PINGS {
-                    warn!("a WebSocket server sends pings and does not read the answers");
+                    warn_limited!("a WebSocket server sends pings and does not read the answers");
                     return Err(SocketEnd::failure());
                 }
                 return Ok(());
@@ -531,32 +547,55 @@ impl Connection {
                 self.end_of_stream()
             }
             _ => {
-                warn!("a WebSocket connection failed: {error}");
-                self.say_failure(match error {
-                    Error::Utf8(_) => CloseCode::Invalid,
-                    _ => CloseCode::Protocol,
-                });
+                warn_limited!("a WebSocket connection failed: {error}");
+                self.say_failure(CloseCode::Protocol, protocol_reason(error));
                 SocketEnd::failure()
             }
         })
     }
 
     fn over_budget(&mut self) -> Turn {
-        warn!("a WebSocket connection failed: its messages need too much memory");
-        self.say_failure(CloseCode::Size);
+        warn_limited!("a WebSocket connection failed: its messages need too much memory");
+        self.say_failure(CloseCode::Size, "");
         Err(SocketEnd::failure())
     }
 
     /// Tells the server why swb ends the connection, if it listens.
-    fn say_failure(&mut self, code: CloseCode) {
+    fn say_failure(&mut self, code: CloseCode, reason: &str) {
+        self.ws.get_mut().write_left = TURN;
         let _ = self.ws.close(Some(CloseFrame {
             code,
-            reason: "".into(),
+            reason: reason.into(),
         }));
     }
 
     fn flush_last(&mut self) {
+        self.ws.get_mut().write_left = TURN;
         let _ = self.ws.flush();
+    }
+}
+
+/// The reason of the close frame that Chromium 148 sends for a server's broken frame
+/// (measured with `tools/probes/websocket.json`, case `ws-invalid-frames`; the code is 1002).
+/// The page sees only the end with 1006. Where `tungstenite` has queued its own answer
+/// already (a close frame with a wrong code), the server gets that one.
+fn protocol_reason(error: &Error) -> &'static str {
+    match error {
+        Error::Utf8(_) => "Invalid UTF-8 in text frame",
+        Error::Protocol(error) => match error {
+            ProtocolError::NonZeroReservedBits => "Invalid reserved bit",
+            ProtocolError::MaskedFrameFromServer => "Masked frame from server",
+            ProtocolError::FragmentedControlFrame | ProtocolError::ControlFrameTooBig => {
+                "WebSocket Protocol Error"
+            }
+            ProtocolError::UnknownControlFrameType(_)
+            | ProtocolError::UnknownDataFrameType(_)
+            | ProtocolError::InvalidOpcode(_) => "Unknown opcode",
+            ProtocolError::UnexpectedContinueFrame => "Unexpected continuation",
+            ProtocolError::ExpectedFragment(_) => "Previous data frame unfinished",
+            _ => "",
+        },
+        _ => "",
     }
 }
 

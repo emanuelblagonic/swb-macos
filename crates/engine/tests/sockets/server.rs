@@ -1,5 +1,10 @@
 //! A server on 127.0.0.1 for the tests of `WebSocket` and `EventSource`: each connection has
 //! a thread and answers one request. The path says what it does.
+//!
+//! Two other servers speak the same protocol for other tests: the probe servers
+//! `tools/swbtools/probe_socket.py` (Chromium) and
+//! `crates/automation/tests/common/probe_socket.rs` (swb). They need the case files of
+//! the probe tool and a log object; this one is small and has no case files.
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -122,7 +127,7 @@ fn serve(mut stream: TcpStream, shared: &Shared) {
     // A test that ended closes the connections: errors of the streams say nothing.
     match header(&head, "sec-websocket-key") {
         Some(key) => drop(socket(stream, &path, key, &head, shared)),
-        None => drop(http(stream, &path, &head)),
+        None => drop(http(stream, &path, &head, shared)),
     }
 }
 
@@ -184,7 +189,7 @@ fn socket(
 
 // ----- HTTP -----
 
-fn http(mut stream: TcpStream, path: &str, head: &str) -> std::io::Result<()> {
+fn http(mut stream: TcpStream, path: &str, head: &str, shared: &Shared) -> std::io::Result<()> {
     let origin = header(head, "origin").unwrap_or("*");
     let cors = format!(
         "Access-Control-Allow-Origin: {origin}\r\nAccess-Control-Allow-Credentials: true\r\n"
@@ -209,6 +214,8 @@ fn http(mut stream: TcpStream, path: &str, head: &str) -> std::io::Result<()> {
             let stays = header(head, "last-event-id").is_some();
             (200, "text/event-stream; charset=utf-8", extra, body, stays)
         }
+        // A stream that stays open, as an event stream of a chat does.
+        "/hold" => (200, "text/event-stream", "", ": hold\n\n", true),
         "/no-cors" => (200, "text/event-stream", "", "data: secret\n\n", false),
         "/not-events" => (200, "text/plain", "", "data: x\n\n", false),
         _ => (404, "text/event-stream", "", "data: x\n\n", false),
@@ -219,8 +226,13 @@ fn http(mut stream: TcpStream, path: &str, head: &str) -> std::io::Result<()> {
     )?;
     stream.flush()?;
     if stays {
-        // Until the client closes.
-        let _ = stream.read(&mut [0; 1]);
+        // Until the client is gone. A stream that the page closed ends when the server sends
+        // (the loader's thread waits in a read, ADR 0058 section 5), so the server sends a
+        // comment line now and then, as the servers of event streams do.
+        while stream.write_all(b": ping\n\n").is_ok() && stream.flush().is_ok() {
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        shared.note(format!("eof {path}"));
     }
     Ok(())
 }

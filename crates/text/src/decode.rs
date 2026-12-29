@@ -27,7 +27,7 @@ use std::sync::Arc;
 use crate::error::TextError;
 
 /// The largest web font file that swb decodes.
-pub(crate) const MAX_FONT_FILE_SIZE: usize = 32 << 20;
+pub const MAX_FONT_FILE_SIZE: usize = 32 << 20;
 
 /// The largest decompressed data of a WOFF file (the WOFF 2.0 Brotli
 /// stream, or all WOFF 1.0 tables). Larger files are rejected before

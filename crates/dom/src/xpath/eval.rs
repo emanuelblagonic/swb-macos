@@ -56,10 +56,17 @@ fn attribute(doc: &Document, element: NodeId, index: usize) -> Option<&Attribute
     doc.element(element)?.attributes().get(index)
 }
 
+/// The whitespace that `number()` trims in Chromium (measured): the ASCII
+/// whitespace with `\v` and `\f`, and the characters of bidirectional class
+/// WS (not U+00A0, U+0085 and the format characters).
+fn is_number_space(c: char) -> bool {
+    matches!(c, ' ' | '\t'..='\r' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{205f}' | '\u{3000}')
+}
+
 /// Section 4.4 `number()` of a string: an optional sign, digits with a
 /// point, whitespace around it, and nothing else.
 fn string_to_number(text: &str) -> f64 {
-    let text = text.trim_matches([' ', '\t', '\r', '\n']);
+    let text = text.trim_matches(is_number_space);
     let digits = text.strip_prefix('-').unwrap_or(text);
     let valid = digits.bytes().all(|b| b.is_ascii_digit() || b == b'.')
         && digits.bytes().filter(|&b| b == b'.').count() <= 1
@@ -236,7 +243,10 @@ fn utf16_slice(text: &str, mut inside: impl FnMut(usize) -> bool) -> String {
 
 /// Section 4.4 `round()`: halves go up, and a small negative number to -0.
 fn round(x: f64) -> f64 {
-    if (-0.5..0.0).contains(&x) {
+    if x == 0.0 {
+        // Keeps the sign of zero.
+        x
+    } else if (-0.5..0.0).contains(&x) {
         -0.0
     } else if x.is_finite() {
         (x + 0.5).floor()
@@ -614,8 +624,12 @@ impl<'a> Evaluation<'a> {
                 nodes: vec![cx.node],
                 sorted: true,
             },
+            // The root of an attribute is the attribute (measured).
             Start::Root => NodeSet {
-                nodes: vec![XNode::Tree(self.root(tree_node(cx.node))?)],
+                nodes: vec![match cx.node {
+                    XNode::Attribute(..) => cx.node,
+                    XNode::Tree(node) => XNode::Tree(self.root(node)?),
+                }],
                 sorted: true,
             },
             Start::Filter(expr, predicates) => {
@@ -805,7 +819,9 @@ impl<'a> Evaluation<'a> {
         Ok(out)
     }
 
-    /// The node test (section 2.3).
+    /// The node test (section 2.3). A name test or `*` matches the principal
+    /// node type of the axis: attributes on the `attribute` axis, elements on
+    /// the others.
     fn passes(&self, node: XNode, step: &Step) -> bool {
         let doc = self.doc;
         let node = match node {
@@ -814,20 +830,33 @@ impl<'a> Evaluation<'a> {
                     return false;
                 };
                 // Declarations of namespaces are no attributes.
-                return a.name.ns != ns!(xmlns)
-                    && match &step.test {
-                        Test::Any | Test::AnyName => true,
-                        Test::InNamespace(ns) => *a.name.ns == **ns,
-                        Test::Name(None, name) => {
-                            let html = doc.element(element).is_some_and(ElementData::is_html)
-                                && !doc.is_in_xml_document(element);
-                            a.name.ns == ns!()
-                                && (*a.name.local == **name
-                                    || (html && (*a.name.local).eq_ignore_ascii_case(name)))
-                        }
-                        Test::Name(Some(ns), name) => *a.name.ns == **ns && *a.name.local == **name,
-                        _ => false,
-                    };
+                if a.name.ns == ns!(xmlns) {
+                    return false;
+                }
+                let named = step.axis == Axis::Attribute;
+                return match &step.test {
+                    Test::Any => true,
+                    Test::AnyName => named,
+                    Test::InNamespace(ns) => named && *a.name.ns == **ns,
+                    Test::Name(None, name) => {
+                        // On an HTML element of an HTML document the name of the
+                        // test is lowercased, and the attribute name is not
+                        // (measured: `@Bar` does not find the attribute `Bar`).
+                        let html = doc.element(element).is_some_and(ElementData::is_html)
+                            && !doc.is_in_xml_document(element);
+                        named
+                            && a.name.ns == ns!()
+                            && if html {
+                                *a.name.local == *name.to_ascii_lowercase()
+                            } else {
+                                *a.name.local == **name
+                            }
+                    }
+                    Test::Name(Some(ns), name) => {
+                        named && *a.name.ns == **ns && *a.name.local == **name
+                    }
+                    _ => false,
+                };
             }
             XNode::Tree(node) => node,
         };
@@ -850,15 +879,23 @@ impl<'a> Evaluation<'a> {
             },
             Test::AnyName => element.is_some(),
             Test::InNamespace(ns) => element.is_some_and(|e| *e.name.ns == **ns),
-            Test::Name(Some(ns), name) => {
-                element.is_some_and(|e| *e.name.ns == **ns && *e.name.local == **name)
-            }
-            Test::Name(None, name) => element.is_some_and(|e| {
-                if e.is_html() {
-                    (*e.name.local).eq_ignore_ascii_case(name) && !doc.is_in_xml_document(node)
-                } else {
-                    e.name.ns == ns!() && *e.name.local == **name
-                }
+            Test::Name(prefixed, name) => element.is_some_and(|e| {
+                // In an HTML document the names of HTML elements are compared
+                // without case, and a name without a prefix means the HTML
+                // namespace; elsewhere a name without a prefix means no
+                // namespace, and names are exact (measured).
+                let html_document = !doc.is_in_xml_document(node);
+                let wanted = match prefixed {
+                    Some(ns) => &**ns,
+                    None if html_document => "http://www.w3.org/1999/xhtml",
+                    None => "",
+                };
+                *e.name.ns == *wanted
+                    && if html_document && e.is_html() {
+                        (*e.name.local).eq_ignore_ascii_case(name)
+                    } else {
+                        *e.name.local == **name
+                    }
             }),
         }
     }
@@ -1021,7 +1058,16 @@ impl<'a> Evaluation<'a> {
             Some(value) => ids = self.text(value)?,
             None => {}
         }
-        let root = self.root(tree_node(cx.node))?;
+        // The ids of the document of the context node; of the shadow tree
+        // for a node in one (measured: a detached node sees the ids of its
+        // document).
+        let node = tree_node(cx.node);
+        let root = self.root(node)?;
+        let root = if self.doc.node(root).data.as_shadow_root().is_some() {
+            root
+        } else {
+            self.doc.node_document(node)
+        };
         self.charge(ids.len() / 4)?;
         let mut asked = HashSet::new();
         let mut seen = HashSet::new();
@@ -1049,7 +1095,10 @@ impl<'a> Evaluation<'a> {
     /// `lang()`: the nearest `xml:lang` attribute (not `lang`, measured).
     fn lang(&mut self, wanted: &str, cx: Context) -> Result<bool, Error> {
         let doc = self.doc;
-        let node = tree_node(cx.node);
+        // An attribute has no parent to look at (measured).
+        let XNode::Tree(node) = cx.node else {
+            return Ok(false);
+        };
         let mut language = None;
         for node in std::iter::once(node).chain(doc.ancestors(node)) {
             let attributes = doc.element(node).map_or(&[][..], |e| e.attributes());

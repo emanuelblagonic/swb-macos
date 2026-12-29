@@ -1,21 +1,22 @@
 //! The `FontFace` interface (CSS Font Loading Module Level 3 §2,
-//! <https://drafts.csswg.org/css-font-loading/#fontface-interface>; ADR 0173).
+//! <https://drafts.csswg.org/css-font-loading/#fontface-interface>; ADR 0051 section 13).
 //!
 //! A face comes from an `@font-face` rule (the engine has its descriptors)
 //! or from a script: the object then keeps the descriptors as it reads them
 //! back, and the engine gets their meaning at each change. A constructor
 //! argument that does not parse gives a face with the status `error` and a
-//! rejected promise that counts as handled (measured in Chromium 159).
+//! rejected promise that counts as handled (measured in Chromium 148).
 //!
 //! Departure: the setters of a face of a rule check the value and change
-//! nothing (Chromium changes the face, not the rule).
+//! what the object reads back, but not the matching of text (Chromium
+//! changes the face, not the rule; swb keeps the rule's descriptors).
 
 use std::sync::Arc;
 
 use swb_js::{Gc, Object, Runtime, Tracer, Value, VmResult};
 use swb_style::{FontFace, family_name_text};
 
-use super::{network_error, settle, wait_for};
+use super::{network_error, wait_for};
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{DomStringOrObject, FontFaceDescriptors, FontFaceLoadStatus};
@@ -77,8 +78,9 @@ const INITIAL: [&str; 12] = [
 
 /// What a `FontFace` object stands for.
 enum Origin {
-    /// The face of an `@font-face` rule, by its number.
-    Rule(u32),
+    /// The face of an `@font-face` rule, by its number, with the texts that a
+    /// script set (the descriptors in order, then the family).
+    Rule(u32, Box<[Option<String>; 13]>),
     Script(Box<ScriptFace>),
 }
 
@@ -117,7 +119,7 @@ impl swb_js::GenericData for FaceData {
 
     fn heap_size(&self) -> usize {
         let script = match &self.origin {
-            Origin::Rule(_) => 0,
+            Origin::Rule(..) => 0,
             Origin::Script(face) => {
                 let texts: usize = face.texts.iter().map(String::capacity).sum();
                 size_of::<ScriptFace>() + face.family.capacity() + texts + face.bytes
@@ -130,7 +132,7 @@ impl swb_js::GenericData for FaceData {
 impl FaceData {
     pub(super) fn of_rule(id: u32, key: DocKey) -> FaceData {
         FaceData {
-            origin: Origin::Rule(id),
+            origin: Origin::Rule(id, Box::default()),
             key,
             loaded: None,
         }
@@ -139,7 +141,7 @@ impl FaceData {
     /// The number of the face in the engine.
     pub(super) fn id(&self) -> Option<u32> {
         match &self.origin {
-            Origin::Rule(id) => Some(*id),
+            Origin::Rule(id, _) => Some(*id),
             Origin::Script(face) => face.id,
         }
     }
@@ -222,7 +224,12 @@ fn get(cx: &mut Cx<'_>, this: Platform, descriptor: Descriptor) -> b::Result<Str
     let initial = INITIAL.get(index).copied().unwrap_or_default().to_owned();
     let id = match &data(cx.rt, this)?.origin {
         Origin::Script(face) => return Ok(face.texts.get(index).cloned().unwrap_or(initial)),
-        Origin::Rule(id) => *id,
+        Origin::Rule(id, set) => {
+            if let Some(Some(text)) = set.get(index) {
+                return Ok(text.clone());
+            }
+            *id
+        }
     };
     let Some(info) = info(cx, id)? else {
         return Ok(initial);
@@ -250,9 +257,15 @@ fn set(cx: &mut Cx<'_>, this: Platform, descriptor: Descriptor, value: &str) -> 
     let invalid = || Exception::dom("SyntaxError", invalid_value(value));
     let data = data_mut(cx.rt, this)?;
     let Origin::Script(script) = &mut data.origin else {
-        log::warn!("the setters of a FontFace of an @font-face rule have no effect");
-        let parsed = FontFace::of_script("").set_descriptor(name, value);
-        return parsed.map(drop).ok_or_else(invalid);
+        let text = FontFace::of_script("")
+            .set_descriptor(name, value)
+            .ok_or_else(invalid)?;
+        if let Origin::Rule(_, set) = &mut data.origin
+            && let Some(slot) = set.get_mut(index)
+        {
+            *slot = Some(text);
+        }
+        return Ok(());
     };
     let text = script
         .face
@@ -293,10 +306,14 @@ fn descriptor_values(d: FontFaceDescriptors) -> [String; 12] {
     ]
 }
 
-/// The bytes of the buffer `source`.
-fn buffer_bytes(rt: &mut Runtime, source: Gc<Object>) -> b::Result<Vec<u8>> {
+/// The bytes of the buffer `source`; `None` if there are more than a font
+/// file can have (checked before the copy).
+fn buffer_bytes(rt: &mut Runtime, source: Gc<Object>) -> b::Result<Option<Vec<u8>>> {
     let (buffer, offset, length) = crate::text_codec::byte_range(rt, source)?;
-    Ok(rt.buffer_range(buffer, offset, length)?)
+    if length > swb_text::MAX_FONT_FILE_SIZE {
+        return Ok(None);
+    }
+    Ok(Some(rt.buffer_range(buffer, offset, length)?))
 }
 
 impl g::font_face::FontFaceImpl for WebState {
@@ -337,7 +354,10 @@ impl g::font_face::FontFaceImpl for WebState {
             DomStringOrObject::Object(source) => {
                 of_buffer = true;
                 if error.is_none() {
-                    bytes = buffer_bytes(cx.rt, source)?;
+                    match buffer_bytes(cx.rt, source)? {
+                        Some(copy) => bytes = copy,
+                        None => error = Some("Invalid font data in ArrayBuffer.".to_owned()),
+                    }
                 }
             }
         }
@@ -386,16 +406,26 @@ impl g::font_face::FontFaceImpl for WebState {
     fn family(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
         let id = match &data(cx.rt, this)?.origin {
             Origin::Script(face) => return Ok(face.family.clone()),
-            Origin::Rule(id) => *id,
+            Origin::Rule(id, set) => match set.get(DESCRIPTORS.len()) {
+                Some(Some(family)) => return Ok(family.clone()),
+                _ => *id,
+            },
         };
         Ok(info(cx, id)?.map(|f| f.family).unwrap_or_default())
     }
 
     /// Any text is a family name (measured).
     fn set_family(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
-        if let Origin::Script(script) = &mut data_mut(cx.rt, this)?.origin {
-            script.face.family = Arc::from(value.as_str());
-            script.family = value;
+        match &mut data_mut(cx.rt, this)?.origin {
+            Origin::Script(script) => {
+                script.face.family = Arc::from(value.as_str());
+                script.family = value;
+            }
+            Origin::Rule(_, set) => {
+                if let Some(slot) = set.get_mut(DESCRIPTORS.len()) {
+                    *slot = Some(value);
+                }
+            }
         }
         update(cx, this)
     }
@@ -527,9 +557,9 @@ impl g::font_face::FontFaceImpl for WebState {
             && status_of(cx.rt, Some(id))? == FontFaceStatus::Unloaded
         {
             engine_mut(cx.rt)?.font_faces_load(&[id]);
+            // The page settles the promise in a task after the event
+            // `loading`, also for a `local()` font that loads at once.
             wait_for(cx.rt, this)?;
-            // A `local()` font loads at once.
-            settle(cx.rt)?;
         }
         Ok(promise)
     }

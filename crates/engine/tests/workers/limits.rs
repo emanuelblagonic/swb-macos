@@ -131,6 +131,34 @@ fn a_worker_at_the_heap_limit_ends_alone() {
     });
 }
 
+/// The workers of a page share one canvas budget of 512 MiB (ADR 0071 section 8): 6 workers
+/// that each fill two canvases of 64 MiB get 8 canvases in all, and the bytes of a worker
+/// that ends are free again.
+#[test]
+fn the_workers_share_one_canvas_budget() {
+    with_empty_page(|page| {
+        let source = "let held = 0; for (let i = 0; i < 2; i++) { const o = new OffscreenCanvas(4096, 4096); \
+            const k = o.getContext('2d'); k.fillStyle = '#123'; k.fillRect(0, 0, 4096, 4096); \
+            if (k.getImageData(0, 0, 1, 1).data[3] === 255) { held++; (self.keep ??= []).push(o); } } \
+            postMessage(held); onmessage = () => close()";
+        evaluate_json(
+            page,
+            &format!("var ws = []; for (let i = 0; i < 6; i++) ws.push(mk(`{source}`)); 0"),
+        );
+        until(page, "log.length === 6");
+        assert_eq!(
+            evaluate_json(page, "log.reduce((a, b) => a + b, 0)"),
+            json!(8)
+        );
+        let threads = page.worker_threads();
+        evaluate_json(page, "log = []; ws.forEach((w) => w.postMessage(1)); 0");
+        wait_for_no_thread(&threads);
+        evaluate_json(page, &format!("var after = mk(`{source}`); 0"));
+        until(page, "log.length === 1");
+        assert_eq!(evaluate_json(page, "log[0]"), json!(2));
+    });
+}
+
 /// The code of the timers of all workers counts together: the second worker reaches the
 /// limit of 32 MiB, which ends its task.
 #[test]

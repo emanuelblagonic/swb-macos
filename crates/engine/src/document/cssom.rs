@@ -76,7 +76,7 @@ pub(super) fn is_readable(document: &Url, sheet: &Url, kind: ResponseKind) -> bo
 /// `file:` document and a `data:` sheet count as clean (swb's choice; the
 /// `url` crate gives both opaque origins). A `blob:` sheet that loaded is of the
 /// document's origin (`blobs.rs`).
-fn origin_clean(document: &Url, sheet: &Url) -> bool {
+pub(super) fn origin_clean(document: &Url, sheet: &Url) -> bool {
     match sheet.scheme() {
         "data" | "blob" => true,
         "file" => document.scheme() == "file",

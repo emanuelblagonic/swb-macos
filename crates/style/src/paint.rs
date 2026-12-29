@@ -112,6 +112,7 @@ pub fn copy_paint_properties(from: &ComputedStyle, to: &mut ComputedStyle) {
     to.custom_properties.clone_from(&from.custom_properties);
     // No property: nothing paints or lays it out.
     to.unscripted.clone_from(&from.unscripted);
+    to.set_keywords.clone_from(&from.set_keywords);
 }
 
 /// Copies the inherited paint properties (and the custom properties) of
@@ -125,6 +126,7 @@ pub fn copy_inherited_paint_properties(from: &ComputedStyle, to: &mut ComputedSt
         }
     }
     to.custom_properties.clone_from(&from.custom_properties);
+    to.set_keywords = crate::SetKeywords::inherited(from.set_keywords.as_ref());
 }
 
 /// If `old` and `new` differ only in paint properties (and in no way that
@@ -154,7 +156,8 @@ pub fn paint_change(old: &ComputedStyle, new: &ComputedStyle) -> Option<PaintDel
             || old.text_stroke_color != new.text_stroke_color
             || old.text_fill_color != new.text_fill_color
             || old.text_shadow != new.text_shadow
-            || !same_custom_properties(old, new),
+            || !same_custom_properties(old, new)
+            || old.set_keywords != new.set_keywords,
         colors: old.color != new.color
             || old.border_top_color != new.border_top_color
             || old.border_right_color != new.border_right_color

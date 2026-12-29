@@ -1,6 +1,6 @@
 //! Form-associated custom elements in forms (HTML §4.13.7.3,
 //! <https://html.spec.whatwg.org/multipage/custom-elements.html#form-associated-custom-elements>;
-//! ADR 0173): their submission values, their entries in the entry list, and
+//! the ADR 0035 amendment): their submission values, their entries in the entry list, and
 //! their part of constraint validation. The validity flags and the message
 //! are in the DOM (`swb_dom::ElementInternals`).
 
@@ -8,10 +8,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use swb_dom::{Document, NodeId};
-use swb_web::SubmissionValue;
+use swb_web::{FormDataEntry, SubmissionValue};
 
-use super::encode::{Entry, EntryValue};
-use super::submit::entry_of;
+use super::encode::Entry;
+use super::entry_of;
 use super::{Forms, current_owner, in_datalist};
 
 /// The most bytes of the submission values of a document. At the limit, the
@@ -161,10 +161,11 @@ impl Forms {
             Some(SubmissionValue::Value(value)) => {
                 let name = doc.element(node).and_then(|e| e.attr("name"));
                 if let Some(name) = name.filter(|name| !name.is_empty()) {
-                    entries.push(Entry {
+                    let entry = FormDataEntry {
                         name: name.to_owned(),
-                        value: EntryValue::from(value.clone()),
-                    });
+                        value: value.clone(),
+                    };
+                    entries.push(entry_of(entry));
                 }
             }
             None => {}
@@ -175,12 +176,84 @@ impl Forms {
 #[cfg(test)]
 mod tests {
     use swb_dom::{ElementData, LocalName, NodeData, QualName, ns};
-    use swb_web::FormDataValue;
+    use swb_web::{FormDataEntry, FormDataValue};
 
     use super::*;
 
     fn text(length: usize) -> SubmissionValue {
         SubmissionValue::Value(FormDataValue::Text("x".repeat(length)))
+    }
+
+    /// The entry list of a form has the submission values of its custom elements in tree
+    /// order: a string or a file under the name of the element, the entries of a `FormData` as
+    /// they are; no entry without a name or a value, for a disabled element or for an element
+    /// of another form.
+    #[test]
+    fn the_entry_list_has_the_values_of_custom_elements() {
+        use crate::forms::{FormContext, Submitter, form_entries};
+
+        let html = "<form id=f><x-a id=a name=a></x-a><input name=z value=1>\
+            <fieldset id=fs><x-a id=b name=b></x-a></fieldset><x-a id=c></x-a>\
+            <x-a id=d name=d></x-a></form><form id=g><x-a id=e name=e></x-a></form>\
+            <x-a id=o form=f name=o></x-a>";
+        let mut doc = swb_dom::parse_html(html);
+        let id = |doc: &Document, id: &str| doc.element_by_id(id).unwrap();
+        for name in ["a", "b", "c", "d", "e", "o"] {
+            let node = id(&doc, name);
+            doc.set_form_associated(node, true);
+        }
+        let mut forms = Forms::new(&doc);
+        let value = |text: &str| Some(SubmissionValue::Value(FormDataValue::Text(text.to_owned())));
+        let list = SubmissionValue::Entries(vec![
+            FormDataEntry {
+                name: "p".to_owned(),
+                value: FormDataValue::Text("1".to_owned()),
+            },
+            FormDataEntry {
+                name: "q".to_owned(),
+                value: FormDataValue::Text("2".to_owned()),
+            },
+        ]);
+        for (name, value) in [("a", value("A")), ("b", value("B")), ("c", value("C"))] {
+            assert!(forms.set_custom_value(&doc, id(&doc, name), value));
+        }
+        assert!(forms.set_custom_value(&doc, id(&doc, "d"), Some(list)));
+        assert!(forms.set_custom_value(&doc, id(&doc, "e"), value("E")));
+        assert!(forms.set_custom_value(&doc, id(&doc, "o"), value("O")));
+        let url = swb_net::Url::parse("https://example.test/").unwrap();
+        let entries = |forms: &Forms, doc: &Document| {
+            let cx = FormContext {
+                doc,
+                forms,
+                base_url: &url,
+                document_url: &url,
+                encoding: encoding_rs::UTF_8,
+            };
+            let form = id(doc, "f");
+            let list = form_entries(&cx, form, Submitter::Form);
+            let text = |e: &Entry| match &e.value {
+                super::super::encode::EntryValue::Text(t) => t.clone(),
+                other @ super::super::encode::EntryValue::File { .. } => format!("{other:?}"),
+            };
+            list.iter()
+                .map(|e| format!("{}={}", e.name, text(e)))
+                .collect::<Vec<_>>()
+                .join("&")
+        };
+        assert_eq!(entries(&forms, &doc), "a=A&z=1&b=B&p=1&q=2&o=O");
+        // A disabled fieldset leaves the element out.
+        doc.set_attr(id(&doc, "fs"), "disabled", "").unwrap();
+        let forms = Forms::rebuild(&forms, &doc, &crate::forms::Seeds::default());
+        assert_eq!(entries(&forms, &doc), "a=A&z=1&p=1&q=2&o=O");
+        // The state of a custom element that fails validation.
+        let a = id(&doc, "a");
+        assert!(!custom_is_invalid(&doc, a));
+        assert!(doc.change_internals(a, true, |i| i.validity = 1));
+        assert!(custom_is_invalid(&doc, a));
+        assert!(forms.is_invalid_custom(&doc, a, id(&doc, "f")));
+        assert!(!forms.is_invalid_custom(&doc, a, id(&doc, "g")));
+        doc.set_attr(a, "readonly", "").unwrap();
+        assert!(!custom_is_invalid(&doc, a));
     }
 
     /// The bytes of the values are a running total, and the values of the

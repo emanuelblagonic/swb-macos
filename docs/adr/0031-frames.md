@@ -93,7 +93,7 @@ calls them); frame rendering, input and focus; frames with JavaScript off.
 
 Out of scope, with reasons in section 13: `frame` and `frameset`,
 documents in `object` and `embed`, `window.open` and auxiliary browsing
-contexts, joint session history beyond the top level, `BroadcastChannel`,
+contexts, joint session history beyond the top level, `BroadcastChannel` (done: ADR 0072 section 9),
 workers, CSP, `X-Frame-Options`, the `allow` attribute, lazy loading of
 frames, process isolation.
 
@@ -236,7 +236,7 @@ these decisions and departures:
   `about:blank` inside `appendChild`).
 - The frame's own declarative refresh (`<meta http-equiv=refresh>`, HTML
   "shared declarative refresh steps") navigates the frame at its time of
-  page time; the top-level document still has none (backlog). A frame
+  page time; the top-level document has one since M25 step 1 (ADR 0064). A frame
   document without a script parses to the end at once (no parser in steps)
   with the page's scripting flag.
 - A frame document's `@font-face` rules are not used in 10a: the page's
@@ -299,8 +299,10 @@ these decisions and departures:
   document that starts a navigation is its source. The value is the source's
   URL without fragment and credentials for a target of the source's origin,
   the source's origin with `/` for another one. "Done (feature 14b)" has the
-  rules. swb sends no `Referer` header (unchanged); only the document property
-  is set. The Craigslist storage frame needs it.
+  rules. swb sent no `Referer` header then; since M25 step 1 it sends it, and
+  the value of `document.referrer` of a document that a request made is the
+  header of the last hop of that request (ADR 0064). The Craigslist storage frame
+  needs it.
 - **Storage** (cases `storage-key-*`, `storage-event-*`): a same-origin frame
   shares `localStorage` and `sessionStorage` with its parent; a cross-origin
   one has its own. The key of an area is the origin and, for a frame under
@@ -441,8 +443,8 @@ is compared in `crates/engine/tests/frames/storage.rs`, and a departure has a ro
   `/`, also when they have the source's origin; a reload of `about:blank` gets `""`, and a reload of `srcdoc`
   the origin and `/`. A source with an opaque origin gets `""` (a `file:` page's `srcdoc` and `data:` frames,
   case `referrer-file`). The origin of the response does not count: a sandboxed frame
-  whose URL is of the parent's origin gets the full URL (case `referrer-sandbox`). Not read, and in the
-  backlog with Chromium's values (cases `referrer-policy`, `referrer-policy-header`): the `referrerpolicy`
+  whose URL is of the parent's origin gets the full URL (case `referrer-sandbox`). Read since M25 step 1
+  (ADR 0064; this is what Chromium's cases `referrer-policy`, `referrer-policy-header` measured): the `referrerpolicy`
   attribute (`no-referrer` gives `""`; `origin` and `strict-origin` the origin; `same-origin` the URL for the
   same origin and `""` for another; `unsafe-url` and `no-referrer-when-downgrade` the URL also across
   origins; `origin-when-cross-origin` the URL for the same origin) and the `Referrer-Policy` header of the
@@ -1388,8 +1390,8 @@ list below says where.
   A URL with a host that the URL standard refuses (`http://a b/`): swb throws a
   `SyntaxError`; Chromium navigates to an error page (not in the probe, it would navigate
   the probe's top level in the same-origin control).
-  Not of this feature: `DOMException` has no `stack`, `console.dir` and `console.table`
-  do not exist, `Location` lacks `ancestorOrigins` and `valueOf`, `document.referrer` of
+  Not of this feature: `DOMException` has no `stack` (done: ADR 0066 section 5), `console.dir` and `console.table`
+  do not exist (done in M25 step 3a), `Location` lacks `ancestorOrigins` and `valueOf`, `document.referrer` of
   a frame is empty (feature 14).
 - *Memory.* All functions of a realm cost 11.4 KB of script heap (measured, with the atoms
   of their names), so at most 2.9 MiB at the budget of 256 realms, whatever the number of
@@ -1753,7 +1755,7 @@ moved the registry to the page ("Done (feature 14a)"). Design:
   warning until nothing waits (hostile cases
   `message-port-flood-without-listener-js-on`,
   `post-message-flood-to-self-js-on`).
-- *Departures.* The limits above (Chromium has none); no `BroadcastChannel`;
+- *Departures.* The limits above (Chromium has none); no `BroadcastChannel` (done: ADR 0072 section 9);
   `messageerror` fires only when deserialization fails (only a heap limit
   does today).
 
@@ -1914,7 +1916,7 @@ Chromium's replay (the frame's markup is Chromium's; `compare --js bbc`: pixels 
   heading). The dialog's accordion arrows are 5 px lower than in Chromium: they use
   `vertical-align: top`, which swb's inline layout aligns as `baseline`.
 
-**`BroadcastChannel`** is out (section 13) unless the diagnosis shows
+**`BroadcastChannel`** is out (section 13; done since M27, ADR 0072 section 9) unless the diagnosis shows
 that a target needs it.
 
 ### 8. Input
@@ -2292,7 +2294,7 @@ replaced and destroyed documents return their bytes).
 - `window.open`, `opener` other than `null`, auxiliary browsing
   contexts: swb has one page per process (ADR 0028 section 2).
 - Joint session history (section 2): measured, a backlog item.
-- `BroadcastChannel`, `SharedWorker`, workers: no target need known.
+- `BroadcastChannel` (done: ADR 0072 section 9), `SharedWorker`, workers: no target need known.
 - CSP (`frame-src`, `frame-ancestors`), `X-Frame-Options`: swb implements
   no CSP, and the fixtures do not store these headers. A security
   backlog item (they protect the framed site from clickjacking).
@@ -2303,13 +2305,9 @@ replaced and destroyed documents return their bytes).
 - `credentialless`, fenced frames, `document.domain` effects (a no-op as
   in Chromium), process isolation (all runtimes run on the page thread),
   rendering throttling of hidden frames.
-- The `referrerpolicy` attribute of `iframe` and the `Referrer-Policy` header: the default
-  policy only (no target needs more; Chromium's values are in the cases `referrer-policy`
-  and `referrer-policy-header`, "Done (feature 14b)"). The `document.referrer` of a
-  top-level document that a link opened stays empty.
-  Update (2026-12-23): on macOS swb reads both, and `<meta name=referrer>`,
-  `rel=noreferrer` and the option of `fetch()`, and sends the `Referer` header
-  (`swb_net::SENDS_REFERRER`). A top-level document then has its referrer.
+- The `referrerpolicy` attribute of `iframe` and the `Referrer-Policy` header: read since
+  M25 step 1 (ADR 0064). A top-level document that a link opened in a new tab, or that
+  `window.open()` made, has its `document.referrer` (ADR 0171).
 
 ### 14. Features
 

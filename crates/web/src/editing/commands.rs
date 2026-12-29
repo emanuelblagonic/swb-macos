@@ -2,14 +2,18 @@
 //! `document.designMode` (<https://w3c.github.io/editing/docs/execCommand/>,
 //! <https://html.spec.whatwg.org/multipage/interaction.html#making-entire-documents-editable:-the-designmode-idl-attribute>).
 //!
-//! The commands and their answers are those of Chrome 159 (measured). A
-//! command fires `input` if it changed something, and no `beforeinput`; a
-//! command from a listener of the events of another command does nothing (as
-//! in Chrome). swb lacks the commands of Chrome that no standard names
-//! (`findString`, `transpose`, `print` and others): `queryCommandSupported`
-//! is false for them.
+//! The commands and their answers are those of Chromium 148 (measured). A
+//! command fires `input` if it ran and changed something, or ran on a
+//! selection (a command that finds nothing to change fires too), and no
+//! `beforeinput`; a command from a listener of the events of another command
+//! does nothing (as in Chromium). `copy` and `cut` work after an action of
+//! the user and fire the clipboard events; `paste` returns false (measured).
+//! swb lacks the commands of
+//! Chromium that no standard names (`findString`, `transpose`, `print`,
+//! `pasteAndMatchStyle` and others): `queryCommandSupported` is false for
+//! them.
 
-use swb_dom::{LiveRange, NodeId};
+use swb_dom::NodeId;
 use swb_js::Runtime;
 
 use super::user::{clipboard_event, run};
@@ -70,6 +74,7 @@ fn command(name: &str) -> Option<Command> {
         "justifycenter" => Command::Edit(EditKind::JustifyCenter),
         "justifyright" => Command::Edit(EditKind::JustifyRight),
         "justifyfull" => Command::Edit(EditKind::JustifyFull),
+        "justifynone" => Command::Edit(EditKind::JustifyNone),
         "inserthorizontalrule" => Command::Edit(EditKind::HorizontalRule),
         "insertimage" => Command::Edit(EditKind::Image),
         "undo" => Command::Edit(EditKind::Undo),
@@ -106,9 +111,10 @@ pub(crate) fn exec(cx: &mut Cx<'_>, document: NodeId, name: &str, value: &str) -
 fn perform(rt: &mut Runtime, command: Command, value: &str) -> b::Result<bool> {
     match command {
         Command::Edit(kind) => {
-            // Undo and redo without a history do nothing and answer true.
-            let history = matches!(kind, EditKind::Undo | EditKind::Redo);
-            Ok(edit(rt, kind, value)? || history)
+            // Undo and redo where nothing is editable answer true (measured).
+            let outside = engine_mut(rt)?.edit_target().is_none();
+            Ok(edit(rt, kind, value)?
+                || (outside && matches!(kind, EditKind::Undo | EditKind::Redo)))
         }
         Command::SelectAll => {
             engine_mut(rt)?.select_everything();
@@ -116,11 +122,8 @@ fn perform(rt: &mut Runtime, command: Command, value: &str) -> b::Result<bool> {
             Ok(true)
         }
         Command::Unselect => {
-            if let Some(s) = dom(rt)?.selection() {
-                let end = LiveRange::collapsed_at(s.range.end);
-                dom_mut(rt)?.set_selection(Some(end), false, true);
-                note_document_change(rt)?;
-            }
+            engine_mut(rt)?.unselect_everything();
+            note_document_change(rt)?;
             Ok(true)
         }
         Command::Copy => {
@@ -211,14 +214,19 @@ fn selected_text(rt: &mut Runtime) -> b::Result<String> {
 /// was not canceled.
 fn copy(rt: &mut Runtime, kind: &str) -> b::Result<bool> {
     let (goes_on, items) = clipboard_event(rt, kind, Vec::new())?;
-    let text = if goes_on {
-        selected_text(rt)?
+    let (text, html) = if goes_on {
+        (selected_text(rt)?, None)
     } else {
-        let plain = items.into_iter().find(|(ty, _)| ty == "text/plain");
-        plain.map(|(_, text)| text).unwrap_or_default()
+        let find = |name: &str| {
+            items
+                .iter()
+                .find(|(ty, _)| ty == name)
+                .map(|(_, value)| value.clone())
+        };
+        (find("text/plain").unwrap_or_default(), find("text/html"))
     };
-    if !text.is_empty() {
-        engine_mut(rt)?.write_clipboard(text);
+    if !text.is_empty() || html.is_some() {
+        engine_mut(rt)?.write_clipboard(text, html);
     }
     Ok(goes_on)
 }
@@ -239,6 +247,21 @@ pub(crate) fn enabled(cx: &mut Cx<'_>, document: NodeId, name: &str) -> b::Resul
             !clipboard_event(cx.rt, "beforecut", Vec::new())?.0
                 || engine_mut(cx.rt)?.edit_enabled(EditKind::Cut)
         }
+        Command::SelectAll => {
+            // Not in an empty editing host.
+            match engine_mut(cx.rt)?.edit_target() {
+                Some(target) if !target.control => {
+                    dom(cx.rt)?.node(target.node).first_child().is_some()
+                }
+                _ => true,
+            }
+        }
+        Command::Unselect => {
+            let target = engine_mut(cx.rt)?.edit_target();
+            let selection = dom(cx.rt)?.selection();
+            // A caret outside editable content has nothing to remove.
+            selection.is_some_and(|s| target.is_some() || !s.range.is_collapsed())
+        }
         _ => true,
     })
 }
@@ -248,6 +271,15 @@ pub(crate) fn command_state(cx: &mut Cx<'_>, document: NodeId, name: &str) -> b:
     match command(name).filter(|_| is_current(document)) {
         Some(Command::Edit(kind)) => Ok(engine_mut(cx.rt)?.edit_state(kind).on),
         Some(Command::StyleWithCss) => Ok(engine(cx.rt)?.edit_settings().css),
+        _ => Ok(false),
+    }
+}
+
+/// `queryCommandIndeterm`: some of the selection has the style, not all of
+/// it.
+pub(crate) fn command_indeterm(cx: &mut Cx<'_>, document: NodeId, name: &str) -> b::Result<bool> {
+    match command(name).filter(|_| is_current(document)) {
+        Some(Command::Edit(kind)) => Ok(engine_mut(cx.rt)?.edit_state(kind).mixed),
         _ => Ok(false),
     }
 }
@@ -267,9 +299,9 @@ pub(crate) fn command_value(cx: &mut Cx<'_>, document: NodeId, name: &str) -> b:
     }
 }
 
-/// `queryCommandSupported`.
-pub(crate) fn supported(name: &str) -> bool {
-    command(name).is_some()
+/// `queryCommandSupported`: false for a document that has no window.
+pub(crate) fn supported(document: NodeId, name: &str) -> bool {
+    is_current(document) && command(name).is_some()
 }
 
 /// `designMode`.

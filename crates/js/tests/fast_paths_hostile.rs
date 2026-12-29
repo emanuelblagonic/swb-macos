@@ -124,3 +124,37 @@ fn element_read_loops_end_at_the_deadline() {
         );
     });
 }
+
+/// Loops of element writes to arrays and typed arrays (the fast path of
+/// M25 step 3a) end at the deadline; a write past the end or at a hole,
+/// a typed array whose buffer is detached or shrunk in the loop, and a
+/// frozen array all leave the heap intact.
+#[test]
+fn element_write_loops_end_at_the_deadline() {
+    on_big_stack(|| {
+        let mut rt = runtime_with_heap_limit(64, false);
+        let cases = [
+            "var a = [1, 2, 3, 4]; for (var i = 0; ; i++) { a[i & 3] = i; a[0] = i; }",
+            "var a = [1, , 3]; for (var i = 0; ; i++) { a[1] = i; a[i & 3] = i; if (i > 3) a.length = 3; }",
+            "var t = new Uint8Array(16); for (var i = 0; ; i++) { t[i & 31] = i; t[0] = i * 2.5; }",
+            "var b = new ArrayBuffer(16, { maxByteLength: 64 }); var t = new Uint8Array(b); for (var i = 0; ; i++) { b.resize(i & 1 ? 8 : 40); t[i & 63] = t[i & 7] + 1; }",
+            "var b = new ArrayBuffer(8); var t = new Uint8Array(b); b.transfer(); for (var i = 0; ; i++) { t[i & 7] = i; t[0]; }",
+            "var f = Object.freeze([1, 2]); for (var i = 0; ; i++) { f[i & 3] = i; f[0] = 5; }",
+            "var p = new Proxy([1, 2], {}); for (var i = 0; ; i++) { p[i & 3] = i; }",
+        ];
+        for source in cases {
+            let (result, elapsed) = eval_within(&mut rt, source, DEADLINE);
+            assert_eq!(
+                result,
+                Err(ScriptError::Terminated(Termination::TimeLimit)),
+                "{source}"
+            );
+            assert!(elapsed < Duration::from_secs(3), "{source}: {elapsed:?}");
+            assert_clean(&rt);
+        }
+        assert_eq!(
+            rt.eval("var z = [1]; z[0] = 2; z[0] === 2").ok(),
+            Some(Value::Bool(true))
+        );
+    });
+}

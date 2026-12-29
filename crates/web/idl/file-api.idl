@@ -15,7 +15,8 @@
 //   converts them as the standard says.
 // - `Blob.stream()` came in M22 step 5.3 (ADR 0058), in chunks of 64 KiB;
 //   `FileReaderSync` and `File.lastModifiedDate` (Chromium has
-//   it, deprecated) are missing; `webkitRelativePath` is `""`.
+//   it, deprecated) are missing; `FileList` is there for `DataTransfer.files`
+//   only (always empty; M27 step 6); `webkitRelativePath` is `""`.
 // - `Blob.bytes()` is in the standard since 2024; Chromium has it.
 // - `URL.createObjectURL` and `revokeObjectURL` are partial interface URL
 //   here; `createObjectURL` takes a `Blob` or a `MediaSource` (the partial
@@ -62,8 +63,8 @@ dictionary FilePropertyBag : BlobPropertyBag {
 
 [Exposed=(Window,Worker)]
 interface FileList {
-  getter File? item(unsigned long index);
   readonly attribute unsigned long length;
+  getter File? item(unsigned long index);
 };
 
 [Exposed=(Window,Worker)]

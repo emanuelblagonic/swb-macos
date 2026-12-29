@@ -32,7 +32,7 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
         "shadow-root-interface",
         7,
         r#""activeElement,adoptedStyleSheets,clonable,constructor,delegatesFocus,elementFromPoint,elementsFromPoint,fullscreenElement,getAnimations,getHTML,host,innerHTML,mode,onslotchange,pointerLockElement,serializable,setHTMLUnsafe,slotAssignment,styleSheets""#,
-        "`ShadowRoot` lacks the members that ADR 0036 section 9 leaves out of M10 (`fullscreenElement` came with M15 step 5, `pointerLockElement` with M23 step 7a)",
+        "`ShadowRoot` lacks the members that ADR 0036 section 9 leaves out of M10 (`fullscreenElement` came with M15 step 5, `pointerLockElement` with M23 step 7a, `getHTML` and `setHTMLUnsafe` with M26 step 6; still missing: `customElementRegistry`, `getSelection`, `pictureInPictureElement`, `setHTML`)",
     ),
     (
         "navigator-plugins",

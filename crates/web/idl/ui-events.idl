@@ -22,8 +22,10 @@
 // - `keyCode` and `charCode` are `long` (Chromium returns -1 for -1; the
 //   specification says unsigned long).
 // - `sourceCapabilities` (UIEvent, from the UI Events Working Group's
-//   Input Device Capabilities) is `object?` and always null: swb has no
-//   InputDeviceCapabilities.
+//   Input Device Capabilities) is `object?` and always null (swb has no
+//   InputDeviceCapabilities). `dataTransfer` of InputEvent is a
+//   DataTransfer (M27 step 6, ADR 0073).
+//   `getTargetRanges` returns `StaticRange` objects (ADR 0073).
 // - MouseEvent and WheelEvent are in pointer-events.idl (the specification
 //   moved them there), TextEvent is the legacy interface of section 8.4.
 

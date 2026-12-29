@@ -61,8 +61,9 @@ pub(crate) struct ScriptRequests {
     /// An edit or a movement of the caret in editable content: the caret
     /// scrolls into view when the task ends.
     pub(crate) reveal_caret: bool,
-    /// The text that `document.execCommand('copy')` puts on the clipboard.
-    pub(crate) clipboard: Option<String>,
+    /// The text that `document.execCommand('copy')` and `('cut')` put on the
+    /// clipboard: the text and the markup.
+    pub(crate) clipboard: Option<(String, Option<String>)>,
     /// The changes of the session history that scripts made
     /// (`pushState()`, `replaceState()`, navigations to a fragment), in
     /// order; the page applies them before it acts on `navigation` and

@@ -256,6 +256,14 @@ impl<'a> Lines<'a> {
         })
     }
 
+    /// The offsets of the ends of line `line`.
+    pub(crate) fn ends(&self, line: usize) -> Option<(usize, usize)> {
+        let items = self.items(line);
+        let from = items.iter().map(|i| i.from).min()?;
+        let to = items.iter().map(|i| i.to).max()?;
+        Some((from, to))
+    }
+
     /// The offset on line `line` that is nearest to `x`.
     pub(crate) fn offset_at(&self, paragraph: &Paragraph, line: usize, x: f32) -> Option<usize> {
         let distance = |r: &Rect| (r.x - x).max(x - r.x - r.width).max(0.0);
@@ -271,14 +279,6 @@ impl<'a> Lines<'a> {
             None if x > item.rect.x + item.rect.width / 2.0 => Some(item.to),
             None => Some(item.from),
         }
-    }
-
-    /// The offsets of the ends of line `line`.
-    pub(crate) fn ends(&self, line: usize) -> Option<(usize, usize)> {
-        let items = self.items(line);
-        let from = items.iter().map(|i| i.from).min()?;
-        let to = items.iter().map(|i| i.to).max()?;
-        Some((from, to))
     }
 }
 

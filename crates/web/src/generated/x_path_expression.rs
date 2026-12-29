@@ -9,8 +9,8 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `XPathExpression`.
 pub trait XPathExpressionImpl: b::Host {
-    /// `XPathResult evaluate(any contextNode, optional unsigned short type, optional XPathResult? result)`.
-    fn evaluate(cx: &mut b::Cx<'_>, this: b::Platform, context_node: swb_js::Value, type_: u16, result: Option<b::Platform>) -> b::Result<swb_js::Gc<swb_js::Object>>;
+    /// `XPathResult evaluate(any contextNode, optional unsigned short type, optional object? result)`.
+    fn evaluate(cx: &mut b::Cx<'_>, this: b::Platform, context_node: swb_js::Value, type_: u16, result: Option<swb_js::Gc<swb_js::Object>>) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
 }
 
@@ -23,7 +23,7 @@ fn op_evaluate<H: XPathExpressionImpl>(rt: &mut swb_js::Runtime, call: &swb_js::
         let v = rt.arg(call, 1);
         let a1 = if v.is_undefined() { 0 } else { b::convert::unsigned_short(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(1))? };
         let v = rt.arg(call, 2);
-        let a2 = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::platform(rt, v, super::X_PATH_RESULT, "XPathResult").map(Some) }).map_err(|e| e.argument(2))? };
+        let a2 = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::object(v).map(Some) }).map_err(|e| e.argument(2))? };
         let result = <H as XPathExpressionImpl>::evaluate(&mut b::Cx::new(rt, call, super::X_PATH_EXPRESSION), this, a0, a1, a2)?;
         Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
     })

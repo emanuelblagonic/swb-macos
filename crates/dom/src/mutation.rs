@@ -191,7 +191,7 @@ impl Document {
         // also": the inert document of an XML document is an XML document.
         if self.xml_documents.contains_key(&doc) {
             let kind = crate::XmlDocument {
-                content_type: "application/xml",
+                content_type: "application/xml".to_owned(),
                 plain: true,
             };
             self.xml_documents.insert(inert, kind);
@@ -386,6 +386,9 @@ impl Document {
     #[inline]
     pub(crate) fn record(&mut self, change: &Change<'_>) {
         self.generation += 1;
+        if self.tree_versions.is_watching() {
+            self.note_tree_version(change);
+        }
         if matches!(change, Change::Children { .. }) {
             self.structure_generation += 1;
         }
@@ -1137,6 +1140,10 @@ impl Document {
         let length = text.len();
         let document = self.node_document(node);
         let new_node = self.create_node_in(document, NodeData::Text(tail))?;
+        // Chromium splits a `CDATASection` into two (measured).
+        if self.is_cdata_section(node) {
+            self.mark_cdata_section(new_node);
+        }
         // Without a parent the standard moves no boundary point: the truncation
         // clamps them.
         if self.parent(node).is_some() {
@@ -1164,6 +1171,12 @@ impl Document {
         text.push_str(data);
         self.text_bytes += data.len();
         self.generation += 1;
+        if self.tree_versions.is_watching() {
+            self.note_tree_version(&Change::Text {
+                node,
+                old_value: None,
+            });
+        }
         if self.journaling {
             self.journal.record(&Change::Text {
                 node,

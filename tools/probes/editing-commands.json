@@ -1,0 +1,11036 @@
+{
+ "javascript": true,
+ "html_file": "crates/engine/tests/editing/page.html",
+ "cases": [
+  {
+   "name": "commands-0000",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0001",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0002",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0003",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"strikeThrough\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0004",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"subscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0005",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"superscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0006",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0007",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0008",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0009",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0010",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0011",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0012",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyFull\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0013",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0014",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0015",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0016",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0017",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0018",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"#123456\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0019",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"rgba(1,2,3,.5)\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0020",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"zzz\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0021",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"yellow\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0022",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"hiliteColor\", false, \"yellow\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0023",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"Arial Black\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0024",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"5\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0025",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"20px\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0026",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"9\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0027",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"+1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0028",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://x/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0029",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0030",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0031",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"<h2>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0032",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"blockquote\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0033",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"span\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0034",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"a.png\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0035",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>y\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0036",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0037",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0038",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0039",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0040",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0041",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0042",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<b>b|</b>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0043",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<b>[b]</b>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0044",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<b>b[c]d</b>e</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0045",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a<b>bcd</b>e]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0046",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b</p><p>c]d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0047",
+   "steps": [
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0048",
+   "steps": [
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0049",
+   "steps": [
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"blue\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0050",
+   "steps": [
+    {
+     "eval": "put(\"<p><span style=\\\"font-weight:bold\\\">a[b]c</span></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0051",
+   "steps": [
+    {
+     "eval": "put(\"<p><strong>[b]</strong></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0052",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a[b]c</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0053",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, true)"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"strikeThrough\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"5\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"Foo\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"lime\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, false)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0054",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, true)"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, false)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0055",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<u>[b]</u></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0056",
+   "steps": [
+    {
+     "eval": "put(\"<p><u>a[b]c</u></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0057",
+   "steps": [
+    {
+     "eval": "put(\"<p><u>a<b>[b]</b>c</u></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0058",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=\\\"http://q/\\\">a[b]c</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0059",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=\\\"http://q/\\\">a|c</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0060",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=\\\"http://q/\\\">[b]</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://z/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0061",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://z/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0062",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a<b>b</b>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://z/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0063",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b</p><p>c]d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://z/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0064",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a<b>b</b><i>c</i><font color=red>d</font><span style=\\\"color:red\\\">e</span><a href=x>f</a>]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0065",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0066",
+   "steps": [
+    {
+     "eval": "put(\"a[b<br>c]d\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0067",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b</p><p>c]d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0068",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"p\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0069",
+   "steps": [
+    {
+     "eval": "put(\"<blockquote><p>a|b</p></blockquote>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0070",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0071",
+   "steps": [
+    {
+     "eval": "put(\"<p class=k>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0072",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0073",
+   "steps": [
+    {
+     "eval": "put(\"a[b<br>c]d\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0074",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b</p><p>c]d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0075",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0076",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0077",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><li>b|</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0078",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><li>b|</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0079",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li></ul><p>b|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0080",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li><li>b]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0081",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li><li>b]</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0082",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0083",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0084",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0085",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0086",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b</p><p>c]d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0087",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b</p><p>c]d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0088",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><li>b|</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0089",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|</li><li>b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0090",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><ul><li>b|</li></ul></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0091",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><li>b|</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0092",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a<ul><li>b|</li></ul></li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0093",
+   "steps": [
+    {
+     "eval": "put(\"<blockquote>ab|</blockquote>\")"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0094",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0095",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b</p><p>c]d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0096",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0097",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0098",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0099",
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0100",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0101",
+   "steps": [
+    {
+     "eval": "put(\"|\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0102",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, \"id1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0103",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"a.png\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0104",
+   "steps": [
+    {
+     "eval": "put(\"\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, \"\")"
+    },
+    {
+     "type": "ab"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, \"\")"
+    },
+    {
+     "type": "c"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0105",
+   "steps": [
+    {
+     "eval": "put(\"<p>|<br></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, \"\")"
+    },
+    {
+     "type": "a"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "b"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0106",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, \"\")"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "b"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0107",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, \"\")"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, \"\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0108",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0109",
+   "steps": [
+    {
+     "eval": "put(\"<h1>|<br></h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, \"\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0110",
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"u\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0111",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<i>x</i>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0112",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li><li>y</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0113",
+   "steps": [
+    {
+     "eval": "put(\"<p>ab|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0114",
+   "steps": [
+    {
+     "eval": "put(\"<p>|ab</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0115",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0116",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<h1>x</h1>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0117",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x<div>y</div>z\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0118",
+   "steps": [
+    {
+     "eval": "put(\"<p>|<br></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<h1>x</h1><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0119",
+   "steps": [
+    {
+     "eval": "put(\"<p>|<br></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0120",
+   "steps": [
+    {
+     "eval": "put(\"\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0121",
+   "steps": [
+    {
+     "eval": "put(\"\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<table><tr><td>x</table>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0122",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<table><tr><td>x</table>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0123",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<script>1</script><img src=x onerror=1>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0124",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<hr>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0125",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \" x \")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0126",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li><li>y</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0127",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>|<br></li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0128",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<a href=u>k</a>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0129",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<span style=\\\"color:red\\\">k</span>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0130",
+   "steps": [
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"5\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0131",
+   "steps": [
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"Foo\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0132",
+   "steps": [
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"blue\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0133",
+   "steps": [
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"blue\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0134",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>a</b>[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0135",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]<b>c</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0136",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a<i>b</i>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0137",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<b>c]d</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0138",
+   "steps": [
+    {
+     "eval": "put(\"<p><i>[ab</i>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0139",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p><i>b</i>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0140",
+   "steps": [
+    {
+     "eval": "put(\"<p><u>a<b>b[c]</b>d</u></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0141",
+   "steps": [
+    {
+     "eval": "put(\"<p><span style=\\\"font-weight:bold;color:red\\\">a[b]c</span></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0142",
+   "steps": [
+    {
+     "eval": "put(\"<p><font color=red size=5>a[b]c</font></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"blue\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0143",
+   "steps": [
+    {
+     "eval": "put(\"<p><sub>[b]</sub></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"superscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0144",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a<br>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0145",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a<img src=x>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0146",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p>\\n<p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0147",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=x>[a]</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0148",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=x>a[b]c</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"y\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0149",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<a href=x>c]d</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"y\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0150",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<a href=x>c]d</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0151",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li><li>b]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0152",
+   "steps": [
+    {
+     "eval": "put(\"a[b<p>c]d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0153",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b</p><p>c]d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0154",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0155",
+   "steps": [
+    {
+     "eval": "put(\"<h1>[ab]</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0156",
+   "steps": [
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"5\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"3\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0157",
+   "steps": [
+    {
+     "eval": "put(\"<p>[ab]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"black\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0158",
+   "steps": [
+    {
+     "eval": "put(\"a|b<br>c\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0159",
+   "steps": [
+    {
+     "eval": "put(\"a|b<p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0160",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li><li>b]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"p\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0161",
+   "steps": [
+    {
+     "eval": "put(\"<div><p>a|</p></div>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"div\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0162",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a[b</h1><p>c]d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"p\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0163",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0164",
+   "steps": [
+    {
+     "eval": "put(\"<div>a|<br>b</div>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0165",
+   "steps": [
+    {
+     "eval": "put(\"a|<br>b\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0166",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0167",
+   "steps": [
+    {
+     "eval": "put(\"<div>a|b</div>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0168",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0169",
+   "steps": [
+    {
+     "eval": "put(\"|\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0170",
+   "steps": [
+    {
+     "eval": "put(\"<p>|<br></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0171",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|</li></ul><p>b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0172",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li><p>a|</p></li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0173",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a<ul><li>b|</li></ul></li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0174",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|<ul><li>b</li></ul></li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0175",
+   "steps": [
+    {
+     "eval": "put(\"<ol><li>a</li></ol><p>b|</p><ol><li>c</li></ol>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0176",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li></ul><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0177",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li></ul><ol><li>b]</li></ol>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0178",
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>a|</td></tr></table>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0179",
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>a|</td></tr></table>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0180",
+   "steps": [
+    {
+     "eval": "put(\"a<br>b|<br>c\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0181",
+   "steps": [
+    {
+     "eval": "put(\"<blockquote style=\\\"margin: 0 0 0 40px; border: none; padding: 0px;\\\"><p>a</p><p>b|</p><p>c</p></blockquote>\")"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0182",
+   "steps": [
+    {
+     "eval": "put(\"<blockquote style=\\\"margin: 0 0 0 40px; border: none; padding: 0px;\\\"><p>a</p></blockquote><p>b|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0183",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li><li>b]</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0184",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li><li>b]</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0185",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><li>b|</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0186",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><ul><li>b</li></ul><li>c|</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0187",
+   "steps": [
+    {
+     "eval": "put(\"<ol><li>a<ol><li>b|</li><li>c</li></ol></li></ol>\")"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0188",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:center\\\">[a</p>b]\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0189",
+   "steps": [
+    {
+     "eval": "put(\"a<br>b|<br>c\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0190",
+   "steps": [
+    {
+     "eval": "put(\"<div><p>a|</p></div>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0191",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0192",
+   "steps": [
+    {
+     "eval": "put(\"a|\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0193",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0194",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"a.png\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0195",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0196",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0197",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0198",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b</p><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0199",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b</p><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0200",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b</p><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0201",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p><b>b</b></p><p>c]</p><p>d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0202",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p><b>b</b></p><p>c]</p><p>d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0203",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p><b>b</b></p><p>c]</p><p>d</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0204",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0205",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0206",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0207",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0208",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0209",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0210",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0211",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0212",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0213",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0214",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0215",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0216",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0217",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0218",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0219",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"strikeThrough\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0220",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"strikeThrough\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0221",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"strikeThrough\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0222",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"strikeThrough\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0223",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"strikeThrough\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0224",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"subscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0225",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"subscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0226",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"subscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0227",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"subscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0228",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"subscript\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0229",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"superscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0230",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"superscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0231",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"superscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0232",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"superscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0233",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"superscript\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0234",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0235",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0236",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0237",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0238",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0239",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"#00ff00\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0240",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"#00ff00\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0241",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"#00ff00\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0242",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"#00ff00\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0243",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"#00ff00\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0244",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"hiliteColor\", false, \"yellow\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0245",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"hiliteColor\", false, \"yellow\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0246",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"hiliteColor\", false, \"yellow\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0247",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"hiliteColor\", false, \"yellow\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0248",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"hiliteColor\", false, \"yellow\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0249",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"serif\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0250",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"serif\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0251",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"serif\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0252",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"serif\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0253",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"serif\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0254",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"5\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0255",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"5\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0256",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"5\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0257",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"5\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0258",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"5\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0259",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0260",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b<i>c]d</i></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0261",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>[a]</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0262",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0263",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0264",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0265",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0266",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"blue\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0267",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"false\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0268",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"font-weight:bold\\\">[b]</span>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0269",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"font-weight:bold\\\">[b]</span>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0270",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"font-weight:700;color:red\\\">[b]</span>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0271",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"font-style:italic\\\">[b]</span>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0272",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"text-decoration:underline\\\">[b]</span>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0273",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"text-decoration:underline\\\">[b]</span>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0274",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style=\\\"color:blue\\\">[b]</span>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0275",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<font color=\\\"blue\\\">[b]</font>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0276",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<font color=\\\"blue\\\">[b]</font>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0277",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<font size=2>[b]</font>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"5\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0278",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<font face=serif>[b]</font>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"monospace\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0279",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b</p><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"rgb(1, 2, 3)\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0280",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b</p><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"7\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0281",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li><li>b]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0282",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li><li>b]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0283",
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>[a</td><td>b]</td></tr></table>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0284",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"#abc\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0285",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"#aabbcc\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0286",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"rgba(1, 2, 3, 0.5)\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0287",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"hsl(0, 100%, 50%)\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0288",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"transparent\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0289",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"nocolor\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0290",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0291",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0292",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"backColor\", false, \"transparent\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0293",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"hiliteColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"hiliteColor\", false, \"blue\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0294",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0295",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"0\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0296",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"8\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0297",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"+2\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0298",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"-2\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0299",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"20px\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0300",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontSize\", false, \"large\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0301",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"Arial\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0302",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"Times New Roman\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0303",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"a, b\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0304",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0305",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"styleWithCSS\", false, \"true\")"
+    },
+    {
+     "eval": "document.execCommand(\"fontName\", false, \"Times New Roman\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0306",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"subscript\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"superscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0307",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"superscript\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"subscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0308",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"subscript\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"subscript\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0309",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"strikeThrough\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0310",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<b>b[c]d</b>e</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0311",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<a href=x>b[c]d</a>e</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0312",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<span style='color:red'>b[c]d</span>e</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0313",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<code>b[c]d</code>e</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0314",
+   "steps": [
+    {
+     "eval": "put(\"<p style='color:red'>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0315",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a<b>b</b>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0316",
+   "steps": [
+    {
+     "eval": "put(\"<h1>[a<b>b</b>c]</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"removeFormat\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0317",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "type": "x"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "type": "y"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    },
+    {
+     "type": "z"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0318",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"italic\", false, null)"
+    },
+    {
+     "type": "x"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "y"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0319",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "type": "x"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"blue\")"
+    },
+    {
+     "type": "y"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0320",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0321",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0322",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "type": "x"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0323",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"redo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0324",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0325",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "key": "Control+b"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0326",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>a[b]c</b></p>\")"
+    },
+    {
+     "key": "Control+b"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0327",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0328",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "key": "Control+b"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0329",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "key": "Control+i"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0330",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>a[b]c</b></p>\")"
+    },
+    {
+     "key": "Control+i"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0331",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "key": "Control+i"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0332",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "key": "Control+i"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0333",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "key": "Control+u"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0334",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>a[b]c</b></p>\")"
+    },
+    {
+     "key": "Control+u"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0335",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "key": "Control+u"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0336",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "key": "Control+u"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0337",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "key": "Control+b"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0338",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "type": "x"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "type": "y"
+    },
+    {
+     "key": "Control+i"
+    },
+    {
+     "type": "z"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0339",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "key": "Control+z"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0340",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "key": "Control+b"
+    },
+    {
+     "key": "Control+i"
+    },
+    {
+     "key": "Control+u"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "key": "Control+z"
+    },
+    {
+     "key": "Control+Shift+z"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0341",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "key": "Control+B"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0342",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"p\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0343",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"P\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0344",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"<p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0345",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0346",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"H2\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0347",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h3\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0348",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h4\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0349",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h5\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0350",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h6\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0351",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"blockquote\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0352",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"pre\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0353",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"address\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0354",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"div\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0355",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"span\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0356",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"ul\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0357",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"li\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0358",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"dd\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0359",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"dt\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0360",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"article\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0361",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"section\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0362",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"nope\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0363",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0364",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"<blockquote>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0365",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"<H1>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0366",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"<h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0367",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0368",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"heading\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0369",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"body\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0370",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0371",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0372",
+   "steps": [
+    {
+     "eval": "put(\"a[b]c\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"blockquote\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0373",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"p\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0374",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0375",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h2\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0376",
+   "steps": [
+    {
+     "eval": "put(\"<blockquote>a|b</blockquote>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"p\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0377",
+   "steps": [
+    {
+     "eval": "put(\"<pre>a|b</pre>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"p\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0378",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"pre\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0379",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"address\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0380",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"blockquote\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0381",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"pre\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0382",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"blockquote\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0383",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"defaultParagraphSeparator\", false, \"p\")"
+    },
+    {
+     "key": "Enter"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0384",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"defaultParagraphSeparator\", false, \"div\")"
+    },
+    {
+     "key": "Enter"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0385",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"defaultParagraphSeparator\", false, \"p\")"
+    },
+    {
+     "key": "Enter"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0386",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"defaultParagraphSeparator\", false, \"p\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertParagraph\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0387",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"defaultParagraphSeparator\", false, \"P\")"
+    },
+    {
+     "key": "Enter"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0388",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"defaultParagraphSeparator\", false, \"br\")"
+    },
+    {
+     "key": "Enter"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0389",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"defaultParagraphSeparator\", false, \"p\")"
+    },
+    {
+     "eval": "document.execCommand(\"formatBlock\", false, \"h1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0390",
+   "steps": [
+    {
+     "eval": "put(\"a[b]c\")"
+    },
+    {
+     "eval": "document.execCommand(\"defaultParagraphSeparator\", false, \"p\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0391",
+   "steps": [
+    {
+     "eval": "put(\"a[b]c\")"
+    },
+    {
+     "eval": "document.execCommand(\"defaultParagraphSeparator\", false, \"p\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0392",
+   "steps": [
+    {
+     "eval": "put(\"a[b]c\")"
+    },
+    {
+     "eval": "document.execCommand(\"defaultParagraphSeparator\", false, \"p\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0393",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:center\\\">[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyNone\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0394",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:center\\\">[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0395",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:center\\\">[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0396",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:center\\\">[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0397",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:center\\\">[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyFull\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0398",
+   "steps": [
+    {
+     "eval": "put(\"<p align=center>[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyNone\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0399",
+   "steps": [
+    {
+     "eval": "put(\"<p align=center>[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0400",
+   "steps": [
+    {
+     "eval": "put(\"<p align=center>[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0401",
+   "steps": [
+    {
+     "eval": "put(\"<p align=center>[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0402",
+   "steps": [
+    {
+     "eval": "put(\"<p align=center>[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyFull\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0403",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">a|</p><p>b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyNone\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0404",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">a|</p><p>b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0405",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">a|</p><p>b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0406",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">a|</p><p>b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0407",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">a|</p><p>b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyFull\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0408",
+   "steps": [
+    {
+     "eval": "put(\"<div style=\\\"text-align:justify\\\">a[b</div><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyNone\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0409",
+   "steps": [
+    {
+     "eval": "put(\"<div style=\\\"text-align:justify\\\">a[b</div><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0410",
+   "steps": [
+    {
+     "eval": "put(\"<div style=\\\"text-align:justify\\\">a[b</div><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0411",
+   "steps": [
+    {
+     "eval": "put(\"<div style=\\\"text-align:justify\\\">a[b</div><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0412",
+   "steps": [
+    {
+     "eval": "put(\"<div style=\\\"text-align:justify\\\">a[b</div><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyFull\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0413",
+   "steps": [
+    {
+     "eval": "put(\"a[b]c\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyNone\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0414",
+   "steps": [
+    {
+     "eval": "put(\"a[b]c\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0415",
+   "steps": [
+    {
+     "eval": "put(\"a[b]c\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0416",
+   "steps": [
+    {
+     "eval": "put(\"a[b]c\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0417",
+   "steps": [
+    {
+     "eval": "put(\"a[b]c\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyFull\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0418",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyNone\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0419",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0420",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0421",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0422",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyFull\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0423",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyNone\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0424",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0425",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0426",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0427",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyFull\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0428",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">[a</p><p style=\\\"text-align:center\\\">b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyNone\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0429",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">[a</p><p style=\\\"text-align:center\\\">b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0430",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">[a</p><p style=\\\"text-align:center\\\">b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0431",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">[a</p><p style=\\\"text-align:center\\\">b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0432",
+   "steps": [
+    {
+     "eval": "put(\"<p style=\\\"text-align:right\\\">[a</p><p style=\\\"text-align:center\\\">b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyFull\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0433",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0434",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0435",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0436",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyRight\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"justifyLeft\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0437",
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>a|</td></tr></table>\")"
+    },
+    {
+     "eval": "document.execCommand(\"justifyCenter\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0438",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://x/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0439",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0440",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0441",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"javascript:alert(1)\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0442",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"a b\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0443",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"  http://x/  \")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0444",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"#top\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0445",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"mailto:a@b\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0446",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://x/?a=1&b=2\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0447",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"\\\"x\\\"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0448",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"<b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0449",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://x/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0450",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://x/\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0451",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://x/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0452",
+   "steps": [
+    {
+     "eval": "put(\"<p>a<b>[b</b>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://x/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0453",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>a[b]c</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://x/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0454",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>a[b</a>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"http://x/\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0455",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>a[b]c</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0456",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>a[b</a>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0457",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>a|b</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0458",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>[a</a><a href=z>b]</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0459",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y name=n>[a]</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0460",
+   "steps": [
+    {
+     "eval": "put(\"<p><a name=n>[a]</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0461",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y><b>[a]</b></a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unlink\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0462",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>[a]</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"createLink\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0463",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>a|b</a></p>\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0464",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>a|b</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0465",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a<a href=y>b</a>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0466",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a<a href=y>b</a>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0467",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>a[b]c</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"foreColor\", false, \"red\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0468",
+   "steps": [
+    {
+     "eval": "put(\"<p><a href=y>a[b]c</a></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"underline\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0469",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"x.png\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0470",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0471",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"http://x/a.png?a=1&b=2\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0472",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"\\\"x\\\"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0473",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"javascript:1\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0474",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"data:image/png;base64,AAAA\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0475",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"x.png\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0476",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"x.png\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0477",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"x.png\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0478",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertImage\", false, \"x.png\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0479",
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>a|</td></tr></table>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0480",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0481",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0482",
+   "steps": [
+    {
+     "eval": "put(\"<pre>a|b</pre>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0483",
+   "steps": [
+    {
+     "eval": "put(\"<blockquote><p>a|b</p></blockquote>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0484",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>a|b</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0485",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0486",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    },
+    {
+     "key": "Backspace"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0487",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHorizontalRule\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0488",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0489",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0490",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b</p><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0491",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b</p><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0492",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b</p><p>c]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0493",
+   "steps": [
+    {
+     "eval": "put(\"<p>a</p><p>[b]</p><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0494",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><li>[b]</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertUnorderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0495",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><li>[b]</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0496",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><li>[b]</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0497",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><li>[b]</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0498",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>[a</li><li>b</li><li>c]</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0499",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a</li><li>[b]</li><li>c</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0500",
+   "steps": [
+    {
+     "eval": "put(\"<ol><li>a</li><li>b|</li></ol>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0501",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0502",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0503",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0504",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0505",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0506",
+   "steps": [
+    {
+     "eval": "put(\"<div>a|b</div>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0507",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0508",
+   "steps": [
+    {
+     "eval": "put(\"<blockquote><p>a|b</p></blockquote>\")"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0509",
+   "steps": [
+    {
+     "eval": "put(\"<blockquote><p>[a</p><p>b]</p></blockquote>\")"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0510",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"outdent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0511",
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>a|</td></tr></table>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0512",
+   "steps": [
+    {
+     "eval": "put(\"<p dir=rtl>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0513",
+   "steps": [
+    {
+     "eval": "put(\"<p style='margin-left:20px'>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"indent\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0514",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0515",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0516",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0517",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0518",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0519",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<div>x</div>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0520",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li><li>y</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0521",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<li>x</li>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0522",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<h1>x</h1>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0523",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<br>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0524",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<br><br>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0525",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x<br>y\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0526",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<table><tr><td>x</td></tr></table>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0527",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<tr><td>x</td></tr>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0528",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<td>x</td>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0529",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<img src=x>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0530",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<hr>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0531",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<a href=x>x</a>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0532",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<span style='color:red'>x</span>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0533",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<font color=red>x</font>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0534",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<script>window.RAN=1</script>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0535",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<img src=x onerror='window.RAN=1'>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0536",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<a href='javascript:1' onclick='1'>x</a>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0537",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<style>p{color:red}</style>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0538",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<link rel=stylesheet href=x>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0539",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<meta charset=x>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0540",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<title>t</title>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0541",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<base href=x>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0542",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<iframe src=x></iframe>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0543",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<iframe srcdoc='<p>x'></iframe>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0544",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<object data=x></object>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0545",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<embed src=x>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0546",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<svg><circle/></svg>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0547",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<svg onload='window.RAN=1'></svg>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0548",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<math><mi>x</mi></math>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0549",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<input value=x>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0550",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<button>x</button>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0551",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<select><option>x</select>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0552",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<textarea>x</textarea>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0553",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<form><input></form>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0554",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<video src=x></video>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0555",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<audio src=x></audio>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0556",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<canvas></canvas>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0557",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<template><p>x</p></template>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0558",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<!--c-->x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0559",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<!--c-->\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0560",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<noscript>x</noscript>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0561",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<custom-el>x</custom-el>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0562",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p onclick='1' id=i class=c data-a=b style='color:red'>x</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0563",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<div contenteditable=false>x</div>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0564",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<div contenteditable>x</div>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0565",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"&amp;&lt;&nbsp;x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0566",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"a\\nb\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0567",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"a\\n\\nb\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0568",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \" x \")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0569",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x  y\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0570",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<pre>a\\nb</pre>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0571",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<blockquote>x</blockquote>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0572",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<center>x</center>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0573",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b><i>x</i></b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0574",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0575",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"</b>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0576",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0577",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<<>>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0578",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<div><div><div>x</div></div></div>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0579",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<span></span>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0580",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0581",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p><br></p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0582",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<details><summary>s</summary>x</details>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0583",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<dl><dt>a<dd>b</dl>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0584",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ol><li>x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0585",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<h1>a</h1><p>b</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0586",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"\\u0000x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0587",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\\u2028y\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0588",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>a</b> <i>b</i>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0589",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0590",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0591",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0592",
+   "steps": [
+    {
+     "eval": "put(\"\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0593",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0594",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0595",
+   "steps": [
+    {
+     "eval": "put(\"<pre>a|b</pre>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0596",
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>a|b</td></tr></table>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0597",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>a|b</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0598",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0599",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0600",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0601",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0602",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0603",
+   "steps": [
+    {
+     "eval": "put(\"\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0604",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0605",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0606",
+   "steps": [
+    {
+     "eval": "put(\"<pre>a|b</pre>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0607",
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>a|b</td></tr></table>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0608",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>a|b</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0609",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0610",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p><p>y</p>\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0611",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0612",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0613",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0614",
+   "steps": [
+    {
+     "eval": "put(\"\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0615",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0616",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0617",
+   "steps": [
+    {
+     "eval": "put(\"<pre>a|b</pre>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0618",
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>a|b</td></tr></table>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0619",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>a|b</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0620",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0621",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<ul><li>x</li></ul>\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0622",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0623",
+   "steps": [
+    {
+     "eval": "put(\"<p>[a</p><p>b]</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0624",
+   "steps": [
+    {
+     "eval": "put(\"a|b\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0625",
+   "steps": [
+    {
+     "eval": "put(\"\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0626",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|b</li></ul>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0627",
+   "steps": [
+    {
+     "eval": "put(\"<h1>a|b</h1>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0628",
+   "steps": [
+    {
+     "eval": "put(\"<pre>a|b</pre>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0629",
+   "steps": [
+    {
+     "eval": "put(\"<table><tr><td>a|b</td></tr></table>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0630",
+   "steps": [
+    {
+     "eval": "put(\"<p><b>a|b</b></p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0631",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0632",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"x\")"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0633",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<b>x</b>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<i>y</i>\")"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0634",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"insertHTML\", false, \"<p>x</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"undo\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"redo\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0635",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"selectAll\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0636",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"selectAll\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0637",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"selectAll\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0638",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"selectAll\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"bold\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0639",
+   "steps": [
+    {
+     "eval": "put(\"<ul><li>a|</li><li>b</li></ul><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"selectAll\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"insertOrderedList\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0640",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p><div contenteditable=false>x</div><p>c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"selectAll\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"delete\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0641",
+   "steps": [
+    {
+     "eval": "put(\"<p>a|b</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"selectAll\", false, null)"
+    },
+    {
+     "eval": "document.execCommand(\"unselect\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0642",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unselect\", false, null)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  },
+  {
+   "name": "commands-0643",
+   "steps": [
+    {
+     "eval": "put(\"<p>a[b]c</p>\")"
+    },
+    {
+     "eval": "document.execCommand(\"unselect\", false, null)"
+    },
+    {
+     "type": "x"
+    }
+   ],
+   "measure": [
+    {
+     "js": "show()"
+    }
+   ]
+  }
+ ]
+}

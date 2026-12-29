@@ -2944,6 +2944,43 @@ attribute; `transform` keeps its functions.
   `clip-path`, `clip` and `aspect-ratio` replace, because swb does not
   interpolate these properties.
 
+### 25. Threads for large layers and images (M25 step 5)
+
+The decision has its own record, ADR 0068; this section keeps the measurements as written.
+
+- `raster/parallel.rs` divides work by rows among scoped threads: up to 6
+  (`available_parallelism`, at most 6), only for 192 Ki pixels or more of
+  work, and the calling thread works too. Rows go out in bands of 32 as a
+  queue, so a thread that starts late does not hold the others. No
+  `unwrap()` on the lock (`PoisonError::into_inner`).
+- Users: `composite::blend_over` (the composite of a layer, by rows),
+  `composite::copy` (an opaque video frame that replaces the pixels) and
+  `image_fast::bilinear` (1:1 and scaled images at whole pixels, over the
+  surface or instead of its pixels). The rows are independent, so the
+  bytes are those of one thread; the differential tests of
+  `raster/tests/image_fast.rs` (also frames of a video, 640 x 360 at
+  900 x 520) and `composite::tests::threads_give_the_bytes_of_one_thread`
+  check it.
+- Image bands (`IMAGE_BANDS`, the fork's switch for macOS): the general
+  path of an image of 192 Ki pixels or more in bands. Measured on Linux
+  (M25 step 5): a band samples the image at positions with another
+  rounding, so single pixels differ by one level from one pass. The bbc
+  fixture's full page changes in 7,123 pixels (1,280 px wide) and 884
+  (700 px wide), each by one level, so `just snapshot` differs; against
+  Chromium 148 the exact differences are 2,517,986 pixels without and
+  2,516,783 with bands (the score 0.9987 is the same). The bands are 3.5
+  to 4.3 times faster for a full-window bilinear image (9.8 ms to 2.8 ms
+  at scale 1, 39.8 ms to 9.3 ms at scale 2, `time_of_bands`). Decision:
+  off on all systems, because they change pixels and the snapshots; the
+  fast paths already use the threads with the same bytes. The code stays
+  behind the constant `false` and has tests (`bands_equal_one_fill`,
+  `a_large_image_in_parts_equals_the_full_raster`, which pass with the
+  constant `true`). Open: bands that give the bytes of one pass (the
+  backlog of the roadmap).
+
+The number of this section is 23 in the original (senko/swb). In this port the bands are
+on for macOS, with up to 8 threads (ADR 0186).
+
 ## Consequences
 
 - Every style computation can now depend on time; the timeline time is an

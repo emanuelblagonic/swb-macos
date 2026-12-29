@@ -288,7 +288,8 @@ pub(crate) struct StateSet<'a> {
     class_ranges: Vec<(u32, u32)>,
     /// For each node index, whether the node is in an editing host
     /// (`isContentEditable`); empty if no element has a `contenteditable`
-    /// attribute. `None` for a lazy set, which uses `editable_memo`.
+    /// attribute and the document is not in design mode. `None` for a lazy
+    /// set, which uses `editable_memo`.
     editable: Option<Vec<bool>>,
     /// The lazy set's answers of [`editing_host_state`] by node index,
     /// allocated at the first `:read-write` or `:read-only` match, so that
@@ -300,8 +301,13 @@ pub(crate) struct StateSet<'a> {
 /// inclusive ancestor with a `contenteditable` attribute. `known` holds the
 /// answers by node index (0: unknown, 1: not editable, 2: editable); the
 /// walk stops at a known node and records its answer for the nodes it
-/// passed.
+/// passed. In design mode (`document.designMode` is `on`) every node is
+/// editable, also under `contenteditable=false` (Chromium 148, measured in
+/// `tools/probes/editing-design.json`).
 fn editing_host_state(doc: &Document, known: &mut [u8], node: NodeId) -> bool {
+    if doc.design_mode() {
+        return true;
+    }
     let mut path = Vec::new();
     let mut current = Some(node);
     let mut result = false;
@@ -331,6 +337,9 @@ fn editing_host_state(doc: &Document, known: &mut [u8], node: NodeId) -> bool {
 /// Whether each node is in an editing host, by node index, computed in
 /// one pass.
 fn editing_hosts(doc: &Document) -> Vec<bool> {
+    if doc.design_mode() {
+        return vec![true; doc.len()];
+    }
     let mut known = vec![0_u8; doc.len()];
     for node in (0..known.len()).filter_map(NodeId::from_index) {
         editing_host_state(doc, &mut known, node);
@@ -413,7 +422,7 @@ impl<'a> StateSet<'a> {
             classes,
             class_ranges,
             editable: tables.then(|| {
-                if any_editable {
+                if any_editable || doc.design_mode() {
                     editing_hosts(doc)
                 } else {
                     Vec::new()
@@ -1051,6 +1060,27 @@ mod tests {
         let lazy = StateSet::lazy(&doc, &ElementStates::default());
         assert!(matches(&doc, &lazy, "b", ":read-write"));
         assert!(matches(&doc, &lazy, "i", ":read-only"));
+    }
+
+    #[test]
+    fn design_mode_makes_everything_read_write() {
+        let mut doc = parse_html(
+            "<p id=p><b id=b>x</b></p><div id=f contenteditable=false><i id=i>y</i></div>\
+             <input id=ro readonly><svg id=s></svg>",
+        );
+        let all = |doc: &Document, state: &str, ids: &[&str]| {
+            let s = StateSet::new(doc, &ElementStates::default());
+            let lazy = StateSet::lazy(doc, &ElementStates::default());
+            ids.iter()
+                .all(|id| matches(doc, &s, id, state) && matches(doc, &lazy, id, state))
+        };
+        assert!(all(&doc, ":read-only", &["p", "b", "f", "i"]));
+        doc.set_design_mode(true);
+        assert!(all(&doc, ":read-write", &["p", "b", "f", "i"]));
+        assert!(!all(&doc, ":read-only", &["p"]));
+        assert!(all(&doc, ":read-only", &["ro"]));
+        doc.set_design_mode(false);
+        assert!(all(&doc, ":read-only", &["p", "b", "f", "i"]));
     }
 
     #[test]

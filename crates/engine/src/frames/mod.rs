@@ -222,6 +222,8 @@ pub(crate) struct Frame {
     /// The URL of the document that started the navigation that waits for its document,
     /// for `document.referrer`; `None`: the parent's (ADR 0031 "Done (feature 14b)").
     pub(crate) pending_source: Option<crate::referrer::Initiator>,
+    /// The `Referer` that the request of that navigation sent, once it went out.
+    pub(crate) pending_sent: Option<Arc<swb_net::SentReferrer>>,
     /// The runtime of the current document and its key there, once it has a
     /// realm (ADR 0031 section 5).
     pub(crate) script: Option<FrameScript>,
@@ -323,6 +325,7 @@ impl Frame {
             trustworthy: true,
             storage_site: None,
             pending_source: None,
+            pending_sent: None,
             script: None,
             reuse_window: false,
             resized: false,

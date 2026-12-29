@@ -25,8 +25,9 @@ use crate::site;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// How often a thread that waits for the server looks whether the page has
-/// gone.
-const LOOK: Duration = Duration::from_millis(250);
+/// gone or closed the socket. Chromium 148 ends the TCP connection of a socket that
+/// connects within 30 ms of `close()` (`ws-no-answer` of `tools/probes/websocket.json`).
+const LOOK: Duration = Duration::from_millis(20);
 
 /// The ports that no connection may use.
 /// <https://fetch.spec.whatwg.org/#port-blocking>
@@ -267,13 +268,31 @@ pub(super) struct Opened {
 #[derive(Debug)]
 pub struct SocketDialer {
     proxy: Option<ureq::Proxy>,
+    /// Every connection goes to this address (tests, [`SocketDialer::to_address`]).
+    address: Option<SocketAddr>,
     /// `None`: the settings of the process.
     tls: Option<Arc<ClientConfig>>,
 }
 
 impl SocketDialer {
     pub(crate) fn new(proxy: Option<ureq::Proxy>) -> SocketDialer {
-        SocketDialer { proxy, tls: None }
+        SocketDialer {
+            proxy,
+            address: None,
+            tls: None,
+        }
+    }
+
+    /// A dialer for the tests of other crates, whose pages name hosts that do not exist: every
+    /// connection goes to `address`, without a proxy, and the handshake names the URL's host
+    /// as always. The tests serve the sockets from a local server and give the fetcher of the
+    /// page this dialer ([`Fetcher::socket_dialer`](crate::Fetcher::socket_dialer)).
+    pub fn to_address(address: SocketAddr) -> SocketDialer {
+        SocketDialer {
+            proxy: None,
+            address: Some(address),
+            tls: None,
+        }
     }
 
     /// A dialer that trusts the certificates of `tls`.
@@ -281,6 +300,7 @@ impl SocketDialer {
     pub(super) fn with_tls(tls: Arc<ClientConfig>) -> SocketDialer {
         SocketDialer {
             proxy: None,
+            address: None,
             tls: Some(tls),
         }
     }
@@ -306,9 +326,10 @@ impl SocketDialer {
         cancelled: Cancelled,
     ) -> Result<Opened, SocketError> {
         let url = &request.url;
-        let link = match self.proxy_for(&request.http.url) {
-            Some(proxy) => tunnel(proxy, url, cancelled)?,
-            None => connect_tcp(&addresses(url)?, cancelled)?,
+        let link = match (self.address, self.proxy_for(&request.http.url)) {
+            (Some(address), _) => connect_tcp(&[address], cancelled)?,
+            (None, Some(proxy)) => tunnel(proxy, url, cancelled)?,
+            (None, None) => connect_tcp(&addresses(url)?, cancelled)?,
         };
         let mut stream = if url.scheme() == "wss" {
             self.start_tls(url, link)?

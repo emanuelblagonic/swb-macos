@@ -46,15 +46,22 @@ struct IteratorState {
     target: Gc<Object>,
     kind: Kind,
     index: u32,
+    /// The elements of a `setlike` when the iterator was made.
+    snapshot: Option<Vec<Value>>,
 }
 
 impl GenericData for IteratorState {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         tracer.object(self.target);
+        for value in self.snapshot.iter().flatten() {
+            tracer.value(*value);
+        }
     }
 
     fn heap_size(&self) -> usize {
-        0
+        self.snapshot
+            .as_ref()
+            .map_or(0, |values| values.capacity() * size_of::<Value>())
     }
 }
 
@@ -156,8 +163,56 @@ pub fn new_iterator<H: Host>(
         target,
         kind,
         index: 0,
+        snapshot: None,
     })?;
     rt.new_host_object_with_proto(realm, Some(prototype), class, data)
+}
+
+/// A new default iterator object over the elements `values` of a `setlike`
+/// (the elements that it had when the iterator was made; Chromium does not
+/// show a later change to the iterator, measured for `FontFaceSet`).
+pub fn new_snapshot_iterator<H: Host>(
+    rt: &mut Runtime,
+    realm: u32,
+    class: ClassId,
+    target: Gc<Object>,
+    kind: Kind,
+    values: Vec<Value>,
+) -> VmResult<Gc<Object>> {
+    let prototype = glue_state::<H>(rt)?
+        .iterator_prototypes
+        .iter()
+        .find(|(key, _)| *key == (realm, class))
+        .map(|&(_, prototype)| prototype)
+        .ok_or(VmError::type_error("the iterator prototype is missing"))?;
+    let data = rt.alloc_host_data(IteratorState {
+        target,
+        kind,
+        index: 0,
+        snapshot: Some(values),
+    })?;
+    rt.new_host_object_with_proto(realm, Some(prototype), class, data)
+}
+
+/// A step of `next` of a snapshot iterator: the brand check, the kind and
+/// the next element (`None` at the end).
+pub fn snapshot_step(
+    rt: &Runtime,
+    call: &swb_js::NativeCall,
+    class: ClassId,
+) -> super::Result<(Gc<Generic>, Kind, Option<Value>)> {
+    let HostData::Generic(handle) = rt.this_host_data(call, class)? else {
+        return Err(VmError::type_error("Illegal invocation").into());
+    };
+    let state = rt
+        .heap()
+        .generic::<IteratorState>(handle)
+        .map_err(VmError::from)?;
+    let current = state
+        .snapshot
+        .as_ref()
+        .and_then(|values| values.get(state.index as usize).copied());
+    Ok((handle, state.kind, current))
 }
 
 /// A step of `next` (§3.7.9.2): the brand check of `this` (a default

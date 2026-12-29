@@ -1,7 +1,7 @@
 //! Inserting text, line breaks and paragraphs at the caret.
 //!
 //! <https://w3c.github.io/editing/docs/execCommand/#the-inserttext-command>
-//! and `the-insertparagraph-command`; where Chrome differs, its behaviour
+//! and `the-insertparagraph-command`; where Chromium differs, its behaviour
 //! (measured; the cases are in `crates/engine/tests/editing/`).
 
 use swb_dom::NodeId;
@@ -17,6 +17,11 @@ impl Cx<'_> {
         self.replacing = !text.is_empty();
         let replaces = self.delete_selection();
         self.replacing = false;
+        if text.is_empty() {
+            // No text: the style of the next text is gone (measured).
+            self.typing = Typing::default();
+            return;
+        }
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let mut lines = text.split('\n');
         if let Some(first) = lines.next() {
@@ -150,6 +155,7 @@ impl Cx<'_> {
         for change in &typing.changes {
             self.apply_style(change);
         }
+        // After the styles: they can wrap the text in a new element.
         self.typed_from.get_or_insert(self.selection.0);
         self.selection.0 = self.selection.1;
     }

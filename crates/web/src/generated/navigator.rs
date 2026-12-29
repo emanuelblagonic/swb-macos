@@ -360,7 +360,9 @@ pub fn define<H: NavigatorImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js:
     rt.define_accessor(realm, target, "mimeTypes", (Some(get_mime_types::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "pdfViewerEnabled", (Some(get_pdf_viewer_enabled::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "hardwareConcurrency", (Some(get_hardware_concurrency::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_method(realm, target, "getGamepads", 0, op_get_gamepads::<H>, swb_js::Attributes::MEMBER)?;
+    if traits.allows(b::Exposure::EVERYWHERE.in_secure_context()) {
+        rt.define_method(realm, target, "getGamepads", 0, op_get_gamepads::<H>, swb_js::Attributes::MEMBER)?;
+    }
     rt.define_method(realm, target, "javaEnabled", 0, op_java_enabled::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "sendBeacon", 1, op_send_beacon::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;

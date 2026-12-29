@@ -141,6 +141,11 @@ impl GenericData for EntryData {
                 size_of::<resource::ResourceData>()
                     + r.content_type.capacity()
                     + r.content_encoding.capacity()
+                    + r.server_timing.capacity() * size_of::<swb_net::ServerTiming>()
+                    + r.server_timing
+                        .iter()
+                        .map(|m| m.name.capacity() + m.description.capacity())
+                        .sum::<usize>()
             })
     }
 }

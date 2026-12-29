@@ -2,7 +2,7 @@
 //! `insertHorizontalRule` and pasted HTML.
 //!
 //! The parts of the fragment that are only text join the paragraphs at the
-//! caret, the blocks in it come between them (Chrome, measured).
+//! caret, the blocks in it come between them (Chromium, measured).
 //! <https://w3c.github.io/editing/docs/execCommand/#the-inserthtml-command>
 
 use swb_dom::NodeId;
@@ -131,6 +131,18 @@ impl Cx<'_> {
             None => Spot::In(self.root),
         };
         let mut last = None;
+        let mut nodes = nodes;
+        // The first text joins the text at the caret (measured).
+        if let [first, rest @ ..] = nodes
+            && !rest.is_empty()
+            && let Some(text) = self.dom().char_data(*first).map(str::to_owned)
+            && self.view().kind(*first) == Kind::Text
+            && let Spot::Text(at, offset) = spot
+        {
+            self.edits.replace_text(at, offset, 0, &text);
+            spot = Spot::Text(at, offset + text.len());
+            nodes = rest;
+        }
         for &node in nodes {
             self.insert_at(spot, node);
             if self.dom().parent(node).is_some() {

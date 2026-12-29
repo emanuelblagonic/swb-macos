@@ -1,6 +1,8 @@
 # ADR 0165: `WebSocket`, `EventSource` and `BroadcastChannel`
 
 - Status: accepted (2026-12-23)
+- Since the merge of 2026-12-29 the parts that ADR 0072 covers too follow ADR 0072; this ADR holds for the rest
+  (docs/port-differences.md, "Features that began here and that the original has now")
 - Applies to: `crates/net/src/websocket/`, `swb_net::Loader::open_socket`, `crates/web/src/web_socket.rs`,
   `event_source.rs`, `broadcast_channel.rs`, `live_table.rs`, `message_port/channels.rs`,
   `swb_engine::Page::set_broadcast_group`

@@ -1,6 +1,8 @@
 # ADR 0167: The rest of the 2D canvas
 
 - Status: accepted (2026-12-23)
+- Since the merge of 2026-12-29 the parts that ADR 0071 covers too follow ADR 0071; this ADR holds for the rest
+  (docs/port-differences.md, "Features that began here and that the original has now")
 - Applies to: `crates/canvas`, `crates/web/src/canvas*`, `crates/web/idl/canvas.idl`,
   `crates/engine/src/document/canvas_hooks.rs`, `crates/paint/src/canvas_export.rs`
 

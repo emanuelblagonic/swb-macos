@@ -1,6 +1,8 @@
 # ADR 0182: An XML parser for `DOMParser`
 
 - Status: accepted (2026-12-24)
+- Since the merge of 2026-12-29 the parts that ADR 0069 covers too follow ADR 0069; this ADR holds for the rest
+  (docs/port-differences.md, "Features that began here and that the original has now")
 - Applies to: `crates/dom/src/xml/parse.rs`, `crates/dom/src/xml/build.rs`,
   `crates/web/src/dom/implementation.rs`
 - Amends: ADR 0173 section 5 ("There is no XML parser") and ADR 0028

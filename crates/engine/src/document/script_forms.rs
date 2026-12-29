@@ -365,14 +365,21 @@ impl DocumentState {
 
     /// The value for a number that a script sets.
     pub(crate) fn script_number_text(&mut self, node: NodeId, x: f64) -> Option<String> {
-        let (ty, _) = self.numeric_input(node)?;
-        Some(crate::forms::numbers::from_number(ty, x))
+        let ty = self.script_input_type(node)?;
+        crate::forms::numbers::has_numbers(ty).then(|| crate::forms::numbers::from_number(ty, x))
     }
 
     /// The value for a date that a script sets.
     pub(crate) fn script_date_text(&mut self, node: NodeId, ms: f64) -> Option<String> {
-        let (ty, _) = self.numeric_input(node)?;
+        let ty = self.script_input_type(node)?;
         crate::forms::numbers::has_dates(ty).then(|| crate::forms::numbers::from_date(ty, ms))
+    }
+
+    fn script_input_type(&mut self, node: NodeId) -> Option<InputType> {
+        match self.script_type(node) {
+            Some(ControlType::Input(ty)) => Some(ty),
+            _ => None,
+        }
     }
 
     /// `stepUp(count)` (`stepDown` with a negative count).

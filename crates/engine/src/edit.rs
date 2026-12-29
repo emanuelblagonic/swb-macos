@@ -321,19 +321,7 @@ impl TextEdit {
     /// the maximum length. Returns true if the text changed.
     pub fn insert(&mut self, s: &str) -> bool {
         self.composed.clear();
-        let line_break = if self.multiline { '\n' } else { ' ' };
-        let mut clean: String = s
-            .replace("\r\n", "\n")
-            .chars()
-            .map(|c| {
-                if c == '\r' || c == '\n' {
-                    line_break
-                } else {
-                    c
-                }
-            })
-            .filter(|&c| !c.is_control() || c == '\n' || c == '\t')
-            .collect();
+        let mut clean = self.cleaned(s);
         let range = self.selection();
         if let Some(max) = self.max_len {
             let kept = utf16_len(&self.text) - utf16_len(self.selected_text());
@@ -348,6 +336,24 @@ impl TextEdit {
         self.anchor = self.cursor;
         self.backward_caret = false;
         true
+    }
+
+    /// `s` as [`TextEdit::insert`] takes it, before the maximum length: line
+    /// breaks become `\n` in a multi-line text and spaces in a single-line
+    /// text; other control characters except tabs are dropped.
+    pub(crate) fn cleaned(&self, s: &str) -> String {
+        let line_break = if self.multiline { '\n' } else { ' ' };
+        s.replace("\r\n", "\n")
+            .chars()
+            .map(|c| {
+                if c == '\r' || c == '\n' {
+                    line_break
+                } else {
+                    c
+                }
+            })
+            .filter(|&c| !c.is_control() || c == '\n' || c == '\t')
+            .collect()
     }
 
     /// Deletes the selection, or the grapheme cluster before the caret.
@@ -421,11 +427,12 @@ impl TextEdit {
         };
         let done = self.exchange(change.at, &change.new, &change.old);
         if done {
-            // Deleted text comes back selected, and typed text leaves the
-            // caret where it began.
-            let end = change.at + change.old.len();
-            let (anchor, cursor) = if change.new.is_empty() && change.before.0 == change.before.1 {
-                (change.at, end)
+            // The selection comes back as it was before the edit (measured in
+            // Chromium 148 on Linux: also after a deletion). On macOS the
+            // text that a caret deleted comes back selected (Chrome 159).
+            let deleted = change.new.is_empty() && change.before.0 == change.before.1;
+            let (anchor, cursor) = if cfg!(target_os = "macos") && deleted {
+                (change.at, change.at + change.old.len())
             } else {
                 change.before
             };
@@ -592,14 +599,12 @@ impl TextEdit {
 
     /// The start of the grapheme cluster before `pos`.
     fn prev_boundary(&self, pos: usize) -> Option<usize> {
-        let before = self.text.get(..pos)?;
-        before.graphemes(true).next_back().map(|g| pos - g.len())
+        previous_grapheme(&self.text, pos)
     }
 
     /// The end of the grapheme cluster after `pos`.
     fn next_boundary(&self, pos: usize) -> Option<usize> {
-        let after = self.text.get(pos..)?;
-        after.graphemes(true).next().map(|g| pos + g.len())
+        next_grapheme(&self.text, pos)
     }
 
     fn line_start(&self, pos: usize) -> usize {
@@ -661,6 +666,19 @@ fn truncate_utf16(s: &mut String, max: usize) {
     }
 }
 
+/// The start of the grapheme cluster of `text` before the byte `at` (also used by the
+/// editor of editable content).
+pub(crate) fn previous_grapheme(text: &str, at: usize) -> Option<usize> {
+    let cluster = text.get(..at)?.graphemes(true).next_back()?;
+    Some(at - cluster.len())
+}
+
+/// The end of the grapheme cluster of `text` after the byte `at`.
+pub(crate) fn next_grapheme(text: &str, at: usize) -> Option<usize> {
+    let cluster = text.get(at..)?.graphemes(true).next()?;
+    Some(at + cluster.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -706,7 +724,14 @@ mod tests {
         edit.backspace();
         assert_eq!(edit.text(), "a");
         assert!(edit.undo());
-        assert_eq!((edit.text(), edit.selection()), ("abc", 1..3));
+        // The caret is where it was before the deletions (Chromium 148 on
+        // Linux); on macOS the deleted text is selected (Chrome 159).
+        let selection = if cfg!(target_os = "macos") {
+            1..3
+        } else {
+            3..3
+        };
+        assert_eq!((edit.text(), edit.selection()), ("abc", selection));
         assert!(edit.undo());
         assert_eq!((edit.text(), edit.can_undo()), ("", false));
         assert!(edit.redo() && edit.redo());

@@ -123,6 +123,10 @@ fn the_canvas_reads_as_its_drawing_buffer() {
          return 0; })()",
     );
     assert_eq!(got, json!(0));
+    // The blob comes some page time after the call.
+    rt.run_due_tasks(Duration::from_secs(5));
+    let later = rt.clock().now() + 100.0;
+    rt.clock().advance_to(later);
     rt.run_due_tasks(Duration::from_secs(5));
     assert_eq!(
         answer(&mut rt, "log"),
@@ -131,8 +135,8 @@ fn the_canvas_reads_as_its_drawing_buffer() {
             0,
             0,
             [4, 4],
-            ["image/png", true],
-            "IndexSizeError"
+            "IndexSizeError",
+            ["image/png", true]
         ])
     );
 }

@@ -48,6 +48,36 @@ pub trait CanvasRenderingContext2DImpl: b::Host {
     /// The setter of `fillStyle`, written by hand (`[SwbCustom]`).
     fn set_fill_style(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn>;
 
+    /// `attribute unrestricted double shadowOffsetX`.
+    fn shadow_offset_x(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
+
+    /// The setter of `attribute unrestricted double shadowOffsetX`.
+    fn set_shadow_offset_x(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
+
+    /// `attribute unrestricted double shadowOffsetY`.
+    fn shadow_offset_y(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
+
+    /// The setter of `attribute unrestricted double shadowOffsetY`.
+    fn set_shadow_offset_y(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
+
+    /// `attribute unrestricted double shadowBlur`.
+    fn shadow_blur(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
+
+    /// The setter of `attribute unrestricted double shadowBlur`.
+    fn set_shadow_blur(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
+
+    /// `attribute DOMString shadowColor`.
+    fn shadow_color(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
+
+    /// The setter of `attribute DOMString shadowColor`.
+    fn set_shadow_color(cx: &mut b::Cx<'_>, this: b::Platform, value: String) -> b::Result<()>;
+
+    /// `attribute DOMString filter`.
+    fn filter(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
+
+    /// The setter of `attribute DOMString filter`.
+    fn set_filter(cx: &mut b::Cx<'_>, this: b::Platform, value: String) -> b::Result<()>;
+
     /// `attribute DOMString lang`.
     fn lang(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
 
@@ -143,36 +173,6 @@ pub trait CanvasRenderingContext2DImpl: b::Host {
 
     /// The setter of `attribute unrestricted double lineDashOffset`.
     fn set_line_dash_offset(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
-
-    /// `attribute unrestricted double shadowOffsetX`.
-    fn shadow_offset_x(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
-
-    /// The setter of `attribute unrestricted double shadowOffsetX`.
-    fn set_shadow_offset_x(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
-
-    /// `attribute unrestricted double shadowOffsetY`.
-    fn shadow_offset_y(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
-
-    /// The setter of `attribute unrestricted double shadowOffsetY`.
-    fn set_shadow_offset_y(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
-
-    /// `attribute unrestricted double shadowBlur`.
-    fn shadow_blur(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
-
-    /// The setter of `attribute unrestricted double shadowBlur`.
-    fn set_shadow_blur(cx: &mut b::Cx<'_>, this: b::Platform, value: f64) -> b::Result<()>;
-
-    /// `attribute DOMString shadowColor`.
-    fn shadow_color(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
-
-    /// The setter of `attribute DOMString shadowColor`.
-    fn set_shadow_color(cx: &mut b::Cx<'_>, this: b::Platform, value: String) -> b::Result<()>;
-
-    /// `attribute DOMString filter`.
-    fn filter(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
-
-    /// The setter of `attribute DOMString filter`.
-    fn set_filter(cx: &mut b::Cx<'_>, this: b::Platform, value: String) -> b::Result<()>;
 
     /// `CanvasRenderingContext2DSettings getContextAttributes()`.
     fn get_context_attributes(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<super::types::CanvasRenderingContext2DSettings>;
@@ -400,6 +400,96 @@ fn set_image_smoothing_quality<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js:
             Err(error) => return Err(error.nested()),
         };
         <H as CanvasRenderingContext2DImpl>::set_image_smoothing_quality(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_shadow_offset_x<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("CanvasRenderingContext2D", "shadowOffsetX"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as CanvasRenderingContext2DImpl>::shadow_offset_x(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
+    })
+}
+
+fn set_shadow_offset_x<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("CanvasRenderingContext2D", "shadowOffsetX"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
+        <H as CanvasRenderingContext2DImpl>::set_shadow_offset_x(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_shadow_offset_y<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("CanvasRenderingContext2D", "shadowOffsetY"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as CanvasRenderingContext2DImpl>::shadow_offset_y(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
+    })
+}
+
+fn set_shadow_offset_y<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("CanvasRenderingContext2D", "shadowOffsetY"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
+        <H as CanvasRenderingContext2DImpl>::set_shadow_offset_y(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_shadow_blur<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("CanvasRenderingContext2D", "shadowBlur"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as CanvasRenderingContext2DImpl>::shadow_blur(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
+    })
+}
+
+fn set_shadow_blur<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("CanvasRenderingContext2D", "shadowBlur"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
+        <H as CanvasRenderingContext2DImpl>::set_shadow_blur(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_shadow_color<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("CanvasRenderingContext2D", "shadowColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as CanvasRenderingContext2DImpl>::shadow_color(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_shadow_color<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("CanvasRenderingContext2D", "shadowColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
+        <H as CanvasRenderingContext2DImpl>::set_shadow_color(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_filter<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("CanvasRenderingContext2D", "filter"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
+        let result = <H as CanvasRenderingContext2DImpl>::filter(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this)?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_filter<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("CanvasRenderingContext2D", "filter"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
+        <H as CanvasRenderingContext2DImpl>::set_filter(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
         Ok(swb_js::Value::Undefined)
     })
 }
@@ -724,96 +814,6 @@ fn set_line_dash_offset<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtim
         let v = rt.arg(call, 0);
         let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
         <H as CanvasRenderingContext2DImpl>::set_line_dash_offset(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_shadow_offset_x<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("CanvasRenderingContext2D", "shadowOffsetX"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as CanvasRenderingContext2DImpl>::shadow_offset_x(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
-    })
-}
-
-fn set_shadow_offset_x<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("CanvasRenderingContext2D", "shadowOffsetX"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
-        <H as CanvasRenderingContext2DImpl>::set_shadow_offset_x(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_shadow_offset_y<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("CanvasRenderingContext2D", "shadowOffsetY"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as CanvasRenderingContext2DImpl>::shadow_offset_y(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
-    })
-}
-
-fn set_shadow_offset_y<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("CanvasRenderingContext2D", "shadowOffsetY"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
-        <H as CanvasRenderingContext2DImpl>::set_shadow_offset_y(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_shadow_blur<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("CanvasRenderingContext2D", "shadowBlur"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as CanvasRenderingContext2DImpl>::shadow_blur(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
-    })
-}
-
-fn set_shadow_blur<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("CanvasRenderingContext2D", "shadowBlur"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::unrestricted_double(rt, v).map_err(b::Exception::nested)?;
-        <H as CanvasRenderingContext2DImpl>::set_shadow_blur(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_shadow_color<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("CanvasRenderingContext2D", "shadowColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as CanvasRenderingContext2DImpl>::shadow_color(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(b::to_js::string(rt, &result)?)
-    })
-}
-
-fn set_shadow_color<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("CanvasRenderingContext2D", "shadowColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
-        <H as CanvasRenderingContext2DImpl>::set_shadow_color(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_filter<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("CanvasRenderingContext2D", "filter"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
-        let result = <H as CanvasRenderingContext2DImpl>::filter(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this)?;
-        Ok(b::to_js::string(rt, &result)?)
-    })
-}
-
-fn set_filter<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("CanvasRenderingContext2D", "filter"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::CANVAS_RENDERING_CONTEXT2_D)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
-        <H as CanvasRenderingContext2DImpl>::set_filter(&mut b::Cx::new(rt, call, super::CANVAS_RENDERING_CONTEXT2_D), this, value)?;
         Ok(swb_js::Value::Undefined)
     })
 }
@@ -1423,6 +1423,11 @@ pub fn define<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, realm: 
     rt.define_accessor(realm, target, "imageSmoothingQuality", (Some(get_image_smoothing_quality::<H> as swb_js::NativeFn), Some(set_image_smoothing_quality::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "strokeStyle", (Some(<H as CanvasRenderingContext2DImpl>::stroke_style as swb_js::NativeFn), Some(<H as CanvasRenderingContext2DImpl>::set_stroke_style as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "fillStyle", (Some(<H as CanvasRenderingContext2DImpl>::fill_style as swb_js::NativeFn), Some(<H as CanvasRenderingContext2DImpl>::set_fill_style as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "shadowOffsetX", (Some(get_shadow_offset_x::<H> as swb_js::NativeFn), Some(set_shadow_offset_x::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "shadowOffsetY", (Some(get_shadow_offset_y::<H> as swb_js::NativeFn), Some(set_shadow_offset_y::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "shadowBlur", (Some(get_shadow_blur::<H> as swb_js::NativeFn), Some(set_shadow_blur::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "shadowColor", (Some(get_shadow_color::<H> as swb_js::NativeFn), Some(set_shadow_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "filter", (Some(get_filter::<H> as swb_js::NativeFn), Some(set_filter::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "lang", (Some(get_lang::<H> as swb_js::NativeFn), Some(set_lang::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "font", (Some(get_font::<H> as swb_js::NativeFn), Some(set_font::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "textAlign", (Some(get_text_align::<H> as swb_js::NativeFn), Some(set_text_align::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
@@ -1439,11 +1444,6 @@ pub fn define<H: CanvasRenderingContext2DImpl>(rt: &mut swb_js::Runtime, realm: 
     rt.define_accessor(realm, target, "lineJoin", (Some(get_line_join::<H> as swb_js::NativeFn), Some(set_line_join::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "miterLimit", (Some(get_miter_limit::<H> as swb_js::NativeFn), Some(set_miter_limit::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "lineDashOffset", (Some(get_line_dash_offset::<H> as swb_js::NativeFn), Some(set_line_dash_offset::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "shadowOffsetX", (Some(get_shadow_offset_x::<H> as swb_js::NativeFn), Some(set_shadow_offset_x::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "shadowOffsetY", (Some(get_shadow_offset_y::<H> as swb_js::NativeFn), Some(set_shadow_offset_y::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "shadowBlur", (Some(get_shadow_blur::<H> as swb_js::NativeFn), Some(set_shadow_blur::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "shadowColor", (Some(get_shadow_color::<H> as swb_js::NativeFn), Some(set_shadow_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "filter", (Some(get_filter::<H> as swb_js::NativeFn), Some(set_filter::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "arc", 5, op_arc::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "arcTo", 5, op_arc_to::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "beginPath", 0, op_begin_path::<H>, swb_js::Attributes::MEMBER)?;

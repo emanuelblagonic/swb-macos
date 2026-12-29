@@ -284,7 +284,7 @@ pub struct DocumentState {
     /// The page clock, for the start times of the loads.
     clock: swb_web::PageClock,
     /// The loads that have no resource timing entry yet.
-    resources: resource_entries::Resources,
+    resource_timings: resource_entries::ResourceTimings,
     /// The loader client of the document: its requests carry it, and the
     /// page hands their completions to this document.
     pub(crate) client: ClientId,
@@ -356,7 +356,15 @@ pub struct DocumentState {
     pub(crate) style_budget: Option<Arc<ByteBudget>>,
     /// The policy of the response, or of the creator of a document without one.
     pub(crate) referrer_policy: swb_net::ReferrerPolicy,
-    /// The value of the response's `Refresh` header.
+    /// The URLs of the external style sheets, for the referrer of their requests.
+    pub(crate) css_sources: crate::referrer::CssSources,
+    /// The declarative refresh that the document had when its refresh was armed, or at the
+    /// last change of a `meta` element.
+    pub(crate) refresh_seen: Option<frames::Refresh>,
+    /// A refresh that a script made by inserting or changing a `meta` element; the page takes
+    /// it and arms its timer.
+    pub(crate) refresh_update: Option<frames::Refresh>,
+    /// The value of the `Refresh` header of the response, if it has one.
     pub(crate) refresh_header: Option<String>,
     /// The dialogs of the page; `None` if a sandbox forbids them.
     pub(crate) dialogs: Option<Rc<crate::dialogs::Dialogs>>,
@@ -462,7 +470,7 @@ pub struct DocumentState {
     /// The caret of editable content that [`DocumentState::display_list`]
     /// shows.
     pub(crate) display_caret: Option<crate::editing::CaretPoint>,
-    /// The editor of editable content (ADR 0168).
+    /// The editor of editable content (ADR 0073).
     pub(crate) editor: crate::editing::Editor,
     pub(crate) stylist: Option<Stylist>,
     /// The CSS animations of the document and its timeline (ADR 0044
@@ -632,7 +640,7 @@ impl DocumentState {
             parser: init.parser,
             loader: init.loader,
             clock: init.clock,
-            resources: resource_entries::Resources::default(),
+            resource_timings: resource_entries::ResourceTimings::default(),
             workers: None,
             client: init.client,
             origin_override: init.origin,
@@ -662,6 +670,9 @@ impl DocumentState {
             style_budget: init.style_budget,
             dialogs: None,
             referrer_policy: init.referrer_policy,
+            css_sources: crate::referrer::CssSources::default(),
+            refresh_seen: None,
+            refresh_update: None,
             refresh_header: None,
             body_budget: init.body_budget,
             blobs: init.blobs,
@@ -889,10 +900,14 @@ impl swb_web::EngineHost for DocumentState {
     fn fetch_and_wait(
         &mut self,
         request: swb_net::Request,
-        _timeout: Option<f64>,
-        limit: Option<Duration>,
+        wait: Option<swb_web::Wait>,
     ) -> swb_web::WaitedFetch {
-        self.api_fetch_and_wait(request, limit.unwrap_or(Duration::from_secs(60)))
+        // Without a deadline the script has no time limit: wait for a bounded time anyway.
+        let limit = match wait {
+            Some(swb_web::Wait::Task(limit)) => limit,
+            _ => Duration::from_secs(5),
+        };
+        self.api_fetch_and_wait(request, limit)
     }
 
     fn body_wake(&mut self) -> Option<Arc<swb_net::BodyWake>> {
@@ -903,7 +918,7 @@ impl swb_web::EngineHost for DocumentState {
         if self.retired {
             return None;
         }
-        self.initiator().sign(&mut request.http);
+        self.request_initiator().sign(&mut request.http);
         request
             .http
             .site_for_cookies
@@ -926,7 +941,7 @@ impl swb_web::EngineHost for DocumentState {
             return Arc::new(swb_web::NoWorker);
         };
         let origin = crate::workers::WorkerOrigin {
-            source: self.initiator(),
+            source: self.request_initiator(),
             site_for_cookies: self.site_for_cookies.clone(),
             storage: crate::workers::StorageOwner {
                 url: swb_web::EngineHost::storage_url(self),
@@ -947,6 +962,10 @@ impl swb_web::EngineHost for DocumentState {
 
     fn control_value(&mut self, node: NodeId) -> Option<String> {
         self.script_control_value(node)
+    }
+
+    fn set_control_value(&mut self, node: NodeId, value: &str) -> swb_web::ControlWrite {
+        self.script_set_control_value(node, value)
     }
 
     fn control_validity(&mut self, node: NodeId) -> swb_web::ControlValidity {
@@ -977,10 +996,6 @@ impl swb_web::EngineHost for DocumentState {
         if self.forms.value_mut().note_failed_submission(form) {
             self.controls_stale = true;
         }
-    }
-
-    fn set_control_value(&mut self, node: NodeId, value: &str) -> swb_web::ControlWrite {
-        self.script_set_control_value(node, value)
     }
 
     fn control_number(&mut self, node: NodeId) -> Option<f64> {
@@ -1336,8 +1351,9 @@ impl swb_web::EngineHost for DocumentState {
         &mut self,
         value: &str,
         element: Option<NodeId>,
+        font_size: f32,
     ) -> Option<swb_canvas::FilterState> {
-        DocumentState::canvas_filter(self, value, element)
+        DocumentState::canvas_filter(self, value, element, font_size)
     }
 
     fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
@@ -1389,8 +1405,8 @@ impl swb_web::EngineHost for DocumentState {
         DocumentState::font_face_count(self)
     }
 
-    fn font_face_id_at(&mut self, index: usize) -> Option<u32> {
-        DocumentState::font_face_id_at(self, index)
+    fn font_face_ids(&mut self) -> Vec<u32> {
+        DocumentState::font_face_ids(self)
     }
 
     fn font_faces_for(&mut self, font: &swb_canvas::FontSpec, text: &str) -> Vec<u32> {
@@ -1741,6 +1757,22 @@ impl swb_web::EngineHost for DocumentState {
         self.script_scrolling_element()
     }
 
+    fn visibility(&mut self, element: NodeId) -> swb_web::ElementVisibility {
+        self.script_visibility(element)
+    }
+
+    fn caret_at(&mut self, x: f64, y: f64) -> Option<swb_web::CaretHit> {
+        self.script_caret_at(x, y)
+    }
+
+    fn control_caret_rect(&mut self, control: NodeId, offset: u32) -> Option<swb_web::DomRect> {
+        self.script_control_caret_rect(control, offset)
+    }
+
+    fn layout_origin(&mut self, element: NodeId) -> Option<(i32, i32)> {
+        self.script_layout_origin(element)
+    }
+
     fn viewport(&self) -> swb_web::Viewport {
         if self.retired {
             // Measured, case `scripted-retired`.
@@ -1761,14 +1793,6 @@ impl swb_web::EngineHost for DocumentState {
 
     fn elements_from_point(&mut self, x: f64, y: f64, all: bool) -> Vec<NodeId> {
         self.script_elements_from_point(x, y, all)
-    }
-
-    fn visibility(&mut self, element: NodeId) -> swb_web::ElementVisibility {
-        self.script_visibility(element)
-    }
-
-    fn caret_at(&mut self, x: f64, y: f64) -> Option<swb_web::CaretHit> {
-        self.script_caret_at(x, y)
     }
 
     fn content_size(&mut self, element: NodeId) -> Option<(f64, f64)> {
@@ -1827,6 +1851,10 @@ impl swb_web::EngineHost for DocumentState {
         self.with_lent_fonts(DocumentState::select_all);
     }
 
+    fn unselect_everything(&mut self) {
+        self.unselect();
+    }
+
     fn move_selection(&mut self, extend: bool, forward: bool, step: swb_web::SelectionStep) {
         self.step_selection(extend, forward, step);
     }
@@ -1835,9 +1863,8 @@ impl swb_web::EngineHost for DocumentState {
         self.enter_host(node);
     }
 
-    fn write_clipboard(&mut self, text: String) -> bool {
-        self.script_requests.clipboard = Some(text);
-        true
+    fn write_clipboard(&mut self, text: String, html: Option<String>) {
+        self.script_requests.clipboard = Some((text, html));
     }
 
     fn select_composition(&mut self) {

@@ -3,16 +3,22 @@
 // and section 4 `FontFaceSet`, which the probes of
 // `tools/probes/canvas-2d.json` (`font-*` cases) measure in Chromium 148).
 //
-// swb's own lines (ADR 0051 section 13, ADR 0173):
+// swb's own lines (ADR 0051 section 13, amendment of M26 step 4):
 //
 // - Both are `Exposed=(Window,Worker)` in the standard (a worker has
 //   `self.fonts`); swb has no fonts in workers.
 // - The generator writes only the iteration of `setlike<FontFace>`: `size`,
 //   `has`, `delete` and `clear` are declared here.
-// - `FontFaceSet` has no constructor (as in Chromium 159, measured).
+// - `FontFaceSet` has no constructor (measured in Chromium 148). Chromium has
+//   no interface object for it either (`typeof FontFaceSet` is `undefined`):
+//   swb has one (a departure of `crates/engine/tests/font_faces.rs`).
 // - `fontfaces` of `FontFaceSetLoadEvent` is a `FrozenArray<FontFace>` in the
-//   standard: the same array at each read, which the hand-written code keeps.
-// - `width` is Chromium's (measured): CSS Fonts 4 renamed `font-stretch`.
+//   standard; Chromium 148 makes a new frozen array at each read (measured),
+//   and so does the hand-written code.
+// - The iteration of `setlike<FontFace>` works on a copy of the elements made
+//   when it starts (measured).
+// - `FontFaceSet` is not `Exposed=Worker`: swb has no fonts in workers.
+// - `width` is not a member of `FontFace` in Chromium 148 (measured).
 // - The attributes `variationSettings`, `features`, `variations` and
 //   `palettes`: only the first is there (Chromium has no others, measured).
 

@@ -337,6 +337,52 @@ feature notes of 6c, 9b) has the details and the measurements.
   an empty line of a text area places the caret on the nearest line with
   text; the legend of a fieldset is laid out inside the border instead of on
   it; `wrap=hard` in text areas; validation other than `required`, and its
-  messages; IME composition in the GUI; the middle-click paste into a field;
+  messages; the middle-click paste into a field;
   scrolling a text area with the mouse wheel; vertical caret movement in a
   text area moves by logical lines, not by wrapped lines.
+
+## Amendment: M26 step 5b (2026-12-27): `valueAsNumber`, `valueAsDate`, `stepUp()` and `stepDown()`
+
+The fork swb-macos (ADR 0173 there) had them (`engine/src/forms/numbers.rs`,
+`web/src/html/numbers.rs`); swb took the code and measured every behaviour again in Chromium
+148 (`tools/probes/dom-control-members.json`, `crates/engine/tests/dom_control_members.rs`: the
+cases `value-as-number`, `value-as-number-set`, `value-as-date-set`, `step`, `step-more`). The
+note "Missing: `files`, `valueAsNumber`" of the scripts section no longer applies.
+
+- **Where.** The rules are the engine's (`forms/numbers.rs`; the host calls `control_number`,
+  `control_date`, `control_number_text`, `control_date_text` and `control_step`); `html/numbers.rs`
+  converts the script values and the errors. They share `numeric`, `bounds`, `native_value` and
+  the date arithmetic with the validity code. The members exist for `number`, `range`, `date`,
+  `month`, `week`, `time` and `datetime-local` (`valueAsDate` not for `datetime-local`, `number`
+  and `range`); the other types give `NaN` and `null`, and their setters throw `InvalidStateError`.
+- **Getters.** The value in ms (`valueAsNumber` of dates: ms since 1970; of `month`: months since
+  1970; of a `week`: the Monday of the week at 0:00), `-0` is `0`. `valueAsDate` is a new `Date`
+  at each read; a `month` gives the first of the month. A number text that no double holds
+  (`1e400`) is no number: the value sanitization gives `""` (Chromium).
+- **Setters.** `Infinity` throws `TypeError`; `NaN` gives `""`. A number becomes a month by
+  rounding (halves away from 0), a date or week by the floor of the day, a `time` by the
+  millisecond of the day (the floor, modulo one day; the probe measures 1e20, a larger value such
+  as 1e300 is reduced by an exact `fmod` and not measured), a `datetime-local` by rounding to the
+  millisecond. A `time` shows three digits of milliseconds (`10:00:00.500`), a `datetime-local`
+  none that are zero (`10:00:00.5`). `valueAsDate` takes a `Date` of any realm (by its internal
+  time value) or `null`; another object is `TypeError`. The value is sanitized as any write, so a
+  date outside `0001-01-01` to `275760-09-13` gives `""`. No `input` or `change` event fires.
+- **Stepping.** `step` is read with the rounding of Chromium: dates, months and weeks take whole
+  units, at least 1 (`1.5` is 2, `0.4` is 1), times whole milliseconds, at least 1 (this changes
+  `stepMismatch` too). The step base is `min`, else the `value` attribute, else 0; for a `range`
+  the sanitization uses the same base (`<input type=range value=50 step=20>` keeps 50). Stepping
+  stays within `min`, `max` and the implicit limits (a double for numbers; `0001-01-01` to
+  `275760-09-13` for dates; 0 to 23:59:59.999 for times). A value not on a step goes to the next
+  step in the direction and that counts as one step, and is then written even if the clamp moves
+  it against the direction; a value on a step is not stepped against the direction (the standard
+  returns in both cases). A result that is equal to the value is written only after a clamp.
+  `step=any` and a type without steps throw `InvalidStateError` (the count 0 as well). The
+  count is a `long` (`1e308` is 0). A number result has no more decimals than `min`, `step`
+  and the value (`0.1` up twice is `0.3`). The arithmetic uses `mul_add` so that `-1e308 + 2 *
+  1e308` does not overflow.
+- **Departure.** Chromium steps the decimal text (18 digits): `9007199254740993` steps to
+  `...994`; swb steps the double and keeps `...993` (`DEPARTURES` of the test).
+
+Tests: `dom_control_members.rs`, the unit tests of `forms/numbers.rs` and the hostile cases
+`control_step_extreme_loop` and `control_value_as_date_extreme_dates` of
+`hostile_cases/control_members.py`.

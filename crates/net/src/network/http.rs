@@ -127,8 +127,8 @@ impl Agents {
 }
 
 /// [`Agents`] that the first request makes: they need the certificates of the
-/// system, which take up to a few tenths of a second to read on macOS, and a
-/// fetcher that loads only `data:` or `file:` URLs needs neither.
+/// system, which take a few tenths of a second to read, and a fetcher that loads
+/// only `data:` or `file:` URLs needs none.
 #[derive(Debug)]
 struct LazyAgents {
     proxy: Option<ureq::Proxy>,
@@ -441,6 +441,7 @@ fn is_stale_connection(error: &io::Error) -> bool {
     // A connection lost after the response began (`lost.rs`) is a stale one
     // too when the response was cut inside its head.
     is_lost_connection(error)
+        || is_option_of_a_closed_socket(error)
         || matches!(
             error.kind(),
             io::ErrorKind::UnexpectedEof
@@ -448,6 +449,14 @@ fn is_stale_connection(error: &io::Error) -> bool {
                 | io::ErrorKind::ConnectionAborted
                 | io::ErrorKind::BrokenPipe
         )
+}
+
+/// True for `EINVAL` on macOS: the answer to a time limit for a socket whose
+/// peer closed the connection (measured on macOS 26). Linux takes the option,
+/// and the next read or write fails.
+fn is_option_of_a_closed_socket(error: &io::Error) -> bool {
+    const EINVAL: i32 = 22;
+    cfg!(target_os = "macos") && error.raw_os_error() == Some(EINVAL)
 }
 
 /// Creates a `ureq` agent with the browser's settings.
@@ -863,4 +872,34 @@ fn map_io_error(error: io::Error) -> NetError {
         return NetError::ConnectionFailed(error.to_string());
     }
     NetError::Io(error)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::net::{TcpListener, TcpStream};
+
+    use super::*;
+
+    /// The server can close a pooled connection after the check of the pool
+    /// and before the time limit of the next read. What the system answers
+    /// then must repeat the request.
+    #[test]
+    fn a_time_limit_on_a_reset_connection_is_a_stale_connection() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        client.write_all(b"GET").unwrap();
+        // The close with unread bytes is a reset.
+        while server.peek(&mut [0; 3]).unwrap() < 3 {}
+        drop(server);
+        let limit = Some(Duration::from_secs(1));
+        // The reset is there when a write fails.
+        while client.write_all(b"GET").is_ok() {}
+        let answer = client.set_read_timeout(limit);
+        assert_eq!(answer.is_err(), cfg!(target_os = "macos"));
+        if let Err(error) = answer {
+            assert!(is_stale_connection(&error), "{error:?}");
+        }
+    }
 }

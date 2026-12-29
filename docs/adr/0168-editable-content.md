@@ -1,6 +1,8 @@
 # ADR 0168: Editable content
 
 - Status: accepted (2026-12-23)
+- Since the merge of 2026-12-29 the parts that ADR 0073 covers too follow ADR 0073; this ADR holds for the rest
+  (docs/port-differences.md, "Features that began here and that the original has now")
 - Applies to: `crates/engine/src/editing/`, `crates/engine/src/page/editing.rs`,
   `crates/web/src/editing/`, `swb_dom::Document::editing_host`,
   `swb_web::EngineHost` (the methods of edits)

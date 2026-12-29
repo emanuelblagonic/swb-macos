@@ -317,3 +317,159 @@ undefined 4464 1
 13
 1,2,"#,
 )];
+
+/// Element reads and writes of typed arrays: every element type with the conversions of numbers, strings and objects (also a `valueOf` that runs, throws or changes the array), `BigInt` arrays, indexes that are not elements, detached and resized buffers (fixed-length, length-tracking and offset views, out of bounds and back in), views of one buffer, and loops that mix arrays and typed arrays.
+#[test]
+fn typed_array_elements() {
+    check_cases(TYPED_ELEMENTS);
+}
+
+/// (Expected output from Node.js; the sources are in the cases.)
+const TYPED_ELEMENTS: &[(&str, &str)] = &[
+    (
+        r"function show(t) { return Array.prototype.join.call(t); }
+var u8 = new Uint8Array(4); u8[0] = 300; u8[1] = -1; u8[2] = 1.9; u8[3] = '7'; print(show(u8));
+var i = 0; u8[i] = 255.5; u8[i + 1] = NaN; u8[i + 2] = Infinity; u8[i + 3] = null; print(show(u8));
+var c8 = new Uint8ClampedArray(5); c8[0] = 300; c8[1] = -5; c8[2] = 1.5; c8[3] = 2.5; c8[4] = 0.5; print(show(c8));
+for (i = 0; i < 5; i++) c8[i] = c8[i] + 0.5; print(show(c8));
+var i8 = new Int8Array(3); i8[0] = 200; i8[1] = -129; i8[2] = 127.9; print(show(i8));
+var i16 = new Int16Array(2); i16[0] = 40000; i16[1] = -40000; print(show(i16));
+var u32 = new Uint32Array(2); u32[0] = -1; u32[1] = 4294967296 + 5; print(show(u32));
+var i32 = new Int32Array(2); i32[0] = 2147483648; i32[1] = 1e20; print(show(i32));
+var f32 = new Float32Array(3); f32[0] = 0.1; f32[1] = 16777217; f32[2] = 1e40; print(show(f32));
+var f64 = new Float64Array(3); f64[0] = 0.1; f64[1] = -0; f64[2] = NaN; print(show(f64), Object.is(f64[1], -0));
+for (i = 0; i < 3; i++) f64[i] = f64[i] * 2; print(show(f64));
+// values that need a conversion by the runtime
+var log = []; var o = { valueOf: function () { log.push('valueOf'); return 5; } };
+u8[0] = o; u8[1] = '12'; u8[2] = true; u8[3] = undefined; print(show(u8), log.join());
+var thrower = { valueOf: function () { throw new Error('conv'); } };
+try { u8[0] = thrower; } catch (e) { print(e.message, show(u8)); }
+try { var s = Symbol(); u8[0] = s; } catch (e) { print(e.constructor.name); }
+try { u8[0] = 1n; } catch (e) { print(e.constructor.name); }
+// BigInt arrays
+var b64 = new BigInt64Array(2); b64[0] = 5n; b64[1] = -(2n ** 63n) - 1n; print(show(b64));
+try { b64[0] = 1; } catch (e) { print(e.constructor.name); }
+try { b64[0] = '3'; print(show(b64)); } catch (e) { print(e.constructor.name); }
+var bu = new BigUint64Array(1); bu[0] = -1n; print(show(bu));
+// indexes that are not elements are ignored
+var t = new Uint8Array(3); t[3] = 1; t[-1] = 1; t[1.5] = 1; t['-0'] = 1; t['4294967295'] = 1; t[1e300] = 1; t[NaN] = 1; t.foo = 'x'; t['01'] = 'y';
+print(show(t), t[3], t[-1], t[1.5], t['01'], t.foo, Object.keys(t).join());
+// the result of the assignment
+var r = (t[0] = 300); print(r, t[0], (t[9] = 'out'), (t[1] = o));
+var big = new Uint8Array(1 << 16); for (i = 0; i < big.length; i++) big[i] = i; var sum = 0; for (i = 0; i < big.length; i++) sum += big[i]; print(sum);",
+        r"44,255,1,7
+255,0,0,0
+255,0,2,2,0
+255,0,2,2,0
+-56,127,127
+-25536,25536
+4294967295,5
+-2147483648,1661992960
+0.10000000149011612,16777216,Infinity
+0.1,0,NaN true
+0.2,0,NaN
+5,12,1,0 valueOf
+conv 5,12,1,0
+TypeError
+TypeError
+5,9223372036854775807
+TypeError
+3,9223372036854775807
+18446744073709551615
+0,0,0 undefined undefined undefined y x 0,1,2,foo,01
+300 44 out [object Object]
+8355840",
+    ),
+    (
+        r"function show(t) { return Array.prototype.join.call(t); }
+// a detached buffer
+var buf = new ArrayBuffer(8); var t = new Uint8Array(buf); t[0] = 1; t[7] = 2;
+buf.transfer();
+t[0] = 5; var i = 0; t[i] = 6; print(t[0], t[i], t.length, buf.byteLength, t[7]);
+// out of bounds after a shrink of a resizable buffer
+var rb = new ArrayBuffer(8, { maxByteLength: 16 });
+var fixed = new Uint8Array(rb, 4, 4); var track = new Uint8Array(rb); var off = new Uint8Array(rb, 6);
+for (i = 0; i < 8; i++) track[i] = i + 1;
+print(show(fixed), show(track), show(off));
+rb.resize(6);
+print(fixed.length, fixed[0], fixed[1], track.length, show(track), off.length, show(off));
+fixed[0] = 99; fixed[i] = 99; track[5] = 77; track[6] = 77; off[0] = 55; i = 7; track[i] = 66;
+print(fixed[0], show(track), off[0]);
+rb.resize(12);
+print(fixed.length, show(fixed), track.length, show(track), off.length);
+track[11] = 9; fixed[3] = 8; print(show(track));
+// length changes while a loop runs over a typed array
+var rb2 = new ArrayBuffer(4, { maxByteLength: 8 }); var tr = new Uint8Array(rb2); var seen = [];
+for (i = 0; i < 6; i++) { if (i === 2) rb2.resize(8); if (i === 4) rb2.resize(1); tr[i] = 10 + i; seen.push(tr[i]); }
+print(seen.join(), tr.length, show(tr));
+// views with offsets and shared buffers
+var base = new ArrayBuffer(8); var a = new Uint8Array(base, 2, 4); var w = new Uint16Array(base, 0, 4);
+a[0] = 0xff; a[1] = 0x01; w[0] = 0x1234; w[3] = 0xabcd; print(show(new Uint8Array(base)), a[0], a[3], w[1], w[3]);
+var dv = new DataView(base); dv.setUint8(0, 7); print(a[0], w[0], dv.getUint8(0));
+// subarray and set
+var s = new Float64Array([1, 2, 3, 4]); var sub = s.subarray(1, 3); sub[0] = 20; sub[1] = 30; sub[2] = 40; print(show(s), sub.length);",
+        r"undefined undefined 0 0 undefined
+5,6,7,8 1,2,3,4,5,6,7,8 7,8
+0 undefined undefined 6 1,2,3,4,5,6 0 
+undefined 1,2,3,4,5,77 undefined
+4 5,77,0,0 12 1,2,3,4,5,77,0,0,0,0,0,0 6
+1,2,3,4,5,77,0,8,0,0,0,9
+10,11,12,13,, 1 10
+52,18,255,1,0,0,205,171 255 0 511 43981
+255 4615 7
+1,20,30,4 2",
+    ),
+    (
+        r"var a = new Int8Array([1, -2, 127, -128]); var r = []; for (var i = 0; i < 6; i++) r.push(a[i]); print(r.join(), a[-1], a[1.5], a['1'], a[4], a[100000]);
+var f = new Float32Array([0.5, -0, NaN, Infinity]); r = []; for (i = 0; i < 4; i++) r.push(Object.is(f[i], -0) ? '-0' : f[i]); print(r.join());
+var b = new BigInt64Array([1n, -2n]); print(b[0], b[1], typeof b[0], b[2], b[0] === b[0]);
+var u = new Uint32Array([4294967295, 0]); print(u[0], u[1], typeof u[0]);
+var d = new Float64Array([0.1, 1e300, 5e-324]); print(d[0], d[1], d[2]);
+print(a[0] + a[1], a[2] * 2, a[3] - 1);
+Uint8Array.prototype[7] = 'proto'; Object.prototype[8] = 'op';
+var t = new Uint8Array(2); print(t[2], t[7], t[8], 7 in t, 2 in t, t.hasOwnProperty(7));
+delete Uint8Array.prototype[7]; delete Object.prototype[8];
+var id = 5; var arr = new Uint16Array(10); for (i = 0; i < 10; i++) arr[i] = i * 1000; print(arr[id], arr[id + 4], arr[id + 5]);
+var rb = new ArrayBuffer(4, { maxByteLength: 8 }); var tr = new Uint8Array(rb); tr[3] = 3; rb.resize(2); print(tr[3], tr.length); rb.resize(8); print(tr[3], tr.length);
+var buf = new ArrayBuffer(4); var dt = new Uint8Array(buf); dt[1] = 5; var k = 1; print(dt[k]); buf.transfer(); print(dt[k], dt[0], dt.length);
+class MyT extends Uint8Array {} var m = new MyT(3); m[0] = 4; print(m[0], m[1], m[3]);
+var ta = new Uint8Array(3); try { Object.defineProperty(ta, 5, { value: 1 }); } catch (e) { print(e.constructor.name); } print(ta[5]);",
+        r"1,-2,127,-128,, undefined undefined -2 undefined undefined
+0.5,-0,NaN,Infinity
+1 -2 bigint undefined true
+4294967295 0 number
+0.1 1e+300 5e-324
+-1 254 -129
+undefined undefined undefined false false false
+5000 9000 undefined
+undefined 2
+0 8
+5
+undefined undefined 0
+4 0 undefined
+TypeError
+undefined",
+    ),
+    (
+        r"// loops that read and write arrays and typed arrays, with values of every kind
+var n = 2000; var a = []; for (var i = 0; i < n; i++) a[i] = i;
+for (i = 0; i < n; i++) a[i] = a[i] + 1;
+for (i = 0; i < n; i += 3) a[i] = 'str' + i;
+for (i = 0; i < n; i += 5) a[i] = i / 2;
+for (i = 0; i < n; i += 7) a[i] = null;
+for (i = 0; i < n; i += 11) a[i] = { v: i };
+for (i = 0; i < n; i += 13) a[i] = [i];
+for (i = 0; i < n; i += 17) a[i] = undefined;
+var h = 0; for (i = 0; i < n; i++) { var v = a[i]; h = (h * 31 + (typeof v === 'object' ? (v === null ? 1 : 2) : typeof v === 'string' ? v.length : typeof v === 'undefined' ? 3 : (v | 0))) | 0; }
+print(h);
+var f = new Float64Array(n); for (i = 0; i < n; i++) f[i] = i * 0.5; for (i = 0; i < n; i++) f[i] = f[i] * 2 + 1; var fs = 0; for (i = 0; i < n; i++) fs += f[i]; print(fs);
+var u = new Uint8Array(n); for (i = 0; i < n; i++) u[i] = u[i] + i; var us = 0; for (i = 0; i < n; i++) us += u[i]; print(us);
+var m = new Int32Array(16); for (i = 0; i < 16; i++) m[i] = i * 3 - 20; var tmp = new Int32Array(16);
+for (var r = 0; r < 4; r++) { for (i = 0; i < 4; i++) for (var j = 0; j < 4; j++) { var s = 0; for (var k = 0; k < 4; k++) s += m[i * 4 + k] * m[k * 4 + j]; tmp[i * 4 + j] = s & 0xffff; } for (i = 0; i < 16; i++) m[i] = tmp[i]; }
+print(Array.prototype.join.call(m));",
+        r"-733463629
+2001000
+250008
+0,32768,0,32768,0,32768,0,32768,0,32768,0,32768,0,32768,0,32768",
+    ),
+];

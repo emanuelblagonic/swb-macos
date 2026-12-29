@@ -68,6 +68,10 @@ pub struct Attribute {
     pub value: String,
 }
 
+/// The keywords of the `type` attribute of a `button`.
+/// <https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-type>
+pub(crate) const BUTTON_TYPES: [&str; 3] = ["submit", "reset", "button"];
+
 /// Data of an element node.
 #[derive(Clone, Debug)]
 pub struct ElementData {
@@ -303,6 +307,23 @@ impl ElementData {
         self.attr(local).is_some()
     }
 
+    /// The keyword of the `type` attribute of a `button` if it is one of
+    /// [`BUTTON_TYPES`] (ASCII case-insensitive).
+    pub fn button_type_keyword(&self) -> Option<&'static str> {
+        let value = self.attr("type")?;
+        BUTTON_TYPES
+            .into_iter()
+            .find(|k| value.eq_ignore_ascii_case(k))
+    }
+
+    /// True for a `button` with `command` or `commandfor` and without a
+    /// valid `type`: its type is `button`, not `submit` (HTML `command`,
+    /// measured in Chromium 148).
+    pub fn is_command_button(&self) -> bool {
+        (self.has_attr("command") || self.has_attr("commandfor"))
+            && self.button_type_keyword().is_none()
+    }
+
     /// The index of the attribute with this namespace and local name.
     pub(crate) fn attr_index(&self, name: &QualName) -> Option<usize> {
         self.attrs
@@ -376,8 +397,8 @@ pub struct ShadowRootData {
     pub clonable: bool,
     /// The serializable flag.
     pub serializable: bool,
-    /// The declarative flag: `setHTMLUnsafe` or `parseHTMLUnsafe` made the
-    /// root and no `attachShadow` took it over (`shadow/declarative.rs`).
+    /// The declarative flag: the root came from a `template` of
+    /// `setHTMLUnsafe()` and no `attachShadow()` has used it yet.
     pub declarative: bool,
     /// How many times the root moved to another document (wrapping), but
     /// for moves between a document and its template contents owner. The
@@ -617,6 +638,10 @@ pub struct Document {
     other_quirks: HashMap<NodeId, QuirksMode>,
     /// The XML documents of the arena (`xml.rs`).
     pub(crate) xml_documents: HashMap<NodeId, crate::xml::XmlDocument>,
+    /// The text nodes that are `CDATASection` nodes (`xml.rs`).
+    pub(crate) cdata_sections: std::collections::HashSet<NodeId>,
+    /// The XML declarations that differ from the default (`xml.rs`).
+    pub(crate) xml_declarations: HashMap<NodeId, crate::xml::XmlDeclaration>,
     /// An empty detached fragment that the markup setters give back for the
     /// next fragment parse, and the stand-in `body` context of
     /// `insertAdjacentHTML`: nodes are never freed, so a loop of `innerHTML`
@@ -648,10 +673,10 @@ pub struct Document {
     /// extends.
     pub(crate) defined_names: Option<HashMap<LocalName, Option<LocalName>>>,
     /// The `is` values of the elements that have one (`custom.rs`,
-    /// ADR 0173); `None` until the first.
+    /// ADR 0035); `None` until the first.
     pub(crate) is_values: Option<HashMap<NodeId, LocalName>>,
     /// What `ElementInternals` keeps of custom elements (`internals.rs`,
-    /// ADR 0173); `None` until the first.
+    /// ADR 0035); `None` until the first.
     pub(crate) internals: Option<crate::internals::Internals>,
     /// The pause cell of the parser of [`NodeId::DOCUMENT`] while it parses
     /// (`parser/token_sink.rs`): the mutation sink asks the parser through
@@ -673,6 +698,9 @@ pub struct Document {
     /// The names of the attributes that begin with `on` that an element of
     /// the arena ever had (`handler_attrs.rs`); `None` until the first.
     pub(crate) on_attrs: Option<std::collections::HashSet<Box<str>>>,
+    /// The versions of the documents for the iterators of `XPath` results
+    /// (`xpath/version.rs`).
+    pub(crate) tree_versions: crate::xpath::TreeVersions,
     arena_id: u64,
 }
 
@@ -722,6 +750,8 @@ impl Document {
             template_hosts: HashMap::new(),
             other_quirks: HashMap::new(),
             xml_documents: HashMap::new(),
+            cdata_sections: std::collections::HashSet::new(),
+            xml_declarations: HashMap::new(),
             scratch_fragment: None,
             scratch_body: None,
             iterators: crate::iterator::NodeIterators::default(),
@@ -737,6 +767,7 @@ impl Document {
             top_layer: None,
             early_activation: false,
             on_attrs: None,
+            tree_versions: crate::xpath::TreeVersions::default(),
             arena_id: NEXT_ARENA_ID.fetch_add(1, Ordering::Relaxed),
         }
     }
@@ -967,10 +998,15 @@ impl Document {
         if !self.element(id).is_some_and(ElementData::is_html) {
             return false;
         }
-        std::iter::once(id)
-            .chain(self.ancestors(id))
-            .find_map(|node| self.own_content_editable(node))
-            .unwrap_or(self.design_mode)
+        // In design mode every element is editable, also under
+        // `contenteditable=false` (Chromium 148, measured in
+        // `tools/probes/editing-design.json`; the spec says the nearest
+        // attribute wins).
+        self.design_mode
+            || std::iter::once(id)
+                .chain(self.ancestors(id))
+                .find_map(|node| self.own_content_editable(node))
+                .unwrap_or(false)
     }
 
     /// `document.designMode`: true if the whole document is editable.
@@ -980,7 +1016,15 @@ impl Document {
 
     /// Sets [`Document::design_mode`].
     pub fn set_design_mode(&mut self, on: bool) {
+        if self.design_mode == on {
+            return;
+        }
         self.design_mode = on;
+        // The states `:read-write` and `:read-only` of every element
+        // change: the journal has no entry for that, so it counts as
+        // incomplete and the engine restyles the whole document.
+        self.generation += 1;
+        self.journal.skip();
     }
 
     /// The editing host of `id` (an element, or a node in one): the highest

@@ -33,15 +33,16 @@
 // 6d; `innerText` and `outerText` since 7b2; `contentEditable` and
 // `isContentEditable` since 12b; the popover
 // members `popover`, `showPopover`, `hidePopover` and `togglePopover` since
-// M10 6a, ADR 0037); it lacks `attachInternals`. HTMLButtonElement and
-// HTMLInputElement have PopoverTargetAttributes (M10 6a) but not the
-// `command`, `commandForElement` and `interestForElement` of Chromium (ADR
-// 0037 section 11: no target uses them). No element
-// interface has the obsolete members (except `HTMLStyleElement.type`, which
-// scripts set to stop a sheet; M9 feature 6, with `HTMLStyleElement.disabled`;
-// `sheet` is `LinkStyle` of `cssom.idl`), `files`, `showPicker()`,
-// `canvas.getContext`, the media playback members, `meter` and
-// `progress` values, and the factory function `Audio`. The dialog
+// M10 6a, ADR 0037); `attachInternals` is in `element-internals.idl`. HTMLButtonElement and
+// HTMLInputElement have PopoverTargetAttributes (M10 6a); HTMLButtonElement
+// has `command` and `commandForElement` (M26 step 5b, ADR 0037 section 11)
+// but not the `interestForElement` of Chromium (no target uses it). The obsolete members are in
+// `html-obsolete.idl` (M26 step 1; `HTMLStyleElement.type`, which scripts set
+// to stop a sheet, is here, with `HTMLStyleElement.disabled`, M9 feature 6;
+// `sheet` is `LinkStyle` of `cssom.idl`). `valueAsNumber`, `valueAsDate`,
+// `stepUp()` and `stepDown()` of `input` came with M26 step 5b. It lacks
+// `files`, `showPicker()`, the media playback members, and the `meter` and
+// `progress` values. The dialog
 // methods came with M10 6d (ADR 0037). The form methods `submit()`,
 // `reset()` and `requestSubmit()` came with feature 6d of M8; the selection members of
 // `input` and `textarea` (`select()`, `selectionStart`, `selectionEnd`,
@@ -180,26 +181,17 @@ partial interface Document {
   boolean hasFocus();
 };
 
-// Members of ADR 0173 (copied on 2026-12-23). `lastModified` is always the
-// current time: swb does not read the `Last-Modified` header. The `xml*`
-// members (DOM Level 3 Core, in Chromium) are read-only.
+// `lastModified` is always the current time: swb does not read the
+// `Last-Modified` header (M26 step 6; copied on 2026-12-27).
 partial interface Document {
   readonly attribute DOMString lastModified;
   [CEReactions] attribute DOMString dir;
 
   // https://html.spec.whatwg.org/multipage/obsolete.html#Document-partial
-  [CEReactions] attribute [LegacyNullToEmptyString] DOMString fgColor;
-  [CEReactions] attribute [LegacyNullToEmptyString] DOMString linkColor;
-  [CEReactions] attribute [LegacyNullToEmptyString] DOMString vlinkColor;
-  [CEReactions] attribute [LegacyNullToEmptyString] DOMString alinkColor;
-  [CEReactions] attribute [LegacyNullToEmptyString] DOMString bgColor;
+  // (the colors are in html-obsolete.idl)
   undefined clear();
   undefined captureEvents();
   undefined releaseEvents();
-
-  readonly attribute DOMString? xmlEncoding;
-  readonly attribute DOMString? xmlVersion;
-  readonly attribute boolean xmlStandalone;
 
   // https://wicg.github.io/nav-speculation/prerendering.html: swb prerenders
   // no page and discards none.
@@ -359,7 +351,7 @@ interface CustomElementRegistry {
 callback CustomElementConstructor = HTMLElement ();
 
 dictionary ElementDefinitionOptions {
-  DOMString? extends; // null is no value (measured in Chromium 159)
+  DOMString? extends; // null is no value (Chromium 148, probe case customized-built-ins)
 };
 
 partial interface Window {
@@ -1056,6 +1048,8 @@ interface HTMLButtonElement : HTMLElement {
   [CEReactions, Reflect] attribute boolean formNoValidate;
   [CEReactions, Reflect] attribute DOMString formTarget;
   [CEReactions, Reflect] attribute DOMString name;
+  // The getter is by hand (html/command.rs): a button with a command and
+  // without a valid `type` is of the type `button`.
   [CEReactions, ReflectSetter] attribute DOMString type;
   [CEReactions, Reflect] attribute DOMString value;
 
@@ -1069,7 +1063,7 @@ interface HTMLButtonElement : HTMLElement {
   readonly attribute NodeList labels;
 
   // https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-command
-  // (ADR 0173; html/command.rs)
+  // (M26 step 5b; html/command.rs)
   [CEReactions, ReflectSetter] attribute DOMString command;
   [CEReactions] attribute [SwbAnyDocument] Element? commandForElement;
 };
@@ -1337,9 +1331,10 @@ interface HTMLCanvasElement : HTMLElement {
   // types); see crates/web/src/html/canvas.rs.
   object? getContext(DOMString contextId, optional any options = null);
 
-  // PNG, JPEG and WebP; another `type` gives a PNG, as the standard says.
-  // `toBlob` and `transferControlToOffscreen` are in canvas.idl. No
-  // `captureStream` (ADR 0167).
+  // PNG, JPEG (`quality` from 0 to 1, 0.92 by default) and lossless WebP;
+  // another `type` gives a PNG, as the standard says. `toBlob` is in
+  // canvas.idl. No `captureStream` or `transferControlToOffscreen`
+  // (ADR 0051, 0071).
   DOMString toDataURL(optional DOMString type = "image/png", optional any quality);
 };
 
@@ -1831,7 +1826,7 @@ dictionary ToggleEventInit : EventInit {
 };
 
 // https://html.spec.whatwg.org/multipage/interaction.html#the-commandevent-interface
-// (copied on 2026-12-23, ADR 0173), with `source` as `ToggleEvent.source`.
+// (copied on 2026-12-27, M26 step 5b), with `source` as `ToggleEvent.source`.
 [Exposed=Window]
 interface CommandEvent : Event {
   constructor(DOMString type, optional CommandEventInit eventInitDict = {});
@@ -1905,11 +1900,9 @@ interface MessageChannel {
   readonly attribute MessagePort port2;
 };
 
-// BroadcastChannel (HTML §9.6) and EventSource (HTML §9.2), and WebSocket and
-// CloseEvent of the WebSockets Standard (https://websockets.spec.whatwg.org/,
-// with the same licence): ADR 0165. The blocks were written down on
-// 2026-12-23 without the pages of the standards at hand; the members and
-// their types were compared with Chromium 159, whose order they have.
+// BroadcastChannel (HTML §9.5.2) and EventSource (HTML §9.2): ADR 0072. The blocks were
+// written down without the pages of the standard at hand; the members and their types
+// were compared with Chromium 148, whose order they have.
 [Exposed=(Window,Worker)]
 interface BroadcastChannel : EventTarget {
   constructor(DOMString name);
@@ -1948,6 +1941,10 @@ dictionary EventSourceInit {
   boolean withCredentials = false;
 };
 
+// WebSocket and CloseEvent of the WebSockets Standard
+// (https://websockets.spec.whatwg.org/, with the same licence): ADR 0072. The blocks
+// were written down without the pages of the standard at hand; the members and their
+// types were compared with Chromium 148, whose order they have.
 enum BinaryType { "blob", "arraybuffer" };
 
 [Exposed=(Window,Worker)]

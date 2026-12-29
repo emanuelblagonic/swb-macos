@@ -48,25 +48,60 @@ fn a_shadow_of_a_shape_outside_the_canvas_is_drawn() {
     assert_eq!(pixel(&c, 25, 7), [0; 4]);
 }
 
-/// Chromium, `shadowBlur = 8`, a 10 x 20 rectangle shadowed to x 10..20,
-/// alpha of row 20 from x = 0.
+/// Chromium 148 (probe `fx-shadow-fill-blur`, key `b4_row`): `shadowBlur =
+/// 4` of a 16 x 16 rectangle shadowed 40 px to the right, the alpha of the
+/// row through the middle, from x = 42 (the shadow starts at 48).
 #[test]
 fn the_blur_is_half_of_shadow_blur() {
     let measured = [
-        2, 4, 9, 15, 25, 37, 53, 71, 92, 115, 136, 156, 172, 184, 191, 191, 184, 172, 156, 136,
-        115, 92, 71, 53, 37, 25, 15, 9, 4, 2,
+        1, 3, 11, 29, 61, 104, 152, 195, 227, 245, 253, 255, 255, 255, 255, 255, 255, 253, 245,
+        227, 195, 152, 104, 61, 29, 11, 3, 1,
     ];
-    let mut c = canvas();
+    let mut c = Canvas::new(96, 64, false, &DocumentCanvasState::default());
     c.state_mut().shadow = Shadow {
         color: [0, 0, 0, 255],
-        blur: 8.0,
-        dx: 100.0,
+        blur: 4.0,
+        dx: 140.0,
         ..Shadow::default()
     };
-    c.fill_rect(-90.0, 10.0, 10.0, 20.0);
-    for (x, &want) in measured.iter().enumerate() {
-        let got = i32::from(pixel(&c, x as i64, 20)[3]);
-        assert!((got - want).abs() <= 6, "x {x}: {got} against {want}");
+    c.fill_rect(-92.0, 24.0, 16.0, 16.0);
+    for (i, &want) in measured.iter().enumerate() {
+        let got = i32::from(pixel(&c, 42 + i as i64, 32)[3]);
+        assert!(
+            (got - want).abs() <= 5,
+            "x {}: {got} against {want}",
+            42 + i
+        );
+    }
+}
+
+#[test]
+fn the_kernel_adds_up_and_the_blur_keeps_the_total_alpha() {
+    for sigma in [0.25_f32, 0.5, 1.0, 1.5, 3.0, 7.9] {
+        let kernel = super::gaussian_kernel(sigma);
+        assert_eq!(kernel.iter().sum::<u32>(), 1 << 16, "sigma {sigma}");
+        assert_eq!(kernel.len() % 2, 1);
+        assert!(
+            kernel
+                .iter()
+                .zip(kernel.iter().rev())
+                .all(|(a, b)| a.abs_diff(*b) <= 1)
+        );
+    }
+    // A point blurred (Gaussian below a deviation of 8, boxes from it) keeps
+    // its total alpha within the rounding.
+    for sigma in [0.5_f32, 2.0, 7.0, 12.0] {
+        let (w, h) = (80, 80);
+        let mut plane = vec![0u8; w * h];
+        for y in 38..42 {
+            for x in 38..42 {
+                plane[y * w + x] = 255;
+            }
+        }
+        super::blur_alpha(&mut plane, w, h, sigma);
+        let total: u32 = plane.iter().map(|&a| u32::from(a)).sum();
+        let want = 16 * 255;
+        assert!(total.abs_diff(want) < want / 20, "sigma {sigma}: {total}");
     }
 }
 

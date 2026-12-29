@@ -1147,7 +1147,8 @@ pub fn property_of_attribute(attribute: &str) -> Option<String> {
 }
 
 /// [`property_of_attribute`] for a computed style, which also has the
-/// properties that swb does not support, with their initial values.
+/// properties that swb does not support, with their initial values
+/// (`resolved::initial`).
 pub fn computed_property_of_attribute(attribute: &str) -> Option<String> {
     use super::resolved::{canonical_name, initial};
     dashed_name(attribute).filter(|name| canonical_name(name).is_some() || initial::knows(name))

@@ -16,8 +16,8 @@ use crate::svg::MAX_RENDER_PIXELS;
 /// one; with more, one tile is rendered and repeated as an image.
 pub(crate) const MAX_GRADIENT_TILES: i64 = 16;
 
-/// The most pixels of a radial or conic gradient that are rendered at once, in a
-/// band of rows (4 MB).
+/// The most pixels of a radial or conic gradient that are rendered at once, in
+/// a band of rows (4 MB).
 const SHADED_BAND_PIXELS: f64 = 1_048_576.0;
 
 impl Rasterizer<'_> {

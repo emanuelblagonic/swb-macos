@@ -130,13 +130,15 @@ impl DocumentState {
                     }
                 }
                 let charset = response.content_type().and_then(|c| c.charset);
-                sheet.set_css(Some(decode_css(&response.body, charset.as_deref())), false);
-                let readable = super::cssom::is_readable(&self.url, &response.url, kind);
+                let css = decode_css(&response.body, charset.as_deref());
+                let policy = swb_net::ReferrerPolicy::of_response(&response.headers);
+                self.css_sources.note(&css, &response.url, policy);
+                if !super::cssom::is_readable(&self.url, &response.url, kind) {
+                    self.resource_timings.note_unreadable_sheet();
+                }
+                sheet.set_css(Some(css), false);
                 sheet.base_url = response.url;
                 sheet.kind = kind;
-                if !readable {
-                    self.note_unreadable_sheet();
-                }
                 self.sheet_event(owner, true);
             }
             Ok(response) => {
@@ -163,7 +165,7 @@ impl DocumentState {
     pub(super) fn start_plan(&mut self, plan: LoadPlan, full: bool) {
         self.start_stylesheets(plan.sheets);
         for url in plan.posters {
-            self.start_image_as(url, None, Some("video"));
+            self.start_poster(url);
         }
         if full {
             self.select_image_sources();
@@ -333,20 +335,37 @@ impl DocumentState {
     /// the document may not load it (then it fails).
     /// `node` is the element that shows it, if one does.
     pub(crate) fn start_image(&mut self, key: ImageKey, node: Option<NodeId>) {
-        self.start_image_as(key, node, None);
+        let initiator = self.image_initiator(node);
+        self.start_image_request(key, node, initiator, |state, request| {
+            if let Some(node) = node {
+                request.referrer_policy = crate::referrer::element_policy(&state.dom, node);
+            }
+        });
     }
 
-    /// [`DocumentState::start_image`] with the `initiatorType` of the load
-    /// if the element does not say it (a poster).
-    fn start_image_as(
+    /// Starts loading the image at `url` that a style names (`background-image` and the
+    /// like). Its referrer is the style sheet that names it, under the policy of the sheet's
+    /// response, or the document and the default policy for a style of the document itself.
+    pub(crate) fn start_css_image(&mut self, url: Url) {
+        let key = ImageKey::no_cors(url);
+        self.images.blobs.note_style(&key);
+        self.start_image_request(key, None, "css", |state, request| {
+            state.css_sources.apply(request);
+        });
+    }
+
+    /// The poster of a `video` (the `initiatorType` is `video`).
+    fn start_poster(&mut self, key: ImageKey) {
+        self.start_image_request(key, None, "video", |_, _| {});
+    }
+
+    fn start_image_request(
         &mut self,
         key: ImageKey,
         node: Option<NodeId>,
-        initiator: Option<&'static str>,
+        initiator: &'static str,
+        setup: impl FnOnce(&mut DocumentState, &mut Request),
     ) {
-        if node.is_none() && initiator.is_none() {
-            self.images.blobs.note_style(&key);
-        }
         if self.images.by_url.contains_key(&key) {
             self.images.unpack(&key);
             return;
@@ -362,15 +381,13 @@ impl DocumentState {
         self.images.by_url.insert(key.clone(), ImageState::Loading);
         let mut request = Request::get(key.url.clone(), Destination::Image);
         key.access.apply(&mut request);
-        request.referrer_policy =
-            node.and_then(|node| crate::referrer::element_policy(&self.dom, node));
+        setup(self, &mut request);
         self.share_request_download(&mut request);
         if self.paints_frames() && !self.clock.is_virtual() {
             let budget = self.images.budget().cloned();
             let place = node.and_then(|node| self.image_place(node));
             request.prepare = Some(image_decode::work(key.url.clone(), budget, place));
         }
-        let initiator = initiator.unwrap_or_else(|| self.image_initiator(node));
         let id = self.start_recorded(request, initiator, false);
         self.requests.pending.insert(id, Pending::Image { key });
     }
@@ -595,6 +612,13 @@ impl DocumentState {
             .files
             .insert(url.clone(), FontFile::Loading(vec![(id, index)]));
         let mut request = Request::get(url.clone(), Destination::Font);
+        if matches!(url.scheme(), "http" | "https") {
+            // A font is a CORS request without credentials for other sites (CSS Fonts 4,
+            // "font fetching requirements"; `Sec-Fetch-Mode: cors`).
+            request.mode = swb_net::RequestMode::Cors;
+            request.credentials = swb_net::CredentialsMode::SameOrigin;
+        }
+        self.css_sources.apply(&mut request);
         self.share_font_download(&mut request);
         let request_id = self.start_recorded(request, "css", false);
         self.requests

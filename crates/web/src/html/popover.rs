@@ -391,10 +391,10 @@ impl Association {
     }
 }
 
-/// HTML "get the attr-associated element" of `invoker`: the
-/// element that a script set if it is a descendant
-/// of one of the invoker's shadow-including ancestors, else the element of
-/// the id in the invoker's tree.
+/// HTML "get the attr-associated element" of `invoker`: the element that a
+/// script set (`popoverTargetElement`, `commandForElement`) if it is a
+/// descendant of one of the invoker's shadow-including ancestors, else the
+/// element of the id in the invoker's tree.
 /// <https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#attr-associated-element>
 pub(crate) fn associated(
     rt: &Runtime,
@@ -530,8 +530,8 @@ pub(crate) fn move_targets(
     });
 }
 
-/// A change of the attribute of `element` forgets the element that a script
-/// set.
+/// A change of the content attribute of `element` that `by` names forgets
+/// the element that a script set.
 pub(crate) fn target_attribute_changed(
     rt: &mut Runtime,
     element: NodeId,

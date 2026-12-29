@@ -19,16 +19,16 @@ on macOS 26.4 with Rust 1.99.
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |
 | History, bookmarks, downloads, cookies and logins that stay | work (ADR 0164) |
 | `alert()`, `confirm()`, `prompt()` | ask the user; the third button from the second dialog on stops them |
-| `Referer` header, `Referrer-Policy` | sent and followed on macOS only |
-| `Sec-Fetch-*` headers | sent on macOS only |
-| `WebSocket`, `EventSource`, `BroadcastChannel` | work in pages and workers (ADR 0165) |
+| `Referer` header, `Referrer-Policy` | sent and followed (ADR 0064) |
+| `Sec-Fetch-*` headers | sent (ADR 0064) |
+| `WebSocket`, `EventSource`, `BroadcastChannel` | work in pages and workers (ADR 0072, ADR 0165) |
 | Sign-in windows (`window.open`, `opener`, messages between tabs) | work (ADR 0171); no real provider was tried |
 | `indexedDB` | works in pages and workers; the databases stay in the profile (ADR 0169) |
 | WebAssembly | works in pages and workers, with an interpreter (ADR 0170); 2 to 12 times the time of V8 |
 | HTTP cache | in the window only (ADR 0172) |
 | Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0044, ADR 0175, ADR 0177) |
 | `<select>` | its list opens as a menu of macOS |
-| `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0168); no drag and drop of text, no spell check |
+| `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0073, ADR 0168); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
 | WebGL 1 and 2 | work in a build with `webgl` (the application has it): the system's OpenGL 4.1 through a GPU process (ADR 0179). More than the original has: uniform buffers, GLSL ES 1.00 and WebGL 1 (ADR 0180), all texture sources, pixel buffers, transform feedback, the storage of the drawing buffer (ADR 0181), extensions of both versions, `OffscreenCanvas` and dedicated workers (ADR 0183), shader expressions that Apple's compiler gets wrong (ADR 0185) |
@@ -108,14 +108,12 @@ GPU process; without it the accelerated renderer is first.
   `-webkit-font-smoothing: antialiased` gives plain text. It depends on
   `FontContext::mac_rules`, so tests with the bundled fonts keep their pixels.
 - **Positioned boxes on a line**: `text-align` moves a box without offsets that
-  starts a line, as in Chrome, on macOS only
-  (`positioned::ALIGN_STATIC_POSITIONS`). apple.com centers its video so. A line
+  starts a line, as in Chrome (ADR 0067). apple.com centers its video so. A line
   next to a float whose position is not known yet, and right-to-left lines,
   still differ.
-- **Refresh**: a page follows its own `<meta http-equiv=refresh>` on macOS only
-  (`page/frame_load.rs`, `REFRESHES_PAGES`). A delay of at most 1 s replaces the
+- **Refresh**: a page follows its own `<meta http-equiv=refresh>` (ADR 0064). A delay of at most 1 s replaces the
   history entry, a longer one adds one, as in Chrome. The header `Refresh`
-  counts too, also in frames, on macOS only: the shorter delay wins, then the
+  counts too, also in frames: the shorter delay wins, then the
   element.
 - **Device pixels**: on a Retina screen, line metrics, half leading, border
   widths, text and scroll offsets round to device pixels, as in Chrome. The
@@ -191,11 +189,18 @@ GPU process; without it the accelerated renderer is first.
   Dialogs" holds until the tab goes to another site or the user goes to an
   address, back, forward or reloads. Elsewhere,
   and headless, they are dismissed as before.
-- **`Referer`**: on macOS only (`swb_net::SENDS_REFERRER`), because it changes
-  what sites see. Remove the constant to have it on Linux as well.
-- **`Sec-Fetch-*` and `Upgrade-Insecure-Requests`**: on macOS only, for the same
-  reason (`swb_net::SENDS_FETCH_METADATA`). facebook.com refuses navigations
-  without them.
+- **`Referer`, `Sec-Fetch-*` and `Upgrade-Insecure-Requests`**: at first on macOS only, because
+  they change what sites see; on all systems since the original has them (ADR 0064).
+  facebook.com refuses navigations without them.
+- **Features that the original took from this port** (its M25 to M27): since the merge of
+  2026-12-29 this repository has the original's version, because it was measured
+  again and reviewed there, and one version is easier to keep. What the original left out
+  was put back on top of it; docs/port-differences.md has the list.
+- **Clipboard**: the page gets Command with C, X and V as keys first (`keydown`, then `copy`,
+  `cut` or `paste`), as in Chrome. The window and all tabs share one connection to the
+  clipboard (`swb/src/gui/clipboard.rs`).
+- **Undo in a text field** selects the text that comes back, as Chrome does on macOS; on Linux
+  the selection from before the edit returns, as in Chromium 148.
 - **CSS nesting** is on all systems: it is a new feature by the specification, and the
   rules that it reads were dropped before.
 - **Languages of `Intl`**: `DateTimeFormat`, `NumberFormat`,
@@ -251,17 +256,15 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 - Linux on x86-64, on a real GPU and in a real desktop session. The checks of
   the original ran in a container on 2026-12-25 (aarch64, llvmpipe;
-  docs/port-differences.md, "What changes on Linux").
+  docs/port-differences.md, "What changes on Linux"). They did not run again
+  after the merge of 2026-12-29; only the window code was compiled and linted
+  as on Linux.
 - The signature of the FFmpeg download: the machine had no `gpg`
   in its `PATH`. The pinned SHA-256 was checked.
 - A listener: swb played with sound to the built-in device at 3 % volume, but
   the check is what Core Audio took, not what was heard. Other output devices
   were not tried. The sanitizers ran only over the sound output alone, by
   hand (`just media-asan` is for Linux).
-- A green run of the whole engine suite with media: 1,609 tests passed and 5
-  failed in a loaded run. Three of the 5 passed alone; the other two also
-  depend on the load (roadmap, "Load-sensitive tests"). Without media, all
-  1,467 passed.
 - The hostile-page set on macOS (the Python tools need Linux), its pages for a
   build with media, and the security advisories of cargo-deny (its checks of
   licenses, bans and sources pass).
@@ -314,8 +317,7 @@ Found on the way and not fixed:
   events do not go from tab to tab. All tabs run on one thread. The find bar
   marks only the current match. The page does not see the keys that the menu
   bar takes, except those of find, reload and "select all".
-- **`Referer`, the rest.** Requests that a style sheet makes (fonts, images)
-  name the document, not the sheet. The `Origin` header does not depend on the
+- **`Referer`, the rest** (ADR 0064 lists more). The `Origin` header does not depend on the
   policy. `document.referrer` does not follow a policy that a redirect sets
   (the header does), and a worker does not take the policy of its script's
   response. `new Request(url, {referrer})` keeps a referrer of another origin
@@ -343,22 +345,24 @@ Found on the way and not fixed:
 WebGL was completed on 2026-12-24 (docs/devlog.md), with nothing half done.
 Candidates for the next round:
 
-1. A person uses the browser for some days: sign-in with a real account, files,
+1. A layout of the changed part only: a page whose script asks for a size in a
+   loop pays for a layout of the whole page each time (ADR 0189).
+2. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
-2. What pages miss most: `@import` in style sheets, `<mask>` and text in
+3. What pages miss most: `@import` in style sheets, `<mask>` and text in
    `<clipPath>` of SVG, `visualViewport` and
    `document.open()` after the load, `@scope`, number, date and
    color fields.
-3. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
+4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
    video calls (`RTCPeerConnection`, `navigator.mediaDevices`), passkeys
    (`navigator.credentials`), `AudioContext`, service workers with `caches` and
    push, `Notification`, `geolocation`, `navigator.locks`, `SharedWorker`,
    `SharedArrayBuffer`, view transitions, `CSS.highlights`, `navigation`,
    `scheduler`, `trustedTypes`, `cookieStore`, speech, `TouchEvent`,
    picture-in-picture, WebGPU.
-4. Safety and distribution: every tab runs in one process on one thread, cookies
+5. Safety and distribution: every tab runs in one process on one thread, cookies
    are not encrypted, there is no sandbox and no signature of a developer, so
    other Macs refuse the application.
-5. Large projects: a compiler for JavaScript and WebAssembly, WebGL over Metal if Apple
+6. Large projects: a compiler for JavaScript and WebAssembly, WebGL over Metal if Apple
    removes OpenGL,
    vertical and right-to-left text.

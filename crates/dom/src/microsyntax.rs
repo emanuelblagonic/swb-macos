@@ -55,6 +55,14 @@ pub fn canvas_size(canvas: &crate::ElementData) -> (u32, u32) {
     (dimension("width", 300), dimension("height", 150))
 }
 
+impl crate::Document {
+    /// [`canvas_size`] of the element `node`; 300 x 150 for a node that is not
+    /// an element.
+    pub fn canvas_size_of(&self, node: crate::NodeId) -> (u32, u32) {
+        self.element(node).map_or((300, 150), canvas_size)
+    }
+}
+
 /// [`parse_non_negative_integer`] for 32-bit attributes: values above
 /// `u32::MAX` saturate.
 pub fn parse_non_negative_u32(input: &str) -> Option<u32> {

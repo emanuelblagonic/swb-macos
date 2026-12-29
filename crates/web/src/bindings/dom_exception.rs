@@ -10,7 +10,7 @@
 //! `DOMException` is `instanceof Error`, `String(e)` is `"Name: message"`
 //! through `Error.prototype.toString`, and a constructed one has no own
 //! properties. One that a binding makes has an own `stack` with the frames
-//! of the running script (Chromium 159: an accessor whose text is built at
+//! of the running script (Chromium 148: an accessor whose text is built at
 //! the first read; swb builds it when the exception is made, so a later
 //! change of `name` or `message` does not change the first line). One
 //! from `new DOMException()` or a structured clone has none.

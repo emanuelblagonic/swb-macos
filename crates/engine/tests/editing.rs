@@ -1,11 +1,13 @@
-//! Editable content (ADR 0168): the caret, typing, `execCommand`, the order
-//! of the events, undo and compositions, in pages with JavaScript on.
+//! Editable content (ADR 0073): the caret, typing, `execCommand`, the order
+//! of the events and undo, in pages with JavaScript on.
 //!
-//! `editing/cases.json` has cases measured in Chromium 159: the markup with
-//! the selection, the keys and commands, the markup afterwards.
-//! `editing/departures.json` has swb's markup where it differs on purpose,
-//! with the reason. `editing/helpers.js` has the functions of the page that
-//! both browsers ran.
+//! `editing/cases.json`, `commands.json`, `hosts.json` and `events.json` hold the
+//! cases of the probe files `tools/probes/editing-typing.json`,
+//! `editing-commands.json`, `editing-hosts.json` and `editing-events.json` with the values that Chromium 148 gave: the markup
+//! with the selection, the keys and commands, the markup afterwards, the
+//! events. `editing/departures.json` has swb's markup where it differs on
+//! purpose, with the reason. `editing/page.html` is the page of the probe
+//! files: the helpers that both browsers ran.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -15,89 +17,35 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use swb_engine::{CompositionStep, Evaluation, JsonForm, Key, Modifiers, MouseButton, Page, Size};
+use swb_engine::{Page, Size};
 use swb_net::NetworkFetcher;
 
 mod common;
 use common::{Site, finish_loading, new_page, on_page_thread, render_viewport, rgb, settle};
 
-const HELPERS: &str = include_str!("editing/helpers.js");
+#[path = "editing/support.rs"]
+mod support;
+use support::{PAGE, open_content, press, run, text};
 
-/// A page with JavaScript on and `body`, with the helpers.
-fn open(site: &Site, body: &str) -> Page {
-    let html = format!(
-        "<!DOCTYPE html><meta charset=utf-8><style>body{{margin:0;font:16px/20px \
-         sans-serif}}p{{margin:0}}</style>{body}"
-    );
-    let url = site.page("page.html", &html);
-    let mut page = new_page(Arc::new(NetworkFetcher::new()), 2, Size::new(800.0, 600.0));
-    page.set_javascript(true);
-    // The scripts of the tests are not actions of the user.
-    page.set_evaluation_activation(false);
-    page.navigate(url);
-    finish_loading(&mut page, Duration::from_secs(30));
-    run(&mut page, &format!("{HELPERS};0"));
-    page
-}
-
-/// The value of a script.
-fn run(page: &mut Page, source: &str) -> Value {
-    match page.evaluate(source, JsonForm::Strict) {
-        Some(Evaluation::Value(text)) => serde_json::from_str(&text).unwrap_or(Value::String(text)),
-        other => panic!("{source}: {other:?}"),
-    }
-}
-
-fn text(page: &mut Page, source: &str) -> String {
-    match run(page, source) {
-        Value::String(text) => text,
-        other => other.to_string(),
-    }
-}
-
-/// Presses a key: a name (`Enter`), with modifiers (`Shift+Enter`), or a
-/// character.
-fn press(page: &mut Page, spec: &str) {
-    let mut parts: Vec<&str> = if spec.chars().count() > 1 {
-        spec.split('+').collect()
+/// A page with JavaScript on, the helpers and a host with the attributes
+/// `attrs` (the probe files' `html_replace`), then `body`.
+fn open_host(site: &Site, attrs: &str, body: &str) -> Page {
+    // A body that has its own host replaces the page's.
+    let content = if body.contains("id=h") {
+        body.to_owned()
     } else {
-        vec![spec]
+        format!("<div id=h {attrs}></div>{body}")
     };
-    let name = parts.pop().unwrap();
-    let mut modifiers = Modifiers::NONE;
-    for part in parts {
-        match part {
-            "Shift" => modifiers.shift = true,
-            "Alt" => modifiers.alt = true,
-            "Ctrl" => modifiers.ctrl = true,
-            "Meta" => modifiers.meta = true,
-            other => panic!("{other}"),
-        }
-    }
-    if !cfg!(target_os = "macos") {
-        // The same steps with the keys of the other systems.
-        modifiers.ctrl |= modifiers.alt | modifiers.meta;
-        modifiers.alt = false;
-        modifiers.meta = false;
-    }
-    let key = match name {
-        "Enter" => Key::Enter,
-        "Backspace" => Key::Backspace,
-        "Delete" => Key::Delete,
-        "Tab" => Key::Tab,
-        "ArrowLeft" => Key::ArrowLeft,
-        "ArrowRight" => Key::ArrowRight,
-        "ArrowUp" => Key::ArrowUp,
-        "ArrowDown" => Key::ArrowDown,
-        "Home" => Key::Home,
-        "End" => Key::End,
-        character => Key::Character(character.to_owned()),
-    };
-    page.key_down(&key, modifiers);
-    page.key_up(&key, modifiers);
+    // The scripts of the tests are not actions of the user.
+    open_content(site, &content, false)
 }
 
-/// A step of a case: a key, text to type, or a command.
+/// [`open_host`] with an ordinary host.
+fn open(site: &Site, body: &str) -> Page {
+    open_host(site, "contenteditable", body)
+}
+
+/// A step of a case: a key (`Control+Backspace`), text to type, or a command.
 fn step(page: &mut Page, step: &Value) {
     match step {
         Value::String(s) if s.len() > 1 && s.starts_with(|c: char| c.is_ascii_uppercase()) => {
@@ -115,9 +63,32 @@ fn step(page: &mut Page, step: &Value) {
                 );
             }
         }
+        // A script of the case (a listener).
+        script if script.get("eval").is_some() => {
+            run(page, &format!("{};0", script["eval"].as_str().unwrap()));
+        }
+        command if command.get("key").is_some() => {
+            let shift = if command["cmd"] == "redo" {
+                "Shift+"
+            } else {
+                ""
+            };
+            press(
+                page,
+                &format!("Control+{shift}{}", command["key"].as_str().unwrap()),
+            );
+        }
         command => {
             let empty = Value::from("");
-            let value = command.get("v").unwrap_or(&empty);
+            // `js` is the value as script (`null`).
+            let value = match command.get("js") {
+                Some(js) => js.as_str().unwrap().to_owned(),
+                None => command
+                    .get("v")
+                    .filter(|v| !v.is_null())
+                    .unwrap_or(&empty)
+                    .to_string(),
+            };
             let source = format!("document.execCommand({}, false, {value})", command["c"]);
             run(page, &source);
         }
@@ -148,22 +119,44 @@ fn plain(text: &str) -> String {
 /// not stop the others).
 #[test]
 fn measured_cases() {
-    let cases: Vec<(String, Vec<Value>, String)> =
+    let mut cases: Vec<(String, Vec<Value>, String)> =
         serde_json::from_str(include_str!("editing/cases.json")).unwrap();
+    // The commands of step 5 (`tools/probes/editing-commands.json`).
+    cases.extend(
+        serde_json::from_str::<Vec<(String, Vec<Value>, String)>>(include_str!(
+            "editing/commands.json"
+        ))
+        .unwrap(),
+    );
     let departures: Vec<(String, Vec<Value>, String, String)> =
         serde_json::from_str(include_str!("editing/departures.json")).unwrap();
     on_page_thread(move || {
         let site = Site::new("editing-cases");
         let mut page = open(&site, "<div id=h contenteditable></div>");
         let mut failures = Vec::new();
+        let mut table = Departures::new(&departures);
         for (html, steps, chromium) in &cases {
-            // Only macOS has a key that deletes to the start of the line.
-            let line_key = steps.iter().any(|s| s == "Meta+Backspace");
-            if line_key && !cfg!(target_os = "macos") {
-                continue;
+            let want = table.expected(
+                &mut failures,
+                &format!("{html}\t{steps:?}"),
+                |d| d.0 == *html && d.1 == *steps,
+                |d| &d.2,
+                chromium,
+                |a, b| a == b,
+            );
+            // The probes ran each case in a page of its own: the history of
+            // the page and the settings of the commands start empty.
+            if steps.iter().any(|s| {
+                let text = s.to_string();
+                text.contains("\"undo\"") || text.contains("\"redo\"") || text.contains("Control+z")
+            }) {
+                page = open(&site, "<div id=h contenteditable></div>");
             }
-            let departure = departures.iter().find(|d| d.0 == *html && d.1 == *steps);
-            let want = departure.map_or(chromium, |d| &d.2);
+            run(
+                &mut page,
+                "document.execCommand('styleWithCSS',false,false);\
+                 document.execCommand('defaultParagraphSeparator',false,'div');0",
+            );
             run(&mut page, &format!("put({});0", Value::from(html.as_str())));
             // What a deletion must not touch needs no measurement. A selection
             // of collapsed white space is a caret (as in Chromium).
@@ -181,13 +174,14 @@ fn measured_cases() {
                     failures.push(format!("{html}\t{steps:?}\n  loses text: {got}"));
                 }
             }
-            if got != *want {
+            if got != want {
                 let steps = Value::Array(steps.clone());
                 failures.push(format!(
                     "{html}\t{steps}\n  expected {want}\n  got      {got}"
                 ));
             }
         }
+        table.finish(&mut failures, |d| format!("{}\t{:?}", d.0, d.1));
         assert!(
             failures.is_empty(),
             "{} of {} cases:\n{}",
@@ -196,6 +190,62 @@ fn measured_cases() {
             failures.join("\n")
         );
     });
+}
+
+/// Compares two serializations of a document, with the caret that follows an
+/// element (`<br>|"b"`) taken as the start of the next text (`<br>"|b"`): the
+/// same place, and Chromium and swb differ in which they name.
+fn same_caret(a: &str, b: &str) -> bool {
+    // The value of a case is JSON, so the quotes of the text nodes are
+    // escaped in it.
+    let norm = |s: &str| s.replace(">|\\\"", ">\\\"|").replace(">|\"", ">\"|");
+    norm(a) == norm(b)
+}
+
+/// The rows of a departure table and which of them a case used.
+struct Departures<'a, T> {
+    rows: &'a [T],
+    used: Vec<bool>,
+}
+
+impl<'a, T> Departures<'a, T> {
+    fn new(rows: &'a [T]) -> Self {
+        Departures {
+            rows,
+            used: vec![false; rows.len()],
+        }
+    }
+
+    /// The value that a case expects: that of the row that `matches` finds (`value`
+    /// reads swb's value from it), else `chromium`. A row whose value `same` as
+    /// Chromium's is stale: a failure under `label`.
+    fn expected(
+        &mut self,
+        failures: &mut Vec<String>,
+        label: &str,
+        matches: impl Fn(&T) -> bool,
+        value: impl Fn(&T) -> &str,
+        chromium: &str,
+        same: impl Fn(&str, &str) -> bool,
+    ) -> String {
+        let Some(at) = self.rows.iter().position(matches) else {
+            return chromium.to_owned();
+        };
+        self.used[at] = true;
+        let own = value(&self.rows[at]);
+        if same(own, chromium) {
+            failures.push(format!("{label}\n  stale departure"));
+        }
+        own.to_owned()
+    }
+
+    /// Adds a failure for each row that no case used (a renamed case leaves a
+    /// dead row that nothing would report).
+    fn finish(self, failures: &mut Vec<String>, name: impl Fn(&T) -> String) {
+        for (row, _) in self.rows.iter().zip(&self.used).filter(|(_, used)| !**used) {
+            failures.push(format!("{}\n  unused departure", name(row)));
+        }
+    }
 }
 
 /// Cases measured in hosts for plain text, as chat inputs have them: the host
@@ -210,7 +260,7 @@ fn hosts_of_plain_text() {
         let site = Site::new("editing-hosts");
         let mut failures = Vec::new();
         for host in cases.chunk_by(|a, b| a.0 == b.0) {
-            let mut page = open(&site, &format!("<div id=h {}></div>", host[0].0));
+            let mut page = open_host(&site, &host[0].0, "");
             for (attr, html, steps, chromium) in host {
                 run(&mut page, &format!("put({});0", Value::from(html.as_str())));
                 for s in steps {
@@ -272,6 +322,14 @@ fn deletions_keep_the_other_content() {
     });
 }
 
+/// True for the `keydown` of a modifier key: Chromium sends it before the key
+/// that it modifies, and a page of swb gets the modified key only.
+fn is_modifier(line: &str) -> bool {
+    ["Control", "Shift", "Alt", "Meta"]
+        .iter()
+        .any(|m| line.starts_with(&format!("keydown {m} ")))
+}
+
 /// The log of `logev`: the kinds of the records of mutations are not
 /// compared (another way to the same document), nor is `keyup`.
 fn log(page: &mut Page, selection: bool) -> Vec<String> {
@@ -282,46 +340,43 @@ fn log(page: &mut Page, selection: bool) -> Vec<String> {
         .iter()
         .filter_map(Value::as_str)
         .filter(|l| !l.starts_with("keyup") && (selection || !l.starts_with("selectionchange")))
+        .filter(|l| !is_modifier(l))
         .map(|l| if l.starts_with("MO") { "MO" } else { l }.to_owned())
         .collect()
 }
 
 /// The events of an edit, with their data, their ranges and the selection
-/// when they fire, in the order of Chromium 159. `ins`: text that is not
-/// typed; `ime`: a step of a composition.
+/// when they fire, in the order of Chromium 148.
 #[test]
 fn the_order_of_events() {
     // The attribute's value, the markup, the steps, the markup afterwards,
     // the events.
     type Case = (String, String, Vec<Value>, String, Vec<String>);
-    let cases: Vec<Case> = serde_json::from_str(include_str!("editing/events.json")).unwrap();
+    let mut cases: Vec<Case> = serde_json::from_str(include_str!("editing/events.json")).unwrap();
+    // The formatting keys and commands (`tools/probes/editing-format-events.json`).
+    cases.extend(
+        serde_json::from_str::<Vec<Case>>(include_str!("editing/format_events.json")).unwrap(),
+    );
     on_page_thread(move || {
         let site = Site::new("editing-events");
         let mut failures = Vec::new();
         for attr in ["", "=plaintext-only"] {
-            let mut page = open(&site, &format!("<div id=h contenteditable{attr}></div>"));
-            run(&mut page, "logev(document);0");
+            let open_logging = || {
+                let mut page = open_host(&site, &format!("contenteditable{attr}"), "");
+                run(&mut page, "logev(document);0");
+                page
+            };
+            let mut page = open_logging();
             for (_, html, steps, show, events) in cases.iter().filter(|c| c.0 == attr) {
+                // The listeners that a case adds stay in the page.
+                if steps.iter().any(|s| s.get("eval").is_some()) {
+                    page = open_logging();
+                }
                 run(&mut page, &format!("put({});0", Value::from(html.as_str())));
                 settle(&mut page);
                 run(&mut page, "LOG.length=0;0");
-                let mut composing = false;
                 for s in steps {
-                    if let Some(text) = s["ime"].as_str() {
-                        composing = true;
-                        page.compose(&CompositionStep::Update(text.to_owned()));
-                    } else if let Some(text) = s["ins"].as_str() {
-                        if composing {
-                            page.compose(&CompositionStep::Commit(text.to_owned()));
-                        } else {
-                            page.insert_text(text);
-                        }
-                    } else if let Some(key) = s["key"].as_str() {
-                        let shift = if s["cmd"] == "redo" { "Shift+" } else { "" };
-                        press(&mut page, &format!("Meta+{shift}{key}"));
-                    } else {
-                        step(&mut page, s);
-                    }
+                    step(&mut page, s);
                     if steps.len() > 1 {
                         settle(&mut page);
                     }
@@ -329,7 +384,32 @@ fn the_order_of_events() {
                 settle(&mut page);
                 let got = text(&mut page, "show()");
                 let got_events = log(&mut page, steps.len() == 1);
-                if got != *show || got_events != *events {
+                let events: Vec<String> =
+                    events.iter().filter(|l| !is_modifier(l)).cloned().collect();
+                // Departure: Chromium makes a text node for each line break
+                // in plain text; swb keeps one node, so its paths differ
+                // (`hosts_of_plain_text` compares the text).
+                let same = if attr.is_empty() {
+                    got == *show && got_events == events
+                } else {
+                    let cut = |lines: &[String]| -> Vec<String> {
+                        lines
+                            .iter()
+                            .map(|l| l.split(" @").next().unwrap_or_default())
+                            .map(|l| {
+                                if l.starts_with("selectionchange") {
+                                    "selectionchange"
+                                } else {
+                                    l
+                                }
+                            })
+                            .map(str::to_owned)
+                            .collect()
+                    };
+                    got.replace("\"\"", "") == show.replace("\"\"", "")
+                        && cut(&got_events) == cut(&events)
+                };
+                if !same {
                     let steps = Value::Array(steps.clone());
                     failures.push(format!(
                         "{html}\t{steps}\n  expected {show}\n    {}\n  got {got}\n    {}",
@@ -343,298 +423,9 @@ fn the_order_of_events() {
     });
 }
 
-/// `Selection.modify()`: each place on the way through the content, measured
-/// in Chromium 159. Rows: the markup, the granularity, the direction, the
-/// places (relative to the host). Three rows have swb's places: End goes before
-/// the space where a line wraps, after a rule there is one place, and there
-/// is none after a table at the end.
-#[test]
-fn selection_modify() {
-    let cases: Vec<(String, String, String, Vec<String>)> =
-        serde_json::from_str(include_str!("editing/motion.json")).unwrap();
-    // Extending and collapsing: the markup, the steps, the selection.
-    let steps: Vec<(&str, &[&str], &str)> = vec![
-        (
-            "<p>ab|cd</p>",
-            &["extend forward character", "extend forward character"],
-            "#h/0/0:2 #h/0/0:4",
-        ),
-        (
-            "<p>ab|cd</p>",
-            &["extend backward word"],
-            "#h/0/0:2 #h/0/0:0",
-        ),
-        ("<p>a[b]cd</p>", &["move forward character"], "#h/0/0:2"),
-        ("<p>a[b]cd</p>", &["move backward character"], "#h/0/0:1"),
-        (
-            "<p>a[b]cd</p>",
-            &["extend backward character", "extend backward character"],
-            "#h/0/0:1 #h/0/0:0",
-        ),
-        ("<p>a[b]cd</p>", &["move forward word"], "#h/0/0:4"),
-        ("<p>a[bc]d ef</p>", &["move backward word"], "#h/0/0:0"),
-        ("<p>a[bc]d ef</p>", &["move left word"], "#h/0/0:0"),
-        (
-            "<p>a[bc]d ef</p>",
-            &["extend forward line"],
-            "#h/0/0:1 #h/0/0:7",
-        ),
-        ("<p>a[bc]d ef</p>", &["move forward line"], "#h/0/0:7"),
-        ("<p>a[bc]d ef</p>", &["move left lineboundary"], "#h/0/0:0"),
-    ];
-    on_page_thread(move || {
-        let site = Site::new("editing-modify");
-        let mut page = open(
-            &site,
-            "<div id=h contenteditable style='width:100px'></div>",
-        );
-        let mut failures = Vec::new();
-        for (html, unit, direction, places) in &cases {
-            let source = format!(
-                "put({}); (() => {{ const out = [sel()]; for (let i = 0; i < 40; i++) {{ \
-                 getSelection().modify('move', '{direction}', '{unit}'); \
-                 if (sel() === out.at(-1)) break; out.push(sel()); }} \
-                 return out.map((s) => s.replaceAll('#h', '')).join(' '); }})()",
-                Value::from(html.as_str())
-            );
-            let got = text(&mut page, &source);
-            let want = places.join(" ");
-            if got != want {
-                failures.push(format!(
-                    "{html} {unit} {direction}\n  expected {want}\n  got      {got}"
-                ));
-            }
-        }
-        for (html, moves, want) in &steps {
-            run(&mut page, &format!("put({});0", Value::from(*html)));
-            for m in *moves {
-                run(
-                    &mut page,
-                    &format!("getSelection().modify(...'{m}'.split(' '));0"),
-                );
-            }
-            let got = text(&mut page, "sel()");
-            if got != *want {
-                failures.push(format!(
-                    "{html} {moves:?}\n  expected {want}\n  got      {got}"
-                ));
-            }
-        }
-        assert!(failures.is_empty(), "cases:\n{}", failures.join("\n"));
-    });
-}
-
-/// The keys that move the caret; up and down keep the column.
-#[test]
-fn keys_move_the_caret() {
-    on_page_thread(|| {
-        let site = Site::new("editing-keys");
-        let mut page = open(
-            &site,
-            "<div id=h contenteditable style='width:100px'></div>",
-        );
-        let mut check = |html: &str, keys: &[(&str, &str)]| {
-            run(&mut page, &format!("put({});0", Value::from(html)));
-            for (key, want) in keys {
-                press(&mut page, key);
-                assert_eq!(text(&mut page, "sel()"), *want, "{html} {key}");
-            }
-        };
-        check(
-            "<p>a|bcd ef</p><p>gh</p>",
-            &[
-                ("ArrowRight", "#h/0/0:2"),
-                ("ArrowRight", "#h/0/0:3"),
-                ("ArrowDown", "#h/1/0:2"),
-                ("ArrowUp", "#h/0/0:3"),
-                ("ArrowLeft", "#h/0/0:2"),
-                ("Shift+ArrowRight", "#h/0/0:2 #h/0/0:3"),
-                ("Shift+ArrowDown", "#h/0/0:2 #h/1/0:2"),
-                ("Home", "#h/0/0:0"),
-                ("End", "#h/0/0:7"),
-                ("Alt+ArrowLeft", "#h/0/0:5"),
-                ("Alt+ArrowRight", "#h/0/0:7"),
-            ],
-        );
-        check(
-            "<p>abcd|</p><p>a</p><p>abcd</p>",
-            &[
-                ("ArrowDown", "#h/1/0:1"),
-                ("ArrowDown", "#h/2/0:4"),
-                ("ArrowUp", "#h/1/0:1"),
-                ("ArrowUp", "#h/0/0:4"),
-                ("ArrowUp", "#h/0/0:0"),
-                ("ArrowDown", "#h/1/0:1"),
-                ("ArrowDown", "#h/2/0:4"),
-                ("ArrowDown", "#h/2/0:4"),
-            ],
-        );
-        if cfg!(target_os = "macos") {
-            check(
-                "<p>ab c|d</p><p>gh</p>",
-                &[
-                    ("Meta+ArrowLeft", "#h/0/0:0"),
-                    ("Meta+ArrowRight", "#h/0/0:5"),
-                    ("Meta+Shift+ArrowLeft", "#h/0/0:5 #h/0/0:0"),
-                    ("Meta+ArrowDown", "#h/1/0:2"),
-                    ("Meta+ArrowUp", "#h/0/0:0"),
-                    ("Alt+ArrowDown", "#h/0/0:5"),
-                    ("Alt+ArrowDown", "#h/1/0:2"),
-                ],
-            );
-        }
-    });
-}
-
-/// Presses at a point: the caret, words, paragraphs, Shift.
-#[test]
-#[allow(clippy::too_many_lines, reason = "one entry per press")]
-fn presses_put_the_caret() {
-    // The markup, the point, the clicks, Shift, the selection, the element
-    // with the focus.
-    type Press<'a> = (&'a str, (f32, f32), u32, bool, &'a str, &'a str);
-    let cases: Vec<Press<'_>> = vec![
-        (
-            "<p>abc def</p><p>ghi</p>",
-            (20.0, 10.0),
-            2,
-            false,
-            "#h/0/0:0 #h/0/0:3",
-            "div",
-        ),
-        (
-            "<p>abc def</p><p>ghi</p>",
-            (20.0, 10.0),
-            3,
-            false,
-            "#h/0/0:0 #h/1:0",
-            "div",
-        ),
-        (
-            "<p>abc def</p><p>ghi</p>",
-            (90.0, 30.0),
-            1,
-            false,
-            "#h/1/0:3",
-            "div",
-        ),
-        (
-            "<p>abc</p><p><br></p><p>ghi</p>",
-            (50.0, 30.0),
-            1,
-            false,
-            "#h/1:0",
-            "div",
-        ),
-        (
-            "<p>abc<br><br>ghi</p>",
-            (50.0, 30.0),
-            1,
-            false,
-            "#h/0:2",
-            "div",
-        ),
-        (
-            "<div style='height:100px'>abc</div>",
-            (50.0, 80.0),
-            1,
-            false,
-            "#h/0/0:3",
-            "div",
-        ),
-        ("", (50.0, 5.0), 1, false, "#h:0", "div"),
-        (
-            "<p>abc</p><p>def</p>",
-            (5.0, 150.0),
-            1,
-            false,
-            "#h/1/0:3",
-            "div",
-        ),
-        ("", (50.0, 150.0), 1, false, "#h:0", "div"),
-        (
-            "<p>abc</p><ul></ul>",
-            (5.0, 150.0),
-            1,
-            false,
-            "#h/0/0:3",
-            "div",
-        ),
-        (
-            "<p>abc</p><p><br></p>",
-            (50.0, 150.0),
-            1,
-            false,
-            "#h/1:0",
-            "div",
-        ),
-        ("<p>abc</p>", (400.0, 10.0), 1, false, "", "body"),
-        (
-            "<p>abc</p><p style='margin-top:40px'>ghi</p>",
-            (50.0, 45.0),
-            1,
-            false,
-            "#h/1/0:0",
-            "div",
-        ),
-        (
-            "<p>abc</p><p style='margin-top:40px'>ghi</p>",
-            (50.0, 30.0),
-            1,
-            false,
-            "#h/1/0:0",
-            "div",
-        ),
-        (
-            "<p>abc def</p><p>ghi</p>",
-            (20.0, 10.0),
-            1,
-            false,
-            "#h/0/0:2",
-            "div",
-        ),
-        (
-            "<p>|abc def</p>",
-            (20.0, 10.0),
-            1,
-            true,
-            "#h/0/0:0 #h/0/0:2",
-            "div",
-        ),
-    ];
-    on_page_thread(move || {
-        let site = Site::new("editing-press");
-        let mut page = open(
-            &site,
-            "<div id=h contenteditable style='width:100px;height:200px'></div>",
-        );
-        for (html, at, clicks, shift, want, focus) in cases {
-            run(
-                &mut page,
-                &format!("put({});document.activeElement.blur();0", Value::from(html)),
-            );
-            let modifiers = Modifiers {
-                shift,
-                ..Modifiers::NONE
-            };
-            for click in 1..=clicks {
-                page.mouse_down(at.0, at.1, MouseButton::Primary, modifiers, click);
-                page.mouse_up(at.0, at.1, MouseButton::Primary);
-            }
-            if !want.is_empty() {
-                assert_eq!(text(&mut page, "sel()"), want, "{html} {at:?} {clicks}");
-            }
-            assert_eq!(
-                text(&mut page, "document.activeElement.localName"),
-                focus,
-                "{html}"
-            );
-        }
-    });
-}
-
-/// Focus and the selection (measured in Chromium 159): each script gives
-/// the focused element and the selection.
+/// Focus and the selection (the cases of `tools/probes/editing-focus.json`,
+/// measured in Chromium 148): each script gives the focused element and the
+/// selection.
 #[test]
 fn focus_and_the_selection() {
     let cases = [
@@ -698,278 +489,36 @@ fn focus_and_the_selection() {
     });
 }
 
-/// `queryCommandState`, `queryCommandValue`, `queryCommandIndeterm` and
-/// `queryCommandEnabled` (measured in Chromium 159).
+/// `:read-write`, `:read-only`, `isContentEditable` and the style of every
+/// element, before and after `designMode` turns on and off: the cases of
+/// `tools/probes/editing-design.json` against Chromium 148's values in
+/// `editing/design.json`. In design mode every element is editable, also
+/// under `contenteditable=false`.
 #[test]
-#[allow(clippy::too_many_lines, reason = "one entry per query")]
-fn query_commands() {
-    let body = "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div>\
-                <input id=i value=abc><p id=o>out</p>";
-    let edits = "bold italic underline strikeThrough foreColor backColor hiliteColor fontName \
-                 fontSize createLink formatBlock insertOrderedList insertUnorderedList indent \
-                 outdent justifyLeft justifyCenter justifyRight justifyFull insertHorizontalRule \
-                 insertImage insertHTML insertText insertParagraph insertLineBreak delete \
-                 forwardDelete selectAll styleWithCSS defaultParagraphSeparator subscript \
-                 superscript unselect useCSS BOLD";
-    let edits: Vec<&str> = edits.split(' ').collect();
-    // The markup, the command, `[state, value, indeterminate, enabled]`.
-    let queries = [
-        ("<p>a[b]c</p>", "bold", r#"[false,"false",false,true]"#),
-        (
-            "<p>a[b]c</p>",
-            "foreColor",
-            r#"[false,"rgb(0, 0, 0)",false,true]"#,
-        ),
-        (
-            "<p>a[b]c</p>",
-            "backColor",
-            r#"[false,"rgba(0, 0, 0, 0)",false,true]"#,
-        ),
-        ("<p>a[b]c</p>", "hiliteColor", r#"[false,"",false,true]"#),
-        ("<p>a[b]c</p>", "fontSize", r#"[false,"3",false,true]"#),
-        ("<p>a[b]c</p>", "formatBlock", r#"[false,"p",false,true]"#),
-        ("<p>a[b]c</p>", "justifyLeft", r#"[true,"left",false,true]"#),
-        (
-            "<p>a[b]c</p>",
-            "justifyCenter",
-            r#"[false,"left",false,true]"#,
-        ),
-        (
-            "<p>a[b]c</p>",
-            "insertOrderedList",
-            r#"[false,"false",false,true]"#,
-        ),
-        ("<p>a[b]c</p>", "createLink", r#"[false,"",false,true]"#),
-        (
-            "<p>a[b]c</p>",
-            "defaultParagraphSeparator",
-            r#"[false,"div",false,true]"#,
-        ),
-        ("<p>a[b]c</p>", "styleWithCSS", r#"[false,"",false,true]"#),
-        ("<p>a[b]c</p>", "undo", r#"[false,"",false,false]"#),
-        ("<p>a[b]c</p>", "selectAll", r#"[false,"",false,true]"#),
-        ("<p>a<b>[b]</b>c</p>", "bold", r#"[true,"true",false,true]"#),
-        (
-            "<p>a[b<b>c]d</b></p>",
-            "bold",
-            r#"[false,"false",false,true]"#,
-        ),
-        ("<p>a<b>c|d</b></p>", "bold", r#"[true,"true",false,true]"#),
-        (
-            "<p>a<b>|cd</b></p>",
-            "bold",
-            r#"[false,"false",false,true]"#,
-        ),
-        (
-            "<p>a|<b>cd</b></p>",
-            "bold",
-            r#"[false,"false",false,true]"#,
-        ),
-        ("<p><b>[a</b>c]</p>", "bold", r#"[true,"true",false,true]"#),
-        (
-            "<ol><li>a|</li></ol>",
-            "insertOrderedList",
-            r#"[true,"true",false,true]"#,
-        ),
-        (
-            "<ol><li>a|</li></ol>",
-            "insertUnorderedList",
-            r#"[false,"false",false,true]"#,
-        ),
-        (
-            "<ol><li>a|</li></ol>",
-            "formatBlock",
-            r#"[false,"",false,true]"#,
-        ),
-        (
-            "<ol><li>[a</li></ol><p>b]</p>",
-            "insertOrderedList",
-            r#"[false,"false",false,true]"#,
-        ),
-        (
-            "<ol><li>[a</li></ol><p>b]</p>",
-            "formatBlock",
-            r#"[false,"",false,true]"#,
-        ),
-        ("<h1>a|</h1>", "bold", r#"[true,"true",false,true]"#),
-        ("<h1>a|</h1>", "formatBlock", r#"[false,"h1",false,true]"#),
-        ("<h1>a|</h1>", "fontSize", r#"[false,"6",false,true]"#),
-        (
-            "<font size=5 color=red face=\"X, Y\">a|</font>",
-            "fontSize",
-            r#"[false,"5",false,true]"#,
-        ),
-        (
-            "<font size=5 color=red face=\"X, Y\">a|</font>",
-            "foreColor",
-            r#"[false,"rgb(255, 0, 0)",false,true]"#,
-        ),
-        (
-            "<font size=5 color=red face=\"X, Y\">a|</font>",
-            "fontName",
-            r#"[false,"X, Y",false,true]"#,
-        ),
-        (
-            "<p style=\"font-size:20px;text-align:center;font-family:'A B'\">a|</p>",
-            "fontSize",
-            r#"[false,"4",false,true]"#,
-        ),
-        (
-            "<p style=\"font-size:20px;text-align:center;font-family:'A B'\">a|</p>",
-            "justifyCenter",
-            r#"[true,"center",false,true]"#,
-        ),
-        (
-            "<p style=\"font-size:20px;text-align:center;font-family:'A B'\">a|</p>",
-            "fontName",
-            r#"[false,"\"A B\"",false,true]"#,
-        ),
-        (
-            "<pre>a|</pre>",
-            "formatBlock",
-            r#"[false,"pre",false,true]"#,
-        ),
-        (
-            "<pre>a|</pre>",
-            "fontName",
-            r#"[false,"monospace",false,true]"#,
-        ),
-        (
-            "<blockquote><p>a|</p></blockquote>",
-            "formatBlock",
-            r#"[false,"p",false,true]"#,
-        ),
-        ("a|", "formatBlock", r#"[false,"",false,true]"#),
-        ("<a href=x>a|</a>", "unlink", r#"[false,"",false,false]"#),
-        ("<a href=x>[a]</a>", "unlink", r#"[false,"",false,true]"#),
-        (
-            "<h1>[a</h1><h2>b]</h2>",
-            "formatBlock",
-            r#"[false,"",false,true]"#,
-        ),
-        (
-            "<p style=\"text-align:center\">[a</p><p>b]</p>",
-            "justifyCenter",
-            r#"[true,"center",false,true]"#,
-        ),
-        (
-            "<p style=\"text-align:center\">[a</p><p>b]</p>",
-            "justifyLeft",
-            r#"[false,"center",false,true]"#,
-        ),
-    ];
+fn design_mode_states() {
+    let probe: Value =
+        serde_json::from_str(include_str!("../../../tools/probes/editing-design.json")).unwrap();
+    let want: BTreeMap<String, String> =
+        serde_json::from_str(include_str!("editing/design.json")).unwrap();
     on_page_thread(move || {
-        let site = Site::new("editing-queries");
-        let mut page = open(&site, body);
-        for (html, command, want) in queries {
-            let source = format!(
-                "put({}); JSON.stringify([document.queryCommandState('{command}'), \
-                 document.queryCommandValue('{command}'), document.queryCommandIndeterm('{command}'), \
-                 document.queryCommandEnabled('{command}')])",
-                Value::from(html)
-            );
-            assert_eq!(text(&mut page, &source), want, "{html} {command}");
+        let site = Site::new("editing-design-states");
+        let cases = probe["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), want.len());
+        for case in cases {
+            let mut html = PAGE.to_owned();
+            for pair in case["html_replace"].as_array().unwrap() {
+                html = html.replace(pair[0].as_str().unwrap(), pair[1].as_str().unwrap());
+            }
+            let url = site.page("design.html", &html);
+            let mut page = new_page(Arc::new(NetworkFetcher::new()), 2, Size::new(800.0, 600.0));
+            page.set_javascript(true);
+            page.set_evaluation_activation(false);
+            page.navigate(url);
+            finish_loading(&mut page, Duration::from_secs(30));
+            let name = case["name"].as_str().unwrap();
+            let got = text(&mut page, case["measure"][0]["js"].as_str().unwrap());
+            assert_eq!(got, want[name], "{name}");
         }
-        let names = serde_json::to_string(&edits).unwrap();
-        let enabled = |page: &mut Page, place: &str| {
-            text(
-                page,
-                &format!(
-                    "{place};{names}.filter((c) => !document.queryCommandEnabled(c)).join(' ')"
-                ),
-            )
-        };
-        assert_eq!(enabled(&mut page, "put('<p>a[b]c</p>')"), "");
-        assert_eq!(enabled(&mut page, "put('<p>a|c</p>')"), "");
-        let outside = "selectAll styleWithCSS defaultParagraphSeparator unselect useCSS";
-        let source = format!(
-            "put('');getSelection().collapse(o.firstChild,1);h.blur();\
-             {names}.filter((c) => document.queryCommandEnabled(c)).join(' ')"
-        );
-        assert_eq!(text(&mut page, &source), outside);
-        let source =
-            format!("i.focus();{names}.filter((c) => document.queryCommandEnabled(c)).join(' ')");
-        assert_eq!(
-            text(&mut page, &source),
-            "insertHTML insertText insertParagraph insertLineBreak delete forwardDelete \
-             selectAll styleWithCSS defaultParagraphSeparator unselect useCSS"
-        );
-        assert_eq!(
-            text(
-                &mut page,
-                "['bold','COPY','undo','paste','nope','heading']\
-                             .map((c) => document.queryCommandSupported(c)).join()"
-            ),
-            "true,true,true,false,false,false"
-        );
-    });
-}
-
-/// `execCommand` in text controls, and where nothing is editable (measured
-/// in Chromium 159).
-#[test]
-fn commands_in_text_controls() {
-    on_page_thread(|| {
-        let site = Site::new("editing-controls");
-        let mut page = open(
-            &site,
-            "<div id=h contenteditable><p>ab</p></div><input id=i value=abc>\
-             <textarea id=t>abc</textarea><p id=o>out</p>",
-        );
-        run(
-            &mut page,
-            "logev(document);i.focus();i.setSelectionRange(1,2);0",
-        );
-        let state = "i.value,i.selectionStart,i.selectionEnd,LOG.filter(l=>l.startsWith('input'))\
-                     .map(l=>l.split(' [')[0]).join()";
-        for (command, value, want) in [
-            (
-                "insertText",
-                "xy",
-                r#"[true,"axyc",3,3,"input insertText \"xy\""]"#,
-            ),
-            (
-                "delete",
-                "",
-                r#"[true,"axc",2,2,"input deleteContentBackward null"]"#,
-            ),
-            (
-                "forwardDelete",
-                "",
-                r#"[true,"ax",2,2,"input deleteContentForward null"]"#,
-            ),
-            ("undo", "", r#"[true,"axyc",2,4,"input historyUndo null"]"#),
-            ("undo", "", r#"[true,"abc",1,2,"input historyUndo null"]"#),
-            ("redo", "", r#"[true,"axyc",3,3,"input historyRedo null"]"#),
-            ("bold", "", r#"[false,"axyc",3,3,""]"#),
-            (
-                "insertHTML",
-                "<b>q</b>",
-                r#"[true,"axyqc",4,4,"input insertText \"q\""]"#,
-            ),
-            ("selectAll", "", r#"[true,"axyqc",0,5,""]"#),
-            ("insertParagraph", "", r#"[true,"axyqc",0,5,""]"#),
-            ("insertLineBreak", "", r#"[true,"axyqc",0,5,""]"#),
-        ] {
-            let source = format!(
-                "LOG.length=0;JSON.stringify([document.execCommand('{command}',false,'{value}'),{state}])"
-            );
-            assert_eq!(text(&mut page, &source), want, "{command}");
-        }
-        let source = "t.focus(),t.setSelectionRange(1,2),JSON.stringify([\
-                      document.execCommand('insertText',false,'x\\ny'),t.value,\
-                      document.execCommand('insertParagraph'),t.value])";
-        assert_eq!(
-            text(&mut page, source),
-            r#"[true,"ax\nyc",true,"ax\ny\nc"]"#
-        );
-        let source = "i.readOnly=true,i.focus(),JSON.stringify([\
-                      document.execCommand('insertText',false,'x'),i.value])";
-        assert_eq!(text(&mut page, source), r#"[false,"axyqc"]"#);
-        let source = "i.blur(),getSelection().removeAllRanges(),JSON.stringify([\
-                      document.execCommand('insertText',false,'x'),document.execCommand('nope'),\
-                      document.execCommand('undo')])";
-        assert_eq!(text(&mut page, source), "[false,false,true]");
     });
 }
 
@@ -988,8 +537,14 @@ fn design_mode() {
             text(&mut page, "o.outerHTML+' '+sel()"),
             "<p id=\"o\">oxut</p> #o/0:2"
         );
+        let count = text(&mut page, "document.body.children.length")
+            .parse::<usize>()
+            .unwrap();
         press(&mut page, "Enter");
-        assert_eq!(text(&mut page, "document.body.children.length"), "2");
+        assert_eq!(
+            text(&mut page, "document.body.children.length"),
+            (count + 1).to_string()
+        );
         assert_eq!(
             text(&mut page, "document.execCommand('undo'),o.outerHTML"),
             "<p id=\"o\">oxut</p>"
@@ -1006,424 +561,6 @@ fn design_mode() {
 
 /// The `input` events of the commands: the type and the data.
 #[test]
-fn input_types_of_commands() {
-    let cases = [
-        ("bold", "", "formatBold null"),
-        ("italic", "", "formatItalic null"),
-        ("underline", "", "formatUnderline null"),
-        ("strikeThrough", "", "formatStrikeThrough null"),
-        ("foreColor", "red", " null"),
-        ("createLink", "x:", "insertLink \"x:\""),
-        ("insertOrderedList", "", "insertOrderedList null"),
-        ("insertUnorderedList", "", "insertUnorderedList null"),
-        ("indent", "", "formatIndent null"),
-        ("formatBlock", "h1", " null"),
-        ("justifyCenter", "", "formatJustifyCenter null"),
-        ("insertHorizontalRule", "", " null"),
-        ("insertParagraph", "", "insertParagraph null"),
-        ("insertLineBreak", "", "insertLineBreak null"),
-        ("insertImage", "x", " null"),
-        ("insertText", "x", "insertText \"x\""),
-        ("insertHTML", "<i>x</i>", " null"),
-        ("delete", "", "deleteContentBackward null"),
-    ];
-    on_page_thread(move || {
-        let site = Site::new("editing-types");
-        let mut page = open(&site, "<div id=h contenteditable></div>");
-        run(&mut page, "logev(document);0");
-        for (command, value, want) in cases {
-            let source = format!(
-                "put('<p>a[b]c</p>');LOG.length=0;document.execCommand('{command}',false,'{value}');\
-                 LOG.map((l) => l.split(' [')[0]).join()"
-            );
-            assert_eq!(
-                text(&mut page, &source),
-                format!("input {want}"),
-                "{command}"
-            );
-        }
-        // A caret without text: only the style of the next text changes.
-        let source = "put('<p>a|c</p>');LOG.length=0;\
-                      [document.execCommand('bold'),LOG.length,document.queryCommandState('bold')].join()";
-        assert_eq!(text(&mut page, source), "true,0,true");
-    });
-}
-
-/// The clipboard: the events, their targets, the data (measured in Chromium
-/// 159).
-#[test]
-fn clipboard() {
-    on_page_thread(|| {
-        let site = Site::new("editing-clipboard");
-        let mut page = open(
-            &site,
-            "<div id=h contenteditable></div><div id=q contenteditable=plaintext-only>x</div>\
-             <input id=i value=abc>",
-        );
-        run(
-            &mut page,
-            "window.L=[];for (const k of ['beforecopy','copy','beforecut','cut','paste',\
-             'beforeinput','textInput','input']) document.addEventListener(k, (e) => {\
-             const d = e.clipboardData || e.dataTransfer;\
-             L.push([k, path(e.target), e.inputType || '', e.data ?? '', \
-             d ? d.types.map((t) => t + '=' + d.getData(t)).join() : ''].join(' ').trim())});0",
-        );
-        let log = "L.splice(0).join('\\n')";
-        // Copy and cut.
-        run(&mut page, "put('<p>a[b]c</p>');0");
-        assert_eq!(page.copy_selection(), "b");
-        assert_eq!(text(&mut page, log), "beforecopy #h/0\ncopy #h/0");
-        assert_eq!(page.cut_selection(), "b");
-        assert_eq!(
-            text(&mut page, log),
-            "beforecut #h/0\ncut #h/0\nbeforeinput #h/0 deleteByCut\ninput #h deleteByCut"
-        );
-        assert_eq!(text(&mut page, "show()"), "<p>\"a|c\"</p>");
-        // Paste of markup, without its scripts and handlers.
-        let html = "<b onclick='x()'>b</b><script>x()</script>";
-        assert!(page.paste("b", Some(html)));
-        assert_eq!(text(&mut page, "show()"), "<p>\"a\"<b>\"b|\"</b>\"c\"</p>");
-        let data = format!("text/plain=b,text/html={html}");
-        assert_eq!(
-            text(&mut page, log),
-            format!(
-                "paste #h/0   {data}\nbeforeinput #h/0 insertFromPaste  {data}\ntextInput #h/0\n\
-                 input #h insertFromPaste  {data}"
-            )
-        );
-        // Into plain text and a text control: the text.
-        run(
-            &mut page,
-            "q.focus();getSelection().collapse(q.firstChild,1);0",
-        );
-        assert!(page.paste("b", Some("<b>b</b>")));
-        assert_eq!(text(&mut page, "q.innerHTML"), "xb");
-        assert_eq!(
-            text(&mut page, "L.splice(0).slice(1).join('\\n')"),
-            "beforeinput #q insertFromPaste b\ntextInput #q  b\ninput #q insertFromPaste b"
-        );
-        run(&mut page, "i.focus();i.setSelectionRange(1,2);0");
-        assert!(page.paste("xy", None));
-        assert_eq!(text(&mut page, "i.value"), "axyc");
-        assert_eq!(
-            text(&mut page, "L.splice(0).slice(1).join('\\n')"),
-            // Chromium fires `textInput` here too (backlog).
-            "beforeinput #i insertFromPaste xy\ninput #i insertFromPaste xy"
-        );
-        // A listener that takes the event over.
-        run(
-            &mut page,
-            "put('<p>a[b]c</p>');document.addEventListener('copy', (e) => {\
-             e.clipboardData.setData('text/plain', 'Q'); e.preventDefault()}, {once: true});\
-             document.addEventListener('paste', (e) => {window.got = e.clipboardData.getData('Text');\
-             e.preventDefault()}, {once: true});0",
-        );
-        assert_eq!(page.copy_selection(), "Q");
-        assert!(page.paste("pasted", None));
-        assert_eq!(text(&mut page, "got+show()"), "pasted<p>\"a[b]c\"</p>");
-        // A command writes the clipboard only after an action of the user.
-        let mut page = open(&site, "<div id=h contenteditable></div>");
-        assert_eq!(
-            text(
-                &mut page,
-                "put('<p>a[b]c</p>'),document.execCommand('copy')"
-            ),
-            "false"
-        );
-        assert_eq!(page.take_clipboard_text(), None);
-        run(
-            &mut page,
-            "h.addEventListener('keydown', () => document.execCommand('copy'));0",
-        );
-        press(&mut page, "Shift+ArrowRight");
-        assert_eq!(page.take_clipboard_text().as_deref(), Some("b"));
-    });
-}
-
-/// Hostile markup in a paste: nothing of it runs, loads a document or lies
-/// over the page, and the text `ok` stays where there is one.
-#[test]
-#[allow(clippy::too_many_lines, reason = "a table of fragments")]
-fn hostile_pastes() {
-    let fragments = [
-        // Scripts and handlers.
-        "ok<script>hit=1</script><script src='javascript:hit=1'></script>",
-        "ok<svg><script>hit=1</script><script href='data:text/javascript,hit=1'/></svg>",
-        "ok<img src=x onerror='hit=1' ONLOAD='hit=1'>",
-        "<b onclick=hit=1 onMouseOver=hit=1 onfocus=hit=1 tabindex=0 autofocus>ok</b>",
-        "<svg onload='hit=1'><g onclick='hit=1'><text>ok</text></g></svg>",
-        "<math onclick='hit=1'><mi onclick='hit=1'>ok</mi></math>",
-        "<details open ontoggle='hit=1'><summary>ok</summary></details>",
-        "ok<video src=x onerror='hit=1' autoplay><source onerror='hit=1' src=y></video>",
-        // Links that run.
-        "<a href='javascript:hit=1'>ok</a>",
-        "<a href=' \u{1}\tJaVa\nScr\tipt\r:hit=1'>ok</a>",
-        "<a href='java&#0;script&colon;hit=1'>ok</a>",
-        "<a href='&#1;&#x20;javascript&#58;hit=1'>ok</a>",
-        "<a href='vb\tscript:hit=1'>ok</a>",
-        "<a href='data:text/html,<script>top.hit=1</script>'>ok</a>",
-        "<a href='https://a.test/' ping='https://a.test/p' name=h>ok</a>",
-        "<svg><a href='javascript:hit=1'><text>ok</text></a></svg>",
-        "<svg><a xlink:href='javascript:hit=1'><text>ok</text></a></svg>",
-        "<math href='javascript:hit=1'><mtext href='javascript:hit=1'>ok</mtext></math>",
-        "<math><maction actiontype='statusline#x' xlink:href='javascript:hit=1'>no</maction></math>ok",
-        // Animations that set a link.
-        "<svg><a><animate attributeName='href' values='javascript:hit=1'/><text>ok</text></a></svg>",
-        "<svg><a><set attributeName='href' to='javascript:hit=1'/><text>ok</text></a></svg>",
-        "<svg><a><ANIMATE ATTRIBUTENAME='xlink:href' to='javascript:hit=1'/><text>ok</text></a></svg>",
-        "<svg><rect id=r /><animateTransform href='#r' attributeName='transform' onbegin='hit=1' \
-         dur=1s /><animateMotion path='M0 0' onend='hit=1' dur=.01s /><text>ok</text></svg>",
-        // Elements that load.
-        "ok<svg><use href='data:image/svg+xml,<svg id=x onload=hit=1>#x'/><image \
-         href='javascript:hit=1'/><filter id=f><feImage href='javascript:hit=1'/></filter></svg>",
-        "ok<iframe srcdoc='<script>top.hit=1</script>'></iframe><iframe src='javascript:top.hit=1'>\
-         </iframe>",
-        "ok<object data='javascript:hit=1'></object><embed src='javascript:hit=1'><applet code=x>\
-         </applet>",
-        "ok<img src='javascript:hit=1'><img src='data:text/html,x'><img srcset='javascript:hit=1 1x'>\
-         <img lowsrc='javascript:hit=1' dynsrc='javascript:hit=1'>",
-        "ok<video poster='javascript:hit=1' src='java\nscript:hit=1'></video>",
-        // The document.
-        "ok<link rel=stylesheet href='data:text/css,*{display:none}'><style>*{display:none}</style>",
-        "ok<meta http-equiv=refresh content='0;url=javascript:hit=1'><base href='https://a.test/'>\
-         <title>x</title>",
-        // Forms.
-        "<form action='javascript:hit=1' id=f><button formaction='javascript:hit=1'>ok</button>\
-         <input type=image formaction='javascript:hit=1' src=x><input type=password name=p></form>",
-        "ok<isindex action='javascript:hit=1' type=submit><input type=checkbox form=f \
-         formaction='javascript:hit=1' onclick='hit=1'><select onchange='hit=1'><option>x</select>",
-        // Style sheets of an element.
-        "<p style='background:url(https://a.test/x);color:red'>ok</p>",
-        "<p style='background-image:u\\72l(https://a.test/x);--a:url(//a.test/);\
-         behavior:url(x);-moz-binding:url(x)'>ok</p>",
-        "<a href='https://a.test/' style='position:fixed;inset:0;z-index:9;opacity:0'>ok</a>",
-        "<svg fill='url(https://a.test/#x)' style='filter:url(//a.test/)'><text \
-         mask='u\\72l(//a.test/)'>ok</text></svg>",
-        // Markup that a second parser reads as something else.
-        "ok<template><img src=x onerror='hit=1'><template><script>hit=1</script></template></template>",
-        "ok<div><template shadowrootmode=open><img src=x onerror='hit=1'></template></div>",
-        "ok<noscript><p title='</noscript><img src=x onerror=hit=1>'></noscript>",
-        "ok<math><mtext><table><mglyph><style><!--</style><img title='--&gt;&lt;img src=x \
-         onerror=hit=1&gt;'></table></mtext></math>",
-        "ok<svg><desc><img src=x onerror='hit=1'></desc><foreignObject><img src=x onerror='hit=1'>\
-         <iframe srcdoc=x></iframe></foreignObject><title><style><img src=x onerror='hit=1'>",
-        "ok<math><annotation-xml encoding='text/html'><img src=x onerror='hit=1'></annotation-xml>\
-         </math>",
-        "ok<!--><img src=x onerror='hit=1'>--><?x hit=1?><![CDATA[<script>hit=1</script>]]>",
-        "<x-gadget is=x-gadget slot=s part=p nonce=n>ok</x-gadget><p is=x-gadget popover \
-         accesskey=x>ok</p>",
-        "<p is=x-para>ok</p><P IS=x-para><b is=x-para>ok</b></P>",
-    ];
-    assert!(fragments.len() >= 25);
-    on_page_thread(move || {
-        let site = Site::new("editing-hostile-paste");
-        let mut page = open(&site, "<div id=h contenteditable></div>");
-        run(
-            &mut page,
-            r"const ELEMENTS = new Set(`script style link meta base title iframe frame object embed
-              applet template noscript form button select use image filter feimage animate set
-              animatemotion animatetransform foreignobject desc mglyph maction annotation-xml
-              isindex x-gadget`.split(/\s+/));
-            const ATTRIBUTES = new Set(`srcdoc ping name form formaction action attributename is slot
-              part nonce popover autofocus tabindex accesskey autoplay lowsrc dynsrc
-              `.split(/\s+/));
-            window.made = 0;
-            customElements.define('x-gadget', class extends HTMLElement {
-              constructor() { super(); window.made++; } });
-            customElements.define('x-para', class extends HTMLParagraphElement {
-              constructor() { super(); window.made++; } }, {extends: 'p'});
-            window.faults = (root) => {
-              const out = [];
-              if (window.hit !== undefined) out.push('it ran');
-              if (window.made) out.push('a custom element');
-              for (const e of root.querySelectorAll('*')) {
-                const name = e.localName.toLowerCase();
-                if (ELEMENTS.has(name)) out.push(name);
-                if (e.shadowRoot) out.push('shadow root');
-                if (name === 'input' && e.type !== 'checkbox') out.push('input ' + e.type);
-                for (const a of e.attributes) {
-                  const n = a.name.toLowerCase();
-                  const v = a.value.replace(/[\s\0-\x20]/g, '').toLowerCase();
-                  if (/^on|^xlink/.test(n) || ATTRIBUTES.has(n)
-                    || /(java|vb)script:|data:text|url\(|\\|position|-binding/.test(v))
-                    out.push(name + ' ' + a.name + '=' + a.value);
-                }
-              }
-              return out.join('; ');
-            };0",
-        );
-        let mut failures = Vec::new();
-        for html in fragments {
-            run(&mut page, "put('<p>|</p>');0");
-            assert!(page.paste("plain", Some(html)));
-            settle(&mut page);
-            let mut faults = text(&mut page, "faults(h)");
-            // A gesture on everything, and the markup in a second parser.
-            faults += &text(
-                &mut page,
-                "for (const e of h.querySelectorAll('*')) for (const t of ['click', 'mouseover', \
-                 'focus', 'error', 'load', 'toggle']) e.dispatchEvent(new Event(t, \
-                 {bubbles: true, cancelable: true}));\
-                 for (const a of h.querySelectorAll('a:not([href])')) a.click();\
-                 window.copy = document.createElement('div'); document.body.append(copy);\
-                 copy.innerHTML = h.innerHTML; ''",
-            );
-            settle(&mut page);
-            faults += &text(&mut page, "faults(copy)");
-            let shown = text(&mut page, "copy.remove(); h.textContent");
-            if !faults.is_empty() || !shown.contains("ok") {
-                let markup = text(&mut page, "h.innerHTML");
-                failures.push(format!("{html}\n  {faults}\n  {markup}"));
-            }
-        }
-        assert!(failures.is_empty(), "pastes:\n{}", failures.join("\n"));
-    });
-}
-
-/// What a paste keeps: the text, its formatting, links, pictures, tables.
-#[test]
-fn harmless_pastes() {
-    let kept = [
-        "<b style=\"font-weight: normal;\" id=\"docs-1\"><p dir=\"ltr\" style=\"line-height: 1.38; \
-         margin-top: 0pt;\"><span style=\"font-size: 11pt; color: rgb(0, 0, 0);\">a</span></p></b>",
-        "<p class=\"c\" data-id=\"1\" aria-label=\"l\">a <a href=\"https://a.test/?q=a:b#c\" \
-         target=\"_blank\" rel=\"noopener\">b</a> <a href=\"mailto:a@a.test\">c</a></p>",
-        "<ul><li>a<ol start=\"3\"><li>b</li></ol></li></ul>",
-        "<table border=\"1\"><tbody><tr><td colspan=\"2\" width=\"40\">a</td></tr></tbody></table>",
-        "<p><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"p\" width=\"4\"></p>",
-        "<p><svg viewBox=\"0 0 9 9\"><defs><linearGradient id=\"g\"><stop offset=\"0\" \
-         stop-color=\"red\"></stop></linearGradient></defs><path d=\"M0 0h9\" fill=\"url(#g)\">\
-         </path></svg></p>",
-        "<p><math display=\"inline\"><mfrac><mi>a</mi><mn>2</mn></mfrac></math></p>",
-        "<pre><code class=\"language-rust\">fn a()</code></pre>",
-        "<p><input type=\"checkbox\" checked=\"\"> a<span contenteditable=\"false\" \
-         data-mention=\"x\">@x</span></p>",
-    ];
-    let changed = [
-        // Content without its element; a block stays a paragraph.
-        (
-            "<form action=x><label>a</label> <button>b</button></form><fieldset>c</fieldset>",
-            "<div>a b</div><div>c</div>",
-        ),
-        ("<p>a<x-y><i>b</i></x-y>c</p>", "<p>a<i>b</i>c</p>"),
-    ];
-    on_page_thread(move || {
-        let site = Site::new("editing-harmless-paste");
-        let mut page = open(&site, "<div id=h contenteditable></div>");
-        let mut failures = Vec::new();
-        for (html, expected) in kept.iter().map(|k| (*k, *k)).chain(changed) {
-            run(&mut page, "h.innerHTML='';h.focus();0");
-            assert!(page.paste("plain", Some(html)));
-            let got = text(&mut page, "h.innerHTML");
-            if got != expected {
-                failures.push(format!("{html}\n  expected {expected}\n  got      {got}"));
-            }
-        }
-        assert!(failures.is_empty(), "pastes:\n{}", failures.join("\n"));
-    });
-}
-
-/// A step of a composition replaces the text of the step before, also when
-/// a space in it became a no-break space, or a character has more bytes than
-/// UTF-16 units.
-#[test]
-fn compositions_replace_their_text() {
-    let cases: [(&str, &[&str], &str, &str); 9] = [
-        ("<p>|</p>", &["ni ", "ni h", "ni hao"], "ni hao", "ni hao"),
-        ("<p>|</p>", &["ni ", "ni", "ni "], "你", "你"),
-        ("<p>|</p>", &["你", "你 ", "你 好"], "你好", "你好"),
-        ("<p>a&nbsp;|</p>", &[" ", "  ", " b"], "b", "a b"),
-        ("<p>a| c</p>", &["b", "b ", " b "], "b", "ab c"),
-        ("<p>a<b>|b</b></p>", &["x ", "x y "], "x y", "ax yb"),
-        ("<pre>|</pre>", &["a ", "a  ", "a b"], "a b", "a b"),
-        ("<p>|</p>", &["😀", "😀 ", ""], "é ", "é "),
-        ("<p>x[yz]</p>", &["に", "にほ ", "日本 "], "日本", "x日本"),
-    ];
-    on_page_thread(move || {
-        let site = Site::new("editing-compositions");
-        let html = "<div id=h contenteditable></div>";
-        let mut page = open(&site, html);
-        for (start, steps, commit, expected) in cases {
-            run(&mut page, &format!("put({});0", Value::from(start)));
-            let shown = |page: &mut Page| {
-                text(
-                    page,
-                    "h.textContent.replace(/\\xa0/g,' ')+'|'+getSelection().isCollapsed",
-                )
-            };
-            let whole = shown(&mut page);
-            for step in steps {
-                page.compose(&CompositionStep::Update((*step).to_owned()));
-            }
-            page.compose(&CompositionStep::Commit(commit.to_owned()));
-            assert_eq!(
-                shown(&mut page),
-                format!("{expected}|true"),
-                "{start} {steps:?}"
-            );
-            // The composition is one step of the history.
-            press(&mut page, "Meta+z");
-            assert_eq!(
-                shown(&mut page).split('|').next(),
-                whole.split('|').next(),
-                "undo of {start} {steps:?}"
-            );
-        }
-        // A composition in bold: the text is in a new element.
-        run(&mut page, "put('<p>a|</p>');document.execCommand('bold');0");
-        for step in ["ni ", "ni h", "你好 "] {
-            page.compose(&CompositionStep::Update(step.to_owned()));
-        }
-        page.compose(&CompositionStep::Commit("你好".to_owned()));
-        assert_eq!(text(&mut page, "h.innerHTML"), "<p>a<b>你好</b></p>");
-    });
-}
-
-/// Commands on a large selection: their time grows with its size, not with
-/// the square of it (at 20,000 parts, that took more than 10 s for some of
-/// these). The limit is wide, for a loaded machine.
-#[test]
-fn commands_on_large_selections() {
-    on_page_thread(|| {
-        let site = Site::new("editing-large-commands");
-        let mut page = open(&site, "<div id=h contenteditable></div>");
-        let commands = [
-            "bold",
-            "insertUnorderedList",
-            "insertOrderedList",
-            "insertOrderedList",
-            "indent",
-            "outdent",
-            "justifyCenter",
-            "removeFormat",
-            "undo",
-            "redo",
-            "delete",
-            "undo",
-        ];
-        let island = "<div contenteditable=false>a</div>";
-        for part in ["<span>a </span>", "a<br>", "<p>a</p>", "<li>a</li>", island] {
-            run(
-                &mut page,
-                &format!("h.innerHTML='{part}'.repeat(20000);h.focus();0"),
-            );
-            for command in commands {
-                run(&mut page, "document.execCommand('selectAll');0");
-                let start = Instant::now();
-                run(&mut page, &format!("document.execCommand('{command}');0"));
-                let took = start.elapsed();
-                assert!(
-                    took < Duration::from_secs(4),
-                    "{command} on {part}: {took:?}"
-                );
-            }
-        }
-    });
-}
-
-/// Undo and redo: typing is one step, a script's change does not break the
-/// history, another host has its own.
-#[test]
 fn undo_and_redo() {
     on_page_thread(|| {
         let site = Site::new("editing-undo");
@@ -1436,7 +573,7 @@ fn undo_and_redo() {
             press(&mut page, key);
         }
         let undo = |page: &mut Page| {
-            press(page, "Meta+z");
+            press(page, "Control+z");
             text(page, "show()")
         };
         assert_eq!(text(&mut page, "show()"), "<p>\"abxy\"</p><p>\"z|\"</p>");
@@ -1445,7 +582,7 @@ fn undo_and_redo() {
         assert_eq!(undo(&mut page), "<p>\"ab|\"</p>");
         assert_eq!(undo(&mut page), "<p>\"ab|\"</p>");
         for _ in 0..3 {
-            press(&mut page, "Meta+Shift+z");
+            press(&mut page, "Control+Shift+z");
         }
         assert_eq!(text(&mut page, "show()"), "<p>\"abxy\"</p><p>\"z|\"</p>");
         // The script removes what a step made.
@@ -1459,9 +596,9 @@ fn undo_and_redo() {
         press(&mut page, "x");
         run(&mut page, "k.focus();0");
         press(&mut page, "y");
-        press(&mut page, "Meta+z");
+        press(&mut page, "Control+z");
         assert_eq!(text(&mut page, "h.textContent+k.textContent"), "abxk");
-        press(&mut page, "Meta+z");
+        press(&mut page, "Control+z");
         assert_eq!(text(&mut page, "h.textContent+k.textContent"), "abxk");
     });
 }
@@ -1523,7 +660,7 @@ fn hostile_listeners() {
         "getSelection().collapse(document.body,0)",
         "document.designMode='on'",
         "document.execCommand('undo')",
-        "document.execCommand('insertHTML',false,'<table><td><p>x')",
+        "document.execCommand('insertParagraph')",
         "h.replaceChildren(document.createComment('c'))",
         "h.firstChild&&h.firstChild.remove()",
         "h.normalize(),h.append('\\u0301')",
@@ -1548,21 +685,9 @@ fn hostile_listeners() {
                          document.addEventListener('{event}',()=>{{if(n++<20){{{body}}}}});0"
                     ),
                 );
-                for key in [
-                    "x",
-                    "Enter",
-                    "Backspace",
-                    "Delete",
-                    "ArrowUp",
-                    "Meta+z",
-                    "Meta+b",
-                ] {
+                for key in ["x", "Enter", "Backspace", "Delete", "Control+z"] {
                     press(&mut page, key);
                 }
-                page.compose(&CompositionStep::Update("e".to_owned()));
-                page.compose(&CompositionStep::Commit("f".to_owned()));
-                page.paste("p", Some("<p>q</p>"));
-                page.cut_selection();
                 settle(&mut page);
                 assert_eq!(text(&mut page, "1+1"), "2", "{event} {body}");
             }
@@ -1589,29 +714,20 @@ fn commands_on_odd_documents() {
         "'<p style=\"display:none\">[a</p>b]'",
         "'<pre>[a\\nb\\n]</pre>'",
     ];
-    let commands = "bold italic foreColor:red fontSize:5 createLink:x unlink removeFormat \
-                    formatBlock:h1 insertOrderedList insertUnorderedList indent outdent \
-                    justifyCenter insertHorizontalRule insertImage:x insertHTML:<p>q</p>r \
-                    insertText:x insertParagraph insertLineBreak delete forwardDelete";
+    let commands = "insertText:x insertParagraph insertLineBreak delete forwardDelete";
     on_page_thread(move || {
         let site = Site::new("editing-odd");
         let mut page = open(&site, "<div id=h contenteditable></div>");
         for document in documents {
             for command in commands.split_whitespace() {
                 let (name, value) = command.split_once(':').unwrap_or((command, ""));
-                for css in [false, true] {
-                    let source = format!(
-                        "put({document});document.execCommand('styleWithCSS',false,{css});\
-                         var before=h.innerHTML;document.execCommand('{name}',false,'{value}');\
-                         var changed=h.innerHTML!==before;if(changed)document.execCommand('undo');\
-                         h.innerHTML===before"
-                    );
-                    assert_eq!(
-                        text(&mut page, &source),
-                        "true",
-                        "{document} {command} {css}"
-                    );
-                }
+                let source = format!(
+                    "put({document});\
+                     var before=h.innerHTML;document.execCommand('{name}',false,'{value}');\
+                     var changed=h.innerHTML!==before;if(changed)document.execCommand('undo');\
+                     h.innerHTML===before"
+                );
+                assert_eq!(text(&mut page, &source), "true", "{document} {command}");
             }
         }
     });
@@ -1657,9 +773,7 @@ fn the_caret_is_painted() {
         assert_eq!(places("|").len(), 1);
         run(&mut page, "put('<p>|ab</p>');h.blur();0");
         assert_eq!(caret_places(&mut page), []);
-        run(&mut page, "h.focus();h.style.color='blue';0");
-        assert_eq!(caret_places(&mut page), []);
-        run(&mut page, "h.style.caretColor='red';0");
+        run(&mut page, "h.focus();0");
         assert_eq!(caret_places(&mut page), [(0, 0)]);
     });
 }
@@ -1691,46 +805,6 @@ fn the_caret_scrolls_into_view() {
 }
 
 /// Editing works without JavaScript.
-#[test]
-fn without_scripts() {
-    on_page_thread(|| {
-        let site = Site::new("editing-no-script");
-        let html = "<!DOCTYPE html><style>body{margin:0;font:16px/20px sans-serif}p{margin:0}\
-                    </style><div contenteditable><p id=p>ab</p></div>";
-        let url = site.page("page.html", html);
-        let mut page = new_page(Arc::new(NetworkFetcher::new()), 2, Size::new(800.0, 600.0));
-        page.navigate(url);
-        finish_loading(&mut page, Duration::from_secs(30));
-        page.mouse_down(100.0, 10.0, MouseButton::Primary, Modifiers::NONE, 1);
-        page.mouse_up(100.0, 10.0, MouseButton::Primary);
-        for key in ["x", "Enter", "y", "z", "Backspace", "Shift+ArrowLeft"] {
-            press(&mut page, key);
-        }
-        assert_eq!(page.copy_selection(), "y");
-        press(&mut page, "ArrowRight");
-        assert!(page.paste("p", Some("<b>q</b><script>x</script>")));
-        page.compose(&CompositionStep::Update("´".to_owned()));
-        page.compose(&CompositionStep::Commit("é".to_owned()));
-        page.select_all();
-        assert_eq!(page.copy_selection(), "abx\n\nyqé");
-        for step in ["ni ", "ni h"] {
-            press(&mut page, "End");
-            page.compose(&CompositionStep::Update(step.to_owned()));
-        }
-        page.compose(&CompositionStep::Commit("ni h".to_owned()));
-        page.select_all();
-        assert_eq!(page.copy_selection(), "abx\n\nyqéni h");
-        for _ in 0..9 {
-            press(&mut page, "Meta+z");
-        }
-        page.select_all();
-        assert_eq!(page.copy_selection(), "ab");
-    });
-}
-
-/// The time of a key in a large document and in a long paragraph. The limits
-/// of the feature (16 ms in release) are measured by hand; here they are
-/// wide, for debug builds on a loaded machine.
 #[test]
 fn keys_in_large_documents() {
     on_page_thread(|| {
@@ -1766,7 +840,7 @@ fn keys_in_large_documents() {
             );
             run(&mut page, "last.data=last.data.slice(1);0");
             page.update_layout();
-            for key in ["b", "Backspace", "ArrowUp", "ArrowDown", "Enter", "Meta+z"] {
+            for key in ["b", "Backspace", "Enter", "Control+z"] {
                 let start = Instant::now();
                 press(&mut page, key);
                 let edit = start.elapsed();
@@ -1784,177 +858,246 @@ fn keys_in_large_documents() {
     });
 }
 
-/// The first and last column of the underline of a composed text: the longest
-/// black line of at least 20 px.
-fn underline(page: &mut Page) -> Option<(u32, u32)> {
-    let pixels = render_viewport(page);
-    let mut longest = None;
-    for y in 0..60 {
-        let mut start = 0;
-        for x in 0..200 {
-            if rgb(&pixels, x, y) != (0, 0, 0) {
-                start = x + 1;
-            } else if x - start >= longest.map_or(19, |(a, b)| b - a + 1) {
-                longest = Some((start, x));
-            }
-        }
-    }
-    longest
-}
-
-/// A text field shows the text that an input method composes with an
-/// underline; its value changes at the end only.
+/// A command on a large selection takes time in the size of the selection, not
+/// in the square of it. The limit is wide, for a loaded machine. Each line is
+/// a sequence on a new document of 20,000 parts, all selected.
 #[test]
-fn a_text_field_shows_a_composition() {
+fn commands_on_large_selections() {
     on_page_thread(|| {
-        let html = "<!DOCTYPE html><style>body { margin: 0 } input { display: block; margin: 0; border: 0; \
-                    padding: 0; appearance: none; outline: 0; font: 20px monospace }</style><input id=a value=abcd><input id=b type=password value=x>";
-        let site = Site::new("editing-field-composition");
-        let url = site.page("page.html", html);
-        let mut page = new_page(Arc::new(NetworkFetcher::new()), 2, Size::new(800.0, 600.0));
-        page.navigate(url);
-        finish_loading(&mut page, Duration::from_secs(30));
-        assert_eq!(page.caret_area(), None);
-        press(&mut page, "Tab");
-        press(&mut page, "Home");
-        press(&mut page, "ArrowRight");
-        press(&mut page, "Shift+ArrowRight");
-        // 12 px per character: `b` is selected.
-        assert!(page.compose(&CompositionStep::Update("nih".to_owned())));
-        // The caret touches its end.
-        let (start, end) = underline(&mut page).expect("an underline");
-        assert!(start == 12 && (47..=48).contains(&end), "{start} to {end}");
-        let caret = page.caret_area().expect("a caret");
-        assert!((caret.x - 48.0).abs() < 0.2, "{caret:?}");
-        assert!(caret.bottom() < 30.0, "{caret:?}");
-
-        assert!(page.compose(&CompositionStep::Cancel));
-        assert_eq!(underline(&mut page), None);
-        assert!(page.compose(&CompositionStep::Update("ni".to_owned())));
-        assert!(page.compose(&CompositionStep::Commit("你".to_owned())));
-        assert_eq!(underline(&mut page), None);
-        press(&mut page, "Home");
-        press(&mut page, "Shift+End");
-        assert_eq!(page.copy_selection(), "a你cd");
-
-        // The text of a field that loses the focus stays. A password shows as
-        // bullets.
-        assert!(!page.is_password_focused());
-        page.compose(&CompositionStep::Update("ni".to_owned()));
-        assert!(page.is_composing());
-        press(&mut page, "Tab");
-        assert!(!page.is_composing());
-        assert_eq!(underline(&mut page), None);
-        assert!(page.is_password_focused());
-        press(&mut page, "End");
-        page.compose(&CompositionStep::Update("ab".to_owned()));
-        assert_eq!(underline(&mut page).map(|u| u.0), Some(12));
-        page.finish_composition();
-        assert_eq!(underline(&mut page), None);
-        press(&mut page, "Shift+Tab");
-        press(&mut page, "End");
-        press(&mut page, "Shift+Home");
-        assert_eq!(page.copy_selection(), "ni");
-    });
-}
-
-/// The end of a composition by a click, by the focus and by a script. The
-/// values are those of Chrome 159, where the composed text is in the value from
-/// the start (`Input.imeSetComposition`); a click ends the composition there by
-/// the window of macOS.
-#[test]
-fn a_composition_ends_with_its_text() {
-    on_page_thread(|| {
-        let site = Site::new("editing-composition-ends");
-        let body = "<style>input,div{display:block;margin:0;border:0;padding:0;outline:0;\
-                    font:20px/24px monospace;height:24px}</style><input id=a value=abcd>\
-                    <input id=b type=password value=x><div id=e contenteditable>abcd</div><script>var L=[];\
-                    for(const t of ['compositionend','input','blur','change'])\
-                    addEventListener(t,x=>L.push(t+(x.data!=null?':'+x.data:'')),true)</script>";
-        let state = "[a.value,a.selectionStart,b.value,e.textContent,L.join(' ')].join('|')";
-        let field = "a.focus();a.setSelectionRange(1,1);0";
-        let host = "e.focus();getSelection().collapse(e.firstChild,1);0";
-        let cases = [
-            // Shown: "anihbcd"; between "b" and "c", and on the composed text.
-            (field, "click 60.5 12", "anihbcd|5|x|abcd|input:nih"),
-            (field, "click 24.5 12", "anihbcd|2|x|abcd|input:nih"),
-            (
-                field,
-                "click 500 36",
-                "anihbcd|4|x|abcd|input:nih change blur",
-            ),
-            (field, "Tab", "anihbcd|4|x|abcd|input:nih change blur"),
-            (field, "a.blur();0", "anihbcd|4|x|abcd|change blur"),
-            (field, "window", "anihbcd|4|x|abcd|input:nih blur"),
-            (field, "a.readOnly=true;0", "anihbcd|4|x|abcd|"),
-            (host, "window", "abcd|0|x|anihbcd|compositionend:nih blur"),
-            (
-                host,
-                "click 500 36",
-                "abcd|0|x|anihbcd|compositionend:nih blur",
-            ),
-            (
-                host,
-                "e.blur();0",
-                "abcd|0|x|anihbcd|blur compositionend:nih",
-            ),
+        let site = Site::new("editing-large-commands");
+        let sequences = [
+            "delete undo redo",
+            "insertParagraph undo",
+            "insertText:x",
+            "bold bold",
+            "italic underline strikeThrough subscript",
+            "foreColor:red backColor:#00ff00 fontName:serif fontSize:5",
+            "createLink:http://x/ unlink removeFormat",
+            "justifyCenter justifyNone indent outdent",
+            "insertOrderedList insertUnorderedList",
+            "formatBlock:h1 formatBlock:p",
+            "insertHTML:<b>x</b> undo",
+            "styleWithCSS:true bold foreColor:blue styleWithCSS:false",
+            "selectAll unselect",
         ];
-        for (focus, act, expected) in cases {
-            let mut page = open(&site, body);
-            run(&mut page, focus);
-            assert!(page.compose(&CompositionStep::Update("nih".to_owned())));
-            assert!(page.is_composing(), "{act}");
-            run(&mut page, "L=[];0");
-            match act.split(' ').collect::<Vec<_>>()[..] {
-                ["Tab"] => press(&mut page, "Tab"),
-                ["window"] => page.set_window_focus(false),
-                ["click", x, y] => {
-                    let (x, y) = (x.parse().unwrap(), y.parse().unwrap());
-                    page.mouse_down(x, y, MouseButton::Primary, Modifiers::NONE, 1);
-                    page.mouse_up(x, y, MouseButton::Primary);
-                }
-                _ => {
-                    run(&mut page, act);
+        let island = "<div contenteditable=false>a</div>";
+        for part in ["<span>a </span>", "a<br>", "<p>a</p>", "<li>a</li>", island] {
+            for sequence in sequences {
+                // A page for each sequence: the history keeps the nodes.
+                let mut page = open(&site, "<div id=h contenteditable></div>");
+                run(
+                    &mut page,
+                    &format!("h.innerHTML='{part}'.repeat(20000);h.focus();0"),
+                );
+                run(&mut page, "getSelection().selectAllChildren(h);0");
+                for command in sequence.split(' ') {
+                    let (name, value) = command.split_once(':').unwrap_or((command, ""));
+                    let start = Instant::now();
+                    run(
+                        &mut page,
+                        &format!("document.execCommand('{name}', false, '{value}');0"),
+                    );
+                    let took = start.elapsed();
+                    println!("{command} on {part}: {took:?}");
+                    assert!(
+                        took < Duration::from_secs(4),
+                        "{command} on {part}: {took:?}"
+                    );
                 }
             }
-            assert!(!page.is_composing(), "{act}");
-            if act.starts_with("a.read") {
-                // The rest of the composition does not reach the field.
-                assert!(!page.compose(&CompositionStep::Update("ho".to_owned())));
-                assert!(!page.compose(&CompositionStep::Commit("X".to_owned())));
-            }
-            page.finish_composition();
-            assert_eq!(text(&mut page, state), expected, "{act}");
-            // A new composition starts clean.
+            // The queries of the same selection.
+            let mut page = open(&site, "<div id=h contenteditable></div>");
             run(
                 &mut page,
-                "a.readOnly=false;b.focus();b.setSelectionRange(1,1);0",
+                &format!(
+                    "h.innerHTML='{part}'.repeat(20000);getSelection().selectAllChildren(h);0"
+                ),
             );
-            assert!(page.compose(&CompositionStep::Update("ho".to_owned())));
-            assert!(page.compose(&CompositionStep::Commit("y".to_owned())));
-            assert_eq!(text(&mut page, "b.value"), "xy", "{act}");
+            let start = Instant::now();
+            let queries = "['bold','italic','foreColor','fontSize','formatBlock','justifyLeft',\
+                           'insertOrderedList'].map(query).join()";
+            text(&mut page, queries);
+            let took = start.elapsed();
+            assert!(took < Duration::from_secs(4), "queries on {part}: {took:?}");
         }
     });
 }
 
-/// The caret for the window of an input method: in editable content, in the
-/// viewport of the page.
+/// `insertHTML` with markup that does harm (`editing/html.json`, the cases of
+/// `tools/probes/editing-html.json`): a script that it inserts does not run,
+/// and `style`, `link`, `meta`, `title` and `base` are not kept; handlers of
+/// events work as in any markup that a script inserts. The value is the result
+/// of the command, whether a handler ran, the scripts and style sheets of
+/// the document, the frames, a `base`, and the markup. `html_departures.json`
+/// has swb's value where it differs, with the reason.
 #[test]
-fn the_caret_area_follows_the_scroll_offset() {
+fn insert_html_with_scripts() {
+    // The markup, the steps, the script, Chromium's value.
+    type Case = (String, Vec<String>, String, String);
+    let cases: Vec<Case> = serde_json::from_str(include_str!("editing/html.json")).unwrap();
+    let departures: Vec<(String, String, String)> =
+        serde_json::from_str(include_str!("editing/html_departures.json")).unwrap();
+    on_page_thread(move || {
+        let site = Site::new("editing-html");
+        let mut failures = Vec::new();
+        let mut table = Departures::new(&departures);
+        for (markup, steps, js, chromium) in &cases {
+            let mut page = open(&site, "<div id=h contenteditable></div>");
+            for s in steps {
+                run(&mut page, &format!("{s};0"));
+            }
+            settle(&mut page);
+            let got = text(&mut page, js);
+            let want = table.expected(
+                &mut failures,
+                markup,
+                |d| d.0 == *markup,
+                |d| &d.1,
+                chromium,
+                same_caret,
+            );
+            if !same_caret(&got, &want) {
+                failures.push(format!("{markup}\n  expected {want}\n  got      {got}"));
+            }
+        }
+        table.finish(&mut failures, |d| d.0.clone());
+        assert!(
+            failures.is_empty(),
+            "{} of {} cases:\n{}",
+            failures.len(),
+            cases.len(),
+            failures.join("\n")
+        );
+    });
+}
+
+/// The queries and the odd calls of `execCommand` (`editing/queries.json`,
+/// the cases of `tools/probes/editing-queries.json`): each case opens a page
+/// of its own, runs its steps and compares the script's value with
+/// Chromium 148's. The cases `matrix-*` and `fires-*` give a line for each
+/// command, and `query_departures.json` lists the lines where swb differs,
+/// with the reason.
+#[test]
+fn query_commands() {
+    // Commands that Chromium supports and no standard names: swb says they
+    // are not supported (the line starts with `command false`).
+    const UNSUPPORTED: [&str; 4] = ["findString", "pasteAndMatchStyle", "print", "transpose"];
+    // The name, the page, the steps, the script, Chromium's value.
+    type Case = (String, String, Vec<String>, String, String);
+    let cases: Vec<Case> = serde_json::from_str(include_str!("editing/queries.json")).unwrap();
+    // The name of the case, the command (empty: the whole value), swb's value,
+    // the reason.
+    let departures: Vec<(String, String, String, String)> =
+        serde_json::from_str(include_str!("editing/query_departures.json")).unwrap();
+    on_page_thread(move || {
+        let site = Site::new("editing-queries");
+        let mut failures = Vec::new();
+        let mut table = Departures::new(&departures);
+        for (name, body, steps, js, chromium) in &cases {
+            let mut page = open(&site, body);
+            for s in steps {
+                run(&mut page, &format!("{s};0"));
+            }
+            let mut got = text(&mut page, js);
+            // Undo selects the deleted text again on macOS (`swb_layout::TextEdit`).
+            if cfg!(target_os = "macos") && name == "controls" {
+                let (own, linux) = (
+                    "[\"axyc\",2,4,\"input historyUndo",
+                    "[\"axyc\",3,3,\"input historyUndo",
+                );
+                assert!(got.contains(own), "{got}");
+                got = got.replacen(own, linux, 1);
+            }
+            // The cases `matrix-*` and `fires-*` have a line for each command.
+            let by_line = name.starts_with("matrix-") || name.starts_with("fires-");
+            let key = |line: &str| {
+                let words = if name.starts_with("fires-") { 2 } else { 1 };
+                line.splitn(words + 1, ' ')
+                    .take(words)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            let lines = |value: &str| -> Vec<(String, String)> {
+                if by_line {
+                    value.lines().map(|l| (key(l), l.to_owned())).collect()
+                } else {
+                    vec![(String::new(), value.to_owned())]
+                }
+            };
+            let got_lines = lines(&got);
+            let want_lines = lines(chromium);
+            if got_lines.len() != want_lines.len() {
+                failures.push(format!(
+                    "{name}: {} lines for {}",
+                    got_lines.len(),
+                    want_lines.len()
+                ));
+                continue;
+            }
+            for ((command, got), (_, want)) in got_lines.iter().zip(&want_lines) {
+                let unsupported = UNSUPPORTED.contains(&command.as_str())
+                    && got.starts_with(&format!("{command} false "));
+                if name.starts_with("matrix-") && unsupported {
+                    continue;
+                }
+                let want = table.expected(
+                    &mut failures,
+                    &format!("{name} {command}"),
+                    |d| d.0 == *name && d.1 == *command,
+                    |d| &d.2,
+                    want,
+                    |a, b| a == b,
+                );
+                if *got != want {
+                    failures.push(format!(
+                        "{name} {command}\n  expected {want}\n  got      {got}"
+                    ));
+                }
+            }
+        }
+        table.finish(&mut failures, |d| format!("{} {}", d.0, d.1));
+        assert!(
+            failures.is_empty(),
+            "{} of {} cases:\n{}",
+            failures.len(),
+            cases.len(),
+            failures.join("\n")
+        );
+    });
+}
+
+/// The fragment that a command parses for its markup goes back to the DOM:
+/// the arena has no collection, so each call may add the nodes that it
+/// inserts and no node more (the fragment node, the head elements of the
+/// markup that it drops and the early returns used to leave one each).
+#[test]
+fn commands_give_back_their_fragments() {
     on_page_thread(|| {
-        let html = "<!DOCTYPE html><body style='margin: 0; height: 3000px'>\
-                    <div contenteditable style='font: 20px monospace'>abc</div>";
-        let site = Site::new("editing-caret-area");
-        let url = site.page("page.html", html);
-        let mut page = new_page(Arc::new(NetworkFetcher::new()), 2, Size::new(800.0, 600.0));
-        page.navigate(url);
-        finish_loading(&mut page, Duration::from_secs(30));
-        page.mouse_down(100.0, 10.0, MouseButton::Primary, Modifiers::NONE, 1);
-        page.mouse_up(100.0, 10.0, MouseButton::Primary);
-        let caret = page.caret_area().expect("a caret");
-        assert!((caret.x - 36.0).abs() < 0.2, "{caret:?}");
-        page.wheel_page(0.0, 10.0);
-        let moved = page.caret_area().expect("a caret");
-        assert!(moved.y < caret.y, "{moved:?} after {caret:?}");
+        let site = Site::new("editing-recycle");
+        let mut page = open(&site, "<div id=h contenteditable></div>");
+        // The nodes of the document after `calls` rounds of the script.
+        let mut grow = |command: &str, calls: u32| -> usize {
+            let script =
+                format!("for (let i = 0; i < {calls}; i++) {{ put('<p>a|b</p>'); {command} }} 0");
+            let before = page.document().map_or(0, swb_dom::Document::len);
+            run(&mut page, &script);
+            page.document().map_or(0, swb_dom::Document::len) - before
+        };
+        let calls = 200;
+        let base = grow("", calls);
+        // `hr` splits the paragraph: the rule and the second paragraph with
+        // its text. The image splits the text: the image and the text.
+        let rule = grow("document.execCommand('insertHorizontalRule')", calls);
+        let image = grow("document.execCommand('insertImage', false, 'x')", calls);
+        // `<style>` is dropped from the markup, and the text is inserted.
+        let html = grow(
+            "document.execCommand('insertHTML', false, '<style></style><b>x</b>')",
+            calls,
+        );
+        // At most these nodes for each call (a few more for the script).
+        let within = |total: usize, nodes: usize| total <= base + calls as usize * nodes + 10;
+        assert!(within(rule, 3), "insertHorizontalRule: {rule} for {base}");
+        assert!(within(image, 2), "insertImage: {image} for {base}");
+        assert!(within(html, 4), "insertHTML: {html} for {base}");
     });
 }

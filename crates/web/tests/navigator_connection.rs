@@ -34,9 +34,9 @@ function E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; }
             r#""4g,9.3,0,false,,object,,""#,
         ),
         (
-            // Chrome 159 without a gamepad.
+            // Chromium 148 on Linux without a gamepad (Chrome 159 on macOS has eight slots).
             r"[JSON.stringify(navigator.getGamepads()), Array.isArray(navigator.getGamepads()), navigator.getGamepads() === navigator.getGamepads(), navigator.getGamepads.length, E(() => navigator.getGamepads.call({}).length)].join('|')",
-            r#""[null,null,null,null,null,null,null,null]|true|false|0|TypeError: Illegal invocation""#,
+            r#""[null,null,null,null]|true|false|0|TypeError: Illegal invocation""#,
         ),
         (
             r"Object.keys(navigator).join() + '|' + Object.getOwnPropertyNames(navigator).join()",

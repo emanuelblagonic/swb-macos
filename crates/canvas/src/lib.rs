@@ -23,9 +23,10 @@
 //! - `image`: `drawImage`, `getImageData` and `putImageData`; the row copy
 //!   of an unscaled draw and the per-line samplers of a scaled one.
 //! - `text`: `fillText` and `strokeText` with the page's fonts; `measure`:
-//!   `measureText` (ADR 0167).
-//! - `layer`: shadows and filters; `pattern`: `CanvasPattern`; `path2d`:
-//!   `Path2D` and `roundRect` (ADR 0167).
+//!   `measureText` (ADR 0071).
+//! - `pattern`: `CanvasPattern`; `path2d`: `Path2D` and `roundRect` (ADR
+//!   0071).
+//! - `layer`: shadows and `filter` (ADR 0071).
 //! - `png`: the PNG encoder of `toDataURL`.
 //! - `frame`: a bitmap filled by a frame source (a WebGL context, ADR 0060).
 //! - `matrix`: the transform.
@@ -69,7 +70,9 @@ use std::sync::Arc;
 
 pub use color::premultiply;
 pub use composite::Composite;
-pub use document::{ByteCharge, DOCUMENT_BYTES, DocumentCanvasState, TASK_PIXELS};
+pub use document::{
+    ByteCharge, DOCUMENT_BYTES, DocumentCanvasState, SharedCanvasBytes, TASK_PIXELS,
+};
 pub use frame::{FrameSource, pixmap_from_rgba, premultiply_frame};
 pub use gradient::{Gradient, GradientRef, MAX_STOPS};
 pub use image::ImageSource;
@@ -83,8 +86,8 @@ pub use placeholder::{FramesInTransit, PlaceholderFrames, PlaceholderSource};
 pub use raster::FillRule;
 pub use stroke::{LineCap, LineJoin, LineStyle};
 pub use text::{
-    Family, FontCaps, FontKerning, FontSpec, Length, LengthUnit, Slant, TextAlign, TextBaseline,
-    TextDirection, TextRendering, TextState, TextStyle,
+    Family, FontCaps, FontKerning, FontSpec, FontStretch, Length, LengthUnit, Slant, TextAlign,
+    TextBaseline, TextDirection, TextRendering, TextState, TextStyle,
 };
 pub use tiny_skia::Pixmap;
 
@@ -95,6 +98,18 @@ use coverage::Shape;
 /// The work of one pixel of a pattern, in solid pixels.
 const PATTERN_WEIGHT: u64 = 4;
 
+/// True for a size that a bitmap can have: not empty, within [`MAX_SIDE`] and
+/// [`MAX_PIXELS`].
+fn size_allowed(width: u32, height: u32) -> bool {
+    let pixels = u64::from(width) * u64::from(height);
+    width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE && pixels <= MAX_PIXELS
+}
+
+/// [`size_allowed`] for the callers of other crates: true for a size that a bitmap can have.
+pub fn bitmap_size_allowed(width: u32, height: u32) -> bool {
+    size_allowed(width, height)
+}
+
 /// The largest side of a bitmap, in pixels (Chromium's limit).
 pub const MAX_SIDE: u32 = 32_767;
 
@@ -102,13 +117,6 @@ pub const MAX_SIDE: u32 = 32_767;
 /// [`MAX_SIDE`], or past the document's budget ([`DocumentCanvasState`]), has no bitmap:
 /// it draws nothing, reads back transparent black and paints transparent.
 pub const MAX_PIXELS: u64 = 1 << 26;
-
-/// True for a size that a bitmap can have: not empty, within [`MAX_SIDE`] and
-/// [`MAX_PIXELS`].
-fn size_allowed(width: u32, height: u32) -> bool {
-    let pixels = u64::from(width) * u64::from(height);
-    width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE && pixels <= MAX_PIXELS
-}
 
 /// The deepest save stack. Further `save()` calls are counted and change
 /// nothing; their `restore()` calls pop nothing.
@@ -341,21 +349,6 @@ impl Canvas {
         self.origin_clean = origin_clean;
     }
 
-    /// The pixels now, and a new transparent (or opaque black) bitmap
-    /// instead of them; the state and the path stay
-    /// (`transferToImageBitmap`).
-    pub fn take_bitmap(&mut self) -> Option<Arc<Pixmap>> {
-        // A canvas without a bitmap (past a limit) gets none here either.
-        self.bitmap.as_ref()?;
-        let mut fresh = Pixmap::new(self.width, self.height)?;
-        if self.opaque {
-            fresh.fill(tiny_skia::Color::BLACK);
-        }
-        let old = self.bitmap.replace(Arc::new(fresh));
-        self.note_change();
-        old
-    }
-
     /// The width of the bitmap (the element's `width`).
     pub fn width(&self) -> u32 {
         self.width
@@ -369,12 +362,6 @@ impl Canvas {
     /// True for a context made with `{alpha: false}`.
     pub fn opaque(&self) -> bool {
         self.opaque
-    }
-
-    /// True if the canvas has a size that swb allows but no bitmap: the
-    /// budget of the document was full when it was made.
-    pub fn lacks_bitmap(&self) -> bool {
-        self.bitmap.is_none() && size_allowed(self.width, self.height)
     }
 
     /// HTML's origin-clean flag: false after a draw of an image from another
@@ -400,6 +387,26 @@ impl Canvas {
     /// still held.
     pub fn snapshot(&self) -> Option<Arc<Pixmap>> {
         self.bitmap.clone()
+    }
+
+    /// The pixels now, and a new transparent (or opaque black) bitmap instead of them; the
+    /// state and the path stay (`transferToImageBitmap()`). `None` for a canvas without a
+    /// bitmap.
+    pub fn take_bitmap(&mut self) -> Option<Arc<Pixmap>> {
+        self.bitmap.as_ref()?;
+        let mut fresh = Pixmap::new(self.width, self.height)?;
+        if self.opaque {
+            fresh.fill(tiny_skia::Color::BLACK);
+        }
+        let old = self.bitmap.replace(Arc::new(fresh));
+        self.note_change();
+        old
+    }
+
+    /// True if the canvas has a size that swb allows but no bitmap: the memory budget was
+    /// full when it was made.
+    pub fn lacks_bitmap(&self) -> bool {
+        self.bitmap.is_none() && size_allowed(self.width, self.height)
     }
 
     /// True if the bitmap changed since the last [`Canvas::take_changed`].
@@ -526,7 +533,7 @@ impl Canvas {
     }
 
     /// The device bounds of a rectangle in user space.
-    fn rect_extent(&self, x: f64, y: f64, w: f64, h: f64) -> Option<layer::Extent> {
+    pub(crate) fn rect_extent(&self, x: f64, y: f64, w: f64, h: f64) -> Option<layer::Extent> {
         let m = self.state.transform;
         let corners = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
         layer::extent_of(corners.map(|(x, y)| m.apply(x, y)))
@@ -608,25 +615,6 @@ impl Canvas {
         self.draw(shape, op, 1, 255, |_, _| src);
     }
 
-    /// [`Canvas::paint_shape`] with a pattern.
-    fn paint_pattern(&mut self, shape: &Shape, pattern: &PatternRef, alpha_scale: u32) {
-        let op = self.state.composite;
-        let transform = self.state.transform;
-        let paint = pattern.0.paint(&transform, self.state.smoothing);
-        let Some(paint) = paint else {
-            if op.unbounded() {
-                self.draw(shape, op, 1, 255, |_, _| Source::TRANSPARENT);
-            }
-            return;
-        };
-        let alpha = self.state.global_alpha as f32;
-        let float = op.uses_float();
-        let mask = u8::try_from((alpha_scale * 255) >> 8).unwrap_or(u8::MAX);
-        self.draw(shape, op, PATTERN_WEIGHT, mask, |x, y| {
-            paint.at(x, y, alpha, float)
-        });
-    }
-
     /// The fast path of a gradient fill with `source-over` (the hit flash of
     /// the voxel game, M23 step 6), with no clip or a clip of whole pixels:
     /// the pixels of [`Canvas::draw`], with the float form of each source
@@ -677,6 +665,25 @@ impl Canvas {
         }
         self.note_change();
         true
+    }
+
+    /// [`Canvas::paint_shape`] with a pattern.
+    fn paint_pattern(&mut self, shape: &Shape, pattern: &PatternRef, alpha_scale: u32) {
+        let op = self.state.composite;
+        let transform = self.state.transform;
+        let paint = pattern.0.paint(&transform, self.state.smoothing);
+        let Some(paint) = paint else {
+            if op.unbounded() {
+                self.draw(shape, op, 1, 255, |_, _| Source::TRANSPARENT);
+            }
+            return;
+        };
+        let alpha = self.state.global_alpha as f32;
+        let float = op.uses_float();
+        let mask = u8::try_from((alpha_scale * 255) >> 8).unwrap_or(u8::MAX);
+        self.draw(shape, op, PATTERN_WEIGHT, mask, |x, y| {
+            paint.at(x, y, alpha, float)
+        });
     }
 
     /// `clearRect()`: the pixels of the rectangle with its edges rounded to

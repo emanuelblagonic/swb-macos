@@ -1,68 +1,24 @@
 //! `@font-face` descriptors that a script gives: the constructor and the
 //! attributes of `FontFace` (CSS Font Loading Module Level 3,
-//! <https://drafts.csswg.org/css-font-loading/#fontface-interface>; ADR 0173).
+//! <https://drafts.csswg.org/css-font-loading/#fontface-interface>; ADR 0051 section 13).
 //!
 //! A value goes through the parser of the descriptor in an `@font-face`
-//! rule. The texts that a descriptor reads back follow Chromium 159,
-//! measured with `font-face-api.html`.
+//! rule. The texts that a descriptor reads back follow Chromium 148
+//! (`tools/probes/font-faces.json`, the cases `descriptors` and
+//! `descriptor-rows`).
 
 use std::fmt::Write as _;
 use std::sync::Arc;
 
 use swb_css::{
     ComponentValue, parse_descriptor_value, serialize_component_values, serialize_identifier,
-    serialize_string, trim_whitespace,
+    serialize_string, split_on_commas, trim_whitespace,
 };
 use url::Url;
 
 use super::{FontDisplay, FontFace, GenericFamily, apply, parse_sources, parse_unicode_range};
-use crate::font_settings::FontTag;
 use crate::parse::ParserContext;
 use crate::properties::CssWideKeyword;
-
-/// The values of `font-variant` that the `variant` descriptor takes. They
-/// have no effect: swb takes features from `font-feature-settings`.
-const VARIANTS: &[&str] = &[
-    "normal",
-    "none",
-    "small-caps",
-    "all-small-caps",
-    "petite-caps",
-    "all-petite-caps",
-    "unicase",
-    "titling-caps",
-    "common-ligatures",
-    "no-common-ligatures",
-    "discretionary-ligatures",
-    "no-discretionary-ligatures",
-    "historical-ligatures",
-    "no-historical-ligatures",
-    "contextual",
-    "no-contextual",
-    "lining-nums",
-    "oldstyle-nums",
-    "proportional-nums",
-    "tabular-nums",
-    "diagonal-fractions",
-    "stacked-fractions",
-    "ordinal",
-    "slashed-zero",
-    "historical-forms",
-    "jis78",
-    "jis83",
-    "jis90",
-    "jis04",
-    "simplified",
-    "traditional",
-    "full-width",
-    "proportional-width",
-    "ruby",
-    "sub",
-    "super",
-    "text",
-    "emoji",
-    "unicode",
-];
 
 impl FontFace {
     /// A face of a script: the family name `family` as it is, no sources
@@ -111,13 +67,8 @@ impl FontFace {
             return None;
         }
         Some(match name {
-            "font-feature-settings" => settings_text(&self.feature_settings, |value| match value {
-                1 => String::new(),
-                _ => format!(" {value}"),
-            }),
-            "font-variation-settings" => {
-                settings_text(&self.variation_settings, |value| format!(" {value}"))
-            }
+            "font-feature-settings" => settings_text(values, true),
+            "font-variation-settings" => settings_text(values, false),
             _ => serialize_component_values(values).to_ascii_lowercase(),
         })
     }
@@ -168,28 +119,47 @@ pub fn font_display_name(display: FontDisplay) -> &'static str {
     }
 }
 
-fn settings_text<V: Copy>(settings: &[(FontTag, V)], value: impl Fn(V) -> String) -> String {
-    if settings.is_empty() {
+/// The text of a feature or variation list as `FontFace` reads it back
+/// (measured in Chromium 148): the settings in the order and the number of
+/// the page, `on` and a value of 1 left out, `off` as 0, numbers as numbers.
+/// `values` parsed already.
+fn settings_text(values: &[ComponentValue], feature: bool) -> String {
+    if values.iter().any(|v| v.is_ident("normal")) {
         return "normal".to_owned();
     }
-    let entries: Vec<String> = settings
-        .iter()
-        .map(|&(tag, v)| format!("\"{}\"{}", String::from_utf8_lossy(&tag), value(v)))
+    let items: Vec<String> = split_on_commas(values)
+        .map(|item| {
+            let mut words = item.iter().filter(|v| !v.is_whitespace());
+            let tag = match words.next() {
+                Some(ComponentValue::String(tag)) => format!("\"{tag}\""),
+                _ => String::new(),
+            };
+            let value = match words.next() {
+                Some(v) if v.is_ident("on") => String::new(),
+                Some(v) if v.is_ident("off") => " 0".to_owned(),
+                Some(ComponentValue::Number(n)) => {
+                    let value = if n.value == 0.0 { 0.0 } else { n.value };
+                    if feature && value == 1.0 {
+                        String::new()
+                    } else {
+                        format!(" {value}")
+                    }
+                }
+                _ if feature => String::new(),
+                _ => " 1".to_owned(),
+            };
+            format!("{tag}{value}")
+        })
         .collect();
-    entries.join(", ")
+    items.join(", ")
 }
 
+/// `font-variant` of a descriptor: Chromium takes `normal` and `small-caps`
+/// only (measured).
 fn variant(values: &[ComponentValue]) -> Option<String> {
-    let mut words: Vec<String> = Vec::new();
-    for value in values.iter().filter(|v| !v.is_whitespace()) {
-        let word = value.as_ident()?.to_ascii_lowercase();
-        if !VARIANTS.contains(&word.as_str()) || words.contains(&word) {
-            return None;
-        }
-        words.push(word);
-    }
-    let alone = words.iter().any(|w| w == "normal" || w == "none");
-    (!alone || words.len() == 1).then(|| words.join(" "))
+    let mut words = values.iter().filter(|v| !v.is_whitespace());
+    let word = words.next()?.as_ident()?.to_ascii_lowercase();
+    (words.next().is_none() && matches!(word.as_str(), "normal" | "small-caps")).then_some(word)
 }
 
 #[cfg(test)]
@@ -202,7 +172,8 @@ mod tests {
         FontFace::of_script("A").set_descriptor(name, text)
     }
 
-    /// Measured in Chromium 159 (`new FontFace('A', 'url(f.woff2)', {...})`).
+    /// Measured in Chromium 148 (probe case `descriptor-rows`: the same rows as
+    /// attribute writes of `new FontFace('A', 'url(f.woff2)')`).
     #[test]
     fn descriptors_read_back() {
         for (name, text, expected) in [
@@ -239,6 +210,46 @@ mod tests {
             ("font-weight", "400; color: red"),
         ] {
             assert_eq!(set(name, text), None, "{name}: {text}");
+        }
+    }
+
+    /// Settings read back in the order and with the duplicates of the page, as
+    /// Chromium 148 does (the parsed list is sorted and has one value per tag).
+    #[test]
+    fn settings_read_back_as_written() {
+        for (name, text, expected) in [
+            (
+                "font-feature-settings",
+                "\"liga\" 2, \"kern\"",
+                "\"liga\" 2, \"kern\"",
+            ),
+            (
+                "font-feature-settings",
+                "\"liga\", \"liga\" 0",
+                "\"liga\", \"liga\" 0",
+            ),
+            (
+                "font-feature-settings",
+                "\"liga\" off, \"ss01\" ON",
+                "\"liga\" 0, \"ss01\"",
+            ),
+            (
+                "font-variation-settings",
+                "\"wght\" 400, \"wdth\" 50",
+                "\"wght\" 400, \"wdth\" 50",
+            ),
+            (
+                "font-variation-settings",
+                "\"wght\" 1e-2, \"opsz\" -0",
+                "\"wght\" 0.01, \"opsz\" 0",
+            ),
+            ("font-variant", "SMALL-CAPS", "small-caps"),
+        ] {
+            assert_eq!(set(name, text).as_deref(), Some(expected), "{name}: {text}");
+        }
+        // Chromium takes `normal` and `small-caps` only.
+        for text in ["none", "all-small-caps", "small-caps normal", "ruby"] {
+            assert_eq!(set("font-variant", text), None, "{text}");
         }
     }
 
@@ -279,7 +290,7 @@ mod tests {
         }
     }
 
-    /// Measured in Chromium 159.
+    /// Measured in Chromium 148 (probe case `descriptor-rows`).
     #[test]
     fn family_names_read_back() {
         for (name, text) in [

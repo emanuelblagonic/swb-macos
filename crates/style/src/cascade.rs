@@ -1541,12 +1541,12 @@ fn position(context: u32, layer_position: u32) -> Position {
 
 /// True if a declaration at `position` is dropped by a `revert-layer` that
 /// won at `floor`: same context, same layer or a later one.
-fn reverted_by_layer(position: Position, floor: Position) -> bool {
+pub(crate) fn reverted_by_layer(position: Position, floor: Position) -> bool {
     context_of(position) == context_of(floor) && position >= floor
 }
 
 /// The cascade context of a [`Position`].
-fn context_of(position: Position) -> u32 {
+pub(crate) fn context_of(position: Position) -> u32 {
     // The high 32 bits; the shift leaves no more than 32 bits.
     u32::try_from(position >> 32).unwrap_or(u32::MAX)
 }
@@ -1616,6 +1616,9 @@ struct Winners<'d> {
     /// font-relative units ([`crate::font_cycle`]); empty without
     /// `@property`.
     font_cycle: Vec<Arc<str>>,
+    /// The declarations of the properties that swb keeps only as keywords
+    /// (`crate::set_keywords`); `None` until the first one.
+    keywords: Option<Box<crate::set_keywords::Winners<'d>>>,
 }
 
 impl<'d> Winners<'d> {
@@ -1630,6 +1633,7 @@ impl<'d> Winners<'d> {
             custom_seen: HashSet::new(),
             custom_floor: HashMap::new(),
             font_cycle: Vec::new(),
+            keywords: None,
         }
     }
 
@@ -1675,6 +1679,14 @@ impl<'d> Winners<'d> {
             match decl {
                 PropertyDeclaration::Custom(name, value) => {
                     self.add_custom(name, value, level, position);
+                }
+                PropertyDeclaration::Keyword(slot, value) => {
+                    self.keywords.get_or_insert_with(Default::default).add(
+                        *slot,
+                        value,
+                        level == Level::Author,
+                        position,
+                    );
                 }
                 other => {
                     let Some(id) = other.longhand() else {
@@ -2096,6 +2108,7 @@ fn compute(
         }
     }
     finish_computed(cx, parent, &mut style);
+    crate::set_keywords::apply(winners.keywords.as_deref(), parent, &mut style);
     style
 }
 
@@ -2190,7 +2203,7 @@ fn apply_declaration(
                 None => apply_css_wide(id, CssWideKeyword::Unset, cx.parent, initial, style),
             }
         }
-        PropertyDeclaration::Custom(..) => {}
+        PropertyDeclaration::Custom(..) | PropertyDeclaration::Keyword(..) => {}
     }
 }
 

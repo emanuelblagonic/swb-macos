@@ -1,0 +1,11 @@
+{
+ "move-from-range-E": [
+  "character forward /1/0:4\ncharacter backward /0/0:3\nword forward /1/0:5\nword backward /1/0:3\nsentence forward /1/0:8\nsentence backward /1/0:0\nline forward /1/0:8\nline backward /0/0:0\nparagraph forward /1/0:8\nparagraph backward /0/0:0\nlineboundary forward /1/0:8\nlineboundary backward /0/0:0\nsentenceboundary forward /1/0:8\nsentenceboundary backward /0/0:0\nparagraphboundary forward /1/0:8\nparagraphboundary backward /0/0:0\ndocumentboundary forward /1/0:8\ndocumentboundary backward /0/0:0\ncharacter forward /1/0:4\ncharacter backward /0/0:3\nword forward /0/0:5\nword backward /0/0:0\nsentence forward /0/0:8\nsentence backward /0/0:0\nline forward /1/0:8\nline backward /0/0:0\nparagraph forward /1/0:8\nparagraph backward /0/0:0\nlineboundary forward /1/0:8\nlineboundary backward /0/0:0\nsentenceboundary forward /1/0:8\nsentenceboundary backward /0/0:0\nparagraphboundary forward /1/0:8\nparagraphboundary backward /0/0:0\ndocumentboundary forward /1/0:8\ndocumentboundary backward /0/0:0"
+ ],
+ "move-from-range-N": [
+  "character forward /1/0:4\ncharacter backward /0/0:3\nword forward /1/0:5\nword backward /1/0:3\nsentence forward /1/0:8\nsentence backward /1/0:0\nline forward /1/0:8\nline backward /0/0:0\nparagraph forward /1/0:8\nparagraph backward /0/0:0\nlineboundary forward /1/0:8\nlineboundary backward /0/0:0\nsentenceboundary forward /1/0:8\nsentenceboundary backward /0/0:0\nparagraphboundary forward /1/0:8\nparagraphboundary backward /0/0:0\ndocumentboundary forward /1/0:8\ndocumentboundary backward /0/0:0\ncharacter forward /1/0:4\ncharacter backward /0/0:3\nword forward /0/0:5\nword backward /0/0:0\nsentence forward /0/0:8\nsentence backward /0/0:0\nline forward /1/0:8\nline backward /0/0:0\nparagraph forward /1/0:8\nparagraph backward /0/0:0\nlineboundary forward /1/0:8\nlineboundary backward /0/0:0\nsentenceboundary forward /1/0:8\nsentenceboundary backward /0/0:0\nparagraphboundary forward /1/0:8\nparagraphboundary backward /0/0:0\ndocumentboundary forward /1/0:8\ndocumentboundary backward /0/0:0"
+ ],
+ "keys-a": [
+  "/0/0:2 | /0/0:3 | /1/0:2 | /0/0:3 | /0/0:2 | /0/0:2 /0/0:3 | /0/0:2 /1/0:2 | /0/0:0 | /0/0:7 | /0/0:5 | /0/0:7 | /0/0:7 /0/0:5"
+ ]
+}

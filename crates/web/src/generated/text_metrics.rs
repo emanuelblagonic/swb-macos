@@ -30,12 +30,6 @@ pub trait TextMetricsImpl: b::Host {
     /// `readonly attribute double actualBoundingBoxDescent`.
     fn actual_bounding_box_descent(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
 
-    /// `readonly attribute double emHeightAscent`.
-    fn em_height_ascent(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
-
-    /// `readonly attribute double emHeightDescent`.
-    fn em_height_descent(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
-
     /// `readonly attribute double hangingBaseline`.
     fn hanging_baseline(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
 
@@ -103,22 +97,6 @@ fn get_actual_bounding_box_descent<H: TextMetricsImpl>(rt: &mut swb_js::Runtime,
     })
 }
 
-fn get_em_height_ascent<H: TextMetricsImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("TextMetrics", "emHeightAscent"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::TEXT_METRICS)?;
-        let result = <H as TextMetricsImpl>::em_height_ascent(&mut b::Cx::new(rt, call, super::TEXT_METRICS), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
-    })
-}
-
-fn get_em_height_descent<H: TextMetricsImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("TextMetrics", "emHeightDescent"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::TEXT_METRICS)?;
-        let result = <H as TextMetricsImpl>::em_height_descent(&mut b::Cx::new(rt, call, super::TEXT_METRICS), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
-    })
-}
-
 fn get_hanging_baseline<H: TextMetricsImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Getter("TextMetrics", "hangingBaseline"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::TEXT_METRICS)?;
@@ -156,8 +134,6 @@ pub fn define<H: TextMetricsImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_j
     rt.define_accessor(realm, target, "fontBoundingBoxDescent", (Some(get_font_bounding_box_descent::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "actualBoundingBoxAscent", (Some(get_actual_bounding_box_ascent::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "actualBoundingBoxDescent", (Some(get_actual_bounding_box_descent::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "emHeightAscent", (Some(get_em_height_ascent::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "emHeightDescent", (Some(get_em_height_descent::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "hangingBaseline", (Some(get_hanging_baseline::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "alphabeticBaseline", (Some(get_alphabetic_baseline::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "ideographicBaseline", (Some(get_ideographic_baseline::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;

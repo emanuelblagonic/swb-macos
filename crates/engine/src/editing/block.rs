@@ -2,9 +2,9 @@
 //! alignment.
 //!
 //! <https://w3c.github.io/editing/docs/execCommand/#block-formatting-command-definitions>
-//! with the elements that Chrome makes (measured). Where Chrome makes
+//! with the elements that Chromium makes (measured). Where Chromium makes
 //! invalid trees (a list item in a list item, a heading around a list) or
-//! joins paragraphs, the result here is the valid one (ADR 0168).
+//! joins paragraphs, the result here is the valid one (ADR 0073).
 
 use swb_dom::NodeId;
 use swb_style::TextAlign;
@@ -13,7 +13,7 @@ use swb_style::cssom::StyleDeclarations;
 use super::cx::{Cx, Spot};
 use super::flow::{Kind, Paragraph};
 
-/// The style of the element that `indent` makes (Chrome).
+/// The style of the element that `indent` makes (Chromium).
 const INDENT_STYLE: &str = "margin: 0 0 0 40px; border: none; padding: 0px;";
 
 /// The most paragraphs that one command changes.
@@ -438,7 +438,7 @@ impl Cx<'_> {
         self.append(item, &lines);
         if whole {
             if self.dom().parent(list) == Some(block) {
-                // Chrome keeps a paragraph or a heading around the list.
+                // Chromium keeps a paragraph or a heading around the list.
                 if self.view().is_named(block, "div") {
                     self.edits.unwrap(block);
                 }
@@ -503,7 +503,7 @@ impl Cx<'_> {
         {
             self.edits.insert_after(previous, br);
         }
-        // Chrome puts one before a block too.
+        // Chromium puts one before a block too.
         if is_line(self, last)
             && !self.is_vacant(last)
             && self.visible_sibling(last, true).is_some()
@@ -599,7 +599,12 @@ impl Cx<'_> {
     /// innermost `<blockquote>` around them.
     pub(crate) fn outdent(&mut self) {
         let mut done: Option<NodeId> = None;
-        for paragraph in self.selected_paragraphs() {
+        // From the last paragraph to the first: each split of a quote or a
+        // list then moves only the paragraph itself, not all that follows
+        // it, so that the time grows with the selection.
+        let mut paragraphs = self.selected_paragraphs();
+        paragraphs.reverse();
+        for paragraph in paragraphs {
             if let Some((item, _)) = self.item_of(paragraph.block) {
                 if done != Some(item) {
                     done = Some(item);
@@ -655,18 +660,7 @@ impl Cx<'_> {
         let element = std::iter::once(block)
             .chain(self.dom().ancestors(block))
             .find_map(|n| self.styles.and_then(|s| s.get(n)));
-        let Some(style) = element else {
-            return "left";
-        };
-        let rtl = style.direction == swb_style::Direction::Rtl;
-        match style.text_align {
-            TextAlign::Center | TextAlign::WebkitCenter => "center",
-            TextAlign::Right | TextAlign::WebkitRight => "right",
-            TextAlign::Justify => "justify",
-            TextAlign::Start if rtl => "right",
-            TextAlign::End if !rtl => "right",
-            _ => "left",
-        }
+        element.map_or("left", |style| alignment_name(style))
     }
 
     /// `justifyLeft`, `justifyCenter`, `justifyRight`, `justifyFull`.
@@ -700,7 +694,7 @@ impl Cx<'_> {
                 self.append(wrapper, &lines);
                 continue;
             }
-            let Some(wrapper) = self.edits.element("div") else {
+            let Some(wrapper) = self.edits.element(self.separator) else {
                 return;
             };
             self.set_alignment(wrapper, align);
@@ -748,5 +742,19 @@ impl Cx<'_> {
                 self.item_of(p.block)
                     .is_some_and(|(_, list)| self.view().is_named(list, name))
             })
+    }
+}
+
+/// The alignment of the lines of a block with the computed style `style`, as
+/// the justify commands tell it.
+pub(crate) fn alignment_name(style: &swb_style::ComputedStyle) -> &'static str {
+    let rtl = style.direction == swb_style::Direction::Rtl;
+    match style.text_align {
+        TextAlign::Center | TextAlign::WebkitCenter => "center",
+        TextAlign::Right | TextAlign::WebkitRight => "right",
+        TextAlign::Justify => "justify",
+        TextAlign::Start if rtl => "right",
+        TextAlign::End if !rtl => "right",
+        _ => "left",
     }
 }

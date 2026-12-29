@@ -1,7 +1,7 @@
 # Milestone records
 
-Text from the roadmap at commit 1f701016 (M8 to M22), 16768761 (M23)
-and e9b6b107 (M24)
+Text from the roadmap at commit 1f701016 (M8 to M22), 16768761 (M23),
+e9b6b107 (M24), e87e0e12 (M25) and 4ca064b1 (M26)
 that tests, ADRs and docs cite: the works lists that the owner
 confirmed, the "Not in" lists, and the step results and surveys that are
 cited by name. Copied without change;
@@ -2356,3 +2356,625 @@ verdict of each works item.
   across 125 and 150 % (853 CSS px) are the slowest. The owner put
   YouTube in the backlog (2026-12-26). With the default settle of 1 s
   YouTube was still starting; the first run's numbers are not used.
+
+## M25
+
+M25: small features from the fork.
+
+### M25 plan
+
+Base: f8b88997. Works list:
+
+1. Network: the `Referer` header with `Referrer-Policy` (documents,
+   subresources, `fetch()`, frames, workers; until now swb sends none);
+   `Sec-Fetch-Dest`, `Sec-Fetch-Mode`, `Sec-Fetch-Site`,
+   `Sec-Fetch-User` and `Upgrade-Insecure-Requests`; a top-level
+   document follows its `<meta http-equiv=refresh>` and the `Refresh`
+   header (frames already do); the certificate store loads at the first
+   request, not at the start.
+2. Fetch and Blob: synchronous `XMLHttpRequest` in a window (bounded by
+   the task time limit); `blob:` URLs for images, scripts, modules,
+   `import()`, style sheets and fonts; the images of revoked Blob URLs
+   that nothing shows any more are freed.
+3. Script interfaces: all methods of `console`; `CompressionStream` and
+   `DecompressionStream`; `navigator.getGamepads()` (swb knows no
+   gamepads); Resource Timing (entries of type `resource`, also for
+   `fetch()`, and `PerformanceObserver`) and the `stack` of a
+   `DOMException`; `ResizeObserver` and `IntersectionObserver` accept
+   elements of other documents.
+4. JavaScript: a short path in the interpreter for element reads and
+   writes of arrays and typed arrays (same results, less time).
+5. Style and images: a rule with several classes is filed under its
+   rarest class (speed); `getComputedStyle` gives the initial value of
+   the properties that swb does not support; images turn as their Exif
+   orientation says; `conic-gradient()` and
+   `repeating-conic-gradient()` paint; radial and conic gradients work
+   as masks. Measured first, then on for all platforms only if Chromium
+   148 on Linux does the same: rounded corners clip the content of
+   `<img>`; `text-align` moves the static position of an absolutely
+   positioned box without offsets.
+6. Raster: layers from 192 Ki pixels composite on up to 6 threads; the
+   fast paths of images at whole pixels use the threads too; image fills
+   in bands (the fork's `IMAGE_BANDS`, macOS only there) are measured
+   for speed and pixel differences, and one value holds for all
+   platforms.
+7. Media: a paused video that becomes visible between the decode of a
+   frame and the update that would show it gets its pixels.
+8. Exit, as for M25 to M29 above, with hostile cases for Blob URLs,
+   compression streams (bombs, endless input), `console` with large and
+   cyclic objects, the Resource Timing buffer, synchronous XHR in loops
+   and refresh loops.
+
+The license notice: [CONTRIBUTORS.md](../CONTRIBUTORS.md) lists the
+contributors, and `LICENSE` names them (owner, 2026-12-26; in the plan's
+commit).
+
+Not in M25: the parts of the fork's commits that belong to other
+features: script limits of a window and the macOS text weight
+(ac85ce0d, 241ce14c), "the user's navigation wins" (5bab7c2f), the
+macOS raster scale and the WebGL early flush (6367f900), the IOSurface
+window (ec4716dc), SVG images on canvases (a273dbfe, in M26), the
+obsolete reflected members and `ARIAMixin` (4e721b24, in M26), aspect
+ratios of controls (dc4c69c2, in M28).
+
+Steps (each: `implementer`, then one `reviewer`, then the full checks in
+main):
+
+1. Works item 1 (done, results below). ADR 0064 (the referrer and the headers of Fetch
+   Metadata), which replaces "swb sends no `Referer`" in ADR 0012, 0028
+   and 0031. The probe server logs the `Referer`, `Sec-Fetch-*` and
+   `Upgrade-Insecure-Requests` request headers. Fork: 88484747
+   (`net/src/referrer.rs`, `engine/src/referrer.rs`), d790de38
+   (`net/src/fetch_metadata.rs`), de0f4e5d and 3c61292c
+   (`engine/src/page/frame_load.rs`, refresh), 7097d25b (only the
+   certificate store in `net/src/network/http.rs`).
+2. Works item 2 (done, results below). Fork: a273dbfe (`web/src/xhr.rs`,
+   `engine/src/document/api_fetches.rs`, `engine/src/request_queue.rs`;
+   not the canvas and WebGL parts), 05596c0e (`engine/src/document/blobs.rs`,
+   `net/src/builtin.rs`, `net/src/request.rs` and the loaders), 241ce14c
+   (only `engine/src/blob_images.rs` and its hooks).
+3. Works items 3 and 4, in two steps: 3a (done, results below; console, compression streams,
+   `getGamepads`, the fast path) and 3b (done, results below; Resource Timing, the `DOMException`
+   stack, the observers). Fork: de0f4e5d (`js/src/builtins/console.rs`),
+   4e721b24 (`web/src/streams/compression.rs`, `deflate.rs`,
+   `web/idl/compression.idl`), 241ce14c (`getGamepads`), 6dba543a
+   (`web/src/performance/`, `net/src/timing.rs`, the `DOMException`
+   stack), ac85ce0d (the observers), 6367f900
+   (`js/src/object/element_access.rs`, `ops.rs`, `vm/interp.rs`).
+4. Works item 5 (done, results below). Fork: ac85ce0d (`style/src/stylist.rs`; the static
+   positions in `layout/src/block.rs`, `inline/lines.rs`,
+   `positioned.rs`), dc4c69c2 (`style/src/cssom/resolved/initial.rs`),
+   5bab7c2f (`paint/src/image.rs`, `image_animation.rs`), 6dba543a (the
+   conic gradients and masks in `paint/src/raster/` and
+   `style/src/parse/`), 4e721b24 (the clip of `<img>` in
+   `paint/src/display_list/builder.rs`). The fork's
+   `tools/probes/css-conic-gradient.json` is measured again.
+5. Works items 6 and 7 (done, results below), with `just check-media`. A timing run of the
+   raster before and after (`just perf`). Fork: ec4716dc
+   (`paint/src/raster/parallel.rs`, `composite.rs`, `raster.rs`),
+   db458fdc and 6367f900 (the image fast paths on threads;
+   `media/src/pipeline/mod.rs`).
+6. Exit (done, results below; the owner's review is open): the scores against the base, the hostile set (also
+   `hostile-media`), `crates/automation/tests/m25_exit.rs`, the
+   maintenance (CLAUDE.md), then the owner's review.
+
+### M25 step 1: results (2026-12-26)
+
+swb sends `Referer`, `Sec-Fetch-Dest`, `Sec-Fetch-Mode`,
+`Sec-Fetch-Site`, `Sec-Fetch-User` and `Upgrade-Insecure-Requests` on
+all platforms (ADR 0064). The policy comes from the `Referrer-Policy`
+header of documents and style sheets, `<meta name=referrer>`,
+`referrerpolicy`, `rel=noreferrer` on `a` and `area`, and the `fetch()`
+options. A redirect can reduce the referrer, never extend it, and
+`document.referrer` is the `Referer` of the last hop. Web fonts over
+http(s) are CORS requests, as in Chromium. A top-level document follows
+`<meta http-equiv=refresh>` and the `Refresh` header, at most 64 times
+in 10 s of page time. The certificate store loads at the first HTTPS
+request.
+
+- `tools/probes/referrer.json`: 239 cases, Chromium 148 values in three
+  equal runs; all run in `crates/automation/tests/referrer_probe.rs`.
+  The departures are rows there and in the backlog item "`net`/`engine`
+  (M25 step 1, ADR 0064)".
+- Changed from the fork after the measurements: `<form>` ignores `rel`
+  and `referrerpolicy`; the requests of a style sheet use the sheet's
+  URL and policy; a worker uses the policy of its script's response;
+  `about:blank` documents send no referrer; `location.reload()` uses the
+  document as the source; `new Request` with an `init` resets the
+  referrer.
+- Review: no must-fix finding. Fixed: a refresh within the activation of
+  a click sent `Sec-Fetch-User: ?1` (test `page_refresh.rs`);
+  `document.referrer` of a document without a request had its own copy
+  of the referrer rules without the 4096-byte limit (now
+  `Initiator::referrer`).
+- Hostile cases `refresh-*` (7) and `referrer-*` (2) pass.
+
+### M25 step 2: results (2026-12-26)
+
+Synchronous `XMLHttpRequest` in a window, `blob:` URLs of subresources,
+and blob images that nothing names (ADR 0065).
+
+- `send()` waits on the page thread, at most for the time that its task
+  has left, through a loader handle of its own (not behind the queue of
+  `fetch()` calls). The events, states and errors, and the rules for
+  `timeout` and `responseType`, follow Chromium 148. A silent server ends
+  the script, not the page.
+- `blob:` URLs load for `img`, classic scripts, modules, `import()`,
+  style sheets and fonts. The request carries the bytes; 256 MiB in
+  flight for the top level and 256 MiB for all frames. A document finds
+  only the URLs of its origin. A style sheet still loads if the same task
+  revoked its URL (the store keeps those entries until the next task, at
+  most 64 MiB and 4,096 entries).
+- Blob images that nothing names go. Detached ones are packed above
+  256 MiB of pixels and decoded again when needed; the image used last
+  keeps its pixels.
+- `fetch()` and XHR refuse `about:` URLs, as Chromium does.
+- Probes `sync-xhr.json` (9 cases, 43 queries) and `blob-urls.json`
+  (13 cases, 26 queries), Chromium 148 in three equal runs, run in
+  `blob_sync_probe.rs`. Two departures (style sheet types; the time at
+  which an image takes its blob).
+- Review: no must-fix finding. Fixed: the revoked entries of a task had a
+  byte bound but no count bound (a loop over tiny blobs reached 1.25 GiB;
+  hostile case `blob-urls-tiny-revoke-loop-js-on`). ADR 0065 now names the
+  double copy of multi-part blobs and the files of blob images outside the
+  budget.
+- Media from `blob:` URLs of a `Blob`, frames and `window.open()` of Blob
+  URLs stay in the backlog.
+
+### M25 step 3a: results (2026-12-26)
+
+- `console` has all methods of the Console Standard, in Chromium 148's
+  order and shape (`length` 0), also `profile`, `profileEnd` and
+  `timeStamp`. Its state is bounded: 1,000 labels of at most 1,000
+  characters, at most 20 group indents. `table` prints like `log`.
+- `CompressionStream` and `DecompressionStream` (`deflate`,
+  `deflate-raw`, `gzip`) over `flate2`, with the frames of RFC 1950 and
+  1952 made in swb. Chunk sizes and messages follow Chromium 148. The
+  decompressor makes one chunk of 64 KiB at a time and waits for the back
+  pressure, so a decompression bomb (8 MiB to 1.3 GiB) stays at about
+  150 MiB.
+- `navigator.getGamepads()` gives four `null`s, in secure contexts, not in
+  workers. The `Gamepad` interfaces and events are missing (backlog).
+- Interpreter: element writes of arrays and element reads of typed arrays
+  skip the general path (ADR 0026 section 16). `vm_bench`: typed array
+  read-modify-write 458 to 363 ms and 461 to 381 ms, array writes 277 to
+  241 ms, plain array reads 35.8 to 36.8 ms (+3 %).
+- Probes `script-interfaces.json` and `streams-compression.json`
+  (Chromium 148, three equal runs). Departures: `console.context`,
+  `createTask` and `memory`; the gamepad interfaces; zlib's reason texts
+  and compressed bytes (the probe compares properties).
+- Review: no must-fix finding; the fast path is correct for holes,
+  attributes, exotic objects and typed arrays out of bounds. Documented:
+  the 128 KiB limit of gzip headers, the label bounds of `console`.
+- The full check found two guards of `m22_exit.rs` (the count of the
+  streams departures, the hostile cases of `streams.py`): the count is 21
+  with a comment, and the new hostile cases are in `compression.py`.
+
+### M25 step 3b: results (2026-12-26)
+
+- Resource Timing (ADR 0066): entries of type `resource` for the loads of
+  a document and for `fetch()`, XHR and `sendBeacon`, in pages and
+  workers; the buffer of 250, `setResourceTimingBufferSize`,
+  `clearResourceTimings` and `resourcetimingbufferfull`;
+  `PerformanceObserver` with `resource`; `Server-Timing` and
+  `PerformanceServerTiming`; the Timing-Allow-Origin check in the loader
+  (`swb_net::Timing` on every completion).
+- Measured in Chromium 148 and changed from the fork: a `fetch()` body
+  makes its entry when the page has read it to the end; a `no-cors`
+  response of another origin makes none; `redirect: 'manual'` gives an
+  entry without details; a script or style sheet of a 404 has sizes 0;
+  dynamic scripts do not block rendering.
+- Thrown `DOMException`s have an own `stack`. `ResizeObserver` measures
+  elements of frames; `IntersectionObserver` takes them without entries.
+- Probe `resource-timing.json`: 53 cases, Chromium 148 in three equal
+  runs, in `resource_timing_probe.rs`. Departures: `stack` is a data
+  property; no entry for a worker's script in its owner's timeline;
+  `supportedEntryTypes`; no intersection entries for a frame's element; a
+  hidden frame; the type of a web font; no preload, prefetch,
+  `input type=image` or `object` loads.
+- Review: one must-fix, fixed: after 4,096 unread `fetch()` bodies, a body
+  that the page read made no entry (now the oldest unread body loses its
+  entry). Also fixed: the heap size of entries counts `serverTiming`; the
+  comments that named Chrome 159 for values of Chromium 148.
+
+### M25 step 4: results (2026-12-27)
+
+- Rule lookup (ADR 0067): a rule is filed under the rarest class of its
+  subject once its first class has 16 rules. 20,000 rules `.dir.xN` on
+  2,000 elements: 1.27 s to 7 ms. The cascade does not change (the
+  matched rules are sorted by their cascade key).
+- `getComputedStyle` gives Chromium 148's initial value of 103 properties
+  that swb does not parse; `CSS.supports`, `@supports` and the `style`
+  attribute still say no.
+- JPEG and PNG images (also APNG frames) turn by their Exif orientation;
+  WebP does not turn, as in Chromium 148. Test images from
+  `tools/make_exif_cases.py`.
+- `conic-gradient()` and `repeating-conic-gradient()` paint as
+  backgrounds and masks; radial and conic share `raster/ramp.rs`; mask
+  layers clip to rounded `mask-clip` areas. Transition hints use the
+  fork's nine-point curve: the radial probe has 27,460 equal points
+  (27,318 before).
+- Measured first, then on for all platforms: rounded corners clip the
+  content of an `<img>` (Chromium 148 clips; 16 of 17 probe rows
+  differed before), and `text-align`, `text-indent` and floats move the
+  static position of an absolutely positioned box (16 of 18 cases equal).
+- Probes `computed-initial.json`, `exif-orientation.json`,
+  `css-conic-gradient.json`, `css-conic-gradient-style.json`,
+  `img-radius-clip.json`, `static-position-align.json` (three equal runs
+  each). Departures: two Exif segments; `image-orientation: none`; conic
+  pixels on the start-angle line, tiles of 33.3 px, curve edges,
+  `in oklab`, `currentcolor` in the computed value; static positions next
+  to a float and in `rtl`.
+- Snapshots: the `<img>` clip changes the screenshots of `github-swb`
+  (round avatars), `videojs`, `ars-technica` and `senko-net`; the layout
+  dumps of three pages lose an anonymous block box (an inline-level
+  absolutely positioned box stays on its line); nothing else moves.
+- Review: no must-fix finding. Fixed: a transition hint computed its curve
+  for each pixel (6.5 times the time of a radial gradient without hints;
+  now once per gradient: 173 to 38 ms for 1600 x 1000 px). Decision for
+  the owner: a page that sets a property of the initial-value table (for
+  example `scroll-behavior: smooth`) reads its initial value, not `""` as
+  before (ADR 0067; Chromium gives the set value).
+
+### M25 step 5: results (2026-12-27)
+
+- The raster runs the composite of a layer, the copy of an opaque video
+  frame and the fast path of images at whole pixels on up to 6 scoped
+  threads, split by rows, for 192 Ki pixels of work or more (ADR 0044
+  section 23). The pixels are those of one thread; the 418 page snapshots
+  are byte equal. A canvas scaled to 2560 x 1636: 10.4 to 11.0 ms on one
+  core, 3.1 ms on the threads (under load; the exit repeats the timing).
+- Image bands stay off on all platforms: 3.5 to 4.3 times faster for a
+  full-window image, but they change the bbc snapshots by one level
+  (7,123 and 884 px) with the same score; a backlog item asks for bands
+  with the pixels of one pass.
+- A paused video that becomes visible between the decode of a frame and
+  the update that would show it gets its pixels (ADR 0047).
+- Review: no must-fix finding. Fixed: a test hook forces 4 threads, so the
+  tests compare several threads with one also on a machine with one core;
+  one set of timing numbers in the docs.
+
+### M25 step 6: results (2026-12-27)
+
+- Measurements at 0774ce63 on a quiet machine (`out/m25/exit/`): the 14
+  page fixtures at least at the base; no real loss in the JS fixtures
+  (js-senko-rts pixels 0.7505 to 0.9981; js-super-on-and-off-road within
+  its run-to-run spread in its animated scene); the hostile set: default
+  build 844 of 888 ok with the known failure `nest-div-100000` (43 need
+  media or WebGL), media build 42 of 42, WebGL build 10 of 10. The timing
+  of the raster on threads is in `docs/performance.md`.
+- Maintenance (1757fe64): 30 of the 40 items of two reviews, `just
+  snapshot` byte equal; the rest in the backlog ("M25 maintenance").
+- Exit test `crates/automation/tests/m25_exit.rs`: items 4, 6, 7 and 8
+  met; 1, 2, 3 and 5 met with listed departures; item 5 has the owner's
+  open decision on the initial-value table. Guards: every named test, the
+  356 cases of the 12 M25 probe files, 11 departure tables, 16 backlog
+  lines, the 29 hostile cases of the 6 M25 files, the 5 `vm_bench` rows
+  and the 14 score rows.
+
+## M26
+
+M26: DOM members, XML, the 2D canvas.
+
+### M26 plan
+
+Base: e87e0e12. The rules of M25 to M29 above apply. Works list:
+
+1. The set values of the initial-value table (M25 review, 2026-12-27):
+   `getComputedStyle` gives the value that the cascade chose for a
+   property of the table when the value is one of the property's
+   keywords, with the inheritance of the property, as Chromium 148 does.
+   Other values keep the initial value (a departure). `CSS.supports`,
+   `@supports` and `element.style` still say that swb does not know the
+   property.
+2. Reflected members: the obsolete members of the element interfaces
+   (HTML Standard, "Obsolete features") and `ARIAMixin` (`role` and the
+   `aria*` members that reflect a string) on `Element`.
+3. XML documents: `createDocument()`, `new Document()`, `XMLDocument`,
+   `CDATASection` nodes, `XMLSerializer`; `innerHTML` and `outerHTML`
+   read as XML in an XML document; `DOMParser` parses `text/xml`,
+   `application/xml`, `application/xhtml+xml` and `image/svg+xml` with a
+   parser in `swb-dom` (bounded depth, entity expansion of plain text
+   only, nothing loaded from the network, Chromium's error document);
+   `responseXML` of `XMLHttpRequest`.
+4. XPath 1.0: `document.evaluate()`, `XPathEvaluator`,
+   `XPathExpression`, `XPathResult`, `createExpression()` and
+   `createNSResolver()`, with limits on the text, the nesting and the
+   work of one evaluation.
+5. Fonts of scripts: `new FontFace()` with a URL or a buffer, the
+   setters and `loaded`; `FontFaceSet` is an `EventTarget` and
+   `setlike` (`add`, `delete`, `clear`, `has`, `forEach`, the events
+   `loading`, `loadingdone` and `loadingerror`), without `length` and
+   `item`, as in Chromium; limits on faces and bytes.
+6. Custom elements and forms: customized built-in elements (`extends`,
+   `is`), `ElementInternals` and form-associated custom elements
+   (`setFormValue`, validity, labels, `states` with `:state()`, the
+   ARIA members), `valueAsNumber`, `valueAsDate`, `stepUp()` and
+   `stepDown()`, `command` and `commandfor` with `CommandEvent`.
+7. Declarative shadow roots and the view: `setHTMLUnsafe()`,
+   `Document.parseHTMLUnsafe()`, `getHTML()`; `checkVisibility()`,
+   `scrollIntoViewIfNeeded()`, `caretRangeFromPoint()`,
+   `caretPositionFromPoint()`, `x` and `y` of images; `lastModified`,
+   `dir` and the body colors of `Document`.
+8. 2D canvas, text and paths: `measureText()` and `TextMetrics`,
+   `strokeText()` draws, the text drawing styles (`letterSpacing`,
+   `wordSpacing`, `fontKerning`, `fontStretch`, `fontVariantCaps`,
+   `textRendering`), `roundRect()`, `Path2D` (also from SVG path data)
+   in the path members, `isPointInStroke()`, `createPattern()` and
+   `CanvasPattern`.
+9. 2D canvas, effects and exports: shadows, `filter` (the CSS filters of
+   `swb-paint`), `toBlob()`, JPEG and WebP from `toDataURL()` and
+   `toBlob()`, `createImageBitmap()` and `ImageBitmap`, `OffscreenCanvas`
+   with a 2D context in windows and workers (`convertToBlob()`,
+   `transferToImageBitmap()`); SVG images in `drawImage()`,
+   `createPattern()` and `createImageBitmap()`.
+10. Exit, as for M25 to M29 above, with hostile cases for XML (deep
+    nesting, entity bombs, large attributes), XPath (deep expressions,
+    large node-sets, a resolver that evaluates again), font faces (many
+    faces, large buffers), element internals (many states, large
+    values), declarative shadow roots (deep templates), and canvases
+    (large shadows and filters, large bitmaps, many `Path2D` commands,
+    export loops).
+
+Not in M26: `transferControlToOffscreen()`, `ImageBitmap` and
+`OffscreenCanvas` in messages, WebGL on an `OffscreenCanvas` and SVG
+images as WebGL textures (the fork's WebGL features, not planned),
+`drawImage()` of a video; the members of `window`, `navigator`, the
+CSSOM and touch events of the fork's list; declarative shadow roots made
+by the parser of the page.
+
+Steps (each: `implementer`, then one `reviewer`, then the full checks in
+main):
+
+1. Works items 1 and 2 (done, results below). Fork: dc4c69c2 (the table, already in M25),
+   4e721b24 (`web/idl/html-obsolete.idl`, `web/idl/aria.idl`).
+2. Works item 3 (done, results below). Fork: 0d6be9d4 (`dom/src/xml.rs`, `xml/serialize.rs`,
+   `web/src/dom/xml.rs`, `implementation.rs`), 39d14ac7
+   (`dom/src/xml/parse.rs`, `build.rs`, `web/src/xhr.rs`), cf68aa15 and
+   e68bcf2e (only `dom/src/xml/`). The fork's `dom-xml-parser.json`,
+   `dom-cdata.json` and `web-xml.json` are measured again.
+3. Works item 4 (done, results below). Fork: 0d6be9d4 (`dom/src/xpath/`, `web/src/xpath.rs`).
+4. Works item 5 (done, results below). Fork: 0d6be9d4 (`web/src/font_loading*`,
+   `style/src/font_face/script.rs`, `text/src/web/script.rs`,
+   `engine/src/document/script_fonts.rs`, `fonts_api.rs`, the `setlike`
+   of `swb-webidl`).
+5. Works item 6, in two steps: 5a (done, results below; customized
+   built-ins, `ElementInternals`, `:state()`) and 5b (done, results below;
+   the control members and commands). Fork: 0d6be9d4 (`web/src/custom_elements/`,
+   `dom/src/internals.rs`, `dom/src/custom.rs`, `dom/src/microsyntax.rs`,
+   `web/src/html/numbers.rs`, `command.rs`, `engine/src/forms/numbers.rs`,
+   `custom.rs`).
+6. Works item 7 (done, results below). Fork: 0d6be9d4 (`dom/src/shadow/declarative.rs`,
+   `web/src/dom/unsafe_html.rs`, `document_members.rs`,
+   `web/src/caret.rs`, `engine/src/document/script_view.rs`).
+7. Works item 8 (done, results below). Fork: 3c61292c (`canvas/src/text.rs`,
+   `web/src/canvas_2d/`, `canvas_path2d.rs`, `layout/src/svg/path.rs`).
+8. Works item 9, in two steps: 8a (done, results below; shadows, `filter`, the exports) and
+   8b (done, results below; `ImageBitmap`, `OffscreenCanvas`, SVG images). Fork: 3c61292c
+   (`canvas_2d/effects.rs`, `style/src/cssom/canvas_filter.rs`,
+   `canvas_blob.rs`, `paint/src/canvas_export.rs`, `canvas_bitmap.rs`,
+   `canvas_offscreen.rs`, `canvas_source.rs`,
+   `engine/src/document/canvas_hooks.rs`, `engine/src/workers/host.rs`),
+   a273dbfe (the SVG images, not the WebGL parts); of the later commits
+   of these files only the 2D parts.
+9. Exit (done, results below): the scores against the base, the hostile set,
+   `crates/automation/tests/m26_exit.rs`, the maintenance (CLAUDE.md),
+   then the owner's review.
+
+The fork's tests `engine/tests/dom_members/*.txt` hold Chrome 159's
+output, written down by hand: each step turns its pages into probe cases
+and measures them in Chromium 148.
+
+### M26 step 1: results (2026-12-27)
+
+- `getComputedStyle` gives the keyword that a page sets to one of 60
+  properties of the initial-value table, 8 prefixed names,
+  `font-synthesis` and `text-emphasis`, and the CSS-wide keywords and
+  `all`, with the cascade and the inheritance of each property (ADR 0067
+  amendment, `style/src/set_keywords.rs`). `ComputedStyle` grows by one
+  pointer; an element that sets none pays one test. Snapshots byte equal;
+  the style stage of the Wikipedia fixture unchanged.
+- Other values (lengths, colors, strings, lists, two keywords) still
+  read the initial value: 46 of 52 measured values differ from Chromium
+  148 (listed departures). `CSS.supports`, `@supports` and the CSSOM do
+  not change. `image-orientation: none` now reads `none`, as in Chromium.
+- The obsolete members of the element interfaces (122, with frames and
+  `marquee`) and the 44 string members of `ARIAMixin` (fork 4e721b24)
+  match Chromium 148 for 8 to 13 values each.
+- Probes `computed-set-keywords.json` (13 cases) and
+  `obsolete-members.json`, Chromium 148 in three equal runs. Hostile
+  cases `set-keywords-*` (2) pass.
+- Review: no must-fix finding. Fixed: `text-emphasis: red` (a color
+  alone) was dropped, Chromium resets the style; `all` did not respect a
+  `revert-layer` of a property in the same layer (now `all` is a
+  declaration of each property; two new probe cases). The full check
+  found two departure rows that changed (`image-orientation`, the members
+  of `HTMLImageElement`).
+
+### M26 step 2: results (2026-12-27)
+
+- XML documents (ADR 0069): `createDocument()`, `new Document()`,
+  `XMLDocument`, `createProcessingInstruction()`, `CDATASection` nodes;
+  `XMLSerializer`; `DOMParser` for the four XML types with a parser in
+  `swb-dom` (two passes, no recursion, plain-text entities only, nothing
+  read from outside, Chromium's error document); `innerHTML` and its
+  relatives parse XML in an XML document; `responseXML`,
+  `responseType = "document"` and `send(document)`.
+- The fork's 160 parser rows and 38 serializer rows give the same values
+  in Chromium 148 as in Chrome 159; swb matches them but for the
+  departures (internal subset, namespace errors, a depth of 512, libxml2's
+  messages). The HTML serializer now ends a processing instruction with
+  `?>`, as Chromium does (two departures of `vtt_tracks.rs` went).
+- Probes `dom-xml.json`, `dom-xml-documents.json` (43 rows),
+  `web-xhr-xml.json`, `web-xhr-send-document.json`; `web-xml.json` (M12)
+  and `dom-xml-parser.json` run in tests now. Nine hostile cases
+  (`xml_documents.py`) pass.
+- Review: one must-fix, fixed: a partial copy of a `CDATASection` in a
+  range gave a `Text`. Also fixed: a declared `UTF-16` label without a
+  byte order mark decoded 8-bit bytes as UTF-16 (Chromium: UTF-8). New
+  probe rows for both.
+
+### M26 step 3: results (2026-12-27)
+
+- XPath 1.0 (ADR 0070): `document.evaluate()`, `XPathEvaluator`,
+  `XPathExpression`, `XPathResult` over the fork's parser and evaluator in
+  `swb_dom::xpath`. Limits: 1 MiB of text, a nesting of 128, a tree height
+  of 256, about a second of work and 64 MiB held per evaluation.
+- Chromium 148's rules where they differ from XPath 1.0 (probe
+  `dom-xpath.json`, 14 cases, 2,416 rows): names in HTML and XML documents,
+  the order of `//name`, `number()` white space, `round(-0)`, the order of
+  errors and resolver calls, `id()` and `lang()`; an iterator is invalid
+  after a change of the tree of its document.
+- Departures: `namespace-uri()` of a node without a namespace (Chromium:
+  a null string); lone surrogates; an `Attr` without an owner as context;
+  iterators after clones and control writes; the limits (Chromium has
+  none and crashes at 100,000 operators). Seven hostile cases pass.
+- Review: no must-fix finding. Fixed: every result started the count of
+  tree changes (now only iterators); a throwing `lookupNamespaceURI`
+  getter escaped `evaluate()` (Chromium reports it; new probe rows).
+
+### M26 step 4: results (2026-12-27)
+
+- Fonts of scripts (ADR 0051 section 13 amendment): `new FontFace()` with
+  a URL or a buffer, the descriptors as Chromium 148 reads them back,
+  `loaded`, `load()`, `status`; `FontFaceSet` is an `EventTarget` and a
+  `setlike` with its events; the faces of scripts take part in text and
+  canvas matching while they are in the set. The IDL generator knows
+  `setlike`.
+- Limits: 4,096 faces and 256 MiB of buffers per document, 32 MiB per
+  buffer, 4,096 waiting `load()` calls.
+- A missing `font-weight` or `font-style` descriptor matches as `normal`,
+  also for the faces of rules (Chromium 148); snapshots byte equal.
+- Probe `font-faces.json` (13 cases). Departures: `FontFaceSet` is a
+  global; `calc()` descriptors read back as written; rule face objects are
+  not made again after a sheet change; foreign faces in frames; `url(`
+  without `)`; the parent of the iterator prototype. Six hostile cases.
+- Review: no must-fix finding. Fixed in a fix round: waiting `load()`
+  calls held a copy of all their faces each and every call settled all of
+  them (4,096 calls: about 25 s of CPU and 260 MB; now 1.8 s and 107 MiB);
+  the length check of a buffer before its copy; stale references to the
+  fork's ADR and Chrome 159; one departure list.
+
+### M26 step 5a: results (2026-12-27)
+
+- Customized built-in elements (`extends`, `is` in the parser,
+  `createElement`, clones; `is` first in `outerHTML`), `attachInternals()`
+  and `ElementInternals` with form-associated custom elements (form owner,
+  the callbacks in Chromium 148's order, submission, validity, labels,
+  reset, fieldset `disabled`), `CustomStateSet` and `:state()` (ADR 0035
+  amendment).
+- Limits: 4,096 states and 1 MiB per element, 64 MiB per arena, 64 MiB of
+  submission values per document.
+- Probe `dom-custom-built-ins.json` (8 cases, Chromium 148); two
+  departures (`extends` of `fencedframe` and `geolocation`, which swb does
+  not have). Six hostile cases.
+- Review: one must-fix, fixed in a fix round: a DOM change outside the
+  document walked the whole subtree once a form-associated element
+  existed (3.9 s for a 30,000-deep chain; now 23 ms). Also fixed: Blobs of
+  a FormData value copied before the size check; a copy of the internals
+  per change. Backlog: an own invalidation key for `:state()` (each change
+  restyles the document).
+
+### M26 step 5b: results (2026-12-27)
+
+- `valueAsNumber`, `valueAsDate`, `stepUp()` and `stepDown()` on `input`
+  for number, range, date, month, week, time and datetime-local, as
+  Chromium 148 rounds and bounds them (ADR 0013 amendment).
+- `command`, `commandfor`, `commandForElement` and `CommandEvent` with
+  the six built-in commands and custom `--x` commands (ADR 0037
+  amendment); a button with a command and without a valid type is a
+  `button`. GitHub's `command` polyfill no longer runs (the GitHub tests
+  pass).
+- Probe `dom-control-members.json` (10 cases, Chromium 148). Departures:
+  the type of a button after a script removes its command (9 rows);
+  decimal steps of large numbers (2 rows). Four hostile cases.
+- Review: no must-fix or should-fix finding; the nits fixed.
+
+### M26 step 6: results (2026-12-27)
+
+- `setHTMLUnsafe()`, `Document.parseHTMLUnsafe()` and `getHTML()` with
+  declarative shadow roots (ADR 0036 amendment); `checkVisibility()`,
+  `scrollIntoViewIfNeeded()`, `caretRangeFromPoint()`,
+  `caretPositionFromPoint()`, `CaretPosition`, `x` and `y` of images;
+  `Document.lastModified`, `dir` and the body colors.
+- Probe `dom-view-members.json` (8 cases, 364 rows, Chromium 148).
+  Departures: `lastModified` ignores the header; the carets only in the
+  window's document, with a cap of 4,096 children per level; an `area` in
+  `checkVisibility()`; `setHTMLUnsafe()` in XML documents; and others in
+  ADR 0036. Four hostile cases.
+- Review: no must-fix or should-fix finding; the nits fixed.
+
+### M26 step 7: results (2026-12-27)
+
+- 2D canvas text and paths (ADR 0071): `measureText` and `TextMetrics`,
+  `strokeText`, the text drawing styles and `lang`, `roundRect`,
+  `Path2D` (SVG path data, `addPath`, at most 2^20 commands) in the path
+  members, `isPointInStroke`, `createPattern` and `CanvasPattern` with the
+  taint of other origins' images.
+- The `top`, `middle` and `bottom` baselines use the OS/2 typographic em
+  box, as Chromium's do (sans and serif `top` were 1 to 2 px off).
+- Probe `canvas-2d-text-paths.json` (26 cases, Chromium 148) with a
+  tolerance file; departures in ADR 0071. Seven hostile cases.
+- Review: no must-fix finding. Fixed in a fix round: `addPath` of a full
+  path to itself copied it (109 MB per call); `ex` and `ch` spacing were
+  half the font size; the measured cause of the stroke coverage tolerance
+  (Chromium rounds coverage up and combines overlapping half-covered
+  edges); the spacing clamp of 1e6 px listed.
+
+### M26 step 8a: results (2026-12-28)
+
+- 2D canvas shadows and `filter` (ADR 0071 sections 5 and 7): a draw
+  with an effect runs on a layer of the shape's window (the fork's
+  design), filtered, then the shadow from its alpha, then the layer;
+  draws without effects keep the old path. `toBlob` and the JPEG and
+  WebP files of `toDataURL` and `toBlob` (section 6; WebP is lossless).
+- Measured in Chromium 148 and different from the fork: the blur is a
+  Gaussian (the fork's box blurs blurred nothing below a deviation of
+  1.6); `shadowBlur` and the offsets are `float`s; the `em` of a filter
+  is the size of the context's `font`; the getter returns the string as
+  set.
+- Probe `canvas-2d-effects.json` (11 cases) with a tolerance file.
+  Departures: the blur of thin shapes (cause unknown, backlog), JPEG
+  without chroma subsampling, lossless WebP, no taint for
+  `drop-shadow(currentcolor)`. Five hostile cases.
+- Review: no code finding. Fixed: the blur of the kernel is charged per
+  tap (it was 14 units a pixel for up to 98 taps); the docs (a broken
+  table row, release timings, the WebP side limit, the heap that holds
+  waiting blobs).
+
+### M26 step 8b: results (2026-12-28)
+
+- `createImageBitmap` and `ImageBitmap` in windows and workers (canvases,
+  images, `ImageData`, `Blob`s, bitmaps, offscreen canvases; crop, resize,
+  flip, the Exif orientation), `OffscreenCanvas` with the 2D context of
+  steps 7 and 8a in windows and dedicated workers (`convertToBlob`,
+  `transferToImageBitmap`), and SVG images in `drawImage`,
+  `createPattern` and `createImageBitmap`, drawn at the size that the
+  call needs (ADR 0071 sections 8 to 10, ADR 0051 amendment).
+- Workers draw text with the system fonts. All workers of a page share
+  one canvas budget of 512 MiB. `new Image().width` is the natural size.
+- Probe `canvas-2d-bitmaps.json` (16 cases, Chromium 148). Departures:
+  the percentages of an SVG without a size (usvg), text in SVG images, no
+  CORS request for `<img crossorigin>`, bitmaps of SVGs past swb's bitmap
+  limits, no `postMessage` of bitmaps and canvases. Seven hostile cases.
+- Review: one must-fix, fixed in a fix round: each worker had its own
+  canvas budget (12 workers reached 6.3 GB; now 0.6 GB). Also fixed: the
+  bitmap of a whole SVG image had the capped size of its render. Backlog:
+  each worker that draws text loads its own system fonts (about 6 MiB).
+
+### M26 exit: results (2026-12-28)
+
+- Measured at 76f0820a (`out/m26/exit/`): the 14 page fixtures equal the
+  base (the M25 exit); the 17 JavaScript fixtures equal or higher; the
+  hostile set passes in the default (945 cases: 900 ok, the known failure
+  `nest-div-100000`, 43 skipped; `pointer-lock-motion` failed once under
+  load, 3 of 3 alone), media (42) and WebGL (10) builds.
+- Maintenance (9d6e45a8): two read-only reviews, 20 cleanups that change
+  no behaviour, `just snapshot` byte equal; the rest in the backlog ("M26
+  maintenance, not applied" and four behaviour items).
+- The exit test `crates/automation/tests/m26_exit.rs` records the verdicts
+  of the 10 works items: items 2 and 10 met, the others met with listed
+  departures. It pins the 15 probe files of M26 (128 cases), the departure
+  tables (the seven tests whose departures are code assert their row
+  counts), the 57 hostile cases of the 10 new hostile files, and the
+  scores.

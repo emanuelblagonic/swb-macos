@@ -184,7 +184,7 @@ impl RadialShader {
             other => f64::from(other.resolve(ray as f32)) / ray,
         };
         // Each stop with its given position; a hint with its given position
-        // after stop `index`.
+        // after the stop before it.
         let mut colors: Vec<(Rgba, Option<f64>)> = Vec::new();
         let mut hints: Vec<Option<f64>> = Vec::new();
         for item in &gradient.items {
@@ -379,7 +379,7 @@ mod tests {
             ],
             false,
         );
-        let at: Vec<f64> = s.ramp.positions();
+        let at = s.ramp.positions();
         assert_eq!(at, vec![0.0, 0.25, 0.5]);
         assert_eq!(s.ramp.color_of(0.0), [255, 0, 0, 255]);
         assert_eq!(s.ramp.color_of(0.25), [0, 255, 0, 255]);

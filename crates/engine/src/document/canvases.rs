@@ -204,7 +204,8 @@ impl DocumentState {
     /// raster pixels if it is complete and decoded; the size of an SVG
     /// image ([`DocumentState::vector_pixels`] draws it); nothing if it is
     /// not complete or has no `src`; the "broken" state if it is complete
-    /// with a `src` and no image (a failed load).
+    /// with a `src` and no image (a failed load). `default_size` is the
+    /// size of an SVG image that has none (ADR 0071 section 9).
     pub(crate) fn image_pixels(
         &mut self,
         node: NodeId,

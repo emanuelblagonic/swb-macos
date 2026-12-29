@@ -70,12 +70,9 @@ pub(super) const NAMES: &[Name] = &[
     h!(Object, "complete"),
     h!(Object, "success"),
     h!(Object, "upgradeneeded"),
+    // On `Performance` only (resource-timing.idl).
     h!(Object, "resourcetimingbufferfull"),
     h!(Object, "versionchange"),
-    // On `FontFaceSet` only (css-font-loading.idl).
-    h!(Object, "loading"),
-    h!(Object, "loadingdone"),
-    h!(Object, "loadingerror"),
     h!(Global, "mousedown"),
     h!(Global, "mouseenter"),
     h!(Global, "mouseleave"),
@@ -183,6 +180,10 @@ pub(super) const NAMES: &[Name] = &[
     h!(Object, "remove"),
     // Media Source Extensions (media-source.idl) and `TextTrackList`
     // (html.idl): IDL attributes of objects only (M15 step 3a).
+    // On `FontFaceSet` only (css-font-loading.idl).
+    h!(Object, "loading"),
+    h!(Object, "loadingdone"),
+    h!(Object, "loadingerror"),
     h!(Object, "sourceopen"),
     h!(Object, "sourceended"),
     h!(Object, "open"),

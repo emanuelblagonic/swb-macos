@@ -36,9 +36,7 @@ impl CanvasSource {
         let Some(canvas) = &self.canvas else {
             return Ok(vec![0; bytes]);
         };
-        let canvas = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
+        let canvas = crate::canvas_source::borrow(canvas)?;
         if !premultiplied {
             let mut out = vec![0; bytes];
             canvas.read_pixels(i64::from(x0), i64::from(y0), w, h, &mut out);

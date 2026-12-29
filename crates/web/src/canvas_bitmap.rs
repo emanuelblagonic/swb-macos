@@ -1,8 +1,22 @@
 //! `ImageBitmap` and `createImageBitmap` (HTML "images",
-//! <https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html>).
-//! A bitmap is an immutable set of premultiplied pixels with an origin-clean
-//! flag; its bytes count in the document's canvas budget until `close()` or
-//! the collection of the object.
+//! <https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html>;
+//! ADR 0071 section 8). A bitmap is an immutable set of premultiplied pixels
+//! with an origin-clean flag; its bytes count in the canvas budget until
+//! `close()` or the collection of the object, and the script heap sees a
+//! share of them.
+//!
+//! The source is read when the function is called (a canvas that changes
+//! after the call does not change the bitmap), the promise settles at once.
+//! The sources are an `HTMLImageElement` (also an SVG image), an
+//! `HTMLCanvasElement`, a `<video>` element (its frame now), an
+//! `OffscreenCanvas`, an `ImageData`, a `Blob` and another `ImageBitmap`. The
+//! crop rectangle, `resizeWidth`, `resizeHeight`, `resizeQuality` and
+//! `imageOrientation: "flipY"` change the pixels; `premultiplyAlpha` and
+//! `colorSpaceConversion` change nothing for a 2D canvas (Chromium 148,
+//! measured: the pixels of a canvas are the same for every value, and swb
+//! converts no color space).
+//! The Exif orientation of a file is applied by the decoder, for `"from-image"`
+//! and `"none"` alike (Chromium 148, measured).
 //!
 //! A bitmap made with `premultiplyAlpha: "none"` is a bitmap of straight
 //! pixels for WebGL (ADR 0181): a texture upload takes them as they are, with
@@ -17,18 +31,18 @@
 
 use std::sync::Arc;
 
-use swb_canvas::{ByteCharge, ImageSource, Pixmap};
+use swb_canvas::{ByteCharge, ImageSource, Pixmap, Quality};
 use swb_js::{
     Gc, GenericData, NativeCall, NativeReturn, Object, Runtime, Tracer, Value, VmError, VmResult,
 };
 
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
-use crate::canvas_source::{self, Pixels, VectorUse};
+use crate::canvas_source::{self, PIXELS_HEAP_DIVISOR, Pixels, Source, SourceUse, VectorUse};
 use crate::generated as g;
 use crate::generated::types::{
     ImageBitmapOptions, ImageOrientation, PremultiplyAlpha, ResizeQuality,
 };
-use crate::state::{WebState, engine_mut};
+use crate::state::{WebState, dom, engine_mut};
 
 /// The data of an `ImageBitmap` object.
 struct BitmapData {
@@ -38,7 +52,8 @@ struct BitmapData {
     /// "none"`, if they differ from the premultiplied ones (the bitmap is
     /// not opaque).
     straight: Option<Arc<Vec<u8>>>,
-    /// The charges of `pixels` and of `straight`.
+    /// The bytes of `pixels` and of `straight` in the canvas budget (dropped with the object or
+    /// at `close()`).
     charge: Option<ByteCharge>,
     straight_charge: Option<ByteCharge>,
 }
@@ -49,10 +64,9 @@ impl GenericData for BitmapData {
     /// The pixels count in the canvas budget; the heap sees a part of them,
     /// so that a loop that makes bitmaps collects them.
     fn heap_size(&self) -> usize {
-        let straight = self.straight.as_ref().map_or(0, |s| s.len() / 16);
-        size_of::<BitmapData>()
-            + self.pixels.as_ref().map_or(0, |p| p.0.data().len() / 16)
-            + straight
+        let pixels = self.pixels.as_ref().map_or(0, |p| p.0.data().len());
+        let straight = self.straight.as_ref().map_or(0, |s| s.len());
+        size_of::<BitmapData>() + (pixels + straight) / PIXELS_HEAP_DIVISOR
     }
 }
 
@@ -262,7 +276,15 @@ fn unusable() -> Exception {
     Exception::dom("InvalidStateError", "The image source is not usable.")
 }
 
-/// The `InvalidStateError` of a blob that is no image. It comes after the call in Chrome, so
+/// The `InvalidStateError` of a bitmap that cannot be made at its size.
+fn allocation() -> Exception {
+    Exception::dom(
+        "InvalidStateError",
+        "The ImageBitmap could not be allocated.",
+    )
+}
+
+/// The `InvalidStateError` of a blob that is no image. It comes after the call in Chromium, so
 /// its message does not name the operation (measured).
 fn undecodable(rt: &mut Runtime, realm: u32) -> Exception {
     let error = b::dom_exception::create(
@@ -316,47 +338,86 @@ fn input_of_blob(rt: &mut Runtime, realm: u32, bytes: &[u8], straight: bool) -> 
     }
 }
 
-/// The `InvalidStateError` of an SVG image that `createImageBitmap` cannot size (the messages are
-/// Chromium's).
-fn check_vector(rt: &mut Runtime, node: swb_dom::NodeId, sized: bool) -> b::Result<()> {
+/// What the source of a call gives.
+enum Given {
+    /// The pixels.
+    Pixels(Input),
+    /// A bitmap of this size without content: an SVG image without a size of its own that
+    /// `resizeWidth` and `resizeHeight` size (Chromium 148, measured: its pixels are transparent).
+    Blank(u32, u32),
+}
+
+/// The `InvalidStateError` of an SVG image that `createImageBitmap` cannot size (the messages
+/// are Chromium's).
+fn check_vector(
+    rt: &mut Runtime,
+    node: swb_dom::NodeId,
+    resize: (Option<u32>, Option<u32>),
+    whole: bool,
+) -> b::Result<Option<(u32, u32)>> {
     let crate::ImageDraw::Vector(vector) = engine_mut(rt)?.image_pixels(node, (300.0, 150.0))
     else {
-        return Ok(());
+        return Ok(None);
     };
+    let both = resize.0.zip(resize.1);
     let message = if vector.width == 0.0 {
         "The image source's width is 0."
     } else if vector.height == 0.0 {
         "The image source's height is 0."
-    } else if !vector.has_width_and_height && !sized {
+    } else if !vector.has_width_and_height && both.is_none() {
         "The image element contains an SVG image without natural dimensions, and no resize options are specified."
     } else {
-        return Ok(());
+        // The bitmap of a whole image has the image's rounded size; one that no bitmap can have
+        // is refused before the image is drawn. Chromium makes bitmaps of up to 100000 x 100 and
+        // 20000 x 20000 here (departure, ADR 0071 section 9).
+        if whole
+            && !swb_canvas::bitmap_size_allowed(
+                vector.width.round() as u32,
+                vector.height.round() as u32,
+            )
+        {
+            return Err(allocation());
+        }
+        return Ok(both.filter(|_| !vector.has_width_and_height));
     };
     Err(Exception::dom("InvalidStateError", message))
 }
 
-/// The pixels of the `image` argument; `straight` asks for the straight
-/// pixels of a source that has them. `resize` is the size of the options for
-/// a call without a crop: an SVG image is drawn at that size.
+/// The `InvalidStateError` of a canvas source without a size (the messages are Chromium's).
+fn empty_source(width: u32) -> Exception {
+    let side = if width == 0 { "width" } else { "height" };
+    Exception::dom(
+        "InvalidStateError",
+        format!("The image source's {side} is 0."),
+    )
+}
+
+/// The pixels of the `image` argument. `sizes` are `resizeWidth` and `resizeHeight`, which size
+/// an SVG image that has no size of its own; `resize` is `sizes` for a call without a crop: an SVG
+/// image is drawn at that size; `whole` is true for a call without a crop and resize options;
+/// `straight` asks for the straight pixels of a source that has them.
 fn input_of(
     rt: &mut Runtime,
     realm: u32,
     image: Value,
-    straight: bool,
+    sizes: (Option<u32>, Option<u32>),
     resize: (Option<u32>, Option<u32>),
-) -> b::Result<Input> {
+    whole: bool,
+    straight: bool,
+) -> b::Result<Given> {
     if let Some(blob) = crate::file_api::blob_of(rt, image) {
         let bytes = blob.bytes.to_vec();
-        return input_of_blob(rt, realm, &bytes, straight);
+        return input_of_blob(rt, realm, &bytes, straight).map(Given::Pixels);
     }
-    if let Value::Object(object) = image
+    if rt.implements(image, g::IMAGE_DATA)
+        && let Value::Object(object) = image
         && let Some(data) = crate::image_data::pixels_of(rt, object)?
     {
         let mut input = input_of_image_data(rt, &data)?;
         if straight {
             input.straight = Some(data.bytes);
         }
-        return Ok(input);
+        return Ok(Given::Pixels(input));
     }
     if straight
         && rt.implements(image, g::IMAGE_BITMAP)
@@ -366,17 +427,38 @@ fn input_of(
     {
         let mut input = Input::new(Arc::clone(pixels), *clean);
         input.straight = Some(bytes.to_vec());
-        return Ok(input);
+        return Ok(Given::Pixels(input));
     }
-    let source = canvas_source::source_of(rt, image).map_err(|error| match error {
-        Exception::NotOfType(_) => Exception::NotOfType(
-            "(Blob or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or ImageData or OffscreenCanvas or SVGImageElement or VideoFrame)"
-                .into(),
-        ),
-        other => other,
-    })?;
-    if let canvas_source::Source::Image(node) = source {
-        check_vector(rt, node, resize.0.is_some() && resize.1.is_some())?;
+    let source = canvas_source::source_of(rt, image, SourceUse::CreateImageBitmap)?;
+    match &source {
+        Source::Canvas(node) => {
+            let (w, h) = dom(rt)?.canvas_size_of(*node);
+            if w == 0 || h == 0 {
+                return Err(empty_source(w));
+            }
+        }
+        // A closed bitmap is not usable (Chromium 148, measured; `drawImage` says "detached").
+        Source::Bitmap(None) => return Err(unusable()),
+        #[cfg(feature = "webgl")]
+        Source::OffscreenGl(_, (w, h)) if *w == 0 || *h == 0 => return Err(empty_source(*w)),
+        Source::Offscreen(canvas, has_context) => {
+            let (w, h) = {
+                let canvas = canvas_source::borrow(canvas)?;
+                (canvas.width(), canvas.height())
+            };
+            if w == 0 || h == 0 {
+                return Err(empty_source(w));
+            }
+            if !has_context {
+                return Err(allocation());
+            }
+        }
+        Source::Image(node) => {
+            if let Some((width, height)) = check_vector(rt, *node, sizes, whole)? {
+                return Ok(Given::Blank(width, height));
+            }
+        }
+        _ => {}
     }
     let zoom = |(width, height): (f64, f64)| {
         let x = resize.0.map(|w| f64::from(w) / width);
@@ -387,16 +469,17 @@ fn input_of(
         default_size: canvas_source::DEFAULT_SIZE,
         zoom: &zoom,
     };
-    let resolved = canvas_source::resolve(rt, &source, None, &vector)?;
+    let resolved =
+        canvas_source::resolve(rt, &source, None, &vector, SourceUse::CreateImageBitmap)?;
     match resolved.pixels {
         Pixels::Shared(mut pixels, origin_clean) => {
             // A frame whose pixels are not square (Chrome 159: the bitmap has the natural size).
-            if matches!(source, canvas_source::Source::Video(_)) {
+            if matches!(source, Source::Video(_)) {
                 let size = (resolved.natural.0 as u32, resolved.natural.1 as u32);
                 pixels = canvas_source::at_size(rt, pixels, size, true)?.ok_or_else(unusable)?;
             }
             let kept = match source {
-                canvas_source::Source::Image(node) if straight => {
+                Source::Image(node) if straight => {
                     let kept = engine_mut(rt)?.image_straight(node);
                     rt.check_time()?;
                     kept
@@ -404,18 +487,19 @@ fn input_of(
                 _ => None,
             };
             let bytes = pixels.data().len();
-            Ok(Input {
+            Ok(Given::Pixels(Input {
                 pixels,
                 origin_clean,
                 natural: resolved.natural,
                 straight: kept.filter(|s| s.len() == bytes).map(|s| s.to_vec()),
-            })
+            }))
         }
         Pixels::Transparent => {
+            // A canvas without a context: transparent, of its size.
             let (w, h) = (resolved.natural.0 as u32, resolved.natural.1 as u32);
             let budget = engine_mut(rt)?.canvas_budget().ok_or_else(unusable)?;
-            let pixels = canvas_source::blank(rt, &budget, (w, h)).ok_or_else(unusable)?;
-            Ok(Input::new(pixels, true))
+            let pixels = canvas_source::blank(rt, &budget, (w, h)).ok_or_else(allocation)?;
+            Ok(Given::Pixels(Input::new(pixels, true)))
         }
         Pixels::Nothing | Pixels::Own => Err(unusable()),
     }
@@ -439,42 +523,13 @@ fn input_of_image_data(rt: &mut Runtime, data: &crate::image_data::Pixels) -> b:
     Ok(Input::new(pixels, true))
 }
 
-fn allocation() -> Exception {
-    Exception::dom(
-        "InvalidStateError",
-        "The ImageBitmap could not be allocated.",
-    )
-}
-
 /// The source rectangle in the image's CSS pixels.
 type Crop = (f64, f64, f64, f64);
 
-/// Applies the crop rectangle, `resizeWidth`, `resizeHeight` and
-/// `imageOrientation` to the input.
-fn transform_input(
-    rt: &mut Runtime,
-    input: Input,
-    crop: Option<Crop>,
-    options: &ImageBitmapOptions,
-) -> b::Result<Input> {
-    let flip = options.image_orientation == ImageOrientation::FlipY;
-    let resized = options.resize_width.is_some() || options.resize_height.is_some();
-    if crop.is_none() && !flip && !resized {
-        return Ok(input);
-    }
-    let (nw, nh) = input.natural;
-    let (sx, sy, sw, sh) = crop.unwrap_or((0.0, 0.0, nw, nh));
-    let (cw, ch) = (sw.abs(), sh.abs());
-    let (sx, sy) = (sx + sw.min(0.0), sy + sh.min(0.0));
-    // The straight pixels follow a crop and a flip; a resize filters the
-    // premultiplied pixels, and the bitmap takes its straight pixels from
-    // the result.
-    let size = (input.pixels.width(), input.pixels.height());
-    let straight = input
-        .straight
-        .as_deref()
-        .filter(|_| !resized && input.natural == (f64::from(size.0), f64::from(size.1)))
-        .and_then(|bytes| crop_straight(bytes, size, (sx, sy, cw, ch), flip));
+/// The output size of a bitmap of a source rectangle `cw` by `ch` with the resize options (HTML
+/// "create an ImageBitmap": the missing side keeps the aspect ratio, rounded up; Chromium 148,
+/// measured).
+fn output_size(cw: f64, ch: f64, options: &ImageBitmapOptions) -> (u32, u32) {
     let width = options.resize_width.map_or_else(
         || {
             options
@@ -492,7 +547,60 @@ fn transform_input(
         f64::from,
     );
     // `as u32` saturates; a size that is too large has no bitmap.
-    let (width, height) = (width as u32, height as u32);
+    (width as u32, height as u32)
+}
+
+/// Applies the crop rectangle, `resizeWidth`, `resizeHeight`, `resizeQuality` and
+/// `imageOrientation` to the input.
+fn transform_input(
+    rt: &mut Runtime,
+    input: Input,
+    crop: Option<Crop>,
+    options: &ImageBitmapOptions,
+) -> b::Result<Input> {
+    let flip = options.image_orientation == ImageOrientation::FlipY;
+    let resized = options.resize_width.is_some() || options.resize_height.is_some();
+    let (nw, nh) = input.natural;
+    // An SVG image is drawn at a size that a budget may cap: the bitmap has its own size, the
+    // rounded natural one.
+    let own = (nw.round(), nh.round());
+    let capped = (
+        f64::from(input.pixels.width()),
+        f64::from(input.pixels.height()),
+    ) != own;
+    if crop.is_none() && !flip && !resized && !capped {
+        return Ok(input);
+    }
+    let (sx, sy, sw, sh) = crop.unwrap_or((0.0, 0.0, nw, nh));
+    let (cw, ch) = (sw.abs(), sh.abs());
+    let (sx, sy) = (sx + sw.min(0.0), sy + sh.min(0.0));
+    // The straight pixels follow a crop and a flip; a resize filters the
+    // premultiplied pixels, and the bitmap takes its straight pixels from
+    // the result.
+    let size = (input.pixels.width(), input.pixels.height());
+    let straight = input
+        .straight
+        .as_deref()
+        .filter(|_| !resized && input.natural == (f64::from(size.0), f64::from(size.1)))
+        .and_then(|bytes| crop_straight(bytes, size, (sx, sy, cw, ch), flip));
+    let (width, height) = if crop.is_none() && !resized {
+        (own.0 as u32, own.1 as u32)
+    } else {
+        output_size(cw, ch, options)
+    };
+    if !swb_canvas::bitmap_size_allowed(width, height) {
+        return Err(allocation());
+    }
+    // A crop that is resized is cut out first, so that the resize does not read the pixels
+    // around it (Chromium 148, measured: the edge of the result follows the crop).
+    let cropped;
+    let (input, sx, sy, cw, ch) = if crop.is_some() && resized {
+        let (w, h) = (cw.round(), ch.round());
+        cropped = cut_out(rt, &input, (sx, sy, w, h))?;
+        (&cropped, 0.0, 0.0, w, h)
+    } else {
+        (&input, sx, sy, cw, ch)
+    };
     let budget = engine_mut(rt)?.canvas_budget().ok_or_else(allocation)?;
     let mut canvas = canvas_source::new_canvas(rt, &budget, (width, height), false);
     if canvas.snapshot().is_none() {
@@ -502,7 +610,14 @@ fn transform_input(
         canvas.translate(0.0, f64::from(height));
         canvas.scale(1.0, -1.0);
     }
-    canvas.state_mut().smoothing = options.resize_quality != ResizeQuality::Pixelated;
+    let state = canvas.state_mut();
+    state.smoothing = options.resize_quality != ResizeQuality::Pixelated;
+    state.smoothing_quality = if options.resize_quality == ResizeQuality::High {
+        Quality::High
+    } else {
+        Quality::Low
+    };
+    let (nw, nh) = input.natural;
     let kx = f64::from(input.pixels.width()) / nw.max(1.0);
     let ky = f64::from(input.pixels.height()) / nh.max(1.0);
     let image = ImageSource {
@@ -521,6 +636,34 @@ fn transform_input(
     let mut output = Input::new(pixels, input.origin_clean);
     output.straight = straight;
     Ok(output)
+}
+
+/// The part `(x, y, width, height)` of the input in its CSS pixels, as pixels of the size of
+/// the part (transparent where the part leaves the image).
+fn cut_out(rt: &mut Runtime, input: &Input, (x, y, w, h): Crop) -> b::Result<Input> {
+    let (width, height) = (w as u32, h as u32);
+    if !swb_canvas::bitmap_size_allowed(width, height) {
+        return Err(allocation());
+    }
+    let budget = engine_mut(rt)?.canvas_budget().ok_or_else(allocation)?;
+    let mut canvas = canvas_source::new_canvas(rt, &budget, (width, height), false);
+    if canvas.snapshot().is_none() {
+        return Err(allocation());
+    }
+    canvas.state_mut().smoothing = false;
+    let (nw, nh) = input.natural;
+    let kx = f64::from(input.pixels.width()) / nw.max(1.0);
+    let ky = f64::from(input.pixels.height()) / nh.max(1.0);
+    let image = ImageSource {
+        width: input.pixels.width(),
+        height: input.pixels.height(),
+        data: input.pixels.data(),
+        origin_clean: input.origin_clean,
+    };
+    canvas.draw_image(&image, [x * kx, y * ky, w * kx, h * ky], [0.0, 0.0, w, h]);
+    rt.check_time()?;
+    let pixels = canvas.snapshot().ok_or_else(allocation)?;
+    Ok(Input::new(pixels, input.origin_clean))
 }
 
 /// The rectangle `(x, y, width, height)` (whole pixels) of straight RGBA
@@ -615,12 +758,17 @@ fn read_crop(rt: &mut Runtime, call: &NativeCall) -> b::Result<Crop> {
 }
 
 /// `createImageBitmap(image, options)` and
-/// `createImageBitmap(image, sx, sy, sw, sh, options)`.
-pub(crate) fn create_image_bitmap(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+/// `createImageBitmap(image, sx, sy, sw, sh, options)` of the global `interface` (`Window` or
+/// `WorkerGlobalScope`, which the messages name).
+pub(crate) fn create_image_bitmap(
+    rt: &mut Runtime,
+    call: &NativeCall,
+    interface: &'static str,
+) -> VmResult<NativeReturn> {
     b::glue::run_promise(
         rt,
         call,
-        Context::Operation("Window", "createImageBitmap"),
+        Context::Operation(interface, "createImageBitmap"),
         g::DOM_EXCEPTION,
         |rt| {
             let count = call.argc();
@@ -630,23 +778,21 @@ pub(crate) fn create_image_bitmap(rt: &mut Runtime, call: &NativeCall) -> VmResu
                 ));
             }
             if matches!(count, 3 | 4) {
-                return Err(Exception::type_error(format!(
-                    "Valid arities are: [1, 2, 5, 6], but {count} arguments provided."
-                )));
+                return Err(Exception::type_error("Overload resolution failed."));
             }
             let image = rt.arg(call, 0);
+            let realm = call.realm();
+            // The type of the source is checked first (a `TypeError` for any other value).
+            check_source_type(rt, image)?;
             let crop = if count >= 5 {
                 Some(read_crop(rt, call)?)
             } else {
                 None
             };
             let options = rt.arg(call, if count >= 5 { 5 } else { 1 });
-            let options = ImageBitmapOptions::from_js(rt, call.realm(), options)?;
+            let options = ImageBitmapOptions::from_js(rt, realm, options)?;
             if options.resize_width == Some(0) || options.resize_height == Some(0) {
-                return Err(Exception::dom(
-                    "InvalidStateError",
-                    "The options's resizeWidth or resizeHeight is 0.",
-                ));
+                return Err(allocation());
             }
             // `colorSpaceConversion` changes nothing: swb converts no image
             // to another color space.
@@ -656,9 +802,19 @@ pub(crate) fn create_image_bitmap(rt: &mut Runtime, call: &NativeCall) -> VmResu
             } else {
                 (None, None)
             };
-            let input = input_of(rt, call.realm(), image, straight, resize)?;
-            let mut input = transform_input(rt, input, crop, &options)?;
-            let realm = call.realm();
+            let given = input_of(
+                rt,
+                realm,
+                image,
+                (options.resize_width, options.resize_height),
+                resize,
+                crop.is_none() && resize == (None, None),
+                straight,
+            )?;
+            let mut input = match given {
+                Given::Pixels(input) => transform_input(rt, input, crop, &options)?,
+                Given::Blank(width, height) => blank_input(rt, (width, height))?,
+            };
             let kept = if straight {
                 kept_straight(&mut input)
             } else {
@@ -672,9 +828,66 @@ pub(crate) fn create_image_bitmap(rt: &mut Runtime, call: &NativeCall) -> VmResu
     )
 }
 
+/// The `TypeError` of an `image` argument that is no image source.
+fn check_source_type(rt: &mut Runtime, image: Value) -> b::Result<()> {
+    if crate::file_api::blob_of(rt, image).is_some() || rt.implements(image, g::IMAGE_DATA) {
+        return Ok(());
+    }
+    canvas_source::source_of(rt, image, SourceUse::CreateImageBitmap).map(drop)
+}
+
+/// A transparent input of `size`.
+fn blank_input(rt: &mut Runtime, (width, height): (u32, u32)) -> b::Result<Input> {
+    if !swb_canvas::bitmap_size_allowed(width, height) {
+        return Err(allocation());
+    }
+    let budget = engine_mut(rt)?.canvas_budget().ok_or_else(allocation)?;
+    let canvas = canvas_source::new_canvas(rt, &budget, (width, height), false);
+    let pixels = canvas.snapshot().ok_or_else(allocation)?;
+    Ok(Input::new(pixels, true))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{crop_straight, unpremultiply};
+    use super::*;
+
+    fn options(width: Option<u32>, height: Option<u32>) -> ImageBitmapOptions {
+        ImageBitmapOptions {
+            color_space_conversion: g::types::ColorSpaceConversion::Default,
+            image_orientation: ImageOrientation::FromImage,
+            premultiply_alpha: PremultiplyAlpha::Default,
+            resize_height: height,
+            resize_quality: ResizeQuality::Low,
+            resize_width: width,
+        }
+    }
+
+    /// Chromium 148, measured (probe `bm-options`): the side that is not given keeps the aspect
+    /// ratio and rounds up.
+    #[test]
+    fn the_missing_side_of_a_resize_keeps_the_ratio_and_rounds_up() {
+        assert_eq!(output_size(3.0, 2.0, &options(None, None)), (3, 2));
+        assert_eq!(output_size(3.0, 2.0, &options(Some(6), None)), (6, 4));
+        assert_eq!(output_size(3.0, 2.0, &options(None, Some(4))), (6, 4));
+        assert_eq!(output_size(3.0, 2.0, &options(None, Some(1))), (2, 1));
+        assert_eq!(output_size(3.0, 2.0, &options(Some(1), None)), (1, 1));
+        assert_eq!(output_size(3.0, 2.0, &options(Some(7), None)), (7, 5));
+        assert_eq!(output_size(3.0, 2.0, &options(Some(9), Some(2))), (9, 2));
+    }
+
+    #[test]
+    fn a_size_that_is_too_large_saturates() {
+        assert_eq!(
+            output_size(1.0, 1.0, &options(Some(u32::MAX), Some(u32::MAX))),
+            (u32::MAX, u32::MAX)
+        );
+        assert_eq!(
+            output_size(1.0, 1.0, &options(Some(u32::MAX), None)).0,
+            u32::MAX
+        );
+        assert_eq!(output_size(1e300, 1.0, &options(None, None)).0, u32::MAX);
+        assert_eq!(output_size(f64::NAN, 1.0, &options(None, None)).0, 0);
+    }
 
     /// A 2 x 2 image of straight pixels: the pixels 1 to 4, each of four
     /// equal bytes.

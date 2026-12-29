@@ -630,7 +630,21 @@ Feature 4c2 notes:
 - (Feature 4c2: `console`.) The `js` crate's `console` has `log`,
   `info`, `warn`, `error` and `debug` in Chromium's shape (enumerable
   methods, `@@toStringTag` "console", an empty object as its prototype);
-  the sink gets the level. `ScriptRuntime` writes each line to the log
+  the sink gets the level. (M25 step 3a: it has all the methods of the
+  Console Standard, in Chromium's order and with `length` 0: `dir`,
+  `dirxml`, `table`, `trace`, `group`, `groupCollapsed`, `groupEnd`,
+  `clear`, `count`, `countReset`, `assert`, `time`, `timeLog`, `timeEnd`,
+  and Chromium's `profile`, `profileEnd` and `timeStamp`, which only
+  convert their label. All return `undefined`; a label that cannot be
+  converted (a symbol, a `toString` that throws) throws as in Chromium
+  (measured, `tools/probes/script-interfaces.json`). The state is bounded
+  (`builtins/console.rs`): 1,000 labels of at most 1,000 characters for the
+  counters and for the timers, an indent of at most 20 groups, and the
+  bounds of the formatter. `table` and `dir` write their first argument
+  like `log` (the Standard leaves the form of a table open). The text of
+  `count`, `timeEnd` and `assert` follows the Standard, since the probe
+  tool cannot read Chromium's console text. Chromium's `context()`,
+  `createTask()` and `memory` are not in swb.) `ScriptRuntime` writes each line to the log
   (target `console`) and to a buffer of the last 1,000 messages (16 KiB
   each), which `page.consoleMessages` returns.
 - (Feature 4c2: inline scripts; since feature 5c the scripts run in the
@@ -3504,7 +3518,7 @@ the worker threads, the cookie jar and the replay of fixtures.
   blob and buffer bodies. Streams are later work: `Response.body` is
   `null` with a warning.
 - **`XMLHttpRequest`**. A synchronous request in a window waits on the
-  page thread, for the time of its task at most (ADR 0184; before, `open`
+  page thread, for the time of its task at most (ADR 0065; before, `open`
   threw `InvalidAccessError`).
 - **`navigator.sendBeacon`:** a `POST` whose response nobody reads.
 - **Elements inserted by scripts** (`img`, `link`, `script`, `Image()`)
@@ -3664,11 +3678,13 @@ tests that run the cases, `crates/web/tests/fetch.rs`):
   the property order of `Request.prototype` and `Response.prototype` (the
   generator sorts operations, Chromium puts `bytes` last and has
   `targetAddressSpace`); `statusText` is the canonical phrase of the code,
-  not the server's; `json()` uses the page's `JSON.parse`; swb sends no
-  `Referer` and no `Sec-Fetch-*` headers (since the macOS port, on macOS it does); methods other than the nine
+  not the server's; `json()` uses the page's `JSON.parse`; swb sent no
+  `Referer` and no `Sec-Fetch-*` headers (it sends them since M25 step 1,
+  ADR 0064); methods other than the nine
   standard ones (and `patch` in lowercase) are network errors (the HTTP
   library refuses them); header values are strings, not byte strings;
-  `Request.destination` is always `""` and `referrer` is not sent.
+  `Request.destination` is always `""`; the `referrer` and `referrerPolicy` of
+  the options are used since M25 step 1 (ADR 0064).
 
 Feature 10b notes (`XMLHttpRequest`, the `load` and `error` events of
 images and style sheets, `FormData`, `Blob`, `File`, `FileReader`, Blob
@@ -3702,8 +3718,8 @@ Chromium 148 each; the Rust tests run the same cases):
   before the first event of the response. A listener at `upload` and a body
   force a preflight (Chromium sends none for a request without a body). A
   `timeout` is a task at the page time of `send()` plus the timeout.
-- **Departures of XHR** (rows in `crates/engine/tests/probe_net.rs`): a
-  synchronous `open` throws `InvalidAccessError`; one `progress` event (Chromium
+- **Departures of XHR** (rows in `crates/engine/tests/probe_net.rs`): one
+  `progress` event (Chromium
   fires one per chunk and a last one at `readyState` 4); `responseXML` and
   `responseType` `"document"` are `null` for XML (the XML parser of ADR
   0182 is not used for responses yet) and the
@@ -3729,7 +3745,7 @@ Chromium 148 each; the Rust tests run the same cases):
   (rows in `probe_net.rs`): swb watches 65,536 images at most; a style sheet
   that blocked a script fires `load` before the script runs (Chromium after);
   `link.sheet` is `null` (backlog); `rel=preload` fires nothing; an `img` with
-  a Blob URL fails (the loader has no `blob:` scheme; backlog); the engine
+  a Blob URL fails (the loader has no `blob:` scheme; backlog; done: ADR 0065); the engine
   parses without yielding to the network between inline scripts, so a fast
   image of a parsed document fires after `DOMContentLoaded` (Chromium before,
   when the parse takes several tasks); a changed viewport that selects another
@@ -3970,7 +3986,8 @@ Feature 8a1 notes (`URL`, `URLSearchParams`, `location`, `history`,
   has an empty host (Chromium keeps `localhost`); `protocol` does not
   convert between special and non-special schemes or from an opaque path
   (Chromium does); the empty first segments of a `file:` path go; `chrome:`
-  has an opaque origin; no `createObjectURL` and `revokeObjectURL`.
+  has an opaque origin; no `createObjectURL` and `revokeObjectURL` (done in
+  M22 feature 10b).
   `URL.origin` of a `file:` URL is `file://`, as Chromium has it.
 - **Structured clone** (`web/src/structured.rs`). `Serialized` is a record
   that owns its data: a table of items that refer to one another by index
@@ -4233,7 +4250,8 @@ and unit tests per module, and five hostile cases):
   `vendor`, `userAgent` (until ADR 0030), `hardwareConcurrency` as above; the 64 MiB limit of
   `decode`; no `crypto.subtle`; no `webkitHidden` and `webkitVisibilityState`.
 - **Not done / backlog:** `navigator.plugins`, `mimeTypes`, `clientInformation`;
-  resource entries and `PerformanceResourceTiming` of subresources; the Event
+  resource entries and `PerformanceResourceTiming` of subresources (done:
+  ADR 0066); the Event
   Timing, Paint Timing and Long Tasks entry types; `PerformanceObserver` with
   `durationThreshold`; `visibilitychange` from the GUI; `TextDecoderStream` and
   `TextEncoderStream` (no streams); the secure-context rule for `randomUUID`.
@@ -5869,6 +5887,8 @@ with `--js` and the media build; `out/m16-s2d/`):
   `transports: ["polling"]` (connects, joins, gets the update, answers the ping) and with the
   page's list (no request, `connect_error` `timeout`: the documented effect of the missing
   `WebSocket`; this test changes when swb gets one).
+- **Update (M27 step 2):** `WebSocket` exists now, see ADR 0072. The page's list now ends
+  with `websocket error`, not with the timeout.
 
 ### `document.all` notes (M20 step 6c)
 

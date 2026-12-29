@@ -65,6 +65,9 @@ impl Page {
             if !self.fire_input(true, node, input_type, Some(&text)) {
                 return true;
             }
+            if !self.fire_text_input(node, &text) {
+                return true;
+            }
             if self.editable_focus() != Some(node) {
                 return true;
             }
@@ -75,12 +78,14 @@ impl Page {
         let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node)) else {
             return false;
         };
+        // The `input` event has the text as the control took it.
+        let inserted = state.edit.cleaned(&text);
         if state.edit.insert(&text) {
             state.dirty = true;
             state.user_edited = true;
             self.control_changed();
             if scripted {
-                self.fire_input(false, node, input_type, Some(&text));
+                self.fire_input(false, node, input_type, Some(&inserted));
             }
         }
         true
@@ -88,7 +93,7 @@ impl Page {
 
     /// Shows the text that an input method composes in the text control `node`
     /// (empty: no text). The value of the control stays, and scripts see
-    /// nothing (departure: Chrome puts the text in the value and fires
+    /// nothing (departure: Chromium puts the text in the value and fires
     /// composition events). Returns false if there is no such control.
     pub(super) fn show_composed(&mut self, node: NodeId, text: &str) -> bool {
         let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node)) else {
@@ -114,10 +119,11 @@ impl Page {
 
     /// Cuts the selection of the focused editable text control: returns
     /// the selected text and deletes it. Empty without a selection (and
-    /// for password fields, which cannot be copied). With scripts,
-    /// `cut` goes first, and `beforeinput` and `input` (`deleteByCut`)
-    /// surround the deletion. In an editing host: its selected text.
-    pub fn cut_selection(&mut self) -> String {
+    /// for password fields, which cannot be copied). With scripts, `cut`
+    /// goes first (a listener that cancels it replaces the text), and
+    /// `beforeinput` and `input` (`deleteByCut`) surround the deletion. In an
+    /// editing host: its selected text.
+    pub fn cut_selection(&mut self) -> super::editing::ClipboardContents {
         self.in_focused_document(|p| {
             let cut = swb_web::ClipboardAction::Cut;
             if let Some(replaced) = p.fire_clipboard(cut, Vec::new()) {
@@ -130,20 +136,20 @@ impl Page {
         })
     }
 
-    fn cut_selection_in_document(&mut self) -> String {
+    fn cut_selection_in_document(&mut self) -> super::editing::ClipboardContents {
         let text = self
             .doc
             .as_ref()
             .and_then(|d| d.control_selected_text())
             .unwrap_or_default();
         if text.is_empty() {
-            return text;
+            return super::editing::ClipboardContents::default();
         }
         let scripted = self.script_input();
         if let Some(node) = self.editable_focus() {
             if scripted {
                 if !self.fire_input(true, node, "deleteByCut", None) {
-                    return String::new();
+                    return super::editing::ClipboardContents::default();
                 }
                 if let Some(doc) = self.doc.as_deref_mut() {
                     doc.note_user_edit(node);
@@ -160,7 +166,7 @@ impl Page {
                 }
             }
         }
-        text
+        super::editing::ClipboardContents { text, html: None }
     }
 
     /// The value of a form control (as the `value` IDL attribute), of the
@@ -1027,10 +1033,15 @@ impl Page {
 
 /// True for the key of redo, false for the key of undo.
 fn undo_key(key: &Key, modifiers: Modifiers) -> Option<bool> {
+    // The command key of macOS counts too.
     let command = (modifiers.ctrl || modifiers.meta) && !modifiers.alt;
     match key {
         Key::Character(c) if command && c.eq_ignore_ascii_case("z") => Some(modifiers.shift),
-        Key::Character(c) if modifiers.ctrl && command && c.eq_ignore_ascii_case("y") => Some(true),
+        Key::Character(c)
+            if command && modifiers.ctrl && !modifiers.shift && c.eq_ignore_ascii_case("y") =>
+        {
+            Some(true)
+        }
         _ => None,
     }
 }

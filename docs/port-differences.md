@@ -3,7 +3,7 @@
 This repository is a port of [senko/swb](https://github.com/senko/swb) to macOS on Apple
 silicon. The original is developed and tested on Linux; this port on macOS 26. The port
 started from the original's commit 9de7560f (2026-12-22) and contains its commits up to
-f8b88997 (2026-12-26, page zoom done and the rules for checks after it).
+6f155a35 (2026-12-29, the end of its milestone M27).
 
 This page compares the two. "All" in a table means that the code has no condition for a
 platform, so a Linux build of this repository has the feature too. Commit hashes are
@@ -19,7 +19,8 @@ those of this repository.
 | Pointer lock | yes | yes, from the original |
 | Page zoom | yes | yes, from the original; the tabs share the zoom of a host and the profile keeps it; Command keys, no percent button (ADR 0063 section 6) |
 | Tabs, history, bookmarks, downloads, menus, find | no | yes, on macOS only |
-| `WebSocket`, IndexedDB, WebAssembly, `contenteditable`, columns and more | no | yes, on all systems |
+| `WebSocket`, `EventSource`, `contenteditable`, the rest of the 2D canvas, XML, `FontFace` and more | yes, since its milestones M25 to M27, which took them from this port | yes, now in the original's version |
+| IndexedDB, WebAssembly, HTTP cache, animations of scripts, columns, CSS nesting and more | no | yes, on all systems |
 | Tested on | Linux | macOS; the checks of the original also on Linux, in a container (2026-12-25, see "What changes on Linux") |
 
 So this is more than a port: the code that only macOS uses is about 3,000 lines without
@@ -36,13 +37,13 @@ original would have to look at each of them, above all at "What changes on Linux
 | Width axis (`font-stretch`), `ch` and `ex` of the system font by size | `text/src/context.rs`, `style/src/font_units.rs` | Off on Linux | c830ee81 | 0006 |
 | Fallback by the first font of the text, Times first | `text/src/source/coretext.rs` (`FallbackBase`), `text/src/itemize.rs` | Linux keeps one order for all text | c830ee81 | 0006 |
 | `-apple-system` is no family | `style/src/values/mod.rs` (`APPLE_SYSTEM_IS_GENERIC`) | Linux: the system font | c830ee81 | 0006 |
-| Composed text in text fields, the address field and the find bar; place of the candidates; no input methods in password fields | `engine/src/edit.rs`, `swb/src/gui/mod.rs` (`place_candidates`, `sync_input_method`), `macos/src/input_method.rs` | The code is for all systems; only macOS turns input methods on | c830ee81 | 0168 §7 |
+| Composed text in text fields, the address field and the find bar; place of the candidates; no input methods in password fields | `engine/src/edit.rs`, `swb/src/gui/ime.rs` (`place_candidates`, `sync_ime`), `macos/src/input_method.rs` | The code is for all systems. Linux turns input methods on where the page can be edited, macOS always (dead keys), with only keyboard layouts in a password field | c830ee81 | 0168 §7 |
 | Emoji in color | `text/src/color_bitmap.rs`, gate `context.rs:776` | Reads Apple's `sbix` pictures. Linux still draws no color glyphs | 975e2978 | 0006 |
 | Weight of text | `text/src/smoothing.rs:24` | Thicker outline and coverage curves, only with the system fonts | ac85ce0d | 0006 |
 | Device pixels on Retina | `layout/src/fonts.rs` (`line_metrics`), `text/src/shape.rs` (`css_size`) | The layout at the device scale is the original's (M24). On macOS each line metric is rounded by itself, and the system font keeps the tracking of its CSS size | 975e2978 | 0006, 0063 |
 | List symbols, sizes of form controls | `layout/src/list_symbol.rs`, `layout/src/control.rs` (`FontContext::mac_rules`) | Off on Linux and with the test fonts | 975e2978 | 0006 |
 | JavaScript in the window | `crates/swb/build.rs` (main stack of 16 MiB), `swb/src/stack.rs:56` (crate `stacker`) | Linux reads `getrlimit`; macOS does not report the real size there | e5c7b93a | 0028 §2 |
-| Keys of macOS | `engine/src/page/mac_keys.rs:15`, `web/src/html/activation.rs:488`, `engine/src/page/new_window.rs:160` | Command instead of Ctrl; Option by words; dead keys through input method events (`gui/mod.rs:1523`) | 9a467866 | none (macos-port.md) |
+| Keys of macOS | `engine/src/page/mac_keys.rs:15`, `web/src/html/activation.rs:488`, `engine/src/page/new_window.rs:160` | Command instead of Ctrl; Option by words; dead keys through input method events (`gui/ime.rs`) | 9a467866 | none (macos-port.md) |
 | Application | `tools/macos/bundle.sh`, `Info.plist`, `icon.svg`, `swb.icns`, `swb/src/bundle.rs`, `just app` | Ad-hoc signature: runs only on the Mac that built it. JavaScript is on by default in the application only | 9a467866 | none |
 | Sound output | `media-ffi/csrc/coreaudio.c`, chosen in `media-ffi/build.rs` | Core Audio behind the C functions of the PipeWire output; no Rust change of the mixer | 1b6290d9, 0e9cfd24 | 0047 |
 | FFmpeg build | `tools/ffmpeg/build.sh` | Works with `shasum`, `sysctl` and the tools of Xcode; same pinned source | 1b6290d9 | 0047 |
@@ -55,6 +56,32 @@ original would have to look at each of them, above all at "What changes on Linux
 
 Target: Apple silicon only (`bundle.sh` builds `aarch64-apple-darwin`; `Info.plist` says macOS 11.0, but only macOS 26
 was used; older versions were not tried).
+
+## Features that began here and that the original has now
+
+The original took these from this port (its commits of M25 to M27, 2026-12-26 to 2026-12-29; from 71049cec), measured
+them again in Chromium 148 and changed them where the measurements differed. Since the merge of 2026-12-29 this
+repository has the original's version of each, with its tests, on all systems. The last column is what this port has
+beyond it.
+
+| Feature | ADR of the original | Beyond it in this port |
+|---|---|---|
+| `Referer`, `Referrer-Policy`, `Sec-Fetch-*`, `Upgrade-Insecure-Requests`, `<meta refresh>` and the header `Refresh` (here on macOS only before) | 0064 | The referrer of a page in a new tab or window (0171) |
+| Synchronous `XMLHttpRequest` in a window; `blob:` URLs of images, scripts, modules, style sheets and fonts | 0065 | |
+| Resource Timing, `stack` of `DOMException`, observers of elements of other documents | 0066 | Entries of `preload`; the HTTP cache in the numbers (`transferSize`) |
+| Rule lookup by the rarest class, Exif orientation, conic gradients and masks, computed values of properties that swb does not support, `text-align` of boxes without offsets, round corners of `<img>` | 0067 | Transition hints of linear gradients, `content-box` backgrounds of the canvas and of tables, rounded masks |
+| Drawing on threads | 0068 | Bands of large images and up to 8 threads on macOS (0186) |
+| XML documents, the parser, `XMLSerializer`, XPath | 0069, 0070 | |
+| The rest of the 2D canvas, `ImageBitmap`, `OffscreenCanvas` | 0071 | WebGL on them (0183), `drawFocusIfNeeded`, dropped canvases give back their memory (0051 §7) |
+| `WebSocket`, `EventSource`, `BroadcastChannel` | 0072 | A channel reaches the other tabs; `Accept-Language` in the handshake |
+| `contenteditable`, `designMode`, `execCommand`, the clipboard, input methods | 0073 | On macOS: its keys, dead keys, undo in a text control that selects the deleted text, moves by lines from the end of a selection in their direction (`editing/motion.rs`, `RANGE_EDGES`). Composed text in the address field and the find bar |
+| `FontFace`, events of `document.fonts` | 0051 | `FontFace.width` |
+| Customized built-in elements, `ElementInternals`, `:state()`, `valueAsNumber`, `command`/`commandfor`, `setHTMLUnsafe`, `getHTML`, carets at a point | 0035, 0013 | |
+| `CompressionStream`, all methods of `console`, `navigator.getGamepads()`, obsolete reflecting members, `ARIAMixin` | 0058 | |
+
+What a script sees that changed here with the original's version: `navigator.getGamepads()` has four slots, not eight;
+`TextMetrics` has no `emHeightAscent` and `emHeightDescent`; `convertToBlob()` settles in a later task; the entry of a
+`fetch()` in the timeline comes when its body is read.
 
 ## Features that the original does not have
 
@@ -71,36 +98,15 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | 3D transforms, perspective, `backface-visibility` | All | e03fbc72 | 0175 | Crossing planes are not split |
 | `border-image`, `background-blend-mode`, `caret-color`, `scrollbar-color`, `text-align-last`, nested quotes, `paint-order` on text | All | e03fbc72 | 0175 | `scrollbar-gutter`, `text-rendering` and others are kept without effect; no `zoom`, `text-emphasis`, `shape-outside` |
 | Multi-column layout | All | 6dba543a | 0177 | No `box-decoration-break: clone`; no page of the hostile set has columns; scores of page fixtures with columns not measured |
-| Conic gradients; radial and conic masks; rounded masks | All | 6dba543a | none (roadmap) | No SVG `<mask>`, no text in `<clipPath>`, no `in <color space>` |
-| Exif orientation of photos | All | 5bab7c2f | none | No `image-orientation: none` |
 | `aspect-ratio` on buttons and other controls, flex and grid containers with a ratio | All | dc4c69c2 | none | Selects do not take their width from the ratio |
 | `accent-color` | Parsed: all. Drawn: macOS (`engine/src/forms/bars.rs:14`) | 88484747 | none | |
 | Sliders, `<progress>`, `<meter>` as in Chrome; round fields | macOS (`bars::ON`, `paint/src/control.rs:43`, `ua-macos.css`) | 88484747 | none | Parts cannot be styled |
-| Round corners clip `<img>` | macOS (`display_list/builder.rs:1919`) | 4e721b24 | none | |
-| `text-align` moves positioned boxes without offsets | macOS (`layout/src/positioned.rs:744`) | ac85ce0d | none | |
 
 ### DOM and web APIs
 
 | Feature | Platform | Commit | ADR | Limits |
 |---|---|---|---|---|
-| `contenteditable`, `designMode`, `execCommand`, `Selection.modify`, clipboard events, `DataTransfer` | All (keys differ) | 7fc3005c | 0168 | No drag of text, no spell check; `DataTransfer.files` empty; 92 of 921 measured cases differ on purpose |
 | `Element.animate()` and the Web Animations API | All | 0f84f148 | 0044 §24 | No `rangeStart`/`rangeEnd`; `animation-composition` has no effect |
-| `FontFace` constructor, events of `document.fonts` | All | 0d6be9d4 | 0173 | |
-| Customized built-in elements, `ElementInternals`, form-associated elements, `:state()` | All | 0d6be9d4 | 0173 | No scoped registries, no `moveBefore` |
-| `valueAsNumber`, `valueAsDate`, `stepUp`, `command`/`commandfor` | All | 0d6be9d4 | 0173 | |
-| `setHTMLUnsafe`, `getHTML`, `parseHTMLUnsafe`, `part`, `checkVisibility`, carets at a point | All | 0d6be9d4 | 0173 | The page parser still makes no declarative shadow roots |
-| `createDocument`, `XMLSerializer`, XPath 1.0 | All | 0d6be9d4 | 0173 |  |
-| XML in `DOMParser` | All | 2026-12-24 | 0182 | Entities of a document type: plain text only; no external ones |
-| Synchronous `XMLHttpRequest` in a window | All | 2026-12-24 | 0184 | |
-| Rest of the 2D canvas: `measureText`, `strokeText`, `Path2D`, `roundRect`, patterns, shadows, `filter`, `toBlob`, `ImageBitmap`, `OffscreenCanvas` | All | 3c61292c | 0167 | No `ImageBitmapRenderingContext` |
-| `CompressionStream`, `DecompressionStream` | All | 4e721b24 | 0058 | |
-| Obsolete reflecting members, `ARIAMixin` | All | 4e721b24 | none | No element references |
-| `blob:` URLs of images, scripts, modules, `import()`, style sheets and fonts | All | 2026-12-24 | none (`document/blobs.rs`) | Not frames, not `window.open()`; 256 MiB of blobs on their way for the page and as many for its frames. Images that nothing shows any more go (`blob_images.rs`) |
-| `navigator.getGamepads()` | All | 2026-12-24 | none | Always eight `null`s: swb knows no gamepads |
-| All methods of `console` | All | de0f4e5d | none | `table` prints no table |
-| Resource Timing, `stack` of `DOMException` | All | 6dba543a | 0178 | No worker script, no media, no `serverTiming` |
-| Computed values of 102 properties that swb does not support | All | dc4c69c2 | none | `CSS.supports()` still says no |
-| `ResizeObserver`, `IntersectionObserver` accept elements of other documents | All | ac85ce0d | none | Such elements give no entries |
 | IndexedDB, `navigator.storage.estimate()` | All; files only with a profile, so macOS. Linux: in memory (`gui/mod.rs`, `databases_in_memory`) | 1cc7b51b | 0169 | Files not encrypted; no `persist()` |
 | `window.open` with `opener`, messages between tabs, COOP | Interface all, window macOS (`gui/tabs.rs:85`). Linux: `window.open()` gives `null` | 34845d1f, 19c74969 | 0163, 0171 | No `popup.document`; no real sign-in provider was tried |
 | `alert`, `confirm`, `prompt` ask the user | macOS window (`Page::set_dialogs`) | 88484747 | none | Stops all tabs. Linux dismisses them as before |
@@ -126,13 +132,9 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
 
 | Feature | Platform | Commit | ADR | Limits |
 |---|---|---|---|---|
-| `WebSocket`, `EventSource`, `BroadcastChannel` | All, pages and workers | 9c082ed4 | 0165 | No `permessage-deflate`, no SOCKS proxy |
 | Subresource Integrity; CORS for images and style sheets | All | f244f73e | 0176 | Ed25519 signatures are refused |
 | `<link rel=preload>` | All | 7097d25b | 0172 | No `Link:` header |
 | HTTP cache (RFC 9111), memory and disk | macOS window (`swb/src/main.rs:449`) | 7097d25b | 0172 | One response for each URL; no `stale-while-revalidate` |
-| `Referer`, `Referrer-Policy` | macOS (`net/src/referrer.rs:16`, `SENDS_REFERRER`) | 88484747 | none (macos-port.md) | Requests of a style sheet name the document |
-| `Sec-Fetch-*`, `Upgrade-Insecure-Requests` | macOS (`net/src/fetch_metadata.rs:15`, `SENDS_FETCH_METADATA`) | d790de38 | none | |
-| A page follows its own `<meta refresh>` and the header `Refresh` | macOS (`engine/src/page/frame_load.rs:20`, `REFRESHES_PAGES`) | de0f4e5d, 3c61292c | none | Linux: only frames, as before |
 | Downloads | Engine all, macOS window | fa8a1c20 | 0164 | Do not continue after quitting |
 
 ### JavaScript, Intl, WebAssembly
@@ -189,25 +191,26 @@ fixtures (`fixtures/js/`), which skip without them.
 ### New behaviour of pages
 
 Every row above with "All". Pages take other code paths now, because feature tests succeed: 46 names more in the list of
-globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among them `WebSocket`, `indexedDB`, `WebAssembly`, `OffscreenCanvas`.
+globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among them `indexedDB` and `WebAssembly`.
 
 ### Things that worked before and give another result now
 
+- Since the merge of 2026-12-29: an input method that ends a composition without text ends it after all events of the
+  same turn (`App::end_composition`), not after each event, so that a result which follows the empty text replaces the
+  composed text (`swb/src/gui/ime.rs`).
+- An SVG image without a size of its own that a `srcset` picks for 2 device pixels is 300 x 150 px, as in Chrome 159; in
+  the original 150 x 75.
 - `<script crossorigin>`, `<link rel=stylesheet crossorigin>` and `<img crossorigin>` are CORS requests. Without the
   header of the server they **fail**; before, they loaded (7097d25b, f244f73e; ADR 0172, 0176).
 - A file with a wrong `integrity` does not run; before, the attribute was ignored.
 - `rel=preload` makes requests that did not exist before.
 - Nested CSS rules apply; before, they were dropped.
-- `document.fonts` has no `length`, `item()` and `[0]` any more, as in Chrome (0d6be9d4).
-- `toDataURL('image/jpeg')` gives a JPEG; before, a PNG. `strokeText` draws.
 - `behavior: 'smooth'` takes time; before, the scroll was instant.
-- `performance` lists entries of type `resource`.
 - Two CSS animations of one property with implicit keyframes stack (0f84f148).
 - `background-origin: content-box`; transition hints of linear gradients (ignored before) and radial ones (new curve).
 - `font-kerning: none` turns the kerning of a font off; before, it had no effect.
 - Columns: pages with `column-count` or `column-width` have another geometry.
 - `img.width` and `img.height` without a box give the natural size, not 0.
-- Photos with an Exif orientation turn.
 - `ua.css` has rules for editing hosts; elements with `contenteditable` take the focus and are edited with the Ctrl keys.
 - English `Intl` results of existing calls: `notation: 'compact'` and `dayPeriod` had no effect before and act now.
   `Intl` is created at its first read.
@@ -519,7 +522,7 @@ One thread for open sockets, up to 6 for handshakes (`net/src/websocket/mod.rs:6
 | Memory limit of tests (`.cargo/run-capped`, systemd) | No limit: without systemd the script starts the program directly |
 | fontconfig tests (`text/tests/fontconfig_bundled.rs`, 2 tests) | Not compiled |
 | Python tools for the window (`gui_latency`, `live_gui`, `media_gui`, `xinput`, `pw_private`, `procfs`) | Made for X11/Xvfb, PipeWire and `/proc`; not tried. Instead: `window.*` of the automation server |
-| Input methods | Linux: none in the GUI. macOS: dead keys, and compositions: text fields, the address field and the find bar show the text with an underline, scripts see only the result in a text field |
+| Input methods | Linux: in text fields and editable content of a page (from the original). macOS: dead keys, and compositions: text fields, the address field and the find bar show the text with an underline, scripts see only the result in a text field |
 | Primary selection (middle-click paste source) | Linux only (`gui/mod.rs:1464`) |
 | Fonts: PingFang, the fallback of rare characters | Known gaps, see docs/macos-port.md |
 | Local fixtures (`fixtures/js/`) | Most are not on the Mac, so tests that need them skip |

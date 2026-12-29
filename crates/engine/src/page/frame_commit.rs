@@ -274,7 +274,7 @@ impl Page {
         }
         let (fallback_base, creator_url) = self.creator_of_commit(parent, &url, &origin);
         let referrer_policy = self.policy_of_commit(parent, &url, parsed.referrer_policy);
-        let history = self.doc.as_deref().map(|d| d.history.clone());
+        let history = self.top_history();
         let Surroundings {
             sandboxed,
             storage_site,
@@ -294,7 +294,7 @@ impl Page {
             images,
             fallback_base,
             creator_url,
-            history: history.unwrap_or_default(),
+            history,
             node_room: Rc::clone(&self.frames.node_room),
             sandboxed_origin: sandboxed,
             modals: self.sandbox_of(id).modals_allowed(),
@@ -304,10 +304,9 @@ impl Page {
             blob_urls: self.blob_urls_of(&origin),
         });
         doc.frame_id = id;
-        doc.refresh_header = parsed.refresh;
         doc.fullscreen_allowed = self.fullscreen_allowed_for(id, &origin);
         doc.display_fullscreen = self.is_fullscreen();
-        let refresh = doc.declarative_refresh().map(|r| r.due(self.clock.now()));
+        let refresh = doc.start_refresh(self.clock.now(), parsed.refresh);
         let client = doc.client;
         let Some(frame) = self.frames.get_mut(id) else {
             return;
@@ -414,8 +413,16 @@ impl Page {
         response
             .or_else(|| {
                 let creator = self.doc_of(parent).filter(|_| url.scheme() == "about")?;
-                Some(creator.initiator().policy)
+                Some(creator.navigation_initiator().policy)
             })
+            .unwrap_or_default()
+    }
+
+    /// The history info of the top-level document, for a frame document that commits.
+    fn top_history(&self) -> crate::document::HistoryInfo {
+        self.doc
+            .as_deref()
+            .map(|d| d.history.clone())
             .unwrap_or_default()
     }
 
@@ -459,25 +466,26 @@ impl Page {
     /// ([`crate::referrer`]): the source is the document that started the navigation, else
     /// the parent.
     fn referrer_of_commit(&mut self, id: FrameId, parent: FrameId, url: &Url) -> String {
-        let started_by = self
-            .frames
-            .get_mut(id)
-            .and_then(|f| f.pending_source.take());
+        let (sent, started_by) = match self.frames.get_mut(id) {
+            Some(frame) => (frame.pending_sent.take(), frame.pending_source.take()),
+            None => (None, None),
+        };
+        // A document of a request has the header of the last hop as its referrer.
+        if url.scheme() != "about"
+            && let Some(referrer) =
+                sent.and_then(|slot| crate::referrer::document_referrer(slot.get()))
+        {
+            return referrer;
+        }
         let Some(source) = started_by.or_else(|| self.initiator_of(parent)) else {
             return String::new();
         };
-        let target = match url.as_str() {
-            "about:srcdoc" => crate::referrer::Target::Srcdoc,
-            _ if url.scheme() == "about" => crate::referrer::Target::Blank,
-            _ if swb_net::SENDS_REFERRER
-                && (source.policy != swb_net::ReferrerPolicy::default()
-                    || !source.origin.is_tuple()) =>
-            {
-                return source.referrer(url);
-            }
-            _ => crate::referrer::Target::Url(url),
-        };
-        crate::referrer::referrer(&source.url, target)
+        if url.scheme() == "about" {
+            crate::referrer::about_referrer(&source.url)
+        } else {
+            // A document without a request (`data:`) gets what the header would have been.
+            source.referrer(url)
+        }
     }
 
     /// The document that a commit replaced: with a realm it stays in the

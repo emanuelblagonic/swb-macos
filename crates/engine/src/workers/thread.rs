@@ -134,7 +134,6 @@ fn run_worker(
     #[cfg(feature = "webgl")]
     let gpu = control.pool().webgl().map(|webgl| webgl.give(&mut runtime));
     heap.publish(runtime.heap_size());
-    let origin_of_worker = origin.of_worker(&url);
     let held = Held::new(control.pool());
     let kind = if module {
         Kind::OwnModule(credentials)
@@ -166,6 +165,11 @@ fn run_worker(
             CredentialsMode::SameOrigin
         },
     };
+    // The worker's requests have its script as their source, under its own policy.
+    let mut origin_of_worker = origin.of_worker(&script.url);
+    if let Some(policy) = script.policy {
+        origin_of_worker.source.policy = policy;
+    }
     let host = WorkerHost::with_network(script.url, origin_of_worker, host);
     runtime.lend(Box::new(host));
     if let Err(error) = runtime.adopt_worker_port(port) {

@@ -1120,6 +1120,10 @@ def test_steps_all_kinds_parse():
         {"click": "#a"},
         {"click": [10, 20.5], "modifiers": ["Shift", "Control"]},
         {"dblclick": "#a"},
+        {"tripleclick": [3, 4]},
+        {"ime": "set:ni"},
+        {"ime": "commit:"},
+        {"ime": "cancel"},
         {"rightclick": [1, 2]},
         {"middleclick": "#a"},
         {"hover": "#a"},
@@ -1153,6 +1157,9 @@ def test_steps_all_kinds_parse():
         ([{"click": "#a", "hover": "#b"}], "an object with one key"),
         ([{"jump": "#a"}], "unknown step 'jump'"),
         ([{"click": ""}], "bad argument for click"),
+        ([{"ime": "fly"}], "bad argument for ime"),
+        ([{"ime": "set"}], "bad argument for ime"),
+        ([{"tripleclick": ""}], "bad argument for tripleclick"),
         ([{"click": [1]}], "bad argument for click"),
         ([{"click": [True, 2]}], "bad argument for click"),
         ([{"wheel": "#a"}], "bad argument for wheel"),
@@ -1393,3 +1400,44 @@ def test_probe_runs_a_case_after_one_that_ends_in_fullscreen():
     entered = [row.data.get("value") for row in results[0].rows]
     assert entered == [1, "a"]
     assert results[1].rows[0].data["value"] == [320, 200, False]
+
+
+def test_case_server_logs_referer_and_fetch_metadata_headers(tmp_path):
+    import http.client
+    from urllib.parse import urlsplit
+
+    from swbtools.probe_server import CaseServer, serve_case
+
+    case = Case("c", "<p>x", (400, 300), (), resources=(Resource("r.txt", "text"),))
+    server = CaseServer(tmp_path)
+    try:
+        serve_case(case, 1, tmp_path, server)
+        parts = urlsplit(server.origin)
+        connection = http.client.HTTPConnection(parts.hostname, parts.port)
+        sent = {
+            "Referer": "http://page.test/p",
+            "Sec-Fetch-Dest": "image",
+            "Sec-Fetch-Mode": "no-cors",
+            "Sec-Fetch-Site": "same-origin",
+            "Sec-Fetch-User": "?1",
+            "Upgrade-Insecure-Requests": "1",
+            "X-Unlisted-Name": "dropped?",
+            "Accept-Encoding": "identity",
+        }
+        connection.request("GET", "/case-1/r.txt", headers=sent)
+        connection.getresponse().read()
+        connection.request("GET", "/case-1/__log")
+        (entry,) = json.loads(connection.getresponse().read())
+        connection.close()
+    finally:
+        server.close()
+    # The names are logged in lowercase; `x-*` headers stay; others are dropped.
+    assert entry["headers"] == {
+        "referer": "http://page.test/p",
+        "sec-fetch-dest": "image",
+        "sec-fetch-mode": "no-cors",
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-user": "?1",
+        "upgrade-insecure-requests": "1",
+        "x-unlisted-name": "dropped?",
+    }

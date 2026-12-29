@@ -1921,12 +1921,10 @@ fn clip_item(rect: Rect, radii: Option<Radii>) -> DisplayItem {
 
 /// The corner radii of the content edge of an image, which clip it
 /// (<https://www.w3.org/TR/css-backgrounds-3/#corner-clipping>). `None` without
-/// round corners there, with `overflow: visible`, and on other systems than
-/// macOS, whose pictures nobody has compared yet.
+/// round corners there, and with `overflow: visible`. Measured in Chromium 148
+/// (`tools/probes/img-radius-clip.json`): the radii shrink by the border and the
+/// padding, and the picture, also with `object-fit`, stays inside them.
 fn content_radii(b: &BoxFragment, origin: Point, content: Rect) -> Option<Radii> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
     let border = b.border_rect.translate(origin);
     let padding = padding_radii(b, origin)?;
     let padding_box = b.padding_rect().translate(origin);

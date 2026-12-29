@@ -1026,6 +1026,22 @@ mod tests {
         assert_eq!(relation(":host::part(x)"), HostRelation::Never);
     }
 
+    /// `:state()` takes one identifier, and the name keeps its case.
+    #[test]
+    fn custom_state_selectors() {
+        for (css, text) in [
+            ("a:state(open)", "a:state(open)"),
+            (":STATE(--x)", ":state(--x)"),
+            (
+                "a:state(a\\ b):not(:state(c))",
+                "a:state(a\\ b):not(:state(c))",
+            ),
+            (":state(Open)", ":state(Open)"),
+        ] {
+            assert_eq!(normalize(css), text);
+        }
+    }
+
     #[test]
     fn invalid_selectors() {
         let cases = [
@@ -1071,6 +1087,12 @@ mod tests {
             ":lang()",
             ":lang(1)",
             ":dir(up)",
+            ":state()",
+            ":state(1)",
+            ":state(a, b)",
+            ":state(a b)",
+            ":state('a')",
+            ":state",
             ":unknown(a)",
             "ns|a",
             "|a",

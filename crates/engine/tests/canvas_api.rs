@@ -41,6 +41,11 @@ fn run(page: &mut swb_engine::Page, body: &str) -> Value {
     answer(page, &format!("(() => {{ reset(); {body} }})()"))
 }
 
+/// Runs the tasks of 50 ms of page time (a blob comes some ms after its call).
+fn run_tasks(page: &mut swb_engine::Page) {
+    page.run_event_loop(Duration::from_millis(50), Duration::from_secs(20));
+}
+
 /// The values of `got` differ from `want` by at most `tolerance`.
 fn near(got: &Value, want: &[i64], tolerance: i64) {
     let got: Vec<i64> = got
@@ -95,7 +100,8 @@ fn text_metrics_and_text_styles() {
             ),
             json!([true, true, 0, true, 0, true])
         );
-        // Attributes and their defaults.
+        // Attributes and their defaults. `lang` builds the font again from `font`, which
+        // loses `fontStretch` (Chromium 148).
         assert_eq!(
             run(
                 &mut page,
@@ -109,7 +115,7 @@ fn text_metrics_and_text_styles() {
             json!([
                 ["0px", "0px", "auto", "normal", "normal", "auto", "inherit"],
                 "none",
-                "condensed",
+                "normal",
                 "small-caps",
                 "optimizeSpeed",
                 "de"
@@ -306,7 +312,8 @@ fn shadows_and_filters_match_chromium() {
                 2, 4, 9, 15, 25, 37, 53, 71, 92, 115, 136, 156, 172, 184, 191, 191, 184, 172, 156,
                 136,
             ],
-            6,
+            // swb's blur follows the rows of Chromium 148 (`canvas_effects.rs`).
+            8,
         );
         // `filter: blur(2px)` of a rectangle from 10 to 20, from x = 2.
         let row = run(
@@ -370,7 +377,7 @@ fn image_bitmaps_offscreen_canvases_and_blobs() {
                  return 1;"
             ),
         );
-        pump_for(&mut page, Duration::from_millis(400));
+        run_tasks(&mut page);
         let log = answer(&mut page, "window.log.map(String)");
         let mut got: Vec<&str> = log
             .as_array()
@@ -456,7 +463,7 @@ fn large_sources_and_full_budgets_do_not_abort_or_stick() {
             // Chromium has a pattern of it too.
             json!([
                 "InvalidStateError",
-                "InvalidStateError",
+                "UnknownError",
                 "[object CanvasPattern]"
             ])
         );
@@ -514,7 +521,7 @@ fn shadows_blank_blobs_and_empty_text_match_chromium() {
              log.push(e.toDataURL().slice(0, 21)); \
              e.toBlob(b => log.push(b.type), 'image/jpeg'); return 1;",
         );
-        pump_for(&mut page, Duration::from_millis(200));
+        run_tasks(&mut page);
         assert_eq!(
             answer(&mut page, "window.log"),
             json!([

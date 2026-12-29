@@ -1,6 +1,6 @@
 //! What `ElementInternals` keeps of a custom element (HTML §4.13.7,
 //! <https://html.spec.whatwg.org/multipage/custom-elements.html#element-internals>;
-//! ADR 0173): its custom states (`:state()`), the validity that it gave
+//! the ADR 0035 amendment): its custom states (`:state()`), the validity that it gave
 //! itself, and the ARIA values. The style system, the form code and the
 //! bindings all read them, so they are beside the DOM.
 //!
@@ -102,19 +102,36 @@ impl Document {
         styles: bool,
         change: impl FnOnce(&mut ElementInternals),
     ) -> bool {
-        let mut new = self.internals(element).cloned().unwrap_or_default();
-        let before = new.bytes();
-        change(&mut new);
-        let bytes = new.bytes();
+        // In place: a clone of 4,096 states per change would be quadratic.
+        // A change that is too large only appends states and replaces the
+        // message and the ARIA values, so the undo keeps the length of the
+        // states and copies the two small ones.
+        let all = self.internals.get_or_insert_default();
+        let arena_before = all.bytes;
+        let existed = all.map.contains_key(&element);
+        let entry = all.map.entry(element).or_default();
+        let before = entry.bytes();
+        let (states, message, aria) = (
+            entry.states.len(),
+            entry.message.clone(),
+            entry.aria.clone(),
+        );
+        change(entry);
+        let bytes = entry.bytes();
         // A change that frees something always succeeds.
-        let too_large = new.states.len() > MAX_STATES
+        let too_large = entry.states.len() > MAX_STATES
             || bytes > MAX_BYTES
-            || self.internals_bytes() - before + bytes > MAX_ARENA_BYTES;
+            || arena_before - before + bytes > MAX_ARENA_BYTES;
         if bytes > before && too_large {
             log::warn!("the internals of a custom element are too large: a change is dropped");
+            entry.states.truncate(states);
+            (entry.message, entry.aria) = (message, aria);
+            if !existed {
+                all.map.remove(&element);
+            }
             return false;
         }
-        self.insert_internals(element, new);
+        all.bytes = arena_before - before + bytes;
         if styles {
             self.internals_changed(element);
         }

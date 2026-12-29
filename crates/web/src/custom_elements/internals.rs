@@ -1,8 +1,8 @@
 //! `ElementInternals`, `CustomStateSet` and `attachInternals()` (HTML
 //! §4.13.7, <https://html.spec.whatwg.org/multipage/custom-elements.html#element-internals>;
-//! ADR 0173). What they hold is in the DOM (`swb_dom::ElementInternals`),
+//! the ADR 0035 amendment). What they hold is in the DOM (`swb_dom::ElementInternals`),
 //! the submission value in the engine; the objects only name their element.
-//! Messages measured in Chromium 159.
+//! The messages are those of Chromium 148 (probe case `element-internals`).
 
 use swb_dom::NodeId;
 use swb_js::{Gc, Object};
@@ -54,7 +54,11 @@ pub(crate) fn attach(cx: &mut Cx<'_>, element: NodeId) -> b::Result<Gc<Object>> 
     if own == 0 {
         return Err(refused());
     }
-    dom_mut(cx.rt)?.change_internals(element, false, |i| i.attached = true);
+    if !dom_mut(cx.rt)?.change_internals(element, false, |i| i.attached = true) {
+        return Err(not_supported(
+            "The internals of the document are too large.",
+        ));
+    }
     let realm = cx.realm();
     Ok(same_object(cx.rt, element, Slot::Internals, |rt| {
         let data = crate::state::node_data_here(rt, element)?;
@@ -97,9 +101,13 @@ fn submission_value(
                 SubmissionValue::Value(FormDataValue::File(file))
             })
         }
-        Some(FileOrUsvStringOrFormData::FormData(data)) => Some(SubmissionValue::Entries(
-            crate::file_api::form_data::to_host_entries(cx.rt, data.object)?,
-        )),
+        Some(FileOrUsvStringOrFormData::FormData(data)) => {
+            Some(SubmissionValue::Entries(crate::file_api::to_host_entries(
+                cx.rt,
+                data.object,
+                crate::file_api::HOST_ENTRIES_BUDGET,
+            )?))
+        }
     })
 }
 

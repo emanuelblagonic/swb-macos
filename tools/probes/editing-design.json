@@ -1,0 +1,89 @@
+{
+ "javascript": true,
+ "html_file": "crates/engine/tests/editing/page.html",
+ "cases": [
+  {
+   "name": "design-on-off",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<style>:read-write{color:rgb(255,0,0)}</style><p id=p>x<b id=b>y</b></p><div id=f contenteditable=false><i id=i>z</i></div><input id=in><input id=ro readonly><textarea id=ta></textarea>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "(()=>{const r=()=>['documentElement','head','body','p','b','f','i','in','ro','ta'].map(k=>{const e=k=='documentElement'||k=='head'||k=='body'?document[k]:document.getElementById(k);return k+':'+(e.matches(':read-write')?'rw':'')+(e.matches(':read-only')?'ro':'')+(e.isContentEditable?'E':'')+(getComputedStyle(e).color=='rgb(255, 0, 0)'?'R':'')}).join(' ');const d=[];d.push(r());document.designMode=\"on\";d.push(document.designMode+' '+r());document.designMode=\"off\";d.push(document.designMode+' '+r());;return d.join(' | ')})()"
+    }
+   ]
+  },
+  {
+   "name": "design-upper-case",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<style>:read-write{color:rgb(255,0,0)}</style><p id=p>x<b id=b>y</b></p><div id=f contenteditable=false><i id=i>z</i></div><input id=in><input id=ro readonly><textarea id=ta></textarea>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "(()=>{const r=()=>['documentElement','head','body','p','b','f','i','in','ro','ta'].map(k=>{const e=k=='documentElement'||k=='head'||k=='body'?document[k]:document.getElementById(k);return k+':'+(e.matches(':read-write')?'rw':'')+(e.matches(':read-only')?'ro':'')+(e.isContentEditable?'E':'')+(getComputedStyle(e).color=='rgb(255, 0, 0)'?'R':'')}).join(' ');const d=[];d.push(r());document.designMode=\"ON\";d.push(document.designMode+' '+r());document.designMode=\"Off\";d.push(document.designMode+' '+r());;return d.join(' | ')})()"
+    }
+   ]
+  },
+  {
+   "name": "design-invalid-value",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<style>:read-write{color:rgb(255,0,0)}</style><p id=p>x<b id=b>y</b></p><div id=f contenteditable=false><i id=i>z</i></div><input id=in><input id=ro readonly><textarea id=ta></textarea>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "(()=>{const r=()=>['documentElement','head','body','p','b','f','i','in','ro','ta'].map(k=>{const e=k=='documentElement'||k=='head'||k=='body'?document[k]:document.getElementById(k);return k+':'+(e.matches(':read-write')?'rw':'')+(e.matches(':read-only')?'ro':'')+(e.isContentEditable?'E':'')+(getComputedStyle(e).color=='rgb(255, 0, 0)'?'R':'')}).join(' ');const d=[];d.push(r());document.designMode=\"on\";d.push(document.designMode+' '+r());document.designMode=\"maybe\";d.push(document.designMode+' '+r());document.designMode=\"off\";d.push(document.designMode+' '+r());;return d.join(' | ')})()"
+    }
+   ]
+  },
+  {
+   "name": "design-body-false",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<style>:read-write{color:rgb(255,0,0)}</style><p id=p>x<b id=b>y</b></p><div id=f contenteditable=false><i id=i>z</i></div><input id=in><input id=ro readonly><textarea id=ta></textarea>"
+    ],
+    [
+     "<p id=p>",
+     "<script>document.body.setAttribute(\"contenteditable\",\"false\")</script><p id=p>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "(()=>{const r=()=>['documentElement','head','body','p','b','f','i','in','ro','ta'].map(k=>{const e=k=='documentElement'||k=='head'||k=='body'?document[k]:document.getElementById(k);return k+':'+(e.matches(':read-write')?'rw':'')+(e.matches(':read-only')?'ro':'')+(e.isContentEditable?'E':'')+(getComputedStyle(e).color=='rgb(255, 0, 0)'?'R':'')}).join(' ');const d=[];d.push(r());document.designMode=\"on\";d.push(document.designMode+' '+r());document.designMode=\"off\";d.push(document.designMode+' '+r());;return d.join(' | ')})()"
+    }
+   ]
+  },
+  {
+   "name": "design-p-false",
+   "html_replace": [
+    [
+     "<div id=h contenteditable></div>",
+     "<style>:read-write{color:rgb(255,0,0)}</style><p id=p>x<b id=b>y</b></p><div id=f contenteditable=false><i id=i>z</i></div><input id=in><input id=ro readonly><textarea id=ta></textarea>"
+    ],
+    [
+     "<p id=p>",
+     "<p id=p contenteditable=false>"
+    ]
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "(()=>{const r=()=>['documentElement','head','body','p','b','f','i','in','ro','ta'].map(k=>{const e=k=='documentElement'||k=='head'||k=='body'?document[k]:document.getElementById(k);return k+':'+(e.matches(':read-write')?'rw':'')+(e.matches(':read-only')?'ro':'')+(e.isContentEditable?'E':'')+(getComputedStyle(e).color=='rgb(255, 0, 0)'?'R':'')}).join(' ');const d=[];d.push(r());document.designMode=\"on\";d.push(document.designMode+' '+r());document.designMode=\"off\";d.push(document.designMode+' '+r());;return d.join(' | ')})()"
+    }
+   ]
+  }
+ ]
+}

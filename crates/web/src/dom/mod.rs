@@ -94,10 +94,11 @@ pub(crate) fn byte_index(text: &str, offset: u32) -> Option<usize> {
     (units >= offset).then_some(text.len())
 }
 
-/// DOM `nodeName`: the HTML-uppercased qualified name of an element (all
-/// documents of swb are HTML documents), `#text` and so on for the other
-/// kinds. <https://dom.spec.whatwg.org/#dom-node-nodename>
-pub(crate) fn node_name(data: &NodeData) -> String {
+/// DOM `nodeName` of a node that is not a `CDATASection` and, if an element,
+/// in an HTML document: the HTML-uppercased qualified name of an element,
+/// `#text` and so on for the other kinds. See [`node_name_in`].
+/// <https://dom.spec.whatwg.org/#dom-node-nodename>
+pub(super) fn node_name(data: &NodeData) -> String {
     match data {
         NodeData::Element(e) => upper_name(e),
         NodeData::Text(_) => "#text".to_owned(),
@@ -109,10 +110,23 @@ pub(crate) fn node_name(data: &NodeData) -> String {
     }
 }
 
+/// DOM `nodeName` of `node` of the arena `dom`: [`node_name`], but
+/// `#cdata-section` for a `CDATASection` and the qualified name as it is for
+/// an element of an XML document.
+/// <https://dom.spec.whatwg.org/#dom-node-nodename>
+pub(crate) fn node_name_in(dom: &swb_dom::Document, node: NodeId) -> String {
+    let data = &dom.node(node).data;
+    match data {
+        NodeData::Element(_) => tag_name(dom, node),
+        NodeData::Text(_) if dom.is_cdata_section(node) => "#cdata-section".to_owned(),
+        _ => node_name(data),
+    }
+}
+
 /// Element `tagName`: the qualified name, in ASCII uppercase for an HTML
 /// element of an HTML document.
 /// <https://dom.spec.whatwg.org/#dom-element-tagname>
-fn tag_name(dom: &swb_dom::Document, element: NodeId) -> String {
+pub(crate) fn tag_name(dom: &swb_dom::Document, element: NodeId) -> String {
     match dom.element(element) {
         Some(e) if dom.is_in_xml_document(element) => qualified(&e.name),
         Some(e) => upper_name(e),
@@ -120,7 +134,8 @@ fn tag_name(dom: &swb_dom::Document, element: NodeId) -> String {
     }
 }
 
-/// The qualified name, in ASCII uppercase for an HTML element.
+/// The qualified name, in ASCII uppercase for an element in the HTML
+/// namespace.
 fn upper_name(e: &swb_dom::ElementData) -> String {
     let mut name = qualified(&e.name);
     if e.name.ns == ns!(html) {
@@ -185,8 +200,10 @@ pub(crate) fn string_replace_all_in(
 
 impl g::node::NodeImpl for WebState {
     fn node_type(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u16> {
-        Ok(match dom(cx.rt)?.node(this).data {
+        let dom = dom(cx.rt)?;
+        Ok(match dom.node(this).data {
             NodeData::Element(_) => 1,
+            NodeData::Text(_) if dom.is_cdata_section(this) => 4,
             NodeData::Text(_) => 3,
             NodeData::ProcessingInstruction { .. } => 7,
             NodeData::Comment(_) => 8,
@@ -197,15 +214,23 @@ impl g::node::NodeImpl for WebState {
     }
 
     fn node_name(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-        let dom = dom(cx.rt)?;
-        let data = &dom.node(this).data;
-        Ok(match data {
-            NodeData::Element(_) => tag_name(dom, this),
-            _ => node_name(data),
-        })
+        Ok(node_name_in(dom(cx.rt)?, this))
     }
 
-    fn base_uri(cx: &mut Cx<'_>, _this: NodeId) -> b::Result<String> {
+    /// The base URL of the window's document for every node, but for the
+    /// nodes of an XML document that a script made (`createDocument()`,
+    /// `new Document()`): `about:blank`, as its `URL`.
+    fn base_uri(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let dom = dom(cx.rt)?;
+        let document = dom.node_document(this);
+        if dom.xml_document(document).is_some()
+            && !crate::state::state(cx.rt)?
+                .doc
+                .parsed_documents
+                .contains(&document)
+        {
+            return Ok("about:blank".to_owned());
+        }
         Ok(engine_mut(cx.rt)?.base_url())
     }
 
@@ -490,6 +515,14 @@ fn locate_namespace(dom: &swb_dom::Document, node: NodeId, prefix: Option<&str>)
     let mut current = context_element(dom, node);
     while let Some(el) = current {
         let data = dom.element(el)?;
+        // "If prefix is "xml", then return the XML namespace. If prefix is
+        // "xmlns", then return the XMLNS namespace." The test sits in the
+        // loop, so it holds for every node type that reaches an element.
+        match prefix {
+            Some("xml") => return Some("http://www.w3.org/XML/1998/namespace".to_owned()),
+            Some("xmlns") => return Some(XMLNS_NS.to_owned()),
+            _ => {}
+        }
         if !data.name.ns.is_empty() && data.name.prefix.as_deref() == prefix {
             return Some(data.name.ns.to_string());
         }

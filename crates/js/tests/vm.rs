@@ -2281,7 +2281,8 @@ const CONSOLE: &[(&str, &str)] = &[
         "log 0 object",
     ),
     ("console.log()", ""),
-    // The time of `timeEnd()` is not fixed, so its line is not here.
+    // The methods of the Console Standard. The time of `timeEnd()` is not
+    // fixed, so its line is not here.
     (
         "console.group('a', 1); console.log('b'); console.groupCollapsed(); console.warn('c'); \
          console.groupEnd(); console.dir({x: 1}, {depth: 0}); console.groupEnd(); console.groupEnd(); \
@@ -2304,6 +2305,37 @@ Assertion failed
 Timer 't' does not exist
 Timer 't' already exists
 Trace: x",
+    ),
+    // Every line of a text is indented; `clear()` ends the groups; the
+    // return values are `undefined`; a label that cannot be converted throws.
+    (
+        "console.group(); console.log({a: 'x'.repeat(30), b: 'y'.repeat(30), c: 1}); console.clear(); \
+         console.log('flat'); \
+         const r = ['log', 'dir', 'table', 'group', 'groupEnd', 'count', 'time', 'assert'] \
+             .map((n) => String(console[n]())).join(); console.log(r); \
+         for (const f of ['count', 'countReset', 'time', 'timeLog', 'timeEnd', 'timeStamp']) \
+             try { console[f](Symbol()); } catch (e) { console.log(f, e.name); } \
+         console.group('g'); console.timeLog('nope', 1); console.groupEnd()",
+        "  {
+    a: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    b: 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyy',
+    c: 1
+  }
+flat
+
+
+
+default: 1
+Assertion failed
+undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined
+count TypeError
+countReset TypeError
+time TypeError
+timeLog TypeError
+timeEnd TypeError
+timeStamp TypeError
+g
+  Timer 'nope' does not exist",
     ),
     (
         "console.log(Object.keys({b: 1, a: 2}), [1, 2].map(function (x) { return {v: x}; }))",

@@ -298,7 +298,10 @@ impl g::writable_stream_default_writer::WritableStreamDefaultWriterImpl for WebS
         if ws::close_queued_or_in_flight(cx.rt, stream)? {
             return Err(Exception::type_error(ws::CLOSE_QUEUED));
         }
-        Ok(ws::close(cx.rt, stream)?)
+        let outer = crate::state::state_mut(cx.rt)?.writer_call.replace("close");
+        let promise = ws::close(cx.rt, stream);
+        crate::state::state_mut(cx.rt)?.writer_call = outer;
+        Ok(promise?)
     }
 
     fn release_lock(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
@@ -309,6 +312,9 @@ impl g::writable_stream_default_writer::WritableStreamDefaultWriterImpl for WebS
         if data(cx.rt, this.object)?.stream.is_none() {
             return Err(Exception::type_error(RELEASED_WRITE));
         }
-        Ok(write(cx.rt, this.object, chunk)?)
+        let outer = crate::state::state_mut(cx.rt)?.writer_call.replace("write");
+        let promise = write(cx.rt, this.object, chunk);
+        crate::state::state_mut(cx.rt)?.writer_call = outer;
+        Ok(promise?)
     }
 }

@@ -1,5 +1,6 @@
 //! The fill and stroke styles of the 2D context: the `fillStyle` and
-//! `strokeStyle` members (colors, `CanvasGradient` and `CanvasPattern` objects) and the
+//! `strokeStyle` members (colors, `CanvasGradient` and `CanvasPattern`
+//! objects) and the
 //! `CanvasGradient` interface (HTML "the 2D rendering context",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#fill-and-stroke-styles>).
 
@@ -12,10 +13,10 @@ use swb_js_text::Str16;
 use swb_style::Color;
 
 use super::pattern::pattern_of;
-use super::{ContextData, GRADIENTS_PRUNE, data_of, this_context, with_canvas};
+use super::{ContextData, GRADIENTS_PRUNE, data_of, with_canvas};
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
 use crate::generated as g;
-use crate::state::{WebState, engine_mut};
+use crate::state::WebState;
 
 /// The most entries of the cache of parsed `fillStyle` strings of a
 /// context; a full cache starts over.
@@ -29,7 +30,7 @@ const SHORT_STRING: usize = 64;
 struct GradientData {
     gradient: Rc<Gradient>,
     /// The canvas element that made it (`currentcolor` in a stop is its
-    /// color).
+    /// color), `None` for an `OffscreenCanvas` (black).
     element: Option<NodeId>,
 }
 
@@ -46,17 +47,16 @@ impl GenericData for GradientData {
 // ----- fillStyle -----
 
 /// The fill style of a parsed color: `currentcolor` (alone or in a mix) is
-/// the canvas element's `color` now (black if it has no style).
+/// the canvas element's `color` now (black if it has no style, also for an
+/// `OffscreenCanvas`).
 pub(super) fn fill_of(
     rt: &mut Runtime,
     element: Option<NodeId>,
     color: Color,
 ) -> VmResult<FillStyle> {
-    let current = match (color, element) {
-        (Color::Rgba(_), _) | (_, None) => swb_style::Rgba::BLACK,
-        (_, Some(element)) => engine_mut(rt)?
-            .computed_style(element, None)
-            .map_or(swb_style::Rgba::BLACK, |s| s.color),
+    let current = match color {
+        Color::Rgba(_) => swb_style::Rgba::BLACK,
+        _ => super::element_style(rt, element)?.map_or(swb_style::Rgba::BLACK, |s| s.color),
     };
     let (rgba, text) = swb_style::canvas_color_parts(color, current);
     Ok(FillStyle {
@@ -148,13 +148,15 @@ pub(super) fn set_style(
     call: &NativeCall,
     which: Which,
 ) -> VmResult<NativeReturn> {
+    let interface =
+        super::this_context(rt, call).map_or("CanvasRenderingContext2D", |(_, name)| name);
     b::glue::run(
         rt,
         call,
-        Context::Setter("CanvasRenderingContext2D", which.name()),
+        Context::Setter(interface, which.name()),
         g::DOM_EXCEPTION,
         |rt| {
-            let this = this_context(rt, call)?;
+            let (this, _) = super::this_context(rt, call)?;
             let value = rt.arg(call, 0);
             if let Value::Object(object) = value
                 && rt.implements(value, g::CANVAS_GRADIENT)
@@ -205,13 +207,15 @@ pub(super) fn get_style(
     call: &NativeCall,
     which: Which,
 ) -> VmResult<NativeReturn> {
+    let interface =
+        super::this_context(rt, call).map_or("CanvasRenderingContext2D", |(_, name)| name);
     b::glue::run(
         rt,
         call,
-        Context::Getter("CanvasRenderingContext2D", which.name()),
+        Context::Getter(interface, which.name()),
         g::DOM_EXCEPTION,
         |rt| {
-            let this = this_context(rt, call)?;
+            let (this, _) = super::this_context(rt, call)?;
             let fill = with_canvas(rt, this, |canvas| which.style(canvas.state()).clone())?;
             if let Some(gradient) = &fill.gradient
                 && let Some(object) = data_of(rt, this)?.gradients.get(&gradient.id())

@@ -4,10 +4,14 @@
 //! Each selector of a style rule becomes one [`Rule`]. Rules are put in
 //! buckets by the key of their rightmost compound selector
 //! ([`swb_css::Selector::bucket_key`]): ID, class, local name, or
-//! universal. To find the rules that can match an element, the cascade
-//! looks up the element's ID, classes and local name, plus the universal
-//! bucket. Rules for `::before`, `::after`, `::marker` and `::placeholder`
-//! have their own maps; rules for other pseudo-elements are dropped. The
+//! universal. A class rule goes under the first class of its subject; once
+//! that class holds 16 rules ([`SMALL_BUCKET`]), under the rarest class of
+//! the subject so far (`RuleMap::rarest_class`, M25 step 4, ADR 0067), because
+//! an element that matches has all the classes. To find the rules that can
+//! match an element, the cascade looks up the element's ID, classes and local
+//! name, plus the universal bucket. Rules for `::before`, `::after`, `::marker`
+//! and `::placeholder` have their own maps; rules for other pseudo-elements
+//! are dropped. The
 //! pseudo-elements of `details` get their styles in `style_details_pseudos`
 //! (in the cascade), without rules.
 //!
@@ -207,7 +211,8 @@ impl RuleMap {
     /// The class of a selector's subject with the fewest rules so far, or
     /// `first` while it has few. Some sites put the same class on every
     /// element and in most selectors (`.dir.x1`, `.dir.x2`): under `dir`,
-    /// each element would try all those rules.
+    /// each element would try all those rules. An element that matches the
+    /// selector has all its classes, so any of them finds the rule.
     fn rarest_class<'c>(
         &self,
         first: &'c str,
@@ -225,7 +230,7 @@ impl RuleMap {
         if rules(first) < SMALL_BUCKET {
             return first;
         }
-        // The first of the classes with the least rules.
+        // The first of the classes with the fewest rules.
         classes.min_by_key(|class| rules(class)).unwrap_or(first)
     }
 
@@ -1457,9 +1462,12 @@ mod tests {
     fn a_class_of_all_selectors_does_not_hold_all_rules() {
         for quirks in [swb_dom::QuirksMode::NoQuirks, swb_dom::QuirksMode::Quirks] {
             let mut stylist = Stylist::new(quirks);
-            let rule = |i| format!(".Dir.x{i}{{left:{i}px}}p .Dir.x{i}:hover{{top:0}}");
-            let css = (0..500).map(rule).collect::<Vec<_>>().concat();
-            let base = Url::parse("https://example.com/").unwrap();
+            let mut css = String::new();
+            for i in 0..500 {
+                let rules = format!(".Dir.x{i}{{left:{i}px}}p .Dir.x{i}:hover{{top:0}}");
+                css.push_str(&rules);
+            }
+            let base = Url::parse("https://example.com/").expect("url");
             stylist.add_author_sheet(&parse_stylesheet(&css), &base);
             let classes = &stylist.element_rules.classes;
             let largest = classes.values().map(Vec::len).max();

@@ -152,26 +152,31 @@ pub(crate) fn deliver(rt: &mut Runtime) -> Result<(), ScriptError> {
         }
         let callback = data.callback;
         let entries = std::mem::take(&mut data.queue);
+        // Only the first delivery after `observe` has the count (measured in
+        // Chromium 148: the options of later calls are `{}`).
         let report = std::mem::take(&mut data.report_dropped);
-        let dropped = if report {
-            state(rt).map_err(task_error)?.dropped_resources()
-        } else {
-            0
-        };
+        let sees_resources = data.kinds.contains(&EntryKind::Resource);
+        let dropped = report.then(|| {
+            if sees_resources {
+                state(rt).map_or(0, WebState::dropped_resources)
+            } else {
+                0
+            }
+        });
         call_callback(rt, observer, callback, entries, dropped)?;
         crate::event_loop::microtask_checkpoint(rt)?;
     }
     Ok(())
 }
 
-/// Calls the callback of an observer: `callback(list, observer, { droppedEntriesCount: 0 })`
+/// Calls the callback of an observer: `callback(list, observer, options)`
 /// with the observer as `this`. An exception is reported.
 fn call_callback(
     rt: &mut Runtime,
     observer: Gc<Object>,
     callback: Gc<Object>,
     entries: Vec<Gc<Object>>,
-    dropped: u32,
+    dropped: Option<u32>,
 ) -> Result<(), ScriptError> {
     let made = (|| {
         let realm = crate::state::doc_realm(rt)?;
@@ -180,12 +185,14 @@ fn call_callback(
         b::keep(rt, Value::Object(list));
         let options = rt.new_plain_object(realm)?;
         b::keep(rt, Value::Object(options));
-        b::to_js::dictionary_member(
-            rt,
-            options,
-            "droppedEntriesCount",
-            Value::number(f64::from(dropped)),
-        )?;
+        if let Some(dropped) = dropped {
+            b::to_js::dictionary_member(
+                rt,
+                options,
+                "droppedEntriesCount",
+                Value::number(f64::from(dropped)),
+            )?;
+        }
         swb_js::VmResult::Ok((list, options))
     })();
     let (list, options) = made.map_err(task_error)?;
@@ -266,7 +273,7 @@ impl g::performance_observer::PerformanceObserverImpl for WebState {
                 }
                 let data = observer_of(cx.rt, this)?;
                 data.form = Form::EntryTypes;
-                data.report_dropped = kinds.contains(&EntryKind::Resource);
+                data.report_dropped = true;
                 data.kinds = kinds;
                 register(cx.rt, this)
             }
@@ -285,7 +292,7 @@ impl g::performance_observer::PerformanceObserverImpl for WebState {
                 };
                 let data = observer_of(cx.rt, this)?;
                 data.form = Form::Type;
-                data.report_dropped |= kind == EntryKind::Resource;
+                data.report_dropped = true;
                 if !data.kinds.contains(&kind) {
                     data.kinds.push(kind);
                 }

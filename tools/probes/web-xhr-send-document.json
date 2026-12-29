@@ -1,0 +1,24 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "send-document",
+   "html": "<!DOCTYPE html><html><head><title>Main</title></head><body><p id=a>x</p></body></html>",
+   "resources": {
+    "sink.txt": {
+     "text": "ok",
+     "content_type": "text/plain"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst send = (doc, hdr) => new Promise((r) => { const x = new XMLHttpRequest(); x.open('POST', 'sink.txt'); if (hdr) x.setRequestHeader('Content-Type', hdr); x.onloadend = r; x.send(doc); });\nconst P = (s, t) => new DOMParser().parseFromString(s, t);\nawait send(document);\nawait send(document.implementation.createHTMLDocument('T'));\nawait send(P('<a xmlns:p=\\\"urn:p\\\"><p:b>t</p:b><![CDATA[c]]></a>', 'application/xml'));\nawait send(P('<html xmlns=\\\"http://www.w3.org/1999/xhtml\\\"><body><br/></body></html>', 'application/xhtml+xml'));\nawait send(P('<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"/>', 'image/svg+xml'));\nawait send(P('<a/>', 'application/xml'), 'text/x-custom');\nawait send(new Document());\nawait send(P('<!DOCTYPE html><title>\u00e9</title><p>\\u00e9&amp;</p>', 'text/html'));\nconst log = await (await fetch('__log')).json();\nreturn log.filter(e => e.method === 'POST').map(e => [e.headers['content-type'], e.body]);\n})()"
+    }
+   ]
+  }
+ ]
+}

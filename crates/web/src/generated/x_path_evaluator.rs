@@ -18,8 +18,8 @@ pub trait XPathEvaluatorImpl: b::Host {
     /// `object createNSResolver(any nodeResolver)`.
     fn create_ns_resolver(cx: &mut b::Cx<'_>, this: b::Platform, node_resolver: swb_js::Value) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
-    /// `XPathResult evaluate(DOMString expression, any contextNode, optional XPathNSResolver? resolver, optional unsigned short type, optional XPathResult? result)`.
-    fn evaluate(cx: &mut b::Cx<'_>, this: b::Platform, expression: String, context_node: swb_js::Value, resolver: Option<super::types::XPathNSResolver>, type_: u16, result: Option<b::Platform>) -> b::Result<swb_js::Gc<swb_js::Object>>;
+    /// `XPathResult evaluate(DOMString expression, any contextNode, optional XPathNSResolver? resolver, optional unsigned short type, optional object? result)`.
+    fn evaluate(cx: &mut b::Cx<'_>, this: b::Platform, expression: String, context_node: swb_js::Value, resolver: Option<super::types::XPathNSResolver>, type_: u16, result: Option<swb_js::Gc<swb_js::Object>>) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
 }
 
@@ -67,7 +67,7 @@ fn op_evaluate<H: XPathEvaluatorImpl>(rt: &mut swb_js::Runtime, call: &swb_js::N
         let v = rt.arg(call, 3);
         let a3 = if v.is_undefined() { 0 } else { b::convert::unsigned_short(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(3))? };
         let v = rt.arg(call, 4);
-        let a4 = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::platform(rt, v, super::X_PATH_RESULT, "XPathResult").map(Some) }).map_err(|e| e.argument(4))? };
+        let a4 = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::object(v).map(Some) }).map_err(|e| e.argument(4))? };
         let result = <H as XPathEvaluatorImpl>::evaluate(&mut b::Cx::new(rt, call, super::X_PATH_EVALUATOR), this, a0, a1, a2, a3, a4)?;
         Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
     })

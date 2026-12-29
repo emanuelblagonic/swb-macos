@@ -1,5 +1,5 @@
 //! The gradients whose pixels swb computes itself (radial, conic): one type
-//! for the drawing code (`gradient_layer.rs`, `border_image.rs`).
+//! for the drawing code (`gradient_layer.rs`).
 
 use swb_style::Rgba;
 use tiny_skia::Pixmap;

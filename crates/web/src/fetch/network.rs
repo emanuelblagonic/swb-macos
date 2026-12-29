@@ -28,11 +28,11 @@
 //!   later one in a task of its own, so that two runs give the same order of
 //!   tasks.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use swb_js::{Gc, Object, Runtime, Tracer, VmResult};
-use swb_net::{BodyEnd, BodyOutcome, Incoming, Reservation, Taken};
+use swb_net::{BodyEnd, Incoming, Reservation, Taken};
 
 use crate::event_loop::Task;
 use crate::performance::resource::ResourceLoad;
@@ -119,8 +119,6 @@ struct Entry {
     queued: bool,
     /// The body is staged (virtual time): each task shows one part.
     staged: bool,
-    /// The resource entry that the end of the body makes.
-    load: Option<ResourceLoad>,
 }
 
 /// The open bodies of a runtime: see the module comment.
@@ -130,9 +128,41 @@ pub(crate) struct Bodies {
     open: HashMap<u64, Entry>,
     /// The page time of the last collection for a request that did not fit.
     last_collection: Option<f64>,
+    /// The resource entries that the bodies owe: a body makes its entry when
+    /// the page has read it to its end (measured in Chromium 148: a `fetch()`
+    /// whose body nobody reads has none). By body, with the document that
+    /// made the request.
+    owed: HashMap<u64, (DocKey, ResourceLoad)>,
+    /// The bodies of `owed` in the order in which they came, for
+    /// [`Bodies::owe`]; it can hold bodies that left `owed`.
+    owed_order: VecDeque<u64>,
 }
 
+/// The most resource entries that unread bodies owe. Past it the oldest goes:
+/// a page that leaves bodies unread (a poll that reads only `ok`) keeps the
+/// entries of the bodies that it reads later.
+const MAX_OWED: usize = 4096;
+
 impl Bodies {
+    /// Notes the entry that body `tag` owes until the page reads it to its
+    /// end ([`read_to_end`]). A body can leave the table of open bodies
+    /// before the page reads it (it arrived whole), so only the bound
+    /// removes the entries of bodies that are never read.
+    fn owe(&mut self, tag: u64, doc: DocKey, load: ResourceLoad) {
+        while self.owed.len() >= MAX_OWED {
+            let Some(oldest) = self.owed_order.pop_front() else {
+                break;
+            };
+            self.owed.remove(&oldest);
+        }
+        if self.owed_order.len() >= 2 * MAX_OWED {
+            let owed = &self.owed;
+            self.owed_order.retain(|tag| owed.contains_key(tag));
+        }
+        self.owed.insert(tag, (doc, load));
+        self.owed_order.push_back(tag);
+    }
+
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
         for entry in self.open.values() {
             for waiter in &entry.waiters {
@@ -175,16 +205,16 @@ pub(crate) fn open(
     load: Option<ResourceLoad>,
 ) -> VmResult<NetBody> {
     let tag = insert(rt, &incoming, false)?;
-    if let Some(entry) = state_mut(rt)?.bodies.open.get_mut(&tag) {
-        entry.load = load;
+    if let Some(load) = load {
+        let app = state_mut(rt)?;
+        let doc = app.doc.key;
+        app.bodies.owe(tag, doc, load);
     }
     // What came before the body joined the table set the news without a
     // look that could clear it: clear it now, so that the next part signals
     // again (its readers look at the body directly first).
     incoming.take_news();
     let cursor = incoming.open_cursor();
-    // A short body may be there already, with no wake-up to come.
-    record_ended(rt)?;
     Ok(NetBody {
         incoming,
         cursor,
@@ -192,36 +222,25 @@ pub(crate) fn open(
     })
 }
 
-/// Makes the resource entries of the bodies that ended.
-fn record_ended(rt: &mut Runtime) -> VmResult<()> {
-    let app = state_mut(rt)?;
-    let ended: Vec<(DocKey, ResourceLoad, Option<BodyOutcome>)> = app
-        .bodies
-        .open
-        .values_mut()
-        .filter(|entry| entry.load.is_some() && entry.incoming.is_done())
-        .filter_map(|entry| {
-            let load = entry.load.take()?;
-            Some((entry.doc, load, entry.incoming.outcome()))
-        })
-        .collect();
-    for (doc, mut load, outcome) in ended {
-        if let (Some(outcome), Some(timing)) = (outcome, load.timing.as_mut()) {
-            timing.response_end = outcome.end;
-            if let (Some(details), Some((coded, decoded))) =
-                (timing.details.as_mut(), outcome.sizes)
-            {
-                details.encoded_size = coded;
-                details.decoded_size = decoded;
-            }
+/// The page read the body `tag` to its end: the resource entry that the body
+/// owes, with the sizes and the end time that the thread noted
+/// ([`Incoming::outcome`]).
+pub(crate) fn read_to_end(rt: &mut Runtime, tag: u64, incoming: &Incoming) -> VmResult<()> {
+    let Some((doc, mut load)) = state_mut(rt)?.bodies.owed.remove(&tag) else {
+        return Ok(());
+    };
+    if let (Some(outcome), Some(timing)) = (incoming.outcome(), load.timing.as_mut()) {
+        timing.response_end = outcome.end;
+        if let (Some(details), Some((coded, decoded))) = (timing.details.as_mut(), outcome.sizes) {
+            details.encoded_size = coded;
+            details.decoded_size = decoded;
         }
-        // The entry belongs to the document that made the request.
-        let entered = crate::state::switch_if_other(rt, doc)?;
-        let recorded = crate::performance::resource::record(rt, load);
-        crate::state::leave(rt, entered);
-        recorded?;
     }
-    Ok(())
+    // The entry belongs to the document that made the request.
+    let entered = crate::state::switch_if_other(rt, doc)?;
+    let recorded = crate::performance::resource::record(rt, load);
+    crate::state::leave(rt, entered);
+    recorded
 }
 
 /// The reader of `incoming` for an owner that looks at the body itself, outside
@@ -280,7 +299,6 @@ fn insert(rt: &mut Runtime, incoming: &Arc<Incoming>, staged: bool) -> VmResult<
             waiters: Vec::new(),
             queued: false,
             staged,
-            load: None,
         },
     );
     Ok(tag)
@@ -324,7 +342,6 @@ pub(crate) fn wait(rt: &mut Runtime, tag: u64, waiter: Waiter) -> VmResult<bool>
 /// news and a waiting reader. Bodies that are done and that nobody waits
 /// for leave the table.
 pub(crate) fn poll(rt: &mut Runtime) -> VmResult<()> {
-    record_ended(rt)?;
     let mut due = Vec::new();
     {
         let bodies = &mut state_mut(rt)?.bodies;
@@ -348,8 +365,6 @@ pub(crate) fn poll(rt: &mut Runtime) -> VmResult<()> {
 /// The task of the body `tag`: a staged body shows its next part; the
 /// waiting readers get what is there.
 pub(crate) fn run_task(rt: &mut Runtime, tag: u64) -> VmResult<()> {
-    // Before the waiting readers: a `text()` that resolves sees the entry.
-    record_ended(rt)?;
     let (waiters, staged, incoming) = {
         let app = state_mut(rt)?;
         let Some(entry) = app.bodies.open.get_mut(&tag) else {
@@ -431,5 +446,51 @@ pub(crate) const NETWORK_ERROR: &str = "network error";
 pub(crate) fn log_end(end: &BodyEnd) {
     if let BodyEnd::Failed(reason) = end {
         log::debug!("a fetch() body failed: {reason}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load(name: &str) -> ResourceLoad {
+        ResourceLoad {
+            name: name.to_owned(),
+            initiator: "fetch",
+            start: 0.0,
+            render_blocking: false,
+            timing: None,
+        }
+    }
+
+    #[test]
+    fn unread_bodies_give_their_place_to_new_ones() {
+        let mut bodies = Bodies::default();
+        // A poll that never reads its bodies, then one body that the page reads.
+        for tag in 0..MAX_OWED as u64 + 100 {
+            bodies.owe(tag, 0, load("unread"));
+        }
+        let last = MAX_OWED as u64 + 100;
+        bodies.owe(last, 0, load("read"));
+        assert_eq!(bodies.owed.len(), MAX_OWED);
+        assert_eq!(
+            bodies.owed.get(&last).map(|(_, l)| l.name.as_str()),
+            Some("read")
+        );
+        // The oldest went first.
+        assert!(!bodies.owed.contains_key(&0));
+        assert!(bodies.owed.contains_key(&(last - 1)));
+    }
+
+    #[test]
+    fn the_order_of_owed_bodies_stays_bounded_when_the_page_reads_them() {
+        let mut bodies = Bodies::default();
+        for tag in 0..10 * MAX_OWED as u64 {
+            bodies.owe(tag, 0, load("read"));
+            // The page reads each body to its end.
+            bodies.owed.remove(&tag);
+        }
+        assert!(bodies.owed.is_empty());
+        assert!(bodies.owed_order.len() <= 2 * MAX_OWED);
     }
 }

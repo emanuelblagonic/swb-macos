@@ -544,13 +544,8 @@ slots of P and R (every side table keyed by `NodeId` would have to move).
 
 ### 9. Scope, departures and the API around it
 
-- **Customized built-in elements** (`extends`, `is`): done later, see ADR 0173
-  section 2. At first out of scope. Chromium
-  supports them (measured: `extends: 'p'` works). swb runs `define`'s
-  checks of `extends` with Chromium's messages for an invalid value, and
-  for a valid one throws `NotSupportedError` with the text `Customized
-  built-in elements are not supported` (open question 1). `is` in
-  `createElement` options and the `is` attribute stay ignored.
+- **Customized built-in elements** (`extends`, `is`): out of scope here;
+  done later (M26 step 5, "Amendment: M26 step 5" below).
 - **Scoped registries** (`new CustomElementRegistry()`, `initialize`,
   `customElementRegistry`, the `customElementRegistry` option of
   `createElement` and `attachShadow`): out of scope; the constructor is
@@ -559,10 +554,8 @@ slots of P and R (every side table keyed by `NodeId` would have to move).
 - **`ElementInternals` and `attachInternals`, `formAssociated`,
   `disabledFeatures`, `CustomStateSet` (`:state()`)**: GitHub uses none of
   them (measured: 0 calls, no static). `define` reads `disabledFeatures` and
-  `formAssociated` and the form callbacks in Chromium's order and keeps the
-  flags, but swb has no `attachInternals`, so feature detection answers
-  "absent", and a form-associated custom element is not a form control
-  (backlog: "form-associated custom elements and `ElementInternals`"). The
+  `formAssociated` and the form callbacks in Chromium's order. Done later
+  (M26 step 5, "Amendment: M26 step 5" below). The
   disable-shadow flag is checked at an upgrade with feature 5's
   `attachShadow`.
 - **`connectedMoveCallback`**: read at `define`, never called (swb has no
@@ -1519,3 +1512,100 @@ read and the tests in the sink, and a different inlining of html5ever's
 tokenizer and tree builder around the new token sink type. A first version
 resolved the handle in `elem_name` (+2.6 % for the parse of Wikipedia); the
 recorded insertion's test is inline, its body out of line.
+
+## Amendment: M26 step 5 (2026-12-27): customized built-in elements and `ElementInternals`
+
+The fork swb-macos (ADR 0173 there) had both; swb took its code and measured every
+behaviour again in Chromium 148 (`tools/probes/dom-custom-built-ins.json`,
+`crates/engine/tests/dom_custom_built_ins.rs`). This amendment replaces the bullets of section 9
+that left them out.
+
+**Customized built-in elements.** `define(name, ctor, { extends })` takes `extends` (null is no
+value) with the checks of Chromium: a valid custom element name, or an element name whose
+interface is `HTMLUnknownElement`, throws `NotSupportedError`. The definition has the local name
+that it extends (`Definition::extends`); its `name` is the `is` value. "Look up a custom element
+definition" finds a definition by the local name (autonomous) or by the `is` value together with
+the local name.
+
+- The `is` value is kept beside the node, in a table of the arena (`Document::is_value`;
+  `swb-dom` `custom.rs`), not in the attribute: few elements have one. It comes from the `is`
+  attribute of the parser's token, from the `is` option of `createElement()` and
+  `createElementNS()` (a string in the place of the options means nothing), and it goes with
+  clones, `importNode()`, fragments of `innerHTML`, adoption and moves between arenas. It does
+  not change afterwards, also when the attribute does. A copy that is made with the clone steps
+  has it. An HTML element with an `is` value starts `undefined` whatever its name, so
+  `:defined` is false until a definition upgrades it.
+- `outerHTML` and the serializer write the value as `is="…"` first among the attributes when
+  the element has no `is` attribute (measured: Chromium puts it before the others).
+- "Create an element" for a definition that extends makes the element with the interface of its
+  local name, then upgrades it at once (synchronous flag) or, for the parser, as for autonomous
+  elements (section 8: the defined names of the document are a map from the name to the
+  extended local name, `Document::defines_element`). The constructor checks that its base class
+  is the interface of the local name (`Illegal constructor: localName does not match the HTML
+  element interface`).
+- `customElements.upgrade()`, `whenDefined()`, `getName()` and `get()` work with the names of
+  customized built-in elements; a definition that extends does not take part in forms
+  (`formAssociated` is ignored for it), and `attachInternals()` throws for it (Chromium).
+
+**`ElementInternals`.** `attachInternals()` is on `HTMLElement`; `ElementInternals` has
+`form`, `labels`, `willValidate`, `validity`, `validationMessage`, `checkValidity()`,
+`reportValidity()`, `setFormValue()`, `setValidity()`, `shadowRoot`, `states` and the ARIA
+members as plain values (`null` until set; no element references: `ariaControlsElements` and
+the like are left out, as in `aria.idl`). The IDL is `element-internals.idl`.
+
+- What an element keeps is in the DOM arena (`swb_dom::ElementInternals`, `internals.rs`), in
+  a table beside the nodes: the `attached` flag, the custom states, the validity flags
+  (bit `i` is member `i` of `ValidityStateFlags`), the message and the ARIA values. The
+  submission value is in the engine (`forms/custom.rs`) because forms read it. The objects
+  (`ElementInternals`, `CustomStateSet`) only name their element and are `[SameObject]` slots
+  that move with a node into another document (`state/moved.rs`).
+- Limits (what a page can store): 4,096 states and 1 MiB of text per element and 64 MiB of text
+  per arena; a change over a limit is dropped with a warning, and an element that comes from
+  another arena loses its texts if the arena is full. Submission values: 64 MiB per document
+  with a running total; at the limit the elements outside the document lose theirs, and if
+  that is not enough `setFormValue()` ends the task like the other limits of scripts. The
+  value of a script-held element that is not inserted yet counts as "outside the document":
+  it can be dropped, and `setFormValue()` then reads back nothing. A `FormData` value over
+  the limit ends the task before its bytes are copied (the sizes are summed first).
+- A change of the children in a tree outside the document costs no walk of the subtree when
+  it holds no form-associated element: the document keeps the set of its upgraded
+  form-associated elements, and the sink walks up from them, in turn with a doubling budget
+  against the walk of the subtree. A page can build a deep detached tree bottom-up.
+- Form-associated custom elements (`static formAssociated`): the element data have a flag
+  (`ElementData::is_form_associated`) that the constructor's upgrade sets. The form owner
+  (`form` attribute, nearest `form` ancestor), listed and labelable element lists,
+  `:disabled` and `:enabled` (the attribute `disabled` or a disabled fieldset ancestor),
+  `:valid`/`:invalid`, `FormData`, the entry list of a submission (the value under the element's
+  `name`; a `FormData` value adds its entries as they are), constraint validation (an invalid
+  element blocks `requestSubmit()` and `checkValidity()` of its form, fires `invalid`) and
+  `reset()` work as for the built-in controls. `readonly` and `datalist` bar an element from
+  validation.
+- The callbacks `formAssociatedCallback`, `formDisabledCallback` and `formResetCallback`
+  (`formStateRestoreCallback` is read, never called: swb restores no form state). The mutation
+  sink (`custom_elements/forms.rs`) keeps the form owner and the disabled state that each
+  element last had and computes them again for the elements that a change can concern: the
+  nodes that came or went, the elements whose `form` attribute names one of the ids that
+  came or went (an index by the hash of the attribute value), and the controls below a
+  fieldset whose `disabled` changed. The cost of a change does not grow with the number of
+  custom elements (unit test `many_controls_are_linear`; hostile case
+  `ce-internals-100000-form-controls-with-changes`). The order of the callbacks is measured in
+  Chromium 148: the elements below a node that came or went get `formAssociatedCallback`
+  after `disconnectedCallback` and `connectedCallback`; the elements that name a form that came
+  or went through their `form` attribute get it before them; the form callback comes before
+  the disabled callback.
+- `:state(<ident>)` (`PseudoClass::CustomState`; `swb-css`): the element matches if its
+  `states` has the string. A change of the states restyles like a change of `:defined`
+  (a dependency on the `DEFINED` state); `CSS.supports('selector(:state(x))')` is true;
+  the legacy `:--x` form is not accepted (Chromium 148).
+
+**Departures from Chromium 148** (`DEPARTURES` of the test): `define()` with `extends` of
+`fencedframe` or `geolocation` throws, because swb has no such interfaces; `formStateRestoreCallback`
+is never called; `reportValidity()` shows no bubble; the values of the ARIA members are not read
+by swb's own accessibility code (it has none).
+
+Section 12's list of tests gains `dom_custom_built_ins.rs` (the probe file
+`dom-custom-built-ins.json`: the fork's two pages and the cases `submit-log`, `form-callbacks`,
+`state-selector`, `define-extends`, `is-values` and `moved-internals`), the unit tests of
+`swb-dom` (`internals.rs`, `custom.rs`), `swb-css` (`:state()` parse and serialization),
+`custom_elements/forms.rs`, `forms/custom.rs` (the entry list, the totals), and the hostile cases
+of `hostile_cases/custom_internals.py`.

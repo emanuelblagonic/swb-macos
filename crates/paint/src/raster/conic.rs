@@ -3,7 +3,7 @@
 //! gradient (`radial.rs`), each pixel computes its color from its center: the
 //! angle around the gradient center, clockwise from the top and from the
 //! `from` angle, is the position on the stop list (`ramp.rs`), which is in
-//! turns. Hard stops are not anti-aliased, as in Chrome 159 (measured: pie
+//! turns. Hard stops are not anti-aliased, as in Chromium 148 (measured: pie
 //! charts in `tools/probes/css-conic-gradient.json`).
 //!
 //! The canvas has its own conic gradient (`swb_canvas`): it interpolates

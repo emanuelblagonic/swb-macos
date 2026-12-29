@@ -217,11 +217,20 @@ impl Toolbar {
         find.is_some_and(|find| find.text.keep_composed()) || in_address
     }
 
-    /// The caret of the focused field of the browser, in CSS px of the window
-    /// (macOS).
-    pub(super) fn caret_area(&self, fonts: &mut FontContext, width: f32) -> Option<Rect> {
-        if self.focused {
+    /// The caret of the focused field of the browser in CSS px of the window,
+    /// for the window of an input method; `button` is true while the zoom
+    /// button shows.
+    pub(super) fn caret_area(
+        &self,
+        fonts: &mut FontContext,
+        width: f32,
+        button: bool,
+    ) -> Option<Rect> {
+        if self.focused && BROWSER_UI {
             return Some(chrome::address_caret(&self.address, fonts, width));
+        }
+        if self.focused {
+            return Some(self.address_caret(fonts, width, button));
         }
         let find = self.find.as_ref().filter(|find| find.focused)?;
         Some(find.caret(fonts, width))
@@ -271,6 +280,16 @@ impl Toolbar {
         }
         let visible = text_clip(width, button).width - FIELD_PADDING / 2.0 - FIELD_PADDING;
         (line.x_at(self.address.cursor()) + 2.0 - visible).max(0.0)
+    }
+
+    /// The caret of the address field in CSS px of the window; `button` is true
+    /// while the zoom button shows.
+    fn address_caret(&self, fonts: &mut FontContext, width: f32, button: bool) -> Rect {
+        let field = field_rect(width);
+        let line = shape_line(fonts, self.address.text(), UI_FONT_SIZE);
+        let x = field.x + FIELD_PADDING + line.x_at(self.address.cursor())
+            - self.text_scroll(&line, width, button);
+        Rect::new(x.round(), field.y + 7.0, 1.0, field.height - 14.0)
     }
 
     /// Moves the cursor of the address field to the character nearest to

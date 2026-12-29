@@ -161,7 +161,7 @@ fn reply(url: &Url, status: u16, headers: Vec<(String, String)>, body: Vec<u8>) 
 
 impl Fetcher for Sim {
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
-        if matches!(request.url.scheme(), "data" | "about") {
+        if matches!(request.url.scheme(), "data" | "about" | "blob") {
             return swb_net::NetworkFetcher::new().fetch(request);
         }
         let host = request.url.host_str().unwrap_or("");
@@ -424,12 +424,6 @@ const XHR_DEPARTURES: &[Departure] = &[
     ),
     (
         "response-types",
-        6,
-        r#"["readystatechange:1:0:undefined/undefined!Event","loadstart:1:0:0/0","readystatechange:2:200:undefined/undefined!Event","readystatechange:3:200:undefined/undefined!Event","progress:3:200:21/21c","readystatechange:4:200:undefined/undefined!Event","load:4:200:21/21c",["[object Null]",null,null],"loadend:4:200:21/21c"]"#,
-        "`responseXML` of an XML response is `null`: the XML parser of ADR 0182 is not used for responses yet",
-    ),
-    (
-        "response-types",
         10,
         r#"["readystatechange:1:0:undefined/undefined!Event","loadstart:1:0:0/0","readystatechange:2:200:undefined/undefined!Event","readystatechange:3:200:undefined/undefined!Event","progress:3:200:5/5c","readystatechange:4:200:undefined/undefined!Event","load:4:200:5/5c",[3],"loadend:4:200:5/5c"]"#,
         "an odd trailing byte of a UTF-16 text is a replacement character in swb (`encoding_rs`); Chromium drops it",
@@ -448,7 +442,7 @@ const IMAGE_DEPARTURES: &[Departure] = &[
         "new-image",
         10,
         r#"["alt,src,srcset,sizes,crossOrigin,useMap,isMap,width,height,naturalWidth,naturalHeight,complete,currentSrc,x,y,referrerPolicy,decoding,loading,fetchPriority,name,lowsrc,align,hspace,vspace,longDesc,border,decode,constructor"]"#,
-        "the generator sorts the members of the IDL and lacks the non-standard members of Chromium",
+        "the generator keeps the order of the IDL files and lacks the non-standard members of Chromium (`browsingTopics`, `attributionSrc`, `sharedStorageWritable`); the obsolete members since M26 step 1, `x` and `y` since step 6",
     ),
     (
         "parser-sheets",
@@ -475,8 +469,8 @@ const BLOB_DEPARTURES: &[Departure] = &[
     (
         "blob-urls",
         2,
-        r#"["error","error"]"#,
-        "the image loader of the engine has no `blob:` scheme: an `img` with a Blob URL fails (backlog)",
+        r#"["load:12x8","load"]"#,
+        "an element that sets a revoked Blob URL gets the image that another element loaded from it: swb shares the decoded image of a URL (Chromium: an error; ADR 0065)",
     ),
 ];
 
@@ -638,8 +632,8 @@ const MODULE_GRAPH_DEPARTURES: &[Departure] = &[
 ];
 
 const SCOPED_REGISTRIES: &str = "swb has no scoped custom element registries (no \
-     `CustomElementRegistry` constructor, no `initialize`, no `customElementRegistry`) and \
-     no `moveBefore` (ADR 0035 section 9; backlog)";
+     `CustomElementRegistry` constructor, no `initialize`, no `customElementRegistry`) and no \
+     `moveBefore` (ADR 0035 section 9; backlog)";
 
 const STYLE_NOOP: &str = "Chromium calls `attributeChangedCallback('style', current, current)` for a \
      write to `style` that changes nothing (an invalid value, an empty value, `removeProperty` of \
@@ -706,8 +700,8 @@ const PARSER_PAUSE: &str = "the parser pauses for custom element reactions only 
      token (ADR 0035 \"4c implementation notes\")";
 
 const STEPS: &str = "the case has input steps: it runs in `crates/automation/tests/real_input.rs`";
-const DECLARATIVE: &str = "backlog (ADR 0036 section 10): declarative shadow roots and the \
-     serialization of roots (`getHTML`, `setHTMLUnsafe`, `parseHTMLUnsafe`)";
+const DECLARATIVE: &str = "backlog (ADR 0036 section 10): the parser of the page makes no \
+     declarative shadow roots (`setHTMLUnsafe` and `parseHTMLUnsafe` do, M26 step 6)";
 
 const LAYER_HISTORY: &str = "Chromium keeps the cascade layer order of the previous style \
      update while no layer with style rules appears that the update before did not have, also \
@@ -724,10 +718,9 @@ const SHADOW_DEPARTURES: &[Departure] = &[
         1,
         r#""activeElement,adoptedStyleSheets,clonable,constructor,delegatesFocus,elementFromPoint,elementsFromPoint,fullscreenElement,getAnimations,getHTML,host,innerHTML,mode,onslotchange,pointerLockElement,serializable,setHTMLUnsafe,slotAssignment,styleSheets""#,
         "`ShadowRoot` lacks the members that ADR \
-         0036 section 9 leaves out of M10 \
-         (`setHTML`, `getSelection`, \
+         0036 section 9 leaves out (`setHTML`, `getSelection`, \
          `pictureInPictureElement`, \
-         `customElementRegistry`)",
+         `customElementRegistry`); `getHTML` and `setHTMLUnsafe` came with M26 step 6",
     ),
     (
         "api-surface",
@@ -892,13 +885,15 @@ const TOP_LAYER_DEPARTURES: &[Departure] = &[
         "api-surface",
         3,
         r#""HTMLButtonElement:popoverTargetElement/popoverTargetAction/command/commandForElement HTMLInputElement:popoverTargetElement/popoverTargetAction""#,
-        "`interestForElement` is backlog (ADR 0037 section 11: no target uses it)",
+        "`interestForElement` is backlog (ADR 0037 section 11: no target uses it; M26 step 5b \
+         added `command` and `commandForElement`)",
     ),
     (
         "api-surface",
         4,
         r#""function,function,undefined,constructor/newState/oldState/source,0,0,0,0,0,0,1""#,
-        "the `CloseWatcher` interface is backlog (ADR 0037 section 11: no target uses it)",
+        "the `CloseWatcher` interface is backlog (ADR 0037 section 11: no target uses it; \
+         M26 step 5b added `CommandEvent`)",
     ),
     (
         "api-surface",

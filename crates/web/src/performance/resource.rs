@@ -7,9 +7,10 @@
 //! when its response is there. A request that failed has its name, initiator
 //! and times only; so has a response of another origin without
 //! `Timing-Allow-Origin` (the loader, `swb_net::Timing`, holds nothing more
-//! back than that). Measured in Chromium 159: a 404 is a response like any
-//! other, an entry exists when `load` or `error` of its element fires, and
-//! the entry of a `fetch()` when its body has arrived.
+//! back than that). Measured in Chromium 148: a 404 is a response like any
+//! other (a script or style sheet of a 404 has the sizes 0), an entry exists
+//! when `load` or `error` of its element fires, and the entry of a `fetch()`
+//! when the page has read its body to the end.
 //!
 //! swb's transport does not say when it looked up a name or opened a
 //! connection: the entry has the values that Chromium has for a reused
@@ -18,8 +19,8 @@
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use swb_js::{Gc, Object, Runtime, Value, VmResult};
-use swb_net::{CacheUse, Timing};
+use swb_js::{Gc, GenericData, Object, Runtime, Tracer, Value, VmResult};
+use swb_net::{CacheUse, ServerTiming, Timing};
 
 use super::{EntryData, EntryKind, PerfState};
 use crate::bindings::{self as b, Cx};
@@ -74,6 +75,7 @@ pub(super) struct ResourceData {
     pub(super) render_blocking: bool,
     pub(super) content_type: String,
     pub(super) content_encoding: String,
+    pub(super) server_timing: Vec<ServerTiming>,
 }
 
 /// The data of the entry of `load`, whose response was there at the page
@@ -129,6 +131,7 @@ fn data_of(rt: &Runtime, load: &ResourceLoad, now: f64) -> b::Result<(f64, Resou
             CacheUse::Validated => HEADER_BYTES,
             CacheUse::Network => details.encoded_size + HEADER_BYTES,
         };
+        data.server_timing.clone_from(&details.server_timing);
     }
     Ok((start, data))
 }
@@ -254,51 +257,133 @@ pub(super) fn of(rt: &Runtime, this: crate::bindings::Platform) -> Option<Rc<Res
 }
 
 /// The members of a resource entry beyond the four of every entry, as
-/// `toJSON` lists them.
+/// `toJSON` lists them (in the order of Chromium 148).
 pub(super) fn members(cx: &mut Cx<'_>, object: Gc<Object>, data: &ResourceData) -> b::Result<()> {
+    let blocking = if data.render_blocking {
+        "blocking"
+    } else {
+        "non-blocking"
+    };
     let strings = [
         ("initiatorType", data.initiator),
         ("deliveryType", data.delivery_type),
         ("nextHopProtocol", data.protocol),
-        (
-            "renderBlockingStatus",
-            if data.render_blocking {
-                "blocking"
-            } else {
-                "non-blocking"
-            },
-        ),
+        ("renderBlockingStatus", blocking),
         ("contentType", &data.content_type),
         ("contentEncoding", &data.content_encoding),
     ];
     for (key, text) in strings {
-        let value = b::to_js::string(cx.rt, text)?;
-        b::to_js::dictionary_member(cx.rt, object, key, value)?;
+        member(cx, object, key, Member::Text(text))?;
     }
-    let numbers = [
-        ("workerStart", 0.0),
-        ("redirectStart", data.redirect_start),
-        ("redirectEnd", data.redirect_end),
-        ("fetchStart", data.fetch_start),
-        ("domainLookupStart", data.connection),
-        ("domainLookupEnd", data.connection),
-        ("connectStart", data.connection),
-        ("secureConnectionStart", data.secure_connection_start),
-        ("connectEnd", data.connection),
-        ("requestStart", data.connection),
-        ("responseStart", data.response_start),
-        ("firstInterimResponseStart", 0.0),
-        ("finalResponseHeadersStart", data.response_start),
-        ("responseEnd", data.response_end),
-        ("transferSize", data.transfer_size as f64),
-        ("encodedBodySize", data.encoded_size as f64),
-        ("decodedBodySize", data.decoded_size as f64),
-        ("responseStatus", f64::from(data.status)),
+    let data_times = [
+        ("workerStart", Member::Number(0.0)),
+        ("workerRouterEvaluationStart", Member::Number(0.0)),
+        ("workerCacheLookupStart", Member::Number(0.0)),
+        ("workerMatchedSourceType", Member::Text("")),
+        ("workerFinalSourceType", Member::Text("")),
+        ("redirectStart", Member::Number(data.redirect_start)),
+        ("redirectEnd", Member::Number(data.redirect_end)),
+        ("fetchStart", Member::Number(data.fetch_start)),
+        ("domainLookupStart", Member::Number(data.connection)),
+        ("domainLookupEnd", Member::Number(data.connection)),
+        ("connectStart", Member::Number(data.connection)),
+        (
+            "secureConnectionStart",
+            Member::Number(data.secure_connection_start),
+        ),
+        ("connectEnd", Member::Number(data.connection)),
+        ("requestStart", Member::Number(data.connection)),
+        ("responseStart", Member::Number(data.response_start)),
+        ("firstInterimResponseStart", Member::Number(0.0)),
+        (
+            "finalResponseHeadersStart",
+            Member::Number(data.response_start),
+        ),
+        ("responseEnd", Member::Number(data.response_end)),
+        ("transferSize", Member::Number(data.transfer_size as f64)),
+        ("encodedBodySize", Member::Number(data.encoded_size as f64)),
+        ("decodedBodySize", Member::Number(data.decoded_size as f64)),
+        ("responseStatus", Member::Number(f64::from(data.status))),
     ];
-    for (key, number) in numbers {
-        b::to_js::dictionary_member(cx.rt, object, key, Value::number(number))?;
+    for (key, value) in data_times {
+        member(cx, object, key, value)?;
     }
+    let timings = server_timing_array(cx.rt, cx.realm(), &data.server_timing)?;
+    let array = cx.rt.new_array_of(cx.realm(), &timings)?;
+    b::to_js::dictionary_member(cx.rt, object, "serverTiming", Value::Object(array))?;
     Ok(())
+}
+
+/// A member of the object that `toJSON` makes.
+#[derive(Clone, Copy)]
+enum Member<'a> {
+    Text(&'a str),
+    Number(f64),
+}
+
+fn member(cx: &mut Cx<'_>, object: Gc<Object>, key: &str, value: Member<'_>) -> b::Result<()> {
+    let value = match value {
+        Member::Text(text) => b::to_js::string(cx.rt, text)?,
+        Member::Number(number) => Value::number(number),
+    };
+    b::to_js::dictionary_member(cx.rt, object, key, value)?;
+    Ok(())
+}
+
+/// The host data of a `PerformanceServerTiming`.
+struct ServerTimingData(ServerTiming);
+
+impl GenericData for ServerTimingData {
+    fn trace(&self, _tracer: &mut Tracer<'_>) {}
+
+    fn heap_size(&self) -> usize {
+        self.0.name.capacity() + self.0.description.capacity()
+    }
+}
+
+/// New `PerformanceServerTiming` objects for `metrics`.
+pub(super) fn server_timing_array(
+    rt: &mut Runtime,
+    realm: u32,
+    metrics: &[ServerTiming],
+) -> VmResult<Vec<Value>> {
+    let mut objects = Vec::with_capacity(metrics.len());
+    for metric in metrics {
+        let data = rt.alloc_host_data(ServerTimingData(metric.clone()))?;
+        let object = rt.new_host_object(realm, g::PERFORMANCE_SERVER_TIMING, data)?;
+        // Kept until the caller has them (the next allocation can collect).
+        b::keep(rt, Value::Object(object));
+        objects.push(Value::Object(object));
+    }
+    Ok(objects)
+}
+
+fn server_timing_of(rt: &Runtime, this: crate::bindings::Platform) -> b::Result<&ServerTiming> {
+    Ok(&b::glue::generic_data::<ServerTimingData>(rt, this)?.0)
+}
+
+impl g::performance_server_timing::PerformanceServerTimingImpl for WebState {
+    fn name(cx: &mut Cx<'_>, this: crate::bindings::Platform) -> b::Result<String> {
+        Ok(server_timing_of(cx.rt, this)?.name.clone())
+    }
+
+    fn duration(cx: &mut Cx<'_>, this: crate::bindings::Platform) -> b::Result<f64> {
+        Ok(server_timing_of(cx.rt, this)?.duration)
+    }
+
+    fn description(cx: &mut Cx<'_>, this: crate::bindings::Platform) -> b::Result<String> {
+        Ok(server_timing_of(cx.rt, this)?.description.clone())
+    }
+
+    fn to_json(cx: &mut Cx<'_>, this: crate::bindings::Platform) -> b::Result<Gc<Object>> {
+        let metric = server_timing_of(cx.rt, this)?.clone();
+        let realm = cx.realm();
+        let object = cx.rt.new_plain_object(realm)?;
+        member(cx, object, "name", Member::Text(&metric.name))?;
+        member(cx, object, "duration", Member::Number(metric.duration))?;
+        member(cx, object, "description", Member::Text(&metric.description))?;
+        Ok(object)
+    }
 }
 
 /// The default state of the resource buffer.

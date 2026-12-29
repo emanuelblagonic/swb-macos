@@ -21,6 +21,18 @@ pub trait PerformanceResourceTimingImpl: b::Host {
     /// `readonly attribute DOMHighResTimeStamp workerStart`.
     fn worker_start(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
 
+    /// `readonly attribute DOMHighResTimeStamp workerRouterEvaluationStart`.
+    fn worker_router_evaluation_start(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
+
+    /// `readonly attribute DOMHighResTimeStamp workerCacheLookupStart`.
+    fn worker_cache_lookup_start(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
+
+    /// `readonly attribute DOMString workerMatchedSourceType`.
+    fn worker_matched_source_type(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
+
+    /// `readonly attribute DOMString workerFinalSourceType`.
+    fn worker_final_source_type(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
+
     /// `readonly attribute DOMHighResTimeStamp redirectStart`.
     fn redirect_start(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
 
@@ -81,6 +93,9 @@ pub trait PerformanceResourceTimingImpl: b::Host {
     /// `readonly attribute DOMString contentEncoding`.
     fn content_encoding(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
 
+    /// `readonly attribute FrozenArray<PerformanceServerTiming> serverTiming`.
+    fn server_timing(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Vec<swb_js::Gc<swb_js::Object>>>;
+
     /// `object toJSON()`.
     fn to_json(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -115,6 +130,38 @@ fn get_worker_start<H: PerformanceResourceTimingImpl>(rt: &mut swb_js::Runtime, 
         let this = b::glue::this_platform(rt, call, super::PERFORMANCE_RESOURCE_TIMING)?;
         let result = <H as PerformanceResourceTimingImpl>::worker_start(&mut b::Cx::new(rt, call, super::PERFORMANCE_RESOURCE_TIMING), this)?;
         Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
+    })
+}
+
+fn get_worker_router_evaluation_start<H: PerformanceResourceTimingImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("PerformanceResourceTiming", "workerRouterEvaluationStart"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::PERFORMANCE_RESOURCE_TIMING)?;
+        let result = <H as PerformanceResourceTimingImpl>::worker_router_evaluation_start(&mut b::Cx::new(rt, call, super::PERFORMANCE_RESOURCE_TIMING), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
+    })
+}
+
+fn get_worker_cache_lookup_start<H: PerformanceResourceTimingImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("PerformanceResourceTiming", "workerCacheLookupStart"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::PERFORMANCE_RESOURCE_TIMING)?;
+        let result = <H as PerformanceResourceTimingImpl>::worker_cache_lookup_start(&mut b::Cx::new(rt, call, super::PERFORMANCE_RESOURCE_TIMING), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
+    })
+}
+
+fn get_worker_matched_source_type<H: PerformanceResourceTimingImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("PerformanceResourceTiming", "workerMatchedSourceType"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::PERFORMANCE_RESOURCE_TIMING)?;
+        let result = <H as PerformanceResourceTimingImpl>::worker_matched_source_type(&mut b::Cx::new(rt, call, super::PERFORMANCE_RESOURCE_TIMING), this)?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn get_worker_final_source_type<H: PerformanceResourceTimingImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("PerformanceResourceTiming", "workerFinalSourceType"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::PERFORMANCE_RESOURCE_TIMING)?;
+        let result = <H as PerformanceResourceTimingImpl>::worker_final_source_type(&mut b::Cx::new(rt, call, super::PERFORMANCE_RESOURCE_TIMING), this)?;
+        Ok(b::to_js::string(rt, &result)?)
     })
 }
 
@@ -278,6 +325,14 @@ fn get_content_encoding<H: PerformanceResourceTimingImpl>(rt: &mut swb_js::Runti
     })
 }
 
+fn get_server_timing<H: PerformanceResourceTimingImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("PerformanceResourceTiming", "serverTiming"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::PERFORMANCE_RESOURCE_TIMING)?;
+        let result = <H as PerformanceResourceTimingImpl>::server_timing(&mut b::Cx::new(rt, call, super::PERFORMANCE_RESOURCE_TIMING), this)?;
+        Ok(b::to_js::frozen_sequence(rt, call.realm(), &result, |_rt, item0| swb_js::VmResult::Ok(swb_js::Value::Object(*item0)))?)
+    })
+}
+
 fn op_to_json<H: PerformanceResourceTimingImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("PerformanceResourceTiming", "toJSON"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::PERFORMANCE_RESOURCE_TIMING)?;
@@ -296,6 +351,10 @@ pub fn define<H: PerformanceResourceTimingImpl>(rt: &mut swb_js::Runtime, realm:
     rt.define_accessor(realm, target, "deliveryType", (Some(get_delivery_type::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "nextHopProtocol", (Some(get_next_hop_protocol::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "workerStart", (Some(get_worker_start::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "workerRouterEvaluationStart", (Some(get_worker_router_evaluation_start::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "workerCacheLookupStart", (Some(get_worker_cache_lookup_start::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "workerMatchedSourceType", (Some(get_worker_matched_source_type::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "workerFinalSourceType", (Some(get_worker_final_source_type::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "redirectStart", (Some(get_redirect_start::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "redirectEnd", (Some(get_redirect_end::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "fetchStart", (Some(get_fetch_start::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
@@ -316,6 +375,7 @@ pub fn define<H: PerformanceResourceTimingImpl>(rt: &mut swb_js::Runtime, realm:
     rt.define_accessor(realm, target, "renderBlockingStatus", (Some(get_render_blocking_status::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "contentType", (Some(get_content_type::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "contentEncoding", (Some(get_content_encoding::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "serverTiming", (Some(get_server_timing::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "toJSON", 0, op_to_json::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)

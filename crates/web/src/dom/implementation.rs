@@ -10,7 +10,8 @@
 //! is markup ([`swb_dom::Document::scripting_for`]). A `DOMParser` document
 //! has the URL of the window's document; a `createHTMLDocument` document
 //! is `about:blank`. For the XML types `DOMParser` makes an XML document
-//! with the XML parser of `swb_dom` (ADR 0182).
+//! with the XML parser of `swb_dom` (ADR 0069), and
+//! `DOMImplementation.createDocument` makes an empty one (`xml.rs`).
 
 use swb_dom::{ElementData, NodeData, NodeId, QualName, local_name, ns};
 use swb_js::{GenericData, Tracer};
@@ -165,7 +166,7 @@ impl g::dom_parser::DOMParserImpl for WebState {
     /// document, and its scripts are marked "already started". For the
     /// XML types the XML parser of `swb_dom` makes an XML document; a
     /// text that is not well-formed gives a document with a
-    /// `parsererror` element (ADR 0182).
+    /// `parsererror` element (ADR 0069).
     fn parse_from_string(
         cx: &mut Cx<'_>,
         _this: Platform,

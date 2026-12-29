@@ -423,8 +423,8 @@ impl ScriptRuntime {
     }
 
     /// True if something outside the runtime can still wake a script, or a script can
-    /// reach something outside: an open `MessagePort` or `BroadcastChannel`, a `WebSocket`
-    /// or an `EventSource` that is not closed, or a database.
+    /// reach something outside: an open `MessagePort` or `BroadcastChannel`, a `WebSocket` or
+    /// an `EventSource` that is not closed.
     pub fn has_open_port(&self) -> bool {
         self.ports.has_open_port()
             || crate::state::state(&self.rt).is_ok_and(|app| {
@@ -702,6 +702,7 @@ impl ScriptRuntime {
         let Ok(state) = state_mut(&mut self.rt) else {
             return;
         };
+        state.blob_urls.end_of_task();
         host.use_blob_urls(&state.blob_urls);
         if let Some(doc) = crate::state::document_mut(state, key.0) {
             doc.host = Some(host);
@@ -860,7 +861,7 @@ impl ScriptRuntime {
         })
     }
 
-    /// An edit of the user in editable content (ADR 0168), with its events
+    /// An edit of the user in editable content (ADR 0073), with its events
     /// (`beforeinput`, `textInput`, `input`). False if nothing is editable at
     /// the selection. A task.
     pub fn user_edit(&mut self, edit: &crate::UserEdit) -> Result<bool, ScriptError> {
@@ -1117,7 +1118,7 @@ impl ScriptRuntime {
                 crate::webgl::restore_context(rt, owner).map_err(task_error)
             }),
             Task::CanvasBlob(id) => self.task("a toBlob callback", |rt| {
-                crate::canvas_blob::run_blob(rt, id)
+                with_listener_checkpoints(rt, |rt| crate::canvas_blob::run_blob(rt, id))
             }),
             Task::IdleTimeout(handle) => self.task("an idle callback", |rt| {
                 crate::idle_callbacks::run(rt, handle, None)

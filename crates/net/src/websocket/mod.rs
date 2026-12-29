@@ -1,4 +1,4 @@
-//! WebSocket connections for pages (ADR 0165).
+//! WebSocket connections for pages (ADR 0072).
 //!
 //! A script runtime opens a [`Socket`] through its loader
 //! ([`Loader::open_socket`](crate::Loader::open_socket)) and never blocks on
@@ -17,7 +17,7 @@
 //!   socket: the events that wait for the page, the messages that wait for
 //!   the network, and the wish to close.
 //!
-//! **Limits** (ADR 0165 section 4). A page that does not take its messages
+//! **Limits** (ADR 0072 section 3). A page that does not take its messages
 //! stops the reading of the socket at [`INBOX_HIGH`] bytes, so that TCP
 //! stops the server. The constants of this file give the rest. The page's
 //! memory for sockets is counted in two [`ByteBudget`]s, one for each
@@ -25,6 +25,27 @@
 //!
 //! - <https://websockets.spec.whatwg.org/>
 //! - <https://www.rfc-editor.org/rfc/rfc6455>
+
+/// The warnings that the process logs about connections that failed or were refused: a page
+/// or a server can make any number of them, so after [`MAX_WARNINGS`] the rest go to the
+/// debug level.
+static WARNINGS: AtomicUsize = AtomicUsize::new(0);
+
+/// How many warnings about connections the process logs.
+const MAX_WARNINGS: usize = 20;
+
+/// `warn!` for the first [`MAX_WARNINGS`] times in the process, then `debug!`.
+macro_rules! warn_limited {
+    ($($arg:tt)*) => {
+        if $crate::websocket::WARNINGS.fetch_add(1, ::std::sync::atomic::Ordering::Relaxed)
+            < $crate::websocket::MAX_WARNINGS
+        {
+            ::log::warn!($($arg)*);
+        } else {
+            ::log::debug!($($arg)*);
+        }
+    };
+}
 
 mod dial;
 mod head;
@@ -39,7 +60,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use log::{debug, warn};
+use log::debug;
 use url::Url;
 
 pub use dial::SocketDialer;
@@ -53,7 +74,9 @@ use crate::request::{Destination, Request};
 
 /// The most sockets of one page, with those of its workers and those that
 /// connect. Chromium has 255 for one renderer process; swb has one process
-/// for all tabs, and macOS gives a process 256 open files by default.
+/// for all pages, and a process has 1024 open files by default on Linux
+/// (`ulimit -n`), shared with the HTTP pool, the fonts and the media files
+/// (ADR 0072 section 3).
 pub(crate) const MAX_PAGE_SOCKETS: usize = 64;
 
 /// The most sockets of the process.
@@ -196,11 +219,6 @@ impl SocketRequest {
             http,
         })
     }
-
-    /// The URL of the socket.
-    pub fn url(&self) -> &Url {
-        &self.url
-    }
 }
 
 /// The sockets of one page: their number, their memory and the ones that
@@ -295,13 +313,13 @@ impl SocketPool {
             return None;
         }
         if dial::is_bad_port(&request.url) {
-            warn!("{}: the port is blocked", request.url);
+            warn_limited!("{}: the port is blocked", request.url);
             return None;
         }
         // The sockets that the page closed before a thread took them.
         self.dials().waiting.retain(|dial| !dial.shared.has_left());
         let Some(ticket) = Ticket::take(self) else {
-            warn!("{}: too many WebSocket connections", request.url);
+            warn_limited!("{}: too many WebSocket connections", request.url);
             return None;
         };
         let shared = Shared::new(wake, &self.inbound, &self.outbound)?;
@@ -333,7 +351,7 @@ impl SocketPool {
             .name("swb-ws-open".to_owned())
             .spawn(move || pool.run_dials());
         if let Err(error) = thread {
-            warn!("cannot start a thread for a WebSocket connection: {error}");
+            warn_limited!("cannot start a thread for a WebSocket connection: {error}");
             let mut dials = self.dials();
             dials.threads -= 1;
             // The other threads take the queue; without one, nobody would.
@@ -389,7 +407,7 @@ impl Dial {
             }
             Err(SocketError::Cancelled) => shared.end(SocketEnd::failure()),
             Err(error) => {
-                warn!("WebSocket connection to {} failed: {error}", request.url);
+                warn_limited!("WebSocket connection to {} failed: {error}", request.url);
                 shared.end(SocketEnd::failure());
             }
         }

@@ -41,9 +41,33 @@ struct Entry {
     origin: u64,
 }
 
+/// The most bytes that the entries revoked in the current task keep alive.
+const MAX_REVOKED_BYTES: u64 = 64 << 20;
+
+/// The most entries revoked in the current task that the store keeps. Empty and tiny blobs
+/// charge almost no bytes, so a loop of `createObjectURL` and `revokeObjectURL` needs this
+/// bound too (a worker's revocations stay until the page's next task).
+const MAX_REVOKED_ENTRIES: usize = 4096;
+
+/// An entry that a script revoked in the current task ([`BlobUrlStore::end_of_task`]).
+#[derive(Debug)]
+struct Revoked {
+    url: String,
+    bytes: BlobBytes,
+    kind: String,
+    origin: u64,
+}
+
 #[derive(Debug, Default)]
 struct Urls {
     entries: HashMap<String, Entry>,
+    /// The entries revoked since the last task began, for the style sheets that the engine
+    /// starts at the end of the task (`link` elements fetch at once in Chromium, so a URL
+    /// that the same task revokes still loads: measured, `sheet-revoke` of
+    /// `tools/probes/blob-urls.json`). At most [`MAX_REVOKED_BYTES`] and
+    /// [`MAX_REVOKED_ENTRIES`].
+    revoked: Vec<Revoked>,
+    revoked_bytes: u64,
     /// The URLs of `MediaSource` objects (Media Source Extensions,
     /// `media_source.rs`): the id of the source. A request of one is a
     /// network error. The sources belong to the page's runtime.
@@ -143,8 +167,18 @@ impl BlobUrlStore {
     /// What `url` names, for a request that a document makes for itself (an image, a
     /// script, a style sheet), if `fits` takes its length. Without a copy if the blob is a
     /// whole vector.
-    pub fn body(&self, url: &str, fits: impl FnOnce(u64) -> bool) -> Option<swb_net::BlobBody> {
-        let (bytes, content_type) = self.get(url)?;
+    ///
+    /// With `revoked` the answer also names a URL that a script revoked in this task (a style
+    /// sheet).
+    pub fn body(
+        &self,
+        url: &str,
+        revoked: bool,
+        fits: impl FnOnce(u64) -> bool,
+    ) -> Option<swb_net::BlobBody> {
+        let (bytes, content_type) = self
+            .get(url)
+            .or_else(|| revoked.then(|| self.get_revoked(url)).flatten())?;
         fits(bytes.len()).then(|| swb_net::BlobBody {
             bytes: bytes.shared(),
             content_type,
@@ -160,6 +194,28 @@ impl BlobUrlStore {
             .map(|e| (e.bytes.clone(), e.kind.clone()))
     }
 
+    /// The bytes and the type of the entry for `url` that a script revoked in this task.
+    fn get_revoked(&self, url: &str) -> Option<(BlobBytes, String)> {
+        let url = without_fragment(url);
+        let urls = self.lock();
+        let entry = urls
+            .revoked
+            .iter()
+            .find(|e| e.url == url && e.origin == self.origin)?;
+        Some((entry.bytes.clone(), entry.kind.clone()))
+    }
+
+    /// Forgets the URLs that scripts revoked in earlier tasks ([`Urls::revoked`]). The runtime
+    /// calls it when a task begins.
+    pub(crate) fn end_of_task(&self) {
+        let revoked = {
+            let mut urls = self.lock();
+            urls.revoked_bytes = 0;
+            std::mem::take(&mut urls.revoked)
+        };
+        drop(revoked);
+    }
+
     /// Removes the URL `url` of a blob, whichever global of the origin made it.
     pub(crate) fn revoke(&self, url: &str) {
         let url = without_fragment(url);
@@ -172,6 +228,17 @@ impl BlobUrlStore {
             let removed = own.then(|| urls.entries.remove(url)).flatten();
             if let Some(entry) = &removed {
                 urls.bytes.remove(entry.charge);
+                if urls.revoked.len() < MAX_REVOKED_ENTRIES
+                    && urls.revoked_bytes.saturating_add(entry.charge) <= MAX_REVOKED_BYTES
+                {
+                    urls.revoked_bytes += entry.charge;
+                    urls.revoked.push(Revoked {
+                        url: url.to_owned(),
+                        bytes: entry.bytes.clone(),
+                        kind: entry.kind.clone(),
+                        origin: entry.origin,
+                    });
+                }
             }
             removed
         };
@@ -241,6 +308,55 @@ mod tests {
 
     fn add(store: &BlobUrlStore, url: &str, text: &str, global: UrlGlobal) -> bool {
         store.add(url.to_owned(), blob(text), "text/plain".to_owned(), global)
+    }
+
+    #[test]
+    fn a_style_sheet_finds_the_urls_that_the_task_revoked() {
+        let page = ByteCount::default();
+        let store = BlobUrlStore::in_page(&page);
+        assert!(add(&store, "blob:a/1", "p { }", PAGE));
+        let body = |store: &BlobUrlStore, revoked: bool| {
+            store.body("blob:a/1#f", revoked, |_| true).map(|b| b.bytes)
+        };
+        assert!(body(&store, false).is_some());
+        store.revoke("blob:a/1");
+        // The entry is gone for everything but a style sheet of the same task.
+        assert!(body(&store, false).is_none());
+        assert_eq!(&**body(&store, true).unwrap(), b"p { }");
+        // The bytes count as free: the store holds none.
+        assert_eq!(page.load(Relaxed), 0);
+        store.end_of_task();
+        assert!(body(&store, true).is_none());
+        // `fits` can refuse.
+        assert!(add(&store, "blob:a/1", "p { }", PAGE));
+        assert!(store.body("blob:a/1", false, |_| false).is_none());
+    }
+
+    #[test]
+    fn the_revoked_urls_of_a_task_have_a_bound() {
+        let page = ByteCount::default();
+        let store = BlobUrlStore::in_page(&page);
+        let big = BlobBytes::from_vec(vec![0; 40 << 20]);
+        for name in ["blob:a/1", "blob:a/2"] {
+            assert!(store.add(name.to_owned(), big.clone(), String::new(), PAGE));
+            store.revoke(name);
+        }
+        // Two blobs of 40 MiB do not both fit in 64 MiB.
+        assert!(store.body("blob:a/1", true, |_| true).is_some());
+        assert!(store.body("blob:a/2", true, |_| true).is_none());
+        // Tiny blobs: the count is the bound.
+        store.end_of_task();
+        let tiny = BlobBytes::from_vec(vec![b'x']);
+        for n in 0..MAX_REVOKED_ENTRIES + 10 {
+            let name = format!("blob:a/t{n}");
+            assert!(store.add(name.clone(), tiny.clone(), String::new(), PAGE));
+            store.revoke(&name);
+        }
+        assert_eq!(store.lock().revoked.len(), MAX_REVOKED_ENTRIES);
+        let last = format!("blob:a/t{}", MAX_REVOKED_ENTRIES - 1);
+        assert!(store.body(&last, true, |_| true).is_some());
+        let dropped = format!("blob:a/t{MAX_REVOKED_ENTRIES}");
+        assert!(store.body(&dropped, true, |_| true).is_none());
     }
 
     #[test]

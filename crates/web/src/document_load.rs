@@ -189,8 +189,8 @@ impl ScriptRuntime {
 
     /// The [`swb_net::BodyWake`] of the runtime's loop signalled: the bodies
     /// of `fetch()` that have news and a reader that waits get a task (M22
-    /// step 6), and so do the `WebSocket` and `EventSource` objects with an
-    /// event (ADR 0165).
+    /// step 6), and so do the `WebSocket` and `EventSource` objects with an event (ADR
+    /// 0072).
     pub fn poll_bodies(&mut self) {
         if self.ended() {
             return;
@@ -209,9 +209,9 @@ impl ScriptRuntime {
 
     /// True while the body of a `fetch()` response arrives and its thread
     /// does not wait for the page, a staged body has parts to show, or a
-    /// `WebSocket` connects, or a database waits for the disk: the loops that wait for the page's activity wait
-    /// for it. They do not wait for an open `WebSocket` or `EventSource`, which
-    /// can be silent for ever.
+    /// `WebSocket` connects: the loops that wait for the page's activity wait
+    /// for it. They do not wait for an open `WebSocket` or `EventSource`, which can be
+    /// silent for ever.
     pub fn has_arriving_bodies(&self) -> bool {
         crate::state::state(&self.rt).is_ok_and(|state| {
             state.bodies.has_arriving() || state.sockets.any_busy() || state.idb.waits_for_disk()

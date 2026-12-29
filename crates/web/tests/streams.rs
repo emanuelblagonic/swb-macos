@@ -17,6 +17,7 @@ const PROBES: &[&str] = &[
     include_str!("../../../tools/probes/streams-readable.json"),
     include_str!("../../../tools/probes/streams-writable.json"),
     include_str!("../../../tools/probes/streams-bodies.json"),
+    include_str!("../../../tools/probes/streams-compression.json"),
 ];
 
 /// The cases that need more than a document: a worker, or the network (`fetch()` of the
@@ -29,6 +30,9 @@ const NEEDS_THE_ENGINE: &[&str] = &[
     "null-bodies",
     "request-stream-body",
     "fetch-bodies",
+    // Megabytes of data: the collector runs at each allocation in the stress mode.
+    "decompression-chunks",
+    "compression-worker",
 ];
 
 #[test]
@@ -557,8 +561,97 @@ fn a_chunk_that_cannot_be_cloned_errors_both_branches_of_a_clone() {
     });
 }
 
+/// The data of a decompression bomb: one block of fixed Huffman codes, a zero byte and then
+/// matches of length 258 at distance 1 (13 bytes give 2064), cut off after `size` bytes (the
+/// same page as the hostile cases `streams-decompression-bomb-*`).
+const BOMB: &str = "function bomb(size) { const w = []; let acc = 0, n = 0; \
+    const put = (bit) => { acc |= bit << n; n++; if (n === 8) { w.push(acc); acc = 0; n = 0; } }; \
+    const huff = (code, len) => { for (let i = len - 1; i >= 0; i--) put((code >> i) & 1); }; \
+    put(1); put(1); put(0); huff(0x30, 8); \
+    for (let i = 0; i < 17; i++) { huff(0xC5, 8); huff(0, 5); } \
+    const out = new Uint8Array(size); out.set(w.slice(0, 28)); \
+    let filled = 28; while (filled < size) { const n = Math.min(filled - 2, size - filled); \
+    out.copyWithin(filled, 2, 2 + n); filled += n; } return out; }";
+
+/// A decompression stream makes one chunk of its output and waits for its reader (the back
+/// pressure of the transform stream) before it makes the next: a write of 20 KB that expand to
+/// 3.2 MB stays pending without a reader, the output comes in chunks of 64 KiB as it is read,
+/// and the write settles with the last chunk. Runs with and without the GC stress mode, with
+/// full collections between the steps (the wait keeps the stream and the promise alive).
+#[test]
+fn a_decompression_stream_waits_for_its_reader() {
+    on_big_stack(|| {
+        for stress in [false, true] {
+            let mut rt = load_in("<p>x</p>", stress, ClockMode::Virtual);
+            let setup = format!(
+                "{BOMB} window.s = new DecompressionStream('deflate-raw'); \
+                 window.w = s.writable.getWriter(); window.r = s.readable.getReader(); \
+                 window.settled = false; \
+                 w.write(bomb(20000)).then(() => {{ settled = true; }}); 1"
+            );
+            assert_eq!(answer(&mut rt, &setup), serde_json::json!(1));
+            rt.collect();
+            let waiting = "(async () => { for (let i = 0; i < 50; i++) await null; \
+                return settled; })()";
+            assert_eq!(
+                answer(&mut rt, waiting),
+                serde_json::json!(false),
+                "stress {stress}"
+            );
+            rt.collect();
+            let read = "(async () => { let total = 0, chunks = 0, big = true; \
+                for (;;) { const t = await Promise.race([r.read(), new Promise((f) => \
+                    { let n = 0; const wait = () => (n++ < 200 ? Promise.resolve().then(wait) : f(null)); wait(); })]); \
+                    if (t === null || t.done) break; \
+                    total += t.value.byteLength; chunks++; big = big && t.value.byteLength <= 65536; \
+                    if (chunks % 50 === 0) await null; } \
+                return [total, chunks, big, settled].join(); })()";
+            assert_eq!(
+                answer(&mut rt, read),
+                serde_json::json!("3174949,49,true,true"),
+                "stress {stress}"
+            );
+        }
+    });
+}
+
+/// A round trip through both streams (`pipeThrough`) with the collector at every allocation,
+/// and the cancel of the reader of a decompression that waits: the write that was waiting
+/// settles with the reason.
+#[test]
+fn compression_streams_survive_collections() {
+    on_big_stack(|| {
+        for stress in [false, true] {
+            let mut rt = load_in("<p>x</p>", stress, ClockMode::Virtual);
+            let round_trip = "(async () => { const data = new Uint8Array(30000); \
+                for (let i = 0; i < data.length; i++) data[i] = (i * 7) % 251; \
+                const stream = new Blob([data]).stream().pipeThrough(new CompressionStream('gzip')) \
+                    .pipeThrough(new DecompressionStream('gzip')); \
+                const back = new Uint8Array(await new Response(stream).arrayBuffer()); \
+                return back.length === data.length && back.every((b, i) => b === data[i]); })()";
+            assert_eq!(
+                answer(&mut rt, round_trip),
+                serde_json::json!(true),
+                "stress {stress}"
+            );
+            let cancel = format!(
+                "{BOMB} (async () => {{ const s = new DecompressionStream('deflate-raw'); \
+                 const w = s.writable.getWriter(); const r = s.readable.getReader(); \
+                 const write = w.write(bomb(20000)).then(() => 'ok', (e) => 'rejected ' + e); \
+                 const first = await r.read(); await r.cancel('why'); \
+                 return [first.value.byteLength, await write].join(); }})()"
+            );
+            assert_eq!(
+                answer(&mut rt, &cancel),
+                serde_json::json!("65536,rejected why"),
+                "stress {stress}"
+            );
+        }
+    });
+}
+
 /// `CompressionStream` and `DecompressionStream`: every format gives the data back, defects
-/// reject with the messages of Chrome 159, and dropped streams are collected.
+/// reject with the messages of Chromium 148, and dropped streams are collected.
 #[test]
 fn compression_streams() {
     on_big_stack(|| {
@@ -590,8 +683,10 @@ fn compression_streams() {
                 assert_eq!(
                     answer(&mut rt, &script),
                     serde_json::json!(
-                        "true|true|TypeError: Compressed input was truncated.\
-                         |TypeError: Junk found after end of compressed data.\
+                        "true|true|TypeError: Failed to execute 'close' on \
+                         'WritableStreamDefaultWriter': Compressed input was truncated.\
+                         |TypeError: Failed to execute 'write' on \
+                         'WritableStreamDefaultWriter': Junk found after end of compressed data.\
                          |TypeError: The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."
                     ),
                     "{format}, stress {stress}"

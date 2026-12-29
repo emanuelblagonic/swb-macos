@@ -139,19 +139,21 @@ impl DocumentState {
             // Measured: a `TypeError`, as a request that cannot start.
             return false;
         }
-        if !self.may_load(&request.url) {
+        // `fetch()` and `XMLHttpRequest` do not load `about:` URLs (measured).
+        if !self.may_load(&request.url) || request.url.scheme() == "about" {
             log::warn!("not allowed to load {} from a script", request.url);
             return false;
         }
-        self.initiator().sign(request);
+        self.request_initiator().sign(request);
         request.site_for_cookies.clone_from(&self.site_for_cookies);
         true
     }
 
     /// Runs `request` and waits for its answer, for at most `limit`: a synchronous
-    /// `XMLHttpRequest`. Nothing else of the page runs meanwhile, so the request takes no place
-    /// in the queue, whose requests it would wait for: its answer comes past the loader's other
-    /// completions, which stay for the page. The memory counts as that of the other calls.
+    /// `XMLHttpRequest` (ADR 0065). Nothing else of the page runs meanwhile, so the request
+    /// takes no place in the queue, whose requests it would wait for: its answer comes past the
+    /// loader's other completions, which stay for the page. The memory counts as that of the
+    /// other calls.
     pub(crate) fn api_fetch_and_wait(
         &mut self,
         mut request: Request,

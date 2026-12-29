@@ -297,6 +297,44 @@ fn other_data_is_no_animation() {
     }
 }
 
+/// An APNG file of 64 x 32 px with two frames (the second has a yellow bar of
+/// 16 x 8 px at x 40, y 24) and the Exif orientation 6: every frame turns as a
+/// still image does (Chromium 148: 32 x 64 px). The Exif data of an animated
+/// WebP file turns nothing, as for a still one.
+#[test]
+fn the_exif_orientation_turns_every_frame_of_an_apng() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/exif");
+    let data = std::fs::read(dir.join("apng-o6.png")).unwrap();
+    let mut animation = Animation::probe(&data).unwrap();
+    assert_eq!(animation.size(), (32, 64));
+    let still = crate::image::decode(&data).unwrap();
+    for index in 0..2 {
+        let (at, frame) = animation.frame(index, &mut u64::MAX.clone()).unwrap();
+        assert_eq!((at, frame.width(), frame.height()), (index, 32, 64));
+        // The green square at the top left goes to the top right.
+        let green = frame.pixel(24, 8).unwrap();
+        assert_eq!((green.red(), green.green()), (0, 255), "{index}");
+        // The yellow bar of the second frame: (x, y) goes to (31 - y, x).
+        let bar = frame.pixel(4, 48).unwrap();
+        assert_eq!(
+            (bar.red(), bar.green(), bar.blue()),
+            if index == 0 {
+                (255, 0, 0)
+            } else {
+                (255, 255, 0)
+            },
+            "{index}"
+        );
+        if index == 0 {
+            assert_eq!(frame.data(), still.raster().unwrap().data());
+        }
+    }
+    let plain = std::fs::read(dir.join("apng-none.png")).unwrap();
+    assert_eq!(Animation::probe(&plain).unwrap().size(), (64, 32));
+    let webp = std::fs::read(dir.join("awebp-o6.webp")).unwrap();
+    assert_eq!(Animation::probe(&webp).unwrap().size(), (64, 32));
+}
+
 /// Two frames of 64x32 px with a green corner and the Exif orientation 6: they turn as a still
 /// image does (Chrome 159: 32x64).
 #[test]

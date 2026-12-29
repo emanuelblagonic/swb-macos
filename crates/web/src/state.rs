@@ -131,6 +131,11 @@ impl Place {
 #[derive(Default)]
 pub(crate) struct WebState {
     glue: GlueState,
+    /// The method of `WritableStreamDefaultWriter` that is running
+    /// (`"write"` or `"close"`): a compression stream names it in the
+    /// message of an error that its algorithm makes synchronously inside
+    /// the call, as Chromium does.
+    pub(crate) writer_call: Option<&'static str>,
     /// The current document.
     pub(crate) doc: Box<DocState>,
     /// The other documents of the runtime by key; the entry of the current
@@ -477,9 +482,9 @@ pub(crate) struct DocState {
     pub(crate) text_tracks: crate::text_tracks::TextTracks,
     /// The window's `CustomElementRegistry` (`custom_elements/`).
     pub(crate) custom: crate::custom_elements::Registry,
-    /// The elements that scripts set as `popoverTargetElement`, by invoker
-    /// (`html/popover.rs`). Node ids do not keep nodes alive: the arena
-    /// keeps every node.
+    /// The elements that scripts set as `popoverTargetElement` or
+    /// `commandForElement`, by invoker and attribute (`html/popover.rs`).
+    /// Node ids do not keep nodes alive: the arena keeps every node.
     pub(crate) explicit_targets: HashMap<(NodeId, crate::html::popover::Association), NodeId>,
     /// The queued `toggle` task of each popover that has one
     /// (`html/popover.rs`): a new task replaces it.
@@ -787,7 +792,8 @@ pub(crate) fn dom_mut(rt: &mut Runtime) -> VmResult<&mut Document> {
 /// The interface of a node's wrapper: its most derived interface among
 /// those that swb has (HTML and SVG elements: a table by tag name,
 /// `html::classes` and `svg`; elements of other namespaces `Element`; every
-/// document `HTMLDocument`, but for the XML documents that scripts make).
+/// document `HTMLDocument`, but the XML documents: `XMLDocument`, and
+/// `Document` for the document of `new Document()`).
 fn class_of(dom: &Document, node: NodeId) -> ClassId {
     match &dom.node(node).data {
         NodeData::Document => match dom.xml_document(node) {
@@ -801,6 +807,7 @@ fn class_of(dom: &Document, node: NodeId) -> ClassId {
         NodeData::Element(e) if e.name.ns == ns!(html) => crate::html::class_of_html(&e.name.local),
         NodeData::Element(e) if e.name.ns == ns!(svg) => crate::svg::class_of_svg(&e.name.local),
         NodeData::Element(_) => g::ELEMENT,
+        NodeData::Text(_) if dom.is_cdata_section(node) => g::CDATA_SECTION,
         NodeData::Text(_) => g::TEXT,
         NodeData::Comment(_) => g::COMMENT,
         NodeData::ProcessingInstruction { .. } => g::PROCESSING_INSTRUCTION,

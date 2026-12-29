@@ -182,7 +182,12 @@ https://compression.spec.whatwg.org/, 23 December 2026),
 `DataTransfer` and, from the draft that the standard names, the
 `execCommand` methods; 23 December 2026),
 `crates/web/idl/html-obsolete.idl` (the HTML Living Standard, section
-"Obsolete features", 23 December 2026),
+"Obsolete features", taken from the swb-macos fork, 23 December 2026, with
+the members of `HTMLFrameElement` and `HTMLMarqueeElement` added),
+`crates/web/idl/element-internals.idl` (the HTML Living Standard, sections
+"Custom elements: `ElementInternals`" and its subsections, taken from the
+swb-macos fork, 23 December 2026, with the ARIA members declared without
+`Reflect`),
 `crates/web/idl/fullscreen.idl` (the Fullscreen API Standard,
 https://fullscreen.spec.whatwg.org/, copied on 2 December 2026),
 `crates/web/idl/canvas.idl` (the HTML Living Standard: `ImageData`,
@@ -216,11 +221,10 @@ the HTML Living Standard (https://html.spec.whatwg.org/), copied on 23
 and 24 October 2026 (`Location`, `History`, `PopStateEvent` and
 `structuredClone`, and `Navigator` with its mixins, `atob` and `btoa`, on 29
 October 2026; `FormDataEvent` and `HTMLImageElement.decode()` on 30
-October 2026; `BroadcastChannel` and `EventSource`, and `WebSocket` and
-`CloseEvent` of the WebSockets Standard
-(https://websockets.spec.whatwg.org/), written down on 23 December 2026
-without a comparison with the current text), cut by swb to the members
-that it implements (the
+October 2026; `WebSocket` and `CloseEvent` of the WebSockets Standard
+(https://websockets.spec.whatwg.org/), `BroadcastChannel` and `EventSource`, which the
+swb-macos fork wrote down on 23 December 2026 without a comparison with the current text,
+compared with Chromium 148 on 28 December 2026), cut by swb to the members that it implements (the
 headers of the files say what was cut; `html.idl` adds one typedef of
 swb's own). The standards are licensed under CC BY 4.0, and "to the extent portions of it are
 incorporated into source code, such portions in the source code are
@@ -471,8 +475,9 @@ the section of W3C High Resolution Time below.
 
 `crates/web/idl/aria.idl` contains the interface mixin `ARIAMixin` of
 WAI-ARIA 1.3 (Editor's Draft, https://w3c.github.io/aria/, 2026-12-23)
-without the members that reflect element references. The license text is in
-the section of W3C High Resolution Time below.
+without the members that reflect element references; swb took the file
+from the swb-macos fork (4e721b24). The license text is in the section of
+W3C High Resolution Time below.
 
 > This software or document includes material copied from or derived
 > from Accessible Rich Internet Applications (WAI-ARIA) 1.3,
@@ -529,7 +534,8 @@ https://w3c.github.io/performance-timeline/), `user-timing.idl` (User Timing,
 https://w3c.github.io/user-timing/), `navigation-timing.idl` (Navigation
 Timing Level 2, https://w3c.github.io/navigation-timing/),
 `resource-timing.idl` (Resource Timing,
-https://w3c.github.io/resource-timing/), `requestidlecallback.idl`
+https://w3c.github.io/resource-timing/, and the interface `PerformanceServerTiming`
+of Server Timing, https://w3c.github.io/server-timing/), `requestidlecallback.idl`
 (Cooperative Scheduling of Background Tasks,
 https://w3c.github.io/requestidlecallback/), `page-visibility.idl` (Page
 Visibility Level 2, https://w3c.github.io/page-visibility/), `webcrypto.idl`

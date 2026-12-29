@@ -80,7 +80,9 @@ impl FastImage {
         (sx, sy): (f32, f32),
     ) -> Option<FastImage> {
         #[cfg(test)]
-        if GENERAL_ONLY.with(std::cell::Cell::get) {
+        if GENERAL_ONLY.with(std::cell::Cell::get)
+            || parallel::TEST_BANDS.with(std::cell::Cell::get)
+        {
             return None;
         }
         whole(tile)?;

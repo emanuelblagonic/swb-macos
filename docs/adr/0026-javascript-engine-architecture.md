@@ -3486,7 +3486,30 @@ where the first plan did not work:
     is cheap (two prototypes for an array) and needs no invalidation; a
     cached proof would need a hook on every path that stores an element.
     `a[i] = v` was not changed: its own fast path (`set_own_fast`) covers
-    the existing element.
+    the existing element. (M25 step 3a changed it; see the next item.)
+  - Element writes and typed array reads (M25 step 3a, an idea of the
+    swb-macos fork; `Heap::index_set_fast`, `Heap::typed_index_get_fast`,
+    `vm/interp.rs`): the interpreter's `a[i] = v` (an integer key `>= 0`)
+    and `a[0] = v` (a constant index, no cache entry) first replace the
+    value of an element that the dense vector stores, without the general
+    `put_value`. The object must have ordinary elements (the dense form
+    holds only writable data properties, so frozen, sealed-with-read-only
+    and accessor elements are sparse and take the general steps), the slot
+    must hold a value (a hole, a mapped argument's cell, an index past the
+    vector and an exotic object take the general steps, which find
+    setters on the prototypes, extend arrays and throw in strict mode). A
+    typed array takes the write when the value needs no conversion by the
+    runtime (`Heap::typed_set_fast`: a number for a number array, a
+    `BigInt` for a `BigInt` array; an index that is not valid is ignored,
+    as `TypedArraySetElement` says); a string, an object or a boolean
+    takes the general steps, which run `valueOf`. The read of an
+    element of a number array (`a[i]`, `a[0]`) of a typed array comes
+    after the dense read; an index that is not valid, a detached buffer,
+    an array out of bounds after a resize, and `BigInt` arrays take the
+    general steps. `crates/js/tests/fast_paths.rs` (`element_writes`,
+    `typed_array_elements`, output of Node.js) and
+    `fast_paths_hostile.rs` (`element_write_loops_end_at_the_deadline`)
+    test the cases; the numbers are in `docs/performance.md`.
   - `split` (`builtins/string_replace.rs`): the cache of the last call
     copied the pieces into a private array on every call, and never hit
     on the page (each call had another subject). It is now a table of 256

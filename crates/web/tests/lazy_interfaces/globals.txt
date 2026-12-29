@@ -62,10 +62,10 @@ console:dwc
 Promise:dwc
 CanvasRenderingContext2D:dwc
 OffscreenCanvasRenderingContext2D:dwc
+ImageBitmap:dwc
 TextMetrics:dwc
 CanvasPattern:dwc
 Path2D:dwc
-ImageBitmap:dwc
 CanvasGradient:dwc
 ImageData:dwc
 CompressionStream:dwc
@@ -477,6 +477,7 @@ ResizeObserver:dwc
 ResizeObserverEntry:dwc
 ResizeObserverSize:dwc
 PerformanceResourceTiming:dwc
+PerformanceServerTiming:dwc
 Selection:dwc
 ReadableStream:dwc
 ReadableStreamDefaultReader:dwc

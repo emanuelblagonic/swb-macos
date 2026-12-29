@@ -2,6 +2,12 @@
 
 - Status: accepted (2026-12-08)
 - Date: 2026-12-08
+- Amended by ADR 0071 (M26 step 7): `strokeText`, `measureText`, the text drawing
+  styles, the baselines `top`, `middle` and `bottom` of every font, `Path2D`,
+  `roundRect`, `isPointInStroke` and patterns exist; (M26 steps 8a and 8b) shadows,
+  `filter`, `toBlob`, the JPEG and WebP exports, `ImageBitmap`, `OffscreenCanvas` and SVG
+  images exist (ADR 0071 sections 5 to 10). The parts of this ADR that say they do not are
+  marked below.
 
 ## Context
 
@@ -376,7 +382,8 @@ bindings in `crates/web/src/canvas_2d.rs`. The rules are Chromium's, measured
   of width or height 0 is an `InvalidStateError`. A canvas that never got a
   context is transparent (nothing drawn); a canvas without a bitmap (past a
   limit) draws nothing. An `<img>` that is not complete or has no `src` draws nothing without
-  an error; a complete image with a
+  an error; one that shows an SVG image draws it at the size at which the call needs it
+  (amended by M26 step 8b, ADR 0071 section 9; in M18 it drew nothing); a complete image with a
   `src` and no decoded image (a failed load) is an `InvalidStateError`
   ("broken"). `EngineHost::image_pixels` gives the raster of an `<img>`, also
   one that is not in the document (`new Image()`), shared with the engine's
@@ -544,7 +551,7 @@ measured (the cases `path-*`, `gradient-*`, `composite-clip-and-restrict-to-sour
   same angle twice is no sweep. `isPointInPath(x, y)` takes canvas
   coordinates (HTML; the path is in them already), a point on the path's edge
   is inside, a non-finite number is outside. No `Path2D` (the game does not
-  use it).
+  use it; `Path2D` exists since M26 step 7, ADR 0071).
 - **Curves** are cut into line segments as they are added, by textbook
   geometry (`path.rs`). The first version of this rule (conics cut into
   quadratic curves, a bit-length rule for the segments) had a structure that
@@ -768,15 +775,13 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   singular matrix draw nothing. `maxWidth` narrower than the text compresses it
   horizontally. The alignment moves the origin by 0, half or all of the width
   (`start` and `end` follow `direction`; `direction = 'inherit'` reads the
-  element's). The baseline: the em box of the font (the rounded ascent `A` and
-  descent `D` of the first available font, size `S`) has its top
-  `(A - D + S) / 2` above the baseline; `top` puts the em top at `y`,
-  `middle` the middle, `bottom` and `ideographic` the em bottom, `hanging` is 0.8 of
-  `top`. Measured: this is Chromium's row for the pixel font at 8 px (`A` 8,
-  `D` 0) and for 16 px and 8 px `monospace`; for the sans and serif system
-  families Chromium's `top` baseline is 1 or 2 px higher than this rule (not
-  explained by metrics: the rule was fitted to the families that matter for the
-  game). The baseline is rounded half up in device space, x is not rounded:
+  element's). The baseline (replaced by ADR 0071 section 1; the first rule of
+  step 4, `(A - D + S) / 2` for the top of the em box, fitted the pixel font and
+  the monospace family and was 1 or 2 px off for the sans and serif families):
+  the em box of the font takes its proportions from the OS/2 typographic ascent
+  and descent. `top` puts its top at `y`, `middle` its middle, `bottom` its
+  bottom; `hanging` is 0.8 of the rounded ascent and `ideographic` the rounded
+  descent above `y`. The baseline is rounded half up in device space, x is not rounded:
   each glyph's mask is placed on the quarter pixel nearest to its position
   (as HTML text is, `text-align-baseline-positions`: 10.4, 10.5 and 10.6 give
   the same pixels, 10.25 and 10.75 others).
@@ -837,11 +842,85 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   tells the runtime when a font file arrived or failed (`Page::deliver_font_events`
   after the completions and in `pump`), which polls its waiting calls
   (`ScriptRuntime::fonts_settled`) and, once nothing waits and no file loads,
-  runs `fonts_done`. Departures: see ADR 0173.
+  runs `fonts_done`. (M26 step 4 removed the departures that this text had:
+  no events, no `FontFace` constructor, no `FontFace.loaded`, no `has`; see
+  the amendment below. The text about `length` and `item` is superseded too.)
+- **Amendment (2026-12-27, M26 step 4): the fonts of scripts.** The code is
+  `web/src/font_loading.rs` (the set), `font_loading/face.rs` (`FontFace`),
+  `font_loading/event.rs` (`FontFaceSetLoadEvent`), `swb_style::FontFace`
+  (`style/src/font_face/script.rs`: the descriptors that a script gives, with
+  the parsers of the `@font-face` rule), `swb_text` (`text/src/web/script.rs`:
+  the faces of scripts next to those of the rules) and the engine
+  (`document/script_fonts.rs`, `web_fonts.rs`). The values are Chromium 148's
+  (`tools/probes/font-faces.json`, `crates/engine/tests/font_faces.rs`).
+  - `new FontFace(family, source, descriptors)` takes a `src` text or an
+    `ArrayBuffer` or view. A descriptor goes through the parser of its
+    `@font-face` descriptor; a value that does not parse, or a source that does
+    not, makes a face with the status `error` and a `loaded` promise that is
+    rejected with a `SyntaxError` and counts as handled (Chromium); the same
+    for a buffer that is no font (`Invalid font data in ArrayBuffer.`). The
+    attributes read back the text of the value as Chromium writes it (keywords
+    in lower case, `unicodeRange` as `U+25-FF, U+400-4FF`, feature and variation
+    settings in the order of the page); setters throw a `SyntaxError` for an
+    invalid value. `variant` takes `normal` and `small-caps` only; `width` does
+    not exist (both measured). A buffer is decoded and parsed in the
+    constructor (the status is `loaded` at once); a `url()` face loads when
+    text needs it or when `load()` or `FontFaceSet.load()` asks: through the
+    loader as the faces of rules, with the CORS rules of M25 step 1.
+  - `FontFaceSet` is an `EventTarget` and `setlike<FontFace>` (the generator
+    writes the iteration; `size`, `has`, `add`, `delete` and `clear` are in the
+    IDL), with `onloading`, `onloadingdone`, `onloadingerror` and
+    `FontFaceSetLoadEvent`; `length` and `item` are gone. The set lists the
+    faces of the rules, then the faces that scripts added in the order of the
+    additions. `add` of a rule's face does nothing, `delete` of it gives false
+    and `clear` leaves it (measured). The iterators and `forEach` work on the
+    elements that the set had when they started (measured: a face added or
+    deleted meanwhile is not seen). `fontfaces` of an event is a new frozen
+    array at each read (measured).
+  - The events: `loading` when the set goes from `loaded` to `loading` (a face
+    of the set starts to load), `loadingdone` with the faces that loaded or
+    failed, `loadingerror` with the failed ones, then `ready` resolves, in the
+    task after the one that settled the promises. A face that is not in the set
+    loads without events; a face that leaves the set while it loads is listed in
+    the next `loadingdone`.
+  - A face of a script takes part in text and canvas `font` matching while it
+    is in the set, after the faces of the rules and in the order of the
+    additions, so a face added later wins over an equal one. A missing
+    descriptor and its initial value (`font-weight: 400`, `font-style: normal`)
+    are the same for the matching, also for two faces of rules: they are one
+    composite font (Chromium 148, probe case `rule-composite`). The faces of
+    scripts stay when the sheets change. A face of the set loads when text needs
+    it (HTML text and canvas), not when it is added.
+  - Limits: a document has at most 4,096 faces of scripts and 256 MiB of
+    decoded buffers (faces that are not in the set and that no object holds go
+    first); over them `new FontFace()` gives a face with the status `error`
+    and the message `The document has too many fonts.`. A buffer is at most 32
+    MiB (the limit of web fonts). The set takes at most 8,192 faces of
+    scripts (`add` ignores more, with a warning). At most 4,096 `load()` calls
+    wait, and the faces that they hold (the arrays that they resolve with) are
+    at most 1,048,576 together; the others reject with a `QuotaExceededError`.
+    Calls that find the same faces share one list. A call settles when the
+    engine reports a font file (not at each new `load()`); a new call looks only
+    at itself and at the faces that it started. `new FontFace()` checks the
+    length of a buffer against the 32 MiB before it copies the bytes.
+  - Setters of the face of a rule check the value and change what the object
+    reads back; the rule and the matching stay (Chromium changes the face).
+  - Departures (the rows of `font_faces.rs`): `FontFaceSet` is a global (Chromium
+    has no interface object); `calc()` in a descriptor reads back as written
+    and `oblique 1turn`, a `calc()` stretch and `"wght"` without a number do not
+    parse; `url(` without `)` as a source is an error (Chromium takes it as an
+    empty URL: status `unloaded`); the prototype of the set's iterators has
+    `%IteratorPrototype%` as its parent (in Chromium 148 it has not: the
+    parent is a different object; not in the probe file); a set takes no face of another document, and a face of a frame
+    that went away has the status `error`; the face objects of the rules stay
+    when the sheets change. `FontFaceSet` is not in workers (`[Exposed=Window]`:
+    swb has no fonts in workers).
+  - This port also has `FontFace.width` (Chrome 159 has it; ADR 0173).
 - **`toDataURL(type, quality)`** (`HTMLCanvasElement`): the PNG of the bitmap
   (`png.rs`: the straight pixels of `getImageData`, rows without filter, zlib
   `Compression::fast`), every `type` and `quality` give a PNG (the standard for
-  a type that is not supported; Chromium has JPEG and WebP); `data:,` for a
+  a type that is not supported; Chromium has JPEG and WebP; since M26 step 8a
+  JPEG and WebP exist, ADR 0071 section 6); `data:,` for a
   canvas of width or height 0, for a canvas past a limit (no bitmap), for a call
   that does not fit the task's work (3 units per pixel) and for a PNG over 64
   MiB; a `SecurityError` for a canvas that is not origin-clean (the message of
@@ -858,14 +937,15 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   must-fix of step 4: `toDataURL` of a huge canvas without a context); the
   `image` encoder takes a whole buffer. A switch would also change the output
   bytes. `toBlob`, `captureStream` and `transferControlToOffscreen` do not
-  exist.
+  exist (`toBlob` exists since M26 step 8a, ADR 0071 section 6).
 - **`stroke()` and `strokeText()`** exist and draw nothing (one warning): the AWS
   WAF script of Ars Technica (a fingerprint of the 2D context) calls both after
   `fillText`, and with the members missing its promise threw a `TypeError`
   that Chromium does not have. M18 has no stroker; a real one is the work of
   M19 (the backlog). `measureText` is not in M18 (the game does not use it).
   Since M19 step 2, `stroke()`, `strokeRect`, `strokeStyle` and the line styles
-  draw (ADR 0052); `strokeText()` still draws nothing.
+  draw (ADR 0052); since M26 step 7 `strokeText()` and `measureText()` too (ADR 0071
+  sections 1 and 2).
 - **Hostile cases** (module `canvas`): `canvas-text-megabyte` (a text of
   1,000,000 characters, 3 alignments, a rotation: 0.65 s), `canvas-text-huge-font`
   (sizes of 1e6 and 1e300 px, huge scales, 5,000 calls: 0.3 s),
@@ -986,9 +1066,12 @@ did not cause it; the case's limit is 1,100 MiB now.
   are scaled by `c + 1`); the tests compare within 1 (`LIST_TOLERANCES`);
   `small-caps` is parsed and not drawn; no `measureText`, `letterSpacing`,
   `fontKerning`, `textRendering`, `wordSpacing`, `fontStretch`,
-  `fontVariantCaps`, `lang`; `strokeText()` draws nothing (`stroke()` draws
-  since M19 step 2, ADR 0052);
-  `toDataURL` gives PNG for every type; a
+  `fontVariantCaps`, `lang` (all of them exist since M26 step 7, ADR 0071);
+  `strokeText()` draws since M26 step 7 (`stroke()` since M19 step 2, ADR 0052);
+  `toDataURL` gives PNG for every type (JPEG and WebP since M26 step 8a, ADR 0071
+  section 6); `document.fonts` has no events and no
+  `FontFace` constructor; `document.fonts.length` and `document.fonts[i]` exist
+  (Chromium has neither; the value iterator needs the indexed getter); a
   `font` string with `rem`, `rlh`, `vw`, `vh` or the like is resolved against a
   root font size of 16 px and the default viewport, not the page's root element
   and viewport (the string is parsed against the canvas element's computed
@@ -1033,10 +1116,12 @@ did not cause it; the case's limit is 1,100 MiB now.
   bicubic `high` and `medium` filters apply when the image is scaled up along
   both axes (Chromium's switch for a scale up in one axis and down in the other
   is not measured); a destination smaller than a pixel is anti-aliased, the
-  boundary between that and the rounded pixels is a guess; SVG
-  images and video elements as sources draw nothing; a node of another
-  document as the source is a `TypeError`; `ImageBitmap`, `OffscreenCanvas` and
-  `createImageBitmap` do not exist.
+  boundary between that and the rounded pixels is a guess; an image of another
+  origin taints the canvas (with `crossorigin` and the consent of its server it does
+  not: ADR 0176); video elements as sources draw nothing (they draw since ADR 0167); a node of another document as the source is
+  a `TypeError`. (Amended by M26 step 8b, ADR 0071 sections 8 to 10: SVG images
+  draw, at the size at which the call needs them, and taint a canvas as raster
+  images do; `ImageBitmap`, `OffscreenCanvas` and `createImageBitmap` exist.)
 
 ## Consequences
 

@@ -268,7 +268,9 @@ the workflow of the AI agents that write the code.
 
 ## License
 
-swb's own source code is MIT-licensed. See [LICENSE](LICENSE).
+swb's own source code is MIT-licensed. See [LICENSE](LICENSE). The
+contributors who hold its copyright are listed in
+[CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 Some of swb's source code and some of the material in swb binaries are
 third-party material that keeps its own license; the MIT License does

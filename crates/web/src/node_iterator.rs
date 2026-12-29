@@ -558,6 +558,7 @@ pub(crate) fn node_type(rt: &mut Runtime, key: DocKey, node: NodeId) -> Option<u
     let dom = state::dom_lent(rt, key)?;
     Some(match dom.get(node)?.data {
         NodeData::Element(_) => 1,
+        NodeData::Text(_) if dom.is_cdata_section(node) => 4,
         NodeData::Text(_) => 3,
         NodeData::ProcessingInstruction { .. } => 7,
         NodeData::Comment(_) => 8,

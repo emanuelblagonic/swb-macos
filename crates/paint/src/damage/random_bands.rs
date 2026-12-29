@@ -14,7 +14,7 @@ use crate::display_list::{DisplayItem, DisplayList, ImageRef, path_clip_item};
 use crate::image::DecodedImage;
 use crate::mask::{MaskLayer, MaskLayerImage};
 use crate::raster::{
-    ImageSource, RasterCache, RasterParams, RasterReport, TEST_IMAGE_BANDS, TEST_ROWS, rasterize,
+    ImageSource, RasterCache, RasterParams, RasterReport, TEST_BANDS, TEST_ROWS, rasterize,
     rasterize_frame,
 };
 use crate::svg::VectorCache;
@@ -123,7 +123,7 @@ fn random_lists_in_bands_render_like_one_pass() {
         (0x77aa_1133_u64, 400, 30, 1.0, true),
         (0x0bad_cafe_u64, 400, 14, 1.5, true),
     ] {
-        TEST_IMAGE_BANDS.with(|on| on.set(image_bands));
+        TEST_BANDS.with(|on| on.set(image_bands));
         let mut rng = Rng(seed);
         let size = ((PAGE.0 * scale) as u32, (PAGE.1 * scale) as u32);
         // One cache for all lists: layers of other lists must not match.

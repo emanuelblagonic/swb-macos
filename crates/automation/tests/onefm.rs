@@ -27,7 +27,7 @@
 //!   must hold under load); the pixels after play (the player bar) equal Chromium's.
 //!
 //! The page's Socket.IO client opens a `WebSocket` after the click for the "now playing" data.
-//! In a replay the socket fails at once (ADR 0165 section 8) and the client does not go on to
+//! In a replay the socket fails at once (ADR 0072 section 7) and the client does not go on to
 //! polling (the engine's `engineio_polling.rs`), as in Chromium's replay. The test does not look
 //! at it.
 
@@ -326,9 +326,15 @@ fn play_stop_and_play_again_go_as_in_chromium() {
         }
         assert_eq!(problems, Vec::<String>::new());
         assert_eq!(dump(&mut page)["elements"], chromium["elements"]);
-        // The replay refuses the page's socket, and the page and swb say so, as in Chromium.
+        // The replay refuses the page's socket, and the page and swb say so, as in Chromium:
+        // swb's line for the failed socket and the page's Socket.IO line.
         let mut errors = console_errors(&page);
-        errors.retain(|line| !line.to_lowercase().contains("websocket"));
+        errors.retain(|line| {
+            !line.starts_with("WebSocket connection to 'wss://www.1.fm/socket.io/")
+                && !line.starts_with(
+                    "%c[Socket.IO] Connection error: color: red [Error: websocket error]",
+                )
+        });
         assert_eq!(errors, Vec::<String>::new());
         // Each `Audio` of the page asked the station for the stream (the ones that the stop
         // makes load as `auto`, too); a connection that the page dropped is closed by it.

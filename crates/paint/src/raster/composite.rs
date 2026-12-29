@@ -322,4 +322,55 @@ mod tests {
             }
         }
     }
+
+    /// A layer of 192 Ki pixels or more is drawn on several threads (`parallel`):
+    /// the bytes are those of `draw_pixmap`, at odd sizes, at places that cut the
+    /// bands, and in a clip (`copy` has its test with video frames in
+    /// `tests/image_fast.rs`).
+    #[test]
+    fn threads_give_the_bytes_of_one_thread() {
+        use swb_layout::Rect;
+        // Four threads for every case, also the small clip and on one core.
+        parallel::TEST_THREADS.with(|t| t.set(Some(4)));
+        let surface = Rect::new(0.0, 0.0, 701.0, 453.0);
+        let backdrop = noise(701, 453, 31, 0);
+        let src = noise(613, 389, 5, 120);
+        let opaque = noise(613, 389, 6, 0);
+        let clips = [
+            None,
+            Some(Rect::new(30.0, 33.0, 600.0, 421.0)),
+            Some(Rect::new(0.0, 31.0, 701.0, 65.0)),
+        ];
+        for at in [(0, 0), (-13, -29), (97, 61), (60, 100)] {
+            for clip in clips {
+                let mask = clip.and_then(|c| super::super::geometry::clip_mask(c, surface));
+                let limit =
+                    clip.map(|c| (c.x as i32, c.y as i32, c.right() as i32, c.bottom() as i32));
+                let mut want = backdrop.clone();
+                want.draw_pixmap(
+                    at.0,
+                    at.1,
+                    src.as_ref(),
+                    &PixmapPaint::default(),
+                    Transform::identity(),
+                    mask.as_ref(),
+                );
+                let mut got = backdrop.clone();
+                blend_over(&mut got.as_mut(), at, &src, limit);
+                assert!(got.data() == want.data(), "blend at {at:?} clip {clip:?}");
+                let mut want = backdrop.clone();
+                want.draw_pixmap(
+                    at.0,
+                    at.1,
+                    opaque.as_ref(),
+                    &PixmapPaint::default(),
+                    Transform::identity(),
+                    mask.as_ref(),
+                );
+                let mut got = backdrop.clone();
+                blend_over(&mut got.as_mut(), at, &opaque, limit);
+                assert!(got.data() == want.data(), "opaque at {at:?} clip {clip:?}");
+            }
+        }
+    }
 }

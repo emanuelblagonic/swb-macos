@@ -1,5 +1,5 @@
 //! The entries of the `BroadcastChannel` objects in the port hub, and the group of the hubs
-//! of several pages (`crate::broadcast_channel`; ADR 0165 section 6).
+//! of several pages (`crate::broadcast_channel`; ADR 0072 section 9, ADR 0165 section 6).
 //!
 //! A channel is an [`Entry`] without a partner. [`Channels`] finds the entries of a storage
 //! key and a name, in the order of their creation (the ids grow). A message is one record
@@ -177,7 +177,8 @@ pub(crate) fn post(
 }
 
 /// Puts `broadcast` into the queues of the channels `key` of `hub`, except `from`; the tasks
-/// that they want.
+/// that they want. Every receiver of the hub gets it or none does: if the budget cannot hold a copy for
+/// each, the charges taken so far go back and the message is dropped (ADR 0072 section 9).
 fn send(
     ports: &Ports,
     hub: &PortHub,
@@ -186,15 +187,22 @@ fn send(
     broadcast: &Arc<Broadcast>,
     bytes: usize,
 ) -> Vec<Pump> {
-    let mut pumps = Vec::new();
     let mut registry = hub.registry();
-    for id in registry.channels.ids(key) {
-        if id == from {
-            continue;
-        }
+    let receivers: Vec<u64> = registry
+        .channels
+        .ids(key)
+        .into_iter()
+        .filter(|&id| id != from)
+        .collect();
+    let mut charges = Vec::with_capacity(receivers.len());
+    for _ in &receivers {
         let Some(charge) = ports.admit(bytes) else {
-            break;
+            return Vec::new();
         };
+        charges.push(charge);
+    }
+    let mut pumps = Vec::new();
+    for (id, charge) in receivers.into_iter().zip(charges) {
         let content = Content::Broadcast(Arc::clone(broadcast));
         pumps.extend(registry.give(id, Message { content, charge }));
     }
@@ -225,5 +233,68 @@ impl Registry {
     fn give(&mut self, id: u64, message: Message) -> Option<Pump> {
         self.entries.get_mut(&id)?.queue.push_back(message);
         self.want_pump(id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::message_port::hub::MessageBudget;
+
+    fn key(origin: &str, name: &str) -> Arc<ChannelKey> {
+        Arc::new((Arc::from(origin), name.to_owned()))
+    }
+
+    /// A registry with channels `ids` of the key `key`, made by the runtime 7.
+    fn registry_with(
+        budget: &Arc<MessageBudget>,
+        channels: &[(u64, &Arc<ChannelKey>)],
+    ) -> Registry {
+        let mut registry = Registry::default();
+        for (id, key) in channels {
+            let [place] = budget.admit_ports::<1>().unwrap();
+            registry.insert_channel(*id, 7, place, Arc::clone(key));
+        }
+        registry
+    }
+
+    #[test]
+    fn channels_are_found_by_key_and_name_in_the_order_of_their_ids() {
+        let budget: Arc<MessageBudget> = Arc::default();
+        let (a, b, other_name, other_origin) = (
+            key("http://a.test", "x"),
+            key("http://a.test", "x"),
+            key("http://a.test", "y"),
+            key("http://b.test", "x"),
+        );
+        let registry = registry_with(
+            &budget,
+            &[(9, &a), (3, &b), (5, &other_name), (6, &other_origin)],
+        );
+        assert_eq!(registry.channels.ids(&a), [3, 9]);
+        assert_eq!(registry.channels.ids(&other_name), [5]);
+        assert_eq!(registry.channels.ids(&other_origin), [6]);
+        // An opaque origin has a key of its own.
+        let own = (crate::broadcast_channel::own_key(), "x".to_owned());
+        assert_eq!(registry.channels.ids(&own), Vec::<u64>::new());
+        assert_ne!(
+            crate::broadcast_channel::own_key(),
+            crate::broadcast_channel::own_key()
+        );
+        assert_eq!(budget.ports(), 4);
+    }
+
+    #[test]
+    fn a_removed_channel_leaves_no_entry_and_gives_its_place_back() {
+        let budget: Arc<MessageBudget> = Arc::default();
+        let a = key("http://a.test", "x");
+        let mut registry = registry_with(&budget, &[(1, &a), (2, &a)]);
+        registry.remove(1);
+        assert_eq!(registry.channels.ids(&a), [2]);
+        assert_eq!(budget.ports(), 1);
+        registry.remove(2);
+        assert_eq!(registry.channels.ids(&a), Vec::<u64>::new());
+        assert!(registry.channels.0.is_empty());
+        assert_eq!(budget.ports(), 0);
     }
 }

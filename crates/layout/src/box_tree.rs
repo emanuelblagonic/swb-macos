@@ -44,7 +44,6 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::control::FormControls;
 use crate::media::Media;
-use crate::positioned::ALIGN_STATIC_POSITIONS;
 use crate::replaced::{Natural, NaturalUse};
 use crate::source_map::{CharSource, SourceMap};
 use crate::svg::{SvgBudget, SvgContent};
@@ -1173,7 +1172,7 @@ impl ContainerBuilder {
             // and its static position is next to the float.
             // A box that was inline-level is on the line of the text after it;
             // `flush_inline` takes it out again if there is no text.
-            let on_line = ALIGN_STATIC_POSITIONS && style.original_display.is_inline_level();
+            let on_line = style.original_display.is_inline_level();
             if on_line
                 || self.inline.has_content()
                 || self.inline.has_float()

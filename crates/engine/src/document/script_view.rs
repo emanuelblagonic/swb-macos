@@ -1,6 +1,11 @@
-//! What scripts ask about the view of an element or a point (ADR 0173):
-//! `checkVisibility()`, `caretRangeFromPoint()` and
+//! What scripts ask about the view of an element or a point (ADR 0036
+//! section 10): `checkVisibility()`, `caretRangeFromPoint()` and
 //! `caretPositionFromPoint()`.
+//!
+//! The standards: CSSOM View
+//! (<https://drafts.csswg.org/cssom-view/#dom-element-checkvisibility>,
+//! <https://drafts.csswg.org/cssom-view/#dom-document-caretpositionfrompoint>).
+//! Values are Chromium 148's (`tools/probes/dom-view-members.json`).
 
 use swb_dom::{Boundary, NodeId};
 use swb_layout::Point;
@@ -14,7 +19,7 @@ use crate::selection;
 impl DocumentState {
     /// What `checkVisibility()` asks about `node`, after a flush. The
     /// content of `content-visibility: auto` counts as visible: swb lays it
-    /// out and paints it.
+    /// out and paints it (Chromium skips it off screen).
     pub(crate) fn script_visibility(&mut self, node: NodeId) -> ElementVisibility {
         let nothing = ElementVisibility::default();
         if !self.geometry_flush(node)
@@ -51,8 +56,11 @@ impl DocumentState {
         }
     }
 
-    /// The caret position nearest to a point of the viewport, after a
-    /// layout flush. The text of a control belongs to the control.
+    /// The caret position at a point of the viewport, after a layout flush,
+    /// as Chromium 148 gives it (measured): a text control gives the control
+    /// and an offset in its value (the start above its first line and the
+    /// end below its last); other elements as
+    /// [`DocumentState::script_caret_below`] says.
     pub(crate) fn script_caret_at(&mut self, x: f64, y: f64) -> Option<CaretHit> {
         if !self.geometry_flush(NodeId::DOCUMENT) {
             return None;
@@ -61,31 +69,62 @@ impl DocumentState {
         let hit = self
             .script_elements_from_point(x, y, false)
             .first()
-            .copied();
-        if let Some(control) = hit.filter(|&node| self.is_text_control(node)) {
-            let parent = self.dom.parent(control)?;
-            let index = self.dom.children(parent).position(|n| n == control)?;
-            let state = self.forms.value().get(control)?;
-            let before = state
-                .edit
-                .text()
-                .get(..self.control_offset_at(control, point))?;
-            let offset = u32::try_from(before.encode_utf16().count()).ok()?;
-            return Some(CaretHit {
-                boundary: Boundary::new(parent, u32::try_from(index).ok()?),
-                control: Some((control, offset)),
-            });
+            .copied()?;
+        if self.forms.value().is_text_control(hit) {
+            return self.control_caret_at(hit, point);
         }
-        let boundary = self
-            .with_lent_fonts(|doc, fonts| doc.press_position(point, fonts))
-            .flatten()?;
+        let boundary = self.script_caret_below(hit, point)?;
         Some(CaretHit {
             boundary,
             control: None,
         })
     }
 
-    /// The offset in the value of the text control `node` at a point in
+    /// The caret position in the text control `control` at `point`.
+    fn control_caret_at(&mut self, control: NodeId, point: Point) -> Option<CaretHit> {
+        let parent = self.dom.parent(control)?;
+        let index = self.dom.children(parent).position(|n| n == control)?;
+        let multi_line = self.forms.value().control_type(control) == Some(ControlType::TextArea);
+        let side = multi_line
+            .then(|| self.script_control_caret_side(control, point))
+            .flatten();
+        let end = self.forms.value().get(control)?.edit.text().len();
+        let byte = match side {
+            Some(std::cmp::Ordering::Less) => 0,
+            Some(std::cmp::Ordering::Greater) => end,
+            _ => self.control_offset_at(control, point),
+        };
+        let state = self.forms.value().get(control)?;
+        let before = state.edit.text().get(..byte)?;
+        let offset = u32::try_from(before.encode_utf16().count()).ok()?;
+        Some(CaretHit {
+            boundary: Boundary::new(parent, u32::try_from(index).ok()?),
+            control: Some((control, offset)),
+        })
+    }
+
+    /// True for an element that a caret position can only be before or
+    /// after: an image, a frame, a video, a canvas, an embedded object, an
+    /// `svg` root, a text control or a drop-down list.
+    pub(super) fn caret_is_atomic(&self, node: NodeId) -> bool {
+        let Some(e) = self.dom.element(node) else {
+            return false;
+        };
+        let named = e.is_html()
+            && matches!(
+                &*e.name.local,
+                "img" | "iframe" | "frame" | "video" | "canvas" | "object" | "embed"
+            );
+        let svg = e.name.ns == swb_dom::ns!(svg) && &*e.name.local == "svg";
+        let control = self
+            .forms
+            .value()
+            .get(node)
+            .is_some_and(|s| s.ty.is_text() || s.ty == ControlType::Select);
+        named || svg || control
+    }
+
+    /// The byte offset in the value of the text control `node` at a point in
     /// viewport coordinates, in the layout as it is.
     pub(crate) fn control_offset_at(&self, node: NodeId, point: Point) -> usize {
         let document_point = Point::new(point.x + self.scroll.x, point.y + self.scroll.y);

@@ -1,8 +1,13 @@
-//! The number members of controls (ADR 0173): `value`, `max` and `position`
-//! of `progress`, the six numbers of `meter`, and `valueAsNumber`,
-//! `valueAsDate`, `stepUp()` and `stepDown()` of `input`, whose rules are
-//! the engine's (`EngineHost::control_number` and the calls next to it).
-//! Messages measured in Chromium 159.
+//! The number members of controls: `value`, `max` and `position` of
+//! `progress` and the six numbers of `meter` (ADR 0173), and
+//! `valueAsNumber`, `valueAsDate`, `stepUp()` and `stepDown()` of `input`.
+//!
+//! <https://html.spec.whatwg.org/multipage/input.html#common-input-element-apis>
+//!
+//! The rules of `input` (which types have numbers and dates, rounding, the step
+//! arithmetic) are the engine's (`EngineHost::control_number` and the calls
+//! next to it); this module converts the script values and the errors. The
+//! messages are Chromium 148's (probe `dom-control-members`).
 
 use swb_dom::{ElementData, NodeId, float_text, parse_float};
 use swb_js::{Gc, Object, Slots};
@@ -164,7 +169,8 @@ fn invalid_state(message: &'static str) -> Exception {
     Exception::dom("InvalidStateError", message)
 }
 
-/// `input.valueAsNumber`.
+/// `input.valueAsNumber`: NaN for a type without numbers and for a value
+/// that is no number.
 pub(super) fn value_as_number(cx: &mut Cx<'_>, node: NodeId) -> b::Result<f64> {
     Ok(engine_mut(cx.rt)?.control_number(node).unwrap_or(f64::NAN))
 }
@@ -181,7 +187,7 @@ pub(super) fn set_value_as_number(cx: &mut Cx<'_>, node: NodeId, x: f64) -> b::R
     super::write_control_value(cx, node, &text)
 }
 
-/// `input.valueAsDate`: a new `Date` at each read.
+/// `input.valueAsDate`: a new `Date` at each read, or `null`.
 pub(super) fn value_as_date(cx: &mut Cx<'_>, node: NodeId) -> b::Result<Option<Gc<Object>>> {
     let ms = engine_mut(cx.rt)?.control_date(node);
     let Some(ms) = ms.filter(|ms| ms.is_finite()) else {

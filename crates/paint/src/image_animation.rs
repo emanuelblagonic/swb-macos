@@ -140,12 +140,14 @@ impl Timing {
     }
 }
 
-/// The orientation in the Exif data of `data`.
+/// The orientation in the Exif data of `data` (an APNG file; Chromium 148
+/// turns no other animated format).
 fn orientation_of(data: &[u8]) -> Orientation {
     crate::image::raster_decoder(data)
         .ok()
-        .and_then(|(_, mut decoder)| decoder.orientation().ok())
-        .unwrap_or(Orientation::NoTransforms)
+        .map_or(Orientation::NoTransforms, |(format, mut decoder)| {
+            crate::image::orientation_of(format, &mut decoder)
+        })
 }
 
 /// The format of an animated file.
@@ -229,24 +231,14 @@ impl Animation {
         })
     }
 
-    /// The size of the frames in px: the canvas of the file, turned as its Exif data says.
+    /// The size of the frames in px: the canvas of the file, turned as its
+    /// Exif data says.
     pub fn size(&self) -> (u32, u32) {
-        if self.is_turned() {
+        if crate::image::swaps_axes(self.orientation) {
             (self.height, self.width)
         } else {
             (self.width, self.height)
         }
-    }
-
-    /// True if the Exif data swaps the width and the height.
-    fn is_turned(&self) -> bool {
-        matches!(
-            self.orientation,
-            Orientation::Rotate90
-                | Orientation::Rotate270
-                | Orientation::Rotate90FlipH
-                | Orientation::Rotate270FlipH
-        )
     }
 
     /// The frame delays and the loop count.
@@ -262,8 +254,8 @@ impl Animation {
             Format::Webp => WEBP_BUFFERS,
             Format::Apng => APNG_BUFFERS,
         };
-        // A quarter turn copies the frame.
-        let buffers = buffers + usize::from(self.is_turned());
+        // A turned frame is a copy.
+        let buffers = buffers + usize::from(self.orientation != Orientation::NoTransforms);
         (self.width as usize) * (self.height as usize) * 4 * buffers
     }
 

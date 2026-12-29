@@ -118,14 +118,14 @@ pub(crate) fn remove_attribute(cx: &mut Cx<'_>, element: NodeId, name: &str) -> 
     Ok(())
 }
 
+/// True for an HTML `button` element.
+pub(crate) fn is_button(e: &swb_dom::ElementData) -> bool {
+    e.is_html() && &**e.local_name() == "button"
+}
+
 /// True if `element` is an HTML element with the local name `local`.
 pub(crate) fn is_html(cx: &Cx<'_>, element: NodeId, local: &str) -> b::Result<bool> {
     Ok(dom(cx.rt)?
         .element(element)
         .is_some_and(|e| e.is_html() && &**e.local_name() == local))
-}
-
-/// True for an HTML `button` element.
-pub(crate) fn is_button(e: &swb_dom::ElementData) -> bool {
-    e.is_html() && &**e.local_name() == "button"
 }

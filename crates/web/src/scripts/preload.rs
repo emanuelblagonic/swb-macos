@@ -26,7 +26,7 @@ use crate::state::{dom, engine_mut, state};
 
 /// True for an HTML `link` element whose `rel` has the token `modulepreload`
 /// (ASCII case-insensitive).
-pub(super) fn is_modulepreload(element: &ElementData) -> bool {
+pub fn is_modulepreload(element: &ElementData) -> bool {
     element.is_html()
         && *element.local_name() == local_name!("link")
         && element.attr("rel").is_some_and(|rel| {

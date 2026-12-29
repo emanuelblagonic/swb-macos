@@ -36,6 +36,21 @@ pub trait DocumentImpl: b::Host {
     /// `readonly attribute Element? documentElement`.
     fn document_element(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<b::NodeId>>;
 
+    /// `readonly attribute DOMString? xmlEncoding`.
+    fn xml_encoding(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<String>>;
+
+    /// `attribute DOMString? xmlVersion`.
+    fn xml_version(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<String>>;
+
+    /// The setter of `attribute DOMString? xmlVersion`.
+    fn set_xml_version(cx: &mut b::Cx<'_>, this: b::NodeId, value: Option<String>) -> b::Result<()>;
+
+    /// `attribute boolean xmlStandalone`.
+    fn xml_standalone(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<bool>;
+
+    /// The setter of `attribute boolean xmlStandalone`.
+    fn set_xml_standalone(cx: &mut b::Cx<'_>, this: b::NodeId, value: bool) -> b::Result<()>;
+
     /// `readonly attribute DOMImplementation implementation`.
     fn implementation(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -78,6 +93,36 @@ pub trait DocumentImpl: b::Host {
     /// `readonly attribute Element? webkitFullscreenElement`.
     fn webkit_fullscreen_element(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<b::NodeId>>;
 
+    /// `attribute DOMString fgColor`.
+    fn fg_color(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
+
+    /// The setter of `attribute DOMString fgColor`.
+    fn set_fg_color(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
+
+    /// `attribute DOMString linkColor`.
+    fn link_color(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
+
+    /// The setter of `attribute DOMString linkColor`.
+    fn set_link_color(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
+
+    /// `attribute DOMString vlinkColor`.
+    fn vlink_color(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
+
+    /// The setter of `attribute DOMString vlinkColor`.
+    fn set_vlink_color(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
+
+    /// `attribute DOMString alinkColor`.
+    fn alink_color(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
+
+    /// The setter of `attribute DOMString alinkColor`.
+    fn set_alink_color(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
+
+    /// `attribute DOMString bgColor`.
+    fn bg_color(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
+
+    /// The setter of `attribute DOMString bgColor`.
+    fn set_bg_color(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
+
     /// `attribute DOMString domain`.
     fn domain(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
 
@@ -113,45 +158,6 @@ pub trait DocumentImpl: b::Host {
 
     /// The setter of `attribute DOMString dir`.
     fn set_dir(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
-
-    /// `attribute DOMString fgColor`.
-    fn fg_color(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
-
-    /// The setter of `attribute DOMString fgColor`.
-    fn set_fg_color(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
-
-    /// `attribute DOMString linkColor`.
-    fn link_color(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
-
-    /// The setter of `attribute DOMString linkColor`.
-    fn set_link_color(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
-
-    /// `attribute DOMString vlinkColor`.
-    fn vlink_color(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
-
-    /// The setter of `attribute DOMString vlinkColor`.
-    fn set_vlink_color(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
-
-    /// `attribute DOMString alinkColor`.
-    fn alink_color(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
-
-    /// The setter of `attribute DOMString alinkColor`.
-    fn set_alink_color(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
-
-    /// `attribute DOMString bgColor`.
-    fn bg_color(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
-
-    /// The setter of `attribute DOMString bgColor`.
-    fn set_bg_color(cx: &mut b::Cx<'_>, this: b::NodeId, value: String) -> b::Result<()>;
-
-    /// `readonly attribute DOMString? xmlEncoding`.
-    fn xml_encoding(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<String>>;
-
-    /// `readonly attribute DOMString? xmlVersion`.
-    fn xml_version(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<String>>;
-
-    /// `readonly attribute boolean xmlStandalone`.
-    fn xml_standalone(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<bool>;
 
     /// `readonly attribute boolean prerendering`.
     fn prerendering(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<bool>;
@@ -288,8 +294,8 @@ pub trait DocumentImpl: b::Host {
     /// `sequence<Element> elementsFromPoint(double x, double y)`.
     fn elements_from_point(cx: &mut b::Cx<'_>, this: b::NodeId, x: f64, y: f64) -> b::Result<Vec<b::NodeId>>;
 
-    /// `CaretPosition? caretPositionFromPoint(double x, double y)`.
-    fn caret_position_from_point(cx: &mut b::Cx<'_>, this: b::NodeId, x: f64, y: f64) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
+    /// `CaretPosition? caretPositionFromPoint(double x, double y, optional CaretPositionFromPointOptions options)`.
+    fn caret_position_from_point(cx: &mut b::Cx<'_>, this: b::NodeId, x: f64, y: f64, options: super::types::CaretPositionFromPointOptions) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
 
     /// `Range? caretRangeFromPoint(optional long x, optional long y)`.
     fn caret_range_from_point(cx: &mut b::Cx<'_>, this: b::NodeId, x: i32, y: i32) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
@@ -375,8 +381,8 @@ pub trait DocumentImpl: b::Host {
     /// `object createNSResolver(any nodeResolver)`.
     fn create_ns_resolver(cx: &mut b::Cx<'_>, this: b::NodeId, node_resolver: swb_js::Value) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
-    /// `XPathResult evaluate(DOMString expression, any contextNode, optional XPathNSResolver? resolver, optional unsigned short type, optional XPathResult? result)`.
-    fn evaluate(cx: &mut b::Cx<'_>, this: b::NodeId, expression: String, context_node: swb_js::Value, resolver: Option<super::types::XPathNSResolver>, type_: u16, result: Option<b::Platform>) -> b::Result<swb_js::Gc<swb_js::Object>>;
+    /// `XPathResult evaluate(DOMString expression, any contextNode, optional XPathNSResolver? resolver, optional unsigned short type, optional object? result)`.
+    fn evaluate(cx: &mut b::Cx<'_>, this: b::NodeId, expression: String, context_node: swb_js::Value, resolver: Option<super::types::XPathNSResolver>, type_: u16, result: Option<swb_js::Gc<swb_js::Object>>) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
     /// `Element? getElementById(DOMString elementId)`.
     fn get_element_by_id(cx: &mut b::Cx<'_>, this: b::NodeId, element_id: String) -> b::Result<Option<b::NodeId>>;
@@ -467,6 +473,50 @@ fn get_document_element<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js
         let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
         let result = <H as DocumentImpl>::document_element(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
         Ok((match result { Some(x0) => b::to_js::node::<H>(rt, call.realm(), x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn get_xml_encoding<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "xmlEncoding"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::xml_encoding(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok((match result { Some(x0) => b::to_js::string(rt, &x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn get_xml_version<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "xmlVersion"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::xml_version(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok((match result { Some(x0) => b::to_js::string(rt, &x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn set_xml_version<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Document", "xmlVersion"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let v = rt.arg(call, 0);
+        let value = (if v.is_nullish() { Ok(None) } else { b::convert::dom_string(rt, v).map(Some) }).map_err(b::Exception::nested)?;
+        <H as DocumentImpl>::set_xml_version(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_xml_standalone<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "xmlStandalone"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::xml_standalone(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Bool(result))?)
+    })
+}
+
+fn set_xml_standalone<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Document", "xmlStandalone"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::boolean(rt, v).map_err(b::Exception::nested)?;
+        <H as DocumentImpl>::set_xml_standalone(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value)?;
+        Ok(swb_js::Value::Undefined)
     })
 }
 
@@ -618,6 +668,96 @@ fn get_webkit_fullscreen_element<H: DocumentImpl>(rt: &mut swb_js::Runtime, call
     })
 }
 
+fn get_fg_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "fgColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::fg_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_fg_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Document", "fgColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string_null_empty(rt, v).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| <H as DocumentImpl>::set_fg_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_link_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "linkColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::link_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_link_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Document", "linkColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string_null_empty(rt, v).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| <H as DocumentImpl>::set_link_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_vlink_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "vlinkColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::vlink_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_vlink_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Document", "vlinkColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string_null_empty(rt, v).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| <H as DocumentImpl>::set_vlink_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_alink_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "alinkColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::alink_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_alink_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Document", "alinkColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string_null_empty(rt, v).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| <H as DocumentImpl>::set_alink_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_bg_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Document", "bgColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let result = <H as DocumentImpl>::bg_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
+        Ok(b::to_js::string(rt, &result)?)
+    })
+}
+
+fn set_bg_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Document", "bgColor"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string_null_empty(rt, v).map_err(b::Exception::nested)?;
+        b::ce::scope(rt, |rt| <H as DocumentImpl>::set_bg_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn get_domain<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Getter("Document", "domain"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
@@ -719,120 +859,6 @@ fn set_dir<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall)
         let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
         b::ce::scope(rt, |rt| <H as DocumentImpl>::set_dir(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
         Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_fg_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("Document", "fgColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let result = <H as DocumentImpl>::fg_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
-        Ok(b::to_js::string(rt, &result)?)
-    })
-}
-
-fn set_fg_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("Document", "fgColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::dom_string_null_empty(rt, v).map_err(b::Exception::nested)?;
-        b::ce::scope(rt, |rt| <H as DocumentImpl>::set_fg_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_link_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("Document", "linkColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let result = <H as DocumentImpl>::link_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
-        Ok(b::to_js::string(rt, &result)?)
-    })
-}
-
-fn set_link_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("Document", "linkColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::dom_string_null_empty(rt, v).map_err(b::Exception::nested)?;
-        b::ce::scope(rt, |rt| <H as DocumentImpl>::set_link_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_vlink_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("Document", "vlinkColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let result = <H as DocumentImpl>::vlink_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
-        Ok(b::to_js::string(rt, &result)?)
-    })
-}
-
-fn set_vlink_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("Document", "vlinkColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::dom_string_null_empty(rt, v).map_err(b::Exception::nested)?;
-        b::ce::scope(rt, |rt| <H as DocumentImpl>::set_vlink_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_alink_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("Document", "alinkColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let result = <H as DocumentImpl>::alink_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
-        Ok(b::to_js::string(rt, &result)?)
-    })
-}
-
-fn set_alink_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("Document", "alinkColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::dom_string_null_empty(rt, v).map_err(b::Exception::nested)?;
-        b::ce::scope(rt, |rt| <H as DocumentImpl>::set_alink_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_bg_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("Document", "bgColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let result = <H as DocumentImpl>::bg_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
-        Ok(b::to_js::string(rt, &result)?)
-    })
-}
-
-fn set_bg_color<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Setter("Document", "bgColor"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let v = rt.arg(call, 0);
-        let value = b::convert::dom_string_null_empty(rt, v).map_err(b::Exception::nested)?;
-        b::ce::scope(rt, |rt| <H as DocumentImpl>::set_bg_color(&mut b::Cx::new(rt, call, super::DOCUMENT), this, value))?;
-        Ok(swb_js::Value::Undefined)
-    })
-}
-
-fn get_xml_encoding<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("Document", "xmlEncoding"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let result = <H as DocumentImpl>::xml_encoding(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
-        Ok((match result { Some(x0) => b::to_js::string(rt, &x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
-    })
-}
-
-fn get_xml_version<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("Document", "xmlVersion"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let result = <H as DocumentImpl>::xml_version(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
-        Ok((match result { Some(x0) => b::to_js::string(rt, &x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
-    })
-}
-
-fn get_xml_standalone<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run(rt, call, b::Context::Getter("Document", "xmlStandalone"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_node(rt, call, super::DOCUMENT)?;
-        let result = <H as DocumentImpl>::xml_standalone(&mut b::Cx::new(rt, call, super::DOCUMENT), this)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::Bool(result))?)
     })
 }
 
@@ -2965,7 +2991,9 @@ fn op_caret_position_from_point<H: DocumentImpl>(rt: &mut swb_js::Runtime, call:
         let a0 = b::convert::double(rt, v).map_err(|e| e.argument(0))?;
         let v = rt.arg(call, 1);
         let a1 = b::convert::double(rt, v).map_err(|e| e.argument(1))?;
-        let result = <H as DocumentImpl>::caret_position_from_point(&mut b::Cx::new(rt, call, super::DOCUMENT), this, a0, a1)?;
+        let v = rt.arg(call, 2);
+        let a2 = if v.is_undefined() { super::types::CaretPositionFromPointOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::CaretPositionFromPointOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(2))? };
+        let result = <H as DocumentImpl>::caret_position_from_point(&mut b::Cx::new(rt, call, super::DOCUMENT), this, a0, a1, a2)?;
         Ok((match result { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::Object(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
     })
 }
@@ -3274,7 +3302,7 @@ fn op_evaluate<H: DocumentImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeC
         let v = rt.arg(call, 3);
         let a3 = if v.is_undefined() { 0 } else { b::convert::unsigned_short(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(3))? };
         let v = rt.arg(call, 4);
-        let a4 = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::platform(rt, v, super::X_PATH_RESULT, "XPathResult").map(Some) }).map_err(|e| e.argument(4))? };
+        let a4 = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::object(v).map(Some) }).map_err(|e| e.argument(4))? };
         let result = <H as DocumentImpl>::evaluate(&mut b::Cx::new(rt, call, super::DOCUMENT), this, a0, a1, a2, a3, a4)?;
         Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
     })
@@ -3368,6 +3396,9 @@ pub fn define<H: DocumentImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::
     rt.define_accessor(realm, target, "contentType", (Some(get_content_type::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "doctype", (Some(get_doctype::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "documentElement", (Some(get_document_element::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "xmlEncoding", (Some(get_xml_encoding::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "xmlVersion", (Some(get_xml_version::<H> as swb_js::NativeFn), Some(set_xml_version::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "xmlStandalone", (Some(get_xml_standalone::<H> as swb_js::NativeFn), Some(set_xml_standalone::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "implementation", (Some(get_implementation::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "fonts", (Some(get_fonts::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "scrollingElement", (Some(get_scrolling_element::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
@@ -3382,6 +3413,11 @@ pub fn define<H: DocumentImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::
     rt.define_accessor(realm, target, "onwebkitfullscreenerror", (Some(get_onwebkitfullscreenerror::<H> as swb_js::NativeFn), Some(set_onwebkitfullscreenerror::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "fullscreenElement", (Some(get_fullscreen_element::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "webkitFullscreenElement", (Some(get_webkit_fullscreen_element::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "fgColor", (Some(get_fg_color::<H> as swb_js::NativeFn), Some(set_fg_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "linkColor", (Some(get_link_color::<H> as swb_js::NativeFn), Some(set_link_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "vlinkColor", (Some(get_vlink_color::<H> as swb_js::NativeFn), Some(set_vlink_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "alinkColor", (Some(get_alink_color::<H> as swb_js::NativeFn), Some(set_alink_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "bgColor", (Some(get_bg_color::<H> as swb_js::NativeFn), Some(set_bg_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "domain", (Some(get_domain::<H> as swb_js::NativeFn), Some(set_domain::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "readyState", (Some(get_ready_state::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "title", (Some(get_title::<H> as swb_js::NativeFn), Some(set_title::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
@@ -3390,14 +3426,6 @@ pub fn define<H: DocumentImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::
     rt.define_accessor(realm, target, "currentScript", (Some(get_current_script::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "lastModified", (Some(get_last_modified::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "dir", (Some(get_dir::<H> as swb_js::NativeFn), Some(set_dir::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "fgColor", (Some(get_fg_color::<H> as swb_js::NativeFn), Some(set_fg_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "linkColor", (Some(get_link_color::<H> as swb_js::NativeFn), Some(set_link_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "vlinkColor", (Some(get_vlink_color::<H> as swb_js::NativeFn), Some(set_vlink_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "alinkColor", (Some(get_alink_color::<H> as swb_js::NativeFn), Some(set_alink_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "bgColor", (Some(get_bg_color::<H> as swb_js::NativeFn), Some(set_bg_color::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "xmlEncoding", (Some(get_xml_encoding::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "xmlVersion", (Some(get_xml_version::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "xmlStandalone", (Some(get_xml_standalone::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "prerendering", (Some(get_prerendering::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "wasDiscarded", (Some(get_was_discarded::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "onreadystatechange", (Some(get_onreadystatechange::<H> as swb_js::NativeFn), Some(set_onreadystatechange::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;

@@ -1,18 +1,11 @@
 //! The `Sec-Fetch-*` headers (Fetch Metadata, <https://w3c.github.io/webappsec-fetch-metadata/>)
 //! and `Upgrade-Insecure-Requests`: they tell a server what a request is for and from
-//! where it comes, so that it can refuse requests of other sites. Some servers
-//! (facebook.com) refuse navigations without them.
-//!
-//! swb sends them on macOS only ([`SENDS_FETCH_METADATA`]): the port does not change what
-//! swb does on Linux.
+//! where it comes, so that it can refuse requests of other sites.
 
 use url::{Origin, Url};
 
 use crate::request::{Destination, Request, RequestMode};
 use crate::site::{is_potentially_trustworthy, same_site_as_url};
-
-/// True if requests carry the headers of this module.
-pub const SENDS_FETCH_METADATA: bool = cfg!(target_os = "macos");
 
 /// The names of the headers. Only the network code sets the first four: they are forbidden
 /// request-header names ([`is_forbidden`]).
@@ -24,7 +17,8 @@ const NAMES: [&str; 5] = [
     "upgrade-insecure-requests",
 ];
 
-/// True for the headers of this module that a request cannot replace.
+/// True for the headers of this module that a request cannot replace. `name` must be
+/// lowercase, as [`crate::Headers`] stores names.
 pub(crate) fn is_forbidden(name: &str) -> bool {
     name.starts_with("sec-fetch-")
 }
@@ -59,7 +53,7 @@ impl SiteDistance {
 /// is not potentially trustworthy gets no `Sec-Fetch-*` headers.
 pub(crate) fn headers(request: &Request) -> [(&'static str, Option<String>); 5] {
     let navigation = request.mode == RequestMode::Navigate;
-    let secure = SENDS_FETCH_METADATA && is_potentially_trustworthy(&request.url);
+    let secure = is_potentially_trustworthy(&request.url);
     let value = |condition: bool, text: &str| condition.then(|| text.to_owned());
     let [site, mode, user, destination, upgrade] = NAMES;
     [
@@ -73,7 +67,7 @@ pub(crate) fn headers(request: &Request) -> [(&'static str, Option<String>); 5] 
             destination,
             value(secure, destination_name(request.destination)),
         ),
-        (upgrade, value(SENDS_FETCH_METADATA && navigation, "1")),
+        (upgrade, value(navigation, "1")),
     ]
 }
 
@@ -121,7 +115,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
     fn the_headers_name_the_source_and_the_use() {
         let own = Some("https://a.test/p");
         assert_eq!(
@@ -156,7 +149,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
     fn a_redirect_through_another_site_stays_cross_site() {
         let origin = url("https://example.com/").origin();
         let mut request = Request::get(url("https://example.com/1"), Destination::Image)
@@ -171,12 +163,5 @@ mod tests {
             request.url = url(next);
             assert_eq!(values(&request)[0], expected, "{next}");
         }
-    }
-
-    #[test]
-    #[cfg(not(target_os = "macos"))]
-    fn other_systems_send_none() {
-        let sent = sent(None, "https://a.test/", Destination::Document);
-        assert!(sent.iter().all(String::is_empty));
     }
 }

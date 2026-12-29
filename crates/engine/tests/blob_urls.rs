@@ -134,8 +134,8 @@ fn import_loads_modules_from_blobs() {
     );
 }
 
-/// Departure: a sheet whose URL the same task revokes does not load (Chrome takes its
-/// content when the `link` is inserted).
+/// A sheet has its content when the `link` is inserted: a URL that the same task revokes
+/// loads.
 #[test]
 fn style_sheets_load_from_blobs() {
     assert_eq!(
@@ -146,7 +146,7 @@ fn style_sheets_load_from_blobs() {
         [
             "css: rgb(1, 2, 3) 1",
             "no type: rgb(1, 2, 3) 1",
-            "revoked: rgb(0, 0, 0) 0",
+            "revoked: rgb(1, 2, 3) 1",
         ]
     );
 }

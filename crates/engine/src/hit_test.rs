@@ -119,11 +119,12 @@ pub(crate) fn download_name(doc: &Document, node: NodeId) -> Option<String> {
     Some(name.to_owned())
 }
 
-/// How the link or form `node` navigates, with the browsing context name (HTML "get an
-/// element's target",
-/// <https://html.spec.whatwg.org/multipage/document-sequences.html#get-an-element's-target>):
-/// the `target` attribute of the element, else the `target` of the first
-/// `base` element that has one; `None` if there is none or it is empty.
+/// How the link or form `node` navigates: the browsing context name that it asks for (HTML
+/// "get an element's target",
+/// <https://html.spec.whatwg.org/multipage/document-sequences.html#get-an-element's-target>),
+/// its referrer policy and what it says about the opener. The name is the `target`
+/// attribute of the element, else the `target` of the first `base` element that has one;
+/// `None` if there is none or it is empty.
 pub(crate) fn navigation_target(doc: &Document, node: NodeId) -> LinkTarget {
     LinkTarget {
         name: target_name(doc, node),

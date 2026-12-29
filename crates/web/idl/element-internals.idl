@@ -1,6 +1,6 @@
 // Source: HTML Standard, sections 4.13.7 and 4.13.7.1 to 4.13.7.4,
 // https://html.spec.whatwg.org/multipage/custom-elements.html#element-internals,
-// copied on 2026-12-23 (ADR 0173).
+// copied on 2026-12-23 (the ADR 0035 amendment).
 //
 // Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). BSD 3-Clause
 // License; see THIRD_PARTY_NOTICES.md.
@@ -12,7 +12,8 @@
 //   aria.idl.
 // - `states`: the generator writes only the iteration of
 //   `setlike<DOMString>`; the other members are declared here. `add` returns
-//   nothing (Chromium 159, measured).
+//   nothing (the fork measured it in Chrome 159; not measured in Chromium
+//   148).
 
 partial interface HTMLElement {
   ElementInternals attachInternals();
