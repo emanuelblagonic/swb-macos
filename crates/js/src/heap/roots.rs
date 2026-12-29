@@ -75,6 +75,17 @@ pub trait RootSource {
     /// Reports every root handle to the tracer.
     fn trace_roots(&self, tracer: &mut Tracer<'_>);
 
+    /// [`crate::HostState::has_late_roots`].
+    fn has_late_roots(&self) -> bool {
+        false
+    }
+
+    /// [`crate::HostState::trace_late`].
+    fn trace_late(&self, tracer: &mut Tracer<'_>) -> bool {
+        let _ = tracer;
+        false
+    }
+
     /// The bytes outside the heap that the source holds for scripts and
     /// that count as live heap memory (the VM's job queue).
     fn extra_bytes(&self) -> usize {

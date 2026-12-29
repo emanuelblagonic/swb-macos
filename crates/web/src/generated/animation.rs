@@ -9,11 +9,17 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `Animation`.
 pub trait AnimationImpl: b::Host {
-    /// `readonly attribute AnimationEffect? effect`.
+    /// `attribute AnimationEffect? effect`.
     fn effect(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
 
-    /// `readonly attribute AnimationTimeline? timeline`.
+    /// The setter of `attribute AnimationEffect? effect`.
+    fn set_effect(cx: &mut b::Cx<'_>, this: b::Platform, value: Option<b::Platform>) -> b::Result<()>;
+
+    /// `attribute AnimationTimeline? timeline`.
     fn timeline(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
+
+    /// The setter of `attribute AnimationTimeline? timeline`.
+    fn set_timeline(cx: &mut b::Cx<'_>, this: b::Platform, value: Option<b::Platform>) -> b::Result<()>;
 
     /// `attribute double? startTime`.
     fn start_time(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<f64>>;
@@ -42,8 +48,11 @@ pub trait AnimationImpl: b::Host {
     /// `readonly attribute boolean pending`.
     fn pending(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<bool>;
 
-    /// `readonly attribute DOMString id`.
+    /// `attribute DOMString id`.
     fn id(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
+
+    /// The setter of `attribute DOMString id`.
+    fn set_id(cx: &mut b::Cx<'_>, this: b::Platform, value: String) -> b::Result<()>;
 
     /// `readonly attribute Promise<Animation> finished`.
     fn finished(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
@@ -51,8 +60,17 @@ pub trait AnimationImpl: b::Host {
     /// `readonly attribute Promise<Animation> ready`.
     fn ready(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
+    /// `readonly attribute double? overallProgress`.
+    fn overall_progress(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<f64>>;
+
+    /// `constructor(optional AnimationEffect? effect, optional AnimationTimeline? timeline)`.
+    fn constructor(cx: &mut b::Cx<'_>, effect: Option<b::Platform>, timeline: Option<Option<b::Platform>>) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
     /// `undefined cancel()`.
     fn cancel(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
+
+    /// `undefined commitStyles()`.
+    fn commit_styles(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
 
     /// `undefined finish()`.
     fn finish(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
@@ -60,8 +78,17 @@ pub trait AnimationImpl: b::Host {
     /// `undefined pause()`.
     fn pause(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
 
+    /// `undefined persist()`.
+    fn persist(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
+
     /// `undefined play()`.
     fn play(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
+
+    /// `undefined reverse()`.
+    fn reverse(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
+
+    /// `undefined updatePlaybackRate(double playbackRate)`.
+    fn update_playback_rate(cx: &mut b::Cx<'_>, this: b::Platform, playback_rate: f64) -> b::Result<()>;
 
 }
 
@@ -73,11 +100,31 @@ fn get_effect<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeC
     })
 }
 
+fn set_effect<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Animation", "effect"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        let v = rt.arg(call, 0);
+        let value = (if v.is_nullish() { Ok(None) } else { b::convert::platform(rt, v, super::ANIMATION_EFFECT, "AnimationEffect").map(Some) }).map_err(b::Exception::nested)?;
+        <H as AnimationImpl>::set_effect(&mut b::Cx::new(rt, call, super::ANIMATION), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn get_timeline<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Getter("Animation", "timeline"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
         let result = <H as AnimationImpl>::timeline(&mut b::Cx::new(rt, call, super::ANIMATION), this)?;
         Ok((match result { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::Object(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn set_timeline<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Animation", "timeline"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        let v = rt.arg(call, 0);
+        let value = (if v.is_nullish() { Ok(None) } else { b::convert::platform(rt, v, super::ANIMATION_TIMELINE, "AnimationTimeline").map(Some) }).map_err(b::Exception::nested)?;
+        <H as AnimationImpl>::set_timeline(&mut b::Cx::new(rt, call, super::ANIMATION), this, value)?;
+        Ok(swb_js::Value::Undefined)
     })
 }
 
@@ -167,6 +214,64 @@ fn get_id<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall)
     })
 }
 
+fn set_id<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Animation", "id"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        let v = rt.arg(call, 0);
+        let value = b::convert::dom_string(rt, v).map_err(b::Exception::nested)?;
+        <H as AnimationImpl>::set_id(&mut b::Cx::new(rt, call, super::ANIMATION), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_onfinish<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Animation", "onfinish"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        Ok(<H as b::Host>::event_handler(rt, b::HandlerTarget::Object(this.object), "onfinish")?)
+    })
+}
+
+fn set_onfinish<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Animation", "onfinish"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        let v = rt.arg(call, 0);
+        <H as b::Host>::set_event_handler(rt, b::HandlerTarget::Object(this.object), "onfinish", v)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_oncancel<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Animation", "oncancel"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        Ok(<H as b::Host>::event_handler(rt, b::HandlerTarget::Object(this.object), "oncancel")?)
+    })
+}
+
+fn set_oncancel<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Animation", "oncancel"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        let v = rt.arg(call, 0);
+        <H as b::Host>::set_event_handler(rt, b::HandlerTarget::Object(this.object), "oncancel", v)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn get_onremove<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Animation", "onremove"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        Ok(<H as b::Host>::event_handler(rt, b::HandlerTarget::Object(this.object), "onremove")?)
+    })
+}
+
+fn set_onremove<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("Animation", "onremove"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        let v = rt.arg(call, 0);
+        <H as b::Host>::set_event_handler(rt, b::HandlerTarget::Object(this.object), "onremove", v)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn get_finished<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run_promise(rt, call, b::Context::Getter("Animation", "finished"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
@@ -183,10 +288,37 @@ fn get_ready<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCa
     })
 }
 
+fn get_overall_progress<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Animation", "overallProgress"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        let result = <H as AnimationImpl>::overall_progress(&mut b::Cx::new(rt, call, super::ANIMATION), this)?;
+        Ok((match result { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::number(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+pub(super) fn construct<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Constructor("Animation"), super::DOM_EXCEPTION, |rt| {
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::platform(rt, v, super::ANIMATION_EFFECT, "AnimationEffect").map(Some) }).map_err(|e| e.argument(0))? };
+        let v = rt.arg(call, 1);
+        let a1 = if v.is_undefined() { None } else { Some((if v.is_nullish() { Ok(None) } else { b::convert::platform(rt, v, super::ANIMATION_TIMELINE, "AnimationTimeline").map(Some) }).map_err(|e| e.argument(1))?) };
+        let result = <H as AnimationImpl>::constructor(&mut b::Cx::new(rt, call, super::ANIMATION), a0, a1)?;
+        Ok(swb_js::Value::Object(result))
+    })
+}
+
 fn op_cancel<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Animation", "cancel"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
         <H as AnimationImpl>::cancel(&mut b::Cx::new(rt, call, super::ANIMATION), this)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_commit_styles<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Animation", "commitStyles"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        b::ce::scope(rt, |rt| <H as AnimationImpl>::commit_styles(&mut b::Cx::new(rt, call, super::ANIMATION), this))?;
         Ok(swb_js::Value::Undefined)
     })
 }
@@ -207,10 +339,37 @@ fn op_pause<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCal
     })
 }
 
+fn op_persist<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Animation", "persist"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        <H as AnimationImpl>::persist(&mut b::Cx::new(rt, call, super::ANIMATION), this)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn op_play<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Animation", "play"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
         <H as AnimationImpl>::play(&mut b::Cx::new(rt, call, super::ANIMATION), this)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_reverse<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Animation", "reverse"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        <H as AnimationImpl>::reverse(&mut b::Cx::new(rt, call, super::ANIMATION), this)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_update_playback_rate<H: AnimationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Animation", "updatePlaybackRate"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::double(rt, v).map_err(|e| e.argument(0))?;
+        <H as AnimationImpl>::update_playback_rate(&mut b::Cx::new(rt, call, super::ANIMATION), this, a0)?;
         Ok(swb_js::Value::Undefined)
     })
 }
@@ -221,21 +380,29 @@ pub fn define<H: AnimationImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js:
     let interface = rt.begin_interface(realm, super::ANIMATION)?;
     let target = interface.prototype;
     let _ = target;
-    rt.define_accessor(realm, target, "effect", (Some(get_effect::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "timeline", (Some(get_timeline::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "effect", (Some(get_effect::<H> as swb_js::NativeFn), Some(set_effect::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "timeline", (Some(get_timeline::<H> as swb_js::NativeFn), Some(set_timeline::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "startTime", (Some(get_start_time::<H> as swb_js::NativeFn), Some(set_start_time::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "currentTime", (Some(get_current_time::<H> as swb_js::NativeFn), Some(set_current_time::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "playbackRate", (Some(get_playback_rate::<H> as swb_js::NativeFn), Some(set_playback_rate::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "playState", (Some(get_play_state::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "replaceState", (Some(get_replace_state::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "pending", (Some(get_pending::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "id", (Some(get_id::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "id", (Some(get_id::<H> as swb_js::NativeFn), Some(set_id::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "onfinish", (Some(get_onfinish::<H> as swb_js::NativeFn), Some(set_onfinish::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "oncancel", (Some(get_oncancel::<H> as swb_js::NativeFn), Some(set_oncancel::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "onremove", (Some(get_onremove::<H> as swb_js::NativeFn), Some(set_onremove::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "finished", (Some(get_finished::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "ready", (Some(get_ready::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "overallProgress", (Some(get_overall_progress::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "cancel", 0, op_cancel::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "commitStyles", 0, op_commit_styles::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "finish", 0, op_finish::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "pause", 0, op_pause::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "persist", 0, op_persist::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "play", 0, op_play::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "reverse", 0, op_reverse::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "updatePlaybackRate", 1, op_update_playback_rate::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

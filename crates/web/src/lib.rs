@@ -213,16 +213,17 @@ pub use fetch::{Wait, WaitedFetch};
 pub use file_api::BlobUrlStore;
 pub use host::{
     AnimationCommand, AnimationInfo, AnimationState, CaretHit, ControlSnapshot, ControlValidity,
-    ControlWrite, CueCause, CueClock, DomRect, ElementVisibility, EndOfStreamKind, EngineHost,
-    EventOrigins, FontFaceError, FontFaceInfo, FontFaceStatus, FormDataEntry, FormDataValue,
-    FrameHost, FullscreenFire, FullscreenRejection, FullscreenSettle, ImageDraw, ImageInfo,
-    ImagePixels, KeyframeInfo, LentDocuments, MediaCommand, MediaDelivery, MediaErrorInfo,
-    MediaInfo, MediaTask, MseError, MseId, MseTarget, NavigationInfo, NavigationKind, NewFrame,
-    ObservedBox, ObservedPosition, OffsetMetrics, PlayRejection, PlayStart, PointerCaptureError,
-    PointerLockCall, PointerLockFire, PointerLockRejection, PointerLockSettle, RangeTextMode,
-    RetiredFrame, ScriptFontFace, ScrollAlign, ScrollMetrics, ScrollRequest, SelectionKey,
-    SelectionRange, SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo, SourceState,
-    StepError, SubmissionValue, SvgTimelineCommand, VectorDraw, Viewport,
+    ControlWrite, CssEffect, CueCause, CueClock, DomRect, ElementVisibility, EndOfStreamKind,
+    EngineHost, EventOrigins, FontFaceError, FontFaceInfo, FontFaceStatus, FormDataEntry,
+    FormDataValue, FrameHost, FullscreenFire, FullscreenRejection, FullscreenSettle, ImageDraw,
+    ImageInfo, ImagePixels, KeyframeInfo, LentDocuments, MediaCommand, MediaDelivery,
+    MediaErrorInfo, MediaInfo, MediaTask, MseError, MseId, MseTarget, NavigationInfo,
+    NavigationKind, NewFrame, ObservedBox, ObservedPosition, OffsetMetrics, PlayRejection,
+    PlayStart, PointerCaptureError, PointerLockCall, PointerLockFire, PointerLockRejection,
+    PointerLockSettle, RangeTextMode, RetiredFrame, ScriptFontFace, ScrollAlign, ScrollMetrics,
+    ScrollRequest, SelectionKey, SelectionRange, SourceBufferCommand, SourceBufferInfo,
+    SourceCommand, SourceInfo, SourceState, StepError, SubmissionValue, SvgTimelineCommand,
+    VectorDraw, Viewport,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};

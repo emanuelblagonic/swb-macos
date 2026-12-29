@@ -984,7 +984,7 @@ does and started on top of step 1's patch.
    (`paint/src/damage/scroll.rs`, `engine/src/document/frame_damage.rs`,
    `paint/src/raster.rs`, `engine/tests/common/damage.rs` without its
    tolerance). M24 changed `frame_damage.rs` and `pipeline.rs` too.
-3. Works item 3 in two steps (3a done, results below). 3a, `implementer-hard`: the records of
+3. Works item 3 in two steps (done, results below). 3a, `implementer-hard`: the records of
    scripts, the effect stack, `animate()`, `KeyframeEffect`, the timing.
    3b, `implementer`: the other methods, the constructors, the events and
    the removal. Fork: 0f84f148 (`style/src/animation/records/script.rs`,
@@ -1092,6 +1092,24 @@ does and started on top of step 1's patch.
   path.
 - Review: no must-fix. Fixed: the fast path, a check that each listed
   row exists, the departure's reason, a comment, a backlog line.
+
+### M28 step 3b: results (2026-12-29)
+
+- The rest of the Web Animations API (ADR 0076 sections 8 to 11): the
+  constructors, `reverse()`, `updatePlaybackRate()`, `persist()`,
+  `commitStyles()`, `updateTiming()`, `setKeyframes()`, the setters,
+  `overallProgress`; the events `finish`, `cancel` and `remove` with
+  their handlers; the removal of replaced animations. `finish()` and
+  `cancel()` queue their event only if a listener exists at the call, as
+  in Chromium 148.
+- A late phase of the JS collector frees the animations of removed
+  elements that nothing reaches; it costs nothing when no host asks.
+- `web-animations.json`: 7 cases, 95 rows; the 28 rows of step 3b match;
+  5 departures in all (3 new, in the backlog). Five hostile cases: at most
+  2.6 s and 437 MiB.
+- Review: no must-fix; 13 temporary reach cases of the late phase were
+  right. Fixed: tighter hostile limits, an ADR note, a doc comment, a
+  backlog line.
 
 ### M28 step 4: results (2026-12-29)
 
@@ -1796,12 +1814,23 @@ findings to the area where they belong.
   in `css-animations-3c.json`). The row `finish-and-start-time` gives the
   events of two elements in either order between Chromium runs; in swb they
   tie and go by composite order (a departure in the test). (M13 feature 3c)
-- Web Animations constructors: the playback events of `Animation` (`finish`,
-  `cancel`, `remove`, `onfinish`, `oncancel`) and the constructors of
-  `Animation`, `KeyframeEffect` and `DocumentTimeline` do not exist (they
-  throw; ADR 0044 section 7; `Element.animate()` exists since M28 step 3a,
-  ADR 0076; step 3b adds these). M22's YouTube exit test logs one console
-  error for the missing `KeyframeEffect` constructor. (M13 feature 3c)
+- Web Animations (M28 step 3b departures, ADR 0076 section 11): `getTiming()`
+  and `getComputedTiming()` of a CSS animation read the last style
+  computation, Chromium computes the style first (the row `events: a style
+  change and getTiming() without a flush`); after `setKeyframes()` or another
+  change of more than the timing, the `animation-*` properties no longer
+  change the timing of a CSS effect (Chromium: those that no script set still
+  apply); `startTime` is null while a pause is pending (Chromium keeps it).
+  M22's YouTube exit test logged a console error for the missing
+  `KeyframeEffect` constructor: it exists since step 3b. (M13 feature 3c,
+  M28 step 3b)
+- Web Animations, cost and checks (M28 step 3b review): the removal of
+  replaced animations walks the effect stack of each due element, so many
+  `persist()`ed animations on one element cost time linear in their number
+  in each frame (no hostile case has `persist()`); `Tracer::when_marked`
+  (`js/src/heap/gc.rs`) checks "only in the late phase" with a
+  `debug_assert!` only: a call outside the late phase in a release build
+  leaves the value unmarked (both callers are right now).
 - `interpolate-size: allow-keywords`: no interpolation (ADR 0044 section 20:
   keep the keyword, the length and the progress, resolve in layout; a
   reversal needs a nested mix or the kept triple; its frames need layout).
@@ -6724,7 +6753,9 @@ findings to the area where they belong.
     `locale_compare_of_long_strings` (3.1 s) in `just check` at load 15 to
     17 (three agents built), 3 of 3 alone each. M26 step 5a:
     `long_strings_to_parse` (`date_hostile.rs`) in `just check` while two
-    agents built, 3 of 3 alone. (M6/M7 found 2026-10-18,
+    agents built, 3 of 3 alone; M28 step 3b the same (0.9 s alone; the step
+    changed the collector of `swb-js`, but this test has no host that asks
+    for the late phase). (M6/M7 found 2026-10-18,
     also at 788905a)
   - Script time limits in `swb-web` tests under load (M26 step 4, the full
     check at load 15 to 17 while three agents built; step 4 changed none of

@@ -493,15 +493,13 @@ measured in `script-overrides`:
   animations; `KeyframeEffect.composite` gives the composite operation
   of the effect, and `add` and `accumulate` compose in the effect stack;
   `Animation.playbackRate` exists.
-- The constructors of `Animation`, `KeyframeEffect` and `DocumentTimeline`
-  throw `TypeError: Illegal constructor` (the interfaces exist for
-  `instanceof`; M28 step 3b).
-- `updateTiming()`, `setKeyframes()`, `reverse()`, `updatePlaybackRate()`,
-  `persist()`, `commitStyles()` do not exist (M28 step 3b).
-  `iterationComposite` does not exist; the property
-  `animation-composition` is not supported (`CSS.supports` false).
-- The playback events `finish`, `cancel` and `remove` of `Animation` are
-  not fired (M28 step 3b); `onfinish` and `oncancel` do not exist.
+- Amended by ADR 0076 (M28 step 3b): the constructors of `Animation`,
+  `KeyframeEffect` and `DocumentTimeline` work; `updateTiming()`,
+  `setKeyframes()`, `reverse()`, `updatePlaybackRate()`, `persist()` and
+  `commitStyles()` exist; the playback events `finish`, `cancel` and
+  `remove` are fired, with `onfinish`, `oncancel` and `onremove`.
+  `iterationComposite` does not exist; the property `animation-composition`
+  is not supported (`CSS.supports` false).
 
 ### 8. The frame loop
 

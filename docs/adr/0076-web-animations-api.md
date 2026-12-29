@@ -1,17 +1,20 @@
 # ADR 0076: The Web Animations API
 
-- Status: accepted (M28 step 3a: the model and `Element.animate()`)
+- Status: accepted (M28 step 3a: the model and `Element.animate()`; step 3b: the rest of the interface,
+  the playback events, the removal of replaced animations, the late phase of the collector)
 - Date: 2026-12-29
-- Amends: ADR 0044 (section 7, "Out of scope, and how it fails"; section 11, the record limit)
+- Amends: ADR 0044 (section 7, "Out of scope, and how it fails"; section 11, the record limit), the
+  `js` crate's collector (`heap/gc.rs`: a late phase, section 10)
 - Applies to: `crates/style/src/animation/` (`records.rs`, `records/script.rs`,
   `records/playback.rs`, `records/transitions.rs`, `script_keyframes.rs`, `keyframes.rs`,
   `timing.rs`, `interpolate/`), `crates/style/src/cascade/animated.rs`,
   `crates/style/src/cascade/transition_styles.rs`, `crates/engine/src/document/animations.rs`,
   `crates/engine/src/document/animations/script.rs`, `crates/web/idl/web-animations.idl`,
   `crates/web/src/animations.rs`, `crates/web/src/animations/` (`effect.rs`, `keyframes.rs`,
-  `promises.rs`)
+  `promises.rs`, `reach.rs`), `crates/web/src/events/` (`AnimationPlaybackEvent`),
+  `crates/js/src/heap/gc.rs`, `crates/js/src/host/mod.rs`
 - Source of the design: the swb-macos fork (CONTRIBUTORS.md), commit `0f84f148` as at
-  `71049cec` (its ADR 0044 section 24), cut to the parts of step 3a. The values are those of
+  `71049cec` (its ADR 0044 section 24), in two steps (3a, 3b). The values are those of
   Chromium 148 on Linux.
 
 ## Context
@@ -24,12 +27,12 @@ of `Animation` and `KeyframeEffect` for them, and no `animate()`.
 
 The values below come from the probe file `tools/probes/web-animations.json`: the fork's 55
 cases (`crates/engine/tests/script_animations/{errors,keyframes,playback,stack,transitions}.js`)
-and 19 cases of step 3a (`animate.js`), each a `test()` in `page.html`, run in Chromium 148
-(three equal runs). Chromium 148 gives the values that the fork measured in Chrome 159 for all
+, 19 cases of step 3a (`animate.js`) and 21 cases of step 3b (`events.js`), each a `test()` in
+`page.html`, run in Chromium 148 (three equal runs). Chromium 148 gives the values that the fork measured in Chrome 159 for all
 55 cases. `crates/engine/tests/script_animations.rs` checks every row.
 
-Step 3 has two parts. Step 3a (this decision) builds the model and `animate()`. Step 3b adds
-the rest of the interface (section 8).
+Step 3 has two parts. Step 3a builds the model and `animate()` (sections 1 to 7). Step 3b adds
+the rest of the interface (sections 8 to 12).
 
 ## Decision
 
@@ -66,8 +69,8 @@ data puts the id on a list that the bindings read at the next call). So an idle 
 update, and a page that made many short animations pays nothing after their ends.
 
 An animation with a fill or without an end never rests. Its record stays while the page lives
-or until the collector frees its object; step 3b adds a search for those whose target is out of
-the document and that nothing can observe.
+or until the collector frees its object, or (step 3b, section 10) until a search finds that its
+target is out of the document and that nothing can observe it.
 
 ### 3. The effect stack
 
@@ -134,16 +137,89 @@ cascade interpolates each animated property once per frame. The hostile cases ar
 - The effect of an element that moves to another document has no target any more (Chromium keeps
   the animation running there).
 
-### 8. Step 3b
+### 8. The constructors, the setters and the methods (step 3b)
 
-Step 3b adds: the constructors of `Animation`, `KeyframeEffect` and `DocumentTimeline`,
-`AnimationPlaybackEvent`; `reverse()`, `updatePlaybackRate()`, `commitStyles()`, `persist()`;
-the removal of replaced animations and the `remove` event; the `finish` and `cancel` events with
-`onfinish`, `oncancel` and `onremove`; `updateTiming()`, `setKeyframes()`; the setters of
-`effect`, `timeline`, `id`, `KeyframeEffect.target`, `pseudoElement` and `composite`;
-`overallProgress` and `AnimationTimeline.duration`; and the late phase of the garbage collector
-that frees the animations that nothing can observe. Until then `replaceState` is always
-`"active"`. The test lists the rows that need these (`STEP_3B`).
+`new Animation(effect, timeline)`, `new KeyframeEffect(target, keyframes, options)`,
+`new KeyframeEffect(source)` (a copy; the copy of the effect of a CSS animation is one of a
+script), `new DocumentTimeline({originTime})` and `new AnimationPlaybackEvent(type, init)` take the
+values and the messages of Chromium 148. An effect belongs to at most one animation: giving an
+effect to another animation takes it from the first, whose effect is null then. The setters of
+`effect`, `timeline`, `id`, `KeyframeEffect.target`, `pseudoElement` and `composite`, and
+`setKeyframes()` and `updateTiming()` change the effect that the script holds and send the engine
+a copy (`ScriptEffect`) after each change (`web/src/animations/effect.rs`). The effect of a CSS
+animation or transition becomes one of a script when a script changes more than its timing, or takes
+it from its animation; `updateTiming()` on a CSS effect overrides single timing properties and the
+others still follow the style (`TimingUpdate`). A `timeline` setter keeps the start time as a number
+on the new timeline (the origin of a `DocumentTimeline` shifts it). `reverse()`,
+`updatePlaybackRate()` (the pending rate, applied when the animation is ready) and `persist()` are
+the procedures of Web Animations 1 §4.4 and §5.5 (`records/playback.rs`). `overallProgress`
+(level 2) is the current time as a part of the end time. `commitStyles()` computes the target's
+style once with the effects up to the animation (`begin_commit`; the effects above it are hidden,
+and a removed animation or one that ended without a fill shows its last value) and writes the
+properties of its effect, as `getComputedStyle` gives them but with the functions of `transform`, to
+the `style` attribute. It throws `NoModificationAllowedError` for a target without a `style` (no
+target, a pseudo-element, a non-HTML and non-SVG element) and `InvalidStateError` for a target that
+is not rendered.
+
+### 9. Events, promises and the removal of replaced animations
+
+The events `finish`, `cancel` and `remove` are `AnimationPlaybackEvent`s at the animation
+(`DispatchTarget::Animation`), with `currentTime` and `timelineTime`, `onfinish`, `oncancel` and
+`onremove`. They come after the CSS events of the same update, `finish` events in composite order and
+all `finish` events before the `remove` events. A `finish` or `cancel` that a script causes by
+`finish()` or `cancel()` is queued only if the animation has a listener or handler for that type at
+the call (`FinishUnheard`, `CancelUnheard`; measured: a listener added later in the same task gets no
+event, a handler that replaces another one at the call's time is the one that runs; a seek past the
+end and the natural end decide at the notification). The finish notification of a seek runs in a
+microtask. `cancel()` rejects a pending `finished` with an `AbortError` (marked handled). Not
+measured: a `once` listener, a listener on an instance of a subclass of `Animation` and a
+listener that an `AbortSignal` removed; swb decides them by the same rule (the listeners and the
+handler at the call).
+
+At each update, and when a script finishes an animation, the animations of a script that are finished,
+fill, and have all their properties covered by a later animation of a script, get `replaceState`
+`"removed"` (Web Animations 1 §5.5): they leave the effect stack and `getAnimations()`, and the `remove`
+event follows. `persist()` sets `"persisted"`, which keeps an animation and brings a removed one back.
+The wrapper of an animation stays until its events of the next rendering update are sent
+(`AnimationObjects::leaving` and `dispatching`), also when the record rests.
+
+### 10. The late phase of the collector
+
+An animation with a fill or without an end stays in effect, and node wrappers live as long as the
+document, so a script object cannot tell that a target is lost. After 1,000 records, and then after
+as many new ones (at most 10,000 more), the bindings search for the animations of scripts that change
+no more by themselves and whose target is out of the document (`animation_search_due`,
+`unobserved_candidates`; `web/src/animations/reach.rs`). With 500 candidates or more the search is one
+collection:
+
+1. The bindings hold back the objects of the detached trees with such animations: the wrappers of the
+   nodes and animations, the objects of the nodes (`style`, `classList`, attributes), and the
+   listeners and handlers of the nodes.
+2. The collector marks what the other roots reach.
+3. In the late phase (`HostState::trace_late`, called by `Tracer::late_phase` until it returns false,
+   inside the ephemeron phase) each held-back object of a tree marks the whole tree, as the DOM leads
+   from each node to all others (`Tracer::when_marked`, `is_marked`). A generic object that names a node
+   without a handle of the wrapper (an item of a static `NodeList`, a `MutationRecord`, an observer
+   entry, a `StaticRange`) notes its node (`Tracer::note_word`); the collector gives the words back.
+4. The trees that nothing marked are unreachable: their animations go (`Forget`). The collection marks
+   everything that it held back, so it frees none of it; the next one frees the wrappers.
+
+In doubt a tree counts as reachable: it holds a node that a live range or an observer names, it is the
+contents of a template, or an element of it can load something and has a listener. A `WeakRef` does not
+keep the animation. The cost is a share of the cost of the animations; up to about 1,000 lost animations
+stay. The change to `swb-js` is the two hooks (`has_late_roots`, `trace_late`) and the three methods of
+the tracer, with `crates/js/tests/late_roots.rs`.
+
+### 11. Departures of step 3b
+
+- A script that changes more than the timing of the effect of a CSS animation (`setKeyframes()`, the
+  target, the composite) pins its whole timing; Chromium keeps following the `animation-*` properties
+  that no script set through `updateTiming()` (`events: a CSS effect that a script changed`).
+- `getTiming()` and `getComputedTiming()` of a CSS animation read the last style computation; Chromium
+  computes the style first (`events: a style change and getTiming() without a flush`). Backlog.
+- `startTime` is null as soon as a pause is pending; Chromium keeps it until the pause is done
+  (`events: the start time while a pause is pending`).
+- The effect of an element that a script moves to another document has no target (section 7).
 
 Not in M28: `iterationComposite`, `animation-composition`, `rangeStart` and `rangeEnd`, scroll
 timelines.

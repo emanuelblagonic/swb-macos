@@ -4,29 +4,33 @@
 //!
 //! The effect of a CSS animation or transition reads the engine's record
 //! ([`Kind::Css`]). An effect of a script ([`Kind::Script`]) has its state
-//! here, and the engine gets a copy of it ([`model`]) when its animation is
-//! made. Scripts cannot change an effect yet (M28 step 3b adds
-//! `updateTiming()`, `setKeyframes()` and the setters; ADR 0076).
+//! here, and the engine gets a copy of it ([`model`]) when it belongs to an
+//! animation and after each change ([`push`]). A CSS effect becomes one of a
+//! script when a script changes more than its timing, or takes it from its
+//! animation ([`own`]); the `animation-*` properties do not change it any
+//! more then (a departure from Chrome, where the properties that no script
+//! set still apply).
 //!
-//! An effect belongs to at most one animation. The target of an effect can
-//! be an element of another document than the animation's: it has no effect
-//! then.
+//! An effect belongs to at most one animation. The two can be of different
+//! windows: a command for the animation runs in the animation's document,
+//! and a target of another document than the animation's has no effect.
 
 use std::sync::Arc;
 
-use swb_js::{Gc, GenericData, Object, Runtime, Tracer, Value, VmError, VmResult};
+use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmError, VmResult};
 use swb_style::PseudoKind;
 use swb_style::animation::{
     AnimationOwner, Composition, ComputedTiming, FillMode, PlaybackDirection, ScriptEffect, Timing,
+    TimingUpdate,
 };
 
 use super::keyframes::{self, Keyframes};
-use super::{Origin, data, handle_of, time_value};
-use crate::AnimationInfo;
+use super::{EffectSlot, Origin, data, data_mut, handle_of, time_value};
 use crate::bindings::{self as b, Cx, Exception, NodeRef, Platform};
 use crate::generated as g;
 use crate::generated::types::{self, UnrestrictedDoubleOrDomString as Duration};
 use crate::state::{WebState, engine_mut};
+use crate::{AnimationCommand, AnimationInfo};
 
 /// The host data of a `KeyframeEffect`.
 #[derive(Clone, Debug)]
@@ -82,7 +86,9 @@ impl GenericData for EffectData {
                     tracer.object(target);
                 }
             }
-            Kind::Css { .. } => {}
+            Kind::Css { origin, .. } => {
+                tracer.note_word(super::reach::node_word(origin.target));
+            }
         }
     }
 
@@ -111,9 +117,9 @@ fn effect_mut(rt: &mut Runtime, object: Gc<Object>) -> VmResult<&mut EffectData>
     Ok(rt.heap_mut().generic_mut::<EffectData>(handle)?)
 }
 
-/// The options of a new effect (`KeyframeAnimationOptions`, or a duration).
+/// The options of a new effect.
 pub(super) struct Options {
-    timing: types::EffectTiming,
+    timing: types::OptionalEffectTiming,
     composite: types::CompositeOperation,
     pseudo: Option<String>,
 }
@@ -121,15 +127,34 @@ pub(super) struct Options {
 impl From<types::KeyframeAnimationOptions> for Options {
     fn from(o: types::KeyframeAnimationOptions) -> Options {
         Options {
-            timing: types::EffectTiming {
-                delay: o.delay,
-                direction: o.direction,
-                duration: o.duration,
-                easing: o.easing,
-                end_delay: o.end_delay,
-                fill: o.fill,
-                iteration_start: o.iteration_start,
-                iterations: o.iterations,
+            timing: types::OptionalEffectTiming {
+                delay: Some(o.delay),
+                direction: Some(o.direction),
+                duration: Some(o.duration),
+                easing: Some(o.easing),
+                end_delay: Some(o.end_delay),
+                fill: Some(o.fill),
+                iteration_start: Some(o.iteration_start),
+                iterations: Some(o.iterations),
+            },
+            composite: o.composite,
+            pseudo: o.pseudo_element,
+        }
+    }
+}
+
+impl From<types::KeyframeEffectOptions> for Options {
+    fn from(o: types::KeyframeEffectOptions) -> Options {
+        Options {
+            timing: types::OptionalEffectTiming {
+                delay: Some(o.delay),
+                direction: Some(o.direction),
+                duration: Some(o.duration),
+                easing: Some(o.easing),
+                end_delay: Some(o.end_delay),
+                fill: Some(o.fill),
+                iteration_start: Some(o.iteration_start),
+                iterations: Some(o.iterations),
             },
             composite: o.composite,
             pseudo: o.pseudo_element,
@@ -142,19 +167,18 @@ pub(super) fn create(
     rt: &mut Runtime,
     target: Option<Gc<Object>>,
     frames: Option<Gc<Object>>,
-    options: &Options,
+    options: Options,
 ) -> b::Result<EffectData> {
-    let pseudo = options.pseudo.as_deref().map(pseudo_text).transpose()?;
-    let timing = timing_of(&options.timing)?;
-    let script = Script {
+    let mut script = Script {
         target,
-        pseudo,
+        pseudo: options.pseudo.as_deref().map(pseudo_text).transpose()?,
         composite: composition(options.composite),
-        auto_fill: matches!(options.timing.fill, types::FillMode::Auto),
-        auto_duration: matches!(options.timing.duration, Duration::DomString(_)),
-        timing,
-        keyframes: keyframes::process(rt, frames)?,
+        auto_fill: true,
+        auto_duration: true,
+        ..Script::default()
     };
+    update(&mut script, options.timing)?;
+    script.keyframes = keyframes::process(rt, frames)?;
     Ok(EffectData {
         animation: None,
         kind: Kind::Script(Box::new(script)),
@@ -180,12 +204,11 @@ fn pseudo_text(text: &str) -> b::Result<String> {
     }
 }
 
-/// Checks `timing` (the steps of "update the timing properties of an
-/// animation effect" that check the values,
+/// Checks `timing` ("update the timing properties of an animation effect",
 /// <https://drafts.csswg.org/web-animations-1/#update-the-timing-properties-of-an-animation-effect>)
-/// and gives the timing for the engine, with `auto` as `none` and 0.
-fn timing_of(timing: &types::EffectTiming) -> b::Result<Timing> {
-    let negative = |v: f64| v.is_nan() || v < 0.0;
+/// and gives the change for the engine, with `auto` as `none` and 0.
+fn timing_update(timing: &types::OptionalEffectTiming) -> b::Result<TimingUpdate> {
+    let negative = |v: Option<f64>| v.is_some_and(|v| v.is_nan() || v < 0.0);
     if negative(timing.iteration_start) {
         return Err(Exception::type_error("iterationStart must be non-negative"));
     }
@@ -193,34 +216,52 @@ fn timing_of(timing: &types::EffectTiming) -> b::Result<Timing> {
         return Err(Exception::type_error("iterationCount must be non-negative"));
     }
     let duration = match &timing.duration {
-        Duration::DomString(text) if text == "auto" => 0.0,
-        Duration::UnrestrictedDouble(v) if *v >= 0.0 => *v,
-        _ => {
+        None => None,
+        Some(Duration::DomString(text)) if text == "auto" => Some(0.0),
+        Some(Duration::UnrestrictedDouble(v)) if *v >= 0.0 => Some(*v),
+        Some(_) => {
             return Err(Exception::type_error(
                 "duration must be non-negative or auto",
             ));
         }
     };
-    Ok(Timing {
+    let easing = match &timing.easing {
+        Some(text) => Some(keyframes::easing(text)?),
+        None => None,
+    };
+    Ok(TimingUpdate {
         delay: timing.delay,
         end_delay: timing.end_delay,
         duration,
         iterations: timing.iterations,
         iteration_start: timing.iteration_start,
-        direction: match timing.direction {
+        direction: timing.direction.map(|d| match d {
             types::PlaybackDirection::Normal => PlaybackDirection::Normal,
             types::PlaybackDirection::Reverse => PlaybackDirection::Reverse,
             types::PlaybackDirection::Alternate => PlaybackDirection::Alternate,
             types::PlaybackDirection::AlternateReverse => PlaybackDirection::AlternateReverse,
-        },
-        fill: match timing.fill {
+        }),
+        fill: timing.fill.map(|f| match f {
             types::FillMode::None | types::FillMode::Auto => FillMode::None,
             types::FillMode::Forwards => FillMode::Forwards,
             types::FillMode::Backwards => FillMode::Backwards,
             types::FillMode::Both => FillMode::Both,
-        },
-        easing: keyframes::easing(&timing.easing)?,
+        }),
+        easing,
     })
+}
+
+/// Changes the timing of an effect of a script; nothing changes on an
+/// error.
+fn update(script: &mut Script, timing: types::OptionalEffectTiming) -> b::Result<()> {
+    timing_update(&timing)?.apply(&mut script.timing);
+    if let Some(fill) = timing.fill {
+        script.auto_fill = matches!(fill, types::FillMode::Auto);
+    }
+    if let Some(duration) = timing.duration {
+        script.auto_duration = matches!(duration, Duration::DomString(_));
+    }
+    Ok(())
 }
 
 /// The effect of a script `object` as the engine uses it, for an animation
@@ -268,6 +309,18 @@ fn in_document_of<R>(
     result
 }
 
+/// Sends the effect of a script to its animation.
+fn push(rt: &mut Runtime, object: Gc<Object>) -> b::Result<()> {
+    let Some(animation) = effect(rt, object)?.animation else {
+        return Ok(());
+    };
+    in_document_of(rt, animation, |rt| {
+        let model = model(rt, object)?;
+        let id = data(rt, animation)?.id;
+        super::command(rt, animation, id, AnimationCommand::SetEffect(Some(model)))
+    })
+}
+
 /// Makes `animation` the animation of the effect `object`.
 pub(super) fn associate(
     rt: &mut Runtime,
@@ -276,6 +329,59 @@ pub(super) fn associate(
 ) -> VmResult<()> {
     effect_mut(rt, object)?.animation = animation;
     Ok(())
+}
+
+/// Takes the effect `object` from its animation, whose effect is null then.
+pub(super) fn detach(rt: &mut Runtime, object: Gc<Object>) -> b::Result<()> {
+    own(rt, object)?;
+    let Some(animation) = effect(rt, object)?.animation else {
+        return Ok(());
+    };
+    associate(rt, object, None)?;
+    data_mut(rt, animation)?.effect = EffectSlot::Set(None);
+    in_document_of(rt, animation, |rt| {
+        let id = data(rt, animation)?.id;
+        super::command(rt, animation, id, AnimationCommand::SetEffect(None))
+    })
+}
+
+/// Makes the effect of a CSS animation or transition one of a script with
+/// the same state. The engine learns of it with the next [`push`].
+pub(super) fn own(rt: &mut Runtime, object: Gc<Object>) -> b::Result<()> {
+    let data = effect(rt, object)?;
+    let (Kind::Css { id, origin }, Some(animation)) = (data.kind.clone(), data.animation) else {
+        return Ok(());
+    };
+    let script = in_document_of(rt, animation, |rt| {
+        let engine = engine_mut(rt)?;
+        let infos = engine.animation_keyframes(id).into();
+        let css = engine.css_effect(id);
+        let target = <WebState as b::Host>::wrap_node(rt, 0, origin.target)?;
+        let (set, timing) = css.map_or_else(Default::default, |c| (c.keyframes, c.timing));
+        Ok(Script {
+            target: Some(target),
+            pseudo: origin.pseudo.map(str::to_owned),
+            timing,
+            keyframes: Keyframes { infos, set },
+            ..Script::default()
+        })
+    })?;
+    effect_mut(rt, object)?.kind = Kind::Script(Box::new(script));
+    Ok(())
+}
+
+/// Changes the effect `object` of a script (or makes it one) with `f`, and
+/// sends it to its animation.
+fn change(
+    rt: &mut Runtime,
+    object: Gc<Object>,
+    f: impl FnOnce(&mut Script) -> b::Result<()>,
+) -> b::Result<()> {
+    own(rt, object)?;
+    if let Kind::Script(script) = &mut effect_mut(rt, object)?.kind {
+        f(script)?;
+    }
+    push(rt, object)
 }
 
 /// The state of the animation of the effect `object`, if it has one.
@@ -287,6 +393,21 @@ fn animation_info(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Option<Anim
         let id = data(rt, animation)?.id;
         Ok(engine_mut(rt)?.animation(id))
     })
+}
+
+/// The element that `commitStyles()` changes: the target if the effect has
+/// one with a `style` attribute, and no pseudo-element.
+pub(super) fn styled_target(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Option<NodeRef>> {
+    let target = match &effect(rt, object)?.kind {
+        Kind::Css { origin, .. } if origin.pseudo.is_some() => return Ok(None),
+        Kind::Css { origin, .. } => Some(<WebState as b::Host>::wrap_node(rt, 0, origin.target)?),
+        Kind::Script(script) if script.pseudo.is_some() => return Ok(None),
+        Kind::Script(script) => script.target,
+    };
+    let styled = [g::HTML_ELEMENT, g::SVG_ELEMENT];
+    Ok(target
+        .filter(|t| styled.iter().any(|c| rt.implements((*t).into(), *c)))
+        .and_then(|t| target_ref(rt, t)))
 }
 
 /// `getTiming()` for `timing`.
@@ -369,9 +490,66 @@ impl g::animation_effect::AnimationEffectImpl for WebState {
             progress: computed.progress,
         })
     }
+
+    fn update_timing(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        timing: types::OptionalEffectTiming,
+    ) -> b::Result<()> {
+        let data = effect(cx.rt, this.object)?;
+        let (Kind::Css { id, .. }, Some(animation)) = (&data.kind, data.animation) else {
+            return change(cx.rt, this.object, |script| update(script, timing));
+        };
+        // The other timing properties still follow the style.
+        let id = *id;
+        let update = timing_update(&timing)?;
+        in_document_of(cx.rt, animation, |rt| {
+            super::command(rt, animation, id, AnimationCommand::UpdateTiming(update))
+        })
+    }
 }
 
 impl g::keyframe_effect::KeyframeEffectImpl for WebState {
+    fn constructor_1(
+        cx: &mut Cx<'_>,
+        target: Option<NodeRef>,
+        keyframes: Option<Gc<Object>>,
+        options: types::UnrestrictedDoubleOrKeyframeEffectOptions,
+    ) -> b::Result<Gc<Object>> {
+        use types::UnrestrictedDoubleOrKeyframeEffectOptions as Union;
+        let options = match options {
+            Union::KeyframeEffectOptions(options) => options,
+            Union::UnrestrictedDouble(duration) => {
+                let realm = cx.realm();
+                let mut options =
+                    types::KeyframeEffectOptions::from_js(cx.rt, realm, Value::Undefined)?;
+                options.duration = Duration::UnrestrictedDouble(duration);
+                options
+            }
+        };
+        let target = target.map(|t| t.object);
+        let data = create(cx.rt, target, keyframes, Options::from(options))?;
+        let data = cx.rt.alloc_host_data(data)?;
+        Ok(cx.new_instance::<WebState>(data)?)
+    }
+
+    /// A copy without an animation.
+    fn constructor_2(cx: &mut Cx<'_>, source: Platform) -> b::Result<Gc<Object>> {
+        let mut data = effect(cx.rt, source.object)?.clone();
+        if matches!(data.kind, Kind::Css { .. }) {
+            // The copy is one of a script; the source stays as it is.
+            let handle = cx.rt.alloc_host_data(data)?;
+            let realm = cx.realm();
+            let copy = cx.rt.new_host_object(realm, g::KEYFRAME_EFFECT, handle)?;
+            b::keep(cx.rt, copy.into());
+            own(cx.rt, copy)?;
+            data = effect(cx.rt, copy)?.clone();
+        }
+        data.animation = None;
+        let data: HostData = cx.rt.alloc_host_data(data)?;
+        Ok(cx.new_instance::<WebState>(data)?)
+    }
+
     fn target(cx: &mut Cx<'_>, this: Platform) -> b::Result<Value> {
         let node = match &effect(cx.rt, this.object)?.kind {
             Kind::Script(script) => {
@@ -382,10 +560,36 @@ impl g::keyframe_effect::KeyframeEffectImpl for WebState {
         Ok(<WebState as b::Host>::wrap_node(cx.rt, 0, node)?.into())
     }
 
+    fn set_target(cx: &mut Cx<'_>, this: Platform, value: Value) -> b::Result<()> {
+        let target = match value {
+            Value::Undefined | Value::Null => None,
+            _ => match b::convert::node_ref(cx.rt, value, g::ELEMENT, "Element") {
+                Ok(node) => Some(node.object),
+                Err(_) => {
+                    return Err(Exception::type_error(
+                        "Failed to convert value to 'Element'.",
+                    ));
+                }
+            },
+        };
+        change(cx.rt, this.object, |script| {
+            script.target = target;
+            Ok(())
+        })
+    }
+
     fn pseudo_element(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<String>> {
         Ok(match &effect(cx.rt, this.object)?.kind {
             Kind::Script(script) => script.pseudo.clone(),
             Kind::Css { origin, .. } => origin.pseudo.map(str::to_owned),
+        })
+    }
+
+    fn set_pseudo_element(cx: &mut Cx<'_>, this: Platform, value: Option<String>) -> b::Result<()> {
+        let pseudo = value.as_deref().map(pseudo_text).transpose()?;
+        change(cx.rt, this.object, |script| {
+            script.pseudo = pseudo;
+            Ok(())
         })
     }
 
@@ -397,6 +601,17 @@ impl g::keyframe_effect::KeyframeEffectImpl for WebState {
             Composition::Replace => types::CompositeOperation::Replace,
             Composition::Add => types::CompositeOperation::Add,
             Composition::Accumulate => types::CompositeOperation::Accumulate,
+        })
+    }
+
+    fn set_composite(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        value: types::CompositeOperation,
+    ) -> b::Result<()> {
+        change(cx.rt, this.object, |script| {
+            script.composite = composition(value);
+            Ok(())
         })
     }
 
@@ -414,5 +629,17 @@ impl g::keyframe_effect::KeyframeEffectImpl for WebState {
             (Kind::Css { .. }, None) => Arc::default(),
         };
         keyframes::objects(cx.rt, realm, &infos)
+    }
+
+    fn set_keyframes(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        keyframes: Option<Gc<Object>>,
+    ) -> b::Result<()> {
+        let keyframes = keyframes::process(cx.rt, keyframes)?;
+        change(cx.rt, this.object, |script| {
+            script.keyframes = keyframes;
+            Ok(())
+        })
     }
 }

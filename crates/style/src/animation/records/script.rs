@@ -1,11 +1,11 @@
 //! The animations and effects of scripts in the records of a document (Web
 //! Animations 1, ADR 0076).
 //!
-//! An animation that a script made (`Element.animate()`) is an
-//! [`AnimationRecord`] without an owning element: its effect
-//! ([`ScriptEffect`]) names the target. (M28 step 3b lets a script give a
-//! new effect to a CSS animation or transition, or none; the record keeps
-//! its owning element then, for its identity and its events.)
+//! An animation that a script made (`Element.animate()`, `new
+//! Animation()`) is an [`AnimationRecord`] without an owning element: its
+//! effect ([`ScriptEffect`]) names the target. A script can also give a new
+//! effect to a CSS animation or transition, or none; the record keeps its
+//! owning element then, for its identity and its events.
 //!
 //! [`DocumentAnimations::script_ids_of`] is the part of the effect stack
 //! that scripts made, in composite order: CSS transitions and CSS animations
@@ -21,11 +21,13 @@
 //! The bindings give up a resting record when the object was collected
 //! ([`DocumentAnimations::forget`]).
 //!
-//! Not yet (M28 step 3b): the removal of replaced animations, `persist()`,
-//! `commitStyles()`, the playback events, and the commands that change an
-//! effect, the timeline or the direction.
+//! **Removal** (Web Animations 1 §5.5,
+//! <https://drafts.csswg.org/web-animations-1/#replacing-animations>): when
+//! an animation of a script finishes, the finished animations of its target
+//! that fill, below others that animate the same properties, are removed,
+//! unless a script asked them to persist.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use swb_dom::NodeId;
@@ -36,10 +38,13 @@ use super::{
 };
 use crate::ComputedStyle;
 use crate::animation::easing::Easing;
-use crate::animation::keyframes::KeyframeSet;
+use crate::animation::events::{
+    AnimationEventKind, PendingAnimationEvent, PlaybackTimes, event_time,
+};
+use crate::animation::keyframes::{AnimatedProperty, KeyframeSet};
 use crate::animation::properties::Composition;
 use crate::animation::script_keyframes::ScriptKeyframe;
-use crate::animation::timing::{ComputedTiming, Phase, Timing};
+use crate::animation::timing::{ComputedTiming, FillMode, Phase, PlaybackDirection, Timing};
 use crate::animation::visibility::{Reach, base_is_rotation, is_composited, reach_of};
 
 /// An effect that a script made: the parts of a `KeyframeEffect` that the
@@ -70,6 +75,97 @@ pub(crate) enum EffectSource {
     },
     /// The animation has no effect.
     None,
+}
+
+/// The replace state of an animation
+/// (<https://drafts.csswg.org/web-animations-1/#replace-state>).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReplaceState {
+    /// In use.
+    #[default]
+    Active,
+    /// Removed: other animations replaced it.
+    Removed,
+    /// A script asked to keep it.
+    Persisted,
+}
+
+impl ReplaceState {
+    /// The IDL string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ReplaceState::Active => "active",
+            ReplaceState::Removed => "removed",
+            ReplaceState::Persisted => "persisted",
+        }
+    }
+}
+
+/// The timing properties that `updateTiming()` sets; `None` stays.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TimingUpdate {
+    /// `delay`.
+    pub delay: Option<f64>,
+    /// `endDelay`.
+    pub end_delay: Option<f64>,
+    /// `duration`.
+    pub duration: Option<f64>,
+    /// `iterations`.
+    pub iterations: Option<f64>,
+    /// `iterationStart`.
+    pub iteration_start: Option<f64>,
+    /// `direction`.
+    pub direction: Option<PlaybackDirection>,
+    /// `fill`.
+    pub fill: Option<FillMode>,
+    /// `easing`.
+    pub easing: Option<Easing>,
+}
+
+impl TimingUpdate {
+    /// Sets the properties of `timing`.
+    pub fn apply(&self, timing: &mut Timing) {
+        fn set<T: Clone>(to: &mut T, from: Option<&T>) {
+            if let Some(value) = from {
+                *to = value.clone();
+            }
+        }
+        set(&mut timing.delay, self.delay.as_ref());
+        set(&mut timing.end_delay, self.end_delay.as_ref());
+        set(&mut timing.duration, self.duration.as_ref());
+        set(&mut timing.iterations, self.iterations.as_ref());
+        set(&mut timing.iteration_start, self.iteration_start.as_ref());
+        set(&mut timing.direction, self.direction.as_ref());
+        set(&mut timing.fill, self.fill.as_ref());
+        set(&mut timing.easing, self.easing.as_ref());
+    }
+
+    /// Adds the properties of a later update.
+    fn merge(&mut self, later: TimingUpdate) {
+        fn set<T>(to: &mut Option<T>, from: Option<T>) {
+            if from.is_some() {
+                *to = from;
+            }
+        }
+        set(&mut self.delay, later.delay);
+        set(&mut self.end_delay, later.end_delay);
+        set(&mut self.duration, later.duration);
+        set(&mut self.iterations, later.iterations);
+        set(&mut self.iteration_start, later.iteration_start);
+        set(&mut self.direction, later.direction);
+        set(&mut self.fill, later.fill);
+        set(&mut self.easing, later.easing);
+    }
+}
+
+/// The effects that a `commitStyles()` sees at one element: those up to the
+/// animation itself ([`DocumentAnimations::begin_commit`]).
+#[derive(Debug)]
+pub(crate) struct CommitScope {
+    owner: AnimationOwner,
+    id: AnimationId,
+    /// The animations above it in the effect stack.
+    hidden: HashSet<AnimationId>,
 }
 
 /// The place of an animation class in composite order.
@@ -119,9 +215,30 @@ impl AnimationRecord {
         }
     }
 
+    /// [`AnimationRecord::computed_timing`] for a `commitStyles()`: the end
+    /// (and the start) of the active interval belongs to it, so that an
+    /// animation that finished without a fill commits its last values.
+    /// <https://drafts.csswg.org/web-animations-1/#dom-animation-commitstyles>
+    fn commit_timing(&self, timeline: f64) -> ComputedTiming {
+        let local = self.current_time(timeline);
+        let timing = &self.timing;
+        let ends = [timing.delay, timing.delay + timing.active_duration()];
+        if local.is_some_and(|t| ends.contains(&t)) {
+            let mut timing = timing.clone();
+            timing.fill = FillMode::Both;
+            return timing.compute_in(local, self.rate < 0.0);
+        }
+        self.computed_timing(timeline)
+    }
+
     /// True once the finish notification ran for the present end.
     pub fn finish_notified(&self) -> bool {
         self.notified
+    }
+
+    /// The replace state.
+    pub fn replace_state(&self) -> ReplaceState {
+        self.replace_state
     }
 
     /// True if the effect can change pixels: it has a target with a style.
@@ -141,7 +258,10 @@ impl AnimationRecord {
     /// past its end without a `forwards` fill is not listed.
     /// <https://drafts.csswg.org/web-animations-1/#relevant-animations>
     pub fn is_relevant(&self, timeline: f64) -> bool {
-        if self.play_state(timeline) == AnimationPlayState::Idle || self.has_no_effect() {
+        if self.play_state(timeline) == AnimationPlayState::Idle
+            || self.has_no_effect()
+            || self.replace_state == ReplaceState::Removed
+        {
             return false;
         }
         let timing = self.computed_timing(timeline);
@@ -179,6 +299,13 @@ impl AnimationRecord {
     }
 }
 
+/// The number of records from which on the bindings search for animations
+/// that nothing can observe.
+const FIRST_SEARCH: usize = 1000;
+
+/// The most new records between two searches.
+const SEARCH_STEP: usize = 10_000;
+
 impl DocumentAnimations {
     /// Makes an animation for a script, idle, with `effect`; `timeline` is
     /// false for one without a timeline. `None` when the page has no room
@@ -195,6 +322,7 @@ impl DocumentAnimations {
         };
         let mut record = AnimationRecord::new(id, owner, Arc::from(""), 0, 0);
         record.scripted = true;
+        record.tracked = true;
         record.detached = !timeline;
         set_source(&mut record, effect);
         // Nothing plays it yet: it rests until a command.
@@ -242,10 +370,11 @@ impl DocumentAnimations {
             return;
         };
         let rests = record.can_rest(time);
-        let place = match &record.source {
-            EffectSource::Script { target, .. } if !rests => {
-                target.map(|owner| (owner, record.class()))
-            }
+        let place = match (&record.source, record.replace_state) {
+            (
+                EffectSource::Script { target, .. },
+                ReplaceState::Active | ReplaceState::Persisted,
+            ) if !rests => target.map(|owner| (owner, record.class())),
             _ => None,
         };
         let old = std::mem::replace(&mut record.stacked, place);
@@ -292,24 +421,84 @@ impl DocumentAnimations {
 
     /// True if a script's effect applies to `owner`.
     pub(crate) fn has_script_effects(&self, owner: AnimationOwner) -> bool {
-        !self.stacks.is_empty() && self.stacks.contains_key(&owner)
+        (!self.stacks.is_empty() && self.stacks.contains_key(&owner))
+            || self.commit.as_ref().is_some_and(|c| c.owner == owner)
     }
 
-    /// The timing of the animation `id` for the cascade at the current
-    /// timeline time.
+    /// The timing of the animation `id` of `owner` for the cascade at the
+    /// current timeline time; `None` for one that a `commitStyles()` does
+    /// not see.
     pub(crate) fn cascade_timing(&self, id: AnimationId) -> Option<ComputedTiming> {
-        Some(self.record(id)?.computed_timing(self.time))
+        let record = self.record(id)?;
+        match &self.commit {
+            Some(commit) if commit.hidden.contains(&id) => None,
+            Some(commit) if commit.id == id => Some(record.commit_timing(self.time)),
+            _ => Some(record.computed_timing(self.time)),
+        }
     }
 
     /// The effects of scripts on `owner` for the cascade, in composite
-    /// order.
+    /// order: also the animation that commits its styles, if it rests or was
+    /// removed.
     pub(crate) fn cascade_script_ids(&self, owner: AnimationOwner) -> Vec<AnimationId> {
-        self.script_ids_of(owner).collect()
+        let mut ids: Vec<AnimationId> = self.script_ids_of(owner).collect();
+        if let Some(commit) = &self.commit
+            && commit.owner == owner
+            && !ids.contains(&commit.id)
+            && self.record(commit.id).is_some_and(|r| !r.has_css_effect())
+        {
+            ids.push(commit.id);
+        }
+        ids
+    }
+
+    /// Starts (`Some`) or ends (`None`) the style computation of a
+    /// `commitStyles()` of the animation `id`: until its end the cascade of
+    /// the target sees no animation above `id` in the effect stack, and `id`
+    /// itself also when it was removed. Returns the target, if the effect has
+    /// one.
+    pub fn begin_commit(&mut self, id: AnimationId) -> Option<AnimationOwner> {
+        let record = self.record(id)?;
+        let owner = record.target()?;
+        let scripted = record.scripted;
+        let stack = self
+            .transition_ids_of(owner)
+            .iter()
+            .chain(self.ids_of(owner))
+            .copied()
+            .chain(self.script_ids_of(owner));
+        let hidden = if scripted {
+            stack
+                .filter(|&other| other > id && self.record(other).is_some_and(|r| r.scripted))
+                .collect()
+        } else {
+            stack.skip_while(|&other| other != id).skip(1).collect()
+        };
+        self.commit = Some(CommitScope { owner, id, hidden });
+        Some(owner)
+    }
+
+    /// Ends the scope of [`DocumentAnimations::begin_commit`].
+    pub fn end_commit(&mut self) {
+        self.commit = None;
     }
 
     /// True if resting animations wait for [`DocumentAnimations::take_rested`].
     pub fn has_rested(&self) -> bool {
         !self.rested.is_empty()
+    }
+
+    /// The properties that the effect of the animation `id` changes, by CSS
+    /// name, for `commitStyles()` of an effect of a script or a transition.
+    pub fn effect_properties(&self, id: AnimationId) -> Vec<String> {
+        let Some(record) = self.record(id) else {
+            return Vec::new();
+        };
+        match record.script_keyframes() {
+            Some((set, _)) => set.property_names(),
+            None if record.is_transition() => vec![record.name.to_string()],
+            None => Vec::new(),
+        }
     }
 
     /// The start and end values of the CSS transition `id` as keyframes, for
@@ -385,6 +574,34 @@ impl DocumentAnimations {
         self.invalidate();
     }
 
+    /// Gives the animation `id` the effect `effect` of a script, or none
+    /// (`Animation.effect`, and every change of an effect that a script
+    /// made).
+    /// <https://drafts.csswg.org/web-animations-1/#setting-the-associated-effect>
+    pub fn set_effect(&mut self, id: AnimationId, effect: Option<ScriptEffect>) {
+        self.change(id, |record, time| {
+            // The current time at the old end stays the current time.
+            record.previous = record.current_time(time);
+            set_source(record, effect);
+        });
+        self.check_replaced(id);
+    }
+
+    /// `updateTiming()` of the effect of a CSS animation or transition: the
+    /// `animation-*` properties no longer change these parts of its timing
+    /// (CSS Animations 2 §2,
+    /// <https://drafts.csswg.org/css-animations-2/#animations>).
+    pub fn update_css_timing(&mut self, id: AnimationId, update: TimingUpdate) {
+        self.change(id, |record, time| {
+            record.previous = record.current_time(time);
+            update.apply(&mut record.timing);
+            record
+                .timing_overrides
+                .get_or_insert_default()
+                .merge(update);
+        });
+    }
+
     /// `play()` by a script.
     pub fn play(&mut self, id: AnimationId) -> Result<(), AnimationError> {
         self.command(id, |record, time| record.play(time, true))
@@ -395,12 +612,42 @@ impl DocumentAnimations {
         self.command(id, AnimationRecord::pause)
     }
 
+    /// `reverse()` by a script.
+    pub fn reverse(&mut self, id: AnimationId) -> Result<(), AnimationError> {
+        self.command(id, AnimationRecord::reverse)
+    }
+
     /// `finish()` by a script. The caller throws the error: the end of the
     /// effect is infinite, or the playback rate is 0.
     pub fn finish(&mut self, id: AnimationId) -> Result<(), AnimationError> {
         self.command(id, AnimationRecord::finish)?;
         self.notify_finished(id);
         Ok(())
+    }
+
+    /// `finish()` by a script when nothing listens for the `finish` event
+    /// of the animation: no event is queued for this finish, also if a
+    /// listener comes before the next update (Chromium decides at the call;
+    /// the cases `events: the listeners of the moment of finish()` of the
+    /// probe `web-animations.json`).
+    pub fn finish_unheard(&mut self, id: AnimationId) -> Result<(), AnimationError> {
+        self.command(id, AnimationRecord::finish)?;
+        let tracked = self.records.get(&id).map(|r| r.tracked);
+        self.set_tracked(id, false);
+        self.notify_finished(id);
+        self.set_tracked(id, tracked.unwrap_or(false));
+        Ok(())
+    }
+
+    /// Sets the flag `tracked` of the record `id` (see [`DocumentAnimations::track`]).
+    fn set_tracked(&mut self, id: AnimationId, tracked: bool) {
+        if let Some(record) = self
+            .records
+            .get_mut(&id)
+            .or_else(|| self.resting.get_mut(&id))
+        {
+            record.tracked = tracked;
+        }
     }
 
     /// Runs a procedure that takes the play state out of the hands of
@@ -441,9 +688,37 @@ impl DocumentAnimations {
         self.change(id, |record, time| record.set_playback_rate(rate, time));
     }
 
+    /// `updatePlaybackRate()` by a script.
+    pub fn update_playback_rate(&mut self, id: AnimationId, rate: f64) {
+        self.change(id, |record, time| record.update_playback_rate(rate, time));
+    }
+
+    /// Sets the timeline: `active` is false for null; `shift` is what a
+    /// start time gains on the document timeline when its timeline changes.
+    pub fn set_timeline(&mut self, id: AnimationId, active: bool, shift: f64) {
+        self.change(id, |record, _| record.set_timeline(!active, shift));
+    }
+
+    /// `persist()` by a script: the animation is not removed, and a removed
+    /// one applies again.
+    pub fn persist(&mut self, id: AnimationId) {
+        self.change(id, |record, _| {
+            record.replace_state = ReplaceState::Persisted;
+        });
+    }
+
+    /// Notes that a script has the object of the animation `id`: its
+    /// `finish`, `cancel` and `remove` events are queued from now on.
+    pub fn track(&mut self, id: AnimationId) {
+        self.track_released = true;
+        if let Some(record) = self.records.get_mut(&id) {
+            record.tracked = true;
+        }
+    }
+
     /// The finish notification of the animation `id`, if it is finished and
-    /// had none (M28 step 3b adds the `finish` event). The bindings call it
-    /// in a microtask after a command; an update does it itself.
+    /// had none: the `finish` event is queued. The bindings call it in a
+    /// microtask after a command; an update does it itself.
     /// <https://drafts.csswg.org/web-animations-1/#finish-notification-steps>
     pub fn notify_finished(&mut self, id: AnimationId) {
         let time = self.time;
@@ -458,6 +733,72 @@ impl DocumentAnimations {
             return;
         }
         record.notified = true;
+        let event = playback_event(record, AnimationEventKind::Finish, time);
+        self.events.extend(event);
+        self.check_replaced(id);
+    }
+
+    /// Asks for the removal of the animations that the animation `id`
+    /// replaces or is replaced by, if it is one of a script.
+    fn check_replaced(&mut self, id: AnimationId) {
+        if let Some(record) = self.records.get(&id)
+            && record.scripted
+            && let Some(owner) = record.target()
+        {
+            self.replace_due.insert(owner);
+            self.wake = true;
+        }
+    }
+
+    /// "Remove replaced animations" for the targets that need it.
+    pub(super) fn remove_replaced(&mut self) {
+        if self.replace_due.is_empty() {
+            return;
+        }
+        let time = self.time;
+        let mut removed = Vec::new();
+        for owner in std::mem::take(&mut self.replace_due) {
+            let Some(stack) = self.stacks.get(&owner) else {
+                continue;
+            };
+            let mut covered: HashSet<&AnimatedProperty> = HashSet::new();
+            for (class, id) in stack.iter().rev() {
+                let Some(record) = self.records.get(id) else {
+                    continue;
+                };
+                let Some((set, _)) = record.script_keyframes() else {
+                    continue;
+                };
+                let replaceable = *class == CLASS_SCRIPT
+                    && !record.detached
+                    && !set.is_empty()
+                    && record.play_state(time) == AnimationPlayState::Finished
+                    && record.computed_timing(time).progress.is_some();
+                if !replaceable {
+                    continue;
+                }
+                let properties = || set.properties.iter().map(|p| &p.property);
+                if record.replace_state == ReplaceState::Active
+                    && properties().all(|p| covered.contains(p))
+                {
+                    removed.push(*id);
+                } else {
+                    covered.extend(properties());
+                }
+            }
+        }
+        removed.sort_unstable();
+        for id in removed {
+            if let Some(record) = self.records.get_mut(&id) {
+                record.replace_state = ReplaceState::Removed;
+                let event = playback_event(record, AnimationEventKind::Remove, time);
+                self.events.extend(event);
+                if let Some(target) = record.target() {
+                    self.marked.insert(target.node);
+                }
+            }
+            self.settle_record(id);
+        }
     }
 
     /// Lets the records `ids` rest if they can (after an update).
@@ -468,13 +809,10 @@ impl DocumentAnimations {
     }
 
     /// Takes the animations of scripts that went to rest since the last
-    /// call and still rest, by id: the bindings let go of their objects.
+    /// call and still rest: the bindings let go of their objects.
     pub fn take_rested(&mut self) -> Vec<AnimationId> {
         let mut ids = std::mem::take(&mut self.rested);
         ids.retain(|id| self.resting.contains_key(id));
-        // A record can go to rest twice between two calls.
-        ids.sort_unstable();
-        ids.dedup();
         ids
     }
 
@@ -524,6 +862,42 @@ impl DocumentAnimations {
         self.marked.remove(&node);
     }
 
+    /// True if enough records were made since the last call of
+    /// [`DocumentAnimations::unobserved_candidates`] for another one.
+    pub fn search_due(&self) -> bool {
+        self.records.len() >= self.search_at.max(FIRST_SEARCH)
+    }
+
+    /// The animations of scripts that change no more by themselves, with
+    /// their targets: a fill that was reported as finished, a paused one,
+    /// and one without an end. Only a script can still see or change such an
+    /// animation while its target is outside the document.
+    pub fn unobserved_candidates(&self) -> Vec<(AnimationId, NodeId)> {
+        let still = |record: &AnimationRecord| {
+            record.scripted
+                && record.pending.is_none()
+                && match record.play_state(self.time) {
+                    AnimationPlayState::Finished => record.notified,
+                    AnimationPlayState::Paused => true,
+                    AnimationPlayState::Running => record.timing.end_time().is_infinite(),
+                    AnimationPlayState::Idle => false,
+                }
+        };
+        self.records
+            .values()
+            .filter(|r| still(r))
+            .filter_map(|r| Some((r.id, r.target()?.node)))
+            .collect()
+    }
+
+    /// The search for unreachable animations ended: the next one comes
+    /// after as many new records as are left, at most
+    /// [`SEARCH_STEP`].
+    pub fn searched(&mut self) {
+        let left = self.records.len();
+        self.search_at = left + left.min(SEARCH_STEP);
+    }
+
     /// True if a script's effect has a target.
     pub fn has_script_targets(&self) -> bool {
         !self.stacks.is_empty()
@@ -534,6 +908,18 @@ impl DocumentAnimations {
     /// `animationcancel` event is queued if it was in its before or active
     /// phase, and a `cancel` event at the animation.
     pub fn cancel(&mut self, id: AnimationId) {
+        self.cancel_with(id, true);
+    }
+
+    /// `cancel()` by a script when nothing listens for the `cancel` event of
+    /// the animation: no event at the animation (Chromium decides at the
+    /// call, as for [`DocumentAnimations::finish_unheard`]); the CSS events
+    /// are queued as before.
+    pub fn cancel_unheard(&mut self, id: AnimationId) {
+        self.cancel_with(id, false);
+    }
+
+    fn cancel_with(&mut self, id: AnimationId, heard: bool) {
         let time = self.time;
         let record = self.records.get(&id).or_else(|| self.resting.get(&id));
         let Some(record) = record.filter(|r| r.play_state(time) != AnimationPlayState::Idle) else {
@@ -549,11 +935,19 @@ impl DocumentAnimations {
             })
             .flatten();
         let record = self.records.get(&id).or_else(|| self.resting.get(&id));
-        if let Some(record) = record
-            && let Some(elapsed) = elapsed
-            && !record.scripted
-        {
-            self.events.push(cancel_event(record, elapsed, Some(time)));
+        if let Some(record) = record {
+            if let Some(elapsed) = elapsed
+                && !record.scripted
+            {
+                self.events.push(cancel_event(record, elapsed, Some(time)));
+            }
+            if heard {
+                self.events.extend(playback_event(
+                    record,
+                    AnimationEventKind::PlaybackCancel,
+                    time,
+                ));
+            }
         }
         if transition {
             // A cancelled transition is no longer running: it leaves its
@@ -571,6 +965,7 @@ impl DocumentAnimations {
 
 /// Gives `record` the effect of a script, or none.
 fn set_source(record: &mut AnimationRecord, effect: Option<ScriptEffect>) {
+    record.timing_overrides = None;
     record.step_key = (0, Easing::Linear, f64::NAN, false);
     record.composited = false;
     record.reach = Reach::default();
@@ -587,6 +982,32 @@ fn set_source(record: &mut AnimationRecord, effect: Option<ScriptEffect>) {
         record.timing = Timing::default();
         record.source = EffectSource::None;
     }
+}
+
+/// The `finish`, `cancel` or `remove` event of `record` at the timeline
+/// time `time`, if a script has its object. Its scheduled time is `time`,
+/// so that the events of one update come in composite order, after the
+/// events of CSS animations (measured in Chromium 148).
+pub(super) fn playback_event(
+    record: &AnimationRecord,
+    kind: AnimationEventKind,
+    time: f64,
+) -> Option<PendingAnimationEvent> {
+    record.tracked.then(|| PendingAnimationEvent {
+        kind,
+        id: record.id,
+        owner: record.owner,
+        name: Arc::clone(&record.name),
+        index: record.index,
+        elapsed: 0.0,
+        scheduled: Some(event_time(time)),
+        generation: record.transition_generation(),
+        playback: Some(PlaybackTimes {
+            current: record.current_time(time),
+            timeline: (!record.detached).then_some(time),
+            scripted: record.scripted,
+        }),
+    })
 }
 
 #[cfg(test)]

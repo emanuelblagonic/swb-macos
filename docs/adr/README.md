@@ -82,5 +82,5 @@ whole file before you rely on a section.
 | 0073 | [Editable content](0073-editable-content.md) | 2026-12-28 | accepted (M27 step 4: the core) |
 | 0074 | [CSS nesting](0074-css-nesting.md) | 2026-12-29 | accepted (M28 step 1) |
 | 0075 | [A scroll moves the pixels of the last frame](0075-scroll-moves-pixels.md) | 2026-12-29 | accepted (M28 step 2) |
-| 0076 | [The Web Animations API](0076-web-animations-api.md) | 2026-12-29 | accepted (M28 step 3a: the model and `Element.animate()`) |
+| 0076 | [The Web Animations API](0076-web-animations-api.md) | 2026-12-29 | accepted (M28 steps 3a and 3b: the model, `Element.animate()`, the rest of the interface, the late phase of the collector) |
 | 0077 | [The second set of CSS properties](0077-css-properties-second-set.md) | 2026-12-29 | accepted (M28 step 4: `aspect-ratio` on controls, flex and grid containers) |

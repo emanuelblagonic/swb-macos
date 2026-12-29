@@ -149,6 +149,12 @@ impl RoState {
         }
     }
 
+    /// The observed nodes.
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = NodeId> {
+        let observers = self.observers.values();
+        observers.flat_map(|o| o.targets.values().map(|t| t.node))
+    }
+
     /// True if an observer has targets.
     pub(crate) fn is_observing(&self) -> bool {
         !self.observers.is_empty()
@@ -186,6 +192,7 @@ impl GenericData for EntryData {
     }
 
     fn trace(&self, tracer: &mut Tracer<'_>) {
+        tracer.note_word(b::word_of(self.document, self.target));
         if let Some(rect) = self.content_rect {
             tracer.object(rect);
         }

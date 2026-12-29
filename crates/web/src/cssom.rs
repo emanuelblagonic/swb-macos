@@ -446,6 +446,26 @@ fn write_attribute(rt: &mut Runtime, element: NodeId) -> b::Result<()> {
     Ok(())
 }
 
+/// Sets the properties `values` (name, value) in the `style` attribute of
+/// `element` (`Animation.commitStyles()`).
+pub(crate) fn set_inline_properties(
+    rt: &mut Runtime,
+    element: NodeId,
+    values: &[(String, String)],
+) -> b::Result<()> {
+    let changed = with_block(rt, element, |block| {
+        let mut changed = false;
+        for (property, value) in values {
+            changed |= block.set_property(property, value, "");
+        }
+        changed
+    })?;
+    if changed {
+        write_attribute(rt, element)?;
+    }
+    Ok(())
+}
+
 /// The block of the declarations of the style rule that `this` stands for,
 /// with the rule.
 fn rule_of_declarations(cx: &mut Cx<'_>, this: Platform) -> b::Result<RuleRef> {

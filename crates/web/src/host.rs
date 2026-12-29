@@ -862,6 +862,8 @@ pub struct AnimationInfo {
     pub keyframe_easing: String,
     /// The timing at the current time (`getComputedTiming()`).
     pub computed: swb_style::animation::ComputedTiming,
+    /// `replaceState`.
+    pub replace_state: swb_style::animation::ReplaceState,
     /// `playbackRate`.
     pub playback_rate: f64,
 }
@@ -893,28 +895,62 @@ pub enum SvgTimelineCommand {
 }
 
 /// A change of an animation by a script (ADR 0044 section 7, ADR 0076).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum AnimationCommand {
     /// `play()`.
     Play,
     /// `pause()`.
     Pause,
+    /// `reverse()`.
+    Reverse,
     /// `currentTime = ms` (`None`: `null`).
     SetCurrentTime(Option<f64>),
     /// `startTime = ms` (`None`: `null`).
     SetStartTime(Option<f64>),
     /// `playbackRate = rate`.
     SetPlaybackRate(f64),
+    /// `updatePlaybackRate(rate)`.
+    UpdatePlaybackRate(f64),
+    /// `timeline = ...`.
+    SetTimeline {
+        /// False for `null`.
+        active: bool,
+        /// What a start time gains on the document timeline (a timeline
+        /// with another origin).
+        shift: f64,
+    },
+    /// `effect = ...`, and each change of an effect that a script made.
+    SetEffect(Option<swb_style::animation::ScriptEffect>),
+    /// `updateTiming()` of the effect of a CSS animation or transition.
+    UpdateTiming(swb_style::animation::TimingUpdate),
     /// `cancel()`.
     Cancel,
+    /// `cancel()` of an animation that has no listener or handler for
+    /// `cancel`: queues no event at the animation (Chromium decides at the
+    /// call).
+    CancelUnheard,
     /// `finish()`.
     Finish,
+    /// `finish()` of an animation that has no listener or handler for
+    /// `finish`: queues no event for this finish.
+    FinishUnheard,
+    /// `persist()`.
+    Persist,
     /// The microtask of a finish notification.
     NotifyFinished,
     /// A script has the object of the animation now.
     Track,
     /// The object of the animation of a script is gone.
     Forget,
+}
+
+/// The effect of a CSS animation or transition as a script changes it.
+#[derive(Clone, Debug)]
+pub struct CssEffect {
+    /// The keyframes, each with its easing.
+    pub keyframes: Arc<swb_style::animation::KeyframeSet>,
+    /// The timing.
+    pub timing: swb_style::animation::Timing,
 }
 
 /// One keyframe of `getKeyframes()`.
@@ -2302,11 +2338,41 @@ pub trait EngineHost: Any {
         swb_style::animation::ParsedKeyframes::default()
     }
 
+    /// The effect of the CSS animation or transition `id`, for a script that
+    /// changes it.
+    fn css_effect(&mut self, id: u64) -> Option<CssEffect> {
+        let _ = id;
+        None
+    }
+
+    /// The computed values that `commitStyles()` of the animation `id`
+    /// writes: (CSS property, text); `None` if the target is not rendered.
+    fn committed_styles(&mut self, id: u64) -> Option<Vec<(String, String)>> {
+        let _ = id;
+        None
+    }
+
     /// The animations of scripts that need no time and change no output
     /// since the last call: the bindings let go of their objects.
     fn rested_animations(&mut self) -> Vec<u64> {
         Vec::new()
     }
+
+    /// True if a search for animations that nothing can observe is due
+    /// ([`EngineHost::unobserved_candidates`]).
+    fn animation_search_due(&self) -> bool {
+        false
+    }
+
+    /// The animations of scripts with a target outside the document that
+    /// change no more by themselves, with their targets: the bindings free
+    /// those that no script can reach.
+    fn unobserved_candidates(&mut self) -> Vec<(u64, NodeId)> {
+        Vec::new()
+    }
+
+    /// The search is over: the next one waits for new animations.
+    fn animations_searched(&mut self) {}
 
     /// The subtree of `root` goes to another document: the effects of
     /// scripts lose their targets in it.

@@ -60,9 +60,9 @@ mod script;
 mod transitions;
 
 pub use playback::AnimationError;
-pub use script::ScriptEffect;
+pub use script::{ReplaceState, ScriptEffect, TimingUpdate};
 
-use script::{EffectSource, ScriptStack};
+use script::{CommitScope, EffectSource, ScriptStack, playback_event};
 pub(crate) use transitions::{
     BeforeChange, TransitionEffect, TransitionState, TransitionTarget, TransitionValue,
     interpolate_slots,
@@ -212,9 +212,15 @@ pub struct AnimationRecord {
     scripted: bool,
     /// Where the effect comes from.
     source: EffectSource,
+    /// What `updateTiming()` set on an effect of the styles.
+    timing_overrides: Option<Box<TimingUpdate>>,
+    replace_state: ReplaceState,
     /// True once the finish notification ran, until the animation is not
     /// finished any more.
     notified: bool,
+    /// True if a script has the animation's object: it gets the events
+    /// `finish`, `cancel` and `remove`.
+    tracked: bool,
     /// The place in the effect stack of its target
     /// ([`DocumentAnimations::script_ids_of`]).
     stacked: Option<(AnimationOwner, u8)>,
@@ -261,7 +267,10 @@ impl AnimationRecord {
             detached: false,
             scripted: false,
             source: EffectSource::Css,
+            timing_overrides: None,
+            replace_state: ReplaceState::Active,
             notified: false,
+            tracked: false,
             stacked: None,
             styled: true,
         }
@@ -335,6 +344,7 @@ fn cancel_event(
         elapsed: elapsed / 1000.0,
         scheduled: time.map(event_time),
         generation: record.transition_generation(),
+        playback: None,
     }
 }
 
@@ -384,8 +394,16 @@ pub struct DocumentAnimations {
     resting: BTreeMap<AnimationId, AnimationRecord>,
     /// The ids of the records that went to rest, for the bindings.
     rested: Vec<AnimationId>,
+    /// The number of records at which the next search for animations that
+    /// nothing can observe is due.
+    search_at: usize,
     /// The effects of scripts by their target, in composite order.
     stacks: HashMap<AnimationOwner, ScriptStack>,
+    /// The targets of the animations that finished: some of them may be
+    /// replaced.
+    replace_due: HashSet<AnimationOwner>,
+    /// The `commitStyles()` whose styles are computed now.
+    commit: Option<CommitScope>,
     /// The records of each owner, in composite order (by position in
     /// `animation-name`).
     owners: HashMap<AnimationOwner, Vec<AnimationId>>,
@@ -693,6 +711,7 @@ impl DocumentAnimations {
         let mut marked = false;
         let mut next = [None::<f64>; 2];
         let mut done = Vec::new();
+        let mut finished = Vec::new();
         let mut ended = Vec::new();
         let seen = self.inherited_transitions_seen;
         for record in self.records.values_mut() {
@@ -707,9 +726,8 @@ impl DocumentAnimations {
             if state.0 != AnimationPlayState::Finished {
                 record.notified = false;
             } else if !record.notified && !state.1 {
-                // The finish notification of an update (M28 step 3b adds
-                // the `finish` event).
                 record.notified = true;
+                finished.push(record.id);
             }
             let timing = record.computed_timing(time);
             let phase = Some(timing.phase);
@@ -769,11 +787,30 @@ impl DocumentAnimations {
         }
         self.next_cache
             .set([NextTimeCache::Known(next[0]), NextTimeCache::Known(next[1])]);
+        self.notify_ends(&finished, time);
         for (id, owner) in done {
             self.complete_transition(id, owner);
         }
+        self.remove_replaced();
         self.rest(ended);
         marked
+    }
+
+    /// The finish notifications of the animations `ids` at an update at
+    /// the timeline time `time`.
+    fn notify_ends(&mut self, ids: &[AnimationId], time: f64) {
+        for id in ids {
+            let Some(record) = self.records.get(id) else {
+                continue;
+            };
+            let event = playback_event(record, AnimationEventKind::Finish, time);
+            if record.scripted
+                && let Some(target) = record.target()
+            {
+                self.replace_due.insert(target);
+            }
+            self.events.extend(event);
+        }
     }
 
     /// Asks that the next [`DocumentAnimations::settle`] advances the
@@ -1015,8 +1052,16 @@ impl DocumentAnimations {
             let ended = record.is_transition()
                 && !record.cancelled
                 && record.last_phase == Some(Phase::After);
+            let idle = record.play_state(now) == AnimationPlayState::Idle;
             if let Some(elapsed) = record.cancel(now) {
                 self.events.push(cancel_event(&record, elapsed, time));
+            }
+            if !ended && !idle {
+                self.events.extend(playback_event(
+                    &record,
+                    AnimationEventKind::PlaybackCancel,
+                    now,
+                ));
             }
             if self.track_released {
                 self.released.push(id);
@@ -1139,7 +1184,14 @@ impl DocumentAnimations {
         // The effect of a script keeps its own timing.
         let from_styles = record.has_css_effect();
         if from_styles {
-            let timing = entry.timing.clone();
+            let timing = match &record.timing_overrides {
+                Some(overrides) => {
+                    let mut timing = entry.timing.clone();
+                    overrides.apply(&mut timing);
+                    timing
+                }
+                None => entry.timing.clone(),
+            };
             changed |= record.timing != timing || record.keyframe_easing != *entry.keyframe_easing;
             record.timing = timing;
             record.keyframe_easing = entry.keyframe_easing.clone();
@@ -1288,6 +1340,7 @@ fn push_phase_events(
             elapsed: elapsed / 1000.0,
             scheduled: Some(scheduled),
             generation,
+            playback: None,
         });
     }
 }

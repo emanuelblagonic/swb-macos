@@ -200,7 +200,7 @@ impl ScriptRuntime {
         }
         // Errors are reported.
         let _ = self.task("the animation promises", |rt| {
-            crate::animations::settle_promises(rt, epoch).map_err(task_error)
+            crate::animations::begin_events(rt, epoch).map_err(task_error)
         });
         if !events.is_empty() && !self.stopped {
             let _ = self.task("the animation events", |rt| {
@@ -219,6 +219,7 @@ impl ScriptRuntime {
                 })
             });
         }
+        let _ = crate::animations::end_events(&mut self.rt);
         true
     }
 

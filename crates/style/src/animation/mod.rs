@@ -43,13 +43,14 @@ pub mod transition_properties;
 pub mod visibility;
 
 pub use easing::{Easing, LinearPoint, MAX_STEPS, StepPosition, easing_of_text, parse_easing};
-pub use events::{AnimationEventKind, PendingAnimationEvent};
+pub use events::{AnimationEventKind, PendingAnimationEvent, PlaybackTimes};
 pub use interpolate::{interpolate, interpolate_custom};
 pub use keyframes::{Interval, Keyframe, KeyframeSet, PropertyKeyframes};
 pub use properties::{AnimationEntry, AnimationName, AnimationStyle, Composition, PlayState};
 pub use records::{
     AnimationError, AnimationId, AnimationOwner, AnimationPlayState, AnimationRecord,
-    DocumentAnimations, MAX_RECORDS, RecordRoom, ScriptEffect, round_noise,
+    DocumentAnimations, MAX_RECORDS, RecordRoom, ReplaceState, ScriptEffect, TimingUpdate,
+    round_noise,
 };
 pub use script_keyframes::{
     ParsedKeyframes, ScriptKeyframe, member_of_property, parse_script_keyframes, property_of_member,

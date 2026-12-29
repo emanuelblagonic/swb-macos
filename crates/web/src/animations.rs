@@ -5,7 +5,8 @@
 //! `Animation` with its subclasses `CSSAnimation` and `CSSTransition`, and
 //! the document timeline. The effects are in `animations/effect.rs`, the
 //! `keyframes` argument in `animations/keyframes.rs`, the promises in
-//! `animations/promises.rs`; `AnimationEvent` in `events/misc.rs`.
+//! `animations/promises.rs`; `AnimationEvent` and `AnimationPlaybackEvent`
+//! in `events/misc.rs`.
 //!
 //! The engine keeps the animation records (`swb_style::animation`). A wrapper
 //! is an event target whose data ([`AnimationData`]) holds the record's id,
@@ -14,18 +15,17 @@
 //!
 //! - The bindings trace the wrapper of each record that is alive
 //!   ([`AnimationObjects`]), so `getAnimations()` gives the same object for
-//!   the same record, and the promises of an animation that no script holds
-//!   still settle. The ids of the records that went
+//!   the same record, and the events of an animation that no script holds
+//!   still arrive. The ids of the records that went
 //!   ([`crate::EngineHost::released_animations`]) and of the animations of
 //!   scripts that rest (idle, or finished without a fill:
-//!   [`crate::EngineHost::rested_animations`]) end this. (M28 step 3b keeps
-//!   the objects for their playback events of the next rendering update.)
+//!   [`crate::EngineHost::rested_animations`]) end this; the objects stay for
+//!   their events of the next rendering update.
 //! - The record of an animation of a script goes when the collector frees
 //!   its wrapper: the data puts its id on a list ([`DeadIds`]).
-//! - An animation of a script that fills or has no end never rests: the
-//!   bindings keep its wrapper, so its record stays while the document
-//!   lives (M28 step 3b adds a search for those that nothing can observe;
-//!   ADR 0076).
+//! - An animation of a script that fills or has no end never rests. Now and
+//!   then a search frees those that nothing can observe
+//!   (`animations/reach.rs`).
 //!
 //! A wrapper whose CSS record went answers as an idle animation that keeps
 //! its `animationName` and `effect.target`.
@@ -33,14 +33,15 @@
 mod effect;
 mod keyframes;
 mod promises;
+mod reach;
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use swb_dom::NodeId;
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmError, VmResult};
-use swb_style::animation::{AnimationError, AnimationPlayState};
+use swb_style::animation::{AnimationError, AnimationPlayState, ReplaceState};
 
 use promises::{Which, after_command, cancel_promises, current_promise};
 
@@ -58,6 +59,11 @@ type DeadIds = Rc<RefCell<Vec<u64>>>;
 #[derive(Default)]
 pub(crate) struct AnimationObjects {
     wrappers: HashMap<u64, Gc<Object>>,
+    /// The wrappers of animations that ended since the last rendering
+    /// update: their last events are not dispatched yet.
+    leaving: HashMap<u64, Gc<Object>>,
+    /// The same for the events that are dispatched now.
+    dispatching: HashMap<u64, Gc<Object>>,
     /// The wrappers with a pending `ready` or `finished` promise, by id
     /// (also after their record went). Promises settle in the order of the
     /// ids, which is the order of creation, so a run is deterministic.
@@ -70,15 +76,28 @@ pub(crate) struct AnimationObjects {
     /// `document.timeline` (`[SameObject]`).
     timeline: Option<Gc<Object>>,
     dead: DeadIds,
+    /// The search for unreachable animations while its collection runs, and
+    /// the ids of the animations that it holds back.
+    search: Option<(reach::Search, HashSet<u64>)>,
 }
 
 impl AnimationObjects {
+    /// The search for unreachable animations that runs now.
+    pub(crate) fn search(&self) -> Option<&reach::Search> {
+        self.search.as_ref().map(|(search, _)| search)
+    }
+
     /// Reports the wrappers to the collector.
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
+        let held_back = self.search.as_ref().map(|(_, ids)| ids);
         for object in self
             .wrappers
-            .values()
-            .chain(self.waiting.values())
+            .iter()
+            .chain(&self.waiting)
+            .filter(|(id, _)| held_back.is_none_or(|ids| !ids.contains(id)))
+            .map(|(_, object)| object)
+            .chain(self.leaving.values())
+            .chain(self.dispatching.values())
             .chain(&self.timeline)
         {
             tracer.object(*object);
@@ -86,9 +105,10 @@ impl AnimationObjects {
     }
 
     /// True if a promise of an animation waits and the records changed
-    /// since the last settling (`epoch` is the engine's state epoch).
+    /// since the last settling (`epoch` is the engine's state epoch), or
+    /// wrappers of ended animations wait for their last events.
     pub(crate) fn promises_due(&self, epoch: u64) -> bool {
-        !self.waiting.is_empty() && self.settled_epoch != Some(epoch)
+        (!self.waiting.is_empty() && self.settled_epoch != Some(epoch)) || !self.leaving.is_empty()
     }
 }
 
@@ -154,6 +174,9 @@ impl AnimationData {
             TimelineSlot::Set(timeline) => timeline,
             TimelineSlot::Document => None,
         };
+        if let Some(origin) = &self.origin {
+            tracer.note_word(reach::node_word(origin.target));
+        }
         for object in [effect, timeline, self.ready, self.finished]
             .into_iter()
             .flatten()
@@ -224,8 +247,8 @@ fn data_mut(rt: &mut Runtime, object: Gc<Object>) -> VmResult<&mut AnimationData
 }
 
 /// Brings the wrappers up to date with the records: those of the records
-/// that went or rest are no longer kept, and the records of the collected
-/// wrappers go.
+/// that went or rest are no longer kept (but for their last events), and the
+/// records of the collected wrappers go.
 fn sweep(rt: &mut Runtime) -> VmResult<()> {
     let dead = std::mem::take(&mut *state_mut(rt)?.doc.animations.dead.borrow_mut());
     let engine = engine_mut(rt)?;
@@ -240,6 +263,7 @@ fn sweep(rt: &mut Runtime) -> VmResult<()> {
         let Some(object) = objects.wrappers.remove(&id) else {
             continue;
         };
+        objects.leaving.insert(id, object);
         if end.is_some() {
             data_mut(rt, object)?.ended = end;
         }
@@ -247,21 +271,40 @@ fn sweep(rt: &mut Runtime) -> VmResult<()> {
     promises::settle_rested(rt, &rested)?;
     let objects = &mut state_mut(rt)?.doc.animations;
     for id in rested {
-        objects.wrappers.remove(&id);
+        if let Some(object) = objects.wrappers.remove(&id) {
+            objects.leaving.insert(id, object);
+        }
         objects.waiting.remove(&id);
     }
     Ok(())
 }
 
-/// The promises of the step "update animations and send events": lets go
-/// of the wrappers of the records that went or rest, then settles the
-/// promises (`epoch` is the engine's state epoch).
-pub(crate) fn settle_promises(rt: &mut Runtime, epoch: u64) -> VmResult<()> {
+/// The start of the step "update animations and send events": settles the
+/// promises (`epoch` is the engine's state epoch); the wrappers of the
+/// animations that ended stay until [`end_events`].
+pub(crate) fn begin_events(rt: &mut Runtime, epoch: u64) -> VmResult<()> {
     sweep(rt)?;
-    if state_mut(rt)?.doc.animations.promises_due(epoch) {
+    let objects = &mut state_mut(rt)?.doc.animations;
+    objects.dispatching = std::mem::take(&mut objects.leaving);
+    if objects.promises_due(epoch) {
         promises::settle_promises(rt, epoch)?;
     }
     Ok(())
+}
+
+/// The end of the step: the events are dispatched. The animations that
+/// nothing can observe any more go, if there can be many.
+pub(crate) fn end_events(rt: &mut Runtime) -> VmResult<()> {
+    state_mut(rt)?.doc.animations.dispatching = HashMap::new();
+    reach::free_unreachable(rt)
+}
+
+/// The wrapper of the animation `id` for its events.
+pub(crate) fn object_of(rt: &mut Runtime, id: u64) -> VmResult<Option<Gc<Object>>> {
+    let objects = &state_mut(rt)?.doc.animations;
+    Ok([&objects.wrappers, &objects.dispatching, &objects.leaving]
+        .iter()
+        .find_map(|map| map.get(&id).copied()))
 }
 
 /// The data of a new wrapper.
@@ -399,7 +442,7 @@ pub(crate) fn animate(
         cx.rt,
         Some(target),
         keyframes,
-        &effect::Options::from(options),
+        effect::Options::from(options),
     )?;
     let data = cx.rt.alloc_host_data(effect)?;
     let effect = cx.rt.new_host_object(realm, g::KEYFRAME_EFFECT, data)?;
@@ -484,6 +527,7 @@ fn exception(error: AnimationError) -> b::Exception {
         AnimationError::ReversedInfinite => {
             "Cannot play reversed Animation with infinite target effect end."
         }
+        AnimationError::NoTimeline => "Cannot reverse an animation with no active timeline",
         AnimationError::Unresolved => {
             return b::Exception::type_error(
                 "currentTime may not be changed from resolved to unresolved",
@@ -522,6 +566,19 @@ fn animation_shift(rt: &mut Runtime, object: Gc<Object>) -> VmResult<f64> {
     Ok(timeline_shift(rt)? - origin_of(rt, slot)?)
 }
 
+/// The `timelineTime` of an event of the animation `object` for the time
+/// `time` of the engine's timeline.
+pub(crate) fn event_timeline_time(
+    rt: &mut Runtime,
+    object: Gc<Object>,
+    time: Option<f64>,
+) -> VmResult<Option<f64>> {
+    let Some(time) = time else {
+        return Ok(None);
+    };
+    Ok(time_value(Some(time + animation_shift(rt, object)?), false))
+}
+
 /// What a start time of the document timeline gains on the scale of
 /// `document.timeline.currentTime`: the scripts' timeline time minus the
 /// timeline's own time. The scripts' time is coarsened as
@@ -552,12 +609,63 @@ fn time_value(time: Option<f64>, held: bool) -> Option<f64> {
 }
 
 impl g::animation::AnimationImpl for WebState {
+    fn constructor(
+        cx: &mut Cx<'_>,
+        effect: Option<Platform>,
+        timeline: Option<Option<Platform>>,
+    ) -> b::Result<Gc<Object>> {
+        let timeline = match timeline {
+            None => TimelineSlot::Document,
+            Some(timeline) => TimelineSlot::Set(timeline.map(|t| t.object)),
+        };
+        let effect = effect.map(|e| e.object);
+        if let Some(effect) = effect {
+            effect::detach(cx.rt, effect)?;
+        }
+        let data = animation_data(cx.rt, effect, timeline)?;
+        let data = cx.rt.alloc_host_data(data)?;
+        let animation = cx.new_instance::<WebState>(data)?;
+        if let Some(effect) = effect {
+            effect::associate(cx.rt, effect, Some(animation))?;
+        }
+        Ok(animation)
+    }
+
     fn id(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
         Ok(data(cx.rt, this.object)?.name.clone())
     }
 
+    fn set_id(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
+        data_mut(cx.rt, this.object)?.name = value;
+        Ok(())
+    }
+
     fn effect(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
         effect_of(cx, this)
+    }
+
+    /// "Set the associated effect of an animation"
+    /// (<https://drafts.csswg.org/web-animations-1/#setting-the-associated-effect>).
+    fn set_effect(cx: &mut Cx<'_>, this: Platform, value: Option<Platform>) -> b::Result<()> {
+        let old = effect_of(cx, this)?;
+        let new = value.map(|e| e.object);
+        if old == new {
+            return Ok(());
+        }
+        if let Some(old) = old {
+            effect::own(cx.rt, old)?;
+            effect::associate(cx.rt, old, None)?;
+        }
+        let model = match new {
+            Some(new) => {
+                effect::detach(cx.rt, new)?;
+                effect::associate(cx.rt, new, Some(this.object))?;
+                Some(effect::model(cx.rt, new)?)
+            }
+            None => None,
+        };
+        data_mut(cx.rt, this.object)?.effect = EffectSlot::Set(new);
+        command_on(cx, this, AnimationCommand::SetEffect(model))
     }
 
     fn timeline(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
@@ -565,6 +673,22 @@ impl g::animation::AnimationImpl for WebState {
             TimelineSlot::Document => Ok(Some(document_timeline(cx)?)),
             TimelineSlot::Set(timeline) => Ok(timeline),
         }
+    }
+
+    /// The start time keeps its number on the new timeline.
+    fn set_timeline(cx: &mut Cx<'_>, this: Platform, value: Option<Platform>) -> b::Result<()> {
+        let old = data(cx.rt, this.object)?.timeline;
+        let new = TimelineSlot::Set(value.map(|t| t.object));
+        if <Self as g::animation::AnimationImpl>::timeline(cx, this)? == value.map(|t| t.object) {
+            return Ok(());
+        }
+        let shift = origin_of(cx.rt, new)? - origin_of(cx.rt, old)?;
+        data_mut(cx.rt, this.object)?.timeline = new;
+        let change = AnimationCommand::SetTimeline {
+            active: value.is_some(),
+            shift,
+        };
+        command_on(cx, this, change)
     }
 
     /// The start time on the scale of `document.timeline.currentTime`.
@@ -613,10 +737,12 @@ impl g::animation::AnimationImpl for WebState {
         })
     }
 
-    /// Always `"active"`: M28 step 3b adds the removal of replaced
-    /// animations and `persist()`.
-    fn replace_state(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<types::AnimationReplaceState> {
-        Ok(types::AnimationReplaceState::Active)
+    fn replace_state(cx: &mut Cx<'_>, this: Platform) -> b::Result<types::AnimationReplaceState> {
+        Ok(match info(cx, this)?.map(|i| i.replace_state) {
+            Some(ReplaceState::Removed) => types::AnimationReplaceState::Removed,
+            Some(ReplaceState::Persisted) => types::AnimationReplaceState::Persisted,
+            Some(ReplaceState::Active) | None => types::AnimationReplaceState::Active,
+        })
     }
 
     fn pending(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
@@ -631,12 +757,38 @@ impl g::animation::AnimationImpl for WebState {
         current_promise(cx, this, Which::Finished)
     }
 
+    /// The current time as a part of the end time
+    /// (<https://drafts.csswg.org/web-animations-2/#the-overall-progress-of-an-animation>).
+    fn overall_progress(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
+        let no_effect = matches!(data(cx.rt, this.object)?.effect, EffectSlot::Set(None));
+        let Some(info) = info(cx, this)?.filter(|_| !no_effect) else {
+            return Ok(None);
+        };
+        let end = info.timing.end_time();
+        Ok(info.current_time.map(|time| {
+            if end == 0.0 {
+                f64::from(u8::from(time >= 0.0))
+            } else if end.is_infinite() {
+                0.0
+            } else {
+                (time / end).clamp(0.0, 1.0)
+            }
+        }))
+    }
+
     fn cancel(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
         let id = animation_id(cx, this)?;
         // An idle animation keeps its promises.
         let idle = info(cx, this)?.is_none_or(|i| i.play_state == AnimationPlayState::Idle);
+        // Chromium decides at the call whether the event comes.
+        let heard = crate::events::has_listener_for(cx.rt, this.object, &["cancel"]);
+        let command = if heard {
+            AnimationCommand::Cancel
+        } else {
+            AnimationCommand::CancelUnheard
+        };
         engine_mut(cx.rt)?
-            .animation_command(id, AnimationCommand::Cancel)
+            .animation_command(id, command)
             .map_err(exception)?;
         if !idle {
             cancel_promises(cx.rt, this.object, id)?;
@@ -644,8 +796,39 @@ impl g::animation::AnimationImpl for WebState {
         Ok(())
     }
 
+    /// `commitStyles()`
+    /// (<https://drafts.csswg.org/web-animations-1/#dom-animation-commitstyles>).
+    fn commit_styles(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        let effect = effect_of(cx, this)?;
+        let target = match effect {
+            Some(effect) => effect::styled_target(cx.rt, effect)?,
+            None => None,
+        };
+        let Some(target) = target.and_then(|t| t.here(cx.rt)) else {
+            return Err(b::Exception::dom(
+                "NoModificationAllowedError",
+                "Animation not associated with a styled element",
+            ));
+        };
+        let id = animation_id(cx, this)?;
+        let Some(values) = engine_mut(cx.rt)?.committed_styles(id) else {
+            return Err(b::Exception::dom(
+                "InvalidStateError",
+                "Target element is not rendered.",
+            ));
+        };
+        crate::cssom::set_inline_properties(cx.rt, target, &values)
+    }
+
     fn finish(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        command_on(cx, this, AnimationCommand::Finish)
+        // Chromium decides at the call whether the event comes.
+        let heard = crate::events::has_listener_for(cx.rt, this.object, &["finish"]);
+        let command = if heard {
+            AnimationCommand::Finish
+        } else {
+            AnimationCommand::FinishUnheard
+        };
+        command_on(cx, this, command)
     }
 
     fn play(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
@@ -654,6 +837,22 @@ impl g::animation::AnimationImpl for WebState {
 
     fn pause(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
         command_on(cx, this, AnimationCommand::Pause)
+    }
+
+    fn persist(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        command_on(cx, this, AnimationCommand::Persist)
+    }
+
+    fn reverse(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        command_on(cx, this, AnimationCommand::Reverse)
+    }
+
+    fn update_playback_rate(cx: &mut Cx<'_>, this: Platform, playback_rate: f64) -> b::Result<()> {
+        command_on(
+            cx,
+            this,
+            AnimationCommand::UpdatePlaybackRate(playback_rate),
+        )
     }
 }
 
@@ -710,6 +909,22 @@ impl g::animation_timeline::AnimationTimelineImpl for WebState {
         };
         let now = crate::state::state(cx.rt)?.doc.clock.at(zero + time);
         Ok(Some(now - origin))
+    }
+
+    /// Only progress-based timelines have a duration.
+    fn duration(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<Option<f64>> {
+        Ok(None)
+    }
+}
+
+impl g::document_timeline::DocumentTimelineImpl for WebState {
+    fn constructor(
+        cx: &mut Cx<'_>,
+        options: types::DocumentTimelineOptions,
+    ) -> b::Result<Gc<Object>> {
+        let origin = options.origin_time;
+        let data = cx.rt.alloc_host_data(TimelineData { origin })?;
+        Ok(cx.new_instance::<WebState>(data)?)
     }
 }
 

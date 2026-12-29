@@ -1,10 +1,9 @@
 //! The playback of one animation (Web Animations 1 §4.4,
 //! <https://drafts.csswg.org/web-animations-1/#animations>): the current
 //! time, the play state, and the procedures that scripts and the cascade
-//! run (play, pause, finish, cancel, the playback rate, the start time, the
-//! seek), on the start time, the hold time and the pending task of an
-//! [`AnimationRecord`]. The pending playback rate stays unset until M28 step
-//! 3b adds `updatePlaybackRate()` and `reverse()`.
+//! run (play, pause, finish, cancel, reverse, the playback rates, the start
+//! time, the seek), on the start time, the hold time and the pending task
+//! of an [`AnimationRecord`].
 //!
 //! Two parts differ from the text of the specification, with the same
 //! results:
@@ -45,6 +44,8 @@ pub enum AnimationError {
     ZeroRate,
     /// An animation that plays backwards has an infinite end to start from.
     ReversedInfinite,
+    /// `reverse()` without an active timeline.
+    NoTimeline,
     /// The current time cannot become unresolved.
     Unresolved,
 }
@@ -356,6 +357,59 @@ impl AnimationRecord {
         self.rate = rate;
         if let Some(current) = current {
             self.seek(current, timeline);
+        }
+    }
+
+    /// Changes the playback rate without a jump: a running animation gets it
+    /// when it is ready ("seamlessly update the playback rate").
+    /// <https://drafts.csswg.org/web-animations-1/#seamlessly-updating-the-playback-rate-of-an-animation>
+    pub(super) fn update_playback_rate(&mut self, rate: f64, timeline: f64) {
+        let state = self.play_state(timeline);
+        self.pending_rate = Some(rate);
+        if self.pending.is_some() {
+            return;
+        }
+        match state {
+            AnimationPlayState::Idle | AnimationPlayState::Paused => self.apply_pending_rate(),
+            AnimationPlayState::Finished => {
+                let time = self.unconstrained_time(timeline);
+                self.apply_pending_rate();
+                if let Some(time) = time {
+                    self.start_time = Some(self.start_for(time, timeline));
+                    self.previous = Some(time);
+                }
+            }
+            // Cannot fail: without a rewind there is no seek to an
+            // infinite end.
+            AnimationPlayState::Running => {
+                let _ = self.play(timeline, false);
+            }
+        }
+    }
+
+    /// Plays in the other direction ("reverse an animation").
+    /// <https://drafts.csswg.org/web-animations-1/#reversing-an-animation-section>
+    pub(super) fn reverse(&mut self, timeline: f64) -> Result<(), AnimationError> {
+        if self.detached {
+            return Err(AnimationError::NoTimeline);
+        }
+        let pending = self.pending_rate;
+        self.pending_rate = Some(-self.effective_rate());
+        let result = self.play(timeline, true);
+        if result.is_err() {
+            self.pending_rate = pending;
+        }
+        result
+    }
+
+    /// Connects the animation to the document timeline, or disconnects it
+    /// ("set the timeline of an animation"); `shift` moves the start time
+    /// (two timelines with different origins).
+    pub(super) fn set_timeline(&mut self, detached: bool, shift: f64) {
+        self.detached = detached;
+        if let Some(start) = &mut self.start_time {
+            *start = finite(*start + shift);
+            self.hold_time = None;
         }
     }
 

@@ -372,10 +372,12 @@ impl Page {
         let promises = self
             .frame_runtime(frame)
             .is_some_and(|(script, key)| script.has_animation_promises_in(key, epoch));
-        // The bindings let go of the objects of animations that ended.
-        let sweep = self
-            .doc_of(frame)
-            .is_some_and(|d| d.animations.borrow().has_rested());
+        // The bindings let go of the objects of animations that ended, and
+        // now and then search for those that nothing can observe.
+        let sweep = self.doc_of(frame).is_some_and(|d| {
+            let animations = d.animations.borrow();
+            animations.has_rested() || animations.search_due()
+        });
         if events.is_empty() && !promises && !sweep {
             return false;
         }

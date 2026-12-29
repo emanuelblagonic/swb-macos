@@ -346,7 +346,7 @@ impl DocumentState {
     /// element's pseudo-elements after it, then the position in
     /// `animation-name`), as trusted `AnimationEvent`s at the owning
     /// elements (`bubbles` and `cancelable` true, measured in Chromium
-    /// 148).
+    /// 148), and as `AnimationPlaybackEvent`s at the animations.
     pub(crate) fn take_animation_events(&mut self) -> Vec<(DispatchTarget, TrustedEvent)> {
         let mut events = self.animations.get_mut().take_events();
         // An owner that the arena freed gets nothing (a removed element
@@ -371,10 +371,18 @@ impl DocumentState {
                     swb_style::animation::AnimationEventKind::Cancel
                         | swb_style::animation::AnimationEventKind::TransitionCancel
                 ),
+                e.playback.is_some_and(|p| p.scripted),
                 e.generation.is_none(),
                 order.rank(e.owner.node),
                 pseudo_rank(e.owner.pseudo),
-                (e.generation.unwrap_or(0), e.index),
+                match e.playback {
+                    // All `finish` events come before the `remove` events.
+                    Some(p) if p.scripted => (
+                        u64::from(e.kind == swb_style::animation::AnimationEventKind::Remove),
+                        e.id,
+                    ),
+                    _ => (e.generation.unwrap_or(0), e.index as u64),
+                },
             )
         };
         let mut keyed: Vec<_> = events.drain(..).map(|e| (key(&e), e)).collect();
@@ -386,6 +394,7 @@ impl DocumentState {
                 .then(a.4.cmp(&b.4))
                 .then(a.5.cmp(&b.5))
                 .then(a.6.cmp(&b.6))
+                .then(a.7.cmp(&b.7))
                 .then_with(|| {
                     if x.generation.is_some() {
                         x.name.cmp(&y.name)
@@ -397,6 +406,14 @@ impl DocumentState {
         keyed
             .into_iter()
             .map(|(_, e)| {
+                if let Some(times) = e.playback {
+                    let mut event = TrustedEvent::new(e.kind.as_str());
+                    event.interface = EventInterface::AnimationPlayback {
+                        current_time: times.current,
+                        timeline_time: times.timeline,
+                    };
+                    return (DispatchTarget::Animation(e.id), event);
+                }
                 let mut event = TrustedEvent::new(e.kind.as_str());
                 event.bubbles = true;
                 event.cancelable = true;
@@ -812,6 +829,7 @@ impl DocumentState {
             keyframe_easing: record.keyframe_easing.computed_text(),
             computed: record.computed_timing(time),
             playback_rate: record.playback_rate(),
+            replace_state: record.replace_state(),
         })
     }
 

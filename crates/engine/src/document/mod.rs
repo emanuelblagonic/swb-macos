@@ -1587,8 +1587,30 @@ impl swb_web::EngineHost for DocumentState {
         DocumentState::parse_keyframes(self, keyframes)
     }
 
+    fn css_effect(&mut self, id: u64) -> Option<swb_web::CssEffect> {
+        DocumentState::css_effect(self, id)
+    }
+
+    fn committed_styles(&mut self, id: u64) -> Option<Vec<(String, String)>> {
+        DocumentState::committed_styles(self, id)
+    }
+
     fn rested_animations(&mut self) -> Vec<u64> {
         self.animations.get_mut().take_rested()
+    }
+
+    fn animation_search_due(&self) -> bool {
+        self.animations.borrow().search_due()
+    }
+
+    fn unobserved_candidates(&mut self) -> Vec<(u64, NodeId)> {
+        let mut found = self.animations.get_mut().unobserved_candidates();
+        found.retain(|&(_, node)| !self.dom.is_connected(node));
+        found
+    }
+
+    fn animations_searched(&mut self) {
+        self.animations.get_mut().searched();
     }
 
     fn forget_animation_targets(&mut self, root: NodeId) {

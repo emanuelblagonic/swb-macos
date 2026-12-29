@@ -129,6 +129,22 @@ pub struct Interval<'a> {
 }
 
 impl KeyframeSet {
+    /// The CSS names of the properties.
+    pub fn property_names(&self) -> Vec<String> {
+        self.properties.iter().map(|p| p.name.to_string()).collect()
+    }
+
+    /// The set with `easing` as the easing of the keyframes that have none:
+    /// the keyframes of a CSS animation for an effect of a script.
+    #[must_use]
+    pub fn with_easing(&self, easing: &Easing) -> KeyframeSet {
+        let mut set = self.clone();
+        for keyframe in set.properties.iter_mut().flat_map(|p| &mut p.keyframes) {
+            keyframe.easing.get_or_insert_with(|| easing.clone());
+        }
+        set
+    }
+
     /// Resolves the keyframes of `rule`; `cx` parses its declarations.
     pub(crate) fn new(rule: &KeyframesRule, cx: &ParserContext) -> KeyframeSet {
         // Each property's keyframes, and the index of each (offset, easing

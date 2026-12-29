@@ -4,6 +4,17 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 step 3b, the rest of the Web Animations API
+
+- The constructors, the playback methods, `commitStyles()`, the events and
+  the removal of replaced animations, from the fork's 0f84f148 (ADR 0076).
+  All 28 rows that waited for this step match Chromium 148.
+- Learned: Chromium decides at the call of `finish()` or `cancel()`
+  whether an event comes (a listener added later in the same task gets
+  none); swb does the same now. The fork had it as a departure.
+- The JS collector got a late phase for the animations of lost elements
+  (`crates/js`); a host that does not ask pays one test per collection.
+
 ## 2026-12-29: M28 step 3a, the Web Animations model
 
 - `Element.animate()` from the fork's 0f84f148, cut to the model (ADR

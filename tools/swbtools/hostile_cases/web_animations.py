@@ -1,7 +1,10 @@
-"""The animations of scripts (ADR 0076, M28 step 3a): 100,000 calls of `Element.animate()` on
-one element and on 10,000 elements (the record limit of ADR 0044 section 11 counts them with the
-CSS animations), keyframes with 1,000 offsets and 200 properties, infinite iterations of tiny
-durations, and a call of `animate()` in each animation frame for 10 s."""
+"""The animations of scripts (ADR 0076, M28 steps 3a and 3b): 100,000 calls of
+`Element.animate()` on one element and on 10,000 elements (the record limit of ADR 0044
+section 11 counts them with the CSS animations), keyframes with 1,000 offsets and 200
+properties, infinite iterations of tiny durations, a call of `animate()` in each animation
+frame for 10 s, and (step 3b) `commitStyles()` in a loop, chains of `finish` listeners,
+filling animations that replace each other, `reverse()` and `updatePlaybackRate()` in a
+loop, and elements with animations that a script removes in a loop."""
 
 from swbtools.hostile_cases.core import RUNNING, Page, case, doc, virtual_run
 
@@ -130,3 +133,117 @@ def web_animations_animate_each_frame() -> Page:
         "requestAnimationFrame(step);</script>"
     )
     return Page(doc(script, "i{display:block;width:5px;height:5px}"))
+
+
+@case(
+    "100,000 calls of `commitStyles()` of a filling animation on one element, each after a "
+    "new `currentTime` (ADR 0076, M28 step 3b): each call computes the style of the target "
+    "and writes the `style` attribute, and a script logs `commit done` with the last value",
+    time_limit_s=15,
+    rss_limit_mib=512,
+    swb_args=RUNNING,
+    expect_log="commit done 100000",
+)
+def web_animations_commit_styles_loop() -> Page:
+    script = (
+        "<script>const a = document.getElementById('a');"
+        "const x = a.animate({opacity: [0, 1], width: ['1px', '100px']},"
+        " {duration: 1000, fill: 'forwards'}); x.pause(); let n = 0;"
+        "for (let i = 0; i < 100000; i++) { x.currentTime = i % 1000; x.commitStyles(); n++ }"
+        "console.warn('commit done ' + n + ' ' + a.style.opacity);</script>"
+    )
+    return Page(doc("<div id=a>x</div>" + script, "#a{height:5px}"))
+
+
+@case(
+    "A chain of 100,000 animations in which each `finish` listener starts the next animation "
+    "and finishes it (ADR 0076, M28 step 3b): one event per animation frame in virtual time, "
+    "no growth of the records, and a script logs `chain done` with the length",
+    time_limit_s=15,
+    rss_limit_mib=512,
+    swb_args=virtual_run(1_800_000),
+    expect_log="chain done 100000",
+)
+def web_animations_finish_chain() -> Page:
+    script = (
+        "<script>const a = document.getElementById('a'); let n = 0;"
+        "function next() { if (++n >= 100000) {"
+        " console.warn('chain done ' + n + ' ' + document.getAnimations().length); return }"
+        " const x = a.animate({opacity: [0, 1]}, 1); x.addEventListener('finish', next);"
+        " x.finish() }"
+        "next();</script>"
+    )
+    return Page(doc("<div id=a>x</div>" + script, "#a{height:5px}"))
+
+
+@case(
+    "10,000 filling animations of `opacity` on one element in each of 30 animation frames "
+    "(ADR 0076, M28 step 3b): the animations of the earlier frames are replaced and removed "
+    "(`remove` events for those with a handler), and a script logs `replace done` with the "
+    "number of animations that are left",
+    time_limit_s=15,
+    rss_limit_mib=1024,
+    swb_args=virtual_run(2000),
+    expect_log="replace done",
+)
+def web_animations_replaced_each_frame() -> Page:
+    script = (
+        "<script>const a = document.getElementById('a'); let frames = 0, removed = 0;"
+        "function step() { for (let i = 0; i < 10000; i++) {"
+        " const x = a.animate({opacity: [0, 1]}, {duration: 1, fill: 'forwards'});"
+        " if (i % 100 == 0) x.onremove = () => removed++ }"
+        " if (++frames < 30) requestAnimationFrame(step);"
+        " else setTimeout(() => console.warn('replace done ' + a.getAnimations().length + ' '"
+        " + (removed > 0)), 500) }"
+        "requestAnimationFrame(step);</script>"
+    )
+    return Page(doc("<div id=a>x</div>" + script, "#a{height:5px}"))
+
+
+@case(
+    "`reverse()`, `updatePlaybackRate()` and `play()` in a loop of 100,000 calls on one "
+    "animation, and 10,000 each on 1,000 animations, with extreme rates (ADR 0076, M28 step 3b): "
+    "no state goes wrong, and a script logs `rate loop done` with the play state",
+    time_limit_s=15,
+    rss_limit_mib=512,
+    swb_args=RUNNING,
+    expect_log="rate loop done",
+)
+def web_animations_rate_loop() -> Page:
+    script = (
+        "<script>const a = document.getElementById('a'); const rates = [1, -1, 1e-300, -1e300,"
+        " 0, 2.5, 1e308, -1e-308];"
+        "const x = a.animate({opacity: [0, 1]}, {duration: 1000, iterations: 3});"
+        "for (let i = 0; i < 100000; i++) { try { x.updatePlaybackRate(rates[i % 8]);"
+        " if (i % 3 == 0) x.reverse(); if (i % 5 == 0) x.play(); if (i % 7 == 0) x.pause() }"
+        " catch (e) { if (!(e instanceof DOMException)) throw e } }"
+        "const many = Array.from({length: 1000}, () => a.animate({opacity: [0, 1]}, 5000));"
+        "for (let k = 0; k < 10; k++) for (const y of many) { y.updatePlaybackRate(rates[k % 8]);"
+        " y.reverse() }"
+        "console.warn('rate loop done ' + x.playState + ' ' + many.length);</script>"
+    )
+    return Page(doc("<div id=a>x</div>" + script, "#a{height:5px}"))
+
+
+@case(
+    "200,000 elements with an animation without an end or with a fill, each removed by a "
+    "script, 5,000 in each of 40 tasks (ADR 0076, M28 step 3b, the late phase of the garbage "
+    "collector): the memory stays bounded and a script logs `lost done` with the number of "
+    "tasks. That the animations are freed is checked by the engine test "
+    "`animations_of_lost_elements_go` (the record limit bounds the memory here too)",
+    time_limit_s=15,
+    rss_limit_mib=512,
+    swb_args=virtual_run(10_000),
+    expect_log="lost done 40",
+)
+def web_animations_lost_elements() -> Page:
+    script = (
+        "<script>let n = 0;"
+        "function f() { for (let i = 0; i < 5000; i++) {"
+        " const d = document.createElement('div'); document.body.append(d);"
+        " const x = d.animate({opacity: [.25, .25]}, i % 2 ? {duration: 100, iterations: Infinity}"
+        " : {duration: 1, fill: 'forwards'}); if (i % 2 == 0) x.finish(); d.remove() }"
+        " if (++n < 40) setTimeout(f, 50);"
+        " else setTimeout(() => console.warn('lost done ' + n), 300) } f();</script>"
+    )
+    return Page(doc(script, "div{height:1px}"))

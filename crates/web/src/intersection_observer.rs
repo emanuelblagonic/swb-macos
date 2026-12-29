@@ -91,6 +91,9 @@ impl GenericData for ObserverData {
     }
 
     fn trace(&self, tracer: &mut Tracer<'_>) {
+        if let Some(root) = self.config.root {
+            tracer.note_word(b::word_of(self.document, root));
+        }
         tracer.object(self.callback);
     }
 
@@ -163,6 +166,14 @@ impl IoState {
         }
     }
 
+    /// The observed nodes and the roots.
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = NodeId> {
+        self.observers.values().flat_map(|observer| {
+            let targets = observer.targets.values().map(|t| t.node);
+            targets.chain(observer.config.root)
+        })
+    }
+
     /// True if an observer has targets.
     pub(crate) fn is_observing(&self) -> bool {
         !self.observers.is_empty()
@@ -191,6 +202,7 @@ impl GenericData for EntryData {
     }
 
     fn trace(&self, tracer: &mut Tracer<'_>) {
+        tracer.note_word(b::word_of(self.document, self.entry.target));
         for rect in [self.root_bounds, self.bounding, self.intersection]
             .into_iter()
             .flatten()

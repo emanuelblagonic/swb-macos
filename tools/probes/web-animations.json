@@ -287,6 +287,79 @@
      "js": "done().then(() => results[\"animate: the timeline option\"])"
     }
    ]
+  },
+  {
+   "name": "events",
+   "html_file": "crates/engine/tests/script_animations/page.html",
+   "files": {
+    "cases.js": "crates/engine/tests/script_animations/events.js"
+   },
+   "js_timeout_s": 120,
+   "measure": [
+    {
+     "js": "done().then(() => results[\"events: finish() decides about its event\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: the listeners of the moment of finish()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: the order of promises, handlers and listeners\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: a finish at the end of the animation\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: cancel()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: AnimationPlaybackEvent\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: remove and persist()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: reverse()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: updatePlaybackRate()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: updateTiming()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: setKeyframes() and the setters of the effect\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: the effect and the timeline of an animation\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: DocumentTimeline\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: overallProgress\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: commitStyles()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: commitStyles() with several effects\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: animations that finish in one update\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: handlers\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: a CSS effect that a script changed\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: a style change and getTiming() without a flush\"])"
+    },
+    {
+     "js": "done().then(() => results[\"events: the start time while a pause is pending\"])"
+    }
+   ]
   }
  ]
 }

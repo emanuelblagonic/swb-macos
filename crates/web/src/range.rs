@@ -98,7 +98,11 @@ struct StaticRangeData {
 }
 
 impl GenericData for StaticRangeData {
-    fn trace(&self, _tracer: &mut Tracer<'_>) {}
+    fn trace(&self, tracer: &mut Tracer<'_>) {
+        for point in [self.start, self.end] {
+            tracer.note_word(b::word_of(point.key, point.node));
+        }
+    }
 
     fn heap_size(&self) -> usize {
         32

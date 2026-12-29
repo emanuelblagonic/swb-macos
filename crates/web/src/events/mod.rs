@@ -108,6 +108,14 @@ pub(crate) enum Target {
 }
 
 impl Target {
+    /// Reports the object, or notes the node.
+    fn trace(self, tracer: &mut Tracer<'_>) {
+        match self {
+            Target::Object(object) => tracer.object(object),
+            Target::Node(key, node) => tracer.note_word(b::word_of(key, node)),
+        }
+    }
+
     /// The object of the target: the wrapper of a node.
     pub(crate) fn object(self, rt: &mut Runtime) -> VmResult<Gc<Object>> {
         match self {
@@ -252,24 +260,15 @@ impl EventData {
 
 impl GenericData for EventData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
-        let object = |target: Option<Target>| match target {
-            Some(Target::Object(object)) => Some(object),
-            _ => None,
-        };
-        for target in [self.target, self.current_target] {
-            if let Some(object) = object(target) {
-                tracer.object(object);
-            }
+        for target in [self.target, self.current_target].into_iter().flatten() {
+            target.trace(tracer);
         }
         for item in &self.path {
-            for object in [
-                object(Some(item.target)),
-                object(item.shadow_adjusted_target),
-                item.related_target,
-            ]
-            .into_iter()
-            .flatten()
-            {
+            item.target.trace(tracer);
+            if let Some(target) = item.shadow_adjusted_target {
+                target.trace(tracer);
+            }
+            if let Some(object) = item.related_target {
                 tracer.object(object);
             }
         }

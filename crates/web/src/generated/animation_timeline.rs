@@ -12,12 +12,23 @@ pub trait AnimationTimelineImpl: b::Host {
     /// `readonly attribute double? currentTime`.
     fn current_time(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<f64>>;
 
+    /// `readonly attribute double? duration`.
+    fn duration(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<f64>>;
+
 }
 
 fn get_current_time<H: AnimationTimelineImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Getter("AnimationTimeline", "currentTime"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::ANIMATION_TIMELINE)?;
         let result = <H as AnimationTimelineImpl>::current_time(&mut b::Cx::new(rt, call, super::ANIMATION_TIMELINE), this)?;
+        Ok((match result { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::number(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn get_duration<H: AnimationTimelineImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("AnimationTimeline", "duration"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION_TIMELINE)?;
+        let result = <H as AnimationTimelineImpl>::duration(&mut b::Cx::new(rt, call, super::ANIMATION_TIMELINE), this)?;
         Ok((match result { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::number(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
     })
 }
@@ -29,6 +40,7 @@ pub fn define<H: AnimationTimelineImpl>(rt: &mut swb_js::Runtime, realm: u32) ->
     let target = interface.prototype;
     let _ = target;
     rt.define_accessor(realm, target, "currentTime", (Some(get_current_time::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "duration", (Some(get_duration::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

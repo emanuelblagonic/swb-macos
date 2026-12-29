@@ -7,8 +7,8 @@ use std::sync::Arc;
 use super::animated_tests::Fixture;
 use super::test_util::{node, stylist};
 use crate::animation::{
-    AnimationId, AnimationOwner, AnimationRecord, Composition, Easing, FillMode, ScriptEffect,
-    ScriptKeyframe, Timing, parse_script_keyframes,
+    AnimationId, AnimationOwner, AnimationRecord, Composition, Easing, FillMode, ReplaceState,
+    ScriptEffect, ScriptKeyframe, Timing, parse_script_keyframes,
 };
 use crate::cssom::resolved::{Resolver, UsedBox, resolved_value};
 
@@ -318,8 +318,7 @@ fn custom_properties_replace_flip_and_add() {
 }
 
 #[test]
-fn finished_animations_that_fill_stay_in_the_stack() {
-    // M28 step 3b removes the replaced ones (Web Animations 1 §5.5).
+fn a_finished_animation_is_removed_when_another_covers_it() {
     let mut f = Fixture::new("<div id=a></div>", "#a { opacity: 0.5 }");
     let mut ids = Vec::new();
     for (value, composite) in [
@@ -338,23 +337,47 @@ fn finished_animations_that_fill_stay_in_the_stack() {
         animations.play(id).expect("plays");
         ids.push(id);
     }
+    f.animations.borrow_mut().persist(ids[1]);
     f.tick(0.0);
     f.tick(500.0);
     assert_eq!(read(&f, "a", "opacity"), "0.3");
+    f.animations.borrow_mut().take_events();
     f.tick(1000.0);
-    assert_eq!(read(&f, "a", "opacity"), "0.3");
-    assert_eq!(f.animations.borrow_mut().take_events().len(), 0);
-    assert_eq!(f.animations.borrow_mut().take_rested(), [0; 0]);
+    let state = |f: &Fixture, id| {
+        f.animations
+            .borrow()
+            .record(id)
+            .map(AnimationRecord::replace_state)
+    };
+    assert_eq!(state(&f, ids[0]), Some(ReplaceState::Removed));
+    assert_eq!(state(&f, ids[1]), Some(ReplaceState::Persisted));
+    assert_eq!(state(&f, ids[2]), Some(ReplaceState::Active));
+    let names: Vec<_> = f
+        .animations
+        .borrow_mut()
+        .take_events()
+        .iter()
+        .map(|e| (e.kind.as_str(), e.id))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("finish", ids[0]),
+            ("finish", ids[1]),
+            ("finish", ids[2]),
+            ("remove", ids[0]),
+        ]
+    );
+    assert_eq!(f.animations.borrow_mut().take_rested(), [ids[0]]);
     // Nothing runs: an idle page needs no update.
     assert_eq!(f.animations.borrow().next_time(true), None);
-    // The top one goes: the two below show.
+    // The top one goes: the persisted one shows, the removed one does not.
     f.animations.borrow_mut().cancel(ids[2]);
     f.tick(1016.0);
-    assert_eq!(read(&f, "a", "opacity"), "0.3");
-    assert_eq!(f.animations.borrow_mut().take_rested(), [ids[2]]);
-    f.animations.borrow_mut().cancel(ids[0]);
-    f.tick(1032.0);
     assert_eq!(read(&f, "a", "opacity"), "0.7");
+    f.animations.borrow_mut().persist(ids[0]);
+    f.tick(1032.0);
+    assert_eq!(read(&f, "a", "opacity"), "0.3");
 }
 
 #[test]
