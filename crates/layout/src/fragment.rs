@@ -43,6 +43,9 @@ pub struct FragmentTree {
     /// shows no scroll indicator (CSS Scrollbars 1 §3: the root element's
     /// value applies to the viewport; `body` is not consulted).
     pub viewport_scrollbar_hidden: bool,
+    /// The `scrollbar-color` of the root element, for the viewport: the
+    /// thumb and the track.
+    pub viewport_scrollbar_colors: Option<[swb_style::Rgba; 2]>,
     /// The size of the viewport (the initial containing block).
     pub viewport: crate::geom::Size,
     /// The page scale that the tree was laid out at (device px per CSS

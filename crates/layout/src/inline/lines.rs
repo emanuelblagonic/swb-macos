@@ -4,6 +4,8 @@
 //! and out-of-flow boxes, and the closing of each line. The data of the
 //! passes, the groups and the line state are in `mod.rs`.
 
+use swb_style::TextAlignLast;
+
 use super::{
     Arc, BoxContent, BoxEdges, BoxFragment, ComputedStyle, Cut, Display, EPSILON, FIT_TOLERANCE,
     Fill, FloatAt, FloatSite, Flow, FlowY, Fragment, Group, GroupText, InlineBoxEdges, InlineItem,
@@ -1048,7 +1050,16 @@ impl LineBuilder<'_, '_> {
             self.apply_ellipsis(&mut state, width);
         }
         let line_width = state.x - state.trailing_space;
-        let offset = left + self.align_offset(line_width, width);
+        // A line that `text-overflow: ellipsis` cut overflows: it aligns to the start, as it
+        // does without the cut (Chromium 148). (The ellipsis of `-webkit-line-clamp` is
+        // another matter: Chromium aligns the text without it, and puts it after the text,
+        // also outside the box; swb aligns both, see ADR 0077 section 5.)
+        let aligned = if overflows {
+            line_width.max(uncut_width)
+        } else {
+            line_width
+        };
+        let offset = left + self.align_offset(aligned, width, !soft_wrap);
         self.content_right = self.content_right.max(offset + line_width.max(uncut_width));
         let line_top = self.y;
         let baseline_y = line_top - state.extent.top;
@@ -1283,10 +1294,23 @@ impl LineBuilder<'_, '_> {
     }
 
     /// The horizontal offset of a line for `text-align`. `justify` is not
-    /// supported and aligns to the start.
-    pub(super) fn align_offset(&self, line_width: f32, width: f32) -> f32 {
+    /// supported and aligns to the start. `last` is true for a line that
+    /// ends the block or that ends at a forced break: `text-align-last`
+    /// (CSS Text 3 §7.2, <https://drafts.csswg.org/css-text-3/#text-align-last-property>)
+    /// aligns it, if it is not `auto`.
+    pub(super) fn align_offset(&self, line_width: f32, width: f32, last: bool) -> f32 {
         let free = width - line_width;
-        text_align_offset(self.container_style, free)
+        let style = self.container_style;
+        let align = style.rare_inherited().text_align_last;
+        if !last || align == TextAlignLast::Auto {
+            return text_align_offset(style, free);
+        }
+        // Layout is left to right only, as for `text-align`.
+        match align {
+            TextAlignLast::Center => free.max(0.0) / 2.0,
+            TextAlignLast::Right | TextAlignLast::End => free.max(0.0),
+            _ => 0.0,
+        }
     }
 }
 

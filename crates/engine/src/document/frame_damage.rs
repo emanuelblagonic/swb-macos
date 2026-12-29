@@ -228,8 +228,8 @@ impl DocumentState {
                 size,
                 self.scroll,
                 scroll_range_scaled(size, viewport, self.view.scale),
-                user_x,
-                user_y,
+                (user_x, user_y),
+                fragments.viewport_scrollbar_colors,
             ),
         }
     }

@@ -938,7 +938,14 @@ fn replaced_elements_and_edge_cases() {
         q.border_spacing_horizontal, 0.0,
         "internal names are not valid"
     );
-    assert_eq!(q.content, Content::Items(Arc::from([])));
+    // `no-open-quote` counts the nesting of the quotation marks: it is an item.
+    assert!(matches!(
+        &q.content,
+        Content::Items(items) if matches!(
+            items[..],
+            [ContentItem::Quote { kind: QuoteKind::NoOpen, .. }]
+        )
+    ));
 }
 
 #[test]

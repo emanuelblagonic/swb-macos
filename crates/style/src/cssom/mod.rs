@@ -44,6 +44,7 @@ use swb_css::{
 };
 
 use crate::parse::{ParserContext, is_custom_property_name};
+use crate::properties::rare::LegacyBreak;
 use crate::properties::{CssWideKeyword, has_references, is_supported, parse_declaration};
 use props::{Property, TABLE};
 
@@ -281,6 +282,16 @@ impl StyleDeclarations {
             );
             return (vec![(Name::Custom(Arc::from(name)), value)], None);
         }
+        // `page-break-before: always` is stored as `break-before: page`.
+        let legacy;
+        let (name, tokens) = match crate::properties::rare::legacy_page_break(name, tokens) {
+            LegacyBreak::No => (name, tokens),
+            LegacyBreak::Invalid => return (Vec::new(), None),
+            LegacyBreak::Longhand(longhand, translated) => {
+                legacy = translated;
+                (longhand, &legacy[..])
+            }
+        };
         let Some(property) = TABLE.lookup(name) else {
             return (Vec::new(), None);
         };
@@ -477,11 +488,12 @@ impl StyleDeclarations {
         {
             return self.shorthand_value(s).map(|(v, _)| v).unwrap_or_default();
         }
-        Self::names_of(&property)
+        let text = Self::names_of(&property)
             .first()
             .and_then(|n| self.entry(n))
             .map(|e| e.value.text().to_owned())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        crate::properties::rare::legacy_page_break_text(&property, &text, false).unwrap_or(text)
     }
 
     /// The value and priority of shorthand `s`, if all its longhands are

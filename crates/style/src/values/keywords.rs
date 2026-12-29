@@ -1208,6 +1208,157 @@ keyword_enum! {
     default None
 }
 
+keyword_enum! {
+    /// `text-align-last` (CSS Text 3 §7.2,
+    /// <https://drafts.csswg.org/css-text-3/#text-align-last-property>). Chromium 148
+    /// has no `match-parent` here.
+    TextAlignLast {
+        Auto = "auto",
+        Start = "start",
+        End = "end",
+        Left = "left",
+        Right = "right",
+        Center = "center",
+        Justify = "justify",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `scrollbar-gutter` (CSS Overflow 4 §3.2,
+    /// <https://drafts.csswg.org/css-overflow-4/#scrollbar-gutter-property>). The scroll
+    /// indicators of swb lie over the content, so it has no effect.
+    ScrollbarGutter {
+        Auto = "auto",
+        Stable = "stable",
+        StableBothEdges = "stable both-edges",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `paint-order` (SVG 2 §13.5, <https://svgwg.org/svg2-draft/painting.html#PaintOrder>)
+    /// in the shortest form that Chromium 148 writes: the parts that are not named follow
+    /// in the order fill, stroke, markers (`fill stroke markers` is `fill`, not `normal`).
+    PaintOrder {
+        Normal = "normal",
+        Fill = "fill",
+        FillMarkers = "fill markers",
+        Stroke = "stroke",
+        StrokeMarkers = "stroke markers",
+        Markers = "markers",
+        MarkersStroke = "markers stroke",
+    }
+    default Normal
+}
+
+impl PaintOrder {
+    /// True if the stroke paints before the fill.
+    pub fn stroke_first(self) -> bool {
+        matches!(
+            self,
+            PaintOrder::Stroke | PaintOrder::StrokeMarkers | PaintOrder::MarkersStroke
+        )
+    }
+}
+
+keyword_enum! {
+    /// `break-before` and `break-after` (CSS Fragmentation 3 §3.1,
+    /// <https://drafts.csswg.org/css-break-3/#break-between>). swb does not fragment: no
+    /// effect. `page-break-before: always` is `page`.
+    BreakBetween {
+        Auto = "auto",
+        Avoid = "avoid",
+        AvoidPage = "avoid-page",
+        Page = "page",
+        Left = "left",
+        Right = "right",
+        Recto = "recto",
+        Verso = "verso",
+        AvoidColumn = "avoid-column",
+        Column = "column",
+    }
+    default Auto
+}
+
+impl BreakBetween {
+    /// The value of the legacy property `page-break-before` or `-after` that
+    /// writes this break (CSS Fragmentation 3 §3.4); `None` for a break that
+    /// the legacy name does not have.
+    pub fn legacy(self) -> Option<&'static str> {
+        match self {
+            BreakBetween::Auto => Some("auto"),
+            BreakBetween::Avoid => Some("avoid"),
+            BreakBetween::Page => Some("always"),
+            BreakBetween::Left => Some("left"),
+            BreakBetween::Right => Some("right"),
+            _ => None,
+        }
+    }
+}
+
+keyword_enum! {
+    /// `break-inside` (CSS Fragmentation 3 §3.2): no effect without fragmentation.
+    BreakInside {
+        Auto = "auto",
+        Avoid = "avoid",
+        AvoidPage = "avoid-page",
+        AvoidColumn = "avoid-column",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `print-color-adjust` (CSS Color Adjust 1 §2.1): no effect, swb does not print.
+    PrintColorAdjust {
+        Economy = "economy",
+        Exact = "exact",
+    }
+    default Economy
+}
+
+keyword_enum! {
+    /// `text-rendering` (SVG 1.1 §10.8): no effect, swb always kerns and shapes.
+    TextRendering {
+        Auto = "auto",
+        OptimizeSpeed = "optimizespeed",
+        OptimizeLegibility = "optimizelegibility",
+        GeometricPrecision = "geometricprecision",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `font-optical-sizing` (CSS Fonts 4 §9.5): no effect, swb has no `opsz` axis fonts.
+    FontOpticalSizing {
+        Auto = "auto",
+        None = "none",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `forced-color-adjust` (CSS Color Adjust 1 §3): no effect, swb has no forced colors.
+    ForcedColorAdjust {
+        Auto = "auto",
+        None = "none",
+        PreserveParentColor = "preserve-parent-color",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// The quote keywords of `content` (CSS Generated Content 3 §3.2,
+    /// <https://drafts.csswg.org/css-content-3/#quote-values>).
+    QuoteKind {
+        Open = "open-quote",
+        Close = "close-quote",
+        NoOpen = "no-open-quote",
+        NoClose = "no-close-quote",
+    }
+    default Open
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

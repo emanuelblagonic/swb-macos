@@ -402,6 +402,11 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
             .document_element()
             .and_then(|root| input.styles.get(root))
             .is_some_and(|s| s.scrollbar_width == swb_style::ScrollbarWidth::None),
+        viewport_scrollbar_colors: input
+            .document
+            .document_element()
+            .and_then(|root| input.styles.get(root))
+            .and_then(|s| s.scrollbar_colors()),
         viewport: input.viewport,
         scale: ctx.scale,
     }

@@ -143,7 +143,10 @@ pub fn resolved_value(property: &str, resolver: &Resolver<'_>) -> String {
     }
     let name = property.to_ascii_lowercase();
     match canonical(&name) {
-        Some(Canonical::Longhand(name)) => longhand::value(name, resolver),
+        Some(Canonical::Longhand(canonical)) => {
+            let text = longhand::value(canonical, resolver);
+            crate::properties::rare::legacy_page_break_text(&name, &text, true).unwrap_or(text)
+        }
         Some(Canonical::Shorthand(name)) => shorthand::value(name, resolver),
         None if initial::knows(&name) => {
             initial::value(&name, resolver.style, &longhand::value("color", resolver))

@@ -226,6 +226,41 @@ fn layout_properties_lay_out() {
     ));
 }
 
+/// The rare properties of M28 step 5 that only paint (`PAINT` in `crates/style/src/paint.rs`).
+#[test]
+fn caret_color_blend_mode_and_paint_order_stay_paint_only() {
+    assert_paint_only(page!(
+        "#a{width:100px;height:60px;background:#ccc;caret-color:red} \
+         #a:hover{caret-color:blue}",
+        "<div id=a contenteditable>text</div>"
+    ));
+    assert_paint_only(page!(
+        "#a{width:100px;height:60px;background:linear-gradient(#f00,#00f),#0c0;\
+         background-blend-mode:normal} #a:hover{background-blend-mode:multiply,screen}",
+        "<div id=a>text</div>"
+    ));
+    assert_paint_only(page!(
+        "#a{width:100px;height:60px;font-size:40px;-webkit-text-stroke:2px red} \
+         #a:hover{paint-order:stroke fill}",
+        "<div id=a>text</div>"
+    ));
+}
+
+/// `text-align-last` and `quotes` change line boxes and generated text: layout.
+#[test]
+fn text_align_last_and_quotes_lay_out() {
+    assert_layout(page!(
+        "#a{width:100px;height:60px;background:#ccc;text-align-last:left} \
+         #a:hover{text-align-last:right}",
+        "<div id=a>text</div>"
+    ));
+    assert_layout(page!(
+        "#a{width:100px;height:60px;background:#ccc;quotes:'a' 'b'} \
+         #a:hover{quotes:'<<' '>>'} #a::before{content:open-quote}",
+        "<div id=a>text</div>"
+    ));
+}
+
 /// Cases of tables: the page, and whether the hover steps take the
 /// paint-only path (the layout never runs again) or the refresh gives it up.
 fn table_cases() -> Vec<(&'static str, bool)> {

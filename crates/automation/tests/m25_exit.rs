@@ -1264,7 +1264,8 @@ mod guards {
                 "DEPARTURES",
                 2,
             ),
-            ("crates/engine/tests/computed_initial.rs", "NO_VALUE", 45),
+            // 44 since M28 step 5: `paint-order` has a value (ADR 0077).
+            ("crates/engine/tests/computed_initial.rs", "NO_VALUE", 44),
         ];
         for (file, name, rows) in tables {
             assert_eq!(table_entries(file, name), *rows, "{file}: {name}");

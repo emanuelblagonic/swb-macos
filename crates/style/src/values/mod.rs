@@ -12,6 +12,7 @@ mod grid;
 mod keywords;
 mod length;
 mod mask;
+mod quotes;
 mod radial;
 mod shape;
 mod svg;
@@ -39,6 +40,7 @@ pub use length::{
     take_container_units_read,
 };
 pub use mask::{CompositeOperator, MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode};
+pub use quotes::{QuoteLang, Quotes};
 pub use radial::{GradientItem, RadialExtent, RadialGradient, RadialShape, RadialSize};
 pub use shape::{
     BasicShape, GeometryBox, Inset, MAX_PATH_DATA_BYTES, MAX_RELATIVE_SHAPE_POINTS,
@@ -389,10 +391,17 @@ pub enum ContentItem {
         /// The counter style.
         style: ListStyleType,
     },
-    /// `open-quote`.
-    OpenQuote,
-    /// `close-quote`.
-    CloseQuote,
+    /// A quotation mark, or only its effect on the nesting.
+    Quote {
+        /// The keyword.
+        kind: QuoteKind,
+        /// The nesting level of the mark, from the counter pass (`counters.rs`); `None` for
+        /// a `close-quote` without an open one.
+        level: Option<u32>,
+        /// The marks of `quotes: auto` for the language of the element, from the counter
+        /// pass.
+        lang: QuoteLang,
+    },
 }
 
 /// The computed `counter-reset`, `counter-increment` or `counter-set`:

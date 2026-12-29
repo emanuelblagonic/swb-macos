@@ -83,9 +83,8 @@
  },
  {
   "sequence": "events",
-  "cause": "Backlog item 'scrollbar-color': swb has no `scrollbar-color` property (the page sets `* { scrollbar-color: var(--color-manila-dark) transparent }`), so the `transition: all` of the two `kbd` elements of the search button starts no `scrollbar-color` transition where Chromium starts one at every change of the inherited value",
+  "cause": "Backlog item 'scrollbar-color' (narrowed in M28 step 5, ADR 0077: swb computes and interpolates `scrollbar-color` now and starts the transition of the theme change of the appearance menu): the page sets `* { scrollbar-color: var(--color-manila-dark) transparent }`; Chromium also starts a `scrollbar-color` transition of the two `kbd` elements of the search button when the button is tabbed to or hovered (the cause is not found: no rule changes the value there), swb starts none",
   "groups": [
-   "appearance menu",
    "tab to the search button",
    "hover search button"
   ],
@@ -235,7 +234,7 @@
  },
  {
   "sequence": "values",
-  "cause": "Backlog item 'scrollbar-color': swb has no `scrollbar-color` property (the page sets `* { scrollbar-color: var(--color-manila-dark) transparent }`), so the `transition: all` of the two `kbd` elements of the search button starts no `scrollbar-color` transition where Chromium starts one at every change of the inherited value",
+  "cause": "Backlog item 'scrollbar-color' (narrowed in M28 step 5, ADR 0077: swb computes and interpolates `scrollbar-color` now and starts the transition of the theme change of the appearance menu): the page sets `* { scrollbar-color: var(--color-manila-dark) transparent }`; Chromium also starts a `scrollbar-color` transition of the two `kbd` elements of the search button when the button is tabbed to or hovered (the cause is not found: no rule changes the value there), swb starts none",
   "groups": [
    "hover away middle",
    "hover away near end",
@@ -251,10 +250,8 @@
    "tab 4 start",
    "theme dark middle",
    "theme dark near end",
-   "theme dark start",
    "theme light middle",
-   "theme light near end",
-   "theme light start"
+   "theme light near end"
   ],
   "fields": [
    "animations[CSSTransition|scrollbar-color|kbd[||DocSearch-Button-Key DocSearch-Button-Ke]|]",

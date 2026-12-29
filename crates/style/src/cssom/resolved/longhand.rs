@@ -962,7 +962,16 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         "border-image-width" => "1".to_owned(),
         "border-image-outset" => "0".to_owned(),
         "border-image-repeat" => "stretch".to_owned(),
-        _ => String::new(),
+        // The list repeats or is cut to the number of layers, as for the other background
+        // longhands.
+        "background-blend-mode" => layers(
+            s.background_image.len(),
+            &s.rare().background_blend_mode,
+            |m| m.as_str().to_owned(),
+        ),
+        _ => LonghandId::from_name(name)
+            .and_then(|id| crate::properties::rare::text(s, id))
+            .unwrap_or_default(),
     }
 }
 
@@ -1539,8 +1548,7 @@ fn content(c: &Content, pseudo: Option<PseudoKind>) -> String {
                         out.push(')');
                         out
                     }
-                    ContentItem::OpenQuote => "open-quote".to_owned(),
-                    ContentItem::CloseQuote => "close-quote".to_owned(),
+                    ContentItem::Quote { kind, .. } => kind.as_str().to_owned(),
                     ContentItem::String(_) => String::new(),
                 });
             }

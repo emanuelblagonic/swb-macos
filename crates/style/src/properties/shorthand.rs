@@ -135,7 +135,8 @@ shorthands! {
     WebkitMaskComposite "-webkit-mask-composite" [MaskComposite];
     Font "font" [
         FontStyle, FontVariantCaps, FontVariantLigatures, FontVariantNumeric, FontWeight,
-        FontStretch, FontSize, LineHeight, FontFamily, FontVariationSettings, FontFeatureSettings
+        FontStretch, FontSize, LineHeight, FontFamily, FontVariationSettings, FontFeatureSettings,
+        FontOpticalSizing
     ];
     FontVariant "font-variant" [FontVariantLigatures, FontVariantCaps, FontVariantNumeric];
     ListStyle "list-style" [ListStyleType, ListStylePosition, ListStyleImage];
@@ -1080,6 +1081,7 @@ fn parse_font(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<(
             LonghandValue::FontFamily(Arc::from([FontFamily::Generic(GenericFamily::SystemUi)])),
             LonghandValue::FontVariationSettings(Arc::from([])),
             LonghandValue::FontFeatureSettings(Arc::from([])),
+            LonghandValue::FontOpticalSizing(crate::values::FontOpticalSizing::Auto),
         ]);
         return Ok(());
     }
@@ -1134,9 +1136,10 @@ fn parse_font(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<(
         LonghandValue::FontSize(size),
         LonghandValue::LineHeight(line_height),
         LonghandValue::FontFamily(family),
-        // Measured in Chromium 148: `font` resets these too.
+        // Measured in Chromium 148: `font` resets these too (and `font-optical-sizing`).
         LonghandValue::FontVariationSettings(Arc::from([])),
         LonghandValue::FontFeatureSettings(Arc::from([])),
+        LonghandValue::FontOpticalSizing(crate::values::FontOpticalSizing::Auto),
     ]);
     Ok(())
 }

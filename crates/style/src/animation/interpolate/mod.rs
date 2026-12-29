@@ -31,7 +31,7 @@ use swb_css::ComponentValue;
 use super::keyframes::{AnimatedProperty, PropertyKeyframes};
 use super::properties::Composition;
 use crate::ComputedStyle;
-use crate::properties::LonghandId;
+use crate::properties::{LonghandId, rare};
 use crate::values::{
     BackgroundSize, ComputedCalc, ContentVisibility, CornerRadius, Display, FlexBasis, Gap,
     LengthPercentage, LengthPercentageOrAuto, LineHeight, MaxSize, Overlay, PositionComponent,
@@ -323,6 +323,31 @@ fn interpolate_typed(
             true
         }
         L::TapHighlightColor => color!(tap_highlight_color),
+        // `auto` and a color are discrete to each other (CSS Color Adjust 1 §2, CSS UI 4 §6.3).
+        L::CaretColor => {
+            let (x, y) = (
+                a.rare_inherited().caret_color,
+                b.rare_inherited().caret_color,
+            );
+            let (Some(x), Some(y)) = (x, y) else {
+                return false;
+            };
+            let mixed = color::mix(x, y, current, p);
+            rare::update(&mut s.rare_inherited, |r| r.caret_color = Some(mixed));
+            true
+        }
+        L::ScrollbarColor => {
+            let colors = (
+                a.rare_inherited().scrollbar_color,
+                b.rare_inherited().scrollbar_color,
+            );
+            let (Some(x), Some(y)) = colors else {
+                return false;
+            };
+            let mixed = [0, 1].map(|i| color::mix(x[i], y[i], current, p));
+            rare::update(&mut s.rare_inherited, |r| r.scrollbar_color = Some(mixed));
+            true
+        }
         L::TextStrokeColor => color!(text_stroke_color),
         L::TextFillColor => color!(text_fill_color),
         L::BorderTopColor => color!(border_top_color),

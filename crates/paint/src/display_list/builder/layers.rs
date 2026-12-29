@@ -16,7 +16,7 @@
 use std::sync::Arc;
 
 use swb_layout::Rect;
-use swb_style::{BackgroundBox, CompositeOperator};
+use swb_style::{BackgroundBox, CompositeOperator, MixBlendMode};
 
 use super::{Builder, DisplayItem, MaskLayer, Radii, rounded_clip};
 use crate::mask::MaskLayerImage;
@@ -31,6 +31,8 @@ pub(super) struct Piece {
     /// The rounded painting area and its radii, if the clip box has a
     /// rounded corner: the item is clipped by it.
     pub(super) round: Option<(Rect, Radii)>,
+    /// The `background-blend-mode` of the layer.
+    pub(super) blend: MixBlendMode,
     /// What paints the layer.
     pub(super) item: DisplayItem,
 }
@@ -143,7 +145,9 @@ impl Builder<'_> {
                 }]),
             });
         }
-        self.list.extend(items.map(|piece| piece.item));
+        for Piece { item, blend, .. } in items {
+            self.emit_item(item, blend);
+        }
         if text.is_some() && extent.is_some() {
             self.list.push(DisplayItem::PopMask);
         }
@@ -151,11 +155,25 @@ impl Builder<'_> {
 
     /// Paints the items clipped to `only`.
     fn emit_part(&mut self, items: &[Piece], only: Rect) {
-        for Piece { item, .. } in items {
+        for Piece { item, blend, .. } in items {
             if let Some(clipped) = clipped_to(item, &only) {
-                self.list.push(clipped);
+                self.emit_item(clipped, *blend);
             }
         }
+    }
+
+    /// Paints one layer, blended with those below it (CSS Compositing 1 §8.1: the layers
+    /// of a background blend with each other, not with what is below the box; the caller
+    /// makes the group of the whole background): a layer with a blend mode is a group of its
+    /// own.
+    fn emit_item(&mut self, item: DisplayItem, blend: MixBlendMode) {
+        if blend == MixBlendMode::Normal || item.bounds().is_none() {
+            self.list.push(item);
+            return;
+        }
+        self.list.push(DisplayItem::opacity_group(1.0, blend));
+        self.list.push(item);
+        self.list.push(DisplayItem::PopOpacity);
     }
 }
 

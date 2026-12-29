@@ -34,11 +34,11 @@ use crate::values::{
     FontFamily, FontSizeKeyword, FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures,
     FontVariantNumeric, GenericFamily, Hyphens, ImageRendering, InterpolateSize, Isolation, Length,
     LineBreak, ListStylePosition, ListStyleType, MixBlendMode, ObjectFit, OutlineStyle, Overflow,
-    OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PointerEvents, Position, Resize,
-    ScrollbarWidth, ShapeRendering, SpaceCollapse, SpecifiedLengthPercentage as Lp, StrokeLinecap,
-    StrokeLinejoin, TableLayout, TextAlign, TextAnchor, TextDecorationLine, TextDecorationStyle,
-    TextOverflow, TextSizeAdjust, TextTransform, TextWrapStyle, UnicodeBidi, UserSelect,
-    VectorEffect, VerticalAlignKeyword, Visibility, WordBreak, ZIndex,
+    OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PointerEvents, Position, QuoteKind,
+    Resize, ScrollbarWidth, ShapeRendering, SpaceCollapse, SpecifiedLengthPercentage as Lp,
+    StrokeLinecap, StrokeLinejoin, TableLayout, TextAlign, TextAnchor, TextDecorationLine,
+    TextDecorationStyle, TextOverflow, TextSizeAdjust, TextTransform, TextWrapStyle, UnicodeBidi,
+    UserSelect, VectorEffect, VerticalAlignKeyword, Visibility, WordBreak, ZIndex,
 };
 
 /// True for the properties where the quirks mode unitless length quirk
@@ -362,6 +362,9 @@ pub(crate) fn parse_longhand(
             | L::TransitionDelay
             | L::TransitionTimingFunction
             | L::TransitionBehavior => crate::animation::properties::parse_longhand(id, p)?,
+            // The properties of the rare records (a test of `rare.rs`
+            // parses each of them).
+            _ => super::rare::parse_longhand(id, p, cx)?,
         })
     })
 }
@@ -841,24 +844,11 @@ fn parse_content(p: &mut Parser<'_>, cx: &ParserContext) -> ParseResult<Specifie
         return Ok(SpecifiedContent::None);
     }
     let mut items = Vec::new();
-    // `no-open-quote` and `no-close-quote` produce no item but count.
-    let mut parsed = 0;
     loop {
         if let Ok(s) = p.expect_string() {
             items.push(SpecifiedContentItem::String(Arc::from(s)));
-        } else if let Ok(q) = p.expect_one_of(&[
-            ("open-quote", Some(true)),
-            ("close-quote", Some(false)),
-            ("no-open-quote", None),
-            ("no-close-quote", None),
-        ]) {
-            items.extend(q.map(|open| {
-                if open {
-                    SpecifiedContentItem::OpenQuote
-                } else {
-                    SpecifiedContentItem::CloseQuote
-                }
-            }));
+        } else if let Ok(kind) = keyword(p, QuoteKind::from_ident) {
+            items.push(SpecifiedContentItem::Quote(kind));
         } else if let Ok(item) = p.try_parse(parse_content_function) {
             items.push(item);
         } else if let Ok(image) = parse_image(p, cx) {
@@ -866,9 +856,8 @@ fn parse_content(p: &mut Parser<'_>, cx: &ParserContext) -> ParseResult<Specifie
         } else {
             break;
         }
-        parsed += 1;
     }
-    if parsed == 0 {
+    if items.is_empty() {
         return Err(ParseError::Unexpected);
     }
     // Alternative text after `/` is accepted and ignored.

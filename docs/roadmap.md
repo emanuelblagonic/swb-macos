@@ -993,7 +993,7 @@ does and started on top of step 1's patch.
 4. Works item 4 (done, results below), `implementer`. Fork: dc4c69c2 (the parts of
    `layout/src/aspect.rs`, `block.rs`, `flex.rs` and grid;
    `cssom/resolved/initial.rs` came in M25).
-5. Works item 5, `implementer`. Fork: e03fbc72
+5. Works item 5 (done, results below), `implementer`. Fork: e03fbc72
    (`style/src/properties/rare.rs`, `ids.rs`, `values/keywords.rs`,
    `counters.rs`, `content.rs`, `paint/src/background.rs`,
    `scroll_indicator.rs`, `layout/src/inline/lines.rs`, the caret).
@@ -1130,6 +1130,27 @@ does and started on top of step 1's patch.
   (`aspect_ratio.py`): at most 1 s and 229 MiB.
 - Review: no must-fix. Fixed: three departure reasons, named structs for
   the height tuples, the review's 9 cases in the probe file.
+
+### M28 step 5: results (2026-12-29)
+
+- Rare records (ADR 0077 section 2): two shared records behind
+  `ComputedStyle` for the properties that few elements set; 16 bytes per
+  style, no change of the peak RSS of three page fixtures.
+- `caret-color`, `scrollbar-color`, `text-align-last`, `quotes` with
+  nested levels and `quotes: auto` per language (59 measured tags),
+  `paint-order` on text, `background-blend-mode`; parsed without an
+  effect: `scrollbar-gutter`, `break-*` with the `page-break-*` names,
+  `orphans`, `widows`, `print-color-adjust`, `text-rendering`,
+  `font-optical-sizing`, `forced-color-adjust`. `caret-color` and
+  `scrollbar-color` interpolate.
+- `css-second-set-small.json`: 115 cases, 1,512 answers, 30 departure
+  rows. Wikipedia's page fixture changes (straight quotation marks, as in
+  Chromium); the scores are equal.
+- Five hostile cases (`css_small_properties.py`): at most 2.7 s and
+  713 MiB (100,000 nested `q`: each quote's pseudo style is a copy;
+  bounded; backlog).
+- Review: no must-fix. Fixed: a probe case for the language table,
+  paint-only tests, an exhaustive match, a line-clamp probe case.
 
 ## M29: multi-column layout (planned)
 
@@ -1663,7 +1684,7 @@ findings to the area where they belong.
   `css-videojs-6.json`). (M13 feature 2b, feature 6)
 - Missing properties: `font-variant-east-asian`, `-position` and
   `-alternates` do not exist; `font-variant` accepts and ignores their
-  keywords (`historical-forms` computes to `normal`). Also no `caret-color`,
+  keywords (`historical-forms` computes to `normal`). Also no
   `column-rule-color`, `text-emphasis-color`, `accent-color`, `stop-color`,
   `flood-color`, `lighting-color`, and no computed values for `text-wrap`,
   `isolation`, `box-shadow`, `text-shadow`, the shorthands `column-rule` and
@@ -1701,13 +1722,27 @@ findings to the area where they belong.
   gives `scrollLeft` 800 where Chromium gives -20 (the positive `scrollLeft`
   of RTL containers may be an older difference). (M8 12a review)
 - `web`: `-webkit-user-modify` in `getComputedStyle`. (M8 feature 12b)
-- `scrollbar-color`: does not exist. videojs.org sets `* { scrollbar-color:
-  var(--color-manila-dark) transparent }`, and the two `kbd` elements of the
-  search button have `transition: all`, so Chromium starts a
-  `scrollbar-color` transition at each change of the inherited value (a
-  departure of the exit test). It needs an inherited typed property (`auto |
-  <color>{2}`), its computed value, the CSSOM, the interpolation of the
-  color pair and the scrollbar paint (about 10 files). (M13 feature 6)
+- Small properties of M28 step 5 (ADR 0077): `text-align: justify` and
+  `text-align-last: justify` align to the start (swb does not justify text);
+  `paint-order` is ignored on the shapes and the text of inline SVG; the
+  gutter of `scrollbar-gutter` takes no space (Chromium 148 reserves 15 px,
+  also in its headless shell, which draws no scroll bar); a line that
+  `-webkit-line-clamp` cuts aligns with its ellipsis (Chromium aligns the text
+  and puts the ellipsis after it, also outside the box); the marks of nested
+  `q` of different languages (`quotes: auto`; the level is counted, the marks
+  follow the element); `quotes: auto` has Chromium's table of 30 languages and
+  `fr-CA`, `fr-CH` and `zh-Hant`; `calc()` in `orphans` and `widows` writes the
+  rounded integer in `element.style`; `caret-color: AccentColor` is valid in
+  swb; the videojs.org search button: Chromium starts a `scrollbar-color`
+  transition of its two `kbd` elements when the button is tabbed to or hovered,
+  swb does not (the entries of `videojs-departures.json`; the theme change
+  matches). (M28 step 5)
+- Quotation marks: each pseudo-element style with a mark has its own
+  `ComputedStyle` copy, because the level and the language sit in `content`
+  (100,000 nested `q`: 574 MiB against 54 MiB for `i`). Fix: a side table of
+  the `StyleMap` with the level and the language of each mark, written by the
+  counter pass and read by the content of the pseudo-element, so that the
+  pseudo styles stay shared (ADR 0077 section 9). (M28 step 5 fix round)
 
 #### Counters, containment and element rules
 
@@ -3975,8 +4010,7 @@ findings to the area where they belong.
   `scrollingElement` of a document without a window is `null` (Chromium: the
   document element of an XML document); `domain` of such a document is the
   host of the window (Chromium: not measured on an http page). (M26 step 2)
-- Editing (M27 step 4): `caret-color` has no computed value, so the caret of
-  editable content has the text color; the caret does not blink;
+- Editing (M27 step 4): the caret does not blink;
   Backspace at the start of a paragraph after a table joins it to the last
   cell (Chromium 148 leaves it after the table); in plain text hosts
   Chromium makes a text node for each typed line break and swb keeps one.

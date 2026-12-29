@@ -17,8 +17,8 @@ use swb_layout::{
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{
-    BackgroundBox, BorderStyle, ComputedStyle, Display, FillRule, Image, Position, Rgba,
-    TextDecorationLine, Visibility, ZIndex,
+    BackgroundBox, BorderStyle, ComputedStyle, Display, FillRule, Image, MixBlendMode, Position,
+    Rgba, TextDecorationLine, Visibility, ZIndex,
 };
 
 use super::items::{
@@ -1196,10 +1196,13 @@ impl Builder<'_> {
             pieces.push(Piece {
                 clip: color_clip,
                 round,
+                blend: MixBlendMode::Normal,
                 item,
             });
         }
         // Layers are painted bottom (last) to top (first).
+        let blend_modes = &style.rare().background_blend_mode;
+        let mut blended = false;
         for (i, image) in style.background_image.iter().enumerate().rev() {
             let (Some(image), Some(&origin), Some(&clip)) = (
                 image,
@@ -1208,48 +1211,78 @@ impl Builder<'_> {
             ) else {
                 continue;
             };
-            let positioning = areas.area(origin);
-            let clip_area = areas.painting_area(clip);
-            let item = match image {
-                Image::Url(url) => self.image_layer(style, i, url, positioning, clip_area),
-                Image::LinearGradient(gradient) => {
-                    let item = |rect: Rect, tile: Rect| DisplayItem::LinearGradient {
-                        rect,
-                        tile,
-                        clip: clip_area,
-                        gradient: Arc::clone(gradient),
-                        current_color: style.color,
-                    };
-                    Self::gradient_layer(style, areas, i, item, positioning, clip_area)
-                }
-                Image::RadialGradient(gradient) => {
-                    let item = |rect: Rect, tile: Rect| DisplayItem::RadialGradient {
-                        rect,
-                        tile,
-                        clip: clip_area,
-                        gradient: Arc::clone(gradient),
-                        current_color: style.color,
-                    };
-                    Self::gradient_layer(style, areas, i, item, positioning, clip_area)
-                }
-                Image::ConicGradient(gradient) => {
-                    let item = |rect: Rect, tile: Rect| DisplayItem::ConicGradient {
-                        rect,
-                        tile,
-                        clip: clip_area,
-                        gradient: Arc::clone(gradient),
-                        current_color: style.color,
-                    };
-                    Self::gradient_layer(style, areas, i, item, positioning, clip_area)
-                }
-            };
+            let item = self.background_layer(style, areas, i, image, (origin, clip));
             if let Some(item) = item {
+                let blend = layer_value(blend_modes, i).copied().unwrap_or_default();
+                blended |= blend != MixBlendMode::Normal;
                 let round = own.then(|| areas.clip_shape(clip, radii)).and_then(rounded);
-                pieces.push(Piece { clip, round, item });
+                pieces.push(Piece {
+                    clip,
+                    round,
+                    blend,
+                    item,
+                });
             }
         }
+        // The layers blend with the background below them, not with what is below the box
+        // (Compositing 1 §8.1): the background is one group.
+        if blended {
+            self.list
+                .push(DisplayItem::opacity_group(1.0, MixBlendMode::Normal));
+        }
         self.emit_pieces(&mut pieces, text, areas.border, kinds);
+        if blended {
+            self.list.push(DisplayItem::PopOpacity);
+        }
         self.pieces = pieces;
+    }
+
+    /// The item of layer `i` of the background images, `image`, with the boxes of its
+    /// `background-origin` and `background-clip`; `None` while an image has no size yet or
+    /// for an empty tile.
+    fn background_layer(
+        &self,
+        style: &ComputedStyle,
+        areas: &BackgroundAreas,
+        i: usize,
+        image: &Image,
+        (origin, clip): (BackgroundBox, BackgroundBox),
+    ) -> Option<DisplayItem> {
+        let positioning = areas.area(origin);
+        let clip_area = areas.painting_area(clip);
+        match image {
+            Image::Url(url) => self.image_layer(style, i, url, positioning, clip_area),
+            Image::LinearGradient(gradient) => {
+                let item = |rect: Rect, tile: Rect| DisplayItem::LinearGradient {
+                    rect,
+                    tile,
+                    clip: clip_area,
+                    gradient: Arc::clone(gradient),
+                    current_color: style.color,
+                };
+                Self::gradient_layer(style, areas, i, item, positioning, clip_area)
+            }
+            Image::RadialGradient(gradient) => {
+                let item = |rect: Rect, tile: Rect| DisplayItem::RadialGradient {
+                    rect,
+                    tile,
+                    clip: clip_area,
+                    gradient: Arc::clone(gradient),
+                    current_color: style.color,
+                };
+                Self::gradient_layer(style, areas, i, item, positioning, clip_area)
+            }
+            Image::ConicGradient(gradient) => {
+                let item = |rect: Rect, tile: Rect| DisplayItem::ConicGradient {
+                    rect,
+                    tile,
+                    clip: clip_area,
+                    gradient: Arc::clone(gradient),
+                    current_color: style.color,
+                };
+                Self::gradient_layer(style, areas, i, item, positioning, clip_area)
+            }
+        }
     }
 
     /// The item of layer `i` of the background images, an image at `url`
@@ -1489,23 +1522,32 @@ impl Builder<'_> {
         if color.is_none() {
             self.text_shadows(t, baseline);
         }
-        self.list.push(DisplayItem::Text {
+        let text = DisplayItem::Text {
             origin: baseline,
             font: t.font,
             size: t.font_size,
             glyphs: Arc::clone(&t.glyphs),
             color: color.unwrap_or_else(|| style.text_fill_color.resolve(style.color)),
-        });
+        };
         let stroke = style.text_stroke_color.resolve(style.color);
         if color.is_none() && style.text_stroke_width > 0.0 && !stroke.is_transparent() {
-            self.list.push(DisplayItem::TextStroke {
+            let stroke = DisplayItem::TextStroke {
                 origin: baseline,
                 font: t.font,
                 size: t.font_size,
                 glyphs: Arc::clone(&t.glyphs),
                 width: style.text_stroke_width,
                 color: stroke,
-            });
+            };
+            // `paint-order` (SVG 2 §13.5) also orders the fill and the stroke of HTML text.
+            let items = if style.rare_inherited().paint_order.stroke_first() {
+                [stroke, text]
+            } else {
+                [text, stroke]
+            };
+            self.list.extend(items);
+        } else {
+            self.list.push(text);
         }
         for d in decorations {
             if d.lines.contains(TextDecorationLine::LINE_THROUGH) {
@@ -1812,6 +1854,6 @@ fn caret_item(caret: &CaretRect, style: &ComputedStyle, origin: Point) -> Displa
     DisplayItem::Rect {
         rect: caret.rect.translate(origin),
         radii: [(0.0, 0.0); 4],
-        color: style.color,
+        color: style.caret_color(),
     }
 }

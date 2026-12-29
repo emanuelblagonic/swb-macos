@@ -1,9 +1,11 @@
 # ADR 0077: The second set of CSS properties
 
-- Status: accepted (M28 step 4: section 1; later steps add their sections)
+- Status: accepted (M28 step 4: section 1; step 5: sections 2 to 9; later steps add their sections)
 - Date: 2026-12-29
 - Applies to: `crates/layout/src/aspect.rs`, `block.rs`, `control.rs`, `flex.rs`, `grid/mod.rs`,
-  `positioned.rs` (section 1)
+  `positioned.rs` (section 1); `crates/style/src/properties/rare.rs`, `values/quotes.rs`,
+  `counters.rs`, `crates/layout/src/inline/lines.rs`, `crates/paint/src/display_list/builder.rs`,
+  `scroll_indicator.rs` (sections 2 to 9)
 - Source of the design: the swb-macos fork (CONTRIBUTORS.md), commit `dc4c69c2` (the layout part),
   as at `71049cec`. The values are those of Chromium 148 on Linux, not the fork's (Chrome 159 on
   macOS).
@@ -61,9 +63,163 @@ its minimum). A text area with `cols=60` in a 100 px row is 200 px wide, as in C
 **Button content.** Content that is higher than a button starts at the top of the content box
 (Chromium 148); it is centered only when it fits. This also moves the baseline of such a button.
 
+### 2. The rare records (step 5)
+
+Properties that few elements set live in two shared records behind `ComputedStyle`:
+`RareStyle` for the properties that are not inherited and `RareInherited` for the inherited ones
+(`style/src/properties/rare.rs`). A style that sets none of them pays two empty pointers
+(`Option<Arc<..>>`, 16 bytes in all).
+
+- A record is made when a value differs from the initial one (`rare::update`).
+- It stays shared while it is equal to the parent's (an element that inherits copies the
+  pointer of `rare_inherited`, `ComputedStyle::copy_inherited_from`) and while two rules give
+  the same values: `update` compares the new record with the old one and keeps the old pointer
+  when they are equal.
+- It is dropped when every value is initial again, so that two styles with the same values
+  are equal (`==` of styles is what the style sharing, the paint-only changes and the
+  transitions compare).
+
+The fourth group of the `longhands!` macro (`properties/ids.rs`) names each property with its
+record and field: `CaretColor "caret-color" inherited rare_inherited caret_color: Option<Color>;`.
+The macro generates the copy (`copy_value`: `inherit`, `initial`, `unset`), the comparison
+(`same_value`), the slot of a transition (`value_of`, `put_value`) and the `LonghandValue`
+variant. `rare.rs` has the rest of a property: its field with its initial value, its grammar
+(`parse_longhand`), its computed value (`apply`) and its text for `getComputedStyle` (`text`),
+so that a property of a later step (6 `border-image`, 7 3D, 8 `scroll-behavior`, 9 snap, M29
+columns) is a line in the group and four short pieces in this module. A test (`every_longhand_has_a_grammar_and_a_text`)
+parses the initial text of each property, so that a property without a grammar or a text fails.
+
+Memory (three page fixtures, peak RSS of `swb --headless --replay`, median of three runs, debug
+profile; `ComputedStyle` grows by the 16 bytes of the two pointers): `ComputedStyle` is 2,072 bytes (the two pointers are 16 of them); the records are 24 bytes
+(`RareStyle`) and 64 bytes (`RareInherited`) plus 16 for the `Arc`, made only for an element that sets
+one of the properties. The 16 properties as fields of `ComputedStyle` would add 88 bytes to every
+style (4 %); the records add 16. Peak RSS of `--replay ... --dump-layout` at 1280 x 800, median of
+five runs, the base tree and this one: wikipedia-web-browser 61.2 and 61.3 MB, ars-technica 175.1
+and 174.8 MB, bbc 178.2 and 178.3 MB (the runs of one tree spread by 1 MB: no change that the
+measurement shows).
+
+### 3. The colors: `caret-color` and `scrollbar-color` (step 5)
+
+`ComputedStyle::caret_color()` is the used color of a caret: `auto` is the `color` of the
+element, a color resolves against it. It paints the caret of text fields (`paint/src/control.rs`)
+and of editable content (`builder.rs::caret_item`). The color is inherited, so a caret in a field
+inside a `div { caret-color: lime }` is lime (`caret-*` cases). It is a paint property
+(`paint.rs`): a change repaints and lays out nothing.
+
+`scrollbar-color` (`auto | <color>{2}`, inherited) colors the thumb of the scroll indicators of
+scroll containers and of the viewport (the viewport takes the value of the root element,
+`FragmentTree::viewport_scrollbar_colors`). The indicators are overlays without a track, so the
+second color shows nothing and a thumb with a color has no light outline (the outline is for the
+contrast of the own color). Chromium 148's headless shell draws no scroll bar at all, so the
+colors have no reference in the probe (`scrollbar-color-pixels`: no pixel of the 100 px box
+differs from the page); the paint is checked by the unit tests of `scroll_indicator.rs`.
+
+Both interpolate as colors (`animation/interpolate/mod.rs`); `auto` and a color are discrete to
+each other, so no transition starts between them (measured: `transition-*` cases).
+The `transition: all` of the `kbd` elements of videojs.org therefore starts a
+`scrollbar-color` transition at each change of the inherited color, as Chromium does.
+
+### 4. `quotes` and the nesting of quotation marks (step 5)
+
+`content` keeps `open-quote`, `close-quote`, `no-open-quote` and `no-close-quote` as
+`ContentItem::Quote { kind, level, lang }`. The counter pass (`counters.rs`), which walks the
+document in order and resolves `counter()`, sets the level of each mark in the same walk: an open
+mark (also `no-open-quote`) takes the next level and increments the depth, a close mark (also
+`no-close-quote`) takes the level of the last open one and decrements it, and a `close-quote`
+without an open one has no level and gives no mark (`quotes-gen-close-first`). Elements with
+`display: none` take no part. The pass is one walk of the document, so 100,000 nested `q` take
+as long as 100,000 `div` (hostile case `css-small-100000-nested-q`). A level or a language that
+changes in a style that the cascade did not compute again counts as a changed style
+(`counters::resolve` returns it; the targeted restyle treats it as structural).
+
+`quotes` is `auto | none | [<string> <string>]+`. A mark of a level beyond the list repeats the
+last pair. Lists compare by address first (the elements of one rule share their list), so a list
+of 10,000 pairs costs nothing per element (hostile case `css-small-quotes-with-10000-pairs`).
+
+`quotes: auto` follows the `lang` of the element (the nearest `lang` attribute, kept as a stack in
+the counter pass): the marks of Chromium 148, read from its rendering of 59 language tags
+(`values/quotes.rs`; the probe case `quotes-lang-table` measures each tag at levels 0 and 1, and
+the 15 cases `quotes-lang-*` measure five levels of nested `q`). 30 languages have their own
+marks and every other tag has the English ones (`“ ” ‘ ’`): so `es`, `pt`, `da`, `ko`, `zh` and
+`tr` give the English marks in Chromium too. `fr-CA` and `fr-CH` have marks of their own, `zh-Hant` and `ja`
+have `「」『』`, `pt-PT` has the marks of `it`, and a tag with a singleton subtag (`fr-x-foo`) has
+the English marks. A change of a `lang` attribute runs the counter pass again
+(`dom_changes.rs`, `ReadByOthers::Counters`).
+
+### 5. `text-align-last` (step 5)
+
+`text-align-last` (`auto | start | end | left | right | center | justify`, inherited) aligns the
+last line of a block and each line before a forced break (`LineBuilder::align_offset`, CSS Text 3
+§7.2). `auto` follows `text-align`. Layout is left to right only (as for `text-align`), so
+`start` and `left` are the start and `end` and `right` the end. A line that does not fit
+aligns to the start, also when an ellipsis cut it (`text-overflow: ellipsis` with `text-align:
+right` aligned the cut line before; Chromium 148 aligns it to the start). An empty line with only
+an out-of-flow box keeps `text-align` for the static position (measured: `tal-static-position`).
+`justify` aligns to the start: swb does not justify text.
+
+### 6. `paint-order` and `background-blend-mode` (step 5)
+
+`paint-order` (`normal | [fill || stroke || markers]`, inherited; written in the shortest form
+that Chromium 148 uses: `fill stroke markers` is `fill`, not `normal`) orders the fill and the
+stroke of the text of HTML (`-webkit-text-stroke`): the stroke first for `stroke`, `stroke
+markers` and `markers stroke` (`PaintOrder::stroke_first`). `markers` has no effect on HTML text.
+swb ignores it on the shapes and the text of inline SVG (backlog).
+
+`background-blend-mode` uses the groups of `mix-blend-mode` (ADR 0043): a background with at
+least one layer that has a mode is one isolated group (the layers blend with each other and with
+the color of the background, not with what is below the box; Compositing 1 §8.1) and each
+blended layer is a group inside it. A background without a mode makes no group. The list repeats
+or is cut to the number of layers, and `getComputedStyle` shows it so (`multiply, screen` with
+one layer is `multiply`, measured). `plus-lighter` is not a value (Chromium 148). The property is
+a paint property (`paint.rs`).
+
+### 7. The properties without an effect (step 5)
+
+`scrollbar-gutter`, `break-before`, `break-after`, `break-inside`, `orphans`, `widows`,
+`print-color-adjust` (and `-webkit-print-color-adjust`), `text-rendering`, `font-optical-sizing`
+and `forced-color-adjust` are parsed, cascaded, computed, inherited where the specification says
+so, and shown to scripts (`getComputedStyle`, `CSS.supports`, `element.style`). swb does not
+fragment, print, set an `opsz` axis or force colors, so they change nothing. `orphans` and
+`widows` are `<integer [1,∞]>` (`calc()` rounds); the computed value stops at 32767 (Chromium:
+`99999999999` is `2147483647` in `element.style` and `32767` computed). The `font` shorthand resets
+`font-optical-sizing` (measured), `all` resets all of them.
+`scrollbar-gutter` reserves 15 px in Chromium 148 for a scroll container with `stable` also in its
+headless shell, which draws no scroll bar (`scrollbar-gutter-layout`); swb's indicators are
+overlays that take no space, so the gutter has no effect (a departure; the scroll bar that takes
+space is a backlog item).
+
+### 8. The legacy names `page-break-*` (step 5)
+
+`page-break-before`, `page-break-after` and `page-break-inside` are other names of the `break-*`
+longhands with fewer values (CSS Fragmentation 3 §3.4). Chromium 148: `always` is `page`
+(`page-break-before: always` writes `break-before: page` in `cssText`), `page`, `column`,
+`recto`, `verso` and `avoid-*` are invalid for the legacy name (`inside` has `auto | avoid`
+only), and reading the legacy name gives `always` for `page`, the same word for `auto`, `avoid`,
+`left`, `right` and an empty string for the other breaks (computed: also `avoid` for
+`break-inside: avoid-page`). `rare::legacy_page_break` translates the declaration (the cascade, the
+CSSOM and `CSS.supports` all call it) and `legacy_page_break_text` the value that is read. The legacy names are not in the
+list of `getComputedStyle` (`Array.from`), as in Chromium.
+
+### 9. Limits (step 5)
+
+The records add nothing to the style passes: a property costs a comparison of its record. The
+hostile cases (`tools/swbtools/hostile_cases/css_small_properties.py`) run 100,000 nested `q`, a
+`quotes` list of 10,000 pairs, 10,000 backgrounds with 8 blended layers, `background-blend-mode`
+lists of 100,000 modes on boxes with 300 layers, and all 16 properties of the records set and
+unset on 100,000 elements in one style change each.
+
+Memory of quotation marks: the level and the language of a mark sit in the `content` of the
+pseudo-element style, so each pseudo-element style with a mark has its own `ComputedStyle`
+copy (`Arc::make_mut` in `counters.rs`, about 5 KB per `q`); before this step the pseudo styles
+were shared. 100,000 nested `q` take 574 MiB of RSS in a debug build (the hostile run shows
+713 MiB), where 100,000 nested `i` take 54 MiB. The growth is linear and bounded by the size of
+the document, so we accept it. A side table with the level and the language of each mark, which
+the counter pass writes and the content of the pseudo-element reads, would keep the pseudo
+styles shared; it changes the box construction, so it stays a backlog item.
+
 ### Departures
 
-Differences that stay (reasons and numbers: the table in the test):
+Differences that stay (reasons and numbers: the tables in the tests):
 
 - `min-width: auto` of a box with a ratio and a definite height: Chromium grows the width to the
   min-content width (blocks, flex and grid containers, buttons, selects, check boxes; not with a
@@ -73,6 +229,19 @@ Differences that stay (reasons and numbers: the table in the test):
 - The intrinsic sizes of `range`, `color`, `file` (a button in swb), `date` and list boxes, the height of a `select`
   and the baseline of clipped inline controls: not ratio rules; backlog items.
 - `1fr 2fr` columns with ratio items (the old backlog item).
+- Step 5 (`css_second_set_small.rs`, `DEPARTURES` and `OTHER_DEPARTURES`): text is not justified,
+  so `text-align: justify` and `text-align-last: justify` align to the start (22 rows of rects
+  and characters); `calc()` in `orphans` and `widows` is written as the rounded integer in
+  `element.style` (8 values); `caret-color: AccentColor` is valid; the legacy `page-break-*` names with `var()` store the
+  value of the longhand (3 values); `scrollbar-gutter` takes no space (2 rows); `paint-order` is
+  ignored in SVG (1 row); the stroke of 20 px and the stroke with an underline and a shadow differ
+  at the corners and the bottom by 1 to 3 px of ink (4 rows); the text that an ellipsis cuts has one client
+  rectangle (2 rows); nested quotation marks of different languages take the marks of the
+  element (1 row); `-webkit-line-clamp` aligns its ellipsis with the text, where Chromium puts it after the aligned
+  text, also outside the box (the probe case `line-clamp-ellipsis-right`, 1 row; the layout test
+  `webkit-line-clamp` is unchanged). `caret-color` and
+  `scrollbar-color` interpolate as colors, as in Chromium; the search button of videojs.org still
+  gets no `scrollbar-color` transition when it is tabbed to or hovered (backlog).
 
 ### Limits
 
@@ -82,6 +251,11 @@ a wrapping flex row, nested grids 50 levels deep and extreme ratios; layout resu
 item and size as before.
 
 ## Consequences
+
+- Step 5: one page fixture changes, `wikipedia-web-browser`: its `q { quotes: '"' '"' "'" "'" }` gives
+  straight quotation marks, as in Chromium (the scores of `swbtools compare --all` are the same). The
+  `videojs-departures.json` entries of `scrollbar-color` shrink to the tab and hover groups. The 15 properties of this step
+  leave the initial-value table of M25 (11 of them also the keyword table of M26). A `lang` attribute change runs the counter pass.
 
 - One page fixture changes: `osm-zagreb` at 700 px (a stretched button whose icon is higher than its
   content box keeps the icon at the top; the 1280 px layout and all scores are unchanged).

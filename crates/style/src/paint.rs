@@ -45,6 +45,11 @@ pub(crate) const PAINT: &[LonghandId] = &[
     LonghandId::Rotate,
     LonghandId::Scale,
     LonghandId::TransformOrigin,
+    // The records of `properties/rare.rs`: the properties of a record that are
+    // not here make a change a layout change.
+    LonghandId::BackgroundBlendMode,
+    LonghandId::CaretColor,
+    LonghandId::PaintOrder,
     LonghandId::Filter,
     LonghandId::BackdropFilter,
     LonghandId::Color,
@@ -150,6 +155,7 @@ pub fn paint_change(old: &ComputedStyle, new: &ComputedStyle) -> Option<PaintDel
             || old.text_stroke_color != new.text_stroke_color
             || old.text_fill_color != new.text_fill_color
             || old.text_shadow != new.text_shadow
+            || old.rare_inherited != new.rare_inherited
             || !same_custom_properties(old, new)
             || old.set_keywords != new.set_keywords,
         colors: old.color != new.color

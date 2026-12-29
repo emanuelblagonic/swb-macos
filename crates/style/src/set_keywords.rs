@@ -102,18 +102,6 @@ macro_rules! kw {
 }
 
 const AUTO_NONE: &[(&str, &str)] = kw!["auto", "none"];
-const BREAK_BETWEEN: &[(&str, &str)] = kw![
-    "auto",
-    "avoid",
-    "avoid-column",
-    "avoid-page",
-    "column",
-    "left",
-    "page",
-    "recto",
-    "right",
-    "verso"
-];
 const BORDER_STYLES: &[(&str, &str)] = kw![
     "none", "dashed", "dotted", "double", "groove", "hidden", "inset", "outset", "ridge", "solid"
 ];
@@ -136,12 +124,8 @@ static ROWS: &[Row] = &[
     row("-webkit-text-security", true, false, "none", kw!["circle", "disc", "none", "square"]),
     row("-webkit-user-drag", false, false, "auto", kw!["auto", "element", "none"]),
     row("backface-visibility", false, false, "visible", kw!["hidden", "visible"]),
-    row("background-blend-mode", false, true, "normal", kw!["normal", "color", "color-burn", "color-dodge", "darken", "difference", "exclusion", "hard-light", "hue", "lighten", "luminosity", "multiply", "overlay", "saturation", "screen", "soft-light"]),
     row("baseline-source", false, false, "auto", kw!["auto", "first", "last"]),
     row("box-decoration-break", false, false, "slice", kw!["clone", "slice"]),
-    row("break-after", false, false, "auto", BREAK_BETWEEN),
-    row("break-before", false, false, "auto", BREAK_BETWEEN),
-    row("break-inside", false, false, "auto", kw!["auto", "avoid", "avoid-column", "avoid-page"]),
     row("caret-animation", true, false, "auto", kw!["auto", "manual"]),
     row("caret-shape", true, false, "auto", kw!["auto", "bar", "block", "underscore"]),
     row("column-fill", false, false, "balance", kw!["auto", "balance"]),
@@ -149,7 +133,6 @@ static ROWS: &[Row] = &[
     row("column-rule-width", false, true, "medium", &[("medium", "3px"), ("thin", "1px"), ("thick", "5px")]),
     row("column-span", false, false, "none", kw!["all", "none"]),
     row("font-kerning", true, false, "auto", kw!["auto", "none", "normal"]),
-    row("font-optical-sizing", true, false, "auto", AUTO_NONE),
     row("font-palette", true, true, "normal", kw!["dark", "light", "normal"]),
     row("font-synthesis-small-caps", true, false, "auto", AUTO_NONE),
     row("font-synthesis-style", true, false, "auto", AUTO_NONE),
@@ -158,7 +141,6 @@ static ROWS: &[Row] = &[
     row("font-variant-east-asian", true, true, "normal", kw!["full-width", "jis04", "jis78", "jis83", "jis90", "normal", "proportional-width", "ruby", "simplified", "traditional"]),
     row("font-variant-emoji", true, false, "normal", kw!["emoji", "normal", "text", "unicode"]),
     row("font-variant-position", true, false, "normal", kw!["normal", "sub", "super"]),
-    row("forced-color-adjust", true, false, "auto", AUTO_NONE),
     row("image-orientation", true, true, "from-image", kw!["from-image", "none"]),
     row("math-shift", true, false, "normal", kw!["compact", "normal"]),
     row("math-style", true, false, "normal", kw!["compact", "normal"]),
@@ -166,24 +148,19 @@ static ROWS: &[Row] = &[
     row("offset-position", false, true, "normal", &[("normal", ""), ("auto", ""), ("bottom", "50% 100%"), ("center", "50% 50%"), ("left", "0% 50%"), ("right", "100% 50%"), ("top", "50% 0%")]),
     row("offset-rotate", false, true, "auto", &[("auto", "auto 0deg"), ("reverse", "auto 180deg")]),
     row("overflow-clip-margin", false, true, "padding-box", &[("padding-box", "0px"), ("border-box", ""), ("content-box", "")]),
-    row("print-color-adjust", true, false, "economy", kw!["economy", "exact"]),
-    row("quotes", true, true, "auto", AUTO_NONE),
     row("ruby-align", true, false, "space-around", kw!["center", "space-around", "space-between", "start"]),
     row("ruby-position", true, false, "over", kw!["over", "under"]),
     row("scroll-behavior", false, false, "auto", kw!["auto", "smooth"]),
     row("scroll-snap-align", false, true, "none", kw!["center", "end", "none", "start"]),
     row("scroll-snap-stop", false, false, "normal", kw!["always", "normal"]),
     row("scroll-snap-type", false, true, "none", kw!["block", "both", "inline", "none", "x", "y"]),
-    row("scrollbar-gutter", false, true, "auto", kw!["auto", "stable"]),
     row("shape-outside", false, true, "none", kw!["border-box", "content-box", "margin-box", "none", "padding-box"]),
-    row("text-align-last", true, false, "auto", kw!["auto", "center", "end", "justify", "left", "right", "start"]),
     row("text-autospace", true, true, "no-autospace", kw!["no-autospace", "normal"]),
     row("text-combine-upright", true, true, "none", kw!["all", "none"]),
     row("text-emphasis-position", true, true, "over", kw!["over", "under"]),
     row("text-emphasis-style", true, true, "none", &[("none", ""), ("circle", ""), ("dot", ""), ("double-circle", ""), ("sesame", ""), ("triangle", ""), ("filled", "dot"), ("open", "open dot")]),
     row("text-justify", true, false, "auto", &[("auto", ""), ("inter-character", ""), ("inter-word", ""), ("none", ""), ("distribute", "inter-character")]),
     row("text-orientation", true, false, "mixed", &[("mixed", ""), ("sideways", ""), ("upright", ""), ("sideways-right", "sideways")]),
-    row("text-rendering", true, false, "auto", kw!["auto", "geometricprecision", "optimizelegibility", "optimizespeed"]),
     row("text-spacing-trim", true, false, "normal", kw!["normal", "space-all", "space-first", "trim-start"]),
     row("transform-box", false, false, "view-box", BOXES),
     row("transform-style", false, false, "flat", kw!["flat", "preserve-3d"]),

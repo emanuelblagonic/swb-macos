@@ -96,6 +96,7 @@ MODULES = (
     "editing_commands",
     "css_nesting",
     "aspect_ratio",
+    "css_small_properties",
     "scroll_shift",
 )
 for _module in MODULES:

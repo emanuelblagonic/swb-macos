@@ -107,7 +107,9 @@ use crate::ComputedStyle;
 use crate::counter_style::counter_text;
 use crate::element_kinds;
 use crate::style_map::{PseudoKind, StyleMap};
-use crate::values::{Content, ContentItem, CounterList, Display, ListStyleType};
+use crate::values::{
+    Content, ContentItem, CounterList, Display, ListStyleType, QuoteKind, QuoteLang,
+};
 
 /// The maximum length in bytes of the text of all `counter()` and
 /// `counters()` items of a document (a `counters()` with a long separator
@@ -135,9 +137,14 @@ const LIST_ITEM_INDEX: usize = 0;
 /// Resolves the counters of the document: replaces `counter()` and
 /// `counters()` in the `content` of the pseudo-elements in `map` with
 /// their text and stores the ordinal value of each list item.
-pub(crate) fn resolve(doc: &Document, map: &mut StyleMap) {
+///
+/// It also sets the nesting level and the language of each quotation mark
+/// (CSS Generated Content 3 §3.2,
+/// <https://drafts.csswg.org/css-content-3/#quote-values>). Returns true if
+/// a level or a language changed.
+pub(crate) fn resolve(doc: &Document, map: &mut StyleMap) -> bool {
     let Some(root) = doc.document_element() else {
-        return;
+        return false;
     };
     let mut pass = Pass {
         doc,
@@ -168,6 +175,7 @@ pub(crate) fn resolve(doc: &Document, map: &mut StyleMap) {
         }
     }
     map.note_counters(pass.counters.wrote_text, pass.counters.text_left == 0);
+    pass.counters.quotes_changed
 }
 
 /// A step of a walk over the elements, with data `T` (the depth in the
@@ -227,6 +235,9 @@ impl Pass<'_> {
     /// Visits element `node` (not `display: none`) before its children.
     fn enter(&mut self, node: NodeId, style: &ComputedStyle, depth: usize, map: &mut StyleMap) {
         let element = self.doc.element(node);
+        if let Some(lang) = element.and_then(|e| e.attr("lang")) {
+            self.counters.langs.push((depth, QuoteLang::of(lang)));
+        }
         let mut list = None;
         if is_list_item(element, style, self.doc.scripting()) {
             let parent = self.doc.flat_parent(node).unwrap_or(NodeId::DOCUMENT);
@@ -255,6 +266,9 @@ impl Pass<'_> {
     fn leave(&mut self, node: NodeId, depth: usize, map: &mut StyleMap) {
         self.pseudo(node, PseudoKind::After, depth + 1, map);
         self.counters.leave(depth);
+        if self.counters.langs.last().is_some_and(|l| l.0 == depth) {
+            self.counters.langs.pop();
+        }
         if self.lists.owners.last() == Some(&(depth, node)) {
             self.lists.owners.pop();
         }
@@ -451,6 +465,13 @@ struct Counters {
     text_left: usize,
     /// True once a `counter()` or `counters()` was replaced with text.
     wrote_text: bool,
+    /// The number of open quotation marks.
+    quotes: u32,
+    /// True once a quotation mark got another level or language.
+    quotes_changed: bool,
+    /// The `lang` attributes of the open elements: the depth of the element and the marks
+    /// of its language (the innermost last).
+    langs: Vec<(usize, QuoteLang)>,
 }
 
 /// The combined directives of a combination of counter lists, with name
@@ -473,6 +494,9 @@ impl Counters {
             cache: HashMap::new(),
             text_left: MAX_COUNTER_TEXT,
             wrote_text: false,
+            quotes: 0,
+            quotes_changed: false,
+            langs: Vec::new(),
         };
         let index = counters.intern(&Arc::from(LIST_ITEM));
         debug_assert_eq!(index, LIST_ITEM_INDEX);
@@ -610,6 +634,58 @@ impl Counters {
         }
     }
 
+    /// Sets the levels and languages of the quotation marks in the `content` of a
+    /// pseudo-element style. A mark closes at the level of the last open one; a
+    /// `close-quote` without an open one has no level and gives no mark.
+    fn resolve_quotes(&mut self, style: &mut Arc<ComputedStyle>) {
+        let Content::Items(items) = &style.content else {
+            return;
+        };
+        let lang = self.langs.last().map_or(QuoteLang::default(), |l| l.1);
+        let mut changed = false;
+        let mut now = Vec::new();
+        for item in items.iter() {
+            let ContentItem::Quote {
+                kind,
+                level,
+                lang: old,
+            } = item
+            else {
+                continue;
+            };
+            let this = match kind {
+                QuoteKind::Open | QuoteKind::NoOpen => {
+                    self.quotes = self.quotes.saturating_add(1);
+                    Some(self.quotes - 1)
+                }
+                QuoteKind::Close | QuoteKind::NoClose => {
+                    let level = self.quotes.checked_sub(1);
+                    self.quotes = level.unwrap_or(0);
+                    level
+                }
+            };
+            changed |= this != *level || lang != *old;
+            now.push(this);
+        }
+        if !changed {
+            return;
+        }
+        self.quotes_changed = true;
+        let mut now = now.into_iter();
+        let items: Arc<[ContentItem]> = items
+            .iter()
+            .map(|item| match item {
+                ContentItem::Quote { kind, .. } => ContentItem::Quote {
+                    kind: *kind,
+                    level: now.next().flatten(),
+                    lang,
+                },
+                other => other.clone(),
+            })
+            .collect();
+        Arc::make_mut(style).content = Content::Items(items);
+    }
+
     /// Replaces `counter()` and `counters()` in the `content` of a
     /// pseudo-element style with their text. Each run of counters and
     /// short strings becomes one string, so that a long `content` value
@@ -617,6 +693,7 @@ impl Counters {
     /// shared. Once the counter text of the document has reached its
     /// limit, counters give no text.
     fn resolve_content(&mut self, style: &mut Arc<ComputedStyle>) {
+        self.resolve_quotes(style);
         let Content::Items(items) = &style.content else {
             return;
         };

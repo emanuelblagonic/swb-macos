@@ -44,7 +44,10 @@ A case file is JSON (committed ones are in `tools/probes/`):
   a blur). Output `pixels  #a[1]  255,0,0 10,20,30`. With `--with-swb`, swb's
   values follow, with `!` when a channel differs by more than
   `PIXEL_TOLERANCE`. The page background should be set (the screenshot has
-  no alpha).
+  no alpha). `"caret": true` (M28 step 5) leaves the text caret in the
+  screenshot (Playwright hides it otherwise): focus the field in an earlier
+  `js` query; the caret blinks, so take the pixels at once. It has no effect in a window
+  case (`shoot`), whose screenshot comes from the GUI.
 - `watch`: `{"watch": "#a", "points": [[0, 0]], "ms": 2500}` (M20 step 4b): takes screenshots
   of the box of the first match one after another for `ms` ms and gives the colors at the
   points each time they change, with the time of the screenshot (resolution 20 to 40 ms):
@@ -587,11 +590,12 @@ async def _pixel_rows(
     animations: bool = False,
     scale: float = 1.0,
     shoot: Shooter | None = None,
+    caret: bool = False,
 ) -> list[Row]:
     """The RGB values at `points` (CSS px from the top left of the element's
     border box; at a device `scale` the pixel under each point) of a screenshot of the
     whole page, for each match. With `shoot` (a window case) the image is that of the
-    viewport."""
+    viewport; `caret` has no effect then (the GUI shooter takes the screenshot)."""
     elements = await page.evaluate(_ELEMENTS_JS, selector)
     if not elements:
         return [Row("pixels", selector, {"matched": False})]
@@ -600,7 +604,9 @@ async def _pixel_rows(
         image, offset = await shoot()
     else:
         png = await page.screenshot(
-            full_page=True, animations="allow" if animations else "disabled", caret="hide"
+            full_page=True,
+            animations="allow" if animations else "disabled",
+            caret="initial" if caret else "hide",
         )
         image = Image.open(io.BytesIO(png))
     rows = []
@@ -664,7 +670,9 @@ async def _run_query(
             scale = float(await page.evaluate("window.devicePixelRatio"))
         scale = 1.0 if scale is None else scale
         if query.kind == "pixels":
-            return await _pixel_rows(page, query.target, query.points, animations, scale, shoot)
+            return await _pixel_rows(
+                page, query.target, query.points, animations, scale, shoot, query.caret
+            )
         if query.kind == "watch":
             return await _watch_rows(page, query)
         if query.kind == "js":

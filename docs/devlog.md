@@ -4,6 +4,19 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 step 5, rare records and small properties
+
+- The properties that few elements set live in two shared records behind
+  `ComputedStyle` (from the fork's e03fbc72, ADR 0077): 16 bytes per
+  style for all of them; steps 6, 7, 8 and 9 add their properties there.
+- 16 properties: `caret-color`, `scrollbar-color`, `text-align-last`,
+  `quotes`, `paint-order`, `background-blend-mode` with an effect, ten
+  more parsed without one. Chromium 148 differs from the fork's Chrome
+  159 in the `page-break-*` names, the computed `background-blend-mode`,
+  `orphans` up to 32767 and `quotes: auto` per language.
+- Learned: Playwright hides the caret in screenshots; the probe tool
+  shows it with `"caret": true`.
+
 ## 2026-12-29: M28 step 3b, the rest of the Web Animations API
 
 - The constructors, the playback methods, `commitStyles()`, the events and

@@ -966,7 +966,12 @@ const BACKLOG: &[(&str, &str, &str)] = &[
         "`EventSource` and `BroadcastChannel` (M27 step 3, ADR 0072 sections 8 to 10) leftovers",
         "ends its TCP connection only when its server sends or closes",
     ),
-    ("item 4", "Editing (M27 step 4): `caret-color`", ""),
+    // The start of the item changed in M28 step 5 (ADR 0077): `caret-color` has a value now.
+    (
+        "item 4",
+        "Editing (M27 step 4): the caret does not blink",
+        "",
+    ),
     (
         "item 5",
         "Editing (M27 step 5): `findString`, `print`, `transpose`",

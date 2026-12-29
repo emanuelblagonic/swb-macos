@@ -407,6 +407,22 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         | V::TransitionDelay(_)
         | V::TransitionTimingFunction(_)
         | V::TransitionBehavior(_) => crate::animation::properties::apply(value, cx, s),
+        V::CaretColor(_)
+        | V::ScrollbarColor(_)
+        | V::TextAlignLast(_)
+        | V::Quotes(_)
+        | V::PaintOrder(_)
+        | V::PrintColorAdjust(_)
+        | V::TextRendering(_)
+        | V::FontOpticalSizing(_)
+        | V::Orphans(_)
+        | V::Widows(_)
+        | V::ForcedColorAdjust(_)
+        | V::BackgroundBlendMode(_)
+        | V::ScrollbarGutter(_)
+        | V::BreakBefore(_)
+        | V::BreakAfter(_)
+        | V::BreakInside(_) => super::rare::apply(value, cx, s),
     }
 }
 

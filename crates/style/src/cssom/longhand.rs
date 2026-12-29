@@ -39,6 +39,12 @@ pub(crate) fn serialize_longhand(ser: Ser, tokens: &[ComponentValue]) -> String 
         Ser::Plain | Ser::Content => serialize(tokens, Style::PLAIN),
         Ser::Length => serialize(tokens, Style::LENGTH),
         Ser::Color => color_text(tokens),
+        Ser::Colors => tokens
+            .split(|t| matches!(t, ComponentValue::Whitespace))
+            .filter(|w| !w.is_empty())
+            .map(color_text)
+            .collect::<Vec<_>>()
+            .join(" "),
         Ser::FontFamily => font_family(tokens),
         Ser::Position => position(&words(tokens, Style::LENGTH)),
         Ser::Repeat => per_layer(tokens, |w| repeat(&words(w, Style::PLAIN))),
@@ -121,6 +127,8 @@ pub(crate) fn serialize_longhand(ser: Ser, tokens: &[ComponentValue]) -> String 
             declared("touch-action", tokens).unwrap_or_else(|| serialize(tokens, Style::PLAIN))
         }
         Ser::Animation(name) => crate::animation::properties::declared_text(name, tokens)
+            .unwrap_or_else(|| serialize(tokens, Style::PLAIN)),
+        Ser::Rare(name) => crate::properties::rare::declared_text(name, tokens)
             .unwrap_or_else(|| serialize(tokens, Style::PLAIN)),
         Ser::Names => match tokens {
             [ComponentValue::Ident(n)] if n.eq_ignore_ascii_case("none") => "none".to_owned(),

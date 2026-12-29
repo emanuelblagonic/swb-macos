@@ -22,6 +22,8 @@ pub(crate) enum Ser {
     Length,
     /// A color.
     Color,
+    /// Colors with spaces between them.
+    Colors,
     /// `font-family`.
     FontFamily,
     /// `transform-origin`, `object-position`: two keywords in x, y order.
@@ -78,6 +80,9 @@ pub(crate) enum Ser {
     /// An animation or transition longhand (its name):
     /// `animation/properties.rs`, `animation/transition_properties.rs`.
     Animation(&'static str),
+    /// A longhand of the rare records whose specified value has the text of its computed
+    /// value (`properties/rare.rs`).
+    Rare(&'static str),
 }
 
 /// A longhand of a declaration block.
@@ -291,6 +296,13 @@ const ALIASES: &[(&str, &str)] = &[
     ("-webkit-text-size-adjust", "text-size-adjust"),
     ("-webkit-background-clip", "background-clip"),
     ("-webkit-perspective", "perspective"),
+    ("-webkit-print-color-adjust", "print-color-adjust"),
+    // Not redundant after `legacy_page_break` (which translates the declarations): these rows
+    // give the names to `attribute_names` (`style.pageBreakBefore`), `names` (`item`, `in`)
+    // and `CSS.supports`.
+    ("page-break-before", "break-before"),
+    ("page-break-after", "break-after"),
+    ("page-break-inside", "break-inside"),
     ("-webkit-perspective-origin", "perspective-origin"),
     ("-webkit-animation", "animation"),
     ("-webkit-animation-name", "animation-name"),
@@ -839,7 +851,23 @@ fn ser_of(name: &'static str) -> Ser {
         | "transition-delay"
         | "transition-timing-function"
         | "transition-behavior" => Ser::Animation(name),
+        "background-blend-mode"
+        | "scrollbar-gutter"
+        | "break-before"
+        | "break-after"
+        | "break-inside"
+        | "text-align-last"
+        | "quotes"
+        | "paint-order"
+        | "print-color-adjust"
+        | "text-rendering"
+        | "font-optical-sizing"
+        | "forced-color-adjust"
+        | "orphans"
+        | "widows" => Ser::Rare(name),
+        "scrollbar-color" => Ser::Colors,
         "color"
+        | "caret-color"
         | "background-color"
         | "outline-color"
         | "-webkit-text-stroke-color"

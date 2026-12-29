@@ -64,7 +64,6 @@ const NO_VALUE: &[(&str, &str)] = &[
     ("flood-", "SVG, as `stop-`"),
     ("lighting-color", "SVG, as `stop-`"),
     ("marker-", "SVG, as `stop-`"),
-    ("paint-order", "SVG, as `stop-`"),
     ("color-interpolation", "SVG, as `stop-`"),
     ("color-rendering", "SVG, as `stop-`"),
     ("buffered-rendering", "SVG, as `stop-`"),

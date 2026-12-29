@@ -19,6 +19,7 @@ pub(crate) mod inert;
 pub(crate) mod longhand;
 pub(crate) mod mask;
 pub(crate) mod path_data;
+pub(crate) mod rare;
 pub(crate) mod set;
 pub(crate) mod shorthand;
 pub(crate) mod specified;
@@ -318,6 +319,7 @@ fn longhand_alias(name: &str) -> Option<LonghandId> {
         "-webkit-text-size-adjust" => L::TextSizeAdjust,
         "-webkit-background-clip" => L::BackgroundClip,
         "-webkit-perspective" => L::Perspective,
+        "-webkit-print-color-adjust" => L::PrintColorAdjust,
         "-webkit-perspective-origin" => L::PerspectiveOrigin,
         "-webkit-animation-name" => L::AnimationName,
         "-webkit-animation-duration" => L::AnimationDuration,
@@ -418,6 +420,14 @@ pub(crate) fn parse_declaration(
     cx: &ParserContext,
     out: &mut Vec<PropertyDeclaration>,
 ) -> bool {
+    match rare::legacy_page_break(name, value) {
+        rare::LegacyBreak::No => {}
+        rare::LegacyBreak::Invalid => return false,
+        // `page-break-before: always` is `break-before: page`.
+        rare::LegacyBreak::Longhand(longhand, tokens) => {
+            return parse_declaration(longhand, &tokens, cx, out);
+        }
+    }
     if is_custom_property_name(name) {
         let decl = match CssWideKeyword::from_value(value) {
             Some(k) => CustomDeclaration::CssWide(k),
@@ -1337,7 +1347,7 @@ mod tests {
                 style: ListStyleType::UpperRoman
             }
         );
-        assert_eq!(items[3], ContentItem::OpenQuote);
+        assert!(matches!(items[3], ContentItem::Quote { .. }));
         assert_eq!(style("content: none").content, Content::None);
         assert_eq!(style("content: normal").content, Content::Normal);
         assert_eq!(

@@ -54,6 +54,25 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// The properties that swb supports now (M28 step 5, `css_second_set_small.rs`): their values
+/// are not departures of this test.
+const SUPPORTED: &[&str] = &[
+    "background-blend-mode",
+    "caret-color",
+    "orphans",
+    "quotes",
+    "scrollbar-color",
+    "scrollbar-gutter",
+    "widows",
+];
+
+/// True if `key` of `other-values` is a value of a property of [`SUPPORTED`].
+fn supported(key: &str) -> bool {
+    key.split(':')
+        .next()
+        .is_some_and(|name| SUPPORTED.contains(&name))
+}
+
 /// The values of `other-values` that Chromium keeps and swb does not (the
 /// property reads its initial value), by key: why.
 const OTHER_VALUES: &[(&str, &str)] = &[
@@ -65,11 +84,6 @@ const OTHER_VALUES: &[(&str, &str)] = &[
         "scroll-snap-align: start end",
         "two or more values, or a list",
     ),
-    (
-        "scrollbar-gutter: stable both-edges",
-        "two or more values, or a list",
-    ),
-    ("quotes: \"a\" \"b\"", "a string"),
     ("column-rule-width: 7px", "a number or a length"),
     ("text-emphasis-style: \"x\"", "a string"),
     (
@@ -83,10 +97,8 @@ const OTHER_VALUES: &[(&str, &str)] = &[
         "text-emphasis-position: under left",
         "two or more values, or a list",
     ),
-    ("caret-color: red", "a color"),
     ("accent-color: red", "a color"),
     ("column-rule-color: red", "a color"),
-    ("scrollbar-color: red blue", "a color"),
     (
         "font-size-adjust: from-font",
         "an identifier that is not a keyword of the property (`from-font`, `bottom`, `foo`, `--x`)",
@@ -106,8 +118,6 @@ const OTHER_VALUES: &[(&str, &str)] = &[
     ),
     ("overflow-clip-margin: 5px", "a number or a length"),
     ("zoom: 2", "a number or a length"),
-    ("widows: 4", "a number or a length"),
-    ("orphans: 4", "a number or a length"),
     ("-webkit-box-flex: 1", "a number or a length"),
     ("-webkit-box-ordinal-group: 3", "a number or a length"),
     (
@@ -136,10 +146,6 @@ const OTHER_VALUES: &[(&str, &str)] = &[
     ("font-variant-alternates: stylistic(x)", "a function"),
     (
         "font-variant-east-asian: jis78 ruby",
-        "two or more values, or a list",
-    ),
-    (
-        "background-blend-mode: multiply, screen",
         "two or more values, or a list",
     ),
     (
@@ -325,7 +331,7 @@ fn other_values_read_the_initial_value() {
         assert_eq!(got.len(), want.len());
         let mut failures = Vec::new();
         let mut kept = Vec::new();
-        for (key, pair) in got {
+        for (key, pair) in got.iter().filter(|(key, _)| !supported(key)) {
             let (value, initial) = (&pair[0], &pair[1]);
             if value != initial {
                 failures.push(format!("{key}: swb `{value}`, initial `{initial}`"));

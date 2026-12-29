@@ -10,6 +10,7 @@ use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
 use crate::animation::properties::AnimationStyle;
 use crate::animation::transition_properties::TransitionStyle;
 use crate::properties::inert::InertStyle;
+use crate::properties::rare::{self, RareInherited, RareStyle};
 use crate::properties::set::LonghandSet;
 use crate::values::{
     Alignment, Appearance, AspectRatio, BackgroundAttachment, BackgroundBox,
@@ -390,6 +391,12 @@ pub struct ComputedStyle {
     /// `perspective-origin`; `properties/inert.rs`). `None` while all are
     /// initial, so an element that sets none pays one pointer.
     pub inert: Option<Arc<InertStyle>>,
+    /// The not inherited properties that few elements set (`None`: all
+    /// initial). Read it with [`ComputedStyle::rare`].
+    pub(crate) rare: Option<Arc<RareStyle>>,
+    /// The inherited properties that few elements set (`None`: all initial).
+    /// Read it with [`ComputedStyle::rare_inherited`].
+    pub(crate) rare_inherited: Option<Arc<RareInherited>>,
     /// The `animation-*` properties (`animation/properties.rs`). `None`
     /// while all are initial, so an element without animations pays one
     /// pointer.
@@ -656,6 +663,8 @@ impl ComputedStyle {
             user_select: UserSelect::Auto,
             unicode_bidi: UnicodeBidi::Normal,
             inert: None,
+            rare: None,
+            rare_inherited: None,
             animations: None,
             transitions: None,
             contents_hidden: false,
@@ -690,13 +699,40 @@ impl ComputedStyle {
     /// Copies all inherited properties from `parent`.
     fn copy_inherited_from(&mut self, parent: &ComputedStyle) {
         for &id in crate::properties::LonghandId::ALL {
-            if id.is_inherited() {
+            if id.is_inherited() && !id.is_rare() {
                 id.copy_value(parent, self);
             }
         }
+        // The whole record at once: it holds only inherited properties.
+        self.rare_inherited.clone_from(&parent.rare_inherited);
         self.custom_properties.clone_from(&parent.custom_properties);
         self.set_keywords = crate::SetKeywords::inherited(parent.set_keywords.as_ref());
         self.modal_inert = parent.modal_inert;
+    }
+
+    /// The computed values of the not inherited properties that few elements
+    /// set.
+    pub fn rare(&self) -> &RareStyle {
+        rare::get(self.rare.as_ref())
+    }
+
+    /// The computed values of the inherited properties that few elements set.
+    pub fn rare_inherited(&self) -> &RareInherited {
+        rare::get(self.rare_inherited.as_ref())
+    }
+
+    /// The used `caret-color`: the color of the caret of a text field or of
+    /// editable content (`auto` is the `color` of the element).
+    pub fn caret_color(&self) -> Rgba {
+        let color = self.rare_inherited().caret_color;
+        color.map_or(self.color, |c| c.resolve(self.color))
+    }
+
+    /// The used `scrollbar-color`: the thumb and the track; `None` for
+    /// `auto`.
+    pub fn scrollbar_colors(&self) -> Option<[Rgba; 2]> {
+        let colors = self.rare_inherited().scrollbar_color?;
+        Some(colors.map(|c| c.resolve(self.color)))
     }
 
     /// True if the user can select the element's text: `user-select` is not
