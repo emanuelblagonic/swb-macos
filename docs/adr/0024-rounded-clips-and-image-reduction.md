@@ -1,6 +1,7 @@
 # ADR 0024: Rounded overflow clips and image reduction
 
-- Status: accepted
+- Status: accepted; amended by ADR 0188 (2026-12-29): in a window, the thread that
+  decodes an image makes its reduced copies too
 - Date: 2026-10-09
 
 ## Context

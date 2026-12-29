@@ -281,6 +281,7 @@ mod tests {
             late: Some(Late::After(Duration::ZERO)),
             timing: None,
             followed: false,
+            prepared: None,
         }
     }
 

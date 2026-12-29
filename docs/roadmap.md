@@ -1679,10 +1679,10 @@ findings to the area where they belong.
   image does not load: on the BBC fixture at widths other than 1280 CSS
   px, 137 of 138 image boxes differ and the page is 2256 px higher in swb
   (`tools/probes/zoom-images.json`, the `missing-*` cases). (M24 step 1c)
-- AVIF: image decodes run on the page thread for all formats. A decode on
-  another thread would remove the AVIF cap of 16 Mi pixels (ADR 0055
-  section 4; up to 3.7 s at the cap) and help frame times; then raise the
-  cap to `MAX_PIXELS`. The `asm` feature of `re_rav1d` (needs `nasm`: the
+- AVIF: a page in a window decodes its images on other threads (ADR 0188).
+  The cap of 16 Mi pixels (ADR 0055 section 4; up to 3.7 s at the cap) could
+  go up to `MAX_PIXELS` there; a run without a window decodes on the page
+  thread and still needs it. The `asm` feature of `re_rav1d` (needs `nasm`: the
   owner's decision) is the other way to speed it up. (M20 step 4a)
 - AVIF: a malformed property of an item that swb does not use (a truncated
   `colr` of another item) fails the whole file; Chromium not measured.
@@ -5465,9 +5465,13 @@ findings to the area where they belong.
 
 #### Kept layers (ADR 0187)
 
-- Images are decoded on the page thread when they first show. While a page scrolls, 12 AVIF pictures of about 50 ms each
-  stop it for 0.55 s, and one large JPEG for 0.2 s. Decode them on another thread, and draw the place without the picture
-  until it is there.
+- A script that asks for sizes in a loop costs a layout of the whole page each time: 20 ms on a news page, 13 to 22 times
+  in one task, which stops a scroll for 0.2 to 0.45 s. An image that arrives drops the whole layout
+  (`handle_completion`), also a background image and one whose box has a fixed size, whose layout cannot change. To keep
+  the layout there is the first step; a layout of the changed part only is the second.
+- The pixels of all images stay in memory as long as the page: 96 photos of 12 megapixels hold 4.6 GB. Images far from the
+  viewport could go back to their files, as `blob:` images do (`ImageState::Packed`).
+- The first frame of an animated image is decoded twice, once on the page thread (ADR 0188 section 3).
 - The first drawing of a large SVG background takes 160 to 186 ms at two device px per CSS px. It could be drawn in
   bands, or ahead of the scroll.
 - Tiles are drawn when they show. Drawing the next row while the window has time would take the work out of the scroll.
@@ -5549,8 +5553,7 @@ findings to the area where they belong.
   incremental restyle and layout after `insertRule` (a forced flush restyles
   and lays out the whole page, 7.3 ms on 2,700 elements; style and layout
   are about 105 ms of BBC's 2.79 s); lazy compilation (M7 13f; at most the
-  244 ms of the compile); image decoding off the page thread (70 ms for 21
-  images). About 85 % of the time is the interpreter's execution of the
+  244 ms of the compile). About 85 % of the time is the interpreter's execution of the
   page's scripts: a profile by time, or counters per task kind, would show
   what to speed up. (M9 feature 8)
 
@@ -6662,7 +6665,8 @@ findings to the area where they belong.
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
     while an agent built in parallel, 3 of 3 alone; M23 step 8c, 3 of 3
-    alone).
+    alone; macOS, 2026-12-29, the check of ADR 0188, 63 of 63 alone, 38 of 40
+    with 12 busy processes).
   - `osm_zagreb_matches_chromium_without_webgl` and
     `osm_zagreb_without_the_transport_map_matches_chromium` (the markers
     `#1` and `#2` of `.leaflet-marker-pane`, at equal y, come in the other

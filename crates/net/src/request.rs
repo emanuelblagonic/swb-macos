@@ -13,7 +13,7 @@ use crate::head_seen::HeadSeen;
 use crate::headers::Headers;
 use crate::incoming::Incoming;
 use crate::integrity::Integrity;
-use crate::loader::Share;
+use crate::loader::{Prepare, Share};
 use crate::referrer::{ReferrerPolicy, ReferrerSource, referrer_for};
 
 /// The HTTP request method.
@@ -419,6 +419,10 @@ pub struct Request {
     /// top-level navigation, before it reads the body ([`HeadSeen`]). `None`
     /// for every other request.
     pub head_seen: Option<Arc<HeadSeen>>,
+    /// Work with the response that the loader does on another thread before the request
+    /// completes ([`Completion::prepared`](crate::Completion)); only the loader looks at
+    /// it. Not for a body that arrives in parts ([`Request::incoming`]).
+    pub prepare: Option<Prepare>,
 }
 
 /// The content of a `blob:` URL ([`Request::blob`]).
@@ -481,6 +485,7 @@ impl Request {
             integrity: None,
             blob: None,
             head_seen: None,
+            prepare: None,
         }
     }
 

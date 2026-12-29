@@ -98,3 +98,4 @@ number that the original repository gives to one of its own.
 | 0185 | [Effects in shader expressions, for Apple's GLSL compiler](0185-effects-in-shader-expressions.md) | 2026-12-24 | accepted (amends ADR 0061 section 5, ADR 0179 section 6 and ADR 0180) |
 | 0186 | [Drawing a frame on several cores](0186-drawing-on-several-cores.md) | 2026-12-26 | accepted (amends ADR 0044 and ADR 0162) |
 | 0187 | [Kept layers, put together on the graphics card](0187-kept-layers.md) | 2026-12-26 | accepted (amends ADR 0040, ADR 0044 and ADR 0162) |
+| 0188 | [Images are decoded off the page thread, and a turn has a share for the network](0188-images-off-the-page-thread.md) | 2026-12-29 | accepted (amends ADR 0024, ADR 0028 section 7 and ADR 0055) |

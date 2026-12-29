@@ -163,6 +163,10 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
   macOS only (`paint/src/scene.rs`, `macos/src/compositor.rs`), ADR 0187. A frame of an animation over the whole window takes
   3 ms, 44 ms before. `SWB_COMPOSITOR=off` draws as before.
 - The page's frames have the rate of the display, up to 60 Hz: the window of macOS only (`Page::set_frame_rate`), ADR 0187.
+- The images of a page in a window are decoded on up to 4 threads of their own, with the reduced copies that the first draw
+  needs (`net/src/loader/prepare.rs`, `engine/src/image_decode.rs`), and one turn of the window spends about 8 ms on
+  responses (`engine/src/page/loading.rs`, `NETWORK_BUDGET`): all systems, ADR 0188. 108 AVIF photos do not stop a scroll
+  any more; before, the gaps of a scroll of 5 s came to 5.1 s.
 - The address of a CSS image is parsed once, not at each use (long `data:` URLs): all systems (`engine/src/resources.rs`,
   `Addresses`).
 - Large layers composite on up to 8 threads: all systems, ec4716dc, ADR 0162.
@@ -438,6 +442,11 @@ code or in the GPU process.
   - the rasterizer takes `&swb_text::Glyphs`, not `&mut FontContext`, and `ImageSource` is `Sync`.
 - Kept layers (ADR 0187): `swb_paint::scene` and `Page::render_layers` are there on Linux, but no window uses them. The
   frame oracles (`engine/tests/common/damage.rs`) and `--bench` do, so both do more work.
+- The window of Linux decodes images on other threads too and shares its turns (ADR 0188). The pixels are the same; the
+  `load` event of an image comes after its decode, as before, but no longer in the order of the responses. Runs without a
+  window are unchanged. Not measured on Linux.
+- A loader that goes ends its threads: the one for navigations stayed before, one for each closed page
+  (`net/src/loader.rs`, `Drop`).
 
 ### Command line, logs, tools
 

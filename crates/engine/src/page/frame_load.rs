@@ -51,7 +51,13 @@ impl Page {
         let sheet = matches!(pending, Pending::Stylesheet { .. });
         doc.note_resource_end(completion.id, completion.timing, completion.followed);
         doc.with_own_fonts(&mut self.fonts, |doc, fonts| {
-            doc.handle_completion(pending, completion.result, completion.kind, fonts);
+            doc.handle_completion(
+                pending,
+                completion.result,
+                completion.kind,
+                completion.prepared,
+                fonts,
+            );
         });
         self.deliver_resource_entries(id);
         self.deliver_element_events_in(id);

@@ -513,6 +513,8 @@ pub struct Page {
     /// True after a frame was destroyed: it may have been the last one that
     /// delayed the `load` event, which the next turn then checks.
     frame_destroyed: bool,
+    /// The time that this turn has for the network.
+    network_turn: loading::NetworkTurn,
     /// Completions that wait for a rendering update in virtual time
     /// (`completions.rs`).
     held: completions::HeldCompletions,
@@ -641,6 +643,7 @@ impl Page {
             made_in_task: std::collections::HashSet::new(),
             frame_navigations: Vec::new(),
             frame_destroyed: false,
+            network_turn: loading::NetworkTurn::default(),
             held: completions::HeldCompletions::default(),
             late: late::LateCompletions::default(),
             active_frame: FrameId::TOP,

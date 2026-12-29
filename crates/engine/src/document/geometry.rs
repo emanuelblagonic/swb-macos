@@ -39,7 +39,8 @@ use swb_web::{
     ScrollMetrics, ScrollMotion, ScrollRequest,
 };
 
-use super::DocumentState;
+use super::lazy::VERTICAL_DISTANCE;
+use super::{DocumentState, View};
 use crate::scrollers::Align;
 use crate::snap::SnapFrom;
 
@@ -209,6 +210,19 @@ impl DocumentState {
             self.geometry = Some((serial, index_geometry(tree)));
         }
         self.geometry.as_ref()?.1.get(&node)
+    }
+
+    /// The size in device px of the box of `node` in the last layout, if it is near the
+    /// viewport: a guess for the decode of its image ([`crate::image_decode`]). No flush.
+    pub(super) fn image_place(&mut self, node: NodeId) -> Option<(f32, f32)> {
+        let View {
+            viewport, scale, ..
+        } = self.view;
+        let top = self.scroll.y - VERTICAL_DISTANCE;
+        let bottom = self.scroll.y + viewport.height + VERTICAL_DISTANCE;
+        let place = self.box_geometry(node)?;
+        let near = place.first.y < bottom && place.first.bottom() > top;
+        near.then_some((place.size.width * scale, place.size.height * scale))
     }
 
     /// The client rectangles of `node` in document coordinates (after a

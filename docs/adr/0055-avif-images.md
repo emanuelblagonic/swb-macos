@@ -1,6 +1,7 @@
 # ADR 0055: AVIF images
 
-- Status: accepted (M20 step 4a). Applies ADR 0003 (dependency policy).
+- Status: accepted (M20 step 4a). Applies ADR 0003 (dependency policy). Amended by
+  ADR 0188 (2026-12-29): a page in a window decodes its images on other threads.
 - Date: 2026-12-10
 
 ## Context

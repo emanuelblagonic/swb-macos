@@ -714,7 +714,7 @@ Feature 5b notes (the event loop; see also section 7):
   source (feature 5c's parser tasks, 6d's input). `ScriptRuntime::run_due_tasks`
   runs the due tasks for a budget of real time; `next_task_time` says
   when the next is due. `Page::pump` is one turn: the network
-  completions, the due tasks for at most 16 ms, and the real time of the
+  completions (in a window for about 8 ms, ADR 0188), the due tasks for at most 16 ms, and the real time of the
   next task. The GUI calls it in `about_to_wait` and waits with
   `ControlFlow::WaitUntil` for the next task or input; the headless
   automation server calls it in its loop and waits for the next task, a

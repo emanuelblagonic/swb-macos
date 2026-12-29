@@ -26,8 +26,8 @@ use self::transform::Transform;
 use crate::image::MAX_DIMENSION;
 
 /// The most pixels of an AVIF image (4096 x 4096). Lower than the limit of the
-/// other formats (`MAX_PIXELS`): the AV1 decode runs on the page thread, and
-/// detailed content takes up to 3.7 s at this cap (ADR 0055 section 8).
+/// other formats (`MAX_PIXELS`): detailed content takes up to 3.7 s at this cap
+/// (ADR 0055 section 8), on the page thread in a run without a window (ADR 0188).
 const MAX_PIXELS: u64 = 16 * 1024 * 1024;
 
 /// The most tiles of a grid.
@@ -452,8 +452,8 @@ fn decode_av1(container: &Container<'_>, id: u32, size: (u32, u32)) -> Result<Pi
     let area = u64::from(size.0) * u64::from(size.1);
     let av1 = |e: re_rav1d::dav1d::Error| AvifError::Av1(e.to_string());
     let mut settings = Settings::new();
-    // One thread: the decode runs on the thread of the page, and a still
-    // image is one frame.
+    // One thread: a still image is one frame, and a window decodes several
+    // images at once (ADR 0188).
     settings.set_n_threads(1);
     settings.set_max_frame_delay(1);
     settings.set_all_layers(false);

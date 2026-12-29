@@ -1071,3 +1071,151 @@ fn followers_of_a_failed_or_dropped_download_end() {
     });
     assert!(loader.try_recv().is_none());
 }
+
+/// What [`noted`] found.
+#[derive(Debug, PartialEq)]
+struct Noted {
+    thread: String,
+    bytes: usize,
+}
+
+/// Work that notes its thread and the size of the body.
+fn noted() -> Prepare {
+    Prepare::new(|response| {
+        Some(Box::new(Noted {
+            thread: thread::current().name().unwrap_or_default().to_owned(),
+            bytes: response.body.len(),
+        }))
+    })
+}
+
+fn prepared_request(path: &str, prepare: Prepare) -> Request {
+    let mut request = request(path);
+    request.prepare = Some(prepare);
+    request
+}
+
+/// Neither the caller nor a thread of the network prepares a response, also if a
+/// preload has it already.
+#[test]
+fn a_response_is_prepared_on_a_thread_of_its_own() {
+    let (_fetcher, _release, loader) = counting();
+    let download = SharedDownload::new(true);
+    loader.start(shared_request("/ab", Share::lead(&download)));
+    assert!(next(&loader).prepared.is_none());
+    let mut follower = prepared_request("/ab", noted());
+    follower.share = Some(Share::follow(&download));
+    for request in [follower, prepared_request("/ab", noted())] {
+        loader.start(request);
+        let completion = next(&loader);
+        assert_eq!(completion.result.unwrap().body.len(), 300);
+        let noted = completion.prepared.unwrap().downcast::<Noted>().unwrap();
+        assert!(noted.thread.starts_with("swb-prepare"), "{noted:?}");
+        assert_eq!(noted.bytes, 300);
+    }
+    assert_eq!(
+        (loader.unsent_requests(), loader.tracked_requests()),
+        (0, 0)
+    );
+}
+
+/// The only thread of the network goes on with the next request while a response is
+/// prepared; the request counts as unsent until then.
+#[test]
+fn preparing_holds_no_place_of_the_network() {
+    let (_fetcher, _release, loader) = counting();
+    let (go, wait) = mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let slow = Prepare::new(move |_| {
+        let _ = wait.lock().unwrap().recv_timeout(Duration::from_secs(10));
+        Some(Box::new(1_u8))
+    });
+    let first = loader.start(prepared_request("/a", slow));
+    let second = loader.start(request("/b"));
+    assert_eq!(next(&loader).id, second);
+    assert_eq!(loader.unsent_requests(), 1);
+    go.send(()).unwrap();
+    let completion = next(&loader);
+    assert_eq!(
+        (completion.id, completion.prepared.is_some()),
+        (first, true)
+    );
+    assert_eq!(loader.unsent_requests(), 0);
+}
+
+/// Work that panics loses its value, not the response. An error has nothing to prepare.
+#[test]
+fn a_request_completes_whatever_its_preparation_does() {
+    let (_fetcher, _release, loader) = counting();
+    loader.start(prepared_request("/a", Prepare::new(|_| panic!("a bug"))));
+    let completion = next(&loader);
+    assert!(completion.result.is_ok() && completion.prepared.is_none());
+
+    loader.start(prepared_request("/fail", noted()));
+    let completion = next(&loader);
+    assert!(completion.result.is_err() && completion.prepared.is_none());
+}
+
+/// The work that waits when a page cancels its loads, or a document of it goes, is left out.
+#[test]
+fn cancelled_requests_are_not_prepared() {
+    cancel_while_preparing(|loader, _| loader.cancel_all());
+    cancel_while_preparing(|loader, client| {
+        loader.cancel_client(client);
+    });
+}
+
+fn cancel_while_preparing(cancel: impl Fn(&Loader, ClientId)) {
+    let (_fetcher, _release, loader) = counting();
+    let client = loader.new_client();
+    let count = Arc::new(AtomicUsize::new(0));
+    let (go, wait) = mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let work = {
+        let count = Arc::clone(&count);
+        Prepare::new(move |_| {
+            count.fetch_add(1, Ordering::SeqCst);
+            let _ = wait.lock().unwrap().recv_timeout(Duration::from_secs(10));
+            None
+        })
+    };
+    // As many as there are threads, and as many that wait in the queue.
+    let threads = prepare::threads();
+    for _ in 0..2 * threads {
+        loader.start_for(client, prepared_request("/a", work.clone()));
+    }
+    wait_for("the threads to be busy", || {
+        count.load(Ordering::SeqCst) == threads && loader.shared.preparing.waiting() == threads
+    });
+    cancel(&loader, client);
+    for _ in 0..2 * threads {
+        let _ = go.send(());
+    }
+    for _ in 0..2 * threads {
+        next(&loader);
+    }
+    assert_eq!(count.load(Ordering::SeqCst), threads);
+}
+
+/// The threads of the navigations and of the preparations end with the loader, after the
+/// work that runs.
+#[test]
+fn a_loader_that_goes_keeps_no_thread() {
+    let (_fetcher, _release, loader) = counting();
+    let (go, wait) = mpsc::channel::<()>();
+    let (busy, begun) = mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let work = Prepare::new(move |_| {
+        let _ = busy.send(());
+        let _ = wait.lock().unwrap().recv_timeout(WAIT);
+        None
+    });
+    loader.start_navigation(request("/a"));
+    assert!(next(&loader).result.is_ok());
+    loader.start(prepared_request("/a", work));
+    begun.recv_timeout(WAIT).unwrap();
+    let shared = Arc::downgrade(&loader.shared);
+    drop(loader);
+    go.send(()).unwrap();
+    wait_for("the threads end", || shared.strong_count() == 0);
+}

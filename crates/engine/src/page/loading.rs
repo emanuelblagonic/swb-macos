@@ -61,6 +61,22 @@ impl Parsed {
     }
 }
 
+/// The most real time that one turn of a page with painted frames spends on the responses
+/// that are there, but for the last one. The script of a page can ask for a layout in the
+/// `load` event of each image: without a limit, 200 images that arrived during a layout
+/// stopped a scroll for 5 s (ADR 0188 section 6).
+const NETWORK_BUDGET: Duration = Duration::from_millis(8);
+
+/// How the current turn stands with the responses ([`Page::accept_completions`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct NetworkTurn {
+    /// The turn has used its time. The window looks at the network before
+    /// [`Page::pump`] too, once for each response.
+    pub(super) spent: bool,
+    /// Responses may be left in the loader, which wakes the window once for each.
+    behind: bool,
+}
+
 impl Page {
     /// Processes completed network requests without blocking. Returns true
     /// if anything changed that needs a repaint.
@@ -76,11 +92,7 @@ impl Page {
         if !self.lent {
             changed |= self.release_media_held();
         }
-        while !self.lent
-            && let Some(completion) = self.loader.try_recv()
-        {
-            changed |= self.accept_completion(completion);
-        }
+        changed |= self.accept_completions();
         // The completions that a slow replay made late come at their time.
         changed |= self.release_due_late();
         changed |= self.release_held_if_no_updates();
@@ -89,6 +101,37 @@ impl Page {
             self.note_hover_stale();
         }
         changed
+    }
+
+    /// Handles the completions that are there. A page that paints frames stops after
+    /// [`NETWORK_BUDGET`]: it draws, and the next turn goes on.
+    fn accept_completions(&mut self) -> bool {
+        if self.network_turn.spent {
+            return false;
+        }
+        let limited = self.paints_frames && !self.clock.is_virtual();
+        let end = limited.then(|| Instant::now() + NETWORK_BUDGET);
+        let mut changed = false;
+        while !self.lent {
+            let Some(completion) = self.loader.try_recv() else {
+                self.network_turn.behind = false;
+                break;
+            };
+            changed |= self.accept_completion(completion);
+            if end.is_some_and(|end| Instant::now() >= end) {
+                self.network_turn = NetworkTurn {
+                    spent: true,
+                    behind: true,
+                };
+                break;
+            }
+        }
+        changed
+    }
+
+    /// True if responses wait for the next turn ([`Page::pump`]), which is due now then.
+    pub fn network_behind(&self) -> bool {
+        self.network_turn.behind
     }
 
     /// True if the page and all its subresources are loaded. Layout can
@@ -272,7 +315,13 @@ impl Page {
         };
         let sheet = matches!(pending, Pending::Stylesheet { .. });
         doc.note_resource_end(completion.id, completion.timing, completion.followed);
-        doc.handle_completion(pending, completion.result, completion.kind, fonts);
+        doc.handle_completion(
+            pending,
+            completion.result,
+            completion.kind,
+            completion.prepared,
+            fonts,
+        );
         if !doc.is_loading() && self.state == LoadState::Complete {
             log::info!("loaded {}", self.url.as_ref().map_or("", Url::as_str));
         }

@@ -4,6 +4,23 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: images do not stop a scroll
+
+- A page in a window has its images decoded and reduced on up to 4 threads of the loader, before their load ends (ADR
+  0188). A scroll over 108 AVIF photos has no gap between its pictures any more; before, the gaps of a scroll of 5 s came to 5.1 s.
+- The request carries the work, so the page knows no state between "loaded" and "decoded", and no order of events needed
+  a rule. The one thing that changed for scripts is that a small image can finish before a large one that was asked for
+  earlier, as with any network.
+- The first version still stopped for 0.2 s at photos of 12 megapixels: the first draw made the reduced copies. The page
+  knows the box of the image before the request, so the same thread makes them now.
+- The scroll over real pages showed what the page of photos could not. A news page stood still for 5.2 s, before and after:
+  its script asks for a size in the `load` event of each image, and one turn handled all images that were there. A turn
+  spends 8 ms on them now, then the window draws; 0.4 s is left, which is one task of the page.
+- The review found that a broken image in a frame could keep the room of a valid one, and that images far away got reduced
+  copies that nobody reads.
+- A test of the loader found that the thread for navigations never ended: each closed page left one.
+- Next: do not drop the layout when an image arrives that cannot change it.
+
 ## 2026-12-26: the original's M24 is done, merged
 
 - Merged the 3 commits of senko/swb up to f8b88997: the exit of page zoom, its maintenance and the changed rules for

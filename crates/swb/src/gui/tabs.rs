@@ -427,7 +427,7 @@ impl App {
                 if turn == Turn::All || wait.is_zero() {
                     parked.pace.timers = Some(now + wait);
                 }
-                parked.turn = if parked.page.has_window_messages() {
+                parked.turn = if parked.page.has_window_messages() || parked.page.network_behind() {
                     // They are not timers: a sign-in goes on.
                     Some(now)
                 } else {

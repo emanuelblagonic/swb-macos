@@ -14,7 +14,7 @@ on macOS 26.4 with Rust 1.99.
 | JavaScript in the window | works; on by default in the application, off by default on the command line, as on Linux |
 | Application (`swb.app`) | works, for the machine that built it |
 | Emoji | in color, with the sizes of Chrome |
-| Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186) |
+| Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |
 | Keyboard | the keys of macOS (README "Use") |
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |
 | History, bookmarks, downloads, cookies and logins that stay | work (ADR 0164) |
@@ -170,6 +170,8 @@ GPU process; without it the accelerated renderer is first.
   the window server in shared memory (ADR 0162).
 - **Drawing**: what is new is drawn in bands on 8 cores (ADR 0186).
 - **Frames**: the page has the rate of the display, up to 60 Hz (ADR 0187).
+- **Images**: other threads decode them before their load ends, and a turn of the window
+  spends about 8 ms on responses, so that images do not stop a scroll (ADR 0188).
 - **Browser UI**: tabs, menus and the find bar are on only on macOS, so that
   Linux behaves as before (ADR 0163). What follows a web specification
   (`window.open`, `document.hidden`) is in the engine for all systems, but
@@ -272,8 +274,9 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 Found on the way and not fixed:
 
-- **Stalls in a scroll.** Images are decoded on the page thread when they first show: 12 AVIF pictures stopped a scroll for
-  0.55 s. The first drawing of a large SVG background takes up to 0.2 s. Both happen once (roadmap, "Performance").
+- **Stalls in a scroll.** Images do not cause them any more (ADR 0188). What is left: the first drawing of a large SVG
+  background, up to 0.2 s, and scripts that ask for sizes in a loop, because each time the whole page is laid out (20 ms on
+  a news page; roadmap, "Performance").
 - **WebGL.** What is open is in the roadmap ("WebGL" in the backlog). What a
   page meets first: no BPTC, ETC and ASTC textures (Apple's OpenGL has none),
   no `WEBGL_multi_draw`, no `OES_draw_buffers_indexed`, 6 draw buffers (Chrome:

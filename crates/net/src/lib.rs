@@ -85,7 +85,7 @@ pub use incoming::{BodyEnd, BodyOutcome, BodyWake, Incoming, Taken};
 pub use integrity::Integrity;
 pub use loader::{
     API_WORKERS, ClientId, Completion, CompletionSink, KEPT_PREFIX, Loader, LoaderHandle,
-    NO_CLIENT, RequestId, Share, SharedDownload, WAKE_CLIENT,
+    NO_CLIENT, Prepare, Prepared, RequestId, Share, SharedDownload, WAKE_CLIENT,
 };
 pub use media::{
     MediaHandle, MediaOptions, MediaResource, MediaStats, OwnerNotify, ReadAhead,

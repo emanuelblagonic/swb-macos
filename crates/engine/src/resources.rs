@@ -14,7 +14,8 @@ use swb_dom::NodeId;
 use swb_layout::NaturalSize;
 use swb_net::{ByteBudget, NetError, Origin, RequestId, Reservation, Response, ResponseKind, Url};
 use swb_paint::{
-    CountBudget, DecodedImage, ImageRef, ImageSizes, ImageSource, RasterCache, VectorCache,
+    CountBudget, DecodedImage, ImageError, ImageRef, ImageSizes, ImageSource, RasterCache,
+    VectorCache,
 };
 use swb_style::Length;
 use swb_style::cssom::sheet::{SheetRef, StyleMemory, StyleSheet};
@@ -490,25 +491,14 @@ impl ImageState {
         }
     }
 
-    /// Decodes the image in `response`, which was loaded for `url`. The
-    /// content type selects SVG; raster formats are recognized from the
-    /// data. SVG images share `counting`, the budget of the document.
+    /// Decodes the image in `response`, which was loaded for `url`, on this thread
+    /// (`crate::image_decode`).
     pub(crate) fn decode(url: &Url, response: &Response, counting: &CountBudget) -> Self {
-        let content_type = response.content_type();
-        let essence = content_type.as_ref().map(|c| c.essence.as_str());
-        let started = std::time::Instant::now();
-        let decoded = swb_paint::decode_in_document(&response.body, essence, counting);
-        // The decode runs on the thread of the page (docs/performance.md,
-        // "BBC with hydration").
-        if log::log_enabled!(log::Level::Debug) {
-            // A `data:` URL can be long.
-            let shown: String = url.as_str().chars().take(120).collect();
-            log::debug!(
-                "decoded image {shown}: {} bytes in {:.1?}",
-                response.body.len(),
-                started.elapsed()
-            );
-        }
+        Self::from_decoded(url, crate::image_decode::decode(url, response, counting))
+    }
+
+    /// The state for the decoded image at `url`.
+    pub(crate) fn from_decoded(url: &Url, decoded: Result<DecodedImage, ImageError>) -> Self {
         match decoded {
             Ok(image) => ImageState::Loaded(Arc::new(image)),
             Err(e) => {
@@ -789,6 +779,11 @@ impl Images {
         }
     }
 
+    /// The page's budget for the images of frame documents, for the images of one.
+    pub(crate) fn budget(&self) -> Option<&Arc<ByteBudget>> {
+        self.budget.as_ref()
+    }
+
     /// True if the page's budget for the images of frame documents cannot
     /// take the raster image that `data` declares (by its header), or the
     /// SVG image that `data` would be, so that the decode can be skipped.
@@ -812,6 +807,17 @@ impl Images {
     /// ([`swb_paint::Animation::memory`]), an SVG image [`SVG_MEMORY_FACTOR`] times its `source_bytes`.
     /// Returns true if the image is loaded.
     pub(crate) fn admit(&mut self, url: &ImageKey, source_bytes: usize) -> bool {
+        self.admit_with(url, source_bytes, None)
+    }
+
+    /// [`Images::admit`] for an image whose decode took `held` of the budget for its pixels
+    /// already (`crate::image_decode`).
+    pub(crate) fn admit_with(
+        &mut self,
+        url: &ImageKey,
+        source_bytes: usize,
+        held: Option<Arc<Reservation>>,
+    ) -> bool {
         let Some(ImageState::Loaded(image)) = self.by_url.get(url) else {
             return false;
         };
@@ -828,7 +834,14 @@ impl Images {
             }
             None => source_bytes.saturating_mul(SVG_MEMORY_FACTOR),
         };
-        if let Some(reservation) = Reservation::new(budget, bytes) {
+        let reservation = match held {
+            Some(held) => {
+                let more = bytes.saturating_sub(held.bytes());
+                held.set_response(more).then_some(held)
+            }
+            None => Reservation::new(budget, bytes),
+        };
+        if let Some(reservation) = reservation {
             self.held.insert(url.clone(), reservation);
             return true;
         }

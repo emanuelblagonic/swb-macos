@@ -584,6 +584,7 @@ pub(crate) fn fetch_and_wait(
         late: None,
         timing: None,
         followed: false,
+        prepared: None,
     }));
     Ok((answer, held))
 }

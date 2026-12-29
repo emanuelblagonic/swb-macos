@@ -27,13 +27,14 @@ use encoding_rs::Encoding;
 use swb_dom::NodeId;
 use swb_layout::{FragmentRef, FragmentTree};
 use swb_net::{
-    Destination, Integrity, NetError, Request, Reservation, Response, ResponseKind, Url,
+    Destination, Integrity, NetError, Prepared, Request, Reservation, Response, ResponseKind, Url,
 };
 use swb_text::{FontContext, WebFaceId};
 
 use super::DocumentState;
 use super::changes::LoadPlan;
 use crate::access::{Access, ImageKey};
+use crate::image_decode::{self, DecodedFile};
 use crate::image_source;
 use crate::resources::{AutoSizes, ImageState, Images, Pending, Requests};
 use crate::web_fonts::{FACE_COST, FontFile, LOCAL_FACE_COST, Source, web_font_face};
@@ -45,6 +46,7 @@ impl DocumentState {
         pending: Pending,
         result: Result<Response, NetError>,
         kind: ResponseKind,
+        prepared: Option<Prepared>,
         fonts: &mut FontContext,
     ) {
         match pending {
@@ -56,10 +58,13 @@ impl DocumentState {
             Pending::Preload { key, serial } => self.preload_arrived(&key, serial, &result),
             Pending::Prefetch { serial } => self.prefetch_arrived(serial, &result),
             Pending::Image { key: url } => {
+                let (decoded, held) = DecodedFile::of(prepared)
+                    .map_or((None, None), |file| (Some(file.image), file.held));
                 self.images.note_origin(&url, &self.origin(), &result, kind);
                 let no_room =
                     |images: &Images| matches!(&result, Ok(r) if images.exceeds_budget(&r.body));
-                let full = no_room(&self.images);
+                // An image that another thread decoded has its room.
+                let full = held.is_none() && no_room(&self.images);
                 self.sweep_blob_images(full);
                 let too_big = full && no_room(&self.images);
                 let source_bytes = result.as_ref().map_or(0, |r| r.body.len());
@@ -72,6 +77,8 @@ impl DocumentState {
                 let state = if too_big {
                     log::warn!("image {url}: the images of frame documents have no room left");
                     ImageState::Failed
+                } else if let Some(decoded) = decoded {
+                    ImageState::from_decoded(&url.url, decoded)
                 } else {
                     ImageState::from_fetch(&url.url, &result, &self.images.counting)
                 };
@@ -81,7 +88,7 @@ impl DocumentState {
                     let now = self.image_now();
                     self.images.start_animation(&url, animation, now);
                 }
-                let ok = self.images.admit(&url, source_bytes);
+                let ok = self.images.admit_with(&url, source_bytes, held);
                 self.images
                     .note_blob(&url, result.ok().filter(|_| !animated));
                 self.images.load_ended(&url);
@@ -358,6 +365,11 @@ impl DocumentState {
         request.referrer_policy =
             node.and_then(|node| crate::referrer::element_policy(&self.dom, node));
         self.share_request_download(&mut request);
+        if self.paints_frames() && !self.clock.is_virtual() {
+            let budget = self.images.budget().cloned();
+            let place = node.and_then(|node| self.image_place(node));
+            request.prepare = Some(image_decode::work(key.url.clone(), budget, place));
+        }
         let initiator = initiator.unwrap_or_else(|| self.image_initiator(node));
         let id = self.start_recorded(request, initiator, false);
         self.requests.pending.insert(id, Pending::Image { key });

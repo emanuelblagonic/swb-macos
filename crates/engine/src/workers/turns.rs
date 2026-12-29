@@ -827,6 +827,7 @@ mod tests {
             late: None,
             timing: None,
             followed: false,
+            prepared: None,
         })
     }
 

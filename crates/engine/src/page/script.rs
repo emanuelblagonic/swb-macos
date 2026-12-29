@@ -1070,6 +1070,7 @@ impl Page {
         if !changed {
             changed |= self.run_idle();
         }
+        self.network_turn.spent = false;
         Pump {
             changed,
             next: self.next_task_instant(),
@@ -1268,13 +1269,14 @@ impl Page {
     /// When the next task of the document is due, in real time; in virtual
     /// time only a task that is due now counts. The deadline of a pending
     /// GPU reply (a real-time instant) counts too, also with a virtual
-    /// clock.
+    /// clock, and so do responses that wait for the next turn.
     pub fn next_task_instant(&self) -> Option<Instant> {
         let task = self.next_task_time().and_then(|time| {
             (!self.clock.is_virtual() || time <= self.clock.now())
                 .then(|| self.clock.instant_of(time))
         });
-        task.into_iter().chain(self.gpu_due()).min()
+        let network = self.network_behind().then(Instant::now);
+        task.into_iter().chain(self.gpu_due()).chain(network).min()
     }
 
     /// When the earliest reply of the page's GPU process is due (real
@@ -1323,6 +1325,7 @@ impl Page {
             || self.has_media_held()
             || self.media_pending()
             || self.has_late()
+            || self.network_behind()
             || self.has_mail()
             || self.has_window_mail()
         {

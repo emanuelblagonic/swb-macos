@@ -12,7 +12,7 @@ use tiny_skia::{IntSize, Pixmap};
 
 use crate::avif;
 use crate::raster::render_size;
-use crate::reduce::Reductions;
+use crate::reduce::{ReduceBudget, Reductions};
 use crate::svg::{CountBudget, FrameBudget, SvgImage, VectorCache};
 
 /// The most pixels of an SVG image that a canvas or a texture gets: 8 Mpx, 32 MiB.
@@ -168,6 +168,28 @@ impl DecodedImage {
     /// The reduced levels of a raster image.
     pub(crate) fn reductions(&self) -> &Reductions {
         &self.reductions
+    }
+
+    /// Makes the reduced copies that a draw which covers a box of `width` x `height` device
+    /// px reads (ADR 0024). A thread that decodes an image does it for the thread that
+    /// draws: the first halving of a photo takes some 20 ms. A draw that needs a smaller
+    /// copy (`object-fit: contain`) makes it from these. A side of 0 is one that depends on
+    /// the image. Nothing for an SVG image.
+    pub fn reduce_for(&self, (width, height): (f32, f32)) {
+        let ImageKind::Raster(pixels) = &self.kind else {
+            return;
+        };
+        let scale = [
+            width / pixels.width() as f32,
+            height / pixels.height() as f32,
+        ]
+        .into_iter()
+        .filter(|scale| scale.is_finite())
+        .fold(0.0, f32::max);
+        if scale > 0.0 {
+            self.reductions
+                .level(pixels, scale, scale, &mut ReduceBudget::new());
+        }
     }
 
     fn new(kind: ImageKind) -> Self {
@@ -546,6 +568,39 @@ pub(crate) mod tests {
             assert!(image.source.is_none(), "{rgba:?}");
             assert_eq!(image.straight(), None);
         }
+    }
+
+    /// What a draw of a small image reads is there before it, for each way to fit the
+    /// image into its box.
+    #[test]
+    fn an_image_is_reduced_ahead_of_its_draw() {
+        let image = DecodedImage::from_pixmap(Pixmap::new(400, 300).unwrap());
+        // No reduction for a box that is large, or unknown in both sides.
+        for size in [
+            (300.0, 300.0),
+            (1000.0, 60.0),
+            (0.0, 0.0),
+            (f32::NAN, f32::INFINITY),
+        ] {
+            image.reduce_for(size);
+            assert_eq!(image.reductions().bytes(), 0, "{size:?}");
+        }
+        // `cover` draws it at 0.2, `contain` at 0.15.
+        image.reduce_for((60.0, 60.0));
+        let made = image.reductions().bytes();
+        assert_eq!(made, (200 * 150 + 100 * 75) * 4);
+        let mut none = ReduceBudget::with_pixels(0);
+        for scale in [0.2, 0.15] {
+            let pixels = image.raster().unwrap();
+            let level = image.reductions().level(pixels, scale, scale, &mut none);
+            let size = level.map(|level| (level.width(), level.height()));
+            assert!(matches!(size, Some((100, 75))), "{scale}: {size:?}");
+        }
+        assert!(!none.skipped());
+        // The height depends on the image.
+        let image = DecodedImage::from_pixmap(Pixmap::new(400, 300).unwrap());
+        image.reduce_for((60.0, 0.0));
+        assert_eq!(image.reductions().bytes(), made);
     }
 
     #[test]

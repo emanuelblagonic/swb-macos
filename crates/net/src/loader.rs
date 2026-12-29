@@ -49,6 +49,9 @@
 //! follows another one uses no worker; it completes with the other's
 //! response ([`SharedDownload`]).
 //!
+//! *Work with a response* (ADR 0188): the loader does the [`Prepare`] of a request on
+//! threads of its own before the request completes (the decode of an image).
+//!
 //! *Integrity* (ADR 0176): [`Request::integrity`] is checked here, for each
 //! request that has it, whoever loaded the response. A body in parts cannot be
 //! taken back when its last byte is wrong, so the whole body comes first.
@@ -64,8 +67,10 @@
 //! holds no end of the queue: when the loader goes, the threads stop, the
 //! requests of handles that wait fail, and a later request fails at once.
 
+mod prepare;
 mod share;
 
+pub use prepare::{Prepare, Prepared};
 pub use share::{KEPT_PREFIX, Share, SharedDownload};
 
 use std::collections::HashMap;
@@ -92,6 +97,7 @@ use crate::response::Response;
 use crate::slow::{Claim, Late};
 use crate::timing::Timing;
 use crate::websocket::{Socket, SocketPool, SocketRequest};
+use prepare::PreparePool;
 use share::{Joined, Outcome};
 
 /// Identifies a request started with [`Loader::start`]. Ids start at 1 and
@@ -169,6 +175,8 @@ pub struct Completion {
     /// The response is that of another request, which this one followed
     /// ([`SharedDownload`]): it is no fetch of its own.
     pub followed: bool,
+    /// What [`Request::prepare`] made of the response.
+    pub prepared: Option<Prepared>,
 }
 
 impl Completion {
@@ -182,6 +190,7 @@ impl Completion {
             late: None,
             timing: None,
             followed: false,
+            prepared: None,
         }
     }
 }
@@ -268,6 +277,8 @@ struct Shared {
     /// See [`Loader::start_navigation`].
     navigations: Pool,
     navigation_start: Once,
+    /// The threads that prepare responses ([`Prepare`]).
+    preparing: PreparePool,
     /// Starts the threads of `api` with its first request. A `Once`, so that a
     /// second thread waits until they run.
     api_start: Once,
@@ -357,7 +368,13 @@ impl Shared {
     }
 
     /// Queues `request` of `owner` in `pool`, with a new id.
-    fn enqueue(&self, pool: &Pool, client: ClientId, owner: Owner, request: Request) -> RequestId {
+    fn enqueue(
+        self: &Arc<Self>,
+        pool: &Pool,
+        client: ClientId,
+        owner: Owner,
+        request: Request,
+    ) -> RequestId {
         let ids = match &owner {
             Owner::Loader => &self.next_id,
             Owner::Handle(_) => &self.next_handle_id,
@@ -369,7 +386,7 @@ impl Shared {
 
     /// [`Shared::enqueue`] with the id `id`, which no request had before.
     fn enqueue_as(
-        &self,
+        self: &Arc<Self>,
         id: RequestId,
         pool: &Pool,
         client: ClientId,
@@ -435,7 +452,7 @@ impl Shared {
     /// Completes the request of `job`, which follows a [`SharedDownload`],
     /// with the response that the download gave. It takes no time worth a
     /// worker: the thread of the leading request, or the caller's, does it.
-    fn answer(&self, job: Job, outcome: Outcome) {
+    fn answer(self: &Arc<Self>, job: Job, outcome: Outcome) {
         let Some((job, cancelled)) = self.still_wanted(job) else {
             return;
         };
@@ -443,6 +460,7 @@ impl Shared {
             id,
             client,
             owner,
+            generation,
             request,
             ..
         } = job;
@@ -483,6 +501,7 @@ impl Shared {
             reservation: None,
             timing: None,
             followed: true,
+            prepared: None,
         };
         if let Some(incoming) = &request.incoming {
             completion.result = Ok(response);
@@ -499,7 +518,7 @@ impl Shared {
         if completion.result.is_ok() {
             completion.reservation = reservation;
         }
-        self.complete_request(&owner, completion);
+        self.prepare_and_complete(owner, completion, request.prepare, generation);
     }
 
     /// Completes a request whose body was to arrive in parts, `incoming`, but is
@@ -525,16 +544,21 @@ impl Shared {
     /// `job` if somebody waits for its completion, and whether it was
     /// cancelled. Else the job is over.
     fn still_wanted(&self, job: Job) -> Option<(Job, bool)> {
-        if matches!(job.owner, Owner::Loader)
-            && (self.shutdown.load(Ordering::Relaxed)
-                || job.generation != self.generation.load(Ordering::Relaxed))
-        {
+        if !self.is_wanted(&job.owner, job.generation) {
             let _ = self.finish(job.id);
             self.unsent.fetch_sub(1, Ordering::Release);
             return None;
         }
         let cancelled = self.states().get(&job.id) == Some(&JobState::Cancelled);
         Some((job, cancelled))
+    }
+
+    /// False if nobody waits for a request of `owner` from `generation`: the loader
+    /// went, or it cancelled its requests.
+    fn is_wanted(&self, owner: &Owner, generation: u64) -> bool {
+        !matches!(owner, Owner::Loader)
+            || !(self.shutdown.load(Ordering::Relaxed)
+                || generation != self.generation.load(Ordering::Relaxed))
     }
 
     /// The request with `share` ended without a response: if others follow
@@ -816,6 +840,7 @@ impl Loader {
             api: Pool::new(PoolKind::Api),
             navigations: Pool::new(PoolKind::Navigation),
             navigation_start: Once::new(),
+            preparing: PreparePool::default(),
             api_start: Once::new(),
             next_id: AtomicU64::new(1),
             next_handle_id: AtomicU64::new(FIRST_HANDLE_ID),
@@ -929,6 +954,7 @@ impl Loader {
         if client == NO_CLIENT {
             return 0;
         }
+        self.shared.preparing.cancel_client(client);
         let ids = self.shared.requests_of(client);
         let mut states = self.shared.states();
         let mut cancelled = 0;
@@ -1107,6 +1133,8 @@ impl Drop for Loader {
         // when handles are left.
         self.shared.page.close();
         self.shared.api.close();
+        self.shared.navigations.close();
+        self.shared.preparing.close();
     }
 }
 
@@ -1312,6 +1340,7 @@ impl Worker {
             reservation: None,
             timing: Some(Box::new(trace.timing(begun, None))),
             followed: false,
+            prepared: None,
         };
         self.shared.complete_request(owner, completion);
         let allowed = trace.allowed;
@@ -1419,6 +1448,7 @@ impl Worker {
                         .timing(begun, Some(fetched.response.body.len() as u64)),
                 )),
                 followed: false,
+                prepared: None,
                 id,
                 client,
                 late: claim.and_then(|claim| claim.lateness(fetched.response.body.len())),
@@ -1476,6 +1506,7 @@ impl Worker {
             let integrity = request.integrity.clone();
             let url = integrity.is_some().then(|| request.url.clone());
             let incoming = request.incoming.clone();
+            let prepare = request.prepare.clone();
             if started
                 && integrity.is_none()
                 && let Some(incoming) = &incoming
@@ -1511,7 +1542,9 @@ impl Worker {
             let state = self.shared.finish(id);
             match &incoming {
                 Some(incoming) => self.shared.complete_whole(&owner, completion, incoming),
-                None => self.shared.complete_request(&owner, completion),
+                None => self
+                    .shared
+                    .prepare_and_complete(owner, completion, prepare, generation),
             }
             for (job, outcome) in followers {
                 self.shared.answer(job, outcome);

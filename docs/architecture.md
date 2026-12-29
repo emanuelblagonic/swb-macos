@@ -428,7 +428,10 @@ rasterization.
   The GPU process exits when the browser's end of its control socket
   closes, also when the browser is killed.
 - `net` runs fetches on a pool of worker threads. Results return to the engine
-  through a channel. The engine processes them when it is polled. The
+  through a channel. The engine processes them when it is polled. A request can
+  name work with its response (`Request::prepare`, `net/src/loader/prepare.rs`),
+  which up to 4 more threads do before the result returns: a page in a window
+  has its images decoded there (`engine/src/image_decode.rs`, ADR 0188). The
   workers share the cookie jar (a mutex). The requests of a script's
   `fetch()` calls run on a second pool of 8 workers (`Loader::start_api`), so
   that a server that never answers cannot hold the page's own loads. A
@@ -606,7 +609,8 @@ rasterization.
 - The GUI shell runs the window event loop on the main thread and calls the
   engine. Network completions wake the event loop. After each batch of
   window events it calls `Page::pump` (the page's event loop: network
-  completions and the due tasks of the document's scripts) and waits with
+  completions, about 8 ms of them in one turn, and the due tasks of the
+  document's scripts) and waits with
   `ControlFlow::WaitUntil` until the next task is due, or for input; it
   never busy-waits. Pointer moves are coalesced (`gui/input_batch.rs`): the
   page sees the last move of a batch, before the next press, key, wheel or

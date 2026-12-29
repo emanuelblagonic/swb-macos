@@ -165,3 +165,61 @@ fn a_runtime_at_the_heap_limit_is_dropped_and_the_page_stays() {
         );
     });
 }
+
+/// The listener of each image takes 4 ms (the site has no images, so it is that of `error`).
+/// All 30 responses are there at once: a page in a window handles a few in each turn and wants the next turn now, so that it can draw
+/// between them.
+#[test]
+fn responses_that_take_long_share_the_turns_of_a_window() {
+    on_page_thread(|| {
+        let mut site = TestSite::default();
+        site.pages
+            .insert(URL.to_owned(), "<!DOCTYPE html><title>a</title>".to_owned());
+        let site = Arc::new(site);
+        let fetcher = Arc::clone(&site) as Arc<dyn Fetcher>;
+        let mut page = new_page(fetcher, 2, Size::new(600.0, 400.0));
+        page.set_javascript(true);
+        page.set_paints_frames(true);
+        page.navigate(Url::parse(URL).unwrap());
+        finish_loading(&mut page, Duration::from_secs(20));
+        let script = "window.n = 0;
+            for (let i = 0; i < 30; i++) {
+                const image = new Image();
+                image.onerror = () => {
+                    const end = performance.now() + 4;
+                    while (performance.now() < end);
+                    n++;
+                };
+                image.src = `/${i}.png`;
+            }
+            0";
+        assert_eq!(value(&mut page, script), "0");
+        let started = Instant::now();
+        while site.requests().len() < 31 && started.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        let count = |page: &mut Page| value(page, "n").parse::<usize>().unwrap();
+        let mut done = count(&mut page);
+        let mut turns = 0;
+        let started = Instant::now();
+        while done < 30 && started.elapsed() < Duration::from_secs(10) {
+            // As the window does: it looks at the network for each response, then it pumps.
+            for _ in 0..30 {
+                page.process_network();
+            }
+            let next = page.pump().next;
+            let now = count(&mut page);
+            assert!(now <= done + 3, "{} responses in a turn", now - done);
+            if page.network_behind() {
+                assert!(next.is_some_and(|next| next <= Instant::now()));
+            }
+            done = now;
+            turns += 1;
+        }
+        assert_eq!(done, 30);
+        assert!(turns >= 10, "{turns} turns");
+        page.pump();
+        assert!(!page.network_behind());
+    });
+}

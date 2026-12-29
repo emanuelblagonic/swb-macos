@@ -353,6 +353,7 @@ pub(crate) fn preflight_request(request: &Request) -> Request {
         partition: None,
         event_stream: false,
         head_seen: None,
+        prepare: None,
     }
 }
 
