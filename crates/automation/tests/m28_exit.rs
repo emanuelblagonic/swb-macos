@@ -1,5 +1,5 @@
-//! M28 step 10, the exit test: each of the 10 works items of M28 (`docs/roadmap.md`, "M28: CSS
-//! and rendering", "M28 plan", and the sections "M28 step N: results") against its tests, one
+//! M28 step 10, the exit test: each of the 10 works items of M28 (`docs/milestone-records.md`,
+//! "M28", "M28 plan", and the sections "M28 step N: results") against its tests, one
 //! module per item, with the verdict of the item. A module starts with the map: the tests, the
 //! probe files and cases with the answer files, the tool runs (with the step that ran them and
 //! the numbers), the hostile cases, the departures with their backlog lines, and what no test
@@ -1237,7 +1237,7 @@ mod guards {
         }
         assert_eq!(
             total, 1258,
-            "the cases of the 8 probe files of M28 at e3cc702d (the count of the roadmap)"
+            "the cases of the 8 probe files of M28 at e3cc702d (the count of the M28 exit results)"
         );
         let expected: BTreeSet<&str> = probes::FILES.iter().copied().collect();
         for file in expected.difference(&mapped) {

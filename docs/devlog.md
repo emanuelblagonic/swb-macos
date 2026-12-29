@@ -4,6 +4,17 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 accepted; the M28 records
+
+- The owner accepted M28 and the seven decisions of its review as
+  recommended. The M28 plan and step results move from the roadmap to the
+  milestone records ("M28", the text of 3e6b76ec); the roadmap keeps a
+  summary. `m28_exit.rs` cites the milestone records.
+- Next: before M29, an analysis of where the time of a milestone goes
+  (M28: about 590 minutes of implementer sessions, more than half of it
+  in builds, tests and waits for them), with the owner. M29 (multi-column
+  layout) is planned after it.
+
 ## 2026-12-29: M28 exit test; M28 done
 
 - `m28_exit.rs`: the verdicts of the 10 works items with their maps and
