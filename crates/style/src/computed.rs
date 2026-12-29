@@ -29,10 +29,10 @@ use crate::values::{
     VerticalAlign, Visibility, WhiteSpace, WordBreak, ZIndex,
 };
 use crate::values::{
-    BoxOrient, BoxShadow, ClipRect, CornerShape, FontSmoothing, FontVariantLigatures,
-    FontVariantNumeric, InterpolateSize, Isolation, LegacyBox, LineBreak, OverflowAnchor,
-    OverscrollBehavior, Rotate, Scale, TextShadow, TextSizeAdjust, TransformFunction,
-    TransformOrigin, Translate,
+    BackfaceVisibility, BoxOrient, BoxShadow, ClipRect, CornerShape, FontSmoothing,
+    FontVariantLigatures, FontVariantNumeric, InterpolateSize, Isolation, LegacyBox, LineBreak,
+    OverflowAnchor, OverscrollBehavior, Rotate, Scale, TextShadow, TextSizeAdjust,
+    TransformFunction, TransformOrigin, TransformStyle, Translate,
 };
 
 /// What a style with values of the effects of scripts is without them
@@ -1034,11 +1034,72 @@ impl ComputedStyle {
     /// (also an identity value: it still makes a stacking context and a
     /// containing block). Transforms do not apply to inline boxes (only to
     /// block-level and atomic boxes); layout and paint check that.
+    #[inline]
     pub fn has_transform(&self) -> bool {
         !self.transform.is_empty()
             || self.translate.is_some()
             || self.rotate.is_some()
             || self.scale.is_some()
+    }
+
+    /// The `perspective` in px, if it is not `none`.
+    #[inline]
+    pub fn perspective(&self) -> Option<f32> {
+        self.inert.as_deref().and_then(|i| i.perspective)
+    }
+
+    /// The `perspective-origin` in a border box of `width` x `height` px,
+    /// from its top left corner.
+    pub fn perspective_origin(&self, width: f32, height: f32) -> (f32, f32) {
+        let origin = self
+            .inert
+            .as_deref()
+            .and_then(|i| i.perspective_origin.as_ref());
+        let at = |i: usize, size: f32| {
+            origin.map_or(size / 2.0, |o| {
+                let offset = o[i].offset.resolve(size);
+                if o[i].from_end { size - offset } else { offset }
+            })
+        };
+        (at(0, width), at(1, height))
+    }
+
+    /// True for `transform-style: preserve-3d` (the used value can be
+    /// `flat`: `preserves_3d` of `swb-layout`).
+    #[inline]
+    pub fn has_preserve_3d(&self) -> bool {
+        // Most styles have no record: no look at the initial one.
+        self.rare
+            .as_ref()
+            .is_some_and(|r| r.transform_style == TransformStyle::Preserve3d)
+    }
+
+    /// True for `backface-visibility: hidden`.
+    #[inline]
+    pub fn hides_back(&self) -> bool {
+        self.rare
+            .as_ref()
+            .is_some_and(|r| r.backface_visibility == BackfaceVisibility::Hidden)
+    }
+
+    /// True if a property of CSS Transforms makes the box the containing
+    /// block of its absolutely positioned and fixed descendants and a
+    /// stacking context: a transform, `perspective`, or `transform-style:
+    /// preserve-3d` (CSS Transforms 2 §4 and §5; measured in Chromium 148,
+    /// `backface-visibility` does neither).
+    #[inline]
+    pub fn is_transform_containing_block(&self) -> bool {
+        self.has_transform()
+            // Most styles have neither record.
+            || ((self.inert.is_some() || self.rare.is_some())
+                && (self.perspective().is_some() || self.has_preserve_3d()))
+    }
+
+    /// True if the transform needs a 4 x 4 matrix also without a
+    /// `perspective` or a 3D context around the box. (A `rotate` around
+    /// another axis does not: its projection is a 2D matrix.)
+    pub fn has_3d_functions(&self) -> bool {
+        self.transform_origin.z != 0.0 || self.transform.iter().any(TransformFunction::is_3d)
     }
 }
 

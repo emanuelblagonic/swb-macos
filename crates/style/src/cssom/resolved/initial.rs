@@ -48,7 +48,6 @@ static INITIAL: &[(&str, &str)] = &[
     ("-webkit-user-drag", "auto"),
     ("-webkit-writing-mode", "horizontal-tb"),
     ("accent-color", "auto"),
-    ("backface-visibility", "visible"),
     ("baseline-source", "auto"),
     ("box-decoration-break", "slice"),
     ("caret-animation", "auto"),
@@ -103,7 +102,6 @@ static INITIAL: &[(&str, &str)] = &[
     ("text-orientation", "mixed"),
     ("text-spacing-trim", "normal"),
     ("transform-box", "view-box"),
-    ("transform-style", "flat"),
     ("writing-mode", "horizontal-tb"),
     ("zoom", "1"),
 ];

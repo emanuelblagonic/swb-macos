@@ -18,7 +18,12 @@
 //!   interpolates as one matrix, written `matrix3d(...)`. A rest with a
 //!   percentage needs the reference box: the pair is discrete.
 //!
-//! The model has no 3D transforms: a list with a 3D function is discrete.
+//! - The 3D functions `translateZ()`, `scaleZ()`, `rotateX()`, `rotateY()`,
+//!   `rotateZ()` and `perspective()` pair with the same name and keep it
+//!   (`rotateX(45deg)`, measured in `i-transition-and-registered` of
+//!   `tools/probes/transforms-3d.json`); the other 3D functions
+//!   (`translate3d()`, `scale3d()`, `rotate3d()`, `matrix3d()`) are not
+//!   modelled, and a list with one of them is discrete.
 
 use swb_css::ComponentValue;
 
@@ -42,11 +47,17 @@ enum Kind {
     SkewX,
     SkewY,
     Matrix,
+    TranslateZ,
+    ScaleZ,
+    RotateX,
+    RotateY,
+    RotateZ,
+    Perspective,
 }
 
 impl Kind {
     /// The kind of function `name`; `None` for a function that swb does not
-    /// model (the 3D ones).
+    /// model (`translate3d()`, `scale3d()`, `rotate3d()`, `matrix3d()`).
     fn of(name: &str) -> Option<Kind> {
         Some(match name.to_ascii_lowercase().as_str() {
             "translate" => Kind::Translate,
@@ -60,6 +71,12 @@ impl Kind {
             "skewx" => Kind::SkewX,
             "skewy" => Kind::SkewY,
             "matrix" => Kind::Matrix,
+            "translatez" => Kind::TranslateZ,
+            "scalez" => Kind::ScaleZ,
+            "rotatex" => Kind::RotateX,
+            "rotatey" => Kind::RotateY,
+            "rotatez" => Kind::RotateZ,
+            "perspective" => Kind::Perspective,
             _ => return None,
         })
     }
@@ -151,28 +168,8 @@ fn rest(a: &[Item], b: &[Item], p: f64) -> Option<String> {
         let list: Vec<TransformFunction> = items.iter().map(|i| i.1.clone()).collect();
         transform::list_matrix(&list, None)
     };
-    let [a, b, c, d, e, f] =
-        transform::interpolate_matrices(&matrix(a)?, &matrix(b)?, p).map(|v| number(to_f32(v)));
-    let zero = "0".to_owned();
-    let one = "1".to_owned();
-    let cells = [
-        a,
-        b,
-        zero.clone(),
-        zero.clone(),
-        c,
-        d,
-        zero.clone(),
-        zero.clone(),
-        zero.clone(),
-        zero.clone(),
-        one.clone(),
-        zero.clone(),
-        e,
-        f,
-        zero,
-        one,
-    ];
+    let m = transform::mix_matrices(&matrix(a)?, &matrix(b)?, p);
+    let cells: Vec<String> = m.0.iter().map(|v| number(to_f32(*v))).collect();
     Some(format!("matrix3d({})", cells.join(", ")))
 }
 
@@ -210,6 +207,20 @@ fn function_text(kind: Kind, f: &TransformFunction) -> Option<String> {
         (Kind::Skew, T::Skew(x, y)) => format!("skew({}deg, {}deg)", number(*x), number(*y)),
         (Kind::SkewX, T::Skew(x, _)) => format!("skewX({}deg)", number(*x)),
         (Kind::SkewY, T::Skew(_, y)) => format!("skewY({}deg)", number(*y)),
+        (Kind::TranslateZ, T::Translate3d(_, _, z)) => format!("translateZ({}px)", number(*z)),
+        (Kind::TranslateZ, T::Translate(..)) => "translateZ(0px)".to_owned(),
+        (Kind::ScaleZ, T::Scale3d([_, _, z])) => format!("scaleZ({})", number(*z)),
+        (Kind::ScaleZ, T::Scale(..)) => "scaleZ(1)".to_owned(),
+        (Kind::RotateX | Kind::RotateY | Kind::RotateZ, T::Rotate3d(_, a) | T::Rotate(a)) => {
+            let axis = match kind {
+                Kind::RotateX => "X",
+                Kind::RotateY => "Y",
+                _ => "Z",
+            };
+            format!("rotate{axis}({}deg)", number(*a))
+        }
+        (Kind::Perspective, T::Perspective(Some(d))) => format!("perspective({}px)", number(*d)),
+        (Kind::Perspective, T::Perspective(None)) => "perspective(none)".to_owned(),
         _ => return None,
     })
 }

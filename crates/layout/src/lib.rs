@@ -98,7 +98,7 @@ pub use paint_restyle::Unsupported;
 pub use positioned::{
     Ancestry, GroupTransform, Placeholder, StickyCache, StickyConstraints, clip_property_area,
     forms_stacking_context, has_transform, is_absolute_containing_block, is_fixed_containing_block,
-    transform_matrix,
+    makes_transform_context, preserves_3d, transform_matrix,
 };
 pub use replaced::{DEFAULT_OBJECT_SIZE, NaturalSize};
 pub use scroll::{

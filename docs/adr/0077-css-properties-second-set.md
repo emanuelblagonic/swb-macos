@@ -1,12 +1,15 @@
 # ADR 0077: The second set of CSS properties
 
-- Status: accepted (M28 step 4: section 1; step 5: sections 2 to 9; step 6: section 10; later steps add their sections)
+- Status: accepted (M28 step 4: section 1; step 5: sections 2 to 9; step 6: section 10; step 7: section 11; later steps add their sections)
 - Date: 2026-12-29
 - Applies to: `crates/layout/src/aspect.rs`, `block.rs`, `control.rs`, `flex.rs`, `grid/mod.rs`,
   `positioned.rs` (section 1); `crates/style/src/properties/rare.rs`, `values/quotes.rs`,
   `counters.rs`, `crates/layout/src/inline/lines.rs`, `crates/paint/src/display_list/builder.rs`,
   `scroll_indicator.rs` (sections 2 to 9); `crates/style/src/properties/border_image.rs`,
-  `values/border_image.rs`, `crates/paint/src/border_image.rs`, `raster/border_image.rs` (section 10)
+  `values/border_image.rs`, `crates/paint/src/border_image.rs`, `raster/border_image.rs` (section 10);
+  `crates/style/src/values/matrix4.rs`, `values/transform.rs`, `properties/transform.rs`,
+  `animation/interpolate/transform.rs`, `crates/layout/src/geom.rs`, `positioned.rs`, `fragment.rs`,
+  `scroll.rs`, `crates/paint/src/display_list/builder.rs`, `raster/transform_layer.rs` (section 11)
 - Source of the design: the swb-macos fork (CONTRIBUTORS.md), commit `dc4c69c2` (the layout part),
   as at `71049cec`. The values are those of Chromium 148 on Linux, not the fork's (Chrome 159 on
   macOS).
@@ -281,6 +284,80 @@ the surface that the raster already bounds. Hostile cases
 (`tools/swbtools/hostile_cases/border_image.py`): slices of 0 and 1e9, widths of 1e9 and 0.0001
 px, a 1 px image on a box of 30,000 px, 10,000 gradients, an outset of 1e6 px.
 
+### 11. 3D transforms (step 7)
+
+Amends ADR 0016 ("Not supported": 3D transforms and `perspective`). The design is the fork's (its
+ADR 0175 section 4, commit `e03fbc72`); the values come from `tools/probes/transforms-3d.json`
+(38 cases, three equal runs in Chromium 148): the grammar and `getComputedStyle` of every 3D
+function, of the 3D forms of `translate`, `rotate` and `scale`, of `perspective`,
+`perspective-origin`, `transform-style`, `backface-visibility` and the z part of
+`transform-origin` (122 values); 50 rectangles and hits of boxes in 3D (the fork's cases,
+measured again); 29 cases of pixels (planes in depth order, flipped cards, cubes at the scales
+1, 1.25 and 2, nested contexts, a plane partly behind the eye, the properties that flatten);
+46 values between 3D transforms and 2 of a transition and a registered list (the cases
+`i-interpolation` and `i-transition-and-registered`); `DOMMatrix` with 3D strings. `crates/engine/tests/transforms_3d.rs` checks every row.
+
+**Style.** `TransformFunction` has the 3D functions (`Translate3d`, `Scale3d`, `Rotate3d`,
+`Perspective`, `Matrix3d`); each gives a 4 x 4 matrix (`values/matrix4.rs`, `Matrix4`, in the
+order of `matrix3d()`). A 3D function without a 3D effect computes to the 2D one
+(`translateZ(0)`, `scale3d(x, y, 1)`, `rotate3d(0, 0, z, a)` with z > 0), so the common ways to get
+a layer cost nothing more. `transform-origin` has a z offset. `getComputedStyle` writes
+`matrix3d(...)` when the product is not 2D, else `matrix(...)`, as Chromium does.
+`transform-style` and `backface-visibility` are properties of `RareStyle` (section 2) and leave
+the initial-value table of M25 and the keyword table of M26; `-webkit-transform-style` and
+`-webkit-backface-visibility` are their aliases. `perspective` and `perspective-origin` stay in
+the inert record (`properties/inert.rs`), which layout reads now. `element.style` writes the
+individual properties in Chromium's form (`rotate: z 45deg` is `45deg`, `1 0 0 0deg` is
+`x 0deg`, `translate: 10px 20px 0` is `10px 20px`, `scale: 50% 2 1` is `0.5 2`) and a percentage
+of `scale3d()` and `scaleZ()` as a number.
+
+**Interpolation** (CSS Transforms 2 §13 to §16). A 2D function and its 3D form are one primitive;
+two rotations about different axes go over the sphere (quaternions), unless one angle is 0;
+`perspective()` interpolates the reciprocals of the distances; two matrices of which one is 3D
+use the 4 x 4 decomposition (`Matrix4::interpolate`), or flip at 0.5 when one is singular. The
+individual `rotate` uses the same rule. `perspective` and `perspective-origin` interpolate (a
+length and a position). A registered `<transform-list>` pairs `translateZ()`, `scaleZ()`,
+`rotateX()`, `rotateY()`, `rotateZ()` and `perspective()` by name. The Web Animations of step 3
+and the CSS transitions use the same code.
+
+**Layout and geometry.** `swb_layout::Matrix` is projective (3 x 3: the entries `g`, `h`, `i` of
+w); an affine matrix keeps `g = h = 0`, `i = 1` and the code paths that it had (`is_affine`;
+products, inverses and bounds of affine matrices do what they did). A box is flattened (the z row
+and column dropped, `project`) where the specification says: each box that is not in a 3D space
+of its parent. `Ancestry` carries the `perspective` of the parent (the distance and the eye at
+`perspective-origin`) and, for a box that preserves 3D (`preserves_3d`: `transform-style:
+preserve-3d` without a grouping property: `overflow` other than `visible`, opacity, a filter, a
+blend mode, `isolation`, a mask, `clip-path`, `clip`, paint containment), the transform of its
+space. A child with a transform, `preserve-3d` or `backface-visibility: hidden` in such a space is
+a *plane*: its transform group holds the whole transform to the coordinates around the context.
+`getBoundingClientRect()`, `getClientRects()` and `elementFromPoint()` use the projected boxes;
+the part of a box behind the eye (w <= 0) is cut in bounds (`map_visible`) and takes no hits
+(`apply_visible`); `getBoundingClientRect()` counts the image of that part as Chromium does. The
+scrollable overflow of a container and of the document projects a child with the parent's
+`perspective` (as Chromium; the fork left it out). `perspective` and `preserve-3d` make a stacking
+context and a containing block of absolutely positioned and fixed boxes; `backface-visibility`
+does neither (measured).
+
+**Paint.** The planes of a 3D context are collected by their stacking context and painted in the
+order of the depth of their centres (`sort_planes`, stable: planes at one depth keep their paint
+order; negative `z-index` first), hit testing in the reverse order. `backface-visibility: hidden`
+drops a plane that shows its back (`Matrix4::shows_back`). A transform group with a perspective
+is a layer rasterized at its largest scale (at least the device scale) and drawn with an inverse
+mapping: each device pixel takes the bilinear value of the layer at the point that it shows, with
+an anti-aliased edge from the distance to the group's bounds in device px (`draw_projected`). A
+perspective group is not composited (its scale depends on the place) and, after a scroll that
+moves the pixels (ADR 0075), it is damage whole (`scroll_oracle.rs`,
+`script_scrolls_of_3d_transforms`: a flipped card, a cube and a plane in a perspective that the
+viewport cuts, at the scales 1, 1.25 and 2; every frame equals a full render).
+
+**Limits.** A matrix that is not finite maps the box to a point (it paints nothing and takes no
+hits); `perspective()` below 1 px counts as 1 px; the layer scale of a perspective group is at
+most 16 times the device scale near the eye (`max_scale_in`) and stays in the layer limits of
+the transform layers. Hostile cases (`tools/swbtools/hostile_cases/transforms_3d.py`):
+`preserve-3d` nested 1,000 deep, 10,000 planes in one context, `matrix3d()` with huge, tiny and
+singular entries, `perspective: 1px` and `0.0001px` with planes through the eye, a 3D animation on
+1,000 elements.
+
 ### Departures
 
 Differences that stay (reasons and numbers: the tables in the tests):
@@ -326,6 +403,13 @@ Differences that stay (reasons and numbers: the tables in the tests):
   `border-image: initial` into `border` (3 rows). Bilinear samples of a scaled image differ from
   Chromium's by up to 8 levels at the edges of the source pixels; the test compares the colors
   of the picture within that and skips points that are no color of the picture.
+- Step 7 (`transforms_3d.rs`, `DEPARTURES` and `OTHER_DEPARTURES`): planes of a 3D context that
+  cross are not split; the order comes from their centres (the specification splits them).
+  Paint containment flattens a 3D space, as the specification says (CSS Transforms 2 section
+  7.1); Chromium 148 keeps it (1 row, 256 points of `px-card-contain-paint`).
+  `content-visibility: hidden | auto` and `contain: paint` force a flat context in swb, for the
+  same reason. The edges of planes at the scale 1.25 (2 of 316 points) and near the eye (3 of
+  900 points) differ in one anti-aliased edge pixel each, by up to 96 levels of a channel. A sticky box in a 3D space is not a plane.
 
 ### Limits
 

@@ -528,7 +528,7 @@ impl Rasterizer<'_> {
                 let fixed_visible =
                     fixed_bounds.is_some_and(|f| self.can_show(&f.translate(self.fixed_origin)));
                 let visible =
-                    m.is_finite() && (self.can_show(&m.map_rect(bounds)) || fixed_visible);
+                    m.is_finite() && (self.can_show(&m.map_visible(bounds)) || fixed_visible);
                 if visible && self.enter_group() {
                     if m.is_translation() {
                         let saved = self.translation;

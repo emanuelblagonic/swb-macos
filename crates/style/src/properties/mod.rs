@@ -322,6 +322,8 @@ fn longhand_alias(name: &str) -> Option<LonghandId> {
         "-webkit-perspective" => L::Perspective,
         "-webkit-print-color-adjust" => L::PrintColorAdjust,
         "-webkit-perspective-origin" => L::PerspectiveOrigin,
+        "-webkit-transform-style" => L::TransformStyle,
+        "-webkit-backface-visibility" => L::BackfaceVisibility,
         "-webkit-animation-name" => L::AnimationName,
         "-webkit-animation-duration" => L::AnimationDuration,
         "-webkit-animation-timing-function" => L::AnimationTimingFunction,
@@ -1648,7 +1650,8 @@ mod tests {
             s.transform_origin,
             TransformOrigin {
                 x: LengthPercentage::Percent(1.0),
-                y: LengthPercentage::Px(20.0)
+                y: LengthPercentage::Px(20.0),
+                z: 0.0
             }
         );
         assert_eq!(
@@ -1663,7 +1666,8 @@ mod tests {
         assert!(style("-webkit-transform: scale(2)").has_transform());
         assert!(!style("transform: none").has_transform());
         assert!(style("transform: translateZ(0)").has_transform());
-        assert!(!valid("transform", "rotateY(10deg)"));
+        assert!(valid("transform", "rotateY(10deg)"));
+        assert!(!valid("transform", "rotateY(10px)"));
     }
 
     #[test]

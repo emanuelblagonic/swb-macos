@@ -268,3 +268,20 @@ fn nested_details_open_independently() {
     click(&mut page, "s");
     assert!(!is_open(&page, "d") && is_open(&page, "d2"));
 }
+
+/// A box that crosses the eye plane under a `perspective` parent (M28 step 7): the bounds of
+/// the default summary hold its visible part (x > 300 here), not the mirrored image of the part
+/// behind the eye (x < 300). A click on the visible part toggles the `details`; a click on the
+/// mirrored image does not.
+#[test]
+fn the_default_summary_of_a_box_that_crosses_the_eye_plane_takes_visible_clicks() {
+    let (mut page, _) = open(
+        "<div style='perspective:100px;perspective-origin:300px 0'>\
+         <details id=d style='margin-left:300px;width:400px;transform:rotateY(-60deg);\
+         transform-origin:0 0'><p>x</p></details></div>",
+    );
+    page.click(250.0, 10.0);
+    assert!(!is_open(&page, "d"));
+    page.click(400.0, 10.0);
+    assert!(is_open(&page, "d"));
+}

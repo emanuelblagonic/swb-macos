@@ -274,7 +274,7 @@ impl Scrollers {
                 && let Some(node) = b.scroll_node()
                 && wanted.contains(&node)
             {
-                ports.insert(node, matrix.map_rect(&rect.inset(&b.border)));
+                ports.insert(node, matrix.map_visible(&rect.inset(&b.border)));
             }
         });
         ports

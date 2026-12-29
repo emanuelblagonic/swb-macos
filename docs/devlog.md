@@ -4,6 +4,18 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 step 7, 3D transforms
+
+- 3D transforms from the fork's e03fbc72 (ADR 0077 section 11): the
+  fragment tree's matrix is projective; planes of a 3D context paint by
+  depth; perspective layers are drawn with an inverse mapping.
+- Changed from the fork after measuring Chromium 148: the scrollable
+  overflow uses the parent's perspective, the edges of projected layers
+  are anti-aliased from the group's bounds.
+- The review found sites that still mapped boxes with the full map; for a
+  box across the eye plane that gave the mirrored image only, so clicks
+  on its visible part missed. Each site now has a test.
+
 ## 2026-12-29: M28 step 6, `border-image`
 
 - `border-image` from the fork's e03fbc72 (ADR 0077 section 10), with the

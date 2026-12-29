@@ -496,7 +496,28 @@ fn interpolate_typed(
         L::TransformOrigin => {
             let x = lp(&a.transform_origin.x, &b.transform_origin.x, p, false);
             let y = lp(&a.transform_origin.y, &b.transform_origin.y, p, false);
-            s.transform_origin = crate::values::TransformOrigin { x, y };
+            let z = lerp(a.transform_origin.z, b.transform_origin.z, p);
+            s.transform_origin = crate::values::TransformOrigin { x, y, z };
+            true
+        }
+        L::Perspective => {
+            let (Some(x), Some(y)) = (a.perspective(), b.perspective()) else {
+                return false;
+            };
+            crate::properties::inert::set_perspective(s, Some(lerp(x, y, p).max(0.0)));
+            true
+        }
+        L::PerspectiveOrigin => {
+            let origin = |style: &ComputedStyle| {
+                style
+                    .inert
+                    .as_deref()
+                    .and_then(|i| i.perspective_origin.clone())
+                    .unwrap_or([PositionComponent::CENTER, PositionComponent::CENTER])
+            };
+            let (x, y) = (origin(a), origin(b));
+            let mixed = [position(&x[0], &y[0], p), position(&x[1], &y[1], p)];
+            crate::properties::inert::set_perspective_origin(s, mixed);
             true
         }
         L::ObjectPosition => {

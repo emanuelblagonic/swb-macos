@@ -137,7 +137,7 @@ impl Rasterizer<'_> {
         // The work of a transform layer of this size.
         let covered = self.visible_area().map_or(0, |visible| {
             to_device
-                .map_rect(&bounds)
+                .map_visible(&bounds)
                 .intersection(&visible)
                 .map_or(0, |r| (r.width as u64).saturating_mul(r.height as u64))
         });

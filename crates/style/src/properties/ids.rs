@@ -29,7 +29,7 @@ use crate::animation::{Easing, FillMode, PlaybackDirection, Time};
 use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
 use crate::parse::image::SpecifiedImage;
 use crate::values::{
-    Alignment, Appearance, AspectRatio, BackgroundAttachment, BackgroundBox,
+    Alignment, Appearance, AspectRatio, BackfaceVisibility, BackgroundAttachment, BackgroundBox,
     BackgroundRepeatKeyword, BorderCollapse, BorderImageRepeat, BorderImageSlice, BorderStyle,
     BoxOrient, BoxSizing, BreakBetween, BreakInside, CaptionSide, Clear, Color, CompositeOperator,
     Contain, ContainerName, ContainerType, ContentVisibility, CornerShape, CounterList, Cursor,
@@ -43,8 +43,8 @@ use crate::values::{
     ShapeRendering, SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList,
     SpecifiedTrackSize, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast,
     TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextRendering,
-    TextSizeAdjust, TextTransform, TextWrapStyle, UnicodeBidi, UserSelect, VectorEffect,
-    Visibility, WordBreak, ZIndex,
+    TextSizeAdjust, TextTransform, TextWrapStyle, TransformStyle, UnicodeBidi, UserSelect,
+    VectorEffect, Visibility, WordBreak, ZIndex,
 };
 
 /// The computed value of one longhand alone ([`LonghandId::value_of`]):
@@ -575,6 +575,8 @@ longhands! {
     BreakBefore "break-before" reset rare break_before: BreakBetween;
     BreakAfter "break-after" reset rare break_after: BreakBetween;
     BreakInside "break-inside" reset rare break_inside: BreakInside;
+    BackfaceVisibility "backface-visibility" reset rare backface_visibility: BackfaceVisibility;
+    TransformStyle "transform-style" reset rare transform_style: TransformStyle;
     CaretColor "caret-color" inherited rare_inherited caret_color: Option<Color>;
     ScrollbarColor "scrollbar-color" inherited rare_inherited scrollbar_color: Option<[Color; 2]>;
     TextAlignLast "text-align-last" inherited rare_inherited text_align_last: TextAlignLast;

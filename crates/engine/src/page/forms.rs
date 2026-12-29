@@ -536,7 +536,7 @@ impl Page {
                     && b.node == Some(details)
                     && b.pseudo == Some(PseudoKind::DetailsSummary)
                 {
-                    inside |= matrix.map_rect(&rect).contains(point);
+                    inside |= matrix.map_visible(&rect).contains(point);
                 }
             },
         );

@@ -357,7 +357,7 @@ pub fn overlay_damage(old: &DisplayList, new: &DisplayList, shift: Shift, scale:
     let areas = |list: &DisplayList, dx: f32, dy: f32| -> Vec<Rect> {
         let map = Matrix::new(scale, 0.0, 0.0, scale, -dx, -dy);
         let bounds = list.items.iter().filter_map(DisplayItem::bounds);
-        bounds.map(|b| map.map_rect(&b)).collect()
+        bounds.map(|b| map.map_visible(&b)).collect()
     };
     let mut rects = areas(old, shift.dx as f32, shift.dy as f32);
     rects.extend(areas(new, 0.0, 0.0));
@@ -610,7 +610,7 @@ impl Walk<'_> {
                     return Group::Skip;
                 }
                 // The layer is resampled into the target.
-                let device = self.device(&inside).map_rect(bounds).outset(2.0);
+                let device = self.device(&inside).map_visible(bounds).outset(2.0);
                 match scrolled.part(&state, device) {
                     Part::Outside => Group::Skip,
                     Part::Inside | Part::Cut => Group::Whole,
@@ -657,7 +657,7 @@ impl Walk<'_> {
             }
             DisplayItem::PushMask { bounds, .. } => {
                 // The layers of a mask are images and gradients.
-                let device = self.device(&state).map_rect(bounds).outset(2.0);
+                let device = self.device(&state).map_visible(bounds).outset(2.0);
                 match scrolled.part(&state, device) {
                     Part::Outside => Group::Skip,
                     Part::Inside | Part::Cut => Group::Whole,
@@ -682,7 +682,7 @@ impl Walk<'_> {
         let kept = scrolled.kept(&state.cut);
         let s = scrolled.scale;
         let empty = |r: &Rect| r.width <= 0.0 || r.height <= 0.0;
-        let page = Some(self.device(state).map_rect(&bounds)).filter(|r| !empty(r));
+        let page = Some(self.device(state).map_visible(&bounds)).filter(|r| !empty(r));
         let fixed = Rect::new(fixed.x * s, fixed.y * s, fixed.width * s, fixed.height * s);
         let layer = |moved: Point| {
             let fixed = Some(fixed.translate(moved)).filter(|r| !empty(r));
@@ -718,7 +718,7 @@ impl Walk<'_> {
             return Group::Moves(inside);
         };
         let device = self.device(&state);
-        let part = scrolled.part(&state, device.map_rect(bounds).outset(1.0));
+        let part = scrolled.part(&state, device.map_visible(bounds).outset(1.0));
         if part == Part::Outside {
             return Group::Skip;
         }

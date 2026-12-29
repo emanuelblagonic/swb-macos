@@ -1001,7 +1001,7 @@ does and started on top of step 1's patch.
    (`style/src/properties/border_image.rs`, `values/border_image.rs`,
    `paint/src/border_image.rs`, `raster/border_image.rs`,
    `engine/tests/border_image.rs` with its data).
-7. Works item 7, `implementer-hard`. Fork: e03fbc72
+7. Works item 7 (done, results below), `implementer-hard`. Fork: e03fbc72
    (`style/src/values/matrix4.rs`, `properties/transform.rs`,
    `values/transform.rs`, `animation/interpolate/transform.rs`,
    `layout/src/geom.rs`, `fragment.rs`, `positioned.rs`,
@@ -1167,6 +1167,25 @@ does and started on top of step 1's patch.
 - Review: one must-fix (a lost match arm from my rebase onto step 5's fix
   round; the stacked tree did not compile); fixed, with a departure
   reason and references.
+
+### M28 step 7: results (2026-12-29)
+
+- 3D transforms (ADR 0077 section 11): the 3D functions and individual
+  properties, `perspective`, `perspective-origin`, `transform-style`,
+  `backface-visibility`, interpolation by decomposition; a projective
+  matrix in the fragment tree (affine matrices keep their paths), planes
+  painted by depth, the part behind the eye cut, perspective layers drawn
+  with an inverse mapping.
+- `transforms-3d.json`: 38 cases; departures: crossing planes are not
+  split, `contain: paint` and `content-visibility` flatten (as the
+  specification says; Chromium keeps the 3D context), 5 edge points. No
+  page fixture changes; the scroll oracle stays exact with 3D. Five
+  hostile cases: at most 0.35 s.
+- Pages without 3D: the display list build 0.015 to 0.03 ms slower
+  (backlog).
+- Review: no must-fix. Fixed: four hit-test and input sites used the
+  full projective map (a click on the visible part of a box across the
+  eye plane missed it), a point on the eye plane.
 
 ## M29: multi-column layout (planned)
 
@@ -1403,7 +1422,7 @@ findings to the area where they belong.
   inline boxes use the next containing block; text selection in transformed,
   stuck sticky and scrolled fixed boxes uses layout positions; rotated,
   skewed and scaled text is a resampled layer (glyph outlines would keep it
-  sharp); 3D transforms, `perspective`, `transform-box`; `will-change` and
+  sharp); `transform-box`; `will-change` and
   `contain` as containing blocks for fixed boxes. (M3; the paint order of
   non-positioned opacity groups is in its own item; `z-index` on static flex
   items is in the paint item)
@@ -1546,7 +1565,8 @@ findings to the area where they belong.
   them to a probe file before a change. (M8 6b review)
 - `style`: swb's parsers differ from Chromium's. Chromium accepts and swb
   rejects: hashless colors in quirks mode, `display: math`, `tab-size:
-  <length>`, `fill: context-fill`, `subgrid`, 3D transforms. swb accepts and
+  <length>`, `fill: context-fill`, `subgrid` (3D transforms: done in M28
+  step 7). swb accepts and
   Chromium rejects: `width: fit-content(10px)`, `position: -webkit-sticky`,
   `text-align: match-parent`. `font-tech()` is false in `@supports`. (M8
   CSSOM probe in feature 7a1)
@@ -1835,9 +1855,11 @@ findings to the area where they belong.
   `appendRule()`, `deleteRule()` or `findRule()`, and there is no
   `CSSKeyframeRule` (case `keyframes-rule-members` of
   `css-animations-3a.json` is in `NOT_IMPLEMENTED`). (M13 feature 3a)
-- Registered `<transform-list>`: a 3D function interpolates discretely, and
-  the registration rejects `matrix3d()` and `perspective()` (Chromium
-  accepts them). Number tokens of custom properties are written without an
+- Registered `<transform-list>`: a list with `translate3d()`, `scale3d()`,
+  `rotate3d()` or `matrix3d()` interpolates discretely (not measured in
+  Chromium; `translateZ()`, `scaleZ()`, `rotateX()`, `rotateY()`,
+  `rotateZ()` and `perspective()` pair by name since M28 step 7, and the
+  registration accepts every 3D function). Number tokens of custom properties are written without an
   exponent, so a tiny value differs from Chromium's text (`6.12323e-17`).
   (M13 feature 3a)
 - `getKeyframes()`: swb gives the specified values in its own property
@@ -4317,9 +4339,7 @@ findings to the area where they belong.
   swb in the first gap after the load (check on a target whether a page's
   idle work comes earlier than in Chromium). (M8 feature 8a2 and review)
 - `web`/`style`: `DOMQuad` and Chromium's `SVGMatrix`, `SVGPoint`,
-  `SVGTransform` interfaces are missing. `transform-style` and
-  `backface-visibility` (with `-webkit-`) could be inert properties in the
-  same record. Times do not accept `calc()` (Chromium: `calc(1s + 2s)` is
+  `SVGTransform` interfaces are missing. Times do not accept `calc()` (Chromium: `calc(1s + 2s)` is
   `calc(3s)`), timing functions do not accept `linear()`, and matrix strings
   do not accept `calc()`; names in `transition-property` are lower-cased
   only for the properties that swb knows (Chromium knows more). An explicit
@@ -6662,7 +6682,9 @@ findings to the area where they belong.
     built, then 1 of 3 and 8 of 10 alone, and 4 of 10 at the step 4 commit
     (the base) under the same load; M28 step 2 in `just
     check-media-no-asan` while two agents built, 1 of 3 alone; M28 step 3a
-    in the implementer's `cargo test -p swb-engine` under load; a test that
+    in the implementer's `cargo test -p swb-engine` under load; M28 step 7
+    in a run of `swb-engine` after a release build, then 0 of 4 alone under
+    `cargo test` at once and 4 of 5 and 3 of 3 a minute later; a test that
     waits for the abort's rejection instead of 30 ms of quiet would close
     it), `a_late_frame_document_ends_the_event_loop_wait_by_a_jump` (the
     assertion "no real waiting": the run took more than 4 s of real time
@@ -6752,9 +6774,9 @@ findings to the area where they belong.
     check` while two agents built, 3 of 3 alone; M27 step 3 the same, 10 of
     10 alone: it fails only beside the other test binaries; M27 step 5 the
     same, 3 of 3 alone; M27 step 6 the same, 3 of 3 alone; M27 step 7 the
-    same, 3 of 3 alone; M28 step 6 the same, 3 of 3 alone. It failed in 5
-    of the 7 full checks of M27, in 1 of the 8 of M28 so far, and once
-    before: since M27 step 2 the 28
+    same, 3 of 3 alone; M28 step 6 the same, 3 of 3 alone; M28 step 7 the
+    same, 2 of 3 alone under load. It failed in 5 of the 7 full checks of
+    M27, in 2 of the 9 of M28 so far, and once before: since M27 step 2 the 28
     WebSocket tests with real sockets run in the same test binary (not
     verified as the cause); the test asserts the bytes of three cache
     blocks after a close at 200,000 bytes, and a wait for the third block
@@ -6763,7 +6785,10 @@ findings to the area where they belong.
     the race never started, `Game.screen.race` undefined; passed alone 3 of
     3; four copies at once fail the same 3 tests in about 14 s, also at
     older commits; older than M19 step 4) and `race_game.rs` (script limits;
-    `real-keys-menu-letters` in M21 step 2). Probable cause: the game's boot
+    `real-keys-menu-letters` in M21 step 2; `real-keys-pause-and-quit` in
+    the `just check-media-no-asan` of M28 step 7 while an agent built: the
+    cars of the state at other places, 175 against 227; the same code
+    passed in `just check` and 1 of 1 alone). Probable cause: the game's boot
     tasks of 1 to 5 s reach the 5 s task limit (not verified); a retry as in
     `race_game.rs`, or a longer time limit for the test's page, would close
     it. `race_game.rs` also takes about 6 minutes of `just check` (each case

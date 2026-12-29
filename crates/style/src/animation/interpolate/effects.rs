@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use super::{Blend, color, lerp, lp, to_f32};
+use crate::values::matrix4::Quaternion;
 use crate::values::{
     BoxShadow, Color, DropShadow, Filter, FilterFunction, LengthPercentage, Rgba, Rotate, Scale,
     TextShadow, Translate,
@@ -31,20 +32,40 @@ pub(super) fn translate(a: Option<&Translate>, b: Option<&Translate>, p: Blend) 
     }
 }
 
-/// `rotate`: the angle, when both have the same axis (`none` takes the
-/// other's axis); rotations about different axes are discrete (swb has no
-/// 3D rotation): `None`.
+/// `rotate` (CSS Transforms 2 §16, "Interpolation of the individual transform
+/// properties"): the angle, when both have the same axis or one of the angles is 0 (`none` and
+/// a rotation by 0 take the other's axis); else the rotation goes the short way over the sphere
+/// (spherical interpolation of the quaternions, measured in Chromium 148). A sum of rotations
+/// about different axes is discrete: `None`.
 pub(super) fn rotate(a: Option<Rotate>, b: Option<Rotate>, p: Blend) -> Option<Rotate> {
-    let axis_a = a.map(|r| normalize(r.axis));
-    let axis_b = b.map(|r| normalize(r.axis));
+    let angle = |r: Option<Rotate>| r.map_or(0.0, |r| r.angle);
+    let turns = |r: Option<Rotate>| r.filter(|r| r.angle != 0.0);
+    let axis_a = turns(a).map(|r| normalize(r.axis));
+    let axis_b = turns(b).map(|r| normalize(r.axis));
     if let (Some(x), Some(y)) = (axis_a, axis_b)
         && !same_axis(x, y)
     {
-        return None;
+        let Blend::Between(progress) = p else {
+            return None;
+        };
+        let quaternion = |axis: [f32; 3], r: Option<Rotate>| {
+            Quaternion::of(axis.map(f64::from), f64::from(angle(r)))
+        };
+        let (axis, degrees) = quaternion(x, a)
+            .interpolate(quaternion(y, b), progress)
+            .axis_angle();
+        return Some(Rotate {
+            axis: axis.map(to_f32),
+            angle: to_f32(degrees),
+        });
     }
-    let angle = |r: Option<Rotate>| r.map_or(0.0, |r| r.angle);
+    let axis = turns(a)
+        .or(turns(b))
+        .or(a)
+        .or(b)
+        .map_or([0.0, 0.0, 1.0], |r| r.axis);
     Some(Rotate {
-        axis: a.or(b).map_or([0.0, 0.0, 1.0], |r| r.axis),
+        axis,
         angle: lerp(angle(a), angle(b), p),
     })
 }

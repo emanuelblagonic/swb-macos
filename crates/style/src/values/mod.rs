@@ -13,6 +13,7 @@ mod grid;
 mod keywords;
 mod length;
 mod mask;
+pub(crate) mod matrix4;
 mod quotes;
 mod radial;
 mod shape;
@@ -42,6 +43,7 @@ pub use length::{
     take_container_units_read,
 };
 pub use mask::{CompositeOperator, MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode};
+pub use matrix4::Matrix4;
 pub use quotes::{QuoteLang, Quotes};
 pub use radial::{GradientItem, RadialExtent, RadialGradient, RadialShape, RadialSize};
 pub use shape::{

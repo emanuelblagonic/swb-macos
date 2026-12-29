@@ -55,7 +55,7 @@ use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_style::{
-    Alignment, ComputedStyle, FlexWrap, LengthPercentageOrAuto, Position, PseudoKind,
+    Alignment, ComputedStyle, FlexWrap, LengthPercentageOrAuto, Matrix4, Position, PseudoKind,
     Size as StyleSize, TransformFunction,
 };
 
@@ -194,8 +194,43 @@ pub(crate) fn add_placeholders(
 /// True if the box has a transform. Transforms apply to block-level and
 /// atomic boxes, not to inline boxes (CSS Transforms 1 §3,
 /// "transformable element").
+#[inline]
 pub fn has_transform(fragment: &BoxFragment) -> bool {
     fragment.style.has_transform() && !fragment.is_inline
+}
+
+/// True if the box paints and contains as a transformed box does: it has a
+/// transform, a `perspective` or `transform-style: preserve-3d`.
+#[inline]
+pub fn makes_transform_context(fragment: &BoxFragment) -> bool {
+    fragment.style.is_transform_containing_block() && !fragment.is_inline
+}
+
+/// True if the 3D transforms of the children of the box go on in the space
+/// of the box: the used value of its `transform-style` is `preserve-3d`
+/// (CSS Transforms 2 §4.1,
+/// <https://drafts.csswg.org/css-transforms-2/#grouping-property-values>).
+/// The properties that paint the box as a group flatten it, also paint
+/// containment, which clips (`clips_x`). Chromium 148 keeps the 3D space
+/// with `contain: paint` (a departure, `card ...;contain:paint` of
+/// `tools/probes/transforms-3d.json`).
+#[inline]
+pub fn preserves_3d(fragment: &BoxFragment) -> bool {
+    let style = &fragment.style;
+    style.has_preserve_3d()
+        && !fragment.is_inline
+        && !fragment.is_root
+        && !(style.clips_x()
+            || style.clips_y()
+            || style.opacity < 1.0
+            || style.has_blend_mode()
+            || style.isolation == swb_style::Isolation::Isolate
+            || style.has_filter_effect()
+            || style.has_backdrop_filter()
+            || style.will_change_makes_stacking_context()
+            || style.has_mask()
+            || style.clip_path.is_shape()
+            || clip_property_area(fragment, Rect::default()).is_some())
 }
 
 /// True if the box is the containing block of its absolutely positioned
@@ -219,8 +254,9 @@ pub fn is_absolute_containing_block(fragment: &BoxFragment) -> bool {
 /// `paint`, `content`, `strict`, `content-visibility` other than
 /// `visible`; not for inline boxes and not for the root element; measured
 /// in Chromium 148, `ct-containing-block`).
+#[inline]
 pub fn is_fixed_containing_block(fragment: &BoxFragment) -> bool {
-    has_transform(fragment)
+    makes_transform_context(fragment)
         || (fragment.style.is_filter_containing_block() && !fragment.is_inline && !fragment.is_root)
         || ((fragment.style.has_layout_containment() || fragment.style.has_paint_containment())
             && !fragment.is_inline
@@ -261,7 +297,7 @@ pub fn clip_property_area(fragment: &BoxFragment, border_rect: Rect) -> Option<R
 /// function does not check for it (callers start in the root's context).
 pub fn forms_stacking_context(fragment: &BoxFragment) -> bool {
     let style = &fragment.style;
-    has_transform(fragment)
+    makes_transform_context(fragment)
         || matches!(style.position, Position::Fixed | Position::Sticky)
         || (style.z_index_applies() && style.z_index != swb_style::ZIndex::Auto)
         || style.opacity < 1.0
@@ -1358,6 +1394,9 @@ pub struct Ancestry {
     /// True if an ancestor has a transform: fixed boxes are positioned
     /// relative to it, not to the viewport.
     transformed: bool,
+    /// The 3D state that the parent box gives its children; `None` (one
+    /// empty pointer to copy) on pages without 3D.
+    three_d: Option<Arc<ThreeD>>,
     viewport: Size,
     /// The nearest sticky ancestor below the containing block of sticky
     /// descendants (see [`StickyConstraints::shift_box`]).
@@ -1377,6 +1416,7 @@ impl Ancestry {
             absolute_scrollport: None,
             fixed_scrollport: None,
             transformed: false,
+            three_d: None,
             viewport,
             sticky_box: None,
             sticky_containing_block: None,
@@ -1427,8 +1467,12 @@ impl Ancestry {
     /// The transform groups that paint applies to the box `b` whose
     /// border box is at `rect`, outermost first: the scroll offset if it is
     /// fixed to the viewport, its sticky offset, and its transform.
+    #[inline]
     pub fn group_transforms(&self, b: &BoxFragment, rect: Rect) -> Vec<GroupTransform> {
         let style = &b.style;
+        if let Some(m) = self.plane(b, rect) {
+            return vec![GroupTransform::Matrix(project(&m, rect))];
+        }
         if !matches!(style.position, Position::Fixed | Position::Sticky) && !style.has_transform() {
             return Vec::new();
         }
@@ -1439,10 +1483,79 @@ impl Ancestry {
         if b.style.position == Position::Sticky {
             groups.push(GroupTransform::Sticky(Arc::new(self.sticky(b, rect))));
         }
-        if let Some(m) = transform_matrix(b, rect) {
+        if self.perspective().is_some() && has_transform(b) {
+            let m = self.own_space(b, rect);
+            groups.push(GroupTransform::Matrix(project(&m, rect)));
+        } else if let Some(m) = transform_matrix(b, rect) {
             groups.push(GroupTransform::Matrix(m));
         }
         groups
+    }
+
+    /// The transform of the box `b` at `rect` with the perspective of its
+    /// parent, to the coordinates of the parent.
+    fn own_space(&self, b: &BoxFragment, rect: Rect) -> Matrix4 {
+        own_space(b, rect, self.perspective())
+    }
+
+    /// True if `b`, a child box, is a plane of its own in the 3D rendering
+    /// context of its parent: it has a transform, goes on with the space or
+    /// hides its back. The other children are in the plane of the parent.
+    /// (A sticky box is too, a departure.)
+    #[inline]
+    pub fn is_plane(&self, b: &BoxFragment) -> bool {
+        self.space().is_some()
+            && !b.is_inline
+            && b.style.position != Position::Sticky
+            && (has_transform(b) || preserves_3d(b) || b.style.hides_back())
+    }
+
+    /// For a plane of a 3D rendering context ([`Ancestry::is_plane`]), the
+    /// transform to the coordinates around the context. The transform
+    /// group of such a box replaces those of the boxes up to the context.
+    fn plane(&self, b: &BoxFragment, rect: Rect) -> Option<Matrix4> {
+        let space = self.space().filter(|_| self.is_plane(b))?;
+        Some(space.multiply(&self.own_space(b, rect)))
+    }
+
+    /// The place of the box `b` at `rect` in the 3D rendering context: how
+    /// near its centre is, in px in front of the plane around the context.
+    /// The first box of the context has a place too.
+    pub fn depth(&self, b: &BoxFragment, rect: Rect) -> f64 {
+        let m = self
+            .plane(b, rect)
+            .unwrap_or_else(|| self.own_space(b, rect));
+        let [_, _, z, w] = m.apply(
+            f64::from(rect.x + rect.width / 2.0),
+            f64::from(rect.y + rect.height / 2.0),
+        );
+        let depth = z / w;
+        if depth.is_finite() { depth } else { 0.0 }
+    }
+
+    /// True if `b` has `backface-visibility: hidden` and its back is to the
+    /// viewer (CSS Transforms 2 §6): the box and the content that is not in
+    /// a 3D space of its own is not painted and not hit.
+    #[inline]
+    pub fn is_turned_away(&self, b: &BoxFragment, rect: Rect) -> bool {
+        b.style.hides_back()
+            && (has_transform(b) || self.space().is_some())
+            && self
+                .plane(b, rect)
+                .unwrap_or_else(|| self.own_space(b, rect))
+                .shows_back()
+    }
+
+    /// The `perspective` of the parent box and the point in front of the eye.
+    #[inline]
+    fn perspective(&self) -> Option<(f32, Point)> {
+        self.three_d.as_ref().and_then(|t| t.perspective)
+    }
+
+    /// The space of the parent box if it preserves 3D ([`ThreeD::space`]).
+    #[inline]
+    fn space(&self) -> Option<&Matrix4> {
+        self.three_d.as_ref().and_then(|t| t.space.as_ref())
     }
 
     /// The ancestry of the children of `b`, whose border box is at `rect`.
@@ -1464,6 +1577,7 @@ impl Ancestry {
         // positioned descendants.
         let unchanged = !b.children.iter().any(|c| matches!(c, Fragment::Box(_)))
             || (b.is_inline
+                && self.three_d.is_none()
                 && groups.is_empty()
                 && !scroll_container
                 && (b.style.position == Position::Static
@@ -1472,6 +1586,16 @@ impl Ancestry {
             return Cow::Borrowed(self);
         }
         let mut inner = self.clone();
+        // An anonymous box is not in the way between a box and its children.
+        if b.node.is_some() {
+            let perspective = child_perspective(b, rect);
+            let space = preserves_3d(b).then(|| {
+                let space = self.plane(b, rect);
+                space.unwrap_or_else(|| self.own_space(b, rect))
+            });
+            inner.three_d = (perspective.is_some() || space.is_some())
+                .then(|| Arc::new(ThreeD { perspective, space }));
+        }
         let own = |r: Rect| {
             r.translate(Point::new(
                 rect.x - b.border_rect.x,
@@ -1542,11 +1666,27 @@ impl Ancestry {
     }
 }
 
+/// What a parent box gives its children in 3D (CSS Transforms 2 §4.1 and
+/// §5): kept behind one pointer in [`Ancestry`], so that pages without 3D
+/// copy no more than before.
+#[derive(Clone, Debug)]
+struct ThreeD {
+    /// The `perspective` of the parent box, and the point that the eye is
+    /// in front of.
+    perspective: Option<(f32, Point)>,
+    /// If the parent box preserves its 3D space ([`preserves_3d`]): the
+    /// transform from the parent's coordinates to those around the 3D
+    /// rendering context.
+    space: Option<Matrix4>,
+}
+
 /// A transform that paint applies to a box and its descendants (a
 /// transform group of the display list).
 #[derive(Clone, Debug, PartialEq)]
 pub enum GroupTransform {
-    /// A 2D affine transform (CSS `transform`).
+    /// The projection of a CSS transform to the plane of the page. For a
+    /// plane of a 3D rendering context ([`Ancestry::is_plane`]) it holds
+    /// the transforms of the boxes up to the context too.
     Matrix(Matrix),
     /// A box fixed to the viewport (`position: fixed`): it moves with the
     /// viewport scroll offset. This replaces the translations of the
@@ -1589,7 +1729,100 @@ pub fn transform_matrix(fragment: &BoxFragment, border_rect: Rect) -> Option<Mat
     if !has_transform(fragment) {
         return None;
     }
+    if fragment.style.has_3d_functions() {
+        let m = style_matrix(&fragment.style, border_rect);
+        return Some(project(&m, border_rect));
+    }
     Some(style_transform(&fragment.style, border_rect))
+}
+
+/// The `perspective` that the box `b` at `rect` gives its children: the
+/// distance and the point in front of the eye (CSS Transforms 2 §5,
+/// <https://drafts.csswg.org/css-transforms-2/#perspective-property>).
+#[inline]
+pub(crate) fn child_perspective(b: &BoxFragment, rect: Rect) -> Option<(f32, Point)> {
+    let distance = b.style.perspective().filter(|_| !b.is_inline)?;
+    let (x, y) = b.style.perspective_origin(rect.width, rect.height);
+    Some((distance, rect.origin() + Point::new(x, y)))
+}
+
+/// The transform of the box `b` at `rect` with the `perspective` of its
+/// parent (from [`child_perspective`]), to the coordinates of the parent.
+fn own_space(b: &BoxFragment, rect: Rect, perspective: Option<(f32, Point)>) -> Matrix4 {
+    let own = if has_transform(b) {
+        style_matrix(&b.style, rect)
+    } else {
+        Matrix4::IDENTITY
+    };
+    match perspective {
+        Some((distance, eye)) => Matrix4::perspective(Some(f64::from(distance)))
+            .around(f64::from(eye.x), f64::from(eye.y), 0.0)
+            .multiply(&own),
+        None => own,
+    }
+}
+
+/// [`transform_matrix`] with the `perspective` of the parent box: the
+/// projection of the transform of `fragment` to the plane of the page.
+pub(crate) fn transform_in_perspective(
+    fragment: &BoxFragment,
+    border_rect: Rect,
+    perspective: Option<(f32, Point)>,
+) -> Option<Matrix> {
+    if perspective.is_none() || !has_transform(fragment) {
+        return transform_matrix(fragment, border_rect);
+    }
+    let m = own_space(fragment, border_rect, perspective);
+    Some(project(&m, border_rect))
+}
+
+/// The 4 x 4 matrix of the transform of `style`, as [`style_transform`]
+/// makes the 2D one.
+fn style_matrix(style: &ComputedStyle, reference: Rect) -> Matrix4 {
+    let size = (reference.width, reference.height);
+    let mut m = Matrix4::IDENTITY;
+    if let Some(t) = &style.translate {
+        let (x, y) = (t.x.resolve(size.0), t.y.resolve(size.1));
+        m = Matrix4::translate(f64::from(x), f64::from(y), f64::from(t.z));
+    }
+    if let Some(r) = &style.rotate {
+        m = m.multiply(&Matrix4::rotate(r.axis.map(f64::from), f64::from(r.angle)));
+    }
+    if let Some(s) = &style.scale {
+        m = m.multiply(&Matrix4::scale(
+            f64::from(s.x),
+            f64::from(s.y),
+            f64::from(s.z),
+        ));
+    }
+    for function in style.transform.iter() {
+        if let Some(f) = function.matrix(Some(size)) {
+            m = m.multiply(&f);
+        }
+    }
+    let origin = &style.transform_origin;
+    m.around(
+        f64::from(reference.x + origin.x.resolve(size.0)),
+        f64::from(reference.y + origin.y.resolve(size.1)),
+        f64::from(origin.z),
+    )
+}
+
+/// The projection of `m` to the plane of the page. A transform with
+/// infinite or NaN entries maps everything to the corner of `rect`, so that
+/// the box is not visible.
+fn project(m: &Matrix4, rect: Rect) -> Matrix {
+    let m = &m.0;
+    let flat = Matrix::projective(
+        [m[0], m[1], m[3]],
+        [m[4], m[5], m[7]],
+        [m[12], m[13], m[15]],
+    );
+    if flat.is_finite() {
+        flat
+    } else {
+        Matrix::new(0.0, 0.0, 0.0, 0.0, rect.x, rect.y)
+    }
 }
 
 /// The matrix of the `transform` and `transform-origin` of `style` for the
@@ -1619,6 +1852,17 @@ pub(crate) fn style_transform(style: &ComputedStyle, reference: Rect) -> Matrix 
     }
     for function in style.transform.iter() {
         let f = match function {
+            // The 2D part of a 3D function (SVG elements have no other).
+            TransformFunction::Translate3d(..)
+            | TransformFunction::Scale3d(_)
+            | TransformFunction::Rotate3d(..)
+            | TransformFunction::Perspective(_)
+            | TransformFunction::Matrix3d(_) => function
+                .matrix(Some((reference.width, reference.height)))
+                .map_or(Matrix::IDENTITY, |m| {
+                    let m = m.0.map(|v| v as f32);
+                    Matrix::new(m[0], m[1], m[4], m[5], m[12], m[13])
+                }),
             TransformFunction::Matrix(m) => Matrix::new(m[0], m[1], m[2], m[3], m[4], m[5]),
             TransformFunction::Translate(x, y) => {
                 Matrix::translate(x.resolve(reference.width), y.resolve(reference.height))
@@ -1638,10 +1882,9 @@ pub(crate) fn style_transform(style: &ComputedStyle, reference: Rect) -> Matrix 
             ),
             // An animated pair with a percentage (ADR 0044 section 4).
             TransformFunction::Interpolated(pair) => {
-                let v = pair
-                    .matrix(reference.width, reference.height)
-                    .map(|v| v as f32);
-                Matrix::new(v[0], v[1], v[2], v[3], v[4], v[5])
+                let m = pair.matrix(reference.width, reference.height);
+                let m = m.0.map(|v| v as f32);
+                Matrix::new(m[0], m[1], m[4], m[5], m[12], m[13])
             }
         };
         m = m.multiply(&f);

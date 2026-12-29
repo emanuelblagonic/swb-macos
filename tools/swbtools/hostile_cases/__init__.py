@@ -99,6 +99,7 @@ MODULES = (
     "css_small_properties",
     "scroll_shift",
     "border_image",
+    "transforms_3d",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

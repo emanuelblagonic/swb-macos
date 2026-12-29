@@ -45,7 +45,6 @@ use swb_net::Url;
 use swb_text::FontContext;
 
 use super::DocumentState;
-use super::geometry::map_rect;
 
 /// How far above and below the viewport a lazy image starts to load, in
 /// CSS px (Chromium 148 without network information).
@@ -292,7 +291,7 @@ impl DocumentState {
                 if let FragmentRef::Box(b) = fragment
                     && let (Some(node), None) = (b.node, b.pseudo)
                     && deferred.contains_key(&node)
-                    && within(&port, &map_rect(matrix, rect))
+                    && within(&port, &matrix.map_visible(&rect))
                 {
                     hits.push(node);
                 }

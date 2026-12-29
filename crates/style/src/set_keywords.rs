@@ -123,7 +123,6 @@ static ROWS: &[Row] = &[
     row("-webkit-mask-box-image-repeat", false, true, "stretch", kw!["repeat", "round", "space", "stretch"]),
     row("-webkit-text-security", true, false, "none", kw!["circle", "disc", "none", "square"]),
     row("-webkit-user-drag", false, false, "auto", kw!["auto", "element", "none"]),
-    row("backface-visibility", false, false, "visible", kw!["hidden", "visible"]),
     row("baseline-source", false, false, "auto", kw!["auto", "first", "last"]),
     row("box-decoration-break", false, false, "slice", kw!["clone", "slice"]),
     row("caret-animation", true, false, "auto", kw!["auto", "manual"]),
@@ -163,7 +162,6 @@ static ROWS: &[Row] = &[
     row("text-orientation", true, false, "mixed", &[("mixed", ""), ("sideways", ""), ("upright", ""), ("sideways-right", "sideways")]),
     row("text-spacing-trim", true, false, "normal", kw!["normal", "space-all", "space-first", "trim-start"]),
     row("transform-box", false, false, "view-box", BOXES),
-    row("transform-style", false, false, "flat", kw!["flat", "preserve-3d"]),
     row("writing-mode", true, false, "horizontal-tb", &[("horizontal-tb", ""), ("sideways-lr", ""), ("sideways-rl", ""), ("vertical-lr", ""), ("vertical-rl", ""), ("lr", "horizontal-tb"), ("lr-tb", "horizontal-tb"), ("rl", "horizontal-tb"), ("rl-tb", "horizontal-tb"), ("tb", "vertical-rl"), ("tb-rl", "vertical-rl")]),
 ];
 

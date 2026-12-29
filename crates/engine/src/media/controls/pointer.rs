@@ -330,9 +330,13 @@ pub(crate) struct ControlsBox {
 
 impl ControlsBox {
     /// The point `painted` (painted document coordinates) in the content
-    /// box.
+    /// box. A point that shows the part of the box behind the eye (under a
+    /// perspective) is far away: it hits nothing.
     pub(crate) fn local(&self, painted: Point) -> Point {
-        let p = self.inverse.apply(painted);
+        let p = self
+            .inverse
+            .apply_visible(painted)
+            .unwrap_or(Point::new(-1e9, -1e9));
         Point::new(p.x - self.origin.x, p.y - self.origin.y)
     }
 }

@@ -86,6 +86,9 @@ pub(crate) enum Ser {
     /// A longhand of the rare records whose specified value has the text of its computed
     /// value (`properties/rare.rs`).
     Rare(&'static str),
+    /// `translate`, `rotate` or `scale` (the name): in Chromium's canonical order, without
+    /// the parts that have their default value.
+    Individual(&'static str),
 }
 
 /// A longhand of a declaration block.
@@ -302,6 +305,8 @@ const ALIASES: &[(&str, &str)] = &[
     ("page-break-after", "break-after"),
     ("page-break-inside", "break-inside"),
     ("-webkit-perspective-origin", "perspective-origin"),
+    ("-webkit-transform-style", "transform-style"),
+    ("-webkit-backface-visibility", "backface-visibility"),
     ("-webkit-animation", "animation"),
     ("-webkit-animation-name", "animation-name"),
     ("-webkit-animation-duration", "animation-duration"),
@@ -832,6 +837,7 @@ const fn sh(name: &'static str, longhands: &'static [&'static str], kind: Kind) 
 #[allow(clippy::too_many_lines)] // One line per property.
 fn ser_of(name: &'static str) -> Ser {
     match name {
+        "translate" | "rotate" | "scale" => Ser::Individual(name),
         "animation-name"
         | "animation-duration"
         | "animation-timing-function"

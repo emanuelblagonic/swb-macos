@@ -9,7 +9,9 @@
 //! both directions by small and large steps from the wheel, the keyboard
 //! and scripts, and with changes of the document in the same frame; images
 //! at scales that move and that do not (raster and SVG images, pixelated,
-//! tiled with a fractional origin, a video poster) and canvases; changes of
+//! tiled with a fractional origin, a video poster), canvases, border images
+//! and 3D transforms (a flipped card, a cube, a plane in a perspective that the
+//! viewport cuts); changes of
 //! the zoom, the viewport size and the scale between scrolls; and scrolls
 //! of the committed page fixtures. Each session also counts the frames that
 //! moved their pixels, so that a change cannot turn the move off unnoticed.
@@ -380,6 +382,70 @@ fn script_scrolls_of_border_images() {
         ("border images", border_images(), (1.5, 1.0), 2),
         ("border images", border_images(), (2.0, 1.0), 2),
         ("border images", border_images(), (1.0, 1.1), 2),
+    ]);
+}
+
+/// A page of 3D transforms (M28 step 7): a card flipped by `rotateY(180deg)` with
+/// `backface-visibility: hidden`, a cube of six faces in a `preserve-3d` context with a
+/// perspective, a plane turned in a perspective that is taller than the viewport (the edges of
+/// the viewport cut it), and a box with `perspective()` in its transform; every section has
+/// them at another place relative to the device pixels.
+fn transforms_3d() -> String {
+    let mut faces = String::new();
+    for (t, c) in [
+        ("translateZ(30px)", "#e33"),
+        ("rotateY(180deg) translateZ(30px)", "#3e3"),
+        ("rotateY(90deg) translateZ(30px)", "#33e"),
+        ("rotateY(-90deg) translateZ(30px)", "#ee3"),
+        ("rotateX(90deg) translateZ(30px)", "#e3e"),
+        ("rotateX(-90deg) translateZ(30px)", "#3ee"),
+    ] {
+        write!(faces, "<i style='transform:{t};background:{c}'></i>").unwrap();
+    }
+    let section = |i: usize| {
+        format!(
+            "<section style='padding-top:{}.{}px'><h2>3D {i}</h2>\
+             <div class=scene><div class=card><p class=front>front</p><p class=back>back</p>\
+             </div></div>\
+             <div class=scene><div class=cube>{faces}</div></div>\
+             <div class=far><div class=plane>a plane in a perspective</div></div>\
+             <div class=flat>perspective()</div></section>",
+            (i * 7) % 13,
+            (i * 3) % 10
+        )
+    };
+    let sections: String = (0..10).map(section).collect();
+    format!(
+        "<!DOCTYPE html><style>body{{margin:0 30px;width:900px;font:14px sans-serif;\
+         background:#f4f6f8}}h2{{margin:0;font-size:15px}}\
+         .scene{{display:inline-block;width:90.3px;height:60.7px;margin:20px;\
+         perspective:300px;vertical-align:top}}\
+         .card{{position:relative;width:100%;height:100%;transform-style:preserve-3d;\
+         transform:rotateY(180deg)}}\
+         .card p{{position:absolute;inset:0;margin:0;backface-visibility:hidden}}\
+         .front{{background:#c44}}.back{{background:#48c;transform:rotateY(180deg)}}\
+         .cube{{position:relative;width:60px;height:60px;transform-style:preserve-3d;\
+         transform:rotateX(-25deg) rotateY(35deg)}}\
+         .cube i{{position:absolute;inset:0}}\
+         .far{{display:inline-block;perspective:400px;width:200px;height:700px}}\
+         .plane{{height:700px;background:linear-gradient(#fc8,#8cf);\
+         transform:rotateX(15deg)}}\
+         .flat{{display:inline-block;width:120px;height:70px;background:#9c6;\
+         transform:perspective(150px) rotateY(30deg)}}\
+         </style>{sections}"
+    )
+}
+
+#[test]
+fn script_scrolls_of_3d_transforms() {
+    // A plane with a perspective is not a translation of the device pixels: it is damage when
+    // a scroll moves it. The rest of a frame moves with the pixels (13 of the 20 scrolls at
+    // each scale; the others are too far for a move). A plane whose top passes the eye would
+    // have bounds without end and make every frame a full raster.
+    run_all(vec![
+        ("3d transforms", transforms_3d(), (1.0, 1.0), 10),
+        ("3d transforms", transforms_3d(), (1.25, 1.0), 10),
+        ("3d transforms", transforms_3d(), (2.0, 1.0), 10),
     ]);
 }
 

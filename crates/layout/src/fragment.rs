@@ -172,6 +172,9 @@ impl FragmentTree {
         struct Above<'s> {
             origin: Point,
             matrix: Matrix,
+            /// The transform around the 3D rendering context of the box, in
+            /// which the groups of its planes are ([`Ancestry::is_plane`]).
+            flat: Matrix,
             state: ScrollState,
             offsets: &'s dyn ScrollOffsets,
             scroll: Point,
@@ -195,9 +198,18 @@ impl FragmentTree {
                     .filter(|g| matches!(g, GroupTransform::Sticky(_)))
                     .cloned(),
             );
-            let matrix = groups.iter().fold(above.matrix, |m, g| {
-                g.resolve_with(&m, above.scroll, &mut cache.0)
-            });
+            let mut flat = if ancestry.is_plane(b) {
+                above.flat
+            } else {
+                above.matrix
+            };
+            let mut matrix = flat;
+            for g in &groups {
+                matrix = g.resolve_with(&matrix, above.scroll, &mut cache.0);
+                if !matches!(g, GroupTransform::Matrix(_)) {
+                    flat = matrix;
+                }
+            }
             visit(FragmentRef::Box(b), rect, &matrix);
             let (child_origin, state) = above.state.enter(b, rect.origin(), above.offsets);
             let shift = child_origin - rect.origin();
@@ -205,6 +217,7 @@ impl FragmentTree {
             let below = Above {
                 origin: child_origin,
                 matrix,
+                flat,
                 state,
                 ..*above
             };
@@ -230,6 +243,7 @@ impl FragmentTree {
             let above = Above {
                 origin: Point::default(),
                 matrix: Matrix::IDENTITY,
+                flat: Matrix::IDENTITY,
                 state: ScrollState::default(),
                 offsets,
                 scroll,

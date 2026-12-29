@@ -25,12 +25,11 @@ Flexbox 1 §4.1. Chromium 148 is the reference where they leave room.
 
 ### Style
 
-- `transform` (2D functions; `translate3d()`, `scale3d()` and
-  `rotateZ()` are accepted as their 2D effect, `translateZ()` and
-  `scaleZ()` as the identity, so that `transform: translateZ(0)` still
-  makes a stacking context and a containing block; other 3D functions
-  make the declaration invalid),
-  `transform-origin` (the z part is ignored), `clip: rect()` (with and
+- `transform` (2D functions; since M28 step 7 the 3D functions too, ADR
+  0077 section 11: a 3D function without a 3D effect, such as
+  `translateZ(0)`, computes to the 2D one and still makes a stacking
+  context and a containing block),
+  `transform-origin` (with its z part since M28 step 7), `clip: rect()` (with and
   without commas), and the aliases `-webkit-transform` and
   `-webkit-transform-origin`. Code: `style/src/properties/transform.rs`,
   `style/src/values/transform.rs`.
@@ -402,8 +401,11 @@ size, percentages of margins to its width.
 
 ### Not supported
 
-- 3D transforms, `perspective`, `transform-box`, the individual
-  `translate`, `rotate` and `scale` properties; `will-change`, `filter`
+(Amended by ADR 0077 section 11, M28 step 7: 3D transforms, `perspective`,
+`perspective-origin`, `transform-style` and `backface-visibility` are
+supported; the individual `translate`, `rotate` and `scale` came earlier.)
+
+- `transform-box`; `will-change`, `filter`
   and `contain` (in Chromium they make containing blocks of absolutely
   positioned and fixed boxes, and stacking contexts).
 - An absolutely positioned child of a table row, row group or table is

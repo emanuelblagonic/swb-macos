@@ -655,7 +655,8 @@ impl DocumentState {
         self.dom.flat_ancestors(node).find(|&ancestor| {
             // The `filter` of the root element is not one (Chromium 148).
             styles.get(ancestor).is_some_and(|s| {
-                s.has_transform() || (s.is_filter_containing_block() && Some(ancestor) != root)
+                s.is_transform_containing_block()
+                    || (s.is_filter_containing_block() && Some(ancestor) != root)
             })
         })
     }
@@ -691,7 +692,7 @@ impl DocumentState {
             // The `filter` of the root element is not a containing block.
             if styles.get(ancestor).is_some_and(|s| {
                 s.position != Position::Static
-                    || s.has_transform()
+                    || s.is_transform_containing_block()
                     || (s.is_filter_containing_block() && Some(ancestor) != root)
                     // Layout and paint containment make a containing block
                     // (measured in Chromium 148, `cv-hidden-boxes`).
@@ -1005,7 +1006,8 @@ impl DocumentState {
                 Position::Static => ObservedPosition::Static,
                 _ => ObservedPosition::Relative,
             },
-            transformed: style.has_transform() || style.is_filter_containing_block(),
+            transformed: style.is_transform_containing_block()
+                || style.is_filter_containing_block(),
             clips: style.clips_x() || style.clips_y(),
         })
     }

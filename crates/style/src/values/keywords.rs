@@ -1225,6 +1225,26 @@ keyword_enum! {
 }
 
 keyword_enum! {
+    /// The `backface-visibility` property (CSS Transforms 2 §6,
+    /// <https://drafts.csswg.org/css-transforms-2/#backface-visibility-property>).
+    BackfaceVisibility {
+        Visible = "visible",
+        Hidden = "hidden",
+    }
+    default Visible
+}
+
+keyword_enum! {
+    /// The `transform-style` property (CSS Transforms 2 §4,
+    /// <https://drafts.csswg.org/css-transforms-2/#transform-style-property>).
+    TransformStyle {
+        Flat = "flat",
+        Preserve3d = "preserve-3d",
+    }
+    default Flat
+}
+
+keyword_enum! {
     /// `scrollbar-gutter` (CSS Overflow 4 §3.2,
     /// <https://drafts.csswg.org/css-overflow-4/#scrollbar-gutter-property>). The scroll
     /// indicators of swb lie over the content, so it has no effect.

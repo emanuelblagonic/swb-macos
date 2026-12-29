@@ -730,7 +730,7 @@ impl DisplayList {
                     ..
                 } => {
                     let m = transform.resolve_with(&matrix, scroll, &mut sticky);
-                    let p = m.invert().map(|inverse| inverse.apply(point));
+                    let p = m.invert().and_then(|inverse| inverse.apply_visible(point));
                     // A group whose bounds the point misses has no region
                     // there: skip it (and its nested groups).
                     let near = inside(hit_bounds, p)

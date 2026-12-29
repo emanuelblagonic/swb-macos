@@ -593,6 +593,25 @@ fn nested_containers_scroll_a_target_into_view() {
     assert_eq!(page.scroll_clip(outer_node), None);
 }
 
+/// A scroll container that crosses the eye plane under a `perspective` parent (M28 step 7): its
+/// scrollport is the visible part (x > 300 here), not the mirrored image of the part behind the
+/// eye (x < 300).
+#[test]
+fn the_scrollport_of_a_container_that_crosses_the_eye_plane_is_its_visible_part() {
+    let site = Site::new("scroll-eye-plane");
+    let (mut page, _) = open(
+        &site,
+        "<!DOCTYPE html><body style='margin:0;font:20px/20px sans-serif'>\
+         <div style='perspective:100px;perspective-origin:300px 0'>\
+         <div id=s style='margin-left:300px;width:400px;height:100px;overflow:auto;\
+         transform:rotateY(-60deg);transform-origin:0 0'>\
+         <div style='height:300px'><a id=a href=x>link</a></div></div></div>",
+    );
+    let a = node(&page, "a");
+    let clip = page.scroll_clip(a).unwrap().unwrap();
+    assert!(clip.x >= 299.0, "{clip:?}");
+}
+
 #[test]
 fn huge_content_gives_finite_scroll_ranges() {
     let site = Site::new("scroll-huge");
