@@ -103,9 +103,10 @@ compare. A system whose window can show frames as data can turn the threads on.
 
 ## Consequences
 
-- The numbers of the table. A new tab, a change of the tab, the zoom and typing in the address field take at most 15 ms
-  next to a page that is busy. Scrolling, animations, video and WebGL have the frame rates that they had, and the memory of
-  one page is the same.
+- The numbers of the table. A new tab, a change of the tab and typing in the address field take at most 16 ms
+  next to a page that is busy; the zoom took 9 to 57 ms, because the page itself carries it out. Scrolling, animations, video
+  and WebGL have the frame rates that they had. The memory of one page is the same; five tabs with real pages took 1,443 MB, and
+  1,324 MB before (one run each).
 - **A slow page is still slow.** Its own scroll waits for its script. The window could scroll the kept layers itself
   (ADR 0187); that is a step for later.
 - A question to the page has no answer at once. The code of the window that needs one (the context menu, find, the caret for

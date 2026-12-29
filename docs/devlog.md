@@ -7,8 +7,8 @@ in commit messages, ADRs and other docs.
 ## 2026-12-30: each page of the window of macOS has a thread
 
 - The window no longer waits for a page (ADR 0191). On large pages it did not answer for 0.6 to 3.5 of the first 8 seconds; now
-  the longest answer takes 38 ms. Next to a busy page, a new tab, a change of the tab, typing in the address field and the zoom
-  take at most 15 ms.
+  the longest answer takes 38 ms. Next to a busy page, a new tab, a change of the tab and typing in the address field
+  take at most 16 ms.
 - `gui/host.rs` is the page's half, `gui/view.rs` the window's. Orders go one way, state, news and frames the other way, all of them
   as data. Linux has the same two halves on one thread, so there is one code for both.
 - What took the most care is what the window used to ask in the middle of its work: is the key taken, what is selected, where is
