@@ -87,7 +87,7 @@ Apple M1 Max, two device px per CSS px, a display of 30 Hz (33 ms from one pictu
 | 105 JPEG photos of 4000 x 3000 | 3.5 s | 0.4 s | not noted | 0.4 s |
 | A sports club | 621 ms | 193 ms | 1.2 s | 0.3 s |
 | A news page (the third cost) | 5.2 s | 0.4 s | 5.7 s | 2.5 s |
-| airbnb.com | 396 ms | 229 ms | 2.8 s | 0.8 s |
+| airbnb.com | 396 ms | 159 to 449 ms | 2.8 s | 0.8 to 2.3 s |
 | unsplash.com | 531 ms | 541 ms | 2.5 s | 1.6 s |
 | bbc.com | 104 ms | 101 ms | 0.5 s | 0.3 s |
 | Classified ads | 103 ms | 99 ms | 0.2 s | 0.2 s |
@@ -96,7 +96,7 @@ Apple M1 Max, two device px per CSS px, a display of 30 Hz (33 ms from one pictu
 "Time lost" is the sum of what each gap has above the time of one picture. A gap of 36 ms is no stop on this display.
 
 The real pages are live and were scrolled once or twice in each version, right after they loaded, so small differences say
-nothing. What is left on them comes from their own scripts and from the first drawing of large parts, not from images.
+nothing. airbnb.com was scrolled nine times after the change, because it differs most: its length changes with each load. What is left on them comes from their own scripts and from the first drawing of large parts, not from images.
 
 The page of 105 photos holds 4.8 GB of pixels. Its stop is one draw of 370 ms, whose cause was not found.
 
