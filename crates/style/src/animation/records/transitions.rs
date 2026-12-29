@@ -43,6 +43,7 @@ use crate::animation::transition_properties::{
 use crate::animation::visibility::{
     is_composited_property, is_inherited_property, reach_of_property,
 };
+use crate::cssom::resolved::committed_value;
 use crate::properties::set::LonghandSet;
 use crate::properties::{ComputedSlot, LonghandId};
 use crate::used_color_scheme;
@@ -87,6 +88,23 @@ pub(crate) enum TransitionValue {
 }
 
 impl TransitionValue {
+    /// The value as CSS text (`target` is the property it belongs to).
+    pub(crate) fn text(&self, target: &TransitionTarget) -> String {
+        match self {
+            TransitionValue::Longhand(slot) => {
+                let mut style = (*ComputedStyle::initial()).clone();
+                if let TransitionTarget::Longhand(id) = target {
+                    id.put_value(slot, &mut style);
+                }
+                committed_value(target.name(), &style, None)
+            }
+            TransitionValue::Custom(tokens) => tokens
+                .as_deref()
+                .map(swb_css::serialize_component_values)
+                .unwrap_or_default(),
+        }
+    }
+
     /// The tokens of a custom property value.
     pub(crate) fn tokens(&self) -> Option<&Arc<[ComponentValue]>> {
         match self {
@@ -400,6 +418,16 @@ struct NewTransition {
     timing: Timing,
 }
 
+/// The before-change style of an element in a style change event.
+#[derive(Clone, Copy)]
+pub(crate) struct BeforeChange<'a> {
+    /// The style of the element before the event: which event this is.
+    pub(crate) key: &'a Arc<ComputedStyle>,
+    /// The before-change style: `key` without the effects of scripts, after
+    /// its fix-ups.
+    pub(crate) style: &'a ComputedStyle,
+}
+
 /// What the style of an element says to the transitions of a property:
 /// the parts of the rules of CSS Transitions 1 §3 that depend on the
 /// after-change style.
@@ -420,16 +448,16 @@ impl DocumentAnimations {
     /// `after` (rule 1). `before` is `None` for an element without a
     /// before-change style (inserted, coming out of `display: none`, the
     /// first styles of the document): it starts no transition.
-    /// `animated` says which longhands and custom properties a CSS
-    /// animation of the element drives now: their changes come from the
-    /// animation and start no transition. An element whose after-change
+    /// `animated` says which longhands and custom properties an animation of
+    /// the element drives now (or an effect of a script drove before): their
+    /// changes come from the animation and start no transition. An element whose after-change
     /// `display` is `none` and that keeps no `display` transition has no
     /// transitions: they are cancelled (an unresolved cancel time, ADR
     /// 0044 section 6).
     pub(crate) fn sync_transitions(
         &mut self,
         owner: AnimationOwner,
-        before: Option<&Arc<ComputedStyle>>,
+        before: Option<BeforeChange<'_>>,
         after: &ComputedStyle,
         children: bool,
         prefers: ColorScheme,
@@ -449,7 +477,7 @@ impl DocumentAnimations {
         // one used. The set keeps the style: its address cannot come back
         // for another style while the set is kept.
         if let Some((kept, saved)) = self.repeated.remove(&owner)
-            && before.is_some_and(|b| Arc::ptr_eq(b, &kept))
+            && before.is_some_and(|b| Arc::ptr_eq(b.key, &kept))
         {
             for (target, value) in saved {
                 completed.retain(|(t, _)| *t != target);
@@ -472,7 +500,9 @@ impl DocumentAnimations {
                 completed.push((target, value));
             }
         }
-        if let Some(before) = before.filter(|b| b.display != Display::None)
+        if let Some(before) = before
+            .map(|b| b.style)
+            .filter(|b| b.display != Display::None)
             && TransitionStyle::may_transition(after)
         {
             // A change of the used color scheme changes `color` for the
@@ -541,7 +571,8 @@ impl DocumentAnimations {
         if let Some(before) = before
             && !completed.is_empty()
         {
-            self.repeated.insert(owner, (Arc::clone(before), completed));
+            self.repeated
+                .insert(owner, (Arc::clone(before.key), completed));
         }
         if after.display == Display::None {
             let keeps = self.transition_ids_of(owner).iter().any(|id| {
@@ -680,7 +711,8 @@ impl DocumentAnimations {
             reversing_factor: new.reversing_factor,
             generation,
         }));
-        record.play(self.time);
+        // A transition plays forwards: it can always start.
+        let _ = record.play(self.time, true);
         self.records.insert(id, record);
         // Composite order: by generation (the new one is the latest), then
         // by property name in code point order.
@@ -761,10 +793,11 @@ impl DocumentAnimations {
             .filter_map(|id| {
                 let record = self.records.get(id)?;
                 let state = record.transition.as_deref()?;
-                if record.play_state(time) == AnimationPlayState::Idle {
+                // The effect of a script is in the stack of its target.
+                if record.play_state(time) == AnimationPlayState::Idle || !record.has_css_effect() {
                     return None;
                 }
-                let progress = record.computed_timing(time).progress?;
+                let progress = self.cascade_timing(*id)?.progress?;
                 Some(TransitionEffect {
                     target: state.target.clone(),
                     from: state.start.clone(),
@@ -902,7 +935,7 @@ impl DocumentAnimations {
     pub(super) fn reserve_id(&mut self) -> Option<AnimationId> {
         let room = match &mut self.room {
             Some(room) => room.take(),
-            None => self.records.len() < super::MAX_RECORDS,
+            None => self.len() < super::MAX_RECORDS,
         };
         if !room {
             if !self.limit_warned {

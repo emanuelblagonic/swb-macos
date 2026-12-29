@@ -833,19 +833,19 @@ pub enum MseError {
     Type(String),
 }
 
-/// The state of a CSS animation for the bindings (ADR 0044 section 7).
+/// The state of an animation for the bindings (ADR 0044 section 7, ADR 0076).
 #[derive(Clone, Debug)]
 pub struct AnimationInfo {
     /// `animationName`, or the `transitionProperty` of a transition.
     pub name: String,
     /// True for a CSS transition (`CSSTransition`).
     pub transition: bool,
-    /// The owning element (the `target` of the effect).
+    /// The owning element of a CSS animation or transition.
     pub target: NodeId,
     /// The pseudo-element of the target (`"::before"`), if any.
     pub pseudo: Option<&'static str>,
     /// `playState`.
-    pub play_state: &'static str,
+    pub play_state: swb_style::animation::AnimationPlayState,
     /// `pending`.
     pub pending: bool,
     /// `currentTime` in ms.
@@ -862,6 +862,20 @@ pub struct AnimationInfo {
     pub keyframe_easing: String,
     /// The timing at the current time (`getComputedTiming()`).
     pub computed: swb_style::animation::ComputedTiming,
+    /// `playbackRate`.
+    pub playback_rate: f64,
+}
+
+/// What decides the `ready` and `finished` promises of an animation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnimationState {
+    /// The play state.
+    pub play_state: swb_style::animation::AnimationPlayState,
+    /// True while a play or pause is pending.
+    pub pending: bool,
+    /// True if the finish notification ran: the animation is finished, and
+    /// not only since a change of the current task.
+    pub notified: bool,
 }
 
 /// What a script does with the SMIL timeline of an `svg` element (SVG 2
@@ -878,28 +892,38 @@ pub enum SvgTimelineCommand {
     Seek(f32),
 }
 
-/// A change of an animation by a script.
+/// A change of an animation by a script (ADR 0044 section 7, ADR 0076).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AnimationCommand {
     /// `play()`.
     Play,
     /// `pause()`.
     Pause,
-    /// `currentTime = ms`.
-    SetCurrentTime(f64),
+    /// `currentTime = ms` (`None`: `null`).
+    SetCurrentTime(Option<f64>),
     /// `startTime = ms` (`None`: `null`).
     SetStartTime(Option<f64>),
+    /// `playbackRate = rate`.
+    SetPlaybackRate(f64),
     /// `cancel()`.
     Cancel,
-    /// `finish()`; refused when the effect's end is infinite.
+    /// `finish()`.
     Finish,
+    /// The microtask of a finish notification.
+    NotifyFinished,
+    /// A script has the object of the animation now.
+    Track,
+    /// The object of the animation of a script is gone.
+    Forget,
 }
 
 /// One keyframe of `getKeyframes()`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyframeInfo {
-    /// `offset` (and `computedOffset`).
-    pub offset: f64,
+    /// `offset`; `None` for `null`.
+    pub offset: Option<f64>,
+    /// `computedOffset`.
+    pub computed_offset: f64,
     /// `easing`.
     pub easing: String,
     /// `composite`.
@@ -2239,19 +2263,55 @@ pub trait EngineHost: Any {
         None
     }
 
-    /// Changes the animation `id` (`play()`, `pause()`, `currentTime`,
-    /// `startTime`, `cancel()`, `finish()`). False if the command was
-    /// refused (`finish()` of an infinite animation).
-    fn animation_command(&mut self, id: u64, command: AnimationCommand) -> bool {
-        let _ = (id, command);
-        true
+    /// Makes an idle animation for a script with `effect`; `timeline` is
+    /// false for one without a timeline. `None` if the page has no room for
+    /// more animations.
+    fn create_animation(
+        &mut self,
+        effect: Option<swb_style::animation::ScriptEffect>,
+        timeline: bool,
+    ) -> Option<u64> {
+        let _ = (effect, timeline);
+        None
     }
 
-    /// The play state and the pending flag of each animation of `ids`
-    /// (`None` for one that is gone), for the `ready` and `finished`
-    /// promises.
-    fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<(&'static str, bool)>> {
+    /// Changes the animation `id`. The error is for the script; nothing
+    /// changed then.
+    fn animation_command(
+        &mut self,
+        id: u64,
+        command: AnimationCommand,
+    ) -> Result<(), swb_style::animation::AnimationError> {
+        let _ = (id, command);
+        Ok(())
+    }
+
+    /// The state of each animation of `ids` (`None` for one that is gone),
+    /// for the `ready` and `finished` promises.
+    fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<AnimationState>> {
         vec![None; ids.len()]
+    }
+
+    /// The keyframes of a script with their values parsed as in a style
+    /// sheet of the document.
+    fn parse_keyframes(
+        &mut self,
+        keyframes: &[swb_style::animation::ScriptKeyframe],
+    ) -> swb_style::animation::ParsedKeyframes {
+        let _ = keyframes;
+        swb_style::animation::ParsedKeyframes::default()
+    }
+
+    /// The animations of scripts that need no time and change no output
+    /// since the last call: the bindings let go of their objects.
+    fn rested_animations(&mut self) -> Vec<u64> {
+        Vec::new()
+    }
+
+    /// The subtree of `root` goes to another document: the effects of
+    /// scripts lose their targets in it.
+    fn forget_animation_targets(&mut self, root: NodeId) {
+        let _ = root;
     }
 
     /// The document timeline: its current time in ms from its zero, and

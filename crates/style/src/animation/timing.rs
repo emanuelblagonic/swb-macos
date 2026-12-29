@@ -4,9 +4,9 @@
 //! progress, the current iteration and the before flag that `steps()`
 //! reads.
 //!
-//! Times are in milliseconds. The playback rate is 1 (swb has no
-//! `updatePlaybackRate()`), so the animation direction is always
-//! "forwards". The current iteration is computed from the local time, not
+//! Times are in milliseconds. The animation direction (the sign of the
+//! playback rate, [`Timing::compute_in`]) decides only to which phase the
+//! two boundaries of the active interval belong. The current iteration is computed from the local time, not
 //! counted, so an infinite 1 ms animation seeked to 1e9 ms is at iteration
 //! 1e9 at once (ADR 0044 section 11).
 
@@ -167,19 +167,18 @@ impl Timing {
         (self.delay + self.active_duration() + self.end_delay).max(0.0)
     }
 
-    /// The phase at `local_time`.
-    pub fn phase(&self, local_time: Option<f64>) -> Phase {
+    /// The phase at `local_time`, with the animation direction `backwards`
+    /// or forwards.
+    fn phase(&self, local_time: Option<f64>, backwards: bool) -> Phase {
         let Some(t) = local_time else {
             return Phase::Idle;
         };
         let end = self.end_time();
         let before_active = self.delay.min(end).max(0.0);
         let active_after = (self.delay + self.active_duration()).min(end).max(0.0);
-        if t < before_active {
+        if t < before_active || (backwards && t == before_active) {
             Phase::Before
-        } else if t >= active_after {
-            // The animation direction is "forwards" (playback rate 1), so
-            // the active-after boundary belongs to the after phase.
+        } else if t > active_after || (!backwards && t == active_after) {
             Phase::After
         } else {
             Phase::Active
@@ -213,6 +212,10 @@ impl Timing {
             } else {
                 self.iteration_start + self.iterations
             }
+        } else if self.duration.is_infinite() {
+            // Also for an infinite active time (a time that a script set
+            // may be larger than any number).
+            self.iteration_start
         } else {
             active_time / self.duration + self.iteration_start
         }
@@ -239,9 +242,16 @@ impl Timing {
         }
     }
 
-    /// The timing at `local_time` (`None`: no current time).
+    /// The timing at `local_time` (`None`: no current time) of an animation
+    /// that plays forwards.
     pub fn compute(&self, local_time: Option<f64>) -> ComputedTiming {
-        let phase = self.phase(local_time);
+        self.compute_in(local_time, false)
+    }
+
+    /// The timing at `local_time` (`None`: no current time) of an animation
+    /// that plays `backwards` (a negative playback rate) or forwards.
+    pub fn compute_in(&self, local_time: Option<f64>, backwards: bool) -> ComputedTiming {
+        let phase = self.phase(local_time, backwards);
         let active_time = local_time.and_then(|t| self.active_time(t, phase));
         let mut out = ComputedTiming {
             phase,

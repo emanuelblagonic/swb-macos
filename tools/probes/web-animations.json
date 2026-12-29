@@ -1,0 +1,292 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "javascript": true,
+ "animations": true,
+ "cases": [
+  {
+   "name": "errors",
+   "html_file": "crates/engine/tests/script_animations/page.html",
+   "files": {
+    "cases.js": "crates/engine/tests/script_animations/errors.js"
+   },
+   "js_timeout_s": 120,
+   "measure": [
+    {
+     "js": "done().then(() => results[\"keyframes argument\"])"
+    },
+    {
+     "js": "done().then(() => results[\"options\"])"
+    },
+    {
+     "js": "done().then(() => results[\"constructors\"])"
+    },
+    {
+     "js": "done().then(() => results[\"members\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a refused change leaves the timing\"])"
+    },
+    {
+     "js": "done().then(() => results[\"interfaces\"])"
+    }
+   ]
+  },
+  {
+   "name": "keyframes",
+   "html_file": "crates/engine/tests/script_animations/page.html",
+   "files": {
+    "cases.js": "crates/engine/tests/script_animations/keyframes.js"
+   },
+   "js_timeout_s": 120,
+   "measure": [
+    {
+     "js": "done().then(() => results[\"list of keyframes\"])"
+    },
+    {
+     "js": "done().then(() => results[\"lists of property values\"])"
+    },
+    {
+     "js": "done().then(() => results[\"names\"])"
+    },
+    {
+     "js": "done().then(() => results[\"values\"])"
+    },
+    {
+     "js": "done().then(() => results[\"easings\"])"
+    },
+    {
+     "js": "done().then(() => results[\"order of the reads\"])"
+    },
+    {
+     "js": "done().then(() => results[\"timing\"])"
+    },
+    {
+     "js": "done().then(() => results[\"progress at times\"])"
+    },
+    {
+     "js": "done().then(() => results[\"getters that change the page\"])"
+    }
+   ]
+  },
+  {
+   "name": "playback",
+   "html_file": "crates/engine/tests/script_animations/page.html",
+   "files": {
+    "cases.js": "crates/engine/tests/script_animations/playback.js"
+   },
+   "js_timeout_s": 120,
+   "measure": [
+    {
+     "js": "done().then(() => results[\"finish()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a seek past the end\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a seek past the end and back\"])"
+    },
+    {
+     "js": "done().then(() => results[\"cancel()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"ready after cancel()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"the end\"])"
+    },
+    {
+     "js": "done().then(() => results[\"the end delay\"])"
+    },
+    {
+     "js": "done().then(() => results[\"finish events in composite order\"])"
+    },
+    {
+     "js": "done().then(() => results[\"play in onfinish\"])"
+    },
+    {
+     "js": "done().then(() => results[\"playback rates\"])"
+    },
+    {
+     "js": "done().then(() => results[\"start times\"])"
+    },
+    {
+     "js": "done().then(() => results[\"timelines\"])"
+    },
+    {
+     "js": "done().then(() => results[\"new Animation()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"replaced animations\"])"
+    },
+    {
+     "js": "done().then(() => results[\"subclasses\"])"
+    }
+   ]
+  },
+  {
+   "name": "stack",
+   "html_file": "crates/engine/tests/script_animations/page.html",
+   "files": {
+    "cases.js": "crates/engine/tests/script_animations/stack.js"
+   },
+   "js_timeout_s": 120,
+   "measure": [
+    {
+     "js": "done().then(() => results[\"values\"])"
+    },
+    {
+     "js": "done().then(() => results[\"composite operations\"])"
+    },
+    {
+     "js": "done().then(() => results[\"implicit keyframes\"])"
+    },
+    {
+     "js": "done().then(() => results[\"custom properties\"])"
+    },
+    {
+     "js": "done().then(() => results[\"scripts, CSS animations and transitions\"])"
+    },
+    {
+     "js": "done().then(() => results[\"changes of an effect\"])"
+    },
+    {
+     "js": "done().then(() => results[\"pseudo-elements\"])"
+    },
+    {
+     "js": "done().then(() => results[\"commitStyles()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a CSS animation changed by a script\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a transition changed by a script\"])"
+    },
+    {
+     "js": "done().then(() => results[\"targets that are not rendered\"])"
+    },
+    {
+     "js": "done().then(() => results[\"getAnimations()\"])"
+    },
+    {
+     "js": "done().then(() => results[\"pseudo-elements that do not exist\"])"
+    }
+   ]
+  },
+  {
+   "name": "transitions",
+   "html_file": "crates/engine/tests/script_animations/page.html",
+   "files": {
+    "cases.js": "crates/engine/tests/script_animations/transitions.js"
+   },
+   "js_timeout_s": 120,
+   "measure": [
+    {
+     "js": "done().then(() => results[\"cancel in the same task\"])"
+    },
+    {
+     "js": "done().then(() => results[\"cancel of a fill later\"])"
+    },
+    {
+     "js": "done().then(() => results[\"cancel with another transition\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate after a DOM change\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a finish without a fill\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a base change under an effect\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a base change with the cancel\"])"
+    },
+    {
+     "js": "done().then(() => results[\"an effect over a running transition\"])"
+    },
+    {
+     "js": "done().then(() => results[\"an effect before its start\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a seek out of the effect\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a child that inherits\"])"
+    },
+    {
+     "js": "done().then(() => results[\"a longhand that depends on an animated one\"])"
+    }
+   ]
+  },
+  {
+   "name": "animate",
+   "html_file": "crates/engine/tests/script_animations/page.html",
+   "files": {
+    "cases.js": "crates/engine/tests/script_animations/animate.js"
+   },
+   "js_timeout_s": 120,
+   "measure": [
+    {
+     "js": "done().then(() => results[\"animate: the animation\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: list of keyframes\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: lists of property values\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: names\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: values\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: easings\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: timing\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: progress at times\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: values at times\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: two CSS animations with an implicit keyframe\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: the stack\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: a CSS animation of the same style change\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: a running transition under an effect\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: pseudo-elements\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: getAnimations() in composite order\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: playback\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: the end and the rest\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: playback rates\"])"
+    },
+    {
+     "js": "done().then(() => results[\"animate: the timeline option\"])"
+    }
+   ]
+  }
+ ]
+}

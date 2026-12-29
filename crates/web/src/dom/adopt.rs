@@ -61,6 +61,7 @@ fn move_detached(
         dom_result(rt, room)?;
         let controls = engine_mut(rt)?.take_control_snapshots(node);
         let old_owner = dom(rt)?.node_document(node);
+        engine_mut(rt)?.forget_animation_targets(node);
         let subtree = dom_mut(rt)?.take_subtree(node);
         Ok((controls, subtree, old_owner))
     })();

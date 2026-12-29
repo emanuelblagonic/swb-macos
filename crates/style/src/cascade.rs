@@ -75,6 +75,8 @@ mod scoping;
 #[cfg(test)]
 mod scoping_tests;
 #[cfg(test)]
+mod script_animation_tests;
+#[cfg(test)]
 mod shadow_tests;
 #[cfg(test)]
 mod small_features_tests;
@@ -1088,9 +1090,11 @@ impl<'a> Styler<'a> {
     /// (its animations are its own: their play states, the values at their
     /// times; other `animation-*` values alone, as in a reduced-motion
     /// reset, make no animation and keep the sharing), and so has an
-    /// element with running transitions (their values are its own).
+    /// element with running transitions or with effects of scripts (their
+    /// values are its own).
     fn shareable_animated(&self, owner: AnimationOwner, style: &ComputedStyle) -> bool {
         !crate::animation::AnimationStyle::has_names(style)
+            && !self.has_script_effects(owner)
             && (!TransitionStyle::may_transition(style) || !self.has_transitions(owner))
     }
 
@@ -1108,6 +1112,9 @@ impl<'a> Styler<'a> {
         shared: &ComputedStyle,
         kept_parent: bool,
     ) -> bool {
+        if self.has_script_effects(owner) {
+            return false;
+        }
         if !TransitionStyle::may_transition(shared) {
             return true;
         }
@@ -1117,11 +1124,23 @@ impl<'a> Styler<'a> {
             return false;
         }
         match self.change.as_ref() {
-            Some(change) if change.all || change.parent_changed => change
-                .before(owner)
-                .is_none_or(|before| TransitionStyle::same_transitioned_values(&before, shared)),
+            Some(change) if change.all || change.parent_changed => {
+                change.before(owner).is_none_or(|before| {
+                    before.unscripted.is_none()
+                        && TransitionStyle::same_transitioned_values(&before, shared)
+                })
+            }
             _ => true,
         }
+    }
+
+    /// True if effects of scripts apply to `owner`.
+    fn has_script_effects(&self, owner: AnimationOwner) -> bool {
+        self.animations.is_some_and(|(animations, _)| {
+            animations
+                .try_borrow()
+                .is_ok_and(|a| a.has_script_effects(owner))
+        })
     }
 
     /// True if `owner` has running transitions.

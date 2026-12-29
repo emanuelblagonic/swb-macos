@@ -1,44 +1,58 @@
-//! CSS animations and transitions for scripts (Web Animations 1 §6,
+//! Animations for scripts (Web Animations 1 §6,
 //! <https://drafts.csswg.org/web-animations-1/#programming-interface>; CSS
-//! Animations 2 §6.1, CSS Transitions 2 §6.1; ADR 0044 section 7, M13
-//! features 3b, 3c and 5): `getAnimations()` of documents and elements,
-//! `CSSTransition` (`transitionProperty`), `CSSAnimation` (`play()`,
-//! `pause()`, `cancel()`, `finish()`, `currentTime`, `startTime`,
-//! `playState`, `ready`, `finished`, `timeline`, `animationName`,
-//! `effect`), `KeyframeEffect` (`target`, `getKeyframes()`, `getTiming()`,
-//! `getComputedTiming()`), `document.timeline` and `AnimationEvent`.
+//! Animations 2 §6.1, CSS Transitions 2 §6.1; ADR 0044 section 7, ADR 0076):
+//! `Element.animate()`, `getAnimations()` of documents and elements,
+//! `Animation` with its subclasses `CSSAnimation` and `CSSTransition`, and
+//! the document timeline. The effects are in `animations/effect.rs`, the
+//! `keyframes` argument in `animations/keyframes.rs`, the promises in
+//! `animations/promises.rs`; `AnimationEvent` in `events/misc.rs`.
 //!
-//! The promises. A wrapper keeps its current `ready` and `finished`
-//! promises, made at the first read. A pending one puts the wrapper on
-//! the waiting list ([`AnimationObjects`]); [`settle_promises`] settles
-//! them from the state of the records: at the step "update animations and
-//! send events" of the rendering update (before its microtask checkpoint)
-//! and after each command of a script. `ready` resolves when no play or
-//! pause is pending, `finished` when the play state is `finished`; an
-//! animation whose record went (a cancel by a style change) and `cancel()`
-//! reject both with an `AbortError` marked as handled, and the next read
-//! makes new ones (Web Animations §4.4.14 and §4.4.15).
+//! The engine keeps the animation records (`swb_style::animation`). A wrapper
+//! is an event target whose data ([`AnimationData`]) holds the record's id,
+//! its `[SameObject]` effect and its promises. It belongs to the document of
+//! its realm. Three rules keep the objects and the records together:
 //!
-//! The engine keeps the animation records (`swb_style::animation`); the
-//! bindings keep one wrapper per live record ([`AnimationObjects`], traced
-//! strongly), so `getAnimations()` gives the same object for the same
-//! record. A wrapper is an event target whose data holds the record's id
-//! and its `[SameObject]` effect. The ids of released records come from
-//! the engine ([`crate::EngineHost::released_animations`]); their entries
-//! go, and a wrapper that a script still holds answers as an idle
-//! animation that keeps its `animationName` and `effect.target`.
+//! - The bindings trace the wrapper of each record that is alive
+//!   ([`AnimationObjects`]), so `getAnimations()` gives the same object for
+//!   the same record, and the promises of an animation that no script holds
+//!   still settle. The ids of the records that went
+//!   ([`crate::EngineHost::released_animations`]) and of the animations of
+//!   scripts that rest (idle, or finished without a fill:
+//!   [`crate::EngineHost::rested_animations`]) end this. (M28 step 3b keeps
+//!   the objects for their playback events of the next rendering update.)
+//! - The record of an animation of a script goes when the collector frees
+//!   its wrapper: the data puts its id on a list ([`DeadIds`]).
+//! - An animation of a script that fills or has no end never rests: the
+//!   bindings keep its wrapper, so its record stays while the document
+//!   lives (M28 step 3b adds a search for those that nothing can observe;
+//!   ADR 0076).
+//!
+//! A wrapper whose CSS record went answers as an idle animation that keeps
+//! its `animationName` and `effect.target`.
 
+mod effect;
+mod keyframes;
+mod promises;
+
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
 use swb_dom::NodeId;
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmError, VmResult};
+use swb_style::animation::{AnimationError, AnimationPlayState};
+
+use promises::{Which, after_command, cancel_promises, current_promise};
 
 use crate::bindings::{self as b, Cx, Platform};
 use crate::events::TargetData;
 use crate::generated as g;
-use crate::generated::types::{ComputedEffectTiming, EffectTiming, GetAnimationsOptions};
+use crate::generated::types::{self, GetAnimationsOptions};
 use crate::state::{WebState, engine_mut, state_mut};
 use crate::{AnimationCommand, AnimationInfo};
+
+/// The ids of animations whose wrappers the collector freed.
+type DeadIds = Rc<RefCell<Vec<u64>>>;
 
 /// The wrappers of the live animations that scripts have seen, by id.
 #[derive(Default)]
@@ -55,16 +69,19 @@ pub(crate) struct AnimationObjects {
     settled_epoch: Option<u64>,
     /// `document.timeline` (`[SameObject]`).
     timeline: Option<Gc<Object>>,
+    dead: DeadIds,
 }
 
 impl AnimationObjects {
     /// Reports the wrappers to the collector.
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
-        for object in self.wrappers.values().chain(self.waiting.values()) {
+        for object in self
+            .wrappers
+            .values()
+            .chain(self.waiting.values())
+            .chain(&self.timeline)
+        {
             tracer.object(*object);
-        }
-        if let Some(timeline) = self.timeline {
-            tracer.object(timeline);
         }
     }
 
@@ -75,25 +92,49 @@ impl AnimationObjects {
     }
 }
 
-/// The part of an `Animation`'s event target data: the record and the
-/// `[SameObject]` effect.
+/// The part of an `Animation`'s event target data.
 #[derive(Debug)]
 pub(crate) struct AnimationData {
+    /// The record; 0 for none (the page has too many animations).
     id: u64,
-    effect: Option<Gc<Object>>,
+    effect: EffectSlot,
+    timeline: TimelineSlot,
+    /// The `id` attribute.
+    name: String,
     /// The current ready promise, once read (never a rejected one).
     ready: Option<Gc<Object>>,
     /// The current finished promise, once read (never a rejected one).
     finished: Option<Gc<Object>>,
-    /// What stays true after the record went: the name and the target.
-    origin: Origin,
+    /// The name and the target of a CSS animation or transition, which stay
+    /// true after its record went; `None` for an animation of a script.
+    origin: Option<Origin>,
     /// The end time of a CSS transition whose record went after its end:
     /// the wrapper reads `finished` and this `currentTime` (measured in
     /// Chromium 148, probe `api-promises-after-end`).
     ended: Option<f64>,
+    /// Where the id goes with the data.
+    dead: DeadIds,
 }
 
-/// The name and the target of an animation, kept by its wrapper: a wrapper
+/// The `effect` of an animation.
+#[derive(Clone, Copy, Debug)]
+enum EffectSlot {
+    /// The effect of a CSS animation or transition that no script has read.
+    Unread,
+    /// The effect, or null.
+    Set(Option<Gc<Object>>),
+}
+
+/// The `timeline` of an animation.
+#[derive(Clone, Copy, Debug)]
+enum TimelineSlot {
+    /// `document.timeline`.
+    Document,
+    /// A timeline of a script, or null.
+    Set(Option<Gc<Object>>),
+}
+
+/// The name and the target of a CSS animation, kept by its wrapper: a wrapper
 /// whose record went still answers `animationName` and `effect.target`
 /// (measured in Chromium 148, probe `remove-element`).
 #[derive(Clone, Debug)]
@@ -105,7 +146,15 @@ struct Origin {
 
 impl AnimationData {
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
-        for object in [self.effect, self.ready, self.finished]
+        let effect = match self.effect {
+            EffectSlot::Set(effect) => effect,
+            EffectSlot::Unread => None,
+        };
+        let timeline = match self.timeline {
+            TimelineSlot::Set(timeline) => timeline,
+            TimelineSlot::Document => None,
+        };
+        for object in [effect, timeline, self.ready, self.finished]
             .into_iter()
             .flatten()
         {
@@ -114,13 +163,23 @@ impl AnimationData {
     }
 }
 
-/// The host data of a `KeyframeEffect`: the record of its animation.
-struct EffectData {
-    id: u64,
-    origin: Origin,
+impl Drop for AnimationData {
+    fn drop(&mut self) {
+        // Never borrowed while the collector runs.
+        if self.id != 0
+            && let Ok(mut dead) = self.dead.try_borrow_mut()
+        {
+            dead.push(self.id);
+        }
+    }
 }
 
-impl GenericData for EffectData {
+/// The host data of a `DocumentTimeline`: its origin time in ms.
+struct TimelineData {
+    origin: f64,
+}
+
+impl GenericData for TimelineData {
     fn trace(&self, _tracer: &mut Tracer<'_>) {}
 
     fn heap_size(&self) -> usize {
@@ -129,35 +188,108 @@ impl GenericData for EffectData {
 }
 
 /// The handle of a generic host object.
-fn generic(data: HostData) -> b::Result<Gc<swb_js::Generic>> {
+fn generic(data: HostData) -> VmResult<Gc<swb_js::Generic>> {
     match data {
         HostData::Generic(handle) => Ok(handle),
-        HostData::Word(_) => Err(VmError::type_error("Illegal invocation").into()),
+        HostData::Word(_) => Err(VmError::type_error("Illegal invocation")),
     }
 }
 
-/// Drops the wrappers of the records that went.
-fn sweep(cx: &mut Cx<'_>) -> b::Result<()> {
-    let released = engine_mut(cx.rt)?.released_animations();
-    if !released.is_empty() {
-        for (id, end) in released {
-            let Some(object) = state_mut(cx.rt)?.doc.animations.wrappers.remove(&id) else {
-                continue;
-            };
-            let (Some(end), Ok(handle)) = (end, handle_of(cx.rt, object)) else {
-                continue;
-            };
-            if let Ok(data) = cx.rt.heap_mut().generic_mut::<TargetData>(handle)
-                && let Some(animation) = data.animation.as_mut()
-            {
-                animation.ended = Some(end);
-            }
+/// The handle of the host data of the wrapper `object`.
+fn handle_of(rt: &Runtime, object: Gc<Object>) -> VmResult<Gc<swb_js::Generic>> {
+    match rt.host_object(object.into()) {
+        Some((_, data)) => generic(data),
+        None => Err(VmError::type_error("Illegal invocation")),
+    }
+}
+
+/// The data of the animation wrapper `object`.
+fn data(rt: &Runtime, object: Gc<Object>) -> VmResult<&AnimationData> {
+    let handle = handle_of(rt, object)?;
+    rt.heap()
+        .generic::<TargetData>(handle)?
+        .animation
+        .as_deref()
+        .ok_or(VmError::type_error("Illegal invocation"))
+}
+
+/// The data of the animation wrapper `object`, to change.
+fn data_mut(rt: &mut Runtime, object: Gc<Object>) -> VmResult<&mut AnimationData> {
+    let handle = handle_of(rt, object)?;
+    rt.heap_mut()
+        .generic_mut::<TargetData>(handle)?
+        .animation
+        .as_deref_mut()
+        .ok_or(VmError::type_error("Illegal invocation"))
+}
+
+/// Brings the wrappers up to date with the records: those of the records
+/// that went or rest are no longer kept, and the records of the collected
+/// wrappers go.
+fn sweep(rt: &mut Runtime) -> VmResult<()> {
+    let dead = std::mem::take(&mut *state_mut(rt)?.doc.animations.dead.borrow_mut());
+    let engine = engine_mut(rt)?;
+    for id in dead {
+        // Never an error for this command.
+        let _ = engine.animation_command(id, AnimationCommand::Forget);
+    }
+    let released = engine.released_animations();
+    let rested = engine.rested_animations();
+    for (id, end) in released {
+        let objects = &mut state_mut(rt)?.doc.animations;
+        let Some(object) = objects.wrappers.remove(&id) else {
+            continue;
+        };
+        if end.is_some() {
+            data_mut(rt, object)?.ended = end;
         }
+    }
+    promises::settle_rested(rt, &rested)?;
+    let objects = &mut state_mut(rt)?.doc.animations;
+    for id in rested {
+        objects.wrappers.remove(&id);
+        objects.waiting.remove(&id);
     }
     Ok(())
 }
 
-/// The wrappers of `ids`, made for the ids that have none.
+/// The promises of the step "update animations and send events": lets go
+/// of the wrappers of the records that went or rest, then settles the
+/// promises (`epoch` is the engine's state epoch).
+pub(crate) fn settle_promises(rt: &mut Runtime, epoch: u64) -> VmResult<()> {
+    sweep(rt)?;
+    if state_mut(rt)?.doc.animations.promises_due(epoch) {
+        promises::settle_promises(rt, epoch)?;
+    }
+    Ok(())
+}
+
+/// The data of a new wrapper.
+fn new_data(
+    rt: &mut Runtime,
+    id: u64,
+    effect: EffectSlot,
+    timeline: TimelineSlot,
+    origin: Option<Origin>,
+) -> VmResult<TargetData> {
+    let dead = Rc::clone(&state_mut(rt)?.doc.animations.dead);
+    let mut data = TargetData::default();
+    data.animation = Some(Box::new(AnimationData {
+        id,
+        effect,
+        timeline,
+        name: String::new(),
+        ready: None,
+        finished: None,
+        origin,
+        ended: None,
+        dead,
+    }));
+    Ok(data)
+}
+
+/// The wrappers of `ids`, made for the ids that have none (CSS animations
+/// and transitions; an animation of a script has one while it is alive).
 fn wrappers(cx: &mut Cx<'_>, ids: &[u64]) -> b::Result<Vec<Gc<Object>>> {
     let mut out = Vec::with_capacity(ids.len());
     for &id in ids {
@@ -165,42 +297,37 @@ fn wrappers(cx: &mut Cx<'_>, ids: &[u64]) -> b::Result<Vec<Gc<Object>>> {
             out.push(*object);
             continue;
         }
-        let (origin, transition) = match engine_mut(cx.rt)?.animation(id) {
-            Some(info) => (
-                Origin {
-                    name: info.name,
-                    target: info.target,
-                    pseudo: info.pseudo,
-                },
-                info.transition,
-            ),
-            None => (
-                Origin {
-                    name: String::new(),
-                    target: NodeId::DOCUMENT,
-                    pseudo: None,
-                },
-                false,
-            ),
-        };
-        let mut data = TargetData::default();
-        data.animation = Some(Box::new(AnimationData {
-            id,
-            effect: None,
-            ready: None,
-            finished: None,
-            origin,
-            ended: None,
-        }));
-        let data = cx.rt.alloc_host_data(data)?;
-        let realm = cx.realm();
-        let class = if transition {
+        let info = engine_mut(cx.rt)?.animation(id);
+        let class = if info.as_ref().is_some_and(|i| i.transition) {
             g::CSS_TRANSITION
         } else {
             g::CSS_ANIMATION
         };
+        let origin = info.map_or(
+            Origin {
+                name: String::new(),
+                target: NodeId::DOCUMENT,
+                pseudo: None,
+            },
+            |info| Origin {
+                name: info.name,
+                target: info.target,
+                pseudo: info.pseudo,
+            },
+        );
+        let data = new_data(
+            cx.rt,
+            id,
+            EffectSlot::Unread,
+            TimelineSlot::Document,
+            Some(origin),
+        )?;
+        let data = cx.rt.alloc_host_data(data)?;
+        let realm = cx.realm();
         let object = cx.rt.new_host_object(realm, class, data)?;
         state_mut(cx.rt)?.doc.animations.wrappers.insert(id, object);
+        // Never an error for this command.
+        let _ = engine_mut(cx.rt)?.animation_command(id, AnimationCommand::Track);
         out.push(object);
     }
     Ok(out)
@@ -213,7 +340,7 @@ fn get_animations(
     subtree: bool,
 ) -> b::Result<Vec<Gc<Object>>> {
     let ids = engine_mut(cx.rt)?.animations(element, subtree);
-    sweep(cx)?;
+    sweep(cx.rt)?;
     wrappers(cx, &ids)
 }
 
@@ -240,17 +367,76 @@ pub(crate) fn element_animations(
     get_animations(cx, Some(this), options.subtree)
 }
 
+/// `element.animate(keyframes, options)`
+/// (<https://drafts.csswg.org/web-animations-1/#dom-animatable-animate>).
+/// The animation belongs to the document of the element.
+pub(crate) fn animate(
+    cx: &mut Cx<'_>,
+    this: NodeId,
+    keyframes: Option<Gc<Object>>,
+    options: types::UnrestrictedDoubleOrKeyframeAnimationOptions,
+) -> b::Result<Gc<Object>> {
+    use types::UnrestrictedDoubleOrKeyframeAnimationOptions as Union;
+    // The wrapper: a getter of the keyframes can move the element.
+    let target = <WebState as b::Host>::wrap_node(cx.rt, 0, this)?;
+    let options = match options {
+        Union::KeyframeAnimationOptions(options) => options,
+        Union::UnrestrictedDouble(duration) => {
+            let realm = cx.realm();
+            let mut options =
+                types::KeyframeAnimationOptions::from_js(cx.rt, realm, Value::Undefined)?;
+            options.duration = types::UnrestrictedDoubleOrDomString::UnrestrictedDouble(duration);
+            options
+        }
+    };
+    let name = options.id.clone();
+    let timeline = match options.timeline {
+        None => TimelineSlot::Document,
+        Some(timeline) => TimelineSlot::Set(timeline.map(|t| t.object)),
+    };
+    let realm = crate::state::doc_realm(cx.rt)?;
+    let effect = effect::create(
+        cx.rt,
+        Some(target),
+        keyframes,
+        &effect::Options::from(options),
+    )?;
+    let data = cx.rt.alloc_host_data(effect)?;
+    let effect = cx.rt.new_host_object(realm, g::KEYFRAME_EFFECT, data)?;
+    b::keep(cx.rt, effect.into());
+    let data = animation_data(cx.rt, Some(effect), timeline)?;
+    let id = data.animation.as_ref().map_or(0, |a| a.id);
+    let data = cx.rt.alloc_host_data(data)?;
+    let animation = cx.rt.new_host_object(realm, g::ANIMATION, data)?;
+    b::keep(cx.rt, animation.into());
+    effect::associate(cx.rt, effect, Some(animation))?;
+    data_mut(cx.rt, animation)?.name = name;
+    // Without a timeline it stays idle (measured in Chromium 148).
+    if !matches!(timeline, TimelineSlot::Set(None)) {
+        command(cx.rt, animation, id, AnimationCommand::Play)?;
+    }
+    Ok(animation)
+}
+
+/// The data of a new animation of a script, with its record.
+fn animation_data(
+    rt: &mut Runtime,
+    effect: Option<Gc<Object>>,
+    timeline: TimelineSlot,
+) -> b::Result<TargetData> {
+    sweep(rt)?;
+    let model = match effect {
+        Some(effect) => Some(effect::model(rt, effect)?),
+        None => None,
+    };
+    let active = !matches!(timeline, TimelineSlot::Set(None));
+    let id = engine_mut(rt)?.create_animation(model, active).unwrap_or(0);
+    Ok(new_data(rt, id, EffectSlot::Set(effect), timeline, None)?)
+}
+
 /// The id of the animation `this`.
 fn animation_id(cx: &Cx<'_>, this: Platform) -> b::Result<u64> {
-    let handle = generic(this.data)?;
-    cx.rt
-        .heap()
-        .generic::<TargetData>(handle)
-        .map_err(VmError::from)?
-        .animation
-        .as_ref()
-        .map(|a| a.id)
-        .ok_or_else(|| VmError::type_error("Illegal invocation").into())
+    Ok(data(cx.rt, this.object)?.id)
 }
 
 /// The state of the animation `this`; `None` once its record went.
@@ -263,269 +449,48 @@ fn info(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<AnimationInfo>> {
 /// (a CSS transition, [`AnimationData::ended`]).
 fn ended(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
     // The ids of the records that went since the last listing carry it.
-    sweep(cx)?;
-    let handle = generic(this.data)?;
-    Ok(cx
-        .rt
-        .heap()
-        .generic::<TargetData>(handle)
-        .map_err(VmError::from)?
-        .animation
-        .as_ref()
-        .and_then(|a| a.ended))
+    sweep(cx.rt)?;
+    Ok(data(cx.rt, this.object)?.ended)
 }
 
-/// The id of the animation of the effect `this`.
-fn effect_id(cx: &Cx<'_>, this: Platform) -> b::Result<u64> {
-    Ok(effect_data(cx, this)?.0)
-}
-
-/// The id and the origin of the animation of the effect `this`.
-fn effect_data(cx: &Cx<'_>, this: Platform) -> b::Result<(u64, Origin)> {
-    let handle = generic(this.data)?;
-    let data = cx
-        .rt
-        .heap()
-        .generic::<EffectData>(handle)
-        .map_err(VmError::from)?;
-    Ok((data.id, data.origin.clone()))
-}
-
-/// The origin of the animation `this`.
-fn animation_origin(cx: &Cx<'_>, this: Platform) -> b::Result<Origin> {
-    let handle = generic(this.data)?;
-    cx.rt
-        .heap()
-        .generic::<TargetData>(handle)
-        .map_err(VmError::from)?
-        .animation
-        .as_ref()
-        .map(|a| a.origin.clone())
-        .ok_or_else(|| VmError::type_error("Illegal invocation").into())
-}
-
-// ----- The ready and finished promises -----
-
-/// Which promise of an animation.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Which {
-    Ready,
-    Finished,
-}
-
-/// The handle of the event target data of the animation wrapper `object`.
-fn handle_of(rt: &Runtime, object: Gc<Object>) -> VmResult<Gc<swb_js::Generic>> {
-    match rt.host_object(object.into()) {
-        Some((_, HostData::Generic(handle))) => Ok(handle),
-        _ => Err(VmError::type_error("Illegal invocation")),
-    }
-}
-
-/// The id and the current promise `which` of the animation wrapper
-/// `object`.
-fn promise_of(
-    rt: &Runtime,
-    object: Gc<Object>,
-    which: Which,
-) -> VmResult<(u64, Option<Gc<Object>>)> {
-    let handle = handle_of(rt, object)?;
-    let data = rt.heap().generic::<TargetData>(handle)?;
-    let animation = data
-        .animation
-        .as_ref()
-        .ok_or(VmError::type_error("Illegal invocation"))?;
-    let promise = match which {
-        Which::Ready => animation.ready,
-        Which::Finished => animation.finished,
-    };
-    Ok((animation.id, promise))
-}
-
-/// Replaces the current promise `which` of the animation wrapper `object`.
-fn set_promise(
+/// Runs a command on the animation `object` with the id `id`, and what
+/// follows from it for the promises.
+fn command(
     rt: &mut Runtime,
     object: Gc<Object>,
-    which: Which,
-    promise: Option<Gc<Object>>,
-) -> VmResult<()> {
-    let handle = handle_of(rt, object)?;
-    if let Some(animation) = rt
-        .heap_mut()
-        .generic_mut::<TargetData>(handle)?
-        .animation
-        .as_mut()
-    {
-        match which {
-            Which::Ready => animation.ready = promise,
-            Which::Finished => animation.finished = promise,
+    id: u64,
+    command: AnimationCommand,
+) -> b::Result<()> {
+    engine_mut(rt)?
+        .animation_command(id, command)
+        .map_err(exception)?;
+    after_command(rt, object, id)?;
+    Ok(())
+}
+
+/// [`command`] on the animation `this`.
+fn command_on(cx: &mut Cx<'_>, this: Platform, change: AnimationCommand) -> b::Result<()> {
+    let id = animation_id(cx, this)?;
+    command(cx.rt, this.object, id, change)
+}
+
+/// The exception of a refused command, with the messages of Chromium 148.
+fn exception(error: AnimationError) -> b::Exception {
+    let message = match error {
+        AnimationError::InfiniteEnd => {
+            "Cannot finish Animation with an infinite target effect end."
         }
-    }
-    Ok(())
-}
-
-/// True if `promise` is pending.
-fn is_pending(rt: &Runtime, promise: Gc<Object>) -> bool {
-    matches!(
-        rt.promise_settlement(promise.into()),
-        Some((swb_js::PromiseStatus::Pending, _))
-    )
-}
-
-/// The state that settles the promises: `Some((play state, pending))`, or
-/// `None` when the record went.
-type PromiseState = Option<(&'static str, bool)>;
-
-/// True if the promise `which` of an animation in `state` is settled
-/// (resolved): `ready` when no play or pause is pending and the animation
-/// is not idle (measured in Chromium 148, `ready-promise` of
-/// `css-animations-3c.json`: the `ready` of a cancelled animation stays
-/// pending), `finished` when the animation is finished.
-fn resolved_in(which: Which, state: PromiseState) -> bool {
-    match (which, state) {
-        (Which::Ready, Some((play_state, pending))) => !pending && play_state != "idle",
-        (Which::Finished, Some((play_state, _))) => play_state == "finished",
-        (_, None) => false,
-    }
-}
-
-/// Rejects `promise` with an `AbortError` and marks it as handled ("cancel
-/// an animation"): no `unhandledrejection` follows.
-fn reject_aborted(rt: &mut Runtime, promise: Gc<Object>) -> VmResult<()> {
-    let realm = crate::state::doc_realm(rt)?;
-    let error = b::dom_exception::create(
-        rt,
-        realm,
-        g::DOM_EXCEPTION,
-        "AbortError",
-        "The user aborted a request.",
-    )?;
-    rt.mark_promise_handled(promise);
-    rt.reject_pending_promise(promise, error.into())
-}
-
-/// Settles the pending promises of the animation wrapper `object` from
-/// `state`; a record that went (`None`) was cancelled, which rejects them
-/// and drops them (the next read makes new ones). Returns true if a
-/// promise still waits (and the animation is not idle: an idle animation's
-/// `finished` waits for a `play()`, which adds it to the list again).
-fn settle_wrapper(rt: &mut Runtime, object: Gc<Object>, state: PromiseState) -> VmResult<bool> {
-    let mut waits = false;
-    for which in [Which::Ready, Which::Finished] {
-        let (_, promise) = promise_of(rt, object, which)?;
-        let Some(promise) = promise.filter(|&p| is_pending(rt, p)) else {
-            continue;
-        };
-        if state.is_none() {
-            reject_aborted(rt, promise)?;
-            set_promise(rt, object, which, None)?;
-        } else if resolved_in(which, state) {
-            rt.resolve_pending_promise(promise, object.into())?;
-        } else {
-            waits = true;
+        AnimationError::ZeroRate => "Cannot finish Animation with a playbackRate of 0.",
+        AnimationError::ReversedInfinite => {
+            "Cannot play reversed Animation with infinite target effect end."
         }
-    }
-    Ok(waits && state.is_some_and(|(play_state, _)| play_state != "idle"))
-}
-
-/// Settles the promises of the animation wrapper `object` (id `id`) now
-/// and keeps it on the waiting list while one waits.
-fn refresh(rt: &mut Runtime, object: Gc<Object>, id: u64) -> VmResult<()> {
-    let state = engine_mut(rt)?
-        .animation_states(&[id])
-        .first()
-        .copied()
-        .flatten();
-    let waits = settle_wrapper(rt, object, state)?;
-    let objects = &mut state_mut(rt)?.doc.animations;
-    if waits {
-        objects.waiting.insert(id, object);
-    } else {
-        objects.waiting.remove(&id);
-    }
-    Ok(())
-}
-
-/// Settles the `ready` and `finished` promises of the animations that
-/// wait (the step "update animations and send events", before its
-/// microtask checkpoint).
-pub(crate) fn settle_promises(rt: &mut Runtime, epoch: u64) -> VmResult<()> {
-    state_mut(rt)?.doc.animations.settled_epoch = Some(epoch);
-    let waiting: Vec<(u64, Gc<Object>)> = state_mut(rt)?
-        .doc
-        .animations
-        .waiting
-        .iter()
-        .map(|(id, object)| (*id, *object))
-        .collect();
-    if waiting.is_empty() {
-        return Ok(());
-    }
-    let ids: Vec<u64> = waiting.iter().map(|(id, _)| *id).collect();
-    let states = engine_mut(rt)?.animation_states(&ids);
-    let mut done = Vec::new();
-    for ((id, object), state) in waiting.into_iter().zip(states) {
-        if !settle_wrapper(rt, object, state)? {
-            done.push(id);
+        AnimationError::Unresolved => {
+            return b::Exception::type_error(
+                "currentTime may not be changed from resolved to unresolved",
+            );
         }
-    }
-    let objects = &mut state_mut(rt)?.doc.animations;
-    for id in done {
-        objects.waiting.remove(&id);
-    }
-    Ok(())
-}
-
-/// The current promise `which` of the animation `this`: the stored one
-/// while it is pending, or resolved and still right for the state; else a
-/// new one, resolved at once if the state says so.
-fn current_promise(cx: &mut Cx<'_>, this: Platform, which: Which) -> b::Result<Gc<Object>> {
-    let object = this.object;
-    let (id, stored) = promise_of(cx.rt, object, which)?;
-    let state = engine_mut(cx.rt)?
-        .animation_states(&[id])
-        .first()
-        .copied()
-        .flatten();
-    if let Some(promise) = stored
-        && (is_pending(cx.rt, promise) || resolved_in(which, state))
-    {
-        return Ok(promise);
-    }
-    let realm = cx.realm();
-    let promise = cx.rt.new_pending_promise(realm)?;
-    set_promise(cx.rt, object, which, Some(promise))?;
-    if resolved_in(which, state) {
-        cx.rt.resolve_pending_promise(promise, object.into())?;
-    } else if state.is_some_and(|(play_state, _)| play_state != "idle") {
-        state_mut(cx.rt)?.doc.animations.waiting.insert(id, object);
-    }
-    Ok(promise)
-}
-
-/// After a command of a script: settles the promises of `this` that the
-/// command settled (`finish()`, a seek or a new start time end a pending
-/// task) and keeps the wrapper waiting while one waits.
-fn after_command(cx: &mut Cx<'_>, this: Platform, id: u64) -> b::Result<()> {
-    refresh(cx.rt, this.object, id)?;
-    Ok(())
-}
-
-/// `cancel()`: the record goes idle; a pending `ready` and the `finished`
-/// promise are rejected with an `AbortError`, marked as handled and
-/// dropped. The next read makes new ones, both pending while the animation
-/// is idle (Chromium 148; Web Animations would resolve the new `ready`).
-fn cancel_promises(cx: &mut Cx<'_>, this: Platform, id: u64) -> b::Result<()> {
-    for which in [Which::Ready, Which::Finished] {
-        let (_, promise) = promise_of(cx.rt, this.object, which)?;
-        if let Some(promise) = promise {
-            if is_pending(cx.rt, promise) {
-                reject_aborted(cx.rt, promise)?;
-            }
-            set_promise(cx.rt, this.object, which, None)?;
-        }
-    }
-    state_mut(cx.rt)?.doc.animations.waiting.remove(&id);
-    Ok(())
+    };
+    b::Exception::dom("InvalidStateError", message)
 }
 
 /// `document.timeline`: one `DocumentTimeline` per window.
@@ -534,11 +499,27 @@ pub(crate) fn document_timeline(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
         return Ok(timeline);
     }
     let realm = cx.realm();
-    let timeline = cx
-        .rt
-        .new_host_object(realm, g::DOCUMENT_TIMELINE, HostData::Word(0))?;
+    let data = cx.rt.alloc_host_data(TimelineData { origin: 0.0 })?;
+    let timeline = cx.rt.new_host_object(realm, g::DOCUMENT_TIMELINE, data)?;
     state_mut(cx.rt)?.doc.animations.timeline = Some(timeline);
     Ok(timeline)
+}
+
+/// The origin time (ms) of the timeline in `slot`, 0 for null.
+fn origin_of(rt: &Runtime, slot: TimelineSlot) -> VmResult<f64> {
+    match slot {
+        TimelineSlot::Document | TimelineSlot::Set(None) => Ok(0.0),
+        TimelineSlot::Set(Some(timeline)) => {
+            let handle = handle_of(rt, timeline)?;
+            Ok(rt.heap().generic::<TimelineData>(handle)?.origin)
+        }
+    }
+}
+
+/// [`timeline_shift`] for the timeline of the animation `object`.
+fn animation_shift(rt: &mut Runtime, object: Gc<Object>) -> VmResult<f64> {
+    let slot = data(rt, object)?.timeline;
+    Ok(timeline_shift(rt)? - origin_of(rt, slot)?)
 }
 
 /// What a start time of the document timeline gains on the scale of
@@ -547,11 +528,11 @@ pub(crate) fn document_timeline(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
 /// `performance.now()` is, so a start time moves with it and
 /// `currentTime` stays `document.timeline.currentTime - startTime`
 /// (Chromium 148, `timeline-time` of `css-animations-3c.json`).
-fn timeline_shift(cx: &mut Cx<'_>) -> b::Result<f64> {
-    let Some((time, zero)) = engine_mut(cx.rt)?.animation_timeline() else {
+fn timeline_shift(rt: &mut Runtime) -> VmResult<f64> {
+    let Some((time, zero)) = engine_mut(rt)?.animation_timeline() else {
         return Ok(0.0);
     };
-    Ok(crate::state::state(cx.rt)?.doc.clock.at(zero + time) - time)
+    Ok(crate::state::state(rt)?.doc.clock.at(zero + time) - time)
 }
 
 /// A time for an IDL `double?`: `None` stays. A hold time (`held`: a
@@ -571,60 +552,32 @@ fn time_value(time: Option<f64>, held: bool) -> Option<f64> {
 }
 
 impl g::animation::AnimationImpl for WebState {
-    fn id(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
-        Ok(String::new())
+    fn id(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        Ok(data(cx.rt, this.object)?.name.clone())
     }
 
     fn effect(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
-        let handle = generic(this.data)?;
-        let (id, effect, origin) = {
-            let data = cx
-                .rt
-                .heap()
-                .generic::<TargetData>(handle)
-                .map_err(VmError::from)?;
-            let animation = data
-                .animation
-                .as_ref()
-                .ok_or_else(|| VmError::type_error("Illegal invocation"))?;
-            (animation.id, animation.effect, animation.origin.clone())
-        };
-        if let Some(effect) = effect {
-            return Ok(Some(effect));
-        }
-        let data = cx.rt.alloc_host_data(EffectData { id, origin })?;
-        let realm = cx.realm();
-        let effect = cx.rt.new_host_object(realm, g::KEYFRAME_EFFECT, data)?;
-        if let Some(animation) = cx
-            .rt
-            .heap_mut()
-            .generic_mut::<TargetData>(handle)
-            .map_err(VmError::from)?
-            .animation
-            .as_mut()
-        {
-            animation.effect = Some(effect);
-        }
-        Ok(Some(effect))
+        effect_of(cx, this)
     }
 
-    fn timeline(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Option<Gc<Object>>> {
-        Ok(Some(document_timeline(cx)?))
+    fn timeline(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
+        match data(cx.rt, this.object)?.timeline {
+            TimelineSlot::Document => Ok(Some(document_timeline(cx)?)),
+            TimelineSlot::Set(timeline) => Ok(timeline),
+        }
     }
 
     /// The start time on the scale of `document.timeline.currentTime`.
     fn start_time(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
         let start = info(cx, this)?.and_then(|i| i.start_time);
-        let shift = timeline_shift(cx)?;
+        let shift = animation_shift(cx.rt, this.object)?;
         Ok(time_value(start.map(|s| s + shift), false))
     }
 
     fn set_start_time(cx: &mut Cx<'_>, this: Platform, value: Option<f64>) -> b::Result<()> {
-        let id = animation_id(cx, this)?;
-        let shift = timeline_shift(cx)?;
+        let shift = animation_shift(cx.rt, this.object)?;
         let start = value.map(|v| v - shift);
-        engine_mut(cx.rt)?.animation_command(id, AnimationCommand::SetStartTime(start));
-        after_command(cx, this, id)
+        command_on(cx, this, AnimationCommand::SetStartTime(start))
     }
 
     fn current_time(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
@@ -634,31 +587,36 @@ impl g::animation::AnimationImpl for WebState {
         }
     }
 
-    /// Setting `null` while the timeline is active throws a `TypeError`
-    /// ("set the current time", step 1).
     fn set_current_time(cx: &mut Cx<'_>, this: Platform, value: Option<f64>) -> b::Result<()> {
-        let id = animation_id(cx, this)?;
-        let Some(time) = value else {
-            return Err(VmError::type_error(
-                "Failed to set the 'currentTime' property on 'Animation': currentTime may not be changed from resolved to unresolved",
-            )
-            .into());
-        };
-        engine_mut(cx.rt)?.animation_command(id, AnimationCommand::SetCurrentTime(time));
-        after_command(cx, this, id)
+        command_on(cx, this, AnimationCommand::SetCurrentTime(value))
     }
 
-    fn play_state(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+    fn playback_rate(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        Ok(info(cx, this)?.map_or(1.0, |i| i.playback_rate))
+    }
+
+    fn set_playback_rate(cx: &mut Cx<'_>, this: Platform, value: f64) -> b::Result<()> {
+        command_on(cx, this, AnimationCommand::SetPlaybackRate(value))
+    }
+
+    fn play_state(cx: &mut Cx<'_>, this: Platform) -> b::Result<types::AnimationPlayState> {
         let state = match info(cx, this)? {
             Some(i) => i.play_state,
-            None if ended(cx, this)?.is_some() => "finished",
-            None => "idle",
+            None if ended(cx, this)?.is_some() => AnimationPlayState::Finished,
+            None => AnimationPlayState::Idle,
         };
-        Ok(state.to_owned())
+        Ok(match state {
+            AnimationPlayState::Idle => types::AnimationPlayState::Idle,
+            AnimationPlayState::Running => types::AnimationPlayState::Running,
+            AnimationPlayState::Paused => types::AnimationPlayState::Paused,
+            AnimationPlayState::Finished => types::AnimationPlayState::Finished,
+        })
     }
 
-    fn replace_state(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
-        Ok("active".to_owned())
+    /// Always `"active"`: M28 step 3b adds the removal of replaced
+    /// animations and `persist()`.
+    fn replace_state(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<types::AnimationReplaceState> {
+        Ok(types::AnimationReplaceState::Active)
     }
 
     fn pending(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
@@ -675,43 +633,68 @@ impl g::animation::AnimationImpl for WebState {
 
     fn cancel(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
         let id = animation_id(cx, this)?;
-        engine_mut(cx.rt)?.animation_command(id, AnimationCommand::Cancel);
-        cancel_promises(cx, this, id)
+        // An idle animation keeps its promises.
+        let idle = info(cx, this)?.is_none_or(|i| i.play_state == AnimationPlayState::Idle);
+        engine_mut(cx.rt)?
+            .animation_command(id, AnimationCommand::Cancel)
+            .map_err(exception)?;
+        if !idle {
+            cancel_promises(cx.rt, this.object, id)?;
+        }
+        Ok(())
     }
 
-    /// An animation whose end is infinite throws `InvalidStateError` (Web
-    /// Animations "finish an animation", step 2).
     fn finish(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        let id = animation_id(cx, this)?;
-        if !engine_mut(cx.rt)?.animation_command(id, AnimationCommand::Finish) {
-            return Err(b::Exception::dom(
-                "InvalidStateError",
-                "Cannot finish Animation with an infinite target effect end.",
-            ));
-        }
-        after_command(cx, this, id)
+        command_on(cx, this, AnimationCommand::Finish)
     }
 
     fn play(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        let id = animation_id(cx, this)?;
-        engine_mut(cx.rt)?.animation_command(id, AnimationCommand::Play);
-        after_command(cx, this, id)
+        command_on(cx, this, AnimationCommand::Play)
     }
 
     fn pause(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        let id = animation_id(cx, this)?;
-        engine_mut(cx.rt)?.animation_command(id, AnimationCommand::Pause);
-        after_command(cx, this, id)
+        command_on(cx, this, AnimationCommand::Pause)
     }
 }
 
-impl g::css_transition::CSSTransitionImpl for WebState {
-    /// The property; a transition whose record went keeps it.
-    fn transition_property(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
-        match info(cx, this)? {
-            Some(info) => Ok(info.name),
-            None => Ok(animation_origin(cx, this)?.name),
+/// The effect of the animation `this`; that of a CSS animation is made at
+/// the first read.
+fn effect_of(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
+    let (id, origin) = {
+        let animation = data(cx.rt, this.object)?;
+        match (animation.effect, &animation.origin) {
+            (EffectSlot::Set(effect), _) => return Ok(effect),
+            (EffectSlot::Unread, None) => return Ok(None),
+            (EffectSlot::Unread, Some(origin)) => (animation.id, origin.clone()),
         }
+    };
+    let data = effect::EffectData::css(id, origin, this.object);
+    let data = cx.rt.alloc_host_data(data)?;
+    let realm = cx.realm();
+    let effect = cx.rt.new_host_object(realm, g::KEYFRAME_EFFECT, data)?;
+    data_mut(cx.rt, this.object)?.effect = EffectSlot::Set(Some(effect));
+    Ok(Some(effect))
+}
+
+/// The name of the CSS animation or transition `this`: its record's, or the
+/// kept one after the record went.
+fn css_name(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+    if let Some(info) = info(cx, this)? {
+        return Ok(info.name);
+    }
+    let origin = &data(cx.rt, this.object)?.origin;
+    Ok(origin.as_ref().map(|o| o.name.clone()).unwrap_or_default())
+}
+
+impl g::css_transition::CSSTransitionImpl for WebState {
+    fn transition_property(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        css_name(cx, this)
+    }
+}
+
+impl g::css_animation::CSSAnimationImpl for WebState {
+    fn animation_name(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        css_name(cx, this)
     }
 }
 
@@ -720,115 +703,13 @@ impl g::animation_timeline::AnimationTimelineImpl for WebState {
     /// for the same page time (so it equals the timestamp of the animation
     /// frame callbacks of the update, as in Chromium 148:
     /// `timeline-time` of `css-animations-3c.json`).
-    fn current_time(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Option<f64>> {
+    fn current_time(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
+        let origin = origin_of(cx.rt, TimelineSlot::Set(Some(this.object)))?;
         let Some((time, zero)) = engine_mut(cx.rt)?.animation_timeline() else {
             return Ok(None);
         };
-        Ok(Some(crate::state::state(cx.rt)?.doc.clock.at(zero + time)))
-    }
-}
-
-impl g::css_animation::CSSAnimationImpl for WebState {
-    fn animation_name(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
-        match info(cx, this)? {
-            Some(info) => Ok(info.name),
-            None => Ok(animation_origin(cx, this)?.name),
-        }
-    }
-}
-
-/// `getTiming()` of an animation's state (of a released one: the default
-/// timing).
-fn effect_timing(info: Option<&AnimationInfo>) -> EffectTiming {
-    let default = swb_style::animation::Timing::default();
-    let t = info.map_or(&default, |i| &i.timing);
-    EffectTiming {
-        delay: t.delay,
-        direction: t.direction.as_str().to_owned(),
-        duration: t.duration,
-        easing: t.easing.computed_text(),
-        end_delay: t.end_delay,
-        fill: t.fill.as_str().to_owned(),
-        iteration_start: t.iteration_start,
-        iterations: t.iterations,
-    }
-}
-
-impl g::animation_effect::AnimationEffectImpl for WebState {
-    fn get_timing(cx: &mut Cx<'_>, this: Platform) -> b::Result<EffectTiming> {
-        let id = effect_id(cx, this)?;
-        let info = engine_mut(cx.rt)?.animation(id);
-        Ok(effect_timing(info.as_ref()))
-    }
-
-    fn get_computed_timing(cx: &mut Cx<'_>, this: Platform) -> b::Result<ComputedEffectTiming> {
-        let id = effect_id(cx, this)?;
-        let info = engine_mut(cx.rt)?.animation(id);
-        let timing = effect_timing(info.as_ref());
-        let default = swb_style::animation::Timing::default();
-        let model = info.as_ref().map_or(&default, |i| &i.timing);
-        let computed = info.as_ref().map(|i| i.computed);
-        Ok(ComputedEffectTiming {
-            delay: timing.delay,
-            direction: timing.direction,
-            duration: timing.duration,
-            easing: timing.easing,
-            end_delay: timing.end_delay,
-            fill: timing.fill,
-            iteration_start: timing.iteration_start,
-            iterations: timing.iterations,
-            active_duration: model.active_duration(),
-            current_iteration: computed.and_then(|c| c.current_iteration),
-            end_time: model.end_time(),
-            local_time: info
-                .as_ref()
-                .and_then(|i| time_value(i.current_time, i.held)),
-            progress: computed.and_then(|c| c.progress),
-        })
-    }
-}
-
-impl g::keyframe_effect::KeyframeEffectImpl for WebState {
-    fn target(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<NodeId>> {
-        let (_, origin) = effect_data(cx, this)?;
-        Ok(Some(origin.target))
-    }
-
-    fn pseudo_element(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<String>> {
-        let (_, origin) = effect_data(cx, this)?;
-        Ok(origin.pseudo.map(str::to_owned))
-    }
-
-    fn composite(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
-        Ok("replace".to_owned())
-    }
-
-    fn get_keyframes(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<Gc<Object>>> {
-        let id = effect_id(cx, this)?;
-        let frames = engine_mut(cx.rt)?.animation_keyframes(id);
-        let realm = cx.realm();
-        let mut out = Vec::with_capacity(frames.len());
-        for frame in frames {
-            let object = cx.rt.new_plain_object(realm)?;
-            b::to_js::dictionary_member(cx.rt, object, "offset", Value::number(frame.offset))?;
-            let easing = b::to_js::string(cx.rt, &frame.easing)?;
-            b::to_js::dictionary_member(cx.rt, object, "easing", easing)?;
-            let composite = b::to_js::string(cx.rt, frame.composite)?;
-            b::to_js::dictionary_member(cx.rt, object, "composite", composite)?;
-            for (name, value) in &frame.values {
-                let value = b::to_js::string(cx.rt, value)?;
-                b::to_js::dictionary_member(cx.rt, object, name, value)?;
-            }
-            b::to_js::dictionary_member(
-                cx.rt,
-                object,
-                "computedOffset",
-                Value::number(frame.offset),
-            )?;
-            b::keep(cx.rt, Value::Object(object));
-            out.push(object);
-        }
-        Ok(out)
+        let now = crate::state::state(cx.rt)?.doc.clock.at(zero + time);
+        Ok(Some(now - origin))
     }
 }
 

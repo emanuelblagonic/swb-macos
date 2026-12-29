@@ -9,14 +9,14 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `KeyframeEffect`.
 pub trait KeyframeEffectImpl: b::Host {
-    /// `readonly attribute Element? target`.
-    fn target(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<b::NodeId>>;
+    /// `readonly attribute any target`.
+    fn target(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Value>;
 
     /// `readonly attribute DOMString? pseudoElement`.
     fn pseudo_element(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<String>>;
 
-    /// `readonly attribute DOMString composite`.
-    fn composite(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
+    /// `readonly attribute CompositeOperation composite`.
+    fn composite(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<super::types::CompositeOperation>;
 
     /// `sequence<object> getKeyframes()`.
     fn get_keyframes(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Vec<swb_js::Gc<swb_js::Object>>>;
@@ -27,7 +27,7 @@ fn get_target<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Na
     b::glue::run(rt, call, b::Context::Getter("KeyframeEffect", "target"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::KEYFRAME_EFFECT)?;
         let result = <H as KeyframeEffectImpl>::target(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), this)?;
-        Ok((match result { Some(x0) => b::to_js::node::<H>(rt, call.realm(), x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+        Ok(swb_js::VmResult::Ok(result)?)
     })
 }
 
@@ -43,7 +43,7 @@ fn get_composite<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js:
     b::glue::run(rt, call, b::Context::Getter("KeyframeEffect", "composite"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::KEYFRAME_EFFECT)?;
         let result = <H as KeyframeEffectImpl>::composite(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), this)?;
-        Ok(b::to_js::string(rt, &result)?)
+        Ok(b::to_js::string(rt, result.as_str())?)
     })
 }
 

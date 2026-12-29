@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use swb_css::{ComponentValue, Parser, parse_component_values, split_on_commas, trim_whitespace};
 
-use super::{color, lerp, lp};
+use super::{Blend, color, lerp, lp};
 use crate::ComputedStyle;
 use crate::cssom::format_number;
 use crate::cssom::resolved::length_percentage_text;
@@ -38,14 +38,14 @@ use crate::registered::{Component, DataType, Multiplier, Syntax, space_items};
 use crate::values::{Color, LengthContext, LengthPercentage, Rgba, TransformFunction};
 
 /// The value between the computed values `from` and `to` of a registered
-/// custom property with `syntax` at progress `p`; `None` if the pair is
+/// custom property with `syntax` at progress `p` (or their sum); `None` if the pair is
 /// discrete.
 pub(super) fn interpolate(
     syntax: &Syntax,
     from: &[ComponentValue],
     to: &[ComponentValue],
     current: Rgba,
-    p: f64,
+    p: Blend,
 ) -> Option<Arc<[ComponentValue]>> {
     let Syntax::Terms(terms) = syntax else {
         return None;
@@ -81,7 +81,7 @@ fn items(
     a: &[&[ComponentValue]],
     b: &[&[ComponentValue]],
     current: Rgba,
-    p: f64,
+    p: Blend,
     separator: &str,
 ) -> Option<String> {
     if a.len() != b.len() {
@@ -115,7 +115,7 @@ fn item(
     a: &[ComponentValue],
     b: &[ComponentValue],
     current: Rgba,
-    p: f64,
+    p: Blend,
 ) -> Option<String> {
     let pair = |f: &dyn Fn(&[ComponentValue]) -> Option<f32>| Some((f(a)?, f(b)?));
     Some(match ty {
@@ -141,7 +141,7 @@ fn item(
         }
         DataType::Integer => {
             let (x, y) = (parse(a, parse_integer)?, parse(b, parse_integer)?);
-            round_half_away(f64::from(x) + (f64::from(y) - f64::from(x)) * p).to_string()
+            round_half_away(p.of(f64::from(x), f64::from(y))).to_string()
         }
         DataType::Angle => {
             let (x, y) = pair(&|t| parse(t, |p| parse_angle(p, false)))?;
@@ -163,7 +163,10 @@ fn item(
             }
             color::mix(x, y, current, p).computed_text()
         }
-        DataType::TransformList => transform_list::interpolate(a, b, p)?,
+        DataType::TransformList => match p {
+            Blend::Between(p) => transform_list::interpolate(a, b, p)?,
+            Blend::Sum => return None,
+        },
         DataType::TransformFunction
         | DataType::CustomIdent
         | DataType::String

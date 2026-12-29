@@ -54,6 +54,7 @@ MODULES = (
     "static_css",
     "animations",
     "transitions",
+    "web_animations",
     "damage",
     "raster_cache",
     "media",

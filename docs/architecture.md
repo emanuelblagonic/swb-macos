@@ -1003,11 +1003,28 @@ values, reversing data, generation) and an index of their own per owner. The dat
    paint-only path).
 
 Scripts reach the records through `EngineHost` (`animations`, `animation`,
-`animation_command`, `animation_states`, `animation_timeline`,
+`create_animation`, `animation_command`, `animation_states`,
+`parse_keyframes`, `rested_animations`, `animation_timeline`,
 `animation_keyframes`, `released_animations`); the web crate keeps one
-wrapper per live record (`web/src/animations.rs`; a `CSSAnimation` or a
-`CSSTransition`), with its current `ready` and `finished` promises and a
-list of the wrappers whose promises wait. The events go out as
+wrapper per live record (`web/src/animations.rs`; a `CSSAnimation`, a
+`CSSTransition` or an `Animation` of a script), with its current `ready`
+and `finished` promises and a list of the wrappers whose promises wait.
+
+The animations of scripts (ADR 0076, M28 step 3a): `Element.animate()`
+makes a record of the same `DocumentAnimations` without an owning
+element (`records/script.rs`); its `ScriptEffect` names the target, and
+`records/playback.rs` has the procedures of Web Animations with the
+playback rate. A record of a script that is idle, or finished without a
+fill, rests in a table that the updates do not visit; the bindings let go
+of its object, and the collection of the object drops the record. The
+bindings read the keyframes argument (`web/src/animations/keyframes.rs`),
+the engine parses the values (`animation/script_keyframes.rs`), and
+`web/src/animations/effect.rs` keeps the state of the `KeyframeEffect`.
+`cascade/animated.rs` walks the effect stack of each animated property in
+composite order (transitions, CSS animations, the animations of scripts
+by creation) with `replace`, `add` and `accumulate`; the before-change and
+after-change styles of transitions leave out the effects of scripts
+(`cascade/transition_styles.rs`, `ComputedStyle::unscripted`). The events go out as
 `AnimationEvent` or `TransitionEvent` (`EventInterface::Transition`). The
 `transition-*` longhands are typed (`animation/transition_properties.rs`,
 the record `ComputedStyle::transitions`).

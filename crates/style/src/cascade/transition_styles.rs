@@ -16,7 +16,9 @@ use super::{
 use crate::ComputedStyle;
 use crate::animation::transition_properties::TransitionStyle;
 use crate::animation::{AnimationOwner, DocumentAnimations};
+use crate::computed::Unscripted;
 use crate::properties::LonghandId;
+use crate::properties::set::LonghandSet;
 use crate::style_map::StyleMap;
 
 /// The inputs of a style change event (CSS Transitions 1 §3, ADR 0044
@@ -102,6 +104,7 @@ pub fn sweep_animations(map: &StyleMap, animations: &RefCell<DocumentAnimations>
         style_of(owner).is_some_and(|s| crate::animation::AnimationStyle::has_names(s))
     });
     animations.retain_transitions(|owner| style_of(owner).cloned());
+    animations.note_styled(|owner| style_of(owner).is_some());
 }
 
 /// The end of [`cascade`]: the font cycles, the style from the winners,
@@ -148,7 +151,22 @@ pub(super) fn compute_with_animations(
     }
     let input = animated::input(cx, target, &base, important);
     let keeps = animated::keeps_parent_style(target);
-    let styles = TransitionStyles::compute(&run, target, parent, parent_base, base, input, keeps);
+    let scripted = input
+        .as_ref()
+        .and_then(|input| ScriptedStyle::of(input, important));
+    let unscripted = scripted
+        .as_ref()
+        .map(|scripted| scripted.style(&run, parent, target.change.is_some()));
+    let styles = TransitionStyles::compute(
+        &run,
+        target,
+        parent,
+        parent_base,
+        base,
+        input,
+        scripted.as_ref(),
+        keeps,
+    );
     let effects =
         animated::transition_effects(target, styles.after_change(), styles.input.as_ref());
     let TransitionStyles {
@@ -163,13 +181,19 @@ pub(super) fn compute_with_animations(
             .filter(|_| keeps)
             .and_then(|u| unanimated_parent(u, &after, every));
         set_kept_style(target, kept);
-        return after;
+        return ComputedStyle {
+            unscripted,
+            ..after
+        };
     }
     let after = Arc::new(after);
     let mut input =
         input.unwrap_or_else(|| animated::AnimationInput::transitions_only(Arc::clone(&after)));
     input.add_transitions(effects);
-    let style = run.style(parent, Some(&input));
+    let style = ComputedStyle {
+        unscripted,
+        ..run.style(parent, Some(&input))
+    };
     let kept = match unanimated {
         _ if !keeps => None,
         Some(unanimated) => unanimated_parent(unanimated, &style, every),
@@ -209,6 +233,56 @@ impl Recompute<'_, '_> {
     }
 }
 
+/// What the effects of scripts drive in an animation input, and the input
+/// without them.
+struct ScriptedStyle {
+    longhands: LonghandSet,
+    custom: Vec<Arc<str>>,
+    base: Arc<ComputedStyle>,
+    /// The CSS animations alone.
+    css: Option<animated::AnimationInput>,
+}
+
+impl ScriptedStyle {
+    /// `None` if no effect of a script has a value in `input`.
+    fn of(
+        input: &animated::AnimationInput,
+        important: &ImportantPhase<'_, '_>,
+    ) -> Option<ScriptedStyle> {
+        let (longhands, custom) = input.scripted_properties()?;
+        Some(ScriptedStyle {
+            longhands,
+            custom,
+            base: Arc::clone(input.base()),
+            css: input.without_scripts(important),
+        })
+    }
+
+    /// The style without the effects of scripts, for the before-change
+    /// style of the next event. The values of CSS animations next to those
+    /// of scripts cost a compute, so a frame has them only if the style can
+    /// start a transition; an event always has them.
+    fn style(
+        &self,
+        run: &Recompute<'_, '_>,
+        parent: &ComputedStyle,
+        event: bool,
+    ) -> Arc<Unscripted> {
+        let css = self
+            .css
+            .as_ref()
+            .filter(|_| event || TransitionStyle::may_transition(&self.base));
+        Arc::new(Unscripted {
+            style: match css {
+                Some(css) => Arc::new(run.style(parent, Some(css))),
+                None => Arc::clone(&self.base),
+            },
+            longhands: self.longhands,
+            custom: self.custom.clone(),
+        })
+    }
+}
+
 /// The styles of an element with animations or transitions, before its
 /// transitions apply.
 struct TransitionStyles {
@@ -221,8 +295,8 @@ struct TransitionStyles {
     /// can follow an inherited value.
     unanimated: Option<ComputedStyle>,
     /// The after-change style of its transitions when it is not `after`
-    /// or `unanimated`: with the animated values, as a child of the parent's
-    /// kept style.
+    /// or `unanimated`: with the values of the CSS animations and without
+    /// those of scripts, as a child of the parent's kept style.
     change: Option<ComputedStyle>,
     /// True if `unanimated` is the after-change style (no animations).
     change_is_unanimated: bool,
@@ -234,6 +308,7 @@ impl TransitionStyles {
     /// The styles of the target of `run` with the base style `base` (no
     /// animations), the parent's style `parent` and its kept style
     /// `parent_base`. `keeps`: the element keeps a style for its children.
+    #[allow(clippy::too_many_arguments)]
     fn compute(
         run: &Recompute<'_, '_>,
         target: &animated::AnimationTarget<'_>,
@@ -241,6 +316,7 @@ impl TransitionStyles {
         parent_base: Option<&ComputedStyle>,
         base: ComputedStyle,
         input: Option<animated::AnimationInput>,
+        scripted: Option<&ScriptedStyle>,
         keeps: bool,
     ) -> TransitionStyles {
         // A list that cannot name an inherited value does not need the
@@ -250,8 +326,13 @@ impl TransitionStyles {
         let own_base = parent_base
             .filter(|_| keeps || follows.is_some())
             .map(|p| run.style(p, None));
-        let change = match (follows, &input) {
-            (Some(parent_base), Some(input)) if target.change.is_some() => {
+        let event = target.change.is_some();
+        let change = match (follows, &input, scripted) {
+            (_, _, Some(scripted)) if event => match &scripted.css {
+                None if follows.is_none() => Some(base.clone()),
+                css => Some(run.style(follows.unwrap_or(parent), css.as_ref())),
+            },
+            (Some(parent_base), Some(input), _) if event => {
                 Some(run.style(parent_base, Some(input)))
             }
             _ => None,

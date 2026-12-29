@@ -488,18 +488,20 @@ measured in `script-overrides`:
 
 **Out of scope, and how it fails:**
 
-- `Element.prototype.animate` does not exist: `'animate' in el` is false
-  and a call throws `TypeError: el.animate is not a function`, so feature
-  tests take their fallback (the page never calls it).
+- Amended by ADR 0076 (M28 step 3a): `Element.animate()` exists and
+  makes animations of scripts, records of the same set as the CSS
+  animations; `KeyframeEffect.composite` gives the composite operation
+  of the effect, and `add` and `accumulate` compose in the effect stack;
+  `Animation.playbackRate` exists.
 - The constructors of `Animation`, `KeyframeEffect` and `DocumentTimeline`
   throw `TypeError: Illegal constructor` (the interfaces exist for
-  `instanceof`).
+  `instanceof`; M28 step 3b).
 - `updateTiming()`, `setKeyframes()`, `reverse()`, `updatePlaybackRate()`,
-  `persist()`, `commitStyles()` do not exist. `composite`,
-  `iterationComposite` are read-only `"replace"`; the property
+  `persist()`, `commitStyles()` do not exist (M28 step 3b).
+  `iterationComposite` does not exist; the property
   `animation-composition` is not supported (`CSS.supports` false).
 - The playback events `finish`, `cancel` and `remove` of `Animation` are
-  not fired (backlog); `onfinish` and `oncancel` do not exist.
+  not fired (M28 step 3b); `onfinish` and `oncancel` do not exist.
 
 ### 8. The frame loop
 

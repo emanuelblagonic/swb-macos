@@ -984,7 +984,7 @@ does and started on top of step 1's patch.
    (`paint/src/damage/scroll.rs`, `engine/src/document/frame_damage.rs`,
    `paint/src/raster.rs`, `engine/tests/common/damage.rs` without its
    tolerance). M24 changed `frame_damage.rs` and `pipeline.rs` too.
-3. Works item 3 in two steps. 3a, `implementer-hard`: the records of
+3. Works item 3 in two steps (3a done, results below). 3a, `implementer-hard`: the records of
    scripts, the effect stack, `animate()`, `KeyframeEffect`, the timing.
    3b, `implementer`: the other methods, the constructors, the events and
    the removal. Fork: 0f84f148 (`style/src/animation/records/script.rs`,
@@ -1068,6 +1068,30 @@ does and started on top of step 1's patch.
   4096 (they found the rounded-border case: 2 frames of 30,000), the walk
   stops at three quarters of the viewport, the bench starts both stages
   with empty caches.
+
+### M28 step 3a: results (2026-12-29)
+
+- `Element.animate()` and the model of the animations of scripts (ADR
+  0076): records of the same set as the CSS animations (one timeline,
+  one frame schedule, the composited layers, the record limit), resting
+  records that cost no update, the effect stack of each property with
+  `replace`, `add` and `accumulate`, implicit keyframes that take the
+  value below (this corrects a case of two CSS animations, measured),
+  transitions that do not see the effects of scripts.
+- `web-animations.json`: the fork's 55 rows give the fork's Chrome 159
+  values in Chromium 148 too; with 19 rows of this step, 44 rows match,
+  2 are departures (`cssOffset`; the composite order of a CSS animation
+  that the next style change creates, for the owner's review) and 28
+  wait for step 3b.
+- A fix of the fork's model: a CSS animation or transition that a script
+  moves to another phase asks for the next update (its end event waited
+  for an unrelated one).
+- Five hostile cases (`web_animations.py`): at most 1.7 s and 469 MiB.
+  Cost: the animation stage of a stress page (2,000 elements with 2 CSS
+  animations each) within the noise of the base after the review's fast
+  path.
+- Review: no must-fix. Fixed: the fast path, a check that each listed
+  row exists, the departure's reason, a comment, a backlog line.
 
 ### M28 step 4: results (2026-12-29)
 
@@ -1773,18 +1797,18 @@ findings to the area where they belong.
   events of two elements in either order between Chromium runs; in swb they
   tie and go by composite order (a departure in the test). (M13 feature 3c)
 - Web Animations constructors: the playback events of `Animation` (`finish`,
-  `cancel`, `remove`, `onfinish`, `oncancel`), `Element.animate()`, and the
-  constructors of `Animation`, `KeyframeEffect` and `DocumentTimeline` do
-  not exist (they throw; ADR 0044 section 7). M22's YouTube exit test logs
-  one console error for the missing `KeyframeEffect` constructor. (M13
-  feature 3c)
+  `cancel`, `remove`, `onfinish`, `oncancel`) and the constructors of
+  `Animation`, `KeyframeEffect` and `DocumentTimeline` do not exist (they
+  throw; ADR 0044 section 7; `Element.animate()` exists since M28 step 3a,
+  ADR 0076; step 3b adds these). M22's YouTube exit test logs one console
+  error for the missing `KeyframeEffect` constructor. (M13 feature 3c)
 - `interpolate-size: allow-keywords`: no interpolation (ADR 0044 section 20:
   keep the keyword, the length and the progress, resolve in layout; a
   reversal needs a nested mix or the kept triple; its frames need layout).
   For the player's menus. (M13 feature 5)
 - Transition replay: `play()` after `cancel()` does not replay a transition
-  (the record goes at the cancel); `getKeyframes()` of a `CSSTransition` is
-  empty. (M13 feature 5)
+  (the record goes at the cancel). (M13 feature 5; `getKeyframes()` of a
+  `CSSTransition` gives its two keyframes since M28 step 3a)
 - Transitions of inserted children: a child inserted during its parent's
   transition starts its own at the next script read in headless mode
   (Chromium: the next frame); `inherited_due` is not cleared by a full
@@ -6501,6 +6525,11 @@ findings to the area where they belong.
   test's 2 MiB claim does not hold for release builds. (M5) Still so at
   d0728222, before and after the changes of M24 step 4a. (M24 step 4a)
 
+- Tests: in the engine test harness (virtual time, no frames) the `ready` of
+  one animation can settle after the `finished` of another made in the same
+  task; the swb binary gives `ready 0, finished 300`. `script_animations.rs`
+  sorts its log. Find why the order differs. (M28 step 3a)
+
 ### Flaky tests
 
 - Load-sensitive tests (CLAUDE.md names this item). Tests that failed once
@@ -6541,7 +6570,8 @@ findings to the area where they belong.
     `swb-engine`, 2 of 3 alone; M27 step 5 in `just check` while an agent
     built, then 1 of 3 and 8 of 10 alone, and 4 of 10 at the step 4 commit
     (the base) under the same load; M28 step 2 in `just
-    check-media-no-asan` while two agents built, 1 of 3 alone; a test that
+    check-media-no-asan` while two agents built, 1 of 3 alone; M28 step 3a
+    in the implementer's `cargo test -p swb-engine` under load; a test that
     waits for the abort's rejection instead of 30 ms of quiet would close
     it), `a_late_frame_document_ends_the_event_loop_wait_by_a_jump` (the
     assertion "no real waiting": the run took more than 4 s of real time

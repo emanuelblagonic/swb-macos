@@ -34,6 +34,7 @@ use std::sync::Arc;
 use swb_css::{KeyframesRule, Parser};
 
 use super::easing::{Easing, parse_easing};
+use super::properties::Composition;
 use crate::parse::ParserContext;
 use crate::properties::{LonghandId, PropertyDeclaration, parse_declaration};
 
@@ -54,6 +55,9 @@ pub struct Keyframe {
     /// The `animation-timing-function` of the keyframe; `None`: the
     /// element's.
     pub easing: Option<Easing>,
+    /// The composite operation of a script's keyframe; `None`: that of the
+    /// effect.
+    pub composite: Option<Composition>,
     /// The declaration of the property (specified, maybe with `var()`).
     pub(crate) declaration: PropertyDeclaration,
     /// The specified value as Chromium serializes it (`getKeyframes()`).
@@ -74,7 +78,35 @@ pub struct PropertyKeyframes {
     pub keyframes: Vec<Keyframe>,
 }
 
-/// The resolved keyframes of a `@keyframes` rule.
+impl PropertyKeyframes {
+    /// The empty list of `property`, the `order`-th property of its set.
+    pub(crate) fn new(property: AnimatedProperty, order: usize) -> Self {
+        let name: Arc<str> = match &property {
+            AnimatedProperty::Longhand(id) => Arc::from(id.name()),
+            AnimatedProperty::Custom(name) => Arc::clone(name),
+        };
+        PropertyKeyframes {
+            property,
+            name,
+            order,
+            keyframes: Vec::new(),
+        }
+    }
+
+    /// True if a value of the property can depend on the underlying value,
+    /// in an effect with the composite operation `composite`: a keyframe
+    /// adds to it, or the 0% or the 100% keyframe is implicit.
+    pub(crate) fn uses_underlying(&self, composite: Composition) -> bool {
+        self.keyframes.first().is_none_or(|k| k.offset != 0.0)
+            || self.keyframes.last().is_none_or(|k| k.offset != 1.0)
+            || self
+                .keyframes
+                .iter()
+                .any(|k| k.composite.unwrap_or(composite) != Composition::Replace)
+    }
+}
+
+/// The resolved keyframes of a `@keyframes` rule or of a script's effect.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct KeyframeSet {
     /// The properties in the order of [`AnimatedProperty`] (longhands in
@@ -122,16 +154,7 @@ impl KeyframeSet {
                         },
                     };
                     let slot = *index.entry(property.clone()).or_insert_with(|| {
-                        let name: Arc<str> = match &property {
-                            AnimatedProperty::Longhand(id) => Arc::from(id.name()),
-                            AnimatedProperty::Custom(name) => Arc::clone(name),
-                        };
-                        let list = PropertyKeyframes {
-                            property,
-                            name,
-                            order: properties.len(),
-                            keyframes: Vec::new(),
-                        };
+                        let list = PropertyKeyframes::new(property, properties.len());
                         properties.push((list, HashMap::new()));
                         properties.len() - 1
                     });
@@ -149,6 +172,7 @@ impl KeyframeSet {
                     list.keyframes.push(Keyframe {
                         offset,
                         easing: easing.clone(),
+                        composite: None,
                         declaration: declaration.clone(),
                         text: Arc::clone(text),
                     });
@@ -285,7 +309,7 @@ fn keyframe_declarations(
 
 /// True for the properties that keyframes ignore besides the animation
 /// longhands: the transition properties (Chromium drops them).
-fn is_not_animatable(name: &str) -> bool {
+pub(super) fn is_not_animatable(name: &str) -> bool {
     let name = name.strip_prefix("-webkit-").unwrap_or(name);
     name.starts_with("transition") || name.starts_with("animation")
 }

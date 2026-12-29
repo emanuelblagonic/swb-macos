@@ -33,14 +33,6 @@ const WAITS: &[(&str, Option<usize>, &str)] = &[];
 /// purpose: (case, query index, part of Chromium's value, swb's part;
 /// every occurrence).
 const SWB_ROWS: &[(&str, usize, &str, &str)] = &[
-    // `Element.prototype.animate` does not exist (ADR 0044 section 7: no
-    // target page calls it; feature tests take their fallback).
-    (
-        "animation-api",
-        0,
-        "function function function function function function function function function object function function",
-        "function function undefined function function function function function function object function function",
-    ),
     // `pending` right after the load: Chromium's animations of the page's
     // style sheet still wait for its first frame when the probe asks; swb's
     // rendering updates during the load computed the styles (the style

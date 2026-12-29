@@ -30,7 +30,7 @@
 
 use std::sync::Arc;
 
-use super::{lerp, lp, to_f32};
+use super::{Blend, lerp, lp, to_f32};
 use crate::values::{InterpolatedTransform, LengthPercentage, TransformFunction};
 
 /// The most interpolated values that one [`InterpolatedTransform`] may hold,
@@ -231,19 +231,22 @@ pub(super) fn identity_of(f: &TransformFunction) -> TransformFunction {
     }
 }
 
-/// Two functions of the same primitive at `p`; `None` if they differ (or
+/// Two functions of the same primitive at `p`, or accumulated; `None` if they differ (or
 /// for two matrices, which interpolate as matrices).
 pub(super) fn function_pair(
     a: &TransformFunction,
     b: &TransformFunction,
-    p: f64,
+    p: Blend,
 ) -> Option<TransformFunction> {
     use TransformFunction as T;
     Some(match (a, b) {
         (T::Translate(ax, ay), T::Translate(bx, by)) => {
             T::Translate(lp(ax, bx, p, false), lp(ay, by, p, false))
         }
-        (T::Scale(ax, ay), T::Scale(bx, by)) => T::Scale(lerp(*ax, *bx, p), lerp(*ay, *by, p)),
+        (T::Scale(ax, ay), T::Scale(bx, by)) => {
+            let factor = |x: &f32, y: &f32| to_f32(p.of_factors(f64::from(*x), f64::from(*y)));
+            T::Scale(factor(ax, bx), factor(ay, by))
+        }
         (T::Rotate(x), T::Rotate(y)) => T::Rotate(lerp(*x, *y, p)),
         (T::Skew(ax, ay), T::Skew(bx, by)) => T::Skew(lerp(*ax, *bx, p), lerp(*ay, *by, p)),
         _ => return None,
@@ -267,7 +270,7 @@ pub(super) fn interpolate_lists(
             (None, Some(y)) => (identity_of(y), y.clone()),
             (None, None) => break,
         };
-        if let Some(f) = function_pair(&fa, &fb, p) {
+        if let Some(f) = function_pair(&fa, &fb, Blend::Between(p)) {
             out.push(f);
             continue;
         }
@@ -278,6 +281,63 @@ pub(super) fn interpolate_lists(
         break;
     }
     Some(Arc::from(out))
+}
+
+/// The computed `transform` list `b` accumulated onto `a` (CSS Transforms 2
+/// §12.2, <https://drafts.csswg.org/css-transforms-2/#combining-transform-lists>):
+/// function by function while the kinds match, a shorter list padded with
+/// the identity, and from the first pair that does not match as decomposed
+/// matrices. Matrices that need the reference box (percentages) add as
+/// lists instead.
+pub(super) fn accumulate_lists(
+    a: &Arc<[TransformFunction]>,
+    b: &Arc<[TransformFunction]>,
+) -> Arc<[TransformFunction]> {
+    let len = a.len().max(b.len());
+    let mut out = Vec::with_capacity(len);
+    for i in 0..len {
+        let (fa, fb) = match (a.get(i), b.get(i)) {
+            (Some(x), Some(y)) => (x, y),
+            (Some(x), None) | (None, Some(x)) => {
+                out.push(x.clone());
+                continue;
+            }
+            (None, None) => break,
+        };
+        if let Some(f) = function_pair(fa, fb, Blend::Sum) {
+            out.push(f);
+            continue;
+        }
+        let rest_a = a.get(i..).unwrap_or(&[]);
+        let rest_b = b.get(i..).unwrap_or(&[]);
+        match (list_matrix(rest_a, None), list_matrix(rest_b, None)) {
+            (Some(ma), Some(mb)) => out.push(TransformFunction::Matrix(
+                accumulate_matrices(&ma, &mb).map(to_f32),
+            )),
+            _ => out.extend(rest_a.iter().chain(rest_b).cloned()),
+        }
+        break;
+    }
+    Arc::from(out)
+}
+
+/// Two matrices accumulated: the sums of the parts of their decompositions
+/// (the scales add their differences from 1).
+fn accumulate_matrices(a: &Matrix2, b: &Matrix2) -> Matrix2 {
+    let (a, b) = (decompose(a), decompose(b));
+    let sum = |x: f64, y: f64| f64::from(to_f32(x + y));
+    recompose(&Decomposed {
+        translate: [
+            sum(a.translate[0], b.translate[0]),
+            sum(a.translate[1], b.translate[1]),
+        ],
+        angle: sum(a.angle, b.angle),
+        skew: sum(a.skew, b.skew),
+        scale: [
+            sum(a.scale[0], b.scale[0] - 1.0),
+            sum(a.scale[1], b.scale[1] - 1.0),
+        ],
+    })
 }
 
 /// The rests of two lists from their first pair that does not match: one

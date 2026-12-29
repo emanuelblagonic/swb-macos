@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 step 3a, the Web Animations model
+
+- `Element.animate()` from the fork's 0f84f148, cut to the model (ADR
+  0076): the animations of scripts share the records, the timeline and
+  the frames of the CSS animations; each animated property has an effect
+  stack with `add` and `accumulate`.
+- Chromium 148 gives the values that the fork measured in Chrome 159 on
+  macOS in all 55 rows. Decision for the owner's review: when a script
+  animation and a CSS animation start in the same task, Chromium's order
+  depends on a style flush between them; swb follows the specification.
+- The fork's model lost the `transitionend` of a transition that a script
+  finished; fixed. The review's fast path keeps pages with CSS animations
+  only at the cost of the base.
+
 ## 2026-12-29: M28 step 2, a scroll moves pixels
 
 - A scroll of the viewport moves the pixels of the last frame and draws

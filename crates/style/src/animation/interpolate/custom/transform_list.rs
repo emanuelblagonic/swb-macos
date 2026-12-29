@@ -22,7 +22,7 @@
 
 use swb_css::ComponentValue;
 
-use super::super::{to_f32, transform};
+use super::super::{Blend, to_f32, transform};
 use super::{number, transform_list_value as computed_list};
 use crate::cssom::resolved::length_percentage_text;
 use crate::values::{LengthPercentage, TransformFunction};
@@ -141,7 +141,7 @@ fn pair(kind: Kind, a: &TransformFunction, b: &TransformFunction, p: f64) -> Opt
         let numbers: Vec<String> = m.iter().map(|v| number(to_f32(*v))).collect();
         return Some(format!("matrix({})", numbers.join(", ")));
     }
-    function_text(kind, &transform::function_pair(a, b, p)?)
+    function_text(kind, &transform::function_pair(a, b, Blend::Between(p))?)
 }
 
 /// The rests of both lists as one `matrix3d()`; `None` if a percentage
