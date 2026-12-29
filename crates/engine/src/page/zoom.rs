@@ -10,9 +10,8 @@
 //! keeps its meaning (the viewport and scale at zoom 1); the zoom changes
 //! the viewport and scale that the document sees.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use swb_layout::{Point, Size};
 use swb_net::Url;
@@ -121,11 +120,15 @@ pub(crate) fn zoom_host(url: &Url) -> Option<String> {
 }
 
 /// The zoom of each host that was zoomed. A clone is the same map: the pages
-/// of a window share one ([`Page::share_zooms`]).
+/// of a window share one ([`Page::share_zooms`]), also from threads of their own.
 #[derive(Clone, Debug, Default)]
-pub struct ZoomHosts(Rc<RefCell<HashMap<String, f64>>>);
+pub struct ZoomHosts(Arc<Mutex<HashMap<String, f64>>>);
 
 impl ZoomHosts {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, f64>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The map with the zooms of `zooms`. Values that are not a zoom between
     /// [`MIN_ZOOM`] and [`MAX_ZOOM`] and those of 100 % are left out.
     pub fn new(zooms: HashMap<String, f64>) -> ZoomHosts {
@@ -137,17 +140,17 @@ impl ZoomHosts {
     /// Replaces all zooms, as [`ZoomHosts::new`].
     pub fn replace(&self, mut zooms: HashMap<String, f64>) {
         zooms.retain(|_, zoom| (MIN_ZOOM..=MAX_ZOOM).contains(zoom) && *zoom != 1.0);
-        *self.0.borrow_mut() = zooms;
+        *self.lock() = zooms;
     }
 
     /// A copy of the zooms.
     pub fn to_map(&self) -> HashMap<String, f64> {
-        self.0.borrow().clone()
+        self.lock().clone()
     }
 
     /// The zoom of `host`: the stored one, else 100 %.
     fn of(&self, host: Option<&str>) -> f64 {
-        let zooms = self.0.borrow();
+        let zooms = self.lock();
         host.and_then(|host| zooms.get(host))
             .copied()
             .unwrap_or(1.0)
@@ -155,7 +158,7 @@ impl ZoomHosts {
 
     /// Stores the zoom of `host`.
     fn set(&self, host: &str, zoom: f64) {
-        let mut zooms = self.0.borrow_mut();
+        let mut zooms = self.lock();
         if zoom == 1.0 {
             zooms.remove(host);
         } else {

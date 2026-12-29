@@ -1,45 +1,65 @@
 //! Tabs. The page of the active tab is [`App::page`]; the pages of the others
 //! wait here, hidden, with what the toolbar showed for them. They go on
 //! loading and running their timers (at most once a second, as in other
-//! browsers), but paint nothing.
+//! browsers), but paint nothing (`host.rs`).
 //!
-//! All pages run on the main thread. They share the network client (cookies,
-//! cache) and `localStorage`.
+//! On macOS each page has a thread (ADR 0191). They share the network client (cookies,
+//! cache), `localStorage` and the databases.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use swb_engine::{Download, FontContext, NewWindow, Page, PageClock, PageConfig, TextEdit, Url};
+use swb_engine::{
+    ChoiceRequest, DialogHandler, FileRequest, FontContext, NewWindow, Page, PageClock, PageConfig,
+    SystemClipboard, TextEdit, Url,
+};
 use swb_net::Fetcher;
 use winit::event_loop::EventLoopProxy;
 
 use super::chrome::TabLabel;
 use super::profile::Session;
+use super::view::View;
 use super::{App, ShownCursor, UserEvent, earliest};
 
-/// How often the timers of a page behind another run.
-const HIDDEN_TURN: Duration = Duration::from_secs(1);
-/// The same while it plays sound: its next data must arrive in time.
-const HIDDEN_MEDIA_TURN: Duration = Duration::from_millis(100);
-/// How often such a page runs for messages and the network between two turns of its
-/// timers: two pages can answer each other without end.
-const HIDDEN_ROUNDS: u32 = 50;
 /// How many closed tabs can be opened again.
 const MAX_CLOSED: usize = 25;
 
-/// How pages are made: what all tabs have in common.
+/// How pages are made.
 pub(super) struct PageMaker {
-    pub(super) fetcher: Arc<dyn Fetcher>,
-    pub(super) fonts: Box<dyn Fn() -> FontContext>,
+    pub(super) parts: PageParts,
     pub(super) proxy: EventLoopProxy<UserEvent>,
+    /// Each page has a thread of its own.
+    pub(super) threads: bool,
+    /// Shows the dialogs of the scripts of a page on the thread of the window.
+    pub(super) dialogs: Option<DialogHandler>,
+    /// The system clipboard, which such pages and the window share.
+    pub(super) clipboard: super::clipboard::SharedClipboard,
+}
+
+impl PageMaker {
+    /// Tells the event loop of the window about the page of the tab `id`.
+    pub(super) fn waker(&self, id: u32) -> impl Fn() + Clone + Send + Sync + 'static {
+        let proxy = self.proxy.clone();
+        move || {
+            // The event loop may already be gone at shutdown.
+            let _ = proxy.send_event(UserEvent::Page(id));
+        }
+    }
+}
+
+/// What all pages have in common.
+#[derive(Clone)]
+pub(super) struct PageParts {
+    pub(super) fetcher: Arc<dyn Fetcher>,
+    pub(super) fonts: fn() -> FontContext,
     pub(super) scripts_allowed: bool,
     pub(super) javascript: bool,
     pub(super) animations: bool,
     pub(super) dark: bool,
-    pub(super) clock: PageClock,
+    pub(super) clock: swb_engine::ClockSeed,
     #[cfg(feature = "media")]
     pub(super) audio: Option<Arc<swb_media::output::Output>>,
-    pub(super) local_storage: Option<swb_engine::SharedStorage>,
+    pub(super) local_storage: swb_engine::SharedStorage,
     /// The `BroadcastChannel`s of the tabs reach each other.
     pub(super) broadcasts: swb_engine::BroadcastGroup,
     /// The windows that the pages open know each other.
@@ -48,33 +68,30 @@ pub(super) struct PageMaker {
     pub(super) databases: swb_engine::Databases,
     /// The zoom of each host, which all tabs have.
     pub(super) zooms: swb_engine::ZoomHosts,
-    /// Shows the dialogs of scripts.
-    pub(super) dialogs: Option<swb_engine::DialogHandler>,
-    /// The system clipboard, which all tabs and the window share.
-    pub(super) clipboard: super::clipboard::SharedClipboard,
 }
 
-impl PageMaker {
-    /// A page for the tab `id`, whose network events carry that number.
-    pub(super) fn make(&mut self, id: u32) -> Page {
-        let proxy = self.proxy.clone();
+impl PageParts {
+    /// A page on this thread. `notify` wakes its event loop.
+    pub(super) fn make(
+        self,
+        notify: impl Fn() + Send + Sync + 'static,
+        dialogs: Option<DialogHandler>,
+        clipboard: Box<dyn SystemClipboard>,
+    ) -> Page {
         let config = PageConfig {
-            fetcher: Arc::clone(&self.fetcher),
-            notify: Arc::new(move || {
-                // The event loop may already be gone at shutdown.
-                let _ = proxy.send_event(UserEvent::Network(id));
-            }),
+            fetcher: self.fetcher,
+            notify: Arc::new(notify),
             network_threads: PageConfig::DEFAULT_NETWORK_THREADS,
             scripts_allowed: self.scripts_allowed,
         };
         let mut page = Page::new(config, (self.fonts)(), super::SIZE_WITHOUT_WINDOW, 1.0);
         crate::webgl::give_host(&mut page);
         page.set_javascript(self.javascript && self.scripts_allowed);
-        page.set_clock(self.clock.clone());
+        page.set_clock(PageClock::from_seed(self.clock));
         page.set_animations(self.animations);
         page.set_color_scheme(self.dark);
         #[cfg(feature = "media")]
-        page.set_audio_output(self.audio.clone());
+        page.set_audio_output(self.audio);
         // The window paints frames: running animations get a rendering
         // update at each frame (ADR 0044 section 8).
         page.set_paints_frames(true);
@@ -83,75 +100,31 @@ impl PageMaker {
         page.set_pointer_lock_host(swb_engine::PointerLockHost::Ask);
         // Scrollbars take no space; overlay indicators show what scrolls.
         page.set_scroll_indicators(true);
-        let clipboard = super::clipboard::SystemClipboardHandle(self.clipboard.clone());
-        page.set_clipboard(Box::new(clipboard));
+        page.set_clipboard(clipboard);
         page.set_opens_windows(super::BROWSER_UI);
         page.set_takes_downloads(super::BROWSER_UI);
         page.set_chooses_files(super::BROWSER_UI);
         page.set_shows_choices(super::BROWSER_UI);
-        page.set_dialogs(self.dialogs.clone());
+        page.set_dialogs(dialogs);
         page.set_broadcast_group(&self.broadcasts);
         if super::BROWSER_UI {
             page.set_window_group(&self.windows);
             page.set_agent_limits(swb_engine::AgentLimits::for_a_window());
         }
         page.set_databases(&self.databases);
-        page.share_zooms(self.zooms.clone());
-        match &self.local_storage {
-            Some(store) => page.set_local_storage(store),
-            None => self.local_storage = Some(std::rc::Rc::clone(page.local_storage())),
-        }
+        page.share_zooms(self.zooms);
+        page.set_local_storage(&self.local_storage);
         page
     }
 }
 
 /// The page of a tab that is not active.
 pub(super) struct Parked {
-    page: Page,
+    page: View,
     address: TextEdit,
     focused: bool,
     /// See `App::visited`.
     visited: Option<String>,
-    /// When its event loop runs next.
-    turn: Option<Instant>,
-    pace: Pace,
-}
-
-/// How fast a parked page runs: its timers at a low rate, messages of other windows and
-/// news of the network at once, but not without end.
-#[derive(Clone, Copy, Debug, Default)]
-struct Pace {
-    /// The next turn with timers: `None` for at once.
-    timers: Option<Instant>,
-    /// The turns since the last one with timers.
-    rounds: u32,
-}
-
-/// What a parked page does at a turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Turn {
-    All,
-    WithoutTimers,
-    /// It waits until then.
-    Wait(Instant),
-}
-
-impl Pace {
-    fn turn(&mut self, now: Instant) -> Turn {
-        match self.timers {
-            Some(timers) if timers > now => {
-                if self.rounds >= HIDDEN_ROUNDS {
-                    return Turn::Wait(timers);
-                }
-                self.rounds += 1;
-                Turn::WithoutTimers
-            }
-            _ => {
-                self.rounds = 0;
-                Turn::All
-            }
-        }
-    }
 }
 
 /// The place of a page in the tab strip.
@@ -293,22 +266,19 @@ impl Tabs {
         !self.closed.is_empty()
     }
 
-    /// The pages follow the window's light or dark theme.
-    pub(super) fn set_dark(&mut self, dark: bool) {
-        for (_, parked) in self.parked_mut() {
-            parked.page.set_color_scheme(dark);
-        }
+    /// The pages behind the active one with the numbers of their tabs.
+    pub(super) fn parked_mut(&mut self) -> impl Iterator<Item = (u32, &mut View)> {
+        let slots = self.slots.list.iter_mut();
+        slots.filter_map(|slot| Some((slot.id, &mut slot.parked.as_mut()?.page)))
     }
 
-    fn parked_mut(&mut self) -> impl Iterator<Item = (u32, &mut Parked)> {
-        self.slots
-            .list
-            .iter_mut()
-            .filter_map(|slot| slot.parked.as_mut().map(|parked| (slot.id, parked)))
+    /// The place of the tab with the number `id`.
+    pub(super) fn index_of(&self, id: u32) -> Option<usize> {
+        self.slots.list.iter().position(|slot| slot.id == id)
     }
 
     /// The addresses of the tabs in order; `page` is the active one.
-    pub(super) fn session(&self, page: &Page) -> Session {
+    pub(super) fn session(&self, page: &View) -> Session {
         let mut session = Session::default();
         for (index, slot) in self.slots.list.iter().enumerate() {
             let page = slot.parked.as_ref().map_or(page, |parked| &parked.page);
@@ -322,9 +292,9 @@ impl Tabs {
         session
     }
 
-    /// True if a page opened the active tab.
-    pub(super) fn active_has_opener(&self) -> bool {
-        let slot = self.slots.list.get(self.slots.active);
+    /// True if a page opened the tab `index`.
+    pub(super) fn has_opener(&self, index: usize) -> bool {
+        let slot = self.slots.list.get(index);
         slot.is_some_and(|slot| slot.opener.is_some())
     }
 
@@ -332,40 +302,10 @@ impl Tabs {
     pub(super) fn forget_closed(&mut self) {
         self.closed.clear();
     }
-
-    /// The files that the pages behind the active one want to save. The tabs whose
-    /// page is `empty` were opened only for a file: they close.
-    pub(super) fn take_parked_downloads(&mut self, empty: impl Fn(&Page) -> bool) -> Vec<Download> {
-        let mut found = Vec::new();
-        for index in (0..self.slots.list.len()).rev() {
-            let Some(slot) = self.slots.list.get_mut(index) else {
-                continue;
-            };
-            let opened = slot.opener.is_some();
-            let Some(parked) = slot.parked.as_mut() else {
-                continue;
-            };
-            let files = parked.page.take_downloads();
-            if !files.is_empty() && opened && empty(&parked.page) {
-                self.slots.remove(index);
-            }
-            found.extend(files);
-        }
-        found
-    }
-
-    /// The network of the tab `id` has news.
-    pub(super) fn network_event(&mut self, id: u32) {
-        for (parked, page) in self.parked_mut() {
-            if parked == id {
-                page.turn = Some(Instant::now());
-            }
-        }
-    }
 }
 
 /// The title that the tab of `page` shows.
-fn label(page: &Page) -> TabLabel {
+fn label(page: &View) -> TabLabel {
     let title = page.title();
     let title = if title.trim().is_empty() {
         match page.url() {
@@ -398,71 +338,32 @@ impl App {
             .collect()
     }
 
-    /// Runs the event loops of the pages behind the active one that are due.
-    /// Returns when the next one is.
+    /// Runs the event loops of the pages behind the active one that are due, if they
+    /// are on this thread. Returns when the next one is.
     pub(super) fn pump_parked(&mut self) -> Option<Instant> {
-        let now = Instant::now();
         let mut next = None;
-        for (_, parked) in self.tabs.parked_mut() {
-            if parked.turn.is_some_and(|turn| turn <= now) {
-                let turn = parked.pace.turn(now);
-                match turn {
-                    Turn::All => parked.page.pump(),
-                    Turn::WithoutTimers => parked.page.pump_without_timers(),
-                    Turn::Wait(until) => {
-                        parked.turn = Some(until);
-                        next = earliest(next, parked.turn);
-                        continue;
-                    }
-                };
-                // A page that the user does not see opens no windows.
-                parked.page.take_new_windows();
-                if parked.page.take_file_request().is_some() {
-                    parked.page.give_files(None);
-                }
-                parked.page.take_choice_request();
-                let wait = if parked.page.media_pipelines() > 0 {
-                    HIDDEN_MEDIA_TURN
-                } else if parked.page.is_loading() {
-                    Duration::ZERO
-                } else {
-                    HIDDEN_TURN
-                };
-                if turn == Turn::All || wait.is_zero() {
-                    parked.pace.timers = Some(now + wait);
-                }
-                parked.turn = if parked.page.has_window_messages() || parked.page.network_behind() {
-                    // They are not timers: a sign-in goes on.
-                    Some(now)
-                } else {
-                    let timers = parked.pace.timers;
-                    let next = parked.page.next_task_instant();
-                    next.map(|next| timers.map_or(next, |timers| next.max(timers)))
-                };
-            }
-            next = earliest(next, parked.turn);
+        for (_, page) in self.tabs.parked_mut() {
+            page.turn();
+            next = earliest(next, page.next_turn());
         }
         next
     }
 
     /// Opens a tab with a new page, next to the active one if its page asked for it
     /// (`by_page`), and shows it if `foreground`.
-    fn add_tab(&mut self, by_page: bool, foreground: bool, start: impl FnOnce(&mut Page)) {
+    fn add_tab(&mut self, by_page: bool, foreground: bool, start: impl FnOnce(&mut View)) {
         let id = self.tabs.slots.take_id();
-        let mut page = self.maker.make(id);
+        let mut page = View::new(&self.maker, id);
         // Not the viewport of the active page, which has that page's zoom.
         let (viewport, scale) = self.viewport_at_zoom_1();
-        page.set_viewport(viewport, scale);
-        page.set_window_hidden(true);
-        page.set_window_focus(false);
+        page.set_viewport(viewport, scale, None);
+        page.park();
         start(&mut page);
         let parked = Parked {
             page,
             address: TextEdit::new(),
             focused: false,
             visited: None,
-            turn: Some(Instant::now()),
-            pace: Pace::default(),
         };
         let index = self.tabs.slots.add(id, parked, by_page);
         if foreground {
@@ -480,7 +381,7 @@ impl App {
     /// A new tab with `url`, after a command of the user or of another application.
     pub(super) fn open_tab(&mut self, url: Url) {
         // An empty tab is not worth keeping.
-        if self.page.url().is_none() && !self.page.is_loading() {
+        if self.page.is_empty() {
             self.toolbar.focused = false;
             self.page.navigate(url);
             self.sync_address();
@@ -489,73 +390,85 @@ impl App {
         self.add_tab(false, true, |page| page.navigate(url));
     }
 
-    /// The windows that the page asked for become tabs.
-    pub(super) fn open_new_windows(&mut self) {
-        for window in self.page.take_new_windows() {
-            self.open_window(window);
+    /// A script closed the tab `index`.
+    pub(super) fn close_by_script(&mut self, index: usize) {
+        if self.tabs.slots.len() == 1 {
+            // A script does not end the browser.
+            self.new_tab();
         }
+        self.close_tab(index);
     }
 
-    /// Closes the tabs that scripts closed, and shows the one that a page asked for.
-    pub(super) fn follow_window_requests(&mut self) {
-        while let Some(index) = self.tab_where(Page::wants_close) {
-            if self.tabs.slots.len() == 1 {
-                // A script does not end the browser.
-                self.new_tab();
-            }
-            self.close_tab(index);
-        }
-        if let Some(index) = self.tab_where(Page::take_focus_request) {
-            self.show_tab(index);
-        }
-    }
-
-    /// The first tab for whose page `test` holds.
-    fn tab_where(&self, test: impl Fn(&Page) -> bool) -> Option<usize> {
-        self.tabs
-            .slots
-            .list
-            .iter()
-            .position(|slot| test(slot.parked.as_ref().map_or(&self.page, |p| &p.page)))
-    }
-
-    /// Asks the user for the files that the page wants. The panel can take the release
-    /// of the button.
-    pub(super) fn choose_files(&mut self) {
-        let Some(request) = self.page.take_file_request() else {
-            return;
+    /// The thread of the page of the tab `id` ended with a panic. A new page takes its
+    /// place, which says so.
+    pub(super) fn replace_page(&mut self, id: u32) {
+        let mut page = View::new(&self.maker, id);
+        let (viewport, scale) = self.viewport_at_zoom_1();
+        page.set_viewport(viewport, scale, None);
+        let active = id == self.tabs.slots.active_id();
+        let old = if active {
+            Some(&mut self.page)
+        } else {
+            let mut parked = self.tabs.parked_mut();
+            parked
+                .find(|(parked, _)| *parked == id)
+                .map(|(_, page)| page)
         };
+        let Some(old) = old else { return };
+        if let Some(url) = old.url().cloned() {
+            page.show_ended(url);
+        }
+        if !active {
+            page.park();
+        }
+        *old = page;
+        if active {
+            // The new page knows nothing of the window yet.
+            self.page_focus_sent = true;
+            self.release_grab();
+            self.composition = super::ime::Composition::None;
+            self.toolbar.find = None;
+            self.update_viewport();
+            self.sync_page_focus();
+            self.new_page_in_window();
+        }
+    }
+
+    /// Asks the user for the files that the page of the tab `id` wants. The panel can take
+    /// the release of the button.
+    pub(super) fn choose_files(&mut self, id: u32, request: &FileRequest) {
+        if id != self.tabs.slots.active_id() {
+            let mut parked = self.tabs.parked_mut();
+            if let Some((_, page)) = parked.find(|(parked, _)| *parked == id) {
+                page.give_files(None);
+            }
+            return;
+        }
         self.end_lock();
         #[cfg(target_os = "macos")]
-        let files = self.ask_for_files(&request);
+        let files = self.ask_for_files(request);
         // Without a panel the page does not ask (`Page::set_chooses_files`).
         #[cfg(not(target_os = "macos"))]
         let files = {
             let _ = request;
             None
         };
-        if !self.page.give_files(files) {
-            #[cfg(target_os = "macos")]
-            self.say_files_too_large();
-        }
+        self.page.give_files(files);
         self.release_button();
     }
 
     /// Shows the list of the select that the user opened. The release of the button
     /// goes to the list: the page gets it here.
-    pub(super) fn show_choices(&mut self) {
-        let Some(request) = self.page.take_choice_request() else {
-            return;
-        };
+    pub(super) fn show_choices(&mut self, request: &ChoiceRequest) {
         self.end_lock();
         #[cfg(target_os = "macos")]
-        let choice = self.choose(&request);
+        let choice = self.choose(request);
         #[cfg(not(target_os = "macos"))]
         let choice = {
             let _ = request;
             None
         };
-        self.page.give_choice(choice);
+        self.page.tell(move |h| h.page.give_choice(choice));
         self.release_button();
     }
 
@@ -583,8 +496,7 @@ impl App {
         // The end of a trackpad gesture goes to the next tab.
         self.page.wheel_gesture(false);
         self.page.exit_fullscreen_fully();
-        self.page.set_window_hidden(true);
-        self.page.set_window_focus(false);
+        self.page.park();
         self.page_focus_sent = false;
 
         self.tabs.slots.activate(index, |parked| {
@@ -592,17 +504,12 @@ impl App {
             std::mem::swap(&mut parked.address, &mut self.toolbar.address);
             std::mem::swap(&mut parked.focused, &mut self.toolbar.focused);
             std::mem::swap(&mut parked.visited, &mut self.visited);
-            parked.turn = Some(Instant::now());
-            parked.pace = Pace::default();
         });
 
-        self.page.set_window_hidden(false);
-        // Another tab can have changed the zoom of the host.
-        self.page.refresh_zoom();
+        self.page.unpark();
         self.update_viewport();
         self.sync_page_focus();
-        self.composer = None;
-        self.drawn = None;
+        self.new_page_in_window();
         self.shown_title = None;
         self.shown_cursor = ShownCursor::Unset;
         self.sync_address();
@@ -652,22 +559,6 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_parked_page_has_slow_timers_and_a_limit_of_rounds() {
-        let start = Instant::now();
-        let mut pace = Pace::default();
-        assert_eq!(pace.turn(start), Turn::All);
-        let timers = start + HIDDEN_TURN;
-        pace.timers = Some(timers);
-        for _ in 0..HIDDEN_ROUNDS {
-            assert_eq!(pace.turn(start), Turn::WithoutTimers);
-        }
-        assert_eq!(pace.turn(start), Turn::Wait(timers));
-        assert_eq!(pace.turn(timers), Turn::All);
-        pace.timers = Some(timers + HIDDEN_TURN);
-        assert_eq!(pace.turn(timers), Turn::WithoutTimers);
-    }
 
     /// Tabs with letters as pages; the window has the page of the active one.
     struct Window {

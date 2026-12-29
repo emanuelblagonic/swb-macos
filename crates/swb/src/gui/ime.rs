@@ -13,9 +13,11 @@
 //! are always allowed; a password field allows only keyboard layouts.
 
 use swb_engine::CompositionStep;
+use swb_layout::Rect;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::Ime;
 
+use super::host::News;
 use super::input_batch::Input;
 use super::{App, BROWSER_UI, MAC};
 
@@ -63,9 +65,9 @@ impl App {
         if let Some(field) = self.toolbar.field() {
             field.insert(text);
             self.find_typed();
-        } else if self.page.has_editable_focus() {
+        } else if self.page.may_have_editable_focus() {
             self.composition = Composition::None;
-            self.page.compose(&CompositionStep::Commit(text.to_owned()));
+            self.page.compose(CompositionStep::Commit(text.to_owned()));
         }
     }
 
@@ -83,12 +85,12 @@ impl App {
             }
             return;
         }
-        if !self.page.has_editable_focus() {
+        if !self.page.may_have_editable_focus() {
             return;
         }
         if !text.is_empty() {
             self.composition = Composition::Shown;
-            self.page.compose(&CompositionStep::Update(text));
+            self.page.compose(CompositionStep::Update(text));
         } else if self.composition == Composition::Shown {
             self.composition = Composition::Ending;
         }
@@ -100,7 +102,7 @@ impl App {
     pub(super) fn finish_composition(&mut self) {
         let mut ended = self.toolbar.finish_composition(false);
         if std::mem::replace(&mut self.composition, Composition::None) != Composition::None {
-            self.page.finish_composition();
+            self.page.tell(|h| h.page.finish_composition());
             ended = true;
         }
         if ended {
@@ -128,7 +130,7 @@ impl App {
     pub(super) fn end_composition(&mut self) {
         if self.composition == Composition::Ending {
             self.composition = Composition::None;
-            self.page.compose(&CompositionStep::Cancel);
+            self.page.compose(CompositionStep::Cancel);
         }
     }
 
@@ -140,7 +142,7 @@ impl App {
         let mut ended = self.toolbar.finish_composition(true);
         if self.composition != Composition::None && !(in_page && self.page.is_composing()) {
             self.composition = Composition::None;
-            self.page.finish_composition();
+            self.page.tell(|h| h.page.finish_composition());
             ended = true;
         }
         if ended {
@@ -172,21 +174,40 @@ impl App {
     /// Tells the input method where the caret is: its window with the
     /// candidates goes there.
     pub(super) fn place_candidates(&mut self) {
-        // A scroll or a script can move the field during a composition.
-        let composing = self.composition != Composition::None;
-        let moved = std::mem::take(&mut self.caret_moved) || composing;
-        if !moved || !(MAC || self.ime_allowed) {
+        // A scroll or a script can move the field during a composition. With a page on
+        // another thread `App::show_frame` says so.
+        let composing = self.composition != Composition::None && self.page.page().is_some();
+        if !(self.caret_moved || composing) || !(MAC || self.ime_allowed) {
+            self.caret_moved = false;
             return;
         }
-        let area = if self.toolbar.has_focus() {
+        let in_page = !self.toolbar.has_focus();
+        if in_page && self.caret_asked {
+            // The page is asked again after its answer.
+            return;
+        }
+        self.caret_moved = false;
+        if !in_page {
             let (width, button) = (self.window_size().width, self.zoom_button_shown());
-            self.toolbar.caret_area(self.page.fonts(), width, button)
+            let fonts = self.ui_fonts.with(&mut self.page);
+            let area = self.toolbar.caret_area(fonts, width, button);
+            self.tell_caret(area);
         } else if self.page.has_editable_focus() {
-            let area = self.page.caret_area();
-            area.map(|area| self.page_rect_in_window(area))
-        } else {
-            None
-        };
+            if let Some(page) = self.page.page() {
+                let area = page.caret_area();
+                self.tell_caret(area.map(|area| self.page_rect_in_window(area)));
+            } else {
+                self.caret_asked = true;
+                self.page.tell(|h| {
+                    let area = h.page.caret_area();
+                    h.say(News::Caret(area));
+                });
+            }
+        }
+    }
+
+    /// Tells the input method that the caret is at `area`, in CSS px of the window.
+    pub(super) fn tell_caret(&mut self, area: Option<Rect>) {
         // The toolbar is at the scale of the desktop, and so is a rectangle of the
         // page after `page_rect_in_window`.
         let scale = self.scale();

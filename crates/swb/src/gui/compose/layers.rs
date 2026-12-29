@@ -5,75 +5,121 @@
 //!
 //! The pixels of the toolbar, the bubble and the notice are drawn into `chrome`
 //! as in the other composition, but over nothing, and copied into their texture
-//! at once. So they do not depend on the page below them.
-//!
-//! A page that cannot be divided into layers is one texture: the kept pixels of
-//! the other composition, of which a frame writes the damage.
+//! at once. So they do not depend on the page below them, and change without it.
 
-use std::ops::Range;
-use std::time::Instant;
+use std::collections::HashMap;
 
-use swb_engine::{Page, PageLayers};
 use swb_layout::{Matrix, Rect};
 use swb_paint::scene::{Picture, PictureClip, Quad, Step, TextureId, Textures};
 
-use super::{BYTES_PER_PIXEL, Composer, FrameDamage, PixelRect, Toolbar};
+use super::super::frame::{PAGE, PageFrame, TextureChange};
+use super::{BYTES_PER_PIXEL, Composer, PixelRect, Ui};
 
-/// The page as one texture.
-const PAGE: TextureId = PageLayers::NAMES;
 const TOOLBAR: TextureId = PAGE + 1;
 const BUBBLE: TextureId = PAGE + 2;
 const NOTICE: TextureId = PAGE + 3;
 
-/// What stays between frames besides the pixels of the [`Composer`]: it lives as
-/// long as the textures, also when the window gets another size or tab.
+/// What the graphics card has of the page. It lives as long as the textures, also when
+/// the window gets another size, and shows the page of the last tab until the next one
+/// has a frame.
 #[derive(Debug, Default)]
-pub(in crate::gui) struct Layers {
-    page: PageLayers,
-    /// The page in the last frame, in px of the window.
+pub(in crate::gui) struct PageTextures {
+    run: u32,
+    /// The names of the textures there. Two pages use the same names, so the window
+    /// has its own.
+    names: HashMap<TextureId, TextureId>,
+    last: TextureId,
+    /// The page in the last frame, in px of the page area.
     steps: Vec<Step>,
-    /// The size of the texture of the page, while it is one.
-    whole: Option<(u32, u32)>,
+}
+
+impl PageTextures {
+    /// Brings the textures up to date with `frame`.
+    pub(in crate::gui) fn take(&mut self, frame: PageFrame, textures: &mut dyn Textures) {
+        if frame.run != self.run {
+            self.clear(textures);
+            self.run = frame.run;
+        }
+        for change in frame.changes {
+            match change {
+                TextureChange::Create(name, width, height) => {
+                    let own = *self.names.entry(name).or_insert_with(|| {
+                        self.last += 1;
+                        self.last
+                    });
+                    if !textures.create(own, width, height) {
+                        self.names.remove(&name);
+                    }
+                }
+                TextureChange::Write(name, at, pixels) => {
+                    if let Some(own) = self.names.get(&name) {
+                        let stride = at.width as usize * BYTES_PER_PIXEL;
+                        textures.write(*own, at, &pixels, stride);
+                    }
+                }
+                TextureChange::Remove(name) => {
+                    if let Some(own) = self.names.remove(&name) {
+                        textures.remove(own);
+                    }
+                }
+            }
+        }
+        let named = |step| match step {
+            Step::Quad(quad) => {
+                let texture = *self.names.get(&quad.texture)?;
+                Some(Step::Quad(Quad { texture, ..quad }))
+            }
+            step => Some(step),
+        };
+        self.steps = frame.steps.into_iter().filter_map(named).collect();
+    }
+
+    /// The page area is empty until the next frame.
+    pub(in crate::gui) fn clear(&mut self, textures: &mut dyn Textures) {
+        for (_, own) in self.names.drain() {
+            textures.remove(own);
+        }
+        self.steps.clear();
+    }
 }
 
 impl Composer {
-    /// Brings the textures up to date with the page and the toolbar. Returns
-    /// the picture of the window, and the time at which the page was drawn (for
-    /// the frame log).
+    /// Brings the textures up to date with the frames of the page and with the UI.
+    /// Returns the picture of the window.
     pub(in crate::gui) fn compose_layers(
         &mut self,
-        layers: &mut Layers,
+        page: &mut PageTextures,
         textures: &mut dyn Textures,
-        page: &mut Page,
-        toolbar: &Toolbar,
-    ) -> (Picture, Instant) {
+        frames: Vec<PageFrame>,
+        ui: &mut Ui<'_>,
+    ) -> Picture {
         self.layered = true;
-        let page_drawn = !self.page_current || page.frame_outdated();
         self.damage = None;
-        if page_drawn {
-            layers.steps = self.draw_page_layers(layers, textures, page);
-            self.page_current = true;
+        for frame in frames {
+            self.damage = Some(frame.damage.clone());
+            page.take(frame, textures);
             self.rasters.page += 1;
         }
-        let rendered = Instant::now();
         let before = self.rasters;
-        self.draw_toolbar(page, toolbar, false);
+        self.draw_toolbar(ui, false);
         if self.rasters.toolbar != before.toolbar {
             self.copy_chrome(TOOLBAR, self.toolbar_rect(), textures);
         }
-        self.draw_bubble(page, false);
+        self.draw_bubble(ui, false);
         if self.rasters.bubble != before.bubble
             && let Some(bubble) = &self.bubble
         {
             self.copy_chrome(BUBBLE, bubble.rect, textures);
         }
-        self.draw_notice(page, toolbar, false);
+        self.draw_notice(ui, false);
         if self.rasters.notice != before.notice
             && let Some(notice) = self.notice
         {
             self.copy_chrome(NOTICE, notice, textures);
         }
-        let mut steps = layers.steps.clone();
+        let area = self.window(self.toolbar_rows);
+        let steps = page.steps.iter();
+        let mut steps: Vec<Step> = steps.map(|step| moved(step.clone(), &area)).collect();
         let toolbar = self.toolbar_visible.then(|| self.toolbar_rect());
         let bubble = self.bubble.as_ref().map(|b| b.rect);
         let over = [(TOOLBAR, toolbar), (BUBBLE, bubble), (NOTICE, self.notice)];
@@ -81,7 +127,7 @@ impl Composer {
             steps.extend(rect.map(|rect| self.quad(texture, rect)));
         }
         let size = self.size;
-        (Picture { size, steps }, rendered)
+        Picture { size, steps }
     }
 
     /// The rows of `chrome` that the toolbar is drawn into.
@@ -127,72 +173,6 @@ impl Composer {
             let whole = swb_paint::PixelRect::from_edges(0, 0, width, height);
             textures.write(texture, whole, pixels, stride);
         }
-    }
-
-    /// Draws the page's frame. Returns its steps, in px of the window.
-    fn draw_page_layers(
-        &mut self,
-        layers: &mut Layers,
-        textures: &mut dyn Textures,
-        page: &mut Page,
-    ) -> Vec<Step> {
-        let size = (self.page.width(), self.page.height());
-        let Some(picture) = page.render_layers(&mut layers.page, size, textures) else {
-            return self.draw_whole_page(layers, textures, page);
-        };
-        if layers.whole.take().is_some() {
-            textures.remove(PAGE);
-        }
-        self.damage = Some(FrameDamage::layers(size, layers.page.stats().drawn));
-        let area = self.window(self.toolbar_rows);
-        let steps = picture.steps.into_iter();
-        steps.map(|step| moved(step, &area)).collect()
-    }
-
-    /// Draws the page's frame as one picture, and copies the damage into the
-    /// texture.
-    fn draw_whole_page(
-        &mut self,
-        layers: &mut Layers,
-        textures: &mut dyn Textures,
-        page: &mut Page,
-    ) -> Vec<Step> {
-        let size = (self.page.width(), self.page.height());
-        let damage = if self.page_pixels {
-            page.render_update(&mut self.page)
-        } else {
-            page.render(&mut self.page);
-            FrameDamage::full(size)
-        };
-        self.page_pixels = true;
-        let known = layers.whole == Some(size);
-        if !known {
-            layers.whole = textures.create(PAGE, size.0, size.1).then_some(size);
-        }
-        let all = 0..size.1;
-        let stride = size.0 as usize * BYTES_PER_PIXEL;
-        let mut write = |x: Range<u32>, y: Range<u32>| {
-            let first = y.start as usize * stride + x.start as usize * BYTES_PER_PIXEL;
-            if let Some(pixels) = self.page.data().get(first..) {
-                let at = swb_paint::PixelRect::from_edges(x.start, y.start, x.end, y.end);
-                textures.write(PAGE, at, pixels, stride);
-            }
-        };
-        if !known || damage.changes_every_row() {
-            write(0..size.0, all);
-        } else {
-            for r in &damage.rects {
-                write(r.x..r.right(), r.y..r.bottom());
-            }
-        }
-        self.damage = Some(damage);
-        let rect = PixelRect {
-            x0: 0,
-            x1: size.0 as usize,
-            y0: self.toolbar_rows,
-            y1: self.toolbar_rows + size.1 as usize,
-        };
-        vec![self.quad(PAGE, rect)]
     }
 }
 

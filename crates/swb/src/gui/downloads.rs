@@ -7,7 +7,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use swb_engine::Download;
@@ -21,6 +21,8 @@ use super::{App, UserEvent};
 
 /// How often a thread tells how far it is.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
+/// How long the end of the browser waits for threads that have their files at that moment.
+const LAST_WAIT: Duration = Duration::from_millis(200);
 /// The most files that arrive at once; more fail.
 const MAX_RUNNING: usize = 20;
 /// The attribute of files from the internet.
@@ -64,20 +66,39 @@ struct Part {
 
 impl Part {
     fn is_canceled(&self) -> bool {
-        self.canceled.load(Ordering::Relaxed)
+        self.canceled.load(Ordering::SeqCst)
     }
 
     fn path(&self) -> MutexGuard<'_, Option<PathBuf>> {
         self.path.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Removes the file; the thread gives up when it runs again.
-    fn cancel(&self) {
-        let mut path = self.path();
-        self.canceled.store(true, Ordering::Relaxed);
+    /// Removes the file; the thread gives up when it runs again. False if the thread
+    /// is about to create the file or to give it its name: then it removes the file
+    /// itself ([`Part::take`]). The window does not wait for that, because macOS can ask
+    /// the user first whether swb may use the folder.
+    fn cancel(&self) -> bool {
+        self.canceled.store(true, Ordering::SeqCst);
+        let mut path = match self.path.try_lock() {
+            Ok(path) => path,
+            Err(TryLockError::Poisoned(path)) => path.into_inner(),
+            Err(TryLockError::WouldBlock) => return false,
+        };
         if let Some(path) = path.take() {
             let _ = fs::remove_file(path);
         }
+        true
+    }
+
+    /// The unfinished file, for the thread, from the lock that it holds. `None` if the
+    /// user canceled it; then it is gone.
+    fn take(&self, place: &mut Option<PathBuf>) -> Option<PathBuf> {
+        let path = place.take()?;
+        if self.is_canceled() {
+            let _ = fs::remove_file(path);
+            return None;
+        }
+        Some(path)
     }
 }
 
@@ -172,8 +193,12 @@ impl Downloads {
 
     /// The browser ends: unfinished files go.
     pub(super) fn end(&mut self) {
+        let until = Instant::now() + LAST_WAIT;
         for item in &self.items {
-            item.part.cancel();
+            // A thread that gives a file its name is done in a moment.
+            while !item.part.cancel() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
         }
     }
 }
@@ -322,7 +347,7 @@ fn save(
     });
     // The window cannot remove the file while it gets its name.
     let mut place = part.path();
-    let Some(path) = place.take() else {
+    let Some(path) = part.take(&mut place) else {
         return Ok(None);
     };
     let result = copied.and_then(|received| {
@@ -345,7 +370,7 @@ fn copy(
     let mut chunk = vec![0; 256 * 1024];
     let mut received = 0;
     let mut told = Instant::now();
-    while !cancel.load(Ordering::Relaxed) {
+    while !cancel.load(Ordering::SeqCst) {
         let n = match from.read(&mut chunk) {
             Ok(0) => break,
             Ok(n) => n,
@@ -534,16 +559,16 @@ impl DownloadList {
 }
 
 impl App {
-    /// Saves the files that the pages asked for. A tab that was opened only for a
-    /// file closes.
-    pub(super) fn save_downloads(&mut self) {
-        let mut found = self.page.take_downloads();
-        let empty = |page: &swb_engine::Page| page.url().is_none() && !page.is_loading();
-        if !found.is_empty() && self.tabs.active_has_opener() && empty(&self.page) {
-            self.close_tab(self.tabs.slots.active());
+    /// Saves the files that the page of the tab `id` asked for. A tab that was opened
+    /// only for a file (`empty`: its page shows nothing) closes.
+    pub(super) fn save_downloads(&mut self, id: u32, files: Vec<Download>, empty: bool) {
+        if empty
+            && let Some(index) = self.tabs.index_of(id)
+            && self.tabs.has_opener(index)
+        {
+            self.close_tab(index);
         }
-        found.extend(self.tabs.take_parked_downloads(empty));
-        for download in found {
+        for download in files {
             self.save_download(download);
         }
     }
@@ -703,9 +728,19 @@ mod tests {
         let part = Part::default();
         let (path, _file) = create_part(&folder, "a.txt").expect("a part");
         *part.path() = Some(path);
-        part.cancel();
+        assert!(part.cancel());
         assert!(part.is_canceled() && part.path().is_none());
         assert_eq!(fs::read_dir(&folder).expect("the folder").count(), 0);
+        // The thread has the file at this moment: the window does not wait, and the
+        // thread removes the file.
+        let part = Part::default();
+        let mut place = part.path();
+        *place = Some(create_part(&folder, "b.txt").expect("a part").0);
+        assert!(!part.cancel(), "the thread has the file");
+        assert_eq!(part.take(&mut place), None);
+        drop(place);
+        assert_eq!(fs::read_dir(&folder).expect("the folder").count(), 0);
+        assert!(part.cancel());
         fs::remove_dir_all(&folder).expect("the folder goes");
     }
 

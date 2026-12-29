@@ -13,6 +13,7 @@ use winit::platform::macos::WindowAttributesExtMacOS;
 use winit::window::WindowAttributes;
 
 use super::command::{Command, TABLE};
+use super::host::ContextMenu;
 use super::profile::{MenuLists, Profile};
 use super::{App, UserEvent};
 use crate::url_input::{parse_address, search_url};
@@ -371,32 +372,34 @@ impl App {
         }
     }
 
-    /// Shows the context menu for a press of the secondary button in the page at
-    /// (x, y), in CSS px of the window, unless the page canceled it.
-    /// Returns true if the menu was open.
-    pub(super) fn show_context_menu(&mut self, x: f32, y: f32) -> bool {
-        if !self.page.allows_context_menu() {
-            return false;
-        }
+    /// Shows the context menu for a press of the secondary button in the page. The
+    /// release goes to the menu: the page gets it here.
+    pub(super) fn show_context_menu(&mut self, menu: ContextMenu) {
+        let ContextMenu {
+            at: (x, y),
+            link,
+            window,
+            selection,
+            editing,
+        } = menu;
         let context = Context {
-            link: self.page.hovered_link().cloned(),
-            window: self.page.hovered_link_window(),
-            selection: self.page.selected_text().trim().to_owned(),
+            link,
+            window,
+            selection,
         };
-        let editing = self.page.has_editable_focus();
         let items = context_items(
             &context,
             editing,
             (self.page.can_go_back(), self.page.can_go_forward()),
         );
         let (Some(native), Some(gfx)) = (&mut self.native, &self.gfx) else {
-            return false;
+            return;
         };
         native.context = context;
         native
             .app
             .show_context_menu(&*gfx.window, &items, (f64::from(x), f64::from(y)));
-        true
+        self.release_secondary_button();
     }
 }
 

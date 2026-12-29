@@ -2,6 +2,8 @@
 //! the current match, buttons for the previous and the next one, and a close
 //! button ([`super::BROWSER_UI`]).
 
+use std::time::{Duration, Instant};
+
 use swb_engine::{FindStep, Found, TextEdit};
 use swb_layout::{Point, Rect};
 use swb_paint::{DisplayItem, DisplayList};
@@ -9,6 +11,7 @@ use swb_text::FontContext;
 use winit::keyboard::{Key, NamedKey};
 
 use super::chrome::{CROSS, Look, line_icon, push_underline, round};
+use super::host::News;
 use super::toolbar::{TOOLBAR_HEIGHT, rect, shape_line, shown_text};
 use super::{App, KeyPress};
 
@@ -20,6 +23,22 @@ const PADDING: f32 = 14.0;
 /// The room of the text; the rest has the number of the match and the buttons.
 const TEXT_ROOM: f32 = 180.0;
 
+/// How long a page has to say that it finds by itself, before the bar shows.
+const PAGE_DECIDES: Duration = Duration::from_millis(100);
+
+/// The page was asked whether it takes the key of the command "find". The bar has the
+/// keyboard meanwhile, so that no letter goes to a page that is busy (ADR 0191).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Asked {
+    at: Instant,
+    /// The bar was open before, with the focus or without.
+    before: Option<bool>,
+    /// The user wrote in the bar: it stays, whatever the page says.
+    typed: bool,
+    /// The page took too long.
+    late: bool,
+}
+
 /// The open find bar.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct FindBar {
@@ -29,6 +48,7 @@ pub(super) struct FindBar {
     found: Found,
     /// What the number belongs to: the bar searched for this text.
     searched: String,
+    asked: Option<Asked>,
 }
 
 /// A part of the find bar.
@@ -85,6 +105,62 @@ fn shift(caret: f32) -> f32 {
 }
 
 impl FindBar {
+    /// False for a new bar while the page may still take the key.
+    pub(super) fn shows(&self) -> bool {
+        self.asked
+            .is_none_or(|asked| asked.before.is_some() || asked.typed || asked.late)
+    }
+
+    /// True while the page may still take the key: then it keeps its focus.
+    pub(super) fn waits(&self) -> bool {
+        self.asked.is_some_and(|asked| !asked.typed)
+    }
+
+    /// The page is asked now.
+    fn ask(&mut self, before: Option<bool>, now: Instant) {
+        self.asked = Some(Asked {
+            at: now,
+            before,
+            typed: false,
+            late: false,
+        });
+        self.focused = true;
+        self.text.select_all();
+    }
+
+    /// The page leaves the key to the browser, and this is its selection. A short one is
+    /// the text of the bar, if the user did not write yet. True if the bar searches now.
+    fn left_by_page(&mut self, selected: &str) -> bool {
+        let Some(asked) = self.asked.take().filter(|asked| !asked.typed) else {
+            return false;
+        };
+        let short = !selected.is_empty() && selected.len() < 200 && !selected.contains('\n');
+        if short && asked.before != Some(true) {
+            self.text.set_text(selected);
+            self.text.select_all();
+        }
+        !self.text.text().is_empty()
+    }
+
+    /// The page took the key. False if the bar goes.
+    fn taken_by_page(&mut self) -> bool {
+        match self.asked.take() {
+            Some(asked) if !asked.typed => {
+                self.focused = asked.before == Some(true);
+                asked.before.is_some()
+            }
+            _ => true,
+        }
+    }
+
+    /// Shows the bar if the page takes too long; returns when that is.
+    fn wait(&mut self, now: Instant) -> Option<Instant> {
+        let asked = self.asked.as_mut().filter(|asked| !asked.late)?;
+        let until = asked.at + PAGE_DECIDES;
+        asked.late = until <= now;
+        (!asked.late).then_some(until)
+    }
+
     /// The number of the current match and of all of them.
     pub(super) fn note(&self) -> String {
         if self.searched.is_empty() {
@@ -183,30 +259,52 @@ impl FindBar {
 }
 
 impl App {
-    /// Opens the find bar, or goes to its field; a short selection of the page is
-    /// the text.
-    pub(super) fn open_find(&mut self) {
+    /// The command "find": opens the bar, or goes to its field. `key`: a page that has the
+    /// focus gets the key first and can take it.
+    pub(super) fn open_find(&mut self, key: bool) {
+        let key = key && !self.toolbar.has_focus();
         // A page in fullscreen has the whole window.
-        if self.fullscreen_shown {
+        let fullscreen = self.fullscreen_shown;
+        if !fullscreen {
+            let before = self.toolbar.find.as_ref().map(|bar| bar.focused);
+            let bar = self.toolbar.find.get_or_insert_default();
+            if bar.asked.is_some() {
+                return;
+            }
+            bar.ask(before, Instant::now());
+            self.toolbar.focused = false;
+        }
+        self.page.tell(move |h| {
+            let taken = key && h.takes("f", false);
+            if !fullscreen {
+                let selected = (!taken).then(|| h.page.selected_text());
+                h.say(News::Find(selected));
+            }
+        });
+    }
+
+    /// The answer of the page to [`App::open_find`]: its selection, or `None` if it took
+    /// the key.
+    pub(super) fn find_answer(&mut self, selected: Option<&str>) {
+        let Some(bar) = &mut self.toolbar.find else {
             return;
+        };
+        match selected {
+            Some(selected) if bar.left_by_page(selected) => self.find(FindStep::Here),
+            None if !bar.taken_by_page() => self.toolbar.find = None,
+            _ => {}
         }
-        let selected = self.page.selected_text();
-        let bar = self.toolbar.find.get_or_insert_default();
-        if !bar.focused && !selected.is_empty() && selected.len() < 200 && !selected.contains('\n')
-        {
-            bar.text.set_text(&selected);
-        }
-        bar.text.select_all();
-        bar.focused = true;
-        self.toolbar.focused = false;
-        if !bar.text.text().is_empty() {
-            self.find(FindStep::Here);
-        }
+        self.sync_page_focus();
+    }
+
+    /// Shows a bar whose page takes too long; returns when that is.
+    pub(super) fn wait_for_find(&mut self) -> Option<Instant> {
+        self.toolbar.find.as_mut()?.wait(Instant::now())
     }
 
     pub(super) fn close_find(&mut self) {
         if self.toolbar.find.take().is_some() {
-            self.page.end_find();
+            self.page.tell(|h| h.page.end_find());
         }
     }
 
@@ -215,8 +313,21 @@ impl App {
         let Some(bar) = &mut self.toolbar.find else {
             return;
         };
-        bar.found = self.page.find(bar.text.text(), step);
-        bar.text.text().clone_into(&mut bar.searched);
+        let text = bar.text.text().to_owned();
+        bar.searched.clone_from(&text);
+        self.page.tell(move |h| {
+            let found = h.page.find(&text, step);
+            h.say(News::Found { text, found });
+        });
+    }
+
+    /// The page searched for `text`.
+    pub(super) fn note_found(&mut self, text: &str, found: Found) {
+        if let Some(bar) = &mut self.toolbar.find
+            && bar.searched == text
+        {
+            bar.found = found;
+        }
     }
 
     /// The commands "find next" and "find previous".
@@ -224,7 +335,7 @@ impl App {
         if self.toolbar.find.is_some() {
             self.find(step);
         } else {
-            self.open_find();
+            self.open_find(false);
         }
     }
 
@@ -235,7 +346,7 @@ impl App {
                 self.toolbar.focused = false;
                 if let Some(bar) = &mut self.toolbar.find {
                     bar.focused = true;
-                    bar.place_cursor(self.page.fonts(), x, select);
+                    bar.place_cursor(self.ui_fonts.with(&mut self.page), x, select);
                 }
             }
             FindHit::Previous => self.find(FindStep::Previous),
@@ -257,6 +368,14 @@ impl App {
             }
             Key::Named(NamedKey::Escape) => self.close_find(),
             _ => {
+                if let Some(asked) = self
+                    .toolbar
+                    .find
+                    .as_mut()
+                    .and_then(|bar| bar.asked.as_mut())
+                {
+                    asked.typed = true;
+                }
                 self.handle_field_key(event);
                 self.find_typed();
             }
@@ -289,6 +408,42 @@ mod tests {
             Some(FindHit::Text(5.0))
         );
         assert_eq!(hit(bar.x - 1.0, bar.y + 20.0, 1000.0), None);
+    }
+
+    #[test]
+    fn the_bar_has_the_keyboard_while_the_page_decides() {
+        let start = Instant::now();
+        let asked = |before| {
+            let mut bar = FindBar::default();
+            bar.ask(before, start);
+            bar
+        };
+        // A new bar does not show yet, but it has the keys.
+        let mut bar = asked(None);
+        assert!(bar.focused && bar.waits() && !bar.shows());
+        assert_eq!(bar.wait(start), Some(start + PAGE_DECIDES));
+        assert!(bar.left_by_page("word"), "it searches for the selection");
+        assert_eq!(bar.text.text(), "word");
+        assert!(bar.shows() && !bar.waits());
+        assert_eq!(bar.wait(start), None);
+        // The page has a search of its own: the bar goes, or it is as before.
+        assert!(!asked(None).taken_by_page());
+        let mut bar = asked(Some(false));
+        assert!(bar.shows());
+        assert!(bar.taken_by_page() && !bar.focused);
+        // A busy page: the bar shows, and what the user writes stays.
+        let mut bar = asked(None);
+        assert_eq!(bar.wait(start + PAGE_DECIDES), None);
+        assert!(bar.shows() && bar.waits());
+        bar.text.insert("abc");
+        bar.asked.as_mut().unwrap().typed = true;
+        let mut other = bar.clone();
+        assert!(!bar.left_by_page("word"));
+        assert_eq!(bar.text.text(), "abc");
+        assert!(other.taken_by_page() && other.focused);
+        // A long selection is no text to search for.
+        let mut bar = asked(None);
+        assert!(!bar.left_by_page("two\nlines"));
     }
 
     #[test]

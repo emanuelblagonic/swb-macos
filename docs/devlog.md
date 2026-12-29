@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-30: each page of the window of macOS has a thread
+
+- The window no longer waits for a page (ADR 0191). On large pages it did not answer for 0.6 to 3.5 of the first 8 seconds; now
+  the longest answer takes 38 ms. Next to a busy page, a new tab, a change of the tab, typing in the address field and the zoom
+  take at most 15 ms.
+- `gui/host.rs` is the page's half, `gui/view.rs` the window's. Orders go one way, state, news and frames the other way, all of them
+  as data. Linux has the same two halves on one thread, so there is one code for both.
+- What took the most care is what the window used to ask in the middle of its work: is the key taken, what is selected, where is
+  the caret. Each of them is now a question with an answer that comes later, perhaps for a tab that the user has left.
+- The review found one real fault there: the find bar opened when the page answered, so next to a busy page the letters after
+  Command-F went into the page. The bar has the keyboard at once now, and shows after 100 ms or when the page leaves the key to it.
+- The tests found that the thread of a closed tab never ended, because the network of its page can wake it and so keeps
+  its channel open; and that a panic could get lost when the window looked at the page twice. A trial in the window with a build that
+  panics on purpose found a client that waited for the answer of a dead page.
+- A trial that had the wrong name of a variable found that the browser did not end while a download waits for the user's
+  answer to macOS ("may swb use this folder?"). The window does not wait for that thread any more.
+- "Half as many frames" on one page was the display: a new window opens on one with 30 Hz or on one with 60. Compare
+  frame rates only with the display known.
+- 8,599 tests pass on macOS. Three more failed in the full check, all of them known: two pass alone, and one fails now and
+  then alone too (roadmap, "Load-sensitive tests").
+- Next: a page's scroll without its script, or a process for each page.
+
 ## 2026-12-29: a layout of the changed part only
 
 - A layout keeps its results, and the next one takes those of the boxes that are the same (ADR 0190). On twelve real pages

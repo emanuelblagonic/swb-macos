@@ -6,6 +6,7 @@ use winit::event::{ElementState, MouseButton};
 use winit::window::CursorIcon;
 
 use super::find::FindHit;
+use super::host::Host;
 use super::input_batch::Input;
 use super::overlay::OverlayHit;
 use super::toolbar::{Toolbar, ToolbarHit};
@@ -34,7 +35,7 @@ impl App {
         // The toolbar is at the desktop scale D, the page at S (ADR 0063
         // section 6).
         let (tx, ty) = self.toolbar_point(position);
-        let (x, y) = self.page_point(position);
+        let place = self.place(position);
         let in_toolbar = self.in_toolbar(position.y);
         // Control+click is the secondary button on macOS.
         let button = if MAC && button == MouseButton::Left && self.control_click(state) {
@@ -49,8 +50,9 @@ impl App {
             self.overlay_hit(tx, ty)
         };
         // A press outside closes the list of the downloads.
-        if state == ElementState::Pressed && overlay.is_none() {
-            self.downloads.open = false;
+        if state == ElementState::Pressed {
+            self.menu_wanted = false;
+            self.downloads.open &= overlay.is_some();
         }
         match (button, state) {
             (_, ElementState::Pressed) if overlay.is_some() => {
@@ -66,8 +68,8 @@ impl App {
                     let count = self.click_count(tx, ty);
                     let modifiers = self.engine_modifiers();
                     self.page_pressed = true;
-                    self.page
-                        .mouse_down(x, y, swb_engine::MouseButton::Primary, modifiers, count);
+                    let button = swb_engine::MouseButton::Primary;
+                    self.page.mouse_down(place, button, modifiers, count);
                 }
                 self.sync_address();
             }
@@ -78,9 +80,11 @@ impl App {
                     self.selecting = false;
                 } else if self.page_pressed {
                     self.page_pressed = false;
-                    self.page.mouse_up(x, y, swb_engine::MouseButton::Primary);
-                    let selected = self.page.selected_text();
-                    self.copy(selected, true);
+                    self.page.mouse_up(place, swb_engine::MouseButton::Primary);
+                    // Only Linux has a primary selection.
+                    if !MAC {
+                        self.page.tell(Host::offer_selection);
+                    }
                     self.sync_address();
                 }
             }
@@ -103,21 +107,20 @@ impl App {
                     self.toolbar.blur();
                     let modifiers = self.engine_modifiers();
                     self.page_aux_pressed[slot] = true;
-                    self.page.mouse_down(x, y, engine_button, modifiers, 1);
-                    self.sync_address();
+                    self.page.mouse_down(place, engine_button, modifiers, 1);
                     // Without a cursor there is no menu. Only macOS has one.
-                    #[cfg(target_os = "macos")]
-                    if button == MouseButton::Right && !locked && self.show_context_menu(tx, ty) {
-                        self.page_aux_pressed[slot] = false;
-                        self.page.mouse_up(x, y, engine_button);
+                    if MAC && button == MouseButton::Right && !locked {
+                        self.menu_wanted = true;
+                        self.page.tell(move |h| h.offer_menu((tx, ty)));
                     }
+                    self.sync_address();
                 }
             }
             (MouseButton::Middle | MouseButton::Right, ElementState::Released) => {
                 if let Some((slot, engine_button)) = aux_button(button)
                     && std::mem::take(&mut self.page_aux_pressed[slot])
                 {
-                    self.page.mouse_up(x, y, engine_button);
+                    self.page.mouse_up(place, engine_button);
                     self.sync_address();
                 }
             }
@@ -164,13 +167,13 @@ impl App {
             Some(ToolbarHit::JavaScript) => self.toggle_javascript(),
             // The percent button resets the zoom of the host; the focus
             // stays where it is (the page's, or the address field's).
-            Some(ToolbarHit::Zoom) => {
-                self.page.zoom_step(swb_engine::ZoomStep::Reset);
-            }
+            Some(ToolbarHit::Zoom) => self.page.tell(|h| {
+                h.page.zoom_step(swb_engine::ZoomStep::Reset);
+            }),
             Some(ToolbarHit::Address(text_x)) => {
                 if self.toolbar.focused {
                     self.toolbar.place_cursor(
-                        self.page.fonts(),
+                        self.ui_fonts.with(&mut self.page),
                         text_x,
                         self.modifiers.shift_key(),
                         width,
@@ -191,8 +194,19 @@ impl App {
     /// in the page opened took it.
     pub(super) fn release_button(&mut self) {
         if std::mem::take(&mut self.page_pressed) {
-            let (x, y) = self.page_point(self.cursor);
-            self.page.mouse_up(x, y, swb_engine::MouseButton::Primary);
+            let place = self.place(self.cursor);
+            self.page.mouse_up(place, swb_engine::MouseButton::Primary);
+        }
+    }
+
+    /// The same for the secondary button, after its menu.
+    #[cfg(target_os = "macos")]
+    pub(super) fn release_secondary_button(&mut self) {
+        if let Some((slot, button)) = aux_button(MouseButton::Right)
+            && std::mem::take(&mut self.page_aux_pressed[slot])
+        {
+            let place = self.place(self.cursor);
+            self.page.mouse_up(place, button);
         }
     }
 
@@ -282,8 +296,9 @@ impl App {
         if self.selecting {
             // Dragging outside the field selects to the start or the end.
             let text_x = Toolbar::text_x(x, width);
+            let fonts = self.ui_fonts.with(&mut self.page);
             self.toolbar
-                .place_cursor(self.page.fonts(), text_x, true, width, button);
+                .place_cursor(fonts, text_x, true, width, button);
             return;
         }
         if let Some(press) = &mut self.strip_press {
@@ -297,8 +312,8 @@ impl App {
         }
         let in_page = self.pointer_in_page(position);
         if in_page {
-            let (px, py) = self.page_point(position);
-            self.page.mouse_move(px, py);
+            let place = self.place(position);
+            self.page.mouse_move(place);
         } else {
             self.page.mouse_leave();
         }

@@ -1,5 +1,7 @@
 //! The windowed browser: a winit window, its screen, the toolbar
-//! and the page. On macOS the window has tabs (`tabs.rs`), each with its page.
+//! and the page. On macOS the window has tabs (`tabs.rs`), each with its page on a
+//! thread of its own (ADR 0191); on other systems the one page is on this thread. The
+//! window knows its pages by [`view::View`].
 
 mod automation;
 #[cfg(target_os = "macos")]
@@ -10,7 +12,13 @@ mod command;
 mod compose;
 mod downloads;
 mod find;
+#[cfg_attr(
+    not(target_os = "macos"),
+    allow(dead_code, reason = "only macOS has pages on other threads")
+)]
+mod frame;
 mod framelog;
+mod host;
 mod ime;
 mod input_batch;
 mod lock;
@@ -24,6 +32,7 @@ mod screen;
 mod suggest;
 mod tabs;
 mod toolbar;
+mod view;
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -50,12 +59,14 @@ use crate::url_input::{parse_address, parse_address_or_search};
 use command::Command;
 use compose::{Composer, ToolbarKey, compose_window, device_size};
 use framelog::FrameLog;
+use host::{News, Place};
 use input_batch::{Input, InputBatch};
 use lock::{EscapeTarget, escape_target};
 use pointer::StripPress;
 use screen::{Frame, Screen};
-use tabs::{PageMaker, Tabs};
+use tabs::{PageMaker, PageParts, Tabs};
 use toolbar::{Notice, Toolbar};
+use view::{UiFonts, View};
 
 /// True on macOS, where the shortcuts and the editing keys are others.
 const MAC: bool = cfg!(target_os = "macos");
@@ -64,6 +75,15 @@ const MAC: bool = cfg!(target_os = "macos");
 /// commands of `command.rs` (macOS). Other systems have the plain toolbar and one
 /// page.
 pub(crate) const BROWSER_UI: bool = MAC;
+
+/// True where each page has a thread of its own (ADR 0191). `SWB_PAGE_THREADS=off` in the
+/// environment turns it off, to compare.
+fn page_threads() -> bool {
+    MAC && std::env::var_os("SWB_PAGE_THREADS").is_none_or(|v| v != "off")
+}
+
+/// How long the window shows the page of the last tab while the next one has no frame.
+const OLD_PAGE: Duration = Duration::from_millis(150);
 
 /// Pixels scrolled per wheel "line".
 const LINE_SCROLL: f32 = 48.0;
@@ -136,8 +156,9 @@ fn window_hidden(size: (u32, u32), occluded: bool, minimized: Option<bool>) -> b
 /// Events sent to the event loop from other threads.
 #[derive(Debug, Clone)]
 enum UserEvent {
-    /// A network request of the page of the tab with this number completed.
-    Network(u32),
+    /// The page of the tab with this number has something: from the network or another
+    /// thread if it is on the thread of the window, else for the window.
+    Page(u32),
     /// An automation request arrived.
     Automation,
     /// The window can take a frame again.
@@ -153,6 +174,7 @@ enum UserEvent {
 }
 
 /// A press or a release of a key.
+#[derive(Clone)]
 struct KeyPress {
     logical_key: Key,
     physical_key: PhysicalKey,
@@ -180,7 +202,7 @@ impl KeyPress {
 /// (ADR 0164).
 pub(crate) fn run(
     fetcher: Arc<dyn Fetcher>,
-    fonts: Box<dyn Fn() -> FontContext>,
+    fonts: fn() -> FontContext,
     start_url: Option<Url>,
     remote_port: Option<u16>,
     (javascript, animations): (bool, bool),
@@ -189,7 +211,12 @@ pub(crate) fn run(
 ) -> Result<()> {
     let mut builder = EventLoop::<UserEvent>::with_user_event();
     #[cfg(target_os = "macos")]
-    winit::platform::macos::EventLoopBuilderExtMacOS::with_default_menu(&mut builder, false);
+    {
+        use winit::platform::macos::EventLoopBuilderExtMacOS;
+        builder.with_default_menu(false);
+        // A window for a program does not take the keyboard from the user.
+        builder.with_activate_ignoring_other_apps(remote_port.is_none());
+    }
     let event_loop = builder
         .build()
         .context("cannot create the event loop (is a display available?)")?;
@@ -212,10 +239,11 @@ pub(crate) fn run(
         }
         None => None,
     };
-    // The page runs on the main thread: its stack limit must be enough
+    // A page on the main thread: its stack limit must be enough
     // for JavaScript (ADR 0028 section 2). Without it, the page keeps
     // JavaScript off whatever sets it.
-    let scripts_allowed = crate::stack::main_stack_is_enough();
+    let threads = page_threads();
+    let scripts_allowed = threads || crate::stack::main_stack_is_enough();
     if !scripts_allowed {
         log::warn!(
             "the stack limit of the process is below {} MiB: JavaScript stays off{}",
@@ -227,25 +255,28 @@ pub(crate) fn run(
     let native = mac::Native::new(&proxy);
     let mut app = App::new(
         PageMaker {
-            fetcher,
-            fonts,
+            parts: PageParts {
+                fetcher,
+                fonts,
+                scripts_allowed,
+                javascript,
+                animations,
+                dark: false,
+                clock: PageClock::new(ClockMode::Real, now).seed(),
+                // The media elements that play with audio join one mixer (M14 feature
+                // 8, ADR 0047 section 8). The device opens when an element first plays
+                // with audio; no server or no device leaves the elements on the silent
+                // output.
+                #[cfg(feature = "media")]
+                audio: audio_output.then(swb_media::output::Output::pipewire),
+                local_storage: swb_engine::SharedStorage::default(),
+                broadcasts: swb_engine::BroadcastGroup::default(),
+                windows: swb_engine::WindowGroup::default(),
+                databases: swb_engine::databases_in_memory(),
+                zooms: swb_engine::ZoomHosts::default(),
+            },
             proxy,
-            scripts_allowed,
-            javascript,
-            animations,
-            dark: false,
-            clock: PageClock::new(ClockMode::Real, now),
-            // The media elements that play with audio join one mixer (M14 feature
-            // 8, ADR 0047 section 8). The device opens when an element first plays
-            // with audio; no server or no device leaves the elements on the silent
-            // output.
-            #[cfg(feature = "media")]
-            audio: audio_output.then(swb_media::output::Output::pipewire),
-            local_storage: None,
-            broadcasts: swb_engine::BroadcastGroup::default(),
-            windows: swb_engine::WindowGroup::default(),
-            databases: swb_engine::databases_in_memory(),
-            zooms: swb_engine::ZoomHosts::default(),
+            threads,
             #[cfg(target_os = "macos")]
             dialogs: native.as_ref().map(mac::Native::dialogs),
             #[cfg(not(target_os = "macos"))]
@@ -280,10 +311,11 @@ struct Gfx {
 
 struct App {
     /// The page of the active tab.
-    page: Page,
+    page: View,
     /// The tabs, with the pages of the others.
     tabs: Tabs,
     maker: PageMaker,
+    ui_fonts: UiFonts,
     /// What the browser keeps after it ends; `None` for a browser that keeps
     /// nothing.
     profile: Option<profile::Profile>,
@@ -321,6 +353,10 @@ struct App {
     clipboard: clipboard::SharedClipboard,
     /// Input came that can move the caret: [`App::place_candidates`].
     caret_moved: bool,
+    /// The page was asked where the caret is.
+    caret_asked: bool,
+    /// The context menu for the last press may still open.
+    menu_wanted: bool,
     automation: Option<Automation>,
     /// The pointer move and the wheel delta that the current batch of
     /// window events left for its end (ADR 0040 section 1).
@@ -344,6 +380,10 @@ struct App {
     frame_log: FrameLog,
     /// The kept pixmaps of the frame (`None` before the first frame).
     composer: Option<Composer>,
+    /// The run of the frames that the window takes ([`frame::PageFrame::run`]).
+    run: u32,
+    /// Until when the window shows the page of the last tab.
+    old_page_until: Option<Instant>,
     /// The text that an input method composes in the page (`ime.rs`).
     composition: ime::Composition,
     /// The window allows input methods that show candidates (`ime.rs`).
@@ -421,13 +461,14 @@ impl ShownCursor {
 }
 
 impl App {
-    fn new(mut maker: PageMaker, start_url: Option<Url>) -> Self {
+    fn new(maker: PageMaker, start_url: Option<Url>) -> Self {
         let tabs = Tabs::new();
-        let page = maker.make(tabs.slots.active_id());
+        let page = View::new(&maker, tabs.slots.active_id());
         let clipboard = maker.clipboard.clone();
         App {
             page,
             tabs,
+            ui_fonts: UiFonts::new(maker.parts.fonts),
             maker,
             profile: None,
             visited: None,
@@ -449,6 +490,8 @@ impl App {
             pointer_inside: false,
             clipboard,
             caret_moved: false,
+            caret_asked: false,
+            menu_wanted: false,
             automation: None,
             batch: InputBatch::default(),
             drawn: None,
@@ -458,6 +501,8 @@ impl App {
             shown_cursor: ShownCursor::Unset,
             frame_log: FrameLog::new(),
             composer: None,
+            run: 1,
+            old_page_until: None,
             composition: ime::Composition::None,
             ime_allowed: MAC,
             caret_area: None,
@@ -524,9 +569,12 @@ impl App {
             MouseScrollDelta::LineDelta(_, y) => -y * swb_engine::WHEEL_NOTCH,
             MouseScrollDelta::PixelDelta(p) => -(p.y / f64::from(self.scale())) as f32,
         };
-        let (x, y) = self.page_point(self.cursor);
-        if y >= 0.0 || self.pointer_grabbed() {
-            self.page.zoom_wheel(x, y.max(0.0), wheel_units);
+        if !self.in_toolbar(self.cursor.y) || self.pointer_grabbed() {
+            let place = self.place(self.cursor);
+            self.page.tell(move |h| {
+                let (x, y) = place.on(&h.page);
+                h.page.zoom_wheel(x, y.max(0.0), wheel_units);
+            });
         }
     }
 
@@ -554,14 +602,11 @@ impl App {
         if whole_x == 0.0 && whole_y == 0.0 {
             return;
         }
-        let (x, y) = self.page_point(self.cursor);
-        if y >= 0.0 || self.pointer_grabbed() {
-            // A locked pointer's wheel goes to the locked element, wherever
-            // a confined cursor is.
-            self.page.wheel(x, y.max(0.0), whole_x, whole_y);
-        } else {
-            self.page.wheel_page(whole_x, whole_y);
-        }
+        // A locked pointer's wheel goes to the locked element, wherever
+        // a confined cursor is.
+        let over_page = !self.in_toolbar(self.cursor.y) || self.pointer_grabbed();
+        let place = over_page.then(|| self.place(self.cursor));
+        self.page.wheel(place, (whole_x, whole_y));
     }
 
     /// Notes an input event and applies the pointer move that it must see
@@ -597,8 +642,8 @@ impl App {
         Some(FrameKey {
             size: (size.width, size.height),
             scale: self.scale(),
-            toolbar: ToolbarKey::of(&self.page, &self.toolbar),
-            status: self.page.hovered_link().map(|u| u.as_str().to_owned()),
+            toolbar: ToolbarKey::of(self.page.state().toolbar(), &self.toolbar),
+            status: self.page.state().status().map(str::to_owned),
             notice: self.notice(),
             overlay: self.toolbar.overlay(),
         })
@@ -644,7 +689,16 @@ impl App {
         if key.size.0 == 0 || key.size.1 == 0 {
             return false;
         }
-        self.drawn.as_ref() != Some(&key) || self.page.frame_outdated()
+        self.drawn.as_ref() != Some(&key) || self.page_has_frame()
+    }
+
+    /// True if the page has something new to show.
+    fn page_has_frame(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        let has = self.page.has_frames();
+        #[cfg(not(target_os = "macos"))]
+        let has = self.page.frame_outdated();
+        has
     }
 
     /// The modifiers in the engine's form.
@@ -665,6 +719,19 @@ impl App {
         } else {
             self.modifiers.control_key()
         }
+    }
+
+    /// Gives the page a key that nothing else took ([`host::Host::press`]).
+    fn give_key(&mut self, event: &KeyPress, step: Option<History>) {
+        let modifiers = self.engine_modifiers();
+        let key = engine_key_of(event);
+        let own = key.map_or(modifiers, |key| self.key_modifiers(&key, true));
+        let event = event.clone();
+        self.page.tell(move |h| match step {
+            Some(step) if !h.page.has_editable_focus() => step.take(&mut h.page),
+            _ => h.press(&event, modifiers, own),
+        });
+        self.sync_address();
     }
 
     /// The modifiers for the event of a key that goes down (`pressed`) or up:
@@ -766,8 +833,21 @@ impl App {
     /// Gives the page the viewport of the window.
     fn update_viewport(&mut self) {
         let (viewport, scale) = self.viewport_at_zoom_1();
-        self.page.set_viewport(viewport, scale);
+        let target = self.frame_target();
+        self.page.set_viewport(viewport, scale, target);
         self.follow_display();
+    }
+
+    /// How the window takes the frames of the page.
+    fn frame_target(&self) -> Option<frame::Target> {
+        let gfx = self.gfx.as_ref()?;
+        let size = gfx.window.inner_size();
+        let area = compose::page_area(
+            (size.width, size.height),
+            self.scale(),
+            !self.fullscreen_shown,
+        );
+        gfx.screen.target(area)
     }
 
     /// Gives the page the frame rate of the display that has the window. Linux
@@ -787,6 +867,15 @@ impl App {
         self.page.set_frame_rate(rate);
     }
 
+    /// A window position (device px) for the page.
+    fn place(&self, position: PhysicalPosition<f64>) -> Place {
+        Place {
+            position,
+            rows: self.toolbar_rows(),
+            scale: self.scale(),
+        }
+    }
+
     /// The page scale S: the desktop scale D times the zoom Z, in `f32` as
     /// the page has it (ADR 0063 section 1). The toolbar and the status
     /// bubble stay at D.
@@ -802,13 +891,6 @@ impl App {
         } else {
             compose::toolbar_rows(self.scale()) as f32
         }
-    }
-
-    /// A window position (device px) in CSS px of the page area at the
-    /// page scale S, below the toolbar (ADR 0063 section 6): `(p - rows) /
-    /// S`. `y` is negative over the toolbar.
-    fn page_point(&self, position: PhysicalPosition<f64>) -> (f32, f32) {
-        window_to_page(position, self.toolbar_rows(), self.page_scale())
     }
 
     /// A window position (device px) in CSS px of the toolbar, at the
@@ -939,27 +1021,24 @@ impl App {
         // new ones (ADR 0040 section 5).
         let size = (w.get(), h.get());
         let toolbar = !self.fullscreen_shown;
-        let notice = self.notice();
         if !self
             .composer
             .as_ref()
             .is_some_and(|c| c.fits(size, scale) && c.has_toolbar() == toolbar)
         {
-            self.composer = None;
+            let empty = self.composer.take().is_some() && gfx.screen.keeps_no_page();
             self.composer = Some(Composer::with_toolbar(size, scale, toolbar)?);
+            if empty {
+                self.new_run();
+            }
         }
-        let Some(composer) = &mut self.composer else {
-            return Ok(());
-        };
-        composer.set_notice(notice);
-
-        let Some(gfx) = &mut self.gfx else {
-            return Ok(());
-        };
-        let page = (&mut self.page, &self.toolbar);
-        let shown = gfx.screen.present(&gfx.window, (w, h), composer, page)?;
-        let (rendered, composed) = match shown {
-            Frame::Shown { rendered, composed } => (rendered, composed),
+        let notice = self.notice();
+        if let Some(composer) = &mut self.composer {
+            composer.set_notice(notice);
+        }
+        let shown = self.show_frame((w, h))?;
+        let (render, composed) = match shown {
+            Frame::Shown { render, composed } => (render, composed),
             Frame::Later => {
                 self.drawn = None;
                 self.next_frame = Some(Instant::now() + BUSY_WINDOW);
@@ -967,29 +1046,115 @@ impl App {
             }
             Frame::Lost => {
                 self.composer = None;
-                self.drawn = None;
+                self.new_run();
                 return Ok(());
             }
         };
-        self.frame_log
-            .frame(started, rendered, composed, composer.damage.as_ref());
-        let page = &self.page;
-        self.frame_log.sync(|| page.media_sync_samples());
+        let damage = self.composer.as_ref().and_then(|c| c.damage.as_ref());
+        self.frame_log.frame(started, render, composed, damage);
+        if let Some(page) = self.page.page() {
+            self.frame_log.sync(|| page.media_sync_samples());
+        }
         self.drawn = self.frame_key();
         Ok(())
     }
 
-    /// Executes automation requests. Returns true if one was executed.
-    fn process_automation(&mut self, event_loop: &ActiveEventLoop) -> bool {
+    /// Shows the page and the toolbar as they are now.
+    #[cfg(not(target_os = "macos"))]
+    fn show_frame(&mut self, size: (NonZeroU32, NonZeroU32)) -> Result<Frame> {
+        let (Some(gfx), Some(composer)) = (&mut self.gfx, &mut self.composer) else {
+            return Ok(Frame::Later);
+        };
+        let page = self.page.page().context("a page on another thread")?;
+        gfx.screen
+            .present(&gfx.window, size, composer, (page, &self.toolbar))
+    }
+
+    /// Shows the last frame of the page with the toolbar as it is now.
+    #[cfg(target_os = "macos")]
+    fn show_frame(&mut self, size: (NonZeroU32, NonZeroU32)) -> Result<Frame> {
+        let frames = self.page.take_frames(self.run);
+        if !frames.is_empty() {
+            self.old_page_until = None;
+            // A scroll or a script can move the field during a composition.
+            self.caret_moved |= self.composition != ime::Composition::None;
+        }
+        for frame in &frames {
+            self.frame_log.sync(|| frame.sync.clone());
+        }
+        let state = self.page.state();
+        let mut ui = compose::Ui {
+            toolbar: &self.toolbar,
+            state: state.toolbar(),
+            status: state.status().map(str::to_owned),
+            fonts: self.ui_fonts.with(&mut self.page),
+        };
+        let (Some(gfx), Some(composer)) = (&mut self.gfx, &mut self.composer) else {
+            return Ok(Frame::Later);
+        };
+        gfx.screen
+            .present(&gfx.window, size, composer, (frames, &mut ui))
+    }
+
+    /// The frames of the page start again, without textures.
+    fn new_run(&mut self) {
+        self.run = self.run.wrapping_add(1);
+        self.page.forget_frames();
+        self.drawn = None;
+    }
+
+    /// Another page is in the window: its first frame comes soon, and until then the
+    /// window shows the last one of the old page, for a short time.
+    fn new_page_in_window(&mut self) {
+        self.composer = None;
+        self.caret_asked = false;
+        self.menu_wanted = false;
+        self.new_run();
+        self.old_page_until = Some(Instant::now() + OLD_PAGE);
+    }
+
+    /// Asks the page for its next frame if the window can take one. Returns true if the
+    /// window has something new to show and can show it.
+    fn next_frame_wanted(&mut self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            if self.old_page_until.is_some_and(|at| at <= Instant::now()) {
+                self.old_page_until = None;
+                self.drawn = None;
+                if let Some(gfx) = &mut self.gfx {
+                    gfx.screen.forget_page();
+                }
+                if let Some(composer) = &mut self.composer {
+                    composer.forget_page();
+                }
+            }
+            let target = self.frame_target().filter(|_| {
+                let (width, height) = self.window_pixels;
+                width > 0 && height > 0 && !self.frame_failed
+            });
+            if let Some(target) = target
+                && self.gfx.as_mut().is_some_and(|gfx| gfx.screen.ready())
+            {
+                self.page.ask_frame(self.run, target);
+            }
+        }
+        // A window that has no place for a frame yet wakes the loop when it does.
+        self.frame_wanted() && self.gfx.as_mut().is_none_or(|gfx| gfx.screen.ready())
+    }
+
+    /// Takes the requests of the automation server.
+    fn process_automation(&mut self, event_loop: &ActiveEventLoop) {
         if self.automation.is_none() {
-            return false;
+            return;
         }
         // A request reads the page's pointer state.
         self.flush_move();
         let Some(automation) = &mut self.automation else {
-            return false;
+            return;
         };
-        let executed = automation.process(&mut self.page);
+        for request in automation.receive() {
+            self.page.tell(move |h| h.request(request));
+        }
         if automation.close_requested() {
             automation.finish_close();
             event_loop.exit();
@@ -998,7 +1163,101 @@ impl App {
         for request in requests {
             self.window_request(event_loop, request);
         }
-        executed
+    }
+
+    /// Does what the pages want from the window.
+    fn hear_pages(&mut self) {
+        let id = self.tabs.slots.active_id();
+        let mut heard = vec![(id, self.page.take_news())];
+        let parked = self.tabs.parked_mut();
+        heard.extend(parked.map(|(id, page)| (id, page.take_news())));
+        for (id, (news, gone)) in heard {
+            for news in news {
+                self.hear(id, news);
+            }
+            if gone {
+                self.replace_page(id);
+            }
+        }
+    }
+
+    /// Takes over what the pages said about themselves. Their wishes wait for
+    /// [`App::hear_pages`].
+    fn look_at_pages(&mut self) {
+        self.page.look();
+        for (_, page) in self.tabs.parked_mut() {
+            page.look();
+        }
+        self.sync_address();
+    }
+
+    /// Does what the page of the tab `id` wants from the window.
+    fn hear(&mut self, id: u32, news: News) {
+        // The page may have said it before the user went to another tab.
+        let active = id == self.tabs.slots.active_id();
+        match news {
+            News::Windows(windows) if active => {
+                for window in windows {
+                    self.open_window(window);
+                }
+            }
+            News::Downloads { files, empty } => self.save_downloads(id, files, empty),
+            News::Files(request) => self.choose_files(id, &request),
+            News::FilesTooLarge => {
+                #[cfg(target_os = "macos")]
+                self.say_files_too_large();
+            }
+            News::Choice(request) if active => self.show_choices(&request),
+            News::Close => {
+                if let Some(index) = self.tabs.index_of(id) {
+                    self.close_by_script(index);
+                }
+            }
+            News::Focus => {
+                if let Some(index) = self.tabs.index_of(id) {
+                    self.show_tab(index);
+                }
+            }
+            News::Dialog(question, answer) => {
+                if active {
+                    self.end_lock();
+                }
+                // A tab that closed in this turn has no questions any more.
+                let there = self.tabs.index_of(id).is_some();
+                let dialogs = self.maker.dialogs.as_ref().filter(|_| there);
+                let given = dialogs.map(|dialogs| question.ask(dialogs));
+                // The page may be gone.
+                let _ = answer.send(given.unwrap_or_default());
+            }
+            News::ReadClipboard(answer) => {
+                let _ = answer.send(self.clipboard.read());
+            }
+            News::WriteClipboard(contents) => self.clipboard.write(&contents),
+            News::Selected(text) => self.copy(text, true),
+            News::Find(selected) if active => self.find_answer(selected.as_deref()),
+            News::Found { text, found } if active => self.note_found(&text, found),
+            News::Windows(_) | News::Choice(_) | News::Find(_) | News::Found { .. } => {}
+            News::ContextMenu(menu) => {
+                #[cfg(target_os = "macos")]
+                if active && std::mem::take(&mut self.menu_wanted) {
+                    self.show_context_menu(*menu);
+                }
+                #[cfg(not(target_os = "macos"))]
+                drop(menu);
+            }
+            News::Caret(area) => {
+                self.caret_asked = false;
+                if active && !self.toolbar.has_focus() {
+                    let area = area.map(|area| self.page_rect_in_window(area));
+                    self.tell_caret(area);
+                }
+            }
+            News::Screenshot {
+                request,
+                page,
+                state,
+            } => self.answer_screenshot(request, page, &state),
+        }
     }
 
     /// Tells the page when it loses or gets the keyboard focus: the window
@@ -1006,6 +1265,12 @@ impl App {
     /// `focus` and `document.hasFocus()` follows. Only a change is sent, so a
     /// page that gave the focus up itself (Tab) keeps it that way.
     fn sync_page_focus(&mut self) {
+        // The page may still take the key that opens the find bar.
+        if self.toolbar.find_focused()
+            && self.toolbar.find.as_ref().is_some_and(find::FindBar::waits)
+        {
+            return;
+        }
         let focused = self.window_focused && !self.toolbar.has_focus();
         if focused != self.page_focus_sent {
             self.page_focus_sent = focused;
@@ -1030,13 +1295,13 @@ impl App {
                     }
                     self.copy(text, false);
                 } else {
-                    self.page_takes(if cut { "x" } else { "c" });
+                    self.page_command(if cut { "x" } else { "c" }, false, |_| {});
                 }
             }
             // The key is the whole command in a page: it has the clipboard, and
             // whether it took the text is not a reason to paste again.
             Command::Paste if !self.toolbar.has_focus() => {
-                self.page_takes("v");
+                self.page_command("v", false, |_| {});
             }
             Command::Paste => {
                 if let Some(text) = self.paste()
@@ -1050,8 +1315,10 @@ impl App {
             Command::SelectAll => {
                 if let Some(field) = self.toolbar.field() {
                     field.select_all();
-                } else if !self.page_takes("a") {
-                    self.page.select_all();
+                } else {
+                    self.page_command("a", false, |h| {
+                        h.page.select_all();
+                    });
                 }
             }
             // The address field has no toolbar to show in fullscreen.
@@ -1061,22 +1328,14 @@ impl App {
                     self.toolbar.address.select_all();
                 }
             }
-            Command::Find => {
-                if !self.page_takes("f") {
-                    self.open_find();
-                }
-            }
+            Command::Find => self.open_find(true),
             Command::FindNext => self.find_step(FindStep::Next),
             Command::FindPrevious => self.find_step(FindStep::Previous),
             Command::Reload => {
-                if !self.page_takes("r") {
-                    self.page.reload();
-                }
+                self.page_command("r", false, |h| h.page.reload());
             }
             Command::ReloadAroundCache => {
-                if !self.page_takes_with("R", true) {
-                    self.page.reload_around_cache();
-                }
+                self.page_command("R", true, |h| h.page.reload_around_cache());
             }
             Command::Back => {
                 self.page.go_back();
@@ -1111,30 +1370,26 @@ impl App {
 
     /// Zooms the page for the command with `key`, if the page did not cancel the
     /// key.
-    fn zoom_command(&mut self, key: &str, step: ZoomStep) {
-        if !self.page_takes(key) {
-            self.page.zoom_step(step);
-        }
+    fn zoom_command(&mut self, key: &'static str, step: ZoomStep) {
+        self.page_command(key, false, move |h| {
+            h.page.zoom_step(step);
+        });
     }
 
-    /// Gives the page the key of a command first, as other browsers do: true if a
-    /// listener canceled it and the command must not run.
-    fn page_takes(&mut self, key: &str) -> bool {
-        self.page_takes_with(key, false)
-    }
-
-    /// [`App::page_takes`] for a command with Shift, or without.
-    fn page_takes_with(&mut self, key: &str, shift: bool) -> bool {
-        if self.toolbar.has_focus() {
-            return false;
-        }
-        let modifiers = Modifiers {
-            meta: true,
-            shift,
-            ..Modifiers::default()
-        };
-        self.page
-            .key_down(&swb_engine::Key::Character(key.to_owned()), modifiers)
+    /// Runs a command in the page. A page that has the focus gets the key of the command
+    /// first, as in other browsers, and can cancel it ([`host::Host::takes`]).
+    fn page_command(
+        &mut self,
+        key: &'static str,
+        shift: bool,
+        run: impl FnOnce(&mut host::Host) + Send + 'static,
+    ) {
+        let first = !self.toolbar.has_focus();
+        self.page.tell(move |h| {
+            if !first || !h.takes(key, shift) {
+                run(h);
+            }
+        });
     }
 
     /// The state that the browser UI shows besides the address and the page's
@@ -1158,9 +1413,11 @@ impl App {
     /// The window is light or dark: the pages follow (`prefers-color-scheme`).
     fn set_dark(&mut self, dark: bool) {
         self.toolbar.look.dark = dark;
-        self.maker.dark = dark;
+        self.maker.parts.dark = dark;
         self.page.set_color_scheme(dark);
-        self.tabs.set_dark(dark);
+        for (_, page) in self.tabs.parked_mut() {
+            page.set_color_scheme(dark);
+        }
     }
 
     fn handle_key(&mut self, event_loop: &ActiveEventLoop, event: &KeyPress) {
@@ -1175,7 +1432,9 @@ impl App {
                 && let Some(key) = engine_key_of(event)
             {
                 let modifiers = self.key_modifiers(&key, false);
-                self.page.key_up(&key, modifiers);
+                self.page.tell(move |h| {
+                    h.page.key_up(&key, modifiers);
+                });
             }
             return;
         }
@@ -1263,15 +1522,24 @@ impl App {
             }
             _ if self.toolbar.focused => self.handle_address_key(event),
             _ if self.toolbar.find_focused() => self.handle_find_key(event),
-            _ => self.handle_page_key(event),
+            _ => self.give_key(event, self.arrow_history(event)),
+        }
+    }
+
+    /// The move in the history for Command with an arrow key on macOS. The page decides:
+    /// in a text field the keys move the caret.
+    fn arrow_history(&self, event: &KeyPress) -> Option<History> {
+        match &event.logical_key {
+            Key::Named(NamedKey::ArrowLeft) if MAC && self.command_key() => Some(History::Back),
+            Key::Named(NamedKey::ArrowRight) if MAC && self.command_key() => Some(History::Forward),
+            _ => None,
         }
     }
 
     /// The move in the history that a key asks for: Alt+Left and Alt+Right;
     /// on macOS Command with the keys right of P (`[` and `]` on a US
-    /// keyboard, other letters elsewhere), and Command with the arrows when
-    /// no text field has the focus (there they move the caret).
-    fn history_key(&mut self, event: &KeyPress) -> Option<History> {
+    /// keyboard, other letters elsewhere). See also [`App::arrow_history`].
+    fn history_key(&self, event: &KeyPress) -> Option<History> {
         let key = &event.logical_key;
         if !MAC {
             return match key {
@@ -1286,14 +1554,8 @@ impl App {
             return None;
         }
         match event.physical_key {
-            PhysicalKey::Code(KeyCode::BracketLeft) => return Some(History::Back),
-            PhysicalKey::Code(KeyCode::BracketRight) => return Some(History::Forward),
-            _ => {}
-        }
-        let editing = self.toolbar.has_focus() || self.page.has_editable_focus();
-        match key {
-            Key::Named(NamedKey::ArrowLeft) if !editing => Some(History::Back),
-            Key::Named(NamedKey::ArrowRight) if !editing => Some(History::Forward),
+            PhysicalKey::Code(KeyCode::BracketLeft) => Some(History::Back),
+            PhysicalKey::Code(KeyCode::BracketRight) => Some(History::Forward),
             _ => None,
         }
     }
@@ -1317,13 +1579,18 @@ impl App {
     /// page gets nothing and the key zooms the page (Chromium's zoom keys
     /// work in its address bar; the page's view of it was not measured).
     fn zoom_key(&mut self, event: &KeyPress, key: &swb_engine::Key, step: ZoomStep) {
+        let (key, repeat) = (key.clone(), event.repeat);
         if self.toolbar.has_focus() {
-            if !event.repeat {
-                self.page.zoom_step(step);
+            if !repeat {
+                self.page.tell(move |h| {
+                    h.page.zoom_step(step);
+                });
             }
         } else {
-            let modifiers = self.key_modifiers(key, true);
-            self.page.browser_key_down(key, modifiers, event.repeat);
+            let modifiers = self.key_modifiers(&key, true);
+            self.page.tell(move |h| {
+                h.page.browser_key_down(&key, modifiers, repeat);
+            });
         }
         self.sync_address();
     }
@@ -1333,18 +1600,19 @@ impl App {
     /// page). The address field has the focus: the page sees nothing. A
     /// repeat of the key does not reload again.
     fn reload_key(&mut self, event: &KeyPress) {
-        let handled_by_page = if !self.toolbar.focused
+        let repeat = event.repeat;
+        if !self.toolbar.focused
             && let Some(key) = engine_key_of(event)
         {
             let modifiers = self.key_modifiers(&key, true);
-            self.page.key_down_repeating(&key, modifiers, event.repeat)
-        } else {
-            false
-        };
-        if handled_by_page || event.repeat {
-            return;
+            self.page.tell(move |h| {
+                if !h.page.key_down_repeating(&key, modifiers, repeat) && !repeat {
+                    h.page.reload();
+                }
+            });
+        } else if !repeat {
+            self.page.reload();
         }
-        self.page.reload();
     }
 
     /// A key press while the address field has the focus.
@@ -1423,75 +1691,6 @@ impl App {
         }
     }
 
-    /// A key press while the page has the focus. Typed text goes to the
-    /// editable content that has the focus; Backspace outside it goes back
-    /// in the history; Escape goes to the page and, if it does not handle
-    /// it, stops the load. Every other key, with the clipboard shortcuts
-    /// (Ctrl+C, Ctrl+X, Ctrl+V and the others, with Command on macOS), goes to
-    /// the page: it handles the focus navigation, the activation, the scrolling
-    /// and the editing keys, and its `copy`, `cut` and `paste` events come first.
-    fn handle_page_key(&mut self, event: &KeyPress) {
-        let modifiers = self.engine_modifiers();
-        let editing = self.page.has_editable_focus();
-        // Ctrl+C, Ctrl+X, Ctrl+V and the other shortcuts of the clipboard go
-        // to the page as keys: its `copy`, `cut` and `paste` come first
-        // (`swb_engine::Page::set_clipboard`).
-        match &event.logical_key {
-            // Typed text (also composed characters and Space) without
-            // shortcut modifiers. On macOS, Option is how a keyboard writes
-            // further characters (`@` on many layouts), not a shortcut.
-            _ if editing
-                && !modifiers.ctrl
-                && (MAC || !modifiers.alt)
-                && !modifiers.meta
-                && event
-                    .text
-                    .as_deref()
-                    .is_some_and(|t| !t.chars().any(char::is_control)) =>
-            {
-                if let Some(text) = &event.text {
-                    let mut chars = text.chars();
-                    let single = chars.next().is_some() && chars.next().is_none();
-                    if single && self.page.has_script_runtime() {
-                        // One character is a key press for the page's
-                        // key events; a composed string is only text.
-                        self.page.key_down_repeating(
-                            &typed_key(event.location, &event.logical_key, text),
-                            modifiers,
-                            event.repeat,
-                        );
-                    } else {
-                        self.page.insert_text(text);
-                    }
-                }
-            }
-            Key::Named(NamedKey::Backspace) if modifiers.is_empty() && !editing => {
-                self.page.go_back();
-                self.sync_address();
-            }
-            // The page gets Escape first (it closes a popover or a dialog, and a
-            // script may cancel it); the browser stops the load only when the
-            // page did not handle it. (Before M15 step 7a the window kept the
-            // key for the stop, so the player's menus did not close.)
-            Key::Named(NamedKey::Escape) => {
-                if !self
-                    .page
-                    .key_down_repeating(&swb_engine::Key::Escape, modifiers, event.repeat)
-                {
-                    self.page.stop();
-                }
-                self.sync_address();
-            }
-            _ => {
-                if let Some(key) = engine_key_of(event) {
-                    let modifiers = self.key_modifiers(&key, true);
-                    self.page.key_down_repeating(&key, modifiers, event.repeat);
-                    self.sync_address();
-                }
-            }
-        }
-    }
-
     /// Flips the JavaScript setting. It applies to the next document (a
     /// reload). It does nothing if the stack limit rules JavaScript out
     /// (the page refuses it).
@@ -1503,7 +1702,7 @@ impl App {
         let enabled = !self.page.javascript();
         self.page.set_javascript(enabled);
         // New tabs follow the last choice.
-        self.maker.javascript = enabled;
+        self.maker.parts.javascript = enabled;
         log::info!(
             "JavaScript {} for the next document",
             if enabled { "on" } else { "off" }
@@ -1516,6 +1715,15 @@ impl App {
 enum History {
     Back,
     Forward,
+}
+
+impl History {
+    fn take(self, page: &mut Page) {
+        match self {
+            History::Back => page.go_back(),
+            History::Forward => page.go_forward(),
+        };
+    }
 }
 
 /// The editing keys of macOS in the address field: Option moves and deletes
@@ -1812,10 +2020,14 @@ impl ApplicationHandler<UserEvent> for App {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
-            UserEvent::Network(id) if id == self.tabs.slots.active_id() => {
-                self.page.process_network();
+            // `about_to_wait` hears what a page on another thread says.
+            UserEvent::Page(id) if id == self.tabs.slots.active_id() => self.page.wake(),
+            UserEvent::Page(id) => {
+                let mut parked = self.tabs.parked_mut();
+                if let Some((_, page)) = parked.find(|(parked, _)| *parked == id) {
+                    page.wake();
+                }
             }
-            UserEvent::Network(id) => self.tabs.network_event(id),
             UserEvent::Automation | UserEvent::Screen => {}
             UserEvent::Download(id, news) => self.downloads.note(id, news),
             #[cfg(target_os = "macos")]
@@ -1845,23 +2057,16 @@ impl ApplicationHandler<UserEvent> for App {
         // batch (they scroll once).
         self.flush_move();
         self.apply_wheel();
-        // The page's event loop: the timers and other tasks that are due.
+        // The event loop of a page on this thread: the timers and other tasks that
+        // are due.
         let pump_started = self.frame_log.enabled().then(Instant::now);
-        let pump = self.page.pump();
+        let changed = self.page.turn();
         if let Some(started) = pump_started {
             self.frame_log.add_pump(started.elapsed());
         }
-        if pump.changed {
-            // Tasks may have settled what a waiting request waits for.
-            self.process_automation(event_loop);
-        }
-        self.open_new_windows();
-        self.choose_files();
-        self.show_choices();
         self.end_composition();
         let parked = self.pump_parked();
-        self.follow_window_requests();
-        self.save_downloads();
+        self.hear_pages();
         // A script may have changed the cursor under a still pointer
         // (the game sets `canvas.style.cursor` in its frames).
         self.refresh_cursor();
@@ -1876,6 +2081,7 @@ impl ApplicationHandler<UserEvent> for App {
         self.sync_address();
         self.sync_window_hidden();
         let save = self.sync_profile();
+        let find = self.wait_for_find();
         self.sync_look();
         if self.quit {
             event_loop.exit();
@@ -1883,17 +2089,14 @@ impl ApplicationHandler<UserEvent> for App {
         }
         self.sync_ime();
         self.place_candidates();
-        // A window that has no place for a frame yet wakes the loop when it does.
-        let frame = self.frame_wanted() && self.gfx.as_mut().is_none_or(|gfx| gfx.screen.ready());
+        let frame = self.next_frame_wanted();
         if frame {
             self.request_redraw();
         }
-        // Wake up when the next task is due or a waiting automation request
-        // times out; otherwise wait for input or the network. A due time
-        // that the pump could not consume does not spin the loop.
-        let deadline = self.automation.as_ref().and_then(Automation::next_deadline);
-        let deadline = earliest(deadline, self.page.next_task_instant());
-        let deadline = earliest(deadline, parked);
+        // Wake up when the next task of a page on this thread is due (or a waiting
+        // automation request times out); otherwise wait for input, the network or the
+        // pages. A due time that the pump could not consume does not spin the loop.
+        let deadline = earliest(self.page.next_turn(), parked);
         let deadline = earliest(deadline, save);
         // The fullscreen notice goes away on time: the loop wakes up then
         // (no timer thread, no busy loop).
@@ -1901,7 +2104,9 @@ impl ApplicationHandler<UserEvent> for App {
         // After that time, a window that is not ready wakes the loop itself.
         let next_frame = self.next_frame.filter(|at| *at > Instant::now());
         let deadline = earliest(deadline, next_frame);
-        let deadline = wake_deadline(deadline, Instant::now(), pump.changed || frame);
+        let deadline = earliest(deadline, self.old_page_until);
+        let deadline = earliest(deadline, find);
+        let deadline = wake_deadline(deadline, Instant::now(), changed || frame);
         event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
         let page = &self.page;
         self.frame_log.end_batch(frame, || page.media_counters());

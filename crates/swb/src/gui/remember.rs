@@ -17,14 +17,13 @@ impl App {
     /// Uses `profile` for everything that the window keeps. Call it before the first
     /// navigation.
     pub(super) fn use_profile(&mut self, mut profile: Profile) {
-        self.maker.zooms.replace(profile.zooms().clone());
-        profile.restore(
-            self.maker.fetcher.cookie_jar(),
-            &mut self.page.local_storage().borrow_mut(),
-        );
-        self.maker.databases = swb_engine::databases_in_folder(profile.databases());
-        self.page.set_databases(&self.maker.databases);
-        if let Some(cache) = self.maker.fetcher.http_cache() {
+        self.maker.parts.zooms.replace(profile.zooms().clone());
+        let parts = &mut self.maker.parts;
+        profile.restore(parts.fetcher.cookie_jar(), &mut parts.local_storage.lock());
+        parts.databases = swb_engine::databases_in_folder(profile.databases());
+        let databases = parts.databases.clone();
+        self.page.tell(move |h| h.page.set_databases(&databases));
+        if let Some(cache) = parts.fetcher.http_cache() {
             cache.open_disk(&profile.cache_dir());
         }
         self.toolbar.look.bookmarks = true;
@@ -39,7 +38,7 @@ impl App {
         self.toolbar.look.starred = url.is_some_and(|url| profile.is_bookmark(url));
         if let Some(url) = url
             && self.page.load_state() != LoadState::LoadingDocument
-            && self.page.error().is_none()
+            && !self.page.has_failed()
         {
             let title = self.page.title();
             if self.visited.as_deref() == Some(url.as_str()) {
@@ -51,7 +50,7 @@ impl App {
         }
         let session_due = if self.session_at.elapsed() >= SESSION_INTERVAL {
             self.session_at = Instant::now();
-            profile.set_zooms(self.maker.zooms.to_map());
+            profile.set_zooms(self.maker.parts.zooms.to_map());
             let session = self.tabs.session(&self.page);
             profile.set_session(session);
             None
@@ -59,28 +58,25 @@ impl App {
             // The list is made then, also if nothing else wakes the window.
             Some(self.session_at + SESSION_INTERVAL)
         };
-        let save = profile.save(
-            self.maker.fetcher.cookie_jar(),
-            &self.page.local_storage().borrow(),
-            false,
-        );
+        let parts = &self.maker.parts;
+        let storage = parts.local_storage.lock();
+        let save = profile.save(parts.fetcher.cookie_jar(), &storage, false);
+        drop(storage);
         super::earliest(save, session_due)
     }
 
     /// The browser ends: everything is written.
     pub(super) fn close_profile(&mut self) {
         self.downloads.end();
-        self.maker.databases.flush();
+        let parts = &self.maker.parts;
+        parts.databases.flush();
         if let Some(profile) = &mut self.profile {
-            profile.set_zooms(self.maker.zooms.to_map());
+            profile.set_zooms(parts.zooms.to_map());
             profile.set_session(self.tabs.session(&self.page));
-            profile.save(
-                self.maker.fetcher.cookie_jar(),
-                &self.page.local_storage().borrow(),
-                true,
-            );
+            let storage = parts.local_storage.lock();
+            profile.save(parts.fetcher.cookie_jar(), &storage, true);
         }
-        if let Some(cache) = self.maker.fetcher.http_cache() {
+        if let Some(cache) = parts.fetcher.http_cache() {
             cache.flush(CACHE_FLUSH);
         }
     }
@@ -120,26 +116,25 @@ impl App {
     /// all sites. Only the menu of macOS has the command.
     #[cfg(target_os = "macos")]
     pub(super) fn clear_data(&mut self) {
-        if let Some(cache) = self.maker.fetcher.http_cache() {
+        let parts = &self.maker.parts;
+        if let Some(cache) = parts.fetcher.http_cache() {
             cache.clear();
         }
         self.tabs.forget_closed();
         self.visited = self.page.url().map(|url| url.as_str().to_owned());
-        let storage = std::rc::Rc::clone(self.page.local_storage());
-        let jar = self.maker.fetcher.cookie_jar();
-        self.maker.zooms.replace(std::collections::HashMap::new());
-        self.page.refresh_zoom();
-        self.maker.databases.clear();
+        parts.zooms.replace(std::collections::HashMap::new());
+        self.page.tell(|h| h.page.refresh_zoom());
+        parts.databases.clear();
+        let jar = parts.fetcher.cookie_jar();
+        let mut storage = parts.local_storage.lock();
         if let Some(profile) = &mut self.profile {
-            profile.clear(jar, &mut storage.borrow_mut());
-            profile.save(jar, &storage.borrow(), true);
+            profile.clear(jar, &mut storage);
+            profile.save(jar, &storage, true);
         } else {
             if let Some(jar) = jar {
                 jar.clear();
             }
-            storage
-                .borrow_mut()
-                .clear_kind(swb_engine::StorageKind::Local);
+            storage.clear_kind(swb_engine::StorageKind::Local);
         }
     }
 }

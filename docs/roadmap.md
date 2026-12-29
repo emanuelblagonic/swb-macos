@@ -6085,6 +6085,20 @@ findings to the area where they belong.
   layouts. The fonts that a text uses are known after shaping, so only their boxes need it.
 - In a formatting context with a float, and in columns, the blocks of the flow are not kept (ADR 0190).
 
+#### Pages on their own threads (ADR 0191)
+
+- The scroll of a busy page waits for its script. The window has the kept layers and could move them itself; the page would
+  then hear of a scroll that has happened, and what is not drawn yet would be empty for a moment.
+- A process for each page: it needs messages in place of the closures of the orders, the storage, the cookies and the network behind
+  messages, and textures that another process can show. A sandbox needs it.
+- A change to a tab whose page is busy shows a white page after 150 ms. The last picture of each tab could show in its
+  place, at the price of its memory.
+- The window of Linux has its page on its own thread. It needs a way to show frames as data (`Compositor`, or the software
+  composer with the page area as a picture).
+- The script of a closed tab runs until its time limit (up to 28 s). A flag that the interpreter reads could end it at once.
+- The window holds the lock of `localStorage` while it writes the profile, a few milliseconds in which a page that uses it waits.
+- A page that a client of the automation server waits for while the page is busy does not time out in the server.
+
 #### Kept layers (ADR 0187)
 
 - The pixels of all images stay in memory as long as the page: 96 photos of 12 megapixels hold 4.6 GB. Images far from the
@@ -7222,6 +7236,12 @@ findings to the area where they belong.
     `after_and_count_choose_the_late_requests` (two requests of one moment in the other
     order) and `date_hostile` `long_strings_to_parse` (3 of 3 alone each), `probe_net`
     `module_graph_probe_cases_match_chromium` again (2 of 3 alone).
+  - macOS, 2026-12-30, the check of ADR 0191 (six test programs at once): `date_hostile`
+    `long_strings_to_parse` and `webgl.rs` `query_results_and_syncs_come_in_a_later_task` again
+    (3 of 3 alone each), `probe_net` `module_graph_probe_cases_match_chromium` again. Its case
+    `import-call-base-inserted` fails about every second time on a quiet Mac too (alone with two others:
+    7 of 15 with ADR 0191, 9 of 15 before it): it expects two files that are asked for at the same moment to
+    arrive in that order, and each has its own network thread.
   - Linux, 2026-12-25, a container with 10 processors (aarch64), four test programs at once
     beside the media tests, load averages of 10 to 25: 6 of 7,426 tests failed. Five pass 3 of
     3 alone: `swb-js` `language_hostile` `locale_compare_of_long_strings`, `frames`

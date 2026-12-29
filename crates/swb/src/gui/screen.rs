@@ -6,15 +6,18 @@
 use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::sync::Arc;
-#[cfg(not(target_os = "macos"))]
-use std::time::Duration;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
+#[cfg(not(target_os = "macos"))]
 use swb_engine::Page;
 use winit::window::Window;
 
 use super::compose::Composer;
+#[cfg(target_os = "macos")]
+use super::compose::Ui;
+use super::frame::Target;
+#[cfg(not(target_os = "macos"))]
 use super::toolbar::Toolbar;
 
 /// Wakes the event loop from another thread.
@@ -24,13 +27,12 @@ pub(super) type Wake = Arc<dyn Fn() + Send + Sync>;
 pub(super) enum Frame {
     /// The window shows it.
     Shown {
-        /// When the page was drawn.
-        rendered: Instant,
+        /// How long the page took to draw, on its thread.
+        render: Duration,
         /// When the pixels or the picture of the window were ready.
         composed: Instant,
     },
     /// The window takes no frame now.
-    #[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "macOS only"))]
     Later,
     /// The kept pixels are lost: a new [`Composer`] has to draw them all.
     #[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "macOS only"))]
@@ -43,13 +45,15 @@ pub(super) use mac::Screen;
 #[cfg(target_os = "macos")]
 mod mac {
     use std::sync::Arc;
-    use std::time::Duration;
 
     use swb_macos::{Compositor, CompositorError, Surface};
 
     use super::super::card::{Card, frame_of};
-    use super::super::compose::layers::Layers;
-    use super::{Composer, Frame, Instant, NonZeroU32, Page, Rc, Result, Toolbar, Wake, Window};
+    use super::super::compose::layers::PageTextures;
+    use super::super::frame::PageFrame;
+    use super::{
+        Composer, Duration, Frame, Instant, NonZeroU32, Rc, Result, Target, Ui, Wake, Window,
+    };
 
     /// The graphics card is given up after so many failures.
     const MAX_FAILURES: u32 = 3;
@@ -74,7 +78,7 @@ mod mac {
     /// What the graphics card has.
     struct OnCard {
         compositor: Compositor,
-        layers: Layers,
+        page: PageTextures,
         /// The last frame.
         frame: Option<swb_macos::Picture>,
     }
@@ -119,7 +123,7 @@ mod mac {
                         compositor.set_refresh(refresh);
                         return Ok(Way::Card(Box::new(OnCard {
                             compositor,
-                            layers: Layers::default(),
+                            page: PageTextures::default(),
                             frame: None,
                         })));
                     }
@@ -129,19 +133,46 @@ mod mac {
             Ok(Way::Pixels(Surface::new(window)?))
         }
 
-        /// Draws a frame of the page and the toolbar and shows it.
+        /// How the window takes the frames of a page of `size` device px.
+        #[allow(clippy::unnecessary_wraps, reason = "the other systems have none")]
+        pub(in crate::gui) fn target(&self, size: (u32, u32)) -> Option<Target> {
+            let card = match &self.way {
+                Some(Way::Card(card)) => Some(&card.compositor),
+                _ => None,
+            };
+            Some(Target {
+                size,
+                layered: card.is_some(),
+                max_side: card.map_or(u32::MAX, Compositor::max_side),
+            })
+        }
+
+        /// True if a new composer needs all the pixels of the page.
+        pub(in crate::gui) fn keeps_no_page(&self) -> bool {
+            !matches!(self.way, Some(Way::Card(_)))
+        }
+
+        /// The window shows no page until the next frame.
+        pub(in crate::gui) fn forget_page(&mut self) {
+            if let Some(Way::Card(card)) = &mut self.way {
+                card.page.clear(&mut Card(&mut card.compositor));
+            }
+        }
+
+        /// Shows the page with the frames since the last call, and the toolbar.
         pub(in crate::gui) fn present(
             &mut self,
             window: &Window,
             (width, height): (NonZeroU32, NonZeroU32),
             composer: &mut Composer,
-            (page, toolbar): (&mut Page, &Toolbar),
+            (frames, ui): (Vec<PageFrame>, &mut Ui<'_>),
         ) -> Result<Frame> {
+            let render = frames.iter().map(|frame| frame.took).sum();
             let card = match &mut self.way {
                 None => anyhow::bail!("the window has no surface"),
                 Some(Way::Card(card)) => card,
                 Some(Way::Pixels(surface)) => {
-                    let rendered = composer.compose(page, toolbar);
+                    composer.compose_frames(&frames, ui);
                     let changed = composer.take_changed_rows();
                     window.pre_present_notify();
                     let size = (width.get(), height.get());
@@ -150,17 +181,16 @@ mod mac {
                         composer.write_buffer(frame.pixels, frame.stride, frame.rows);
                         composed = Instant::now();
                     })?;
-                    return Ok(Frame::Shown { rendered, composed });
+                    return Ok(Frame::Shown { render, composed });
                 }
             };
             let mut textures = Card(&mut card.compositor);
-            let (picture, rendered) =
-                composer.compose_layers(&mut card.layers, &mut textures, page, toolbar);
+            let picture = composer.compose_layers(&mut card.page, &mut textures, frames, ui);
             let frame = card.frame.insert(frame_of(&picture));
             let composed = Instant::now();
             window.pre_present_notify();
             match card.compositor.present(frame) {
-                Ok(()) => Ok(Frame::Shown { rendered, composed }),
+                Ok(()) => Ok(Frame::Shown { render, composed }),
                 Err(CompositorError::Busy) => Ok(Frame::Later),
                 Err(e) => {
                     self.failures += 1;
@@ -211,6 +241,17 @@ impl Screen {
         true
     }
 
+    /// The page draws into the window itself.
+    #[allow(clippy::unused_self, reason = "the same call as on macOS")]
+    pub(super) fn target(&self, _size: (u32, u32)) -> Option<Target> {
+        None
+    }
+
+    #[allow(clippy::unused_self, reason = "the same call as on macOS")]
+    pub(super) fn keeps_no_page(&self) -> bool {
+        false
+    }
+
     /// Draws a frame of the page and the toolbar and shows it.
     pub(super) fn present(
         &mut self,
@@ -219,7 +260,8 @@ impl Screen {
         composer: &mut Composer,
         (page, toolbar): (&mut Page, &Toolbar),
     ) -> Result<Frame> {
-        let rendered = composer.compose(page, toolbar);
+        let started = Instant::now();
+        let render = composer.compose(page, toolbar).duration_since(started);
         self.0
             .resize(width, height)
             .map_err(|e| anyhow::anyhow!("resize failed: {e}"))?;
@@ -240,7 +282,7 @@ impl Screen {
             None => buffer.present(),
         }
         .map_err(|e| anyhow::anyhow!("present failed: {e}"))?;
-        Ok(Frame::Shown { rendered, composed })
+        Ok(Frame::Shown { render, composed })
     }
 }
 

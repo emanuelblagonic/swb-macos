@@ -213,6 +213,8 @@ media at=100.500000 wakeups=640 shown=300 dropped=0 decoded=306 converted=300
   frame decision at the end of `about_to_wait`, ADR 0040 section 2), else
   0: the batch changed nothing that a frame shows (M11 feature 7). A batch
   without input prints no line.
+  On macOS the pages have threads of their own (ADR 0191): the page's tasks are
+  not in the batch, and `render` below is the time on the page's thread.
 - `frame`: one per presented frame. `at` is the time after `present`; the
   other three are durations: from the start of the redraw to the end of
   the page render (the surface resize and the allocation of the pixmaps

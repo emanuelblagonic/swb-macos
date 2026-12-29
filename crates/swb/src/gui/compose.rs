@@ -23,9 +23,10 @@
 //! buffer that still holds the last frame (`gui/screen.rs`) gets
 //! only those rows ([`Composer::write_buffer`] with `rows`, ADR 0044 section 19).
 //!
-//! On macOS the layers can be textures that the graphics card puts together
-//! (`layers.rs`, ADR 0187); then `chrome` holds the toolbar and the bubble over
-//! nothing, and `page` is used only for a page that has no layers.
+//! On macOS the page's pixels come from its thread as a frame (`frame.rs`, ADR 0191).
+//! The layers can be textures that the graphics card puts together (`layers.rs`, ADR
+//! 0187); then `chrome` holds the toolbar and the bubble over nothing, and `page` is not
+//! used.
 //!
 //! [`compose_window`] is the simple path (headless `--with-chrome`
 //! screenshots): fresh pixmaps, the page copied with `draw_pixmap`. The tests
@@ -34,14 +35,17 @@
 #[cfg(any(target_os = "macos", test))]
 pub(super) mod layers;
 
+#[cfg(any(not(target_os = "macos"), test))]
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use swb_engine::{FrameDamage, Page, Pixmap, Size, TextEdit};
+use swb_engine::{FontContext, FrameDamage, Page, Pixmap, Size, TextEdit};
 use swb_layout::{Point, Rect};
 use swb_paint::{DecodedImage, ImageRef, ImageSource, RasterParams, VectorCache};
 
 use super::chrome::Look;
+#[cfg(target_os = "macos")]
+use super::frame::{PAGE, PageFrame, TextureChange};
 use super::overlay::Overlay;
 use super::toolbar::{Notice, TOOLBAR_HEIGHT, Toolbar, ToolbarState, zoom_percent};
 
@@ -82,11 +86,32 @@ pub(super) struct ToolbarKey {
     look: Look,
 }
 
-impl ToolbarKey {
-    /// The inputs of the toolbar for `page` and `toolbar`.
-    pub(super) fn of(page: &Page, toolbar: &Toolbar) -> Self {
-        ToolbarKey {
+/// What the browser draws around the page and over it, and the fonts for it.
+pub(super) struct Ui<'a> {
+    pub(super) toolbar: &'a Toolbar,
+    pub(super) state: ToolbarState,
+    /// The text of the status bubble.
+    pub(super) status: Option<String>,
+    pub(super) fonts: &'a mut FontContext,
+}
+
+impl<'a> Ui<'a> {
+    /// The UI for a page on this thread, with its fonts.
+    fn of(page: &'a mut Page, toolbar: &'a Toolbar) -> Ui<'a> {
+        Ui {
+            toolbar,
             state: toolbar_state(page),
+            status: page.hovered_link().map(|url| url.as_str().to_owned()),
+            fonts: page.fonts(),
+        }
+    }
+}
+
+impl ToolbarKey {
+    /// The inputs of the toolbar.
+    pub(super) fn of(state: ToolbarState, toolbar: &Toolbar) -> Self {
+        ToolbarKey {
+            state,
             address: toolbar.address.clone(),
             focused: toolbar.focused,
             look: toolbar.look.clone(),
@@ -137,10 +162,6 @@ pub(super) struct Composer {
     page_current: bool,
     /// The window is a picture of textures (`layers.rs`).
     layered: bool,
-    /// `page` holds the pixels of the last frame that `Page::render` or
-    /// `render_update` drew (`layers.rs`).
-    #[cfg(any(target_os = "macos", test))]
-    page_pixels: bool,
     toolbar_key: Option<ToolbarKey>,
     bubble: Option<Bubble>,
     /// The notice that shows ([`Composer::set_notice`]), the one that its
@@ -193,7 +214,7 @@ impl Composer {
         } else {
             0
         };
-        let content_h = height.saturating_sub(rows as u32).max(1);
+        let (_, content_h) = page_area(size, scale, toolbar_visible);
         Ok(Composer {
             size,
             scale,
@@ -204,8 +225,6 @@ impl Composer {
             page: Pixmap::new(width, content_h).context("cannot allocate page")?,
             page_current: false,
             layered: false,
-            #[cfg(any(target_os = "macos", test))]
-            page_pixels: false,
             toolbar_key: None,
             bubble: None,
             notice_on: None,
@@ -251,6 +270,7 @@ impl Composer {
 
     /// Brings the layers up to date with the page and the toolbar. Returns
     /// the time at which the page raster ended (for the frame log).
+    #[cfg(any(not(target_os = "macos"), test))]
     pub(super) fn compose(&mut self, page: &mut Page, toolbar: &Toolbar) -> Instant {
         let page_drawn = !self.page_current || page.frame_outdated();
         self.damage = None;
@@ -269,14 +289,50 @@ impl Composer {
             self.rasters.page += 1;
         }
         let rendered = Instant::now();
-        if self.bubble_over_toolbar_changes(page, page_drawn) {
+        self.compose_ui(&mut Ui::of(page, toolbar), page_drawn);
+        rendered
+    }
+
+    /// [`Composer::compose`] with the frames that the page drew since the last call.
+    #[cfg(target_os = "macos")]
+    pub(super) fn compose_frames(&mut self, frames: &[PageFrame], ui: &mut Ui<'_>) {
+        self.damage = None;
+        if !self.page_current {
+            self.page.data_mut().fill(0xFF);
+            self.page_current = true;
+        }
+        for frame in frames {
+            if frame.size != (self.page.width(), self.page.height()) {
+                continue;
+            }
+            for change in &frame.changes {
+                if let TextureChange::Write(PAGE, at, pixels) = change {
+                    copy_into(&mut self.page, at, pixels);
+                }
+            }
+            self.damage = Some(frame.damage.clone());
+            self.rasters.page += 1;
+        }
+        self.compose_ui(ui, self.damage.is_some());
+    }
+
+    /// The window shows no page until the next frame.
+    #[cfg(target_os = "macos")]
+    pub(super) fn forget_page(&mut self) {
+        self.page_current = false;
+        self.changed = None;
+    }
+
+    /// Brings the rest of the window up to date. `page_drawn`: the page has new pixels.
+    fn compose_ui(&mut self, ui: &mut Ui<'_>, page_drawn: bool) {
+        if self.bubble_over_toolbar_changes(ui, page_drawn) {
             self.toolbar_key = None;
         }
-        let toolbar_drawn = self.draw_toolbar(page, toolbar, page_drawn);
+        let toolbar_drawn = self.draw_toolbar(ui, page_drawn);
         let (old_bubble, bubbles) = (self.bubble.as_ref().map(|b| b.rect), self.rasters.bubble);
-        self.draw_bubble(page, page_drawn || toolbar_drawn);
+        self.draw_bubble(ui, page_drawn || toolbar_drawn);
         let (old_notice, notices) = (self.notice, self.rasters.notice);
-        self.draw_notice(page, toolbar, page_drawn || toolbar_drawn);
+        self.draw_notice(ui, page_drawn || toolbar_drawn);
         // The rows that changed.
         if let Some(damage) = self.damage.clone() {
             if damage.changes_every_row() {
@@ -304,7 +360,6 @@ impl Composer {
                 self.note_changed(r.y0..r.y1);
             }
         }
-        rendered
     }
 
     /// Adds the window rows `rows` to the rows that changed.
@@ -339,15 +394,14 @@ impl Composer {
     /// away, change, or be drawn again over a new page: it was drawn over
     /// the toolbar's pixels in `chrome`, so the toolbar must be drawn again
     /// under it first (review of M11 feature 3).
-    fn bubble_over_toolbar_changes(&self, page: &Page, page_drawn: bool) -> bool {
+    fn bubble_over_toolbar_changes(&self, ui: &Ui<'_>, page_drawn: bool) -> bool {
         let Some(bubble) = &self.bubble else {
             return false;
         };
         if bubble.rect.y0 >= self.chrome_rows() {
             return false;
         }
-        let status = page.hovered_link().map(swb_engine::Url::as_str);
-        page_drawn || status != Some(bubble.status.as_str())
+        page_drawn || ui.status.as_ref() != Some(&bubble.status)
     }
 
     /// The row `y` of the window's page area, in the page's pixmap.
@@ -359,11 +413,11 @@ impl Composer {
 
     /// Rasterizes the toolbar into `chrome` if its state changed (or the
     /// page row under its edge did). Returns true if it did.
-    fn draw_toolbar(&mut self, page: &mut Page, toolbar: &Toolbar, page_drawn: bool) -> bool {
+    fn draw_toolbar(&mut self, ui: &mut Ui<'_>, page_drawn: bool) -> bool {
         if !self.toolbar_visible {
             return false;
         }
-        let key = ToolbarKey::of(page, toolbar);
+        let key = ToolbarKey::of(ui.state.clone(), ui.toolbar);
         let edge_changed = page_drawn && self.edge > 0;
         if self.toolbar_key.as_ref() == Some(&key) && !edge_changed {
             return false;
@@ -385,8 +439,10 @@ impl Composer {
             }
         }
         let (css_w, _) = self.css_size();
-        let list = toolbar.display_list(page.fonts(), css_w, self.scale, &key.state);
-        self.rasterize(&list, page);
+        let list = ui
+            .toolbar
+            .display_list(ui.fonts, css_w, self.scale, &key.state);
+        self.rasterize(&list, ui.fonts);
         self.toolbar_key = Some(key);
         self.rasters.toolbar += 1;
         true
@@ -395,21 +451,21 @@ impl Composer {
     /// Draws the status bubble of the hovered link if it is new or if the
     /// layers under it were drawn again (`under_changed`). With no link,
     /// the bubble is gone, and the page's pixels show again at once.
-    fn draw_bubble(&mut self, page: &mut Page, under_changed: bool) {
-        let Some(status) = page.hovered_link().map(|u| u.as_str().to_owned()) else {
+    fn draw_bubble(&mut self, ui: &mut Ui<'_>, under_changed: bool) {
+        let Some(status) = &ui.status else {
             self.bubble = None;
             return;
         };
-        if !under_changed && self.bubble.as_ref().is_some_and(|b| b.status == status) {
+        if !under_changed && self.bubble.as_ref().is_some_and(|b| b.status == *status) {
             return;
         }
         let (css_w, css_h) = self.css_size();
-        let (list, rect) = Toolbar::status_list(page.fonts(), &status, css_w, css_h, self.scale);
+        let (list, rect) = Toolbar::status_list(ui.fonts, status, css_w, css_h, self.scale);
         let pixels = self.pixel_rect(rect, true);
         self.copy_page_under(pixels);
-        self.rasterize(&list, page);
+        self.rasterize(&list, ui.fonts);
         self.bubble = Some(Bubble {
-            status,
+            status: status.clone(),
             rect: pixels,
         });
         self.rasters.bubble += 1;
@@ -419,10 +475,11 @@ impl Composer {
     /// layers under it were drawn again (`under_changed`). When it ends, the
     /// page's pixels show again at once. The notice sits 16 CSS px below the
     /// top of the page area.
-    fn draw_notice(&mut self, page: &mut Page, toolbar: &Toolbar, under_changed: bool) {
+    fn draw_notice(&mut self, ui: &mut Ui<'_>, under_changed: bool) {
         // The notice comes first: it says how to get the cursor or the window back.
         let kind = self.notice_on;
-        let overlay = toolbar
+        let overlay = ui
+            .toolbar
             .overlay()
             .filter(|_| self.toolbar_visible && kind.is_none());
         let current = self.overlay == overlay && self.notice_drawn == kind;
@@ -431,14 +488,14 @@ impl Composer {
         }
         let (css_w, _) = self.css_size();
         let (list, rect) = match (&overlay, kind) {
-            (Some(overlay), _) => overlay.display_list(page.fonts(), &toolbar.look, css_w),
+            (Some(overlay), _) => overlay.display_list(ui.fonts, &ui.toolbar.look, css_w),
             (None, Some(kind)) => {
                 let top = if self.toolbar_visible {
                     TOOLBAR_HEIGHT + 16.0
                 } else {
                     16.0
                 };
-                Toolbar::notice_list(page.fonts(), kind, css_w, top)
+                Toolbar::notice_list(ui.fonts, kind, css_w, top)
             }
             (None, None) => {
                 self.notice = None;
@@ -449,7 +506,7 @@ impl Composer {
         };
         let pixels = self.pixel_rect(rect, false);
         self.copy_page_under(pixels);
-        self.rasterize(&list, page);
+        self.rasterize(&list, ui.fonts);
         self.overlay = overlay;
         self.notice = Some(pixels);
         self.notice_drawn = kind;
@@ -519,7 +576,7 @@ impl Composer {
     }
 
     /// Rasterizes a display list of the window chrome into `chrome`.
-    fn rasterize(&mut self, list: &swb_paint::DisplayList, page: &mut Page) {
+    fn rasterize(&mut self, list: &swb_paint::DisplayList, fonts: &mut FontContext) {
         swb_paint::rasterize(
             list,
             &mut self.chrome,
@@ -528,7 +585,7 @@ impl Composer {
                 viewport_scroll: Point::default(),
                 scale: self.scale,
             },
-            page.fonts(),
+            fonts,
             &NoImages,
         );
     }
@@ -604,6 +661,21 @@ impl Composer {
     }
 }
 
+/// Copies `pixels`, the rows of `at` without space between them.
+#[cfg(target_os = "macos")]
+fn copy_into(target: &mut Pixmap, at: &swb_paint::PixelRect, pixels: &[u8]) {
+    let stride = target.width() as usize * BYTES_PER_PIXEL;
+    let row = at.width as usize * BYTES_PER_PIXEL;
+    let first = at.y as usize * stride + at.x as usize * BYTES_PER_PIXEL;
+    let rows = pixels.chunks_exact(row.max(1)).enumerate();
+    for (y, pixels) in rows {
+        let from = first + y * stride;
+        if let Some(target) = target.data_mut().get_mut(from..from + row) {
+            target.copy_from_slice(pixels);
+        }
+    }
+}
+
 /// The toolbar's view of the page's state.
 fn toolbar_state(page: &Page) -> ToolbarState {
     ToolbarState {
@@ -622,14 +694,40 @@ fn toolbar_state(page: &Page) -> ToolbarState {
 pub(super) fn compose_window(
     page: &mut Page,
     toolbar: &Toolbar,
+    size: (u32, u32),
+    scale: f32,
+) -> Result<Pixmap> {
+    let (width, height) = page_area(size, scale, true);
+    let mut content = Pixmap::new(width, height).context("cannot allocate page")?;
+    page.render_viewport(&mut content);
+    let ui = &mut Ui::of(page, toolbar);
+    compose_picture(&content, ui, size, scale)
+}
+
+/// The size of the page area in a window of this size, with the toolbar or without, in
+/// device pixels.
+pub(super) fn page_area(
+    (width, height): (u32, u32),
+    scale: f32,
+    toolbar_visible: bool,
+) -> (u32, u32) {
+    let rows = if toolbar_visible {
+        toolbar_rows(scale)
+    } else {
+        0
+    };
+    (width, height.saturating_sub(rows as u32).max(1))
+}
+
+/// [`compose_window`] with the pixels of the page.
+pub(super) fn compose_picture(
+    content: &Pixmap,
+    ui: &mut Ui<'_>,
     (width, height): (u32, u32),
     scale: f32,
 ) -> Result<Pixmap> {
     let mut frame = Pixmap::new(width, height).context("cannot allocate frame")?;
     let toolbar_px = toolbar_rows(scale) as u32;
-    let content_h = height.saturating_sub(toolbar_px).max(1);
-    let mut content = Pixmap::new(width, content_h).context("cannot allocate page")?;
-    page.render_viewport(&mut content);
     frame.draw_pixmap(
         0,
         toolbar_px as i32,
@@ -640,18 +738,13 @@ pub(super) fn compose_window(
     );
     let css_width = width as f32 / scale;
     let css_height = height as f32 / scale;
-    let state = toolbar_state(page);
-    let mut lists = vec![toolbar.display_list(page.fonts(), css_width, scale, &state)];
-    if let Some(url) = page.hovered_link() {
-        let status = url.as_str().to_owned();
-        lists.push(Toolbar::status_list(page.fonts(), &status, css_width, css_height, scale).0);
+    let toolbar = ui.toolbar;
+    let mut lists = vec![toolbar.display_list(ui.fonts, css_width, scale, &ui.state)];
+    if let Some(status) = &ui.status {
+        lists.push(Toolbar::status_list(ui.fonts, status, css_width, css_height, scale).0);
     }
     if let Some(overlay) = toolbar.overlay() {
-        lists.push(
-            overlay
-                .display_list(page.fonts(), &toolbar.look, css_width)
-                .0,
-        );
+        lists.push(overlay.display_list(ui.fonts, &toolbar.look, css_width).0);
     }
     for list in &lists {
         swb_paint::rasterize(
@@ -662,7 +755,7 @@ pub(super) fn compose_window(
                 viewport_scroll: Point::default(),
                 scale,
             },
-            page.fonts(),
+            ui.fonts,
             &NoImages,
         );
     }
@@ -676,6 +769,8 @@ mod tests {
 
     use swb_engine::{PageConfig, Url};
 
+    use super::super::frame::{PageFrame, Painter, Target};
+    use super::layers::PageTextures;
     use super::*;
 
     const HTML: &str = "<!doctype html><style>body{margin:0;font:16px sans-serif}\
@@ -712,7 +807,7 @@ mod tests {
                 network_threads: 1,
                 scripts_allowed: false,
             };
-            let mut page = Page::new(config, swb_engine::FontContext::for_tests(), window, scale);
+            let mut page = Page::new(config, FontContext::for_tests(), window, scale);
             page.set_scroll_indicators(true);
             page.set_viewport(
                 Size::new(window.width, window.height - TOOLBAR_HEIGHT),
@@ -776,9 +871,9 @@ mod tests {
         use swb_paint::scene::software::Software;
         window_of_textures(|| {
             let mut software = Software::default();
-            Box::new(move |composer, layers, page, toolbar| {
-                let picture = composer.compose_layers(layers, &mut software, page, toolbar);
-                software.draw(&picture.0).expect("a picture")
+            Box::new(move |composer, page, frames, ui| {
+                let picture = composer.compose_layers(page, &mut software, frames, ui);
+                software.draw(&picture).expect("a picture")
             })
         });
     }
@@ -790,9 +885,9 @@ mod tests {
         use crate::gui::card::{Card, frame_of};
         window_of_textures(|| {
             let mut card = swb_macos::Compositor::offscreen().expect("a graphics card");
-            Box::new(move |composer, layers, page, toolbar| {
+            Box::new(move |composer, page, frames, ui| {
                 let mut textures = Card(&mut card);
-                let (picture, _) = composer.compose_layers(layers, &mut textures, page, toolbar);
+                let picture = composer.compose_layers(page, &mut textures, frames, ui);
                 let pixels = card.pixels(&frame_of(&picture)).expect("a frame");
                 let size = tiny_skia::IntSize::from_wh(picture.size.0, picture.size.1);
                 Pixmap::from_vec(pixels, size.expect("a size")).expect("all pixels")
@@ -800,12 +895,11 @@ mod tests {
         });
     }
 
-    type Draw<'a> =
-        dyn FnMut(&mut Composer, &mut layers::Layers, &mut Page, &Toolbar) -> Pixmap + 'a;
+    type Draw = dyn FnMut(&mut Composer, &mut PageTextures, Vec<PageFrame>, &mut Ui<'_>) -> Pixmap;
 
     /// Checks the frames of a function that `new_draw` makes on the thread of the
     /// page.
-    fn window_of_textures(new_draw: impl FnOnce() -> Box<Draw<'static>> + Send) {
+    fn window_of_textures(new_draw: impl FnOnce() -> Box<Draw> + Send) {
         let html = "<!doctype html><style>body{margin:0;font:16px sans-serif;height:2000px}\
             .bar{position:fixed;top:0;left:0;right:0;height:50px;background:#fffa;\
             backdrop-filter:blur(6px)}\
@@ -821,10 +915,20 @@ mod tests {
         with_page(html, window, scale, |page, toolbar| {
             let mut draw = new_draw();
             let size = device_size(window, scale);
-            let mut layers = layers::Layers::default();
+            let mut textures = PageTextures::default();
+            let mut painter = Painter::default();
+            let target = Target {
+                size: page_area(size, scale, true),
+                layered: true,
+                max_side: 8192,
+            };
+            let mut first = true;
             let mut composer = Composer::new(size, scale).expect("a small window");
             let mut check = |what: &str, composer: &mut Composer, page: &mut Page, toolbar: &_| {
-                let got = draw(composer, &mut layers, page, toolbar);
+                let outdated = std::mem::take(&mut first) || page.frame_outdated();
+                let frame = outdated.then(|| painter.draw(page, target, 1));
+                let frames = frame.into_iter().collect();
+                let got = draw(composer, &mut textures, frames, &mut Ui::of(page, toolbar));
                 let mut want =
                     compose_window(page, toolbar, size, scale).expect("the reference frame fits");
                 if let Some(rect) = composer.notice {

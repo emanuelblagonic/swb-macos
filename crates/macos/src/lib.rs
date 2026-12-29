@@ -10,6 +10,7 @@
 //!   there.
 //! - [`discard_composition`], [`allow_only_layouts`]: the input methods of a
 //!   window.
+//! - [`with_pool`], [`set_thread_shown`]: the threads that run the pages.
 
 #![cfg(target_os = "macos")]
 
@@ -17,6 +18,7 @@ mod application;
 mod compositor;
 mod input_method;
 mod surface;
+mod threads;
 mod title_bar;
 
 pub use application::{Answer, Application, Item, Line, Menu, Question, Standard};
@@ -26,4 +28,5 @@ pub use compositor::{
 };
 pub use input_method::{allow_only_layouts, discard_composition};
 pub use surface::{Frame, Surface, SurfaceError};
+pub use threads::{set_thread_shown, with_pool};
 pub use title_bar::take_title_bar;

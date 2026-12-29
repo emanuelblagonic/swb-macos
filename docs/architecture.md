@@ -690,17 +690,28 @@ rasterization.
   (`gui/pointer.rs`). The zoom keys and Ctrl + wheel go to the page first
   (`Page::browser_key_down`, `Page::zoom_wheel`); the address field shows
   the zoom as a button that resets it (`gui/toolbar.rs`).
+- On macOS each page of the window has a thread of its own (ADR 0191), so that a slow page
+  stops neither the window nor the other tabs. `gui/host.rs` is the page's half: the
+  `Page`, its event loop, its drawing. `gui/view.rs` is the window's half: the state that the
+  page reported last, and a channel for orders, each with a number. What the page says (state,
+  news, frames) goes through a `Mailbox` that wakes the window once. **The window never waits
+  for a page**: it shows what an order will do (`Expected`) until the page reports that
+  order's number, and an answer that it needs (the context menu, find, the caret for an
+  input method) comes later as news. A page may wait for the window (dialogs, the clipboard).
+  On other systems the same `Host` is on the window's thread and an order runs at once.
+  `SWB_PAGE_THREADS=off` does that on macOS.
 - On macOS the frame is a picture of kept textures (ADR 0187). `swb_paint::scene`
   divides the display list into layers (a composited animation, a fixed or sticky
   box, what is between them) and keeps their pixels in tiles;
-  `Page::render_layers` (`document/layers.rs`) draws only what is new in them;
+  `Page::render_layers` (`document/layers.rs`) draws only what is new in them, on the page's
+  thread, and the result goes to the window as data (`gui/frame.rs`, `PageFrame`);
   `gui/compose/layers.rs` adds the toolbar, the status bubble and the notices; and
   `swb_macos::Compositor` draws the picture. A page that cannot be divided is one
-  texture with damage. The window draws when the display can take a frame
+  texture with damage. The window asks for a frame when the display can take one
   (`gui/screen.rs`), and the page has the rate of the display
   (`Page::set_frame_rate`).
 - On macOS the window has tabs and a menu bar (ADR 0163). `gui/tabs.rs` keeps
-  the pages of the tabs behind the active one and runs their event loops at a
+  the pages of the tabs behind the active one, whose event loops run at a
   lower rate; `gui/chrome.rs` draws the tab strip and the toolbar,
   `gui/find.rs` the find bar (the search is `document/find.rs` in the engine);
   `gui/command.rs` has the commands and their keys, `gui/mac.rs` the menus. The
@@ -729,18 +740,21 @@ rasterization.
   them for the document. A front end that does not turn the requests on gets none.
 - The automation server accepts connections on its own thread and runs one
   thread per connection. Each request goes to the page thread through a
-  channel and wakes it (the GUI through its event loop proxy, the headless
+  channel and wakes it (the GUI through its event loop proxy, which gives a
+  request for the page to the page as an order, `Automation::receive` and
+  `PageRequests`; the headless
   runner through its wake-up channel); the response comes back through a
   reply channel. `page.waitForLoad`, `page.waitForIdle` and `page.evaluate`
   of a promise stay pending on the page thread until their condition holds
   or their timeout expires. The headless server calls `Page::pump` in its
   loop and sleeps until the next task, a request or a network completion.
 - The headless runner and the headless automation server run the page on a
-  thread that swb creates with a 16 MiB stack (`swb/src/stack.rs`). The GUI
+  thread that swb creates with a 16 MiB stack (`swb/src/stack.rs`), and so do the
+  pages of the window on macOS (ADR 0191). The GUI of other systems
   runs the page on the main thread and reads the stack limit of the process
   at start: below 8 MiB it keeps JavaScript off (ADR 0028 section 2). On
   macOS the executable sets the main thread's stack to 16 MiB
-  (`swb/build.rs`), and swb reads the size from the thread.
+  (`swb/build.rs`), which counts only with `SWB_PAGE_THREADS=off`.
 
 ## Page and document state
 

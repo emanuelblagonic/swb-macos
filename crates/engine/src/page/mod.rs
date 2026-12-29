@@ -104,9 +104,10 @@ pub use script::Pump;
 pub use zoom::{MAX_ZOOM, MIN_ZOOM, WHEEL_NOTCH, ZOOM_STEPS, ZoomHosts, ZoomStep, zoom_key};
 
 /// The loading state of a page.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LoadState {
     /// Nothing loaded yet.
+    #[default]
     Idle,
     /// The document is loading.
     LoadingDocument,
@@ -706,7 +707,7 @@ impl Page {
     /// same data. Call it before the first navigation. (No `storage` events go
     /// from one page to another.)
     pub fn set_local_storage(&mut self, store: &swb_web::SharedStorage) {
-        self.storage.local = Rc::clone(store);
+        self.storage.local = store.clone();
         self.maker.storage.replace(self.storage.clone());
     }
 

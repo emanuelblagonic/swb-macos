@@ -6,17 +6,20 @@
 //!
 //! - The headless runner and the headless automation server run the page
 //!   on a thread that swb creates with [`PAGE_STACK`] bytes.
-//! - The GUI runs the page on the main thread, whose stack limit comes
-//!   from the process (`ulimit -s`). [`main_stack_is_enough`] reads it.
-//!   Below [`MIN_MAIN_STACK`], the GUI keeps JavaScript off. On macOS the
-//!   size comes from the executable (`build.rs` sets it), not from the
-//!   limit of the process.
+//! - On macOS each page of the window has a thread with [`PAGE_STACK`]
+//!   bytes too (ADR 0191).
+//! - On other systems the GUI runs the page on the main thread, whose
+//!   stack limit comes from the process (`ulimit -s`).
+//!   [`main_stack_is_enough`] reads it. Below [`MIN_MAIN_STACK`], the GUI
+//!   keeps JavaScript off. macOS does the same without the threads; there
+//!   the size comes from the executable (`build.rs` sets it), not from
+//!   the limit of the process.
 
 use std::thread;
 
 use anyhow::{Result, anyhow};
 
-/// The stack size of the thread that runs a headless page.
+/// The stack size of a thread that runs a page.
 pub(crate) const PAGE_STACK: usize = 16 * 1024 * 1024;
 
 /// The least stack limit of the process with which the GUI allows

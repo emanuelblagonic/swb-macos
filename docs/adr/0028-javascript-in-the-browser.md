@@ -148,6 +148,8 @@ engine's other work.
 - A page thread for the GUI (the window thread sends input and receives
   frames) is later work. Until then a script that runs to the end of its
   time budget (section 7) freezes the window for that time.
+  (macOS port, 2026-12-29: the pages of the window of macOS have threads
+  of their own, ADR 0191. On Linux this is as before.)
 
 **Ownership: the engine lends the document to the runtime.** Native
 functions are plain functions that receive `&mut Runtime`; they reach

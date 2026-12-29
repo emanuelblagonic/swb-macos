@@ -30,7 +30,8 @@ hidden (`Page::set_window_hidden`): it draws nothing, `document.hidden` is true,
 and its timers run at most once a second (ten times a second while it plays
 media). All pages share the network client and `localStorage`; each has its own
 `sessionStorage`, history and fonts. A slow script in one tab stops them all:
-processes or threads per tab need a design of their own.
+processes or threads per tab need a design of their own. (2026-12-29: ADR 0191 is
+that design. Each page has a thread, and the window never waits for one.)
 
 **The page asks for windows, the shell makes tabs.** With
 `Page::set_opens_windows`, a link with a new target, a click with Command, Shift

@@ -21,10 +21,9 @@
 //! their delivery, besides the budget of the sender. One navigation waits for a page,
 //! the last. A page has at most [`MAX_NUMBERS`] numbers.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
-use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use swb_net::{Headers, Origin, Url};
 use swb_web::{MessageRoom, WINDOW_BIT, WindowMessage};
@@ -260,7 +259,7 @@ pub(crate) struct Asking<'a> {
 /// The windows of a front end: the pages of its tabs know each other through it
 /// ([`crate::Page::set_window_group`]).
 #[derive(Clone, Default)]
-pub struct WindowGroup(Rc<RefCell<Table>>);
+pub struct WindowGroup(Arc<Mutex<Table>>);
 
 impl std::fmt::Debug for WindowGroup {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -269,6 +268,12 @@ impl std::fmt::Debug for WindowGroup {
 }
 
 impl WindowGroup {
+    /// The table, for one look or one change: the pages of other threads wait
+    /// (ADR 0191), and the thread that has it must not ask again.
+    fn table(&self) -> MutexGuard<'_, Table> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The place of a page that no other page opened.
     pub(crate) fn seat(&self) -> Seat {
         self.sit(Window {
@@ -278,7 +283,7 @@ impl WindowGroup {
     }
 
     fn sit(&self, window: Window) -> Seat {
-        let id = self.0.borrow_mut().add(window);
+        let id = self.table().add(window);
         Seat {
             group: self.clone(),
             id: Cell::new(id),
@@ -287,7 +292,7 @@ impl WindowGroup {
 
     /// The number of windows (tests).
     pub fn len(&self) -> usize {
-        self.0.borrow().windows.len()
+        self.table().windows.len()
     }
 
     /// True without windows.
@@ -298,7 +303,7 @@ impl WindowGroup {
     /// The window `id` is gone.
     fn end(&self, id: u32) {
         let gone = {
-            let mut table = self.0.borrow_mut();
+            let mut table = self.table();
             let gone = table.windows.remove(&id);
             for number in gone.iter().flat_map(|window| window.numbers.values()) {
                 table.frames.remove(number);
@@ -312,7 +317,7 @@ impl WindowGroup {
     /// Does `change` to the window of `number` and wakes its page.
     fn leave(&self, number: u32, change: impl FnOnce(&mut Window, FrameId)) -> bool {
         let wake = {
-            let mut table = self.0.borrow_mut();
+            let mut table = self.table();
             let Some(&(id, frame)) = table.frames.get(&number) else {
                 return false;
             };
@@ -357,11 +362,11 @@ impl Drop for Seat {
 
 impl Seat {
     fn own<R>(&self, read: impl FnOnce(&Window) -> R) -> Option<R> {
-        self.group.0.borrow().windows.get(&self.id.get()).map(read)
+        self.group.table().windows.get(&self.id.get()).map(read)
     }
 
     fn change<R>(&self, change: impl FnOnce(&mut Window) -> R) -> Option<R> {
-        let mut table = self.group.0.borrow_mut();
+        let mut table = self.group.table();
         table.windows.get_mut(&self.id.get()).map(change)
     }
 
@@ -389,7 +394,7 @@ impl Seat {
         }
         if opening.opener && !cut {
             let id = self.id.get();
-            window.opener = self.group.0.borrow_mut().number(id, opening.source);
+            window.opener = self.group.table().number(id, opening.source);
             if let Some((group, policy)) = self.own(|own| (own.group, own.policy)) {
                 window.group = group;
                 window.policy = policy;
@@ -402,12 +407,12 @@ impl Seat {
 
     /// The number by which other pages know the frame `frame` of this page.
     pub(crate) fn number(&self, frame: FrameId) -> Option<u32> {
-        self.group.0.borrow_mut().number(self.id.get(), frame)
+        self.group.table().number(self.id.get(), frame)
     }
 
     /// `number` for this page: the number of its own frame if it means one.
     fn to_own(&self, number: u32) -> u32 {
-        match self.group.0.borrow().frames.get(&number) {
+        match self.group.table().frames.get(&number) {
             Some(&(id, frame)) if id == self.id.get() => frame.number(),
             _ => number,
         }
@@ -415,14 +420,14 @@ impl Seat {
 
     /// True if the window or frame of another page is there.
     pub(crate) fn alive(&self, number: u32) -> bool {
-        self.group.0.borrow().frames.contains_key(&number)
+        self.group.table().frames.contains_key(&number)
     }
 
     /// True after `close()` of the window of `number`, or of this one.
     pub(crate) fn closing(&self, number: Option<u32>) -> bool {
         match number {
             Some(number) => {
-                let table = self.group.0.borrow();
+                let table = self.group.table();
                 table.window(number).is_some_and(|window| window.closing)
             }
             None => self.own(|own| own.closing).unwrap_or(false),
@@ -431,7 +436,7 @@ impl Seat {
 
     /// The top level of the page of `number`.
     pub(crate) fn top(&self, number: u32) -> Option<u32> {
-        let mut table = self.group.0.borrow_mut();
+        let mut table = self.group.table();
         let &(id, _) = table.frames.get(&number)?;
         table.number(id, FrameId::TOP)
     }
@@ -440,7 +445,7 @@ impl Seat {
     /// page.
     pub(crate) fn opener(&self, number: Option<u32>) -> Option<u32> {
         let opener = {
-            let table = self.group.0.borrow();
+            let table = self.group.table();
             let window = match number {
                 Some(number) if table.frames.get(&number)?.1 != FrameId::TOP => return None,
                 Some(number) => table.window(number),
@@ -456,7 +461,7 @@ impl Seat {
     pub(crate) fn disown(&self, number: Option<u32>) {
         match number {
             Some(number) => {
-                if let Some(window) = self.group.0.borrow_mut().window_mut(number) {
+                if let Some(window) = self.group.table().window_mut(number) {
                     window.opener = None;
                 }
             }
@@ -472,7 +477,7 @@ impl Seat {
         if name.is_empty() {
             return None;
         }
-        let mut table = self.group.0.borrow_mut();
+        let mut table = self.group.table();
         let own = self.id.get();
         let group = table.windows.get(&own)?.group;
         let mut found: Vec<u32> = table
@@ -497,7 +502,7 @@ impl Seat {
         if !self.may_navigate(asking, number) {
             return;
         }
-        let mut table = self.group.0.borrow_mut();
+        let mut table = self.group.table();
         let opener = table.number(self.id.get(), asking.source);
         if let (Some(window), Some(_)) = (table.window_mut(number), opener) {
             window.opener = opener;
@@ -507,7 +512,7 @@ impl Seat {
     /// True if the document that asks may navigate the frame `number`
     /// ([`Table::reaches`]).
     pub(crate) fn may_navigate(&self, asking: Asking<'_>, number: u32) -> bool {
-        let table = self.group.0.borrow();
+        let table = self.group.table();
         let target = table.frames.get(&number);
         target.is_some_and(|&target| table.reaches(self.id.get(), asking, target))
     }
@@ -515,7 +520,7 @@ impl Seat {
     /// The URL and the name of the top level `number`, if its document has the origin
     /// `origin`.
     pub(crate) fn same_origin_window(&self, number: u32, origin: &Origin) -> Option<(Url, String)> {
-        let table = self.group.0.borrow();
+        let table = self.group.table();
         if table.frames.get(&number)?.1 != FrameId::TOP {
             return None;
         }
@@ -636,7 +641,7 @@ impl Seat {
 
     /// The frame `frame` is gone.
     pub(crate) fn forget_frame(&self, frame: FrameId) {
-        let mut table = self.group.0.borrow_mut();
+        let mut table = self.group.table();
         let window = table.windows.get_mut(&self.id.get());
         if let Some(number) = window.and_then(|own| own.numbers.remove(&frame)) {
             table.frames.remove(&number);
@@ -670,7 +675,7 @@ impl Seat {
                 wake,
                 ..Window::default()
             };
-            self.id.set(self.group.0.borrow_mut().add(new));
+            self.id.set(self.group.table().add(new));
             self.group.end(old);
         }
         self.change(|own| {
@@ -777,8 +782,8 @@ mod tests {
         assert!(!main.alive(number));
         assert_eq!(main.find(asking, "n"), None);
         assert_eq!(group.len(), 1);
-        assert_eq!(group.0.borrow().frames.len(), 1, "the opener's own number");
+        assert_eq!(group.table().frames.len(), 1, "the opener's own number");
         drop(main);
-        assert!(group.is_empty() && group.0.borrow().frames.is_empty());
+        assert!(group.is_empty() && group.table().frames.is_empty());
     }
 }

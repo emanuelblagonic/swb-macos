@@ -4,6 +4,8 @@
 //! - [`Automation`]: the server side. It listens on 127.0.0.1, receives
 //!   requests on its own threads, and executes them on the page thread
 //!   when the host calls [`Automation::process`].
+//! - [`PageRequests`]: the requests of a page that runs on another thread than
+//!   the host ([`Automation::receive`]).
 //! - [`HeadlessBrowser`]: a page without a window, driven only by the
 //!   server (`swb --headless --remote-port PORT`).
 //! - [`Client`]: a blocking client, for tests and tools.
@@ -44,6 +46,88 @@ struct Waiter {
     deadline: Instant,
 }
 
+/// A request for a page, which [`PageRequests`] executes on the thread of the page.
+pub struct PageRequest(Command);
+
+impl std::fmt::Debug for PageRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("PageRequest")
+            .field(&self.0.request.method)
+            .finish()
+    }
+}
+
+/// The requests of one page, on its thread: executes them, and keeps those that wait
+/// for something. The answers go to the clients with [`PageRequests::send_answers`], so
+/// that the host can show the result first.
+#[derive(Default)]
+pub struct PageRequests {
+    waiters: Vec<Waiter>,
+    answers: Vec<(Sender<Reply>, Response)>,
+}
+
+impl PageRequests {
+    /// Executes `request`: it is answered now, or waits
+    /// ([`PageRequests::answer_waiters`]).
+    pub fn execute(&mut self, page: &mut Page, request: PageRequest) {
+        let Command { request, reply } = request.0;
+        let result = match methods::execute(page, &request.method, request.params) {
+            Outcome::Done(result) => result,
+            Outcome::Wait(condition, deadline) => {
+                self.waiters.push(Waiter {
+                    id: request.id,
+                    reply,
+                    condition,
+                    deadline,
+                });
+                return;
+            }
+            // The host ends the browser ([`Automation::receive`]).
+            Outcome::Close => Err(RpcError::failed("not a method of a page")),
+        };
+        self.answers
+            .push((reply, Response::new(request.id, result)));
+    }
+
+    /// Answers the waiting requests whose condition holds or whose time ran out.
+    pub fn answer_waiters(&mut self, page: &mut Page) {
+        if self.waiters.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        let answers = &mut self.answers;
+        self.waiters.retain(|w| {
+            let Some(result) = w.condition.answer(page, now >= w.deadline) else {
+                return true;
+            };
+            answers.push((w.reply.clone(), Response::new(w.id.clone(), result)));
+            false
+        });
+    }
+
+    /// Sends the answers since the last call.
+    pub fn send_answers(&mut self) {
+        for (reply, response) in self.answers.drain(..) {
+            // The client may be gone; then nobody needs the answer.
+            let _ = reply.send(Reply::new(response));
+        }
+    }
+
+    /// The page ends: the requests that still wait fail.
+    pub fn end(&mut self) {
+        for w in self.waiters.drain(..) {
+            let error = Err(RpcError::failed("the page is gone"));
+            self.answers.push((w.reply, Response::new(w.id, error)));
+        }
+        self.send_answers();
+    }
+
+    /// When the next waiting request times out, if any waits.
+    pub fn next_deadline(&self) -> Option<Instant> {
+        self.waiters.iter().map(|w| w.deadline).min()
+    }
+}
+
 /// A request for the browser's window (a method `window.*`), which the host
 /// executes and answers.
 #[derive(Debug)]
@@ -64,12 +148,13 @@ impl WindowRequest {
     }
 }
 
-/// The automation server, as seen from the page thread.
+/// The automation server, as seen from the host.
 pub struct Automation {
     /// The requests for the window; `None` if the host has no window.
     window: Option<Vec<WindowRequest>>,
     listener: Listener,
-    waiters: Vec<Waiter>,
+    /// The requests of the page of [`Automation::process`].
+    pages: PageRequests,
     /// True after a client sent `browser.close`.
     close_requested: bool,
     /// After `browser.close`: reports when the reply was written.
@@ -84,7 +169,7 @@ impl Automation {
         Ok(Automation {
             window: None,
             listener: server::listen(port, wake)?,
-            waiters: Vec::new(),
+            pages: PageRequests::default(),
             close_requested: false,
             close_written: None,
         })
@@ -113,65 +198,64 @@ impl Automation {
     /// repaint).
     pub fn process(&mut self, page: &mut Page) -> bool {
         let mut executed = false;
-        while let Ok(Command { request, reply }) = self.listener.commands.try_recv() {
+        while let Some(received) = self.next_request() {
             executed = true;
-            log::debug!("automation: {} {}", request.method, request.params);
-            if let Some(window) = &mut self.window
-                && let Some(method) = request.method.strip_prefix("window.")
-            {
-                window.push(WindowRequest {
-                    method: method.to_owned(),
-                    params: request.params,
-                    id: request.id,
-                    reply,
-                });
-                continue;
-            }
-            match methods::execute(page, &request.method, request.params) {
-                Outcome::Done(result) => {
-                    // The client may be gone; then nobody needs the answer.
-                    let _ = reply.send(Reply::new(Response::new(request.id, result)));
-                }
-                Outcome::Wait(condition, deadline) => self.waiters.push(Waiter {
-                    id: request.id,
-                    reply,
-                    condition,
-                    deadline,
-                }),
-                Outcome::Close => {
-                    let (written, close_written) = mpsc::channel();
-                    let _ = reply.send(Reply {
-                        response: Response::new(request.id, Ok(json!({}))),
-                        written: Some(written),
-                    });
-                    self.close_requested = true;
-                    self.close_written = Some(close_written);
-                }
+            if let Some(request) = received {
+                self.pages.execute(page, request);
+                self.pages.send_answers();
             }
         }
-        self.answer_waiters(page);
+        self.pages.answer_waiters(page);
+        self.pages.send_answers();
         executed
     }
 
-    fn answer_waiters(&mut self, page: &mut Page) {
-        if self.waiters.is_empty() {
-            return;
-        }
-        let now = Instant::now();
-        self.waiters.retain(|w| {
-            let Some(result) = w.condition.answer(page, now >= w.deadline) else {
-                return true;
-            };
-            let _ = w
-                .reply
-                .send(Reply::new(Response::new(w.id.clone(), result)));
-            false
-        });
+    /// Takes the requests that arrived for a page that runs on another thread:
+    /// [`PageRequests`] executes them there. The others are for the host, as after
+    /// [`Automation::process`].
+    pub fn receive(&mut self) -> Vec<PageRequest> {
+        std::iter::from_fn(|| self.next_request())
+            .flatten()
+            .collect()
     }
 
-    /// When the next waiting request times out, if any waits.
+    /// The next request that arrived, if any: `Some(None)` for one that is not for a
+    /// page.
+    #[allow(
+        clippy::option_option,
+        reason = "nothing arrived, or nothing for a page"
+    )]
+    fn next_request(&mut self) -> Option<Option<PageRequest>> {
+        let Command { request, reply } = self.listener.commands.try_recv().ok()?;
+        log::debug!("automation: {} {}", request.method, request.params);
+        if let Some(window) = &mut self.window
+            && let Some(method) = request.method.strip_prefix("window.")
+        {
+            window.push(WindowRequest {
+                method: method.to_owned(),
+                params: request.params,
+                id: request.id,
+                reply,
+            });
+            return Some(None);
+        }
+        if request.method == "browser.close" {
+            let (written, close_written) = mpsc::channel();
+            let _ = reply.send(Reply {
+                response: Response::new(request.id, Ok(json!({}))),
+                written: Some(written),
+            });
+            self.close_requested = true;
+            self.close_written = Some(close_written);
+            return Some(None);
+        }
+        Some(Some(PageRequest(Command { request, reply })))
+    }
+
+    /// When the next request of [`Automation::process`] that waits times out, if any
+    /// does.
     pub fn next_deadline(&self) -> Option<Instant> {
-        self.waiters.iter().map(|w| w.deadline).min()
+        self.pages.next_deadline()
     }
 
     /// True after a client sent `browser.close`.

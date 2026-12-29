@@ -536,7 +536,7 @@ fn main() -> Result<()> {
     }
     gui::run(
         fetcher,
-        Box::new(make_fonts),
+        make_fonts,
         url,
         args.remote_port,
         (javascript, animations),

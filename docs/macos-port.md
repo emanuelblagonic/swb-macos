@@ -14,6 +14,7 @@ on macOS 26.4 with Rust 1.99.
 | JavaScript in the window | works; on by default in the application, off by default on the command line, as on Linux |
 | Application (`swb.app`) | works, for the machine that built it |
 | Emoji | in color, with the sizes of Chrome |
+| Threads | each page has its own, so a slow page stops neither the window nor the other tabs (ADR 0191) |
 | Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |
 | Keyboard | the keys of macOS (README "Use") |
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |
@@ -168,6 +169,9 @@ GPU process; without it the accelerated renderer is first.
   the window server in shared memory (ADR 0162).
 - **Drawing**: what is new is drawn in bands on 8 cores (ADR 0186).
 - **Frames**: the page has the rate of the display, up to 60 Hz (ADR 0187).
+- **Threads**: each page has a thread of its own, and the window never waits for a
+  page (ADR 0191). A process for each page is the next step of the same way; it is also
+  what a sandbox needs. `SWB_PAGE_THREADS=off` runs all pages on the thread of the window, as on Linux.
 - **Images**: other threads decode them before their load ends, and a turn of the window
   spends about 8 ms on responses, so that images do not stop a scroll (ADR 0188).
 - **Browser UI**: tabs, menus and the find bar are on only on macOS, so that
@@ -228,8 +232,9 @@ GPU process; without it the accelerated renderer is first.
   header of the server, as the standard says (ADR 0172).
 - **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
-  (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`
-  has no effect on such a binary, so its limit is not a check on macOS.
+  (`crates/swb/build.rs`), the size of a page thread. `ulimit -s`
+  has no effect on such a binary, so its limit is not a check on macOS. Since the
+  pages have threads (ADR 0191), this counts only with `SWB_PAGE_THREADS=off`.
 - **Stack check**: the crate `stacker` asks the thread for its real stack.
   The limit of 8 MiB stays. Reading the size from the Mach-O header of the
   executable needs no crate, but more code, and it tells what was asked for,
@@ -313,8 +318,10 @@ Found on the way and not fixed:
 - **Color glyphs of web fonts** (COLR, CBDT, SVG) are not drawn, on any
   platform. `text-shadow` on an emoji draws a second emoji, not a shadow, and
   SVG text draws no emoji.
+- **A slow page.** It does not stop the window or the other tabs (ADR 0191), but its own scroll
+  still waits for its script. The window could move the kept layers itself.
 - **Tabs.** `storage`
-  events do not go from tab to tab. All tabs run on one thread. The find bar
+  events do not go from tab to tab. The find bar
   marks only the current match. The page does not see the keys that the menu
   bar takes, except those of find, reload and "select all".
 - **`Referer`, the rest** (ADR 0064 lists more). The `Origin` header does not depend on the
@@ -345,8 +352,8 @@ Found on the way and not fixed:
 WebGL was completed on 2026-12-24 (docs/devlog.md), with nothing half done.
 Candidates for the next round:
 
-1. Pages apart from the thread of the window: one slow page stops all tabs and
-   the toolbar now. It is also the first step to a sandbox.
+1. A sandbox: a process for each page instead of a thread (ADR 0191 says what is missing). A
+   smaller step on the way: the window scrolls the kept layers of a busy page itself.
 2. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
 3. What pages miss most: `@import` in style sheets, `<mask>` and text in
@@ -360,7 +367,7 @@ Candidates for the next round:
    `SharedArrayBuffer`, view transitions, `CSS.highlights`, `navigation`,
    `scheduler`, `trustedTypes`, `cookieStore`, speech, `TouchEvent`,
    picture-in-picture, WebGPU.
-5. Safety and distribution: every tab runs in one process on one thread, cookies
+5. Safety and distribution: all tabs run in one process, cookies
    are not encrypted, there is no sandbox and no signature of a developer, so
    other Macs refuse the application.
 6. Large projects: a compiler for JavaScript and WebAssembly, WebGL over Metal if Apple

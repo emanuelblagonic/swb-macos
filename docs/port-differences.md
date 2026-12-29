@@ -169,6 +169,10 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
   needs (`net/src/loader/prepare.rs`, `engine/src/image_decode.rs`), and one turn of the window spends about 8 ms on
   responses (`engine/src/page/loading.rs`, `NETWORK_BUDGET`): all systems, ADR 0188. 108 AVIF photos do not stop a scroll
   any more; before, the gaps of a scroll of 5 s came to 5.1 s.
+- Each page of the window has a thread of its own, and the window never waits for a page: macOS only (`swb/src/gui/host.rs`,
+  `view.rs`), ADR 0191. While a page loads or runs a script, the toolbar and the other tabs work; before, the window stood
+  still for 0.6 to 3.5 of the first 8 seconds of large pages. A panic in a page ends that page, not the browser.
+  `SWB_PAGE_THREADS=off` runs the pages as on Linux.
 - An image that arrives keeps the layout if the layout read nothing of its size that is different (`layout/src/replaced.rs`,
   `NaturalUses`): all systems, ADR 0189.
 - A layout keeps the results of the boxes that are the same (`layout/src/memory.rs`, `same.rs`), and the path data of inline
@@ -461,6 +465,10 @@ code or in the GPU process.
   neighbour in the last bit.
 - A loader that goes ends its threads: the one for navigations stayed before, one for each closed page
   (`net/src/loader.rs`, `Drop`).
+- The window reaches its page through `View` and `Host` (`swb/src/gui/`, ADR 0191). On Linux the page stays on the thread of the
+  window and each order runs at once, in the place of the call before. The storage, the group of windows and the zoom of
+  the hosts have locks now, where they had `RefCell`s. Checked with the compiler only (the code of the window with the conditions
+  for macOS turned off), not in a window of Linux.
 
 ### Command line, logs, tools
 
@@ -469,6 +477,7 @@ code or in the GPU process.
 - `--bench`: the stage `scroll` renders the damage only; the old meaning is in the new stage `scroll_full`. Old numbers of
   `scroll` cannot be compared (`swb/src/bench.rs`, read by `tools/swbtools/perf.py:89`). The stages `animation_layers` and
   `scroll_layers` and the numbers `layers` and `layers_bytes` are new (ADR 0187).
+- The automation server answers a request whose page ended with the error "the page is gone"; before, it closed the connection.
 - The text of `--help` for `--js` and the audio option changed. No option was added or removed.
 - `.cargo/`, `deny.toml`, `.github/`, `CLAUDE.md`: no change. `justfile`: only the new recipe `app`.
 - Hostile set: new groups `editing`, `offscreen` and `webgl1`; `canvas-many` keeps its canvases, because dropped ones

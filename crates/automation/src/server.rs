@@ -255,10 +255,15 @@ fn next_reply(
     match serde_json::from_str::<Request>(&text) {
         Ok(request) => {
             let (reply, response) = mpsc::channel();
-            // Fails if the page is gone.
+            let id = request.id.clone();
+            // Fails if the host is gone.
             commands.send(Command { request, reply }).ok()?;
             wake();
-            response.recv().ok()
+            Some(response.recv().unwrap_or_else(|_| {
+                // The page of a window ended before it answered (ADR 0191).
+                let gone = Err(RpcError::failed("the page is gone"));
+                Reply::new(Response::new(id, gone))
+            }))
         }
         Err(e) => {
             let code = if serde_json::from_str::<Value>(&text).is_ok() {

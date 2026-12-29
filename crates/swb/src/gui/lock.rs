@@ -3,7 +3,7 @@
 //! when to grab, release and which Escape ends what.
 //!
 //! The engine asks (`PointerLockHost::Ask`): when a page's request waits
-//! ([`Page::pointer_lock_pending`]) the window grabs the cursor, hides it, and
+//! ([`swb_engine::Page::pointer_lock_pending`]) the window grabs the cursor, hides it, and
 //! answers. While the grab holds, the window sends the raw motion of the mouse
 //! (`DeviceEvent::MouseMotion`) as relative motion and not the absolute cursor
 //! positions, and every click and wheel turn goes to the page. The grab ends
@@ -107,11 +107,12 @@ impl App {
     /// the page's lock is gone. Called after each batch of events and each
     /// page update.
     pub(super) fn sync_pointer_lock(&mut self) {
+        let lock = self.page.pointer_lock();
         let step = lock_step(LockState {
-            pending: self.page.pointer_lock_pending(),
+            pending: lock.pending,
             grabbed: self.pointer_grabbed(),
-            wanted: self.page.pointer_lock_wanted(),
-            queued: self.page.pointer_lock_queued(),
+            wanted: lock.wanted,
+            queued: lock.queued,
         });
         match step {
             LockStep::Idle => {}
@@ -222,7 +223,7 @@ impl App {
     /// True if an Escape press now ends a lock: the window holds the grab or
     /// the page wants the lock.
     pub(super) fn lock_held(&self) -> bool {
-        self.pointer_grabbed() || self.page.pointer_lock_wanted()
+        self.pointer_grabbed() || self.page.pointer_lock().wanted
     }
 }
 

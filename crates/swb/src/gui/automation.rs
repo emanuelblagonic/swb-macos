@@ -5,13 +5,16 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 use swb_automation::{RpcError, WindowRequest};
+use swb_engine::Pixmap;
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, MouseButton};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey};
 
+use super::host::{Host, News};
 use super::input_batch::Input;
-use super::{App, KeyPress, compose_window, device_size};
+use super::view::PageState;
+use super::{App, KeyPress, compose, device_size};
 
 #[derive(Deserialize)]
 struct Point {
@@ -96,9 +99,37 @@ fn key_of(name: &str) -> KeyPress {
     }
 }
 
+fn failed(error: impl Into<anyhow::Error>) -> RpcError {
+    RpcError::new(RpcError::FAILED, format!("{:#}", error.into()))
+}
+
+/// Saves the picture that a client asked for.
+fn save(picture: &Pixmap, path: &std::path::Path) -> Result<Value, RpcError> {
+    picture.save_png(path).map_err(failed)?;
+    Ok(json!({ "width": picture.width(), "height": picture.height() }))
+}
+
+impl Host {
+    /// Draws the page of `size` px for `window.screenshot`.
+    fn draw_for(&mut self, request: WindowRequest, (width, height): (u32, u32)) {
+        let mut picture = Pixmap::new(width, height);
+        if let Some(picture) = &mut picture {
+            self.page.render_viewport(picture);
+        }
+        let state = Box::new(PageState::of(&mut self.page));
+        self.say(News::Screenshot {
+            request,
+            page: picture,
+            state,
+        });
+    }
+}
+
 impl App {
     pub(super) fn window_request(&mut self, event_loop: &ActiveEventLoop, request: WindowRequest) {
         let params = request.params.clone();
+        // What the page said before the client asked.
+        self.look_at_pages();
         let result = match request.method.as_str() {
             "move" => parse(params).map(|p: Point| {
                 let scale = f64::from(self.scale());
@@ -146,23 +177,17 @@ impl App {
                     "find": self.toolbar.find.as_ref().map(super::find::FindBar::note),
                 }))
             }
-            "screenshot" => parse(params).and_then(|p: File| {
-                self.sync_look();
-                let picture = if p.shown {
-                    self.shown_frame()
-                } else {
-                    let scale = self.scale();
-                    let size = device_size(self.window_size(), scale);
-                    compose_window(&mut self.page, &self.toolbar, size, scale)
-                };
-                let picture = picture
-                    .and_then(|pixmap| {
-                        pixmap.save_png(&p.path)?;
-                        Ok(pixmap)
-                    })
-                    .map_err(|e| RpcError::new(RpcError::FAILED, format!("{e:#}")))?;
-                Ok(json!({ "width": picture.width(), "height": picture.height() }))
-            }),
+            "screenshot" => match parse(params) {
+                Ok(File { shown: false, .. }) => {
+                    // The page draws the picture, and `answer_screenshot` follows.
+                    let size = device_size(self.window_size(), self.scale());
+                    let size = compose::page_area(size, self.scale(), true);
+                    self.page.tell(move |h| h.draw_for(request, size));
+                    return;
+                }
+                Ok(File { path, .. }) => self.shown_frame().and_then(|p| save(&p, &path)),
+                Err(e) => Err(e),
+            },
             _ => Err(RpcError::new(
                 RpcError::METHOD_NOT_FOUND,
                 format!("unknown method window.{}", request.method),
@@ -172,18 +197,45 @@ impl App {
         request.answer(result);
     }
 
+    /// The page drew the picture for `window.screenshot`.
+    pub(super) fn answer_screenshot(
+        &mut self,
+        request: WindowRequest,
+        page: Option<Pixmap>,
+        state: &PageState,
+    ) {
+        self.sync_look();
+        let scale = self.scale();
+        let size = device_size(self.window_size(), scale);
+        let ui = &mut compose::Ui {
+            toolbar: &self.toolbar,
+            state: state.toolbar(),
+            status: state.status().map(str::to_owned),
+            fonts: self.ui_fonts.with(&mut self.page),
+        };
+        let picture = page
+            .ok_or_else(|| RpcError::new(RpcError::FAILED, "no memory for the page"))
+            .and_then(|page| compose::compose_picture(&page, ui, size, scale).map_err(failed));
+        let result = parse(request.params.clone())
+            .and_then(|p: File| picture.and_then(|picture| save(&picture, &p.path)));
+        request.answer(result);
+    }
+
     /// The last frame as the graphics card draws it.
     #[cfg_attr(not(target_os = "macos"), allow(clippy::unused_self))]
-    fn shown_frame(&mut self) -> anyhow::Result<swb_engine::Pixmap> {
+    fn shown_frame(&mut self) -> Result<Pixmap, RpcError> {
         #[cfg(target_os = "macos")]
         if let Some((pixels, (width, height))) =
             self.gfx.as_mut().and_then(|gfx| gfx.screen.pixels())
             && let Some(size) = tiny_skia::IntSize::from_wh(width, height)
-            && let Some(pixmap) = swb_engine::Pixmap::from_vec(pixels, size)
+            && let Some(pixmap) = Pixmap::from_vec(pixels, size)
         {
             return Ok(pixmap);
         }
-        anyhow::bail!("the graphics card draws no frames here")
+        Err(RpcError::new(
+            RpcError::FAILED,
+            "the graphics card draws no frames here",
+        ))
     }
 
     fn with_modifiers(&mut self, names: &[String], run: impl FnOnce(&mut App)) {

@@ -484,6 +484,16 @@ impl Page {
         self.show_message("Cannot load page", message);
     }
 
+    /// Says in this new page that the page of `url` ended with an error of the browser,
+    /// which a front end that has a thread for each page can catch. A reload loads `url`.
+    pub fn show_ended(&mut self, url: Url) {
+        self.url = Some(url);
+        self.show_message(
+            "This page stopped working",
+            "The browser had an error in it. Load the page again to go on.",
+        );
+    }
+
     /// Commits the pending navigation with a page that shows a heading and
     /// a message, and sets the error to the message (the load failed).
     pub(super) fn show_message(&mut self, heading: &str, message: &str) {

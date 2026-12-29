@@ -434,6 +434,13 @@ in CSS px from the top left of the window. `modifiers` is a list of `Shift`,
 `window.press` of the right button opens the context menu, which waits for the
 user.
 
+On macOS a window with `--remote-port` does not come to the front when it opens, so that it does not
+take the keyboard from the user, and a slow page does not hold up the methods `window.*`
+(ADR 0191). So the answer of `window.key`, `window.press` and `window.release` does not mean that the
+page has seen the event or that its result shows: wait for a state, or for the answer of a method of
+the page. The exception is `window.screenshot` without `shown`, which waits for the page to draw. A page that
+stops working answers its requests with the error -32000 "the page is gone".
+
 ## Clients
 
 - Rust: `swb_automation::Client` (blocking). The integration tests in

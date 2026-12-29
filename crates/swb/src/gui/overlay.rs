@@ -36,7 +36,7 @@ impl Toolbar {
         {
             return Some(Overlay::Suggestions(list.clone()));
         }
-        if let Some(find) = &self.find {
+        if let Some(find) = self.find.as_ref().filter(|find| find.shows()) {
             return Some(Overlay::Find(find.clone()));
         }
         self.downloads.clone().map(Overlay::Downloads)

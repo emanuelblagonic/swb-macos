@@ -3,7 +3,9 @@
 //!
 //! Two kinds of lines, with fixed formats (times in seconds of
 //! `CLOCK_MONOTONIC`, six decimals; the reader is `tools/swbtools/
-//! frame_log.py`):
+//! frame_log.py`). On macOS the pages have threads of their own (ADR 0191): `render` is
+//! then the time that the page took on its thread before the frame came to the window,
+//! and `pump` is 0.
 //!
 //! - `batch start=T end=T moves=N wheels=N presses=N releases=N keys=N
 //!   frame=F`: one per batch of window events that had input, from
@@ -56,6 +58,11 @@ use swb_engine::{FrameDamage, MediaCounters, MediaSync};
 
 /// The target of the log lines.
 const TARGET: &str = "swb::gui";
+
+/// True if the frame log prints.
+pub(super) fn is_on() -> bool {
+    log::log_enabled!(target: TARGET, log::Level::Debug)
+}
 
 /// Input events by kind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -113,7 +120,7 @@ impl FrameLog {
     /// A frame log that prints if the debug level of `swb::gui` is on now.
     pub(crate) fn new() -> Self {
         FrameLog {
-            enabled: log::log_enabled!(target: TARGET, log::Level::Debug),
+            enabled: is_on(),
             counts: InputCounts::default(),
             batch_start: 0.0,
             wakeups: 0,
@@ -186,13 +193,13 @@ impl FrameLog {
     }
 
     /// The durations of the parts of one redraw, since `started` (the
-    /// start of the redraw): the page render ended at `rendered`, the
-    /// composition at `composed`, and `present` ended now. `damage` is what
+    /// start of the redraw): the page took `render` to draw, the
+    /// composition ended at `composed`, and `present` ended now. `damage` is what
     /// the page raster drew (`None`: the page was not drawn).
     pub(crate) fn frame(
         &mut self,
         started: Instant,
-        rendered: Instant,
+        render: Duration,
         composed: Instant,
         damage: Option<&FrameDamage>,
     ) {
@@ -201,10 +208,15 @@ impl FrameLog {
         }
         let presented = Instant::now();
         self.busy.redraw += presented.duration_since(started);
+        let here = if cfg!(target_os = "macos") {
+            Duration::ZERO
+        } else {
+            render
+        };
         let line = frame_line(
             monotonic_seconds(),
-            rendered.duration_since(started),
-            composed.duration_since(rendered),
+            render,
+            composed.duration_since(started).saturating_sub(here),
             presented.duration_since(composed),
             damage,
         );

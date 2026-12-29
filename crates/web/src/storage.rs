@@ -51,10 +51,9 @@
 //! The `storage` event goes to the other documents of the key
 //! (`storage_events.rs`).
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, VmError};
 
@@ -117,14 +116,14 @@ pub enum StoragePartition {
 /// lookup hashes and compares one string, as a lookup by origin did.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct StorageKey {
-    text: Rc<str>,
+    text: Arc<str>,
 }
 
 impl StorageKey {
     /// The key of a top-level document or of a first-party frame at `origin`.
     pub fn first_party(origin: &str) -> StorageKey {
         StorageKey {
-            text: Rc::from(origin),
+            text: Arc::from(origin),
         }
     }
 
@@ -132,7 +131,7 @@ impl StorageKey {
     pub fn third_party(origin: &str, top: &str) -> StorageKey {
         // An origin and a site have no NUL.
         StorageKey {
-            text: Rc::from(format!("{origin}\0{top}")),
+            text: Arc::from(format!("{origin}\0{top}")),
         }
     }
 
@@ -144,7 +143,7 @@ impl StorageKey {
     /// The key that [`StorageKey::text`] gave.
     pub fn from_text(text: &str) -> StorageKey {
         StorageKey {
-            text: Rc::from(text),
+            text: Arc::from(text),
         }
     }
 
@@ -166,8 +165,20 @@ pub struct StorageStore {
     revision: u64,
 }
 
-/// The handle of a [`StorageStore`] that the page and its documents share.
-pub type SharedStorage = Rc<RefCell<StorageStore>>;
+/// The handle of a [`StorageStore`] that the page and its documents share, and the
+/// pages of a browser, which can run on threads of their own (ADR 0191). A clone is
+/// the same store.
+#[derive(Clone, Debug, Default)]
+pub struct SharedStorage(Arc<Mutex<StorageStore>>);
+
+impl SharedStorage {
+    /// The store. Hold it for one look or one change: other pages wait. The thread
+    /// that has it must not ask again.
+    pub fn lock(&self) -> MutexGuard<'_, StorageStore> {
+        // Every change of the store is whole before anything can panic in it.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 /// The stores of a page: one for both kinds, unless the page shares its
 /// `localStorage` with the other pages of the browser (tabs).
@@ -184,7 +195,7 @@ impl PageStorage {
     pub fn new() -> PageStorage {
         let store = StorageStore::shared();
         PageStorage {
-            local: Rc::clone(&store),
+            local: store.clone(),
             session: store,
         }
     }
@@ -208,9 +219,9 @@ impl Default for PageStorage {
 #[derive(Debug, Default)]
 struct Area {
     /// Insertion order.
-    entries: Vec<(Rc<str>, String)>,
+    entries: Vec<(Arc<str>, String)>,
     /// The position of each key in `entries`.
-    index: HashMap<Rc<str>, usize>,
+    index: HashMap<Arc<str>, usize>,
     /// The code units of all keys and values.
     units: usize,
 }
@@ -249,7 +260,7 @@ impl StorageStore {
 
     /// A new shared store.
     pub fn shared() -> SharedStorage {
-        Rc::new(RefCell::new(Self::new()))
+        SharedStorage::default()
     }
 
     fn area(&self, kind: StorageKind, area_key: &StorageKey) -> Option<&Area> {
@@ -380,8 +391,8 @@ impl StorageStore {
                 entry.1 = String::from(value);
             }
         } else {
-            let key: Rc<str> = Rc::from(key);
-            area.index.insert(Rc::clone(&key), area.entries.len());
+            let key: Arc<str> = Arc::from(key);
+            area.index.insert(Arc::clone(&key), area.entries.len());
             area.entries.push((key, value.to_owned()));
         }
         Ok(())
@@ -512,9 +523,10 @@ fn store(rt: &mut Runtime, kind: StorageKind) -> b::Result<SharedStorage> {
         return Ok(shared);
     }
     let state = state_mut(rt)?;
-    Ok(Rc::clone(
-        state.own_storage.get_or_insert_with(StorageStore::shared),
-    ))
+    Ok(state
+        .own_storage
+        .get_or_insert_with(StorageStore::shared)
+        .clone())
 }
 
 /// The storage key of the current document: the document has it from when its host came,
@@ -568,13 +580,13 @@ pub(crate) fn storage_object(cx: &mut Cx<'_>, kind: StorageKind) -> b::Result<Gc
 impl g::storage::StorageImpl for WebState {
     fn length(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
         let (kind, key) = area_of(cx.rt, this)?;
-        let len = store(cx.rt, kind)?.borrow().len(kind, &key);
+        let len = store(cx.rt, kind)?.lock().len(kind, &key);
         Ok(u32::try_from(len).unwrap_or(u32::MAX))
     }
 
     fn clear(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
         let (kind, key) = area_of(cx.rt, this)?;
-        let changed = store(cx.rt, kind)?.borrow_mut().clear(kind, &key);
+        let changed = store(cx.rt, kind)?.lock().clear(kind, &key);
         if changed {
             crate::storage_events::queue(cx.rt, kind, &key, crate::storage_events::Change::Clear)?;
         }
@@ -583,13 +595,13 @@ impl g::storage::StorageImpl for WebState {
 
     fn get_item(cx: &mut Cx<'_>, this: Platform, key: String) -> b::Result<Option<String>> {
         let (kind, area) = area_of(cx.rt, this)?;
-        Ok(store(cx.rt, kind)?.borrow().get(kind, &area, &key))
+        Ok(store(cx.rt, kind)?.lock().get(kind, &area, &key))
     }
 
     fn key(cx: &mut Cx<'_>, this: Platform, index: u32) -> b::Result<Option<String>> {
         let (kind, area) = area_of(cx.rt, this)?;
         let index = usize::try_from(index).unwrap_or(usize::MAX);
-        Ok(store(cx.rt, kind)?.borrow().key(kind, &area, index))
+        Ok(store(cx.rt, kind)?.lock().key(kind, &area, index))
     }
 
     fn remove_item(cx: &mut Cx<'_>, this: Platform, key: String) -> b::Result<()> {
@@ -598,9 +610,9 @@ impl g::storage::StorageImpl for WebState {
         // The old value is for the event, which only another document of the runtime
         // can get.
         let old = crate::storage_events::has_peers(cx.rt)?
-            .then(|| store.borrow().get(kind, &area, &key))
+            .then(|| store.lock().get(kind, &area, &key))
             .flatten();
-        let removed = store.borrow_mut().remove(kind, &area, &key);
+        let removed = store.lock().remove(kind, &area, &key);
         if removed {
             let change = crate::storage_events::Change::Remove { key, old };
             crate::storage_events::queue(cx.rt, kind, &area, change)?;
@@ -612,14 +624,12 @@ impl g::storage::StorageImpl for WebState {
         let (kind, area) = area_of(cx.rt, this)?;
         let store = store(cx.rt, kind)?;
         let peers = crate::storage_events::has_peers(cx.rt)?;
-        let old = peers
-            .then(|| store.borrow().get(kind, &area, &key))
-            .flatten();
+        let old = peers.then(|| store.lock().get(kind, &area, &key)).flatten();
         if peers && old.as_deref() == Some(value.as_str()) {
             // The same value: no change, no event (HTML `setItem` step 4).
             return Ok(());
         }
-        let result = store.borrow_mut().set(kind, &area, &key, &value);
+        let result = store.lock().set(kind, &area, &key, &value);
         result.map_err(|QuotaExceeded| {
             Exception::dom(
                 "QuotaExceededError",
@@ -639,12 +649,12 @@ impl g::storage::StorageImpl for WebState {
 
     fn supported_names(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<String>> {
         let (kind, area) = area_of(cx.rt, this)?;
-        Ok(store(cx.rt, kind)?.borrow().keys(kind, &area))
+        Ok(store(cx.rt, kind)?.lock().keys(kind, &area))
     }
 
     fn is_supported_name(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<bool> {
         let (kind, area) = area_of(cx.rt, this)?;
-        Ok(store(cx.rt, kind)?.borrow().contains(kind, &area, name))
+        Ok(store(cx.rt, kind)?.lock().contains(kind, &area, name))
     }
 }
 

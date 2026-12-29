@@ -857,7 +857,7 @@ impl swb_web::EngineHost for DocumentState {
     }
 
     fn storage(&self, kind: swb_web::StorageKind) -> Option<swb_web::SharedStorage> {
-        Some(Rc::clone(self.storage.store(kind)))
+        Some(self.storage.store(kind).clone())
     }
 
     fn parse_step(&mut self) -> Option<(ParseStep, Option<TextPosition>)> {
