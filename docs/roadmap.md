@@ -1014,7 +1014,7 @@ does and started on top of step 1's patch.
 9. Works item 9 (done, results below), `implementer`. Fork: e03fbc72 (`layout/src/snap.rs`,
    `engine/src/snap.rs`, the snap cases of `smooth_scrolling.rs`,
    `swb/src/gui/input_batch.rs` without the macOS phases).
-10. Exit: the scores against the base, the hostile set,
+10. Exit (done, results below): the scores against the base, the hostile set,
     `crates/automation/tests/m28_exit.rs`, the maintenance (CLAUDE.md),
     the owner's tries in the GUI, then the owner's review.
 
@@ -1216,6 +1216,29 @@ does and started on top of step 1's patch.
   page fixture changes; the scroll oracle stays exact. Four hostile cases.
 - Review: one must-fix (a scroll that skipped the snap kept the old snap
   element; the next layout moved the container back); fixed with tests.
+
+### M28 exit: results (2026-12-29)
+
+- Measured at e3cc702d (`out/m28/exit/`): the 14 page fixtures equal the
+  base (the M27 exit); the 17 JavaScript fixtures equal or higher
+  (js-youtube-watch geometry 0.9843 to 0.9890; js-senko-rts in its high
+  mode, 0.9980; js-super-on-and-off-road within its spread); the hostile
+  set: default build 1,022 cases, 976 ok, the known failure
+  `nest-div-100000`, 43 skipped, and two cases that failed in the full run
+  and pass alone (`dialog-modal-over-100000-nodes`: 619 MiB in the full
+  run, 519 to 543 MiB alone, 518 at the base; `pointer-lock-motion`, known
+  flaky); media build 42 of 42; WebGL build 10 of 10.
+- Maintenance (the commit before the exit test): two read-only reviews,
+  cleanups that change no rendering (`just snapshot` byte equal), the fix
+  of an edge case of step 9 (a scroll in a document without styles) and of
+  the flaky cache test of `swb-net`; the rest in the backlog ("(M28
+  maintenance)").
+- The exit test `crates/automation/tests/m28_exit.rs` records the
+  verdicts of the 10 works items: items 2, 8 and 10 met, the others met
+  with listed departures. It pins the 8 probe files of M28 (1,258 cases),
+  the departure tables, the 43 hostile cases of the 9 new hostile files,
+  the backlog lines and the scores, and guards that the damage oracle of
+  the scroll that moves pixels stays exact.
 
 ## M29: multi-column layout (planned)
 
@@ -1639,6 +1662,10 @@ findings to the area where they belong.
   rounds 2.8 s). A change of a constructed sheet by a script of another
   window invalidates the calling window's document, not the sheet's (by
   reading; not tested). (M10 5c-2)
+- `getComputedStyle()` of `text-underline-position` and
+  `text-decoration-skip-ink`: swb accepts both properties but keeps no
+  value (`IGNORED_PROPERTIES`, since M8), so it gives `auto`; Chromium 148
+  gives the set keyword (`under`, `none`). (M28 exit)
 - CSSOM, `insertRule()` with text after the rule: `insertRule('a{top:0}}')`
   (a stray `}`) inserts the first rule in Chromium 148; swb throws a
   `SyntaxError`. Low value. Departure of `css-nesting.json` (ADR 0074).
@@ -2659,6 +2686,13 @@ findings to the area where they belong.
   - Hit testing has a work budget per call (40 ms), but no bound per frame:
     cache the last result per (point, display list) if pointer events over a
     dense clip path become a problem.
+- 3D transforms (M28 step 7, ADR 0077 section 11, "Departures"): the planes
+  of a 3D context that cross are not split (the order comes from their
+  centres; Chromium splits them); `contain: paint` and `content-visibility`
+  flatten a 3D context, as CSS Transforms 2 says, where Chromium 148 keeps
+  it; a sticky box in a 3D space is not a plane. The probe cases are the
+  rows of `DEPARTURES` and `OTHER_DEPARTURES` of `transforms_3d.rs`. (M28
+  exit)
 
 ### JavaScript engine
 
@@ -5663,6 +5697,9 @@ findings to the area where they belong.
 
 #### Style and restyle
 
+- Pages without 3D transforms: the display list build is 0.015 to 0.03 ms
+  slower since M28 step 7. A per-style flag for
+  `is_transform_containing_block` would remove the cost. (M28 step 7)
 - A change of the page width on YouTube (a zoom step, and probably a
   window resize, not measured) takes 0.4 to 2.1 s in the GUI: the page's
   `resize`, `ResizeObserver` and `matchMedia` listeners run 0.4 to 1.6 s
@@ -5894,6 +5931,11 @@ findings to the area where they belong.
   the fixed layer only at the end of the paint order (0.25 ms of a 9 ms
   frame at scale 1). A pass over the top-level fixed groups first (the
   bounds of their items) would stop it at once. (M28 step 2)
+- WebSocket: a server that answers the opening handshake with an
+  `HTTP/1.0 101` status line: swb fails the connection ("the response of
+  the opening handshake has no HTTP/1.1 head"); Chromium 148 accepts it
+  (measured with a small local server). RFC 6455 shows `HTTP/1.1`; a
+  lenient check would match Chromium. (M28 exit)
 - What a scroll of the viewport still draws anew (ADR 0075, M28 step 2):
   paths (rounded corners, SVG icons) whose `f32` coordinates cross a power
   of two between the two offsets (most of the top third of the viewport
@@ -6938,6 +6980,11 @@ findings to the area where they belong.
     hostile cases with scripts (`shadow-*`, `dom-deep-has-3000`,
     `dom-append-with-layout-1000`, `canvas-*`, two frame cases) and 8 test
     binaries failed on time.
+  - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
+    limit in the full hostile run of the M28 exit: 619 MiB over the limit of
+    600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit
+    (518 MiB at the M27 base). The margin alone is 57 MiB at most; cause of
+    the higher value in the full run not looked for. (M28 exit)
 - `compare --js` of Ars Technica varies from run to run, at the base too
   (pixels 0.9901 or 0.9891, one extra element); cause not looked for. (M9
   feature 12b2)

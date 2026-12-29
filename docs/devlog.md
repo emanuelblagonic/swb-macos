@@ -4,6 +4,49 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 exit test; M28 done
+
+- `m28_exit.rs`: the verdicts of the 10 works items with their maps and
+  seven guards (tests, 1,258 probe cases in 8 files, departure tables,
+  backlog lines, 43 hostile cases, the exact damage oracle, scores). The
+  hostile-file guard of the shared helpers also handles files whose
+  helpers are not cases.
+- M28 took from the fork CSS nesting (ADR 0074), a scroll that moves the
+  pixels of the last frame, exact (ADR 0075), the Web Animations API (ADR
+  0076), and the second set of CSS properties: `aspect-ratio` on
+  controls, the rare records and small properties, `border-image`, 3D
+  transforms, smooth scrolling and scroll snap (ADR 0077). Every value was
+  measured again in Chromium 148; Chromium differed from the fork's
+  Chrome 159 in `aspect-ratio` on selects and text areas, the start frame
+  of a smooth scroll, the wheel and the keys, and the snap after a wheel.
+- Decisions for the owner's review (each taken as recommended inside its
+  step):
+  1. The scroll that moves pixels is exact: no tolerance in the oracle
+     (the owner's rule). The first wheel step at the top of github-swb is
+     about 0.5 ms slower than a full raster; the other steps are faster.
+  2. Chromium 148 on Linux animates wheel notches (120 px in about 195
+     ms) and key scrolls (150 ms); the GUI does the same, tests and the
+     automation API scroll at once unless they turn it on. The GUI still
+     scrolls 48 px per wheel line, Chromium 120 px per notch (backlog;
+     a change of the GUI's feel, so not changed without the owner).
+  3. Web Animations: when a script animation and a CSS animation start in
+     the same task, Chromium's composite order depends on a style flush
+     between them (50px without, 35px with); swb follows Web Animations 1
+     section 5.4.2 (35px).
+  4. `contain: paint` and `content-visibility` flatten a 3D context in
+     swb, as CSS Transforms 2 says; Chromium 148 keeps the 3D context.
+  5. Costs: CSS nesting +2.2 % on the style sheet stage of GitHub; 3D
+     transforms 0.015 to 0.03 ms of display list time on pages without 3D
+     (backlog); 100,000 nested `<q>` take 574 MiB (a style copy per mark;
+     backlog).
+  6. Snapping: every scroll of a script, of the automation API, of the
+     history and of the zoom snaps to the nearest position (the zoom and
+     the history restore are not measured).
+  7. Work: steps 1, 2 and 4 ran side by side (separate crates), the later
+     steps were stacked on the patch of the step before; one stacked step
+     did not compile after the fix round below it (step 6 on step 5), and
+     the review found it.
+
 ## 2026-12-29: M28 maintenance and the exit measurements
 
 - Two read-only reviews of the M28 code gave 17 items: stale ADR text,

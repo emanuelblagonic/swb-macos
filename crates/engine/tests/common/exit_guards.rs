@@ -124,19 +124,34 @@ pub(crate) fn check_probe_cases(
     problems
 }
 
-/// The names of the functions of a Python file of hostile cases that start with `prefix`
-/// (sorted), with the number of `@case(` decorators.
+/// The names of the functions of a Python file of hostile cases (sorted), with the number of
+/// `@case(` decorators. A `prefix` selects the functions whose name starts with it; the empty
+/// prefix selects the function after each `@case(` line, which skips the helpers of the file
+/// (`_png`, `storm_steps`).
 pub(crate) fn hostile_functions(path: &str, prefix: &str) -> (Vec<String>, usize) {
     let source = read(path);
-    let mut names: Vec<String> = source
-        .lines()
-        .filter_map(|l| l.strip_prefix("def "))
-        .filter_map(|l| l.split('(').next())
-        .filter(|n| n.starts_with(prefix))
-        .map(str::to_owned)
-        .collect();
+    let name_of = |def: &str| def.split('(').next().unwrap_or_default().to_owned();
+    let mut names: Vec<String> = Vec::new();
+    let mut decorators = 0;
+    let mut pending = false;
+    for line in source.lines() {
+        if line.starts_with("@case(") {
+            decorators += 1;
+            pending = true;
+        } else if let Some(def) = line.strip_prefix("def ") {
+            let name = name_of(def);
+            if prefix.is_empty() {
+                if pending {
+                    names.push(name);
+                }
+            } else if name.starts_with(prefix) {
+                names.push(name);
+            }
+            pending = false;
+        }
+    }
     names.sort_unstable();
-    (names, source.matches("\n@case(").count())
+    (names, decorators)
 }
 
 /// The `family!` calls of a test file: (the test name, the probe constant, the prefixes) of
@@ -218,8 +233,9 @@ pub(crate) fn table_rows(file: &str, name: &str, head: &str) -> usize {
         .count()
 }
 
-/// The check of the hostile cases of the Python files `files` (file, name prefix, count):
-/// every case has a decorator, the count is right and the cases are exactly the named ones
+/// The check of the hostile cases of the Python files `files` (file, name prefix, count; an empty
+/// prefix: the function after each `@case(`): every case has a decorator, the count is right and
+/// the cases are exactly the named ones
 /// (`named`: file and function). Returns the number of cases of all the files.
 pub(crate) fn check_hostile_files(files: &[(&str, &str, usize)], named: &[&(&str, &str)]) -> usize {
     let mut total = 0;
