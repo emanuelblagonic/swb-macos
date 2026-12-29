@@ -11,63 +11,20 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::Value;
-use swb_engine::{CompositionStep, Evaluation, JsonForm, Key, Modifiers, MouseButton, Page, Size};
+use swb_engine::{CompositionStep, Key, Modifiers, MouseButton, Page, Size};
 use swb_net::NetworkFetcher;
 
 mod common;
 use common::{Site, finish_loading, new_page, on_page_thread, render_viewport, rgb, settle};
 
-const PAGE: &str = include_str!("editing/page.html");
+#[path = "editing/support.rs"]
+mod support;
+use support::{open_content, press, run, text};
 
 /// A page with JavaScript on, the helpers of the probe files and `body` (a
 /// body with `id=h` replaces the host of the page).
 fn open(site: &Site, body: &str) -> Page {
-    let html = PAGE.replace("<div id=h contenteditable></div>", body);
-    let url = site.page("page.html", &html);
-    let mut page = new_page(Arc::new(NetworkFetcher::new()), 2, Size::new(800.0, 600.0));
-    page.set_javascript(true);
-    page.navigate(url);
-    finish_loading(&mut page, Duration::from_secs(30));
-    page
-}
-
-fn run(page: &mut Page, source: &str) -> Value {
-    match page.evaluate(source, JsonForm::Strict) {
-        Some(Evaluation::Value(text)) => serde_json::from_str(&text).unwrap_or(Value::String(text)),
-        other => panic!("{source}: {other:?}"),
-    }
-}
-
-fn text(page: &mut Page, source: &str) -> String {
-    match run(page, source) {
-        Value::String(text) => text,
-        other => other.to_string(),
-    }
-}
-
-/// Presses a key by name, with modifiers (`Shift+End`).
-fn press(page: &mut Page, spec: &str) {
-    let mut parts: Vec<&str> = spec.split('+').collect();
-    let name = parts.pop().unwrap();
-    let mut modifiers = Modifiers::NONE;
-    for part in parts {
-        match part {
-            "Shift" => modifiers.shift = true,
-            "Control" => modifiers.ctrl = true,
-            other => panic!("{other}"),
-        }
-    }
-    let key = match name {
-        "Tab" => Key::Tab,
-        "Home" => Key::Home,
-        "End" => Key::End,
-        "ArrowLeft" => Key::ArrowLeft,
-        "ArrowRight" => Key::ArrowRight,
-        character => Key::Character(character.to_owned()),
-    };
-    page.key_down(&key, modifiers);
-    page.key_up(&key, modifiers);
+    open_content(site, body, true)
 }
 
 #[test]

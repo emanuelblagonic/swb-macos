@@ -2,7 +2,7 @@
 //! formatting, for the text of the selection.
 //!
 //! <https://w3c.github.io/editing/docs/execCommand/#inline-formatting-command-definitions>
-//! with Chrome's elements and order (measured): an element that gives a
+//! with Chromium's elements and order (measured): an element that gives a
 //! conflicting value is split around the selection and loses it, its other
 //! content gets it back, and each run of selected siblings gets one new
 //! element.
@@ -938,13 +938,13 @@ impl Cx<'_> {
     }
 
     /// Before the inline `node` moves into `block`: its text keeps the font
-    /// and the color that the page gave it (Chrome). The font of a heading
+    /// and the color that the page gave it (Chromium). The font of a heading
     /// or a `<pre>` is not one that the page gave. Returns the node to move:
     /// `node`, or an element around it.
     pub(crate) fn keep_look(&mut self, node: NodeId, block: NodeId) -> NodeId {
         let view = self.view();
         if view.is_named(block, "pre") {
-            // Text that joins a `<pre>` becomes a part of it (Chrome, measured).
+            // Text that joins a `<pre>` becomes a part of it (Chromium, measured).
             return node;
         }
         let source = view.block_of(node);

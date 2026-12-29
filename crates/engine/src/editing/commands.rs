@@ -1,5 +1,6 @@
 //! The edits of a document: where an edit acts, what it would delete, its
-//! run, and the answers to the queries.
+//! run, and the answers to the queries (the `execCommand` standard,
+//! <https://w3c.github.io/editing/docs/execCommand/>).
 
 use swb_dom::{Boundary, EditingHost, LiveRange, NodeId};
 use swb_web::{EditKind, EditOutcome, EditSettings, EditState, EditTarget, EditUnit};
@@ -424,15 +425,7 @@ impl DocumentState {
         (start, end): (Boundary, Boundary),
         ops: Vec<super::edits::Op>,
     ) {
-        let formats = !matches!(
-            kind,
-            EditKind::InsertText
-                | EditKind::Paste
-                | EditKind::PasteHtml
-                | EditKind::Compose
-                | EditKind::Delete { .. }
-                | EditKind::Cut
-        );
+        let formats = !kind.is_plain_edit();
         let backward = formats && self.dom.compare_boundaries(began.1, began.0).is_lt();
         self.put_selection((start, end), backward);
         let after = if backward { (end, start) } else { (start, end) };
@@ -983,7 +976,7 @@ fn style_command(cx: &mut Cx<'_>, kind: EditKind, value: &str) -> bool {
         }
         None => match valued(kind, value) {
             Some(change) => change,
-            // An invalid color changes nothing (Chrome returns true).
+            // An invalid color changes nothing (Chromium returns true).
             None => return kind != EditKind::FontSize,
         },
     };

@@ -341,7 +341,7 @@ impl TextEdit {
     /// `s` as [`TextEdit::insert`] takes it, before the maximum length: line
     /// breaks become `\n` in a multi-line text and spaces in a single-line
     /// text; other control characters except tabs are dropped.
-    pub fn cleaned(&self, s: &str) -> String {
+    pub(crate) fn cleaned(&self, s: &str) -> String {
         let line_break = if self.multiline { '\n' } else { ' ' };
         s.replace("\r\n", "\n")
             .chars()
@@ -593,14 +593,12 @@ impl TextEdit {
 
     /// The start of the grapheme cluster before `pos`.
     fn prev_boundary(&self, pos: usize) -> Option<usize> {
-        let before = self.text.get(..pos)?;
-        before.graphemes(true).next_back().map(|g| pos - g.len())
+        previous_grapheme(&self.text, pos)
     }
 
     /// The end of the grapheme cluster after `pos`.
     fn next_boundary(&self, pos: usize) -> Option<usize> {
-        let after = self.text.get(pos..)?;
-        after.graphemes(true).next().map(|g| pos + g.len())
+        next_grapheme(&self.text, pos)
     }
 
     fn line_start(&self, pos: usize) -> usize {
@@ -660,6 +658,19 @@ fn truncate_utf16(s: &mut String, max: usize) {
             return;
         }
     }
+}
+
+/// The start of the grapheme cluster of `text` before the byte `at` (also used by the
+/// editor of editable content).
+pub(crate) fn previous_grapheme(text: &str, at: usize) -> Option<usize> {
+    let cluster = text.get(..at)?.graphemes(true).next_back()?;
+    Some(at - cluster.len())
+}
+
+/// The end of the grapheme cluster of `text` after the byte `at`.
+pub(crate) fn next_grapheme(text: &str, at: usize) -> Option<usize> {
+    let cluster = text.get(at..)?.graphemes(true).next()?;
+    Some(at + cluster.len())
 }
 
 #[cfg(test)]

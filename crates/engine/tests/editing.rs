@@ -17,13 +17,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use swb_engine::{Evaluation, JsonForm, Key, Modifiers, Page, Size};
+use swb_engine::{Page, Size};
 use swb_net::NetworkFetcher;
 
 mod common;
 use common::{Site, finish_loading, new_page, on_page_thread, render_viewport, rgb, settle};
 
-const PAGE: &str = include_str!("editing/page.html");
+#[path = "editing/support.rs"]
+mod support;
+use support::{PAGE, open_content, press, run, text};
 
 /// A page with JavaScript on, the helpers and a host with the attributes
 /// `attrs` (the probe files' `html_replace`), then `body`.
@@ -34,66 +36,13 @@ fn open_host(site: &Site, attrs: &str, body: &str) -> Page {
     } else {
         format!("<div id=h {attrs}></div>{body}")
     };
-    let html = PAGE.replace("<div id=h contenteditable></div>", &content);
-    let url = site.page("page.html", &html);
-    let mut page = new_page(Arc::new(NetworkFetcher::new()), 2, Size::new(800.0, 600.0));
-    page.set_javascript(true);
     // The scripts of the tests are not actions of the user.
-    page.set_evaluation_activation(false);
-    page.navigate(url);
-    finish_loading(&mut page, Duration::from_secs(30));
-    page
+    open_content(site, &content, false)
 }
 
 /// [`open_host`] with an ordinary host.
 fn open(site: &Site, body: &str) -> Page {
     open_host(site, "contenteditable", body)
-}
-
-/// The value of a script.
-fn run(page: &mut Page, source: &str) -> Value {
-    match page.evaluate(source, JsonForm::Strict) {
-        Some(Evaluation::Value(text)) => serde_json::from_str(&text).unwrap_or(Value::String(text)),
-        other => panic!("{source}: {other:?}"),
-    }
-}
-
-fn text(page: &mut Page, source: &str) -> String {
-    match run(page, source) {
-        Value::String(text) => text,
-        other => other.to_string(),
-    }
-}
-
-/// Presses a key: a name (`Enter`), with modifiers (`Shift+Enter`), or a
-/// character. The cases of the probe files name `Control` for Ctrl.
-fn press(page: &mut Page, spec: &str) {
-    let mut parts: Vec<&str> = if spec.chars().count() > 1 {
-        spec.split('+').collect()
-    } else {
-        vec![spec]
-    };
-    let name = parts.pop().unwrap();
-    let mut modifiers = Modifiers::NONE;
-    for part in parts {
-        match part {
-            "Shift" => modifiers.shift = true,
-            "Control" | "Ctrl" => modifiers.ctrl = true,
-            "Alt" => modifiers.alt = true,
-            other => panic!("{other}"),
-        }
-    }
-    let key = match name {
-        "Enter" => Key::Enter,
-        "Backspace" => Key::Backspace,
-        "Delete" => Key::Delete,
-        "Tab" => Key::Tab,
-        "ArrowUp" => Key::ArrowUp,
-        "ArrowDown" => Key::ArrowDown,
-        character => Key::Character(character.to_owned()),
-    };
-    page.key_down(&key, modifiers);
-    page.key_up(&key, modifiers);
 }
 
 /// A step of a case: a key (`Control+Backspace`), text to type, or a command.
@@ -185,20 +134,16 @@ fn measured_cases() {
         let site = Site::new("editing-cases");
         let mut page = open(&site, "<div id=h contenteditable></div>");
         let mut failures = Vec::new();
-        let mut used = vec![false; departures.len()];
+        let mut table = Departures::new(&departures);
         for (html, steps, chromium) in &cases {
-            let found = departures
-                .iter()
-                .position(|d| d.0 == *html && d.1 == *steps);
-            if let Some(at) = found {
-                used[at] = true;
-            }
-            let departure = found.map(|at| &departures[at]);
-            // A departure that equals Chromium's value is stale.
-            if departure.is_some_and(|d| d.2 == *chromium) {
-                failures.push(format!("{html}\t{steps:?}\n  stale departure"));
-            }
-            let want = departure.map_or(chromium, |d| &d.2);
+            let want = table.expected(
+                &mut failures,
+                &format!("{html}\t{steps:?}"),
+                |d| d.0 == *html && d.1 == *steps,
+                |d| &d.2,
+                chromium,
+                |a, b| a == b,
+            );
             // The probes ran each case in a page of its own: the history of
             // the page and the settings of the commands start empty.
             if steps.iter().any(|s| {
@@ -229,16 +174,14 @@ fn measured_cases() {
                     failures.push(format!("{html}\t{steps:?}\n  loses text: {got}"));
                 }
             }
-            if got != *want {
+            if got != want {
                 let steps = Value::Array(steps.clone());
                 failures.push(format!(
                     "{html}\t{steps}\n  expected {want}\n  got      {got}"
                 ));
             }
         }
-        unused_departures(&mut failures, &departures, &used, |d| {
-            format!("{}\t{:?}", d.0, d.1)
-        });
+        table.finish(&mut failures, |d| format!("{}\t{:?}", d.0, d.1));
         assert!(
             failures.is_empty(),
             "{} of {} cases:\n{}",
@@ -259,16 +202,49 @@ fn same_caret(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
-/// Adds a failure for each departure row that no case used (a renamed case
-/// leaves a dead row that nothing would report).
-fn unused_departures<T>(
-    failures: &mut Vec<String>,
-    departures: &[T],
-    used: &[bool],
-    name: impl Fn(&T) -> String,
-) {
-    for (row, _) in departures.iter().zip(used).filter(|(_, used)| !**used) {
-        failures.push(format!("{}\n  unused departure", name(row)));
+/// The rows of a departure table and which of them a case used.
+struct Departures<'a, T> {
+    rows: &'a [T],
+    used: Vec<bool>,
+}
+
+impl<'a, T> Departures<'a, T> {
+    fn new(rows: &'a [T]) -> Self {
+        Departures {
+            rows,
+            used: vec![false; rows.len()],
+        }
+    }
+
+    /// The value that a case expects: that of the row that `matches` finds (`value`
+    /// reads swb's value from it), else `chromium`. A row whose value `same` as
+    /// Chromium's is stale: a failure under `label`.
+    fn expected(
+        &mut self,
+        failures: &mut Vec<String>,
+        label: &str,
+        matches: impl Fn(&T) -> bool,
+        value: impl Fn(&T) -> &str,
+        chromium: &str,
+        same: impl Fn(&str, &str) -> bool,
+    ) -> String {
+        let Some(at) = self.rows.iter().position(matches) else {
+            return chromium.to_owned();
+        };
+        self.used[at] = true;
+        let own = value(&self.rows[at]);
+        if same(own, chromium) {
+            failures.push(format!("{label}\n  stale departure"));
+        }
+        own.to_owned()
+    }
+
+    /// Adds a failure for each row that no case used (a renamed case leaves a
+    /// dead row that nothing would report).
+    fn finish(self, failures: &mut Vec<String>, name: impl Fn(&T) -> String) {
+        for (row, _) in self.rows.iter().zip(&self.used).filter(|(_, used)| !**used) {
+            failures.push(format!("{}\n  unused departure", name(row)));
+        }
     }
 }
 
@@ -963,7 +939,7 @@ fn insert_html_with_scripts() {
     on_page_thread(move || {
         let site = Site::new("editing-html");
         let mut failures = Vec::new();
-        let mut used = vec![false; departures.len()];
+        let mut table = Departures::new(&departures);
         for (markup, steps, js, chromium) in &cases {
             let mut page = open(&site, "<div id=h contenteditable></div>");
             for s in steps {
@@ -971,19 +947,19 @@ fn insert_html_with_scripts() {
             }
             settle(&mut page);
             let got = text(&mut page, js);
-            let found = departures.iter().position(|d| d.0 == *markup);
-            if let Some(at) = found {
-                used[at] = true;
-                if same_caret(&departures[at].1, chromium) {
-                    failures.push(format!("{markup}\n  stale departure"));
-                }
-            }
-            let want = found.map_or(chromium, |at| &departures[at].1);
-            if !same_caret(&got, want) {
+            let want = table.expected(
+                &mut failures,
+                markup,
+                |d| d.0 == *markup,
+                |d| &d.1,
+                chromium,
+                same_caret,
+            );
+            if !same_caret(&got, &want) {
                 failures.push(format!("{markup}\n  expected {want}\n  got      {got}"));
             }
         }
-        unused_departures(&mut failures, &departures, &used, |d| d.0.clone());
+        table.finish(&mut failures, |d| d.0.clone());
         assert!(
             failures.is_empty(),
             "{} of {} cases:\n{}",
@@ -1015,7 +991,7 @@ fn query_commands() {
     on_page_thread(move || {
         let site = Site::new("editing-queries");
         let mut failures = Vec::new();
-        let mut used = vec![false; departures.len()];
+        let mut table = Departures::new(&departures);
         for (name, body, steps, js, chromium) in &cases {
             let mut page = open(&site, body);
             for s in steps {
@@ -1054,27 +1030,22 @@ fn query_commands() {
                 if name.starts_with("matrix-") && unsupported {
                     continue;
                 }
-                let found = departures
-                    .iter()
-                    .position(|d| d.0 == *name && d.1 == *command);
-                if let Some(at) = found {
-                    used[at] = true;
-                    // A departure that equals Chromium's value is stale.
-                    if departures[at].2 == *want {
-                        failures.push(format!("{name} {command}\n  stale departure"));
-                    }
-                }
-                let want = found.map_or(want.as_str(), |at| departures[at].2.as_str());
-                if got != want {
+                let want = table.expected(
+                    &mut failures,
+                    &format!("{name} {command}"),
+                    |d| d.0 == *name && d.1 == *command,
+                    |d| &d.2,
+                    want,
+                    |a, b| a == b,
+                );
+                if *got != want {
                     failures.push(format!(
                         "{name} {command}\n  expected {want}\n  got      {got}"
                     ));
                 }
             }
         }
-        unused_departures(&mut failures, &departures, &used, |d| {
-            format!("{} {}", d.0, d.1)
-        });
+        table.finish(&mut failures, |d| format!("{} {}", d.0, d.1));
         assert!(
             failures.is_empty(),
             "{} of {} cases:\n{}",

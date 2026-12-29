@@ -29,12 +29,12 @@ use swb_js::{Gc, Object, Runtime, Value, VmResult};
 use swb_net::{Socket, SocketEnd, SocketEvent, SocketMessage, SocketRequest, Url};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
-use crate::event_loop::{Task, page_now};
+use crate::event_loop::Task;
 use crate::events::{Extra, TargetData, fire_at_object, misc::Other};
 use crate::generated as g;
 use crate::generated::types::{BinaryType, DomStringOrDomStringSequence};
-use crate::live_table::{Live, LiveTable, Place, state_of};
-use crate::state::{WebState, engine, engine_mut, state, state_mut};
+use crate::live_table::{self, Live, LiveTable, Place, fire_plain, state_of};
+use crate::state::{WebState, engine, engine_mut, state};
 
 const CONNECTING: u16 = 0;
 const OPEN: u16 = 1;
@@ -223,17 +223,7 @@ fn put_state(rt: &mut Runtime, object: Gc<Object>, socket: SocketState) -> VmRes
 
 /// Queues the task of the socket `id`, unless one is queued.
 fn queue(rt: &mut Runtime, sockets: &LiveTable, id: u64) -> VmResult<()> {
-    let Some(live) = sockets.get(id) else {
-        return Ok(());
-    };
-    if !sockets.mark_queued(id) {
-        return Ok(());
-    }
-    let now = page_now(rt);
-    let tasks = &mut state_mut(rt)?.event_loop.tasks;
-    let seq = tasks.take_seq();
-    tasks.push_for(live.doc, now, seq, Task::Socket(id));
-    Ok(())
+    live_table::queue(rt, sockets, id, Task::Socket)
 }
 
 /// The wake-up of the runtime's loop came: the sockets with an event get a task, and
@@ -307,10 +297,6 @@ fn deliver(
         }
         SocketEvent::End(end) => finish(rt, sockets, id, object, end),
     }
-}
-
-fn fire_plain(rt: &mut Runtime, object: Gc<Object>, kind: &str) -> VmResult<()> {
-    fire_at_object(rt, object, g::EVENT, kind, false, Extra::None).map(drop)
 }
 
 /// A message came (<https://websockets.spec.whatwg.org/#feedback-from-the-protocol>).
@@ -392,11 +378,7 @@ pub(crate) fn end(rt: &mut Runtime, realm: Option<u32>) {
         return;
     };
     let sockets = Rc::clone(&app.sockets);
-    let gone = match realm {
-        Some(realm) => sockets.take_realm(realm),
-        None => sockets.take_all(),
-    };
-    for object in gone {
+    for object in sockets.take(realm) {
         if let Ok(socket) = socket_mut(rt, object) {
             socket.ready = CLOSED;
             socket.failed = false;

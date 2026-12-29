@@ -1,5 +1,10 @@
 //! A server on 127.0.0.1 for the tests of `WebSocket` and `EventSource`: each connection has
 //! a thread and answers one request. The path says what it does.
+//!
+//! Two other servers speak the same protocol for other tests: the probe servers
+//! `tools/swbtools/probe_socket.py` (Chromium) and
+//! `crates/automation/tests/common/probe_socket.rs` (swb). They need the case files of
+//! the probe tool and a log object; this one is small and has no case files.
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};

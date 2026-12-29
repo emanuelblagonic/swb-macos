@@ -1,7 +1,7 @@
 //! Inserting text, line breaks and paragraphs at the caret.
 //!
 //! <https://w3c.github.io/editing/docs/execCommand/#the-inserttext-command>
-//! and `the-insertparagraph-command`; where Chrome differs, its behaviour
+//! and `the-insertparagraph-command`; where Chromium differs, its behaviour
 //! (measured; the cases are in `crates/engine/tests/editing/`).
 
 use swb_dom::NodeId;

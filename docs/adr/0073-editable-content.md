@@ -44,10 +44,8 @@ computed styles and, for lines, the layout. It does not know scripts, keys or wi
 | `insert`, `delete`, `block`, `style`, `html` | The edits (`style`: the formatting commands and the formatting that typing carries; `block`: paragraphs, lists, quotes, alignment; `html`: markup that a command inserts). |
 | `undo` | The history of hosts. |
 | `commands`, `controls` | The entry points: `DocumentState::edit` for hosts and for text controls. |
-
-The formatting variants of `EditKind`, `style.rs`, `EditSettings` and `StyleDeclarations::retain`
-are code of step 5 (the `execCommand` formatting commands): no script reaches them yet, and
-their tests come with that step.
+| `motion` | The caret and selection moves of the keys (section 10). |
+| `clean` | The cleaning of pasted markup (section 11). |
 
 A *paragraph* is a run of inline content between the edges of blocks, `<br>` and preserved line
 breaks. The edits work on the visible text of paragraphs (collapsed white space is not in it),
@@ -104,8 +102,8 @@ are section 7.
 The keys are those of Linux: characters, Enter, Shift+Enter, Backspace, Delete, Ctrl+Backspace
 and Ctrl+Delete (by words), Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y, and Ctrl+B, Ctrl+I and Ctrl+U
 (section 7). Chromium sends `keydown` for the
-modifier before the key; a page of swb gets the key only. The arrows and Home and End keep the
-behavior of the page (M27 step 6).
+modifier before the key; a page of swb gets the key only. The arrows and Home and End move the caret in
+editing hosts (section 10).
 
 ### 6. Undo
 
@@ -149,7 +147,7 @@ commands.rs`, the IDL comment of `crates/web/idl/editing.idl` lists them.
   commands answer false there and in `plaintext-only` hosts, which also take no Ctrl+B.
   `selectAll` selects the content of the host or the text of the control that has the focus, else
   the page; `unselect` removes the selection (in a text control it puts the caret at the start of
-  the value). `copy` and `cut` are step 6; until then they answer false.
+  the value). `copy` and `cut` are in section 11.
 - *Events*: the type of `input` is `formatBold`, `formatItalic`, `formatUnderline`,
   `formatStrikeThrough`, `formatSubscript`, `formatSuperscript`, `formatRemove`, `insertLink`
   (with the URL as `data`), `insertOrderedList`, `insertUnorderedList`, `formatIndent`,
@@ -221,7 +219,7 @@ inserted nodes of a call and by no node more (test `commands_give_back_their_fra
 `paragraph`, `lineboundary`, `sentenceboundary`, `paragraphboundary` or `documentboundary`; the words
 are not case-sensitive, and a word that Chromium does not know (also a missing argument) does nothing.
 It works in editable content and in other content (the paragraphs of the page); in a text control it
-does nothing. The rules are those that Chromium 148 gave (`editing-motion.json`, 138 cases):
+does nothing. The rules are those that Chromium 148 gave (`editing-motion.json`, 137 cases):
 
 - The step goes from the focus of the selection. Only a step by a character without `extend` first
   collapses a range, to its end going forward and to its start going backward.
@@ -276,8 +274,9 @@ The measured rules (`editing-clipboard.json`, 118 cases):
   empty paste in rich content), the change and `input`. In rich content `dataTransfer` of the
   input events has the types; in plain text and in text controls `data` has the text.
 - The `DataTransfer` of `copy` and `cut` can be changed while the event runs; that of `paste` and
-  of the input events can only be read (`setData` and `clearData` do nothing); every one is empty
-  after its event. `dropEffect` and `effectAllowed` are `none` and `uninitialized` (`none` for a
+  of the input events can only be read (`setData` and `clearData` do nothing); the object of a
+  clipboard event is empty after its event (`data_transfer::disable`); that of an input event
+  keeps its data (a departure, backlog). `dropEffect` and `effectAllowed` are `none` and `uninitialized` (`none` for a
   constructed object, where only a drag could change it). One object holds at most 32 MiB of
   strings (`setData` past it does nothing), so a listener cannot make the page or the clipboard of
   the window take 100 MB. `items` is an empty array and `files` the empty `FileList` (departures).

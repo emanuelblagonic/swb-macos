@@ -4,6 +4,24 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M27 maintenance and the exit measurements
+
+- Exit measurements at f8377da9 on a quiet machine (`out/m27/exit/`): the
+  14 page fixtures equal the M26 exit; the hostile set passes in the
+  default (979 cases: 935 ok, the known failure `nest-div-100000`, 43
+  skipped), media (42) and WebGL (10) builds.
+- Learned: js-senko-rts is bimodal (pixels about 0.75 or about 0.998).
+  The base 4ca064b1 gives 4 low runs of 6 with its own binary, the final
+  code 6 of 9; the single run of the M26 exit was a high one. Not caused
+  by M27; a backlog item.
+- Maintenance: two read-only reviews; the code that `WebSocket` and
+  `EventSource` shared moved to `live_table.rs`, the editing tests share
+  one support module and one departure helper, grapheme steps exist once,
+  stale ADR text fixed (ADR 0073; pointers from ADR 0028, 0031 and 0057 to
+  ADR 0072). One contradiction was a doc error: the `DataTransfer` of an
+  input event keeps its data, as the backlog said. `just snapshot` byte
+  equal.
+
 ## 2026-12-28: M27 step 6, motion, the clipboard and compositions
 
 - `Selection.modify()`, the caret keys, the clipboard events and the
@@ -35,7 +53,7 @@ in commit messages, ADRs and other docs.
 
 ## 2026-12-28: M27 step 4, editable content
 
-- The fork's editor (7fc3005c, ADR 0073) for `contenteditable` and
+- The fork's editor (7fc3005c, its ADR 0168; swb's ADR 0073) for `contenteditable` and
   `designMode`: the edits, the events, the core commands and undo. The
   fork's 873 cases from Chrome 159 on macOS became probe cases with key
   steps; 737 of them (those of this step) measured in Chromium 148 on

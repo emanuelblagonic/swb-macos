@@ -439,8 +439,8 @@ impl Page {
         self.in_focused_document(|p| p.compose_in_document(step))
     }
 
-    /// Ends the composition as when the focus leaves: the composed text stays,
-    /// as in Chrome 159. Does nothing without a composition.
+    /// Ends the composition as when the focus leaves: the composed text stays
+    /// (ADR 0073 section 12). Does nothing without a composition.
     pub fn finish_composition(&mut self) {
         self.in_focused_document(Page::finish_in_document);
     }
@@ -522,7 +522,7 @@ impl Page {
     /// [`Page::finish_composition`] in the current document, also after the
     /// focus moved. The text of a control that can still be edited goes in like
     /// typed text; else a script moved the focus or made the control read-only,
-    /// and the text goes in without `beforeinput` and `input` (Chrome fired them
+    /// and the text goes in without `beforeinput` and `input` (Chromium fired them
     /// during the composition).
     pub(super) fn finish_in_document(&mut self) {
         let Some(composition) = self.input.composition.take() else {

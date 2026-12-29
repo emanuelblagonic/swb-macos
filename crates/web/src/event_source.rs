@@ -30,12 +30,12 @@ use swb_net::{BodyEnd, Incoming, NetError, Reservation, Response, Url};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::event_loop::{Task, TaskKey, page_now};
-use crate::events::{Extra, TargetData, fire_at_object};
+use crate::events::TargetData;
 use crate::fetch::PendingBody;
 use crate::fetch::network::{self, NetBody};
 use crate::generated as g;
 use crate::generated::types::EventSourceInit;
-use crate::live_table::{Live, LiveTable, Place, state_of};
+use crate::live_table::{self, Live, LiveTable, Place, fire_plain, state_of};
 use crate::state::{WebState, engine, engine_mut, state, state_mut};
 
 const CONNECTING: u16 = 0;
@@ -619,21 +619,10 @@ fn shut(rt: &mut Runtime, object: Gc<Object>) -> VmResult<()> {
 
 /// Queues the task of the object `id`, unless one is queued.
 fn queue(rt: &mut Runtime, sources: &LiveTable, id: u64) -> VmResult<()> {
-    let Some(live) = sources.get(id) else {
-        return Ok(());
-    };
-    if !sources.mark_queued(id) {
-        return Ok(());
-    }
-    let now = page_now(rt);
-    let tasks = &mut state_mut(rt)?.event_loop.tasks;
-    let seq = tasks.take_seq();
-    let task = Task::EventSource {
+    live_table::queue(rt, sources, id, |id| Task::EventSource {
         id,
         reconnect: false,
-    };
-    tasks.push_for(live.doc, now, seq, task);
-    Ok(())
+    })
 }
 
 /// The wake-up of the runtime's loop came: the streams with bytes or an end get a task.
@@ -689,10 +678,6 @@ pub(crate) fn run_task(rt: &mut Runtime, id: u64, reconnect: bool) -> VmResult<(
     Ok(())
 }
 
-fn fire_plain(rt: &mut Runtime, object: Gc<Object>, kind: &str) -> VmResult<()> {
-    fire_at_object(rt, object, g::EVENT, kind, false, Extra::None).map(drop)
-}
-
 fn fire_message(rt: &mut Runtime, object: Gc<Object>, message: &Message) -> VmResult<()> {
     let origin = source_mut(rt, object)?.origin.clone();
     let data = b::to_js::string(rt, &message.data)?;
@@ -719,11 +704,7 @@ pub(crate) fn end(rt: &mut Runtime, realm: Option<u32>) {
         return;
     };
     let sources = Rc::clone(&app.event_sources);
-    let gone = match realm {
-        Some(realm) => sources.take_realm(realm),
-        None => sources.take_all(),
-    };
-    close_each(rt, gone);
+    close_each(rt, sources.take(realm));
 }
 
 /// Closes the objects of the current document whose request is in flight (the page stopped

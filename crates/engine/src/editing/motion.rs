@@ -2,7 +2,7 @@
 //! keys in editable content, and `Selection.modify`
 //! (<https://w3c.github.io/selection-api/#dom-selection-modify>).
 //!
-//! Chrome's rules (measured): a word step stops at the end of the next word
+//! Chromium's rules (measured): a word step stops at the end of the next word
 //! (backward: at its start) and at each mark; at the end of a paragraph the
 //! next step goes to the start of the next one. A step by a line keeps the
 //! horizontal position; past the last line it goes to the end. A step without
@@ -259,7 +259,7 @@ impl DocumentState {
         }
         let (top, bottom) = span(&place)?;
         if point.y < top {
-            // Above a line: at its start (Chrome).
+            // Above a line: at its start (Chromium).
             let lines = Lines::of(&view, tree, offsets, &place.paragraph);
             let line = lines.line_of(place.at).and_then(|line| lines.ends(line));
             place.at = line.map_or(place.at, |(from, _)| from);

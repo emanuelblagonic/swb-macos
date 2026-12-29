@@ -14,8 +14,10 @@ use std::rc::Rc;
 
 use swb_js::{Gc, Generic, HostData, Object, Runtime, Tracer, VmError, VmResult};
 
-use crate::events::TargetData;
-use crate::state::{DocKey, state};
+use crate::event_loop::{Task, page_now};
+use crate::events::{Extra, TargetData, fire_at_object};
+use crate::generated as g;
+use crate::state::{DocKey, state, state_mut};
 
 /// An object of the table.
 #[derive(Clone, Copy, Debug)]
@@ -159,6 +161,14 @@ impl LiveTable {
         gone
     }
 
+    /// Takes the objects of the realm `realm`, or all of them, out of the table.
+    pub(crate) fn take(&self, realm: Option<u32>) -> Vec<Gc<Object>> {
+        match realm {
+            Some(realm) => self.take_realm(realm),
+            None => self.take_all(),
+        }
+    }
+
     /// Takes all objects out of the table.
     pub(crate) fn take_all(&self) -> Vec<Gc<Object>> {
         let entries = std::mem::take(&mut *self.entries.borrow_mut());
@@ -182,6 +192,31 @@ impl LiveTable {
             }
         }
     }
+}
+
+/// Queues the task of the object `id` (`task` makes it), unless one is queued.
+pub(crate) fn queue(
+    rt: &mut Runtime,
+    table: &LiveTable,
+    id: u64,
+    task: impl FnOnce(u64) -> Task,
+) -> VmResult<()> {
+    let Some(live) = table.get(id) else {
+        return Ok(());
+    };
+    if !table.mark_queued(id) {
+        return Ok(());
+    }
+    let now = page_now(rt);
+    let tasks = &mut state_mut(rt)?.event_loop.tasks;
+    let seq = tasks.take_seq();
+    tasks.push_for(live.doc, now, seq, task(id));
+    Ok(())
+}
+
+/// Fires the plain event `kind` (no data, no bubbling) at `object`.
+pub(crate) fn fire_plain(rt: &mut Runtime, object: Gc<Object>, kind: &str) -> VmResult<()> {
+    fire_at_object(rt, object, g::EVENT, kind, false, Extra::None).map(drop)
 }
 
 /// The state of the object `object`, which `part` finds in the data of its event target.

@@ -1,7 +1,7 @@
 //! Deleting: the range that a key deletes, and the deletion of a range with
 //! the joining of the paragraphs at its ends.
 //!
-//! The rules are Chrome's (measured; the cases are in
+//! The rules are Chromium's (measured; the cases are in
 //! `crates/engine/tests/editing/`): the elements that a deletion leaves
 //! without content go, a paragraph that loses all its text keeps a `<br>`,
 //! the text of a joined paragraph keeps the look that the page gave it.
@@ -101,7 +101,7 @@ impl Cx<'_> {
     }
 
     /// The empty block that Backspace at the start of the host removes: the
-    /// only content of the host (Chrome keeps an empty first paragraph that
+    /// only content of the host (Chromium keeps an empty first paragraph that
     /// another follows).
     fn lone_block(&self, paragraph: &Paragraph) -> Option<NodeId> {
         if !paragraph.is_empty()
@@ -127,7 +127,7 @@ impl Cx<'_> {
     }
 
     /// True if two paragraphs can become one: the second is not in a table
-    /// cell that the first is outside of (Chrome; the text after a table
+    /// cell that the first is outside of (Chromium; the text after a table
     /// joins the last cell).
     fn can_join(&self, first: &Paragraph, second: &Paragraph) -> bool {
         match self.cell_of(second.block) {
@@ -223,8 +223,8 @@ impl Cx<'_> {
 
     /// What a deletion of the selection takes. A block that is not editable
     /// at an end of the selection is in it: the paragraphs at its sides are
-    /// joined (Chrome, measured), if no other such block that is not
-    /// selected is between them. (Chrome deletes nothing then: a departure.)
+    /// joined (Chromium, measured), if no other such block that is not
+    /// selected is between them. (Chromium deletes nothing then: a departure.)
     fn deletion(&self) -> Deletion {
         let (start, end) = self.range();
         let (view, dom) = (self.view(), self.dom());
@@ -948,7 +948,9 @@ impl Cx<'_> {
 }
 
 /// A place among the children of an element: after `previous`, or at the
-/// start without.
+/// start without. The deletions move nodes, so the node before the place stays put
+/// while the node after it changes; [`flow::Gap`](super::flow) names the place by the
+/// node after it, which suits a walk that does not change the tree.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Point {
     pub(crate) parent: NodeId,
@@ -972,11 +974,10 @@ impl Point {
 }
 
 /// The start of what Backspace deletes before `at`: a grapheme cluster, but
-/// only the last combining mark of a letter (Chrome, measured).
+/// only the last combining mark of a letter (Chromium, measured).
 fn backspace_start(text: &str, at: usize) -> Option<usize> {
-    use unicode_segmentation::UnicodeSegmentation;
-    let cluster = text.get(..at)?.graphemes(true).next_back()?;
-    let start = at - cluster.len();
+    let start = crate::edit::previous_grapheme(text, at)?;
+    let cluster = text.get(start..at)?;
     let whole = cluster.chars().any(|c| {
         matches!(c,
             '\u{200d}' | '\u{fe0f}' | '\u{20e3}' | '\r'

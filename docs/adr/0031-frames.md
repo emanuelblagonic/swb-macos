@@ -93,7 +93,7 @@ calls them); frame rendering, input and focus; frames with JavaScript off.
 
 Out of scope, with reasons in section 13: `frame` and `frameset`,
 documents in `object` and `embed`, `window.open` and auxiliary browsing
-contexts, joint session history beyond the top level, `BroadcastChannel`,
+contexts, joint session history beyond the top level, `BroadcastChannel` (done: ADR 0072 section 9),
 workers, CSP, `X-Frame-Options`, the `allow` attribute, lazy loading of
 frames, process isolation.
 
@@ -1755,7 +1755,7 @@ moved the registry to the page ("Done (feature 14a)"). Design:
   warning until nothing waits (hostile cases
   `message-port-flood-without-listener-js-on`,
   `post-message-flood-to-self-js-on`).
-- *Departures.* The limits above (Chromium has none); no `BroadcastChannel`;
+- *Departures.* The limits above (Chromium has none); no `BroadcastChannel` (done: ADR 0072 section 9);
   `messageerror` fires only when deserialization fails (only a heap limit
   does today).
 
@@ -1916,7 +1916,7 @@ Chromium's replay (the frame's markup is Chromium's; `compare --js bbc`: pixels 
   heading). The dialog's accordion arrows are 5 px lower than in Chromium: they use
   `vertical-align: top`, which swb's inline layout aligns as `baseline`.
 
-**`BroadcastChannel`** is out (section 13) unless the diagnosis shows
+**`BroadcastChannel`** is out (section 13; done since M27, ADR 0072 section 9) unless the diagnosis shows
 that a target needs it.
 
 ### 8. Input
@@ -2294,7 +2294,7 @@ replaced and destroyed documents return their bytes).
 - `window.open`, `opener` other than `null`, auxiliary browsing
   contexts: swb has one page per process (ADR 0028 section 2).
 - Joint session history (section 2): measured, a backlog item.
-- `BroadcastChannel`, `SharedWorker`, workers: no target need known.
+- `BroadcastChannel` (done: ADR 0072 section 9), `SharedWorker`, workers: no target need known.
 - CSP (`frame-src`, `frame-ancestors`), `X-Frame-Options`: swb implements
   no CSP, and the fixtures do not store these headers. A security
   backlog item (they protect the framed site from clickjacking).

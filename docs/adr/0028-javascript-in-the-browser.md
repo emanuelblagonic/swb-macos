@@ -5856,6 +5856,8 @@ with `--js` and the media build; `out/m16-s2d/`):
   `transports: ["polling"]` (connects, joins, gets the update, answers the ping) and with the
   page's list (no request, `connect_error` `timeout`: the documented effect of the missing
   `WebSocket`; this test changes when swb gets one).
+- **Update (M27 step 2):** `WebSocket` exists now, see ADR 0072. The page's list now ends
+  with `websocket error`, not with the timeout.
 
 ### `document.all` notes (M20 step 6c)
 

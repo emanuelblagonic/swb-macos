@@ -2,7 +2,7 @@
 //! alignment.
 //!
 //! <https://w3c.github.io/editing/docs/execCommand/#block-formatting-command-definitions>
-//! with the elements that Chrome makes (measured). Where Chrome makes
+//! with the elements that Chromium makes (measured). Where Chromium makes
 //! invalid trees (a list item in a list item, a heading around a list) or
 //! joins paragraphs, the result here is the valid one (ADR 0073).
 
@@ -13,7 +13,7 @@ use swb_style::cssom::StyleDeclarations;
 use super::cx::{Cx, Spot};
 use super::flow::{Kind, Paragraph};
 
-/// The style of the element that `indent` makes (Chrome).
+/// The style of the element that `indent` makes (Chromium).
 const INDENT_STYLE: &str = "margin: 0 0 0 40px; border: none; padding: 0px;";
 
 /// The most paragraphs that one command changes.
@@ -438,7 +438,7 @@ impl Cx<'_> {
         self.append(item, &lines);
         if whole {
             if self.dom().parent(list) == Some(block) {
-                // Chrome keeps a paragraph or a heading around the list.
+                // Chromium keeps a paragraph or a heading around the list.
                 if self.view().is_named(block, "div") {
                     self.edits.unwrap(block);
                 }
@@ -503,7 +503,7 @@ impl Cx<'_> {
         {
             self.edits.insert_after(previous, br);
         }
-        // Chrome puts one before a block too.
+        // Chromium puts one before a block too.
         if is_line(self, last)
             && !self.is_vacant(last)
             && self.visible_sibling(last, true).is_some()

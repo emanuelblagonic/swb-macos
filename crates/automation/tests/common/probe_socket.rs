@@ -3,7 +3,9 @@
 //! the cases and runs their scripts (messages, fragments, pings, echo, wait, close, drop,
 //! invalid frames, raw bytes). It writes the same `socket` object into the `__log` entry of
 //! the handshake, so the queries of the probe files read the same fields in swb and in
-//! Chromium.
+//! Chromium. A change of the `socket` object needs a change of both servers. The tests of
+//! `WebSocket` and `EventSource` on the real network path use a third, smaller server:
+//! `crates/engine/tests/sockets/server.rs`.
 //!
 //! The tests do not use the network: the server listens on `127.0.0.1` and the page's
 //! fetcher gives its connections to a dialer

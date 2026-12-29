@@ -7,6 +7,11 @@ handshake with a `Session`, which runs the case's script of actions on the
 connection (see `probe_cases.SocketSpec` for the keys and the module comment
 of `probe_cases.py` for the actions) and logs what the server received.
 
+The Rust version `crates/automation/tests/common/probe_socket.rs` writes the same
+`socket` log object for the probe tests of swb: a change of that object needs a change of
+both files. `crates/engine/tests/sockets/server.rs` is a third, smaller server for the
+network tests of swb.
+
 The session is for measuring a client, so it can also send what a correct
 server never sends (`invalid` actions, `raw` bytes, a wrong accept key).
 """

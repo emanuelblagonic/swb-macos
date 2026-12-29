@@ -79,8 +79,22 @@ pub enum EditKind {
 }
 
 impl EditKind {
+    /// True for the edits of typed, pasted, composed or deleted text: not a
+    /// command that changes the format or the structure.
+    pub fn is_plain_edit(self) -> bool {
+        matches!(
+            self,
+            EditKind::InsertText
+                | EditKind::Paste
+                | EditKind::PasteHtml
+                | EditKind::Compose
+                | EditKind::Delete { .. }
+                | EditKind::Cut
+        )
+    }
+
     /// `inputType` of the events (Input Events Level 2, "Interface
-    /// `InputEvent`"); empty for the commands that have none (as in Chrome).
+    /// `InputEvent`"); empty for the commands that have none (as in Chromium).
     pub fn input_type(self) -> &'static str {
         match self {
             EditKind::InsertText => "insertText",

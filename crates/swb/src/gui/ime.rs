@@ -1,4 +1,4 @@
-//! Input methods in the window (ADR 0073 section 11): winit's `Ime` events
+//! Input methods in the window (ADR 0073 sections 12 and 13): winit's `Ime` events
 //! (`Preedit`, `Commit`, `Enabled`, `Disabled`) become the steps of a
 //! composition in the page ([`swb_engine::Page::compose`]) or in the address
 //! field, and the window tells the input method where the caret is.

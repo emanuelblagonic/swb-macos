@@ -1625,7 +1625,7 @@ temporary directory, loaded by navigation.
   document); swb through the `input.*` methods of the automation API
   (`swb --headless --js --steps=JSON`; a swb without `--steps` prints `not
   supported`). Each step is an object with one key:
-  `{"click": "#a"}`, `dblclick`, `rightclick`, `middleclick` and `hover`
+  `{"click": "#a"}`, `dblclick`, `tripleclick`, `rightclick`, `middleclick` and `hover`
   take a CSS selector (the center of the first match; the Playwright forms
   `:visible` and `>> nth=N` are below) or `[x, y]` in
   viewport coordinates, and may have `"modifiers": ["Shift", "Control",
@@ -1666,7 +1666,7 @@ temporary directory, loaded by navigation.
   goes to the point in the page's viewport (Playwright's `bounding_box` of an
   element in a frame is in the main frame's viewport). A click by
   coordinates reaches a frame without it. Selector forms (M12 feature 4;
-  `click`, `dblclick`, `rightclick`, `middleclick`, `hover` and `focus`;
+  `click`, `dblclick`, `tripleclick`, `rightclick`, `middleclick`, `hover` and `focus`;
   Playwright's, so that one steps file runs in both browsers): a CSS selector
   may end with `:visible` (keeps the matches that have a non-empty bounding
   box and `visibility` other than `hidden`; `opacity: 0` and a `display:
@@ -1950,7 +1950,7 @@ repository.
 
 ### Probe sockets and event streams (M27 step 1)
 
-The case server (`tools/swbtools/probe_server.py`, with `probe_socket.py`) answers WebSocket handshakes
+The case server (`tools/swbtools/probe_server.py`, with `probe_socket.py`; a change of the `socket` object of the log needs the same change in its Rust version, `crates/automation/tests/common/probe_socket.rs`) answers WebSocket handshakes
 and gives a resource a different answer to each request, so that a case can measure `WebSocket`,
 `EventSource` and `BroadcastChannel` in Chromium. The keys are resource keys (see "Probe Chromium behaviour"
 for the others); `tools/swbtools/probe.py` documents each in detail.
@@ -2661,7 +2661,7 @@ trees are in view; the title cases and `start-first-frames` begin at the title s
 
 **What a case does not do.** Chromium's `key` steps send modifiers (`Control+1`, `Alt+2`, shift for `click`);
 swb does not send the events of the modifier keys themselves. The input steps are real (`click`, `dblclick`,
-`rightclick`, `hover`, `mousedown`, `mouseup`, `key`, `keydown`, `keyup`, `type`); the synthetic ones are the
+`tripleclick`, `rightclick`, `hover`, `mousedown`, `mouseup`, `key`, `keydown`, `keyup`, `type`, `ime`); the synthetic ones are the
 `eval` of the seed field's `select()` (the field's text is selected by script; a double click on it would
 select the number in Chromium but swb's selection by double click is not what the cases test) and the
 frames. After a click on a button that hides its overlay (Begin expedition, Resume, Back) the pointer is
@@ -9082,7 +9082,7 @@ Sub-agents that implement a feature work in their own worktrees
 - `crates/engine/tests/editing.rs` runs them: `measured_cases` (with `editing/commands.json`;
   it opens a new page for the cases with undo and resets `styleWithCSS`), `query_commands`
   (`queries.json`, `query_departures.json`; the commands that Chromium has and no standard
-  names, and `copy` and `cut` until step 6, are in the test), `the_order_of_events` (with
+  names are in the test; `findString`, `pasteAndMatchStyle`, `print` and `transpose` are not supported), `the_order_of_events` (with
   `format_events.json`), `insert_html_with_scripts` (`html.json`, `html_departures.json`) and
   `commands_on_large_selections` (every command on 20,000 parts of 5 kinds, and the queries)
   and `commands_give_back_their_fragments` (the arena grows by the inserted nodes of a call and

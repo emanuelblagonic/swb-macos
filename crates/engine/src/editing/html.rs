@@ -2,7 +2,7 @@
 //! `insertHorizontalRule` and pasted HTML.
 //!
 //! The parts of the fragment that are only text join the paragraphs at the
-//! caret, the blocks in it come between them (Chrome, measured).
+//! caret, the blocks in it come between them (Chromium, measured).
 //! <https://w3c.github.io/editing/docs/execCommand/#the-inserthtml-command>
 
 use swb_dom::NodeId;

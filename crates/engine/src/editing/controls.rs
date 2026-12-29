@@ -1,5 +1,6 @@
 //! The commands of `document.execCommand` in text controls: the ones that
-//! insert and delete text, undo and redo.
+//! insert and delete text, undo and redo (the `execCommand` standard,
+//! <https://w3c.github.io/editing/docs/execCommand/>).
 
 use swb_dom::NodeId;
 use swb_web::{EditKind, EditOutcome, EditUnit};

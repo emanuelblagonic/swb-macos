@@ -129,7 +129,7 @@ impl Cx<'_> {
     }
 
     /// The place of the caret (the start of the selection). A caret in an
-    /// empty element without a line (`<p></p>`) is in it: Chrome moves it
+    /// empty element without a line (`<p></p>`) is in it: Chromium moves it
     /// to the next paragraph, or drops the text if there is none (a
     /// departure).
     pub(crate) fn caret(&self) -> Option<Place> {
@@ -296,7 +296,7 @@ impl Cx<'_> {
     }
 
     /// Replaces the bytes `from..to` of the text node `node` with `new`, and
-    /// gives the white space around it the form in which it shows: Chrome's
+    /// gives the white space around it the form in which it shows: Chromium's
     /// pattern (measured), no-break spaces that alternate with spaces.
     /// `spaces` are the numbers of visible white space characters right
     /// before `from` and right after `to`; other white space there goes.

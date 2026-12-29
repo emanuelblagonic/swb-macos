@@ -74,7 +74,7 @@ use crate::request::{Destination, Request};
 
 /// The most sockets of one page, with those of its workers and those that
 /// connect. Chromium has 255 for one renderer process; swb has one process
-/// for all tabs, and a process has 1024 open files by default on Linux
+/// for all pages, and a process has 1024 open files by default on Linux
 /// (`ulimit -n`), shared with the HTTP pool, the fonts and the media files
 /// (ADR 0072 section 3).
 pub(crate) const MAX_PAGE_SOCKETS: usize = 64;
@@ -218,11 +218,6 @@ impl SocketRequest {
             protocols,
             http,
         })
-    }
-
-    /// The URL of the socket.
-    pub fn url(&self) -> &Url {
-        &self.url
     }
 }
 

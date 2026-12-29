@@ -85,12 +85,12 @@ other, and `poll` would report data again and again.
 | Pings of a server that the page's socket has not answered | bounded | failure |
 | What waits to be sent when the page has gone | 2 s | the connection ends |
 
-The reason for 64 and 128, restated for Linux: all tabs of swb are one process, and a process
+The reason for 64 and 128, restated for Linux: all pages of swb are one process, and a process
 has a soft limit of open files (1024 on a default login; `ulimit -n`; the hard limit is
 larger). A socket takes one file. The HTTP pool, the fonts, the media files and the GPU
 process take files of the same limit, and a page that opens 1,000 sockets must not leave
 `fetch()` without a file. 128 for the process is an eighth of 1024; 64 for a page is a half of
-that. Chromium's limit is 255 for one renderer process; swb has one process for all tabs. The
+that. Chromium's limit is 255 for one renderer process; swb has one process for all pages. The
 pump uses `poll`, which has no limit of its own (the number of a file may be above 1023). A
 place is free when the connection has ended, not at the call of `close()`.
 

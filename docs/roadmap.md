@@ -448,7 +448,8 @@ plays a live MP3 stream without stutter. Owner listened in the GUI on
   burst (limit 315), 1,024 ms without (1,920); 0 gaps in three 10-minute
   GUI runs; 0.33 % of a core over 30 minutes (Chromium 1.28 %). Known
   miss: no `WebSocket` for pages, so the page's "now playing" data does
-  not load and its Socket.IO client logs a timeout (backlog).
+  not load and its Socket.IO client logs a timeout (backlog; fixed in M27
+  step 2, ADR 0072).
 
 Details: devlog, 2026-12-03 to 2026-12-04. Works list: [milestone
 records](milestone-records.md#m16).
@@ -3252,9 +3253,10 @@ findings to the area where they belong.
   Image maps do not work with JavaScript on or off: a click on an `area` of
   an `img usemap` does not navigate, and a link around an `img ismap` sends
   no `?x,y`. The GUI now sends a typed single character as `key_down`
-  (number fields filter the characters); check dead keys and input methods
-  (`keyCode` 229 for characters that are not on the US layout). (M8 6d2
-  review)
+  (number fields filter the characters). Dead keys and input methods work in
+  the page since M27 step 6 (ADR 0073 sections 12 and 13); still missing:
+  `keyCode` 229 for the keys of a composition, and the address field shows no
+  composition text. (M8 6d2 review; M27 step 6)
 - Engine: the scroll of `focus()` waits until the next geometry read of the
   task; if the script removes or hides the element before it, the scroll is
   lost (Chromium: `focus(); remove(); scrollY` gives the scrolled position,
@@ -3441,7 +3443,8 @@ findings to the area where they belong.
   and the popup list of a select (the keyboard changes the selection); date,
   time, color, range and file inputs (text fields or a button); image
   buttons show their `alt` text; the legend of a fieldset sits inside the
-  border; `wrap=hard`; IME composition; middle-click paste into a field;
+  border; `wrap=hard`; IME composition events in text controls (M27 step 6: the control gets the
+  result only); middle-click paste into a field;
   mouse-wheel scrolling of a text area; ArrowUp/Down in a text area move by
   logical lines; `dir=auto` for `dirname`; every keystroke lays out the page
   again, and select option labels are measured again on every layout (cache
@@ -6528,7 +6531,9 @@ findings to the area where they belong.
     `metadata` elements ended at 5.06 and 6.19 s (1.1 s apart, not two
     blocks); alone 1 of 10 fails at step 4 (9a7415f8) and 3 of 10 with
     step 5, with the same values, so the wider race is older than step 5.
-    A fix needs more than two blocks of tolerance, or the wait.
+    A fix needs more than two blocks of tolerance, or the wait. M27
+    maintenance, in `just check-media-no-asan`: the two `metadata` elements
+    ended at 6.25 and 5.06 s; 3 of 3 alone.
   - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache` (an
     assertion on the bytes, `crates/net/src/media/tests.rs:862`; failed once
     in the M19 step 5b check; passed alone 3 of 3; M27 step 2 in `just
@@ -6972,6 +6977,22 @@ findings to the area where they belong.
   `viewBox` (svgtypes rejects a zero size, which must disable rendering);
   the cases of `tools/probes/svg-symbol.json` that belong to other features
   (select, flex and grid). (M12 maintenance)
+- Editing, text controls (M27 maintenance): the word rule of `TextEdit`
+  (`edit.rs`, `word_left` and `word_right`: a word has an alphanumeric) differs
+  from that of editable content (`editing/flow.rs`: a full stop or a colon
+  between letters is a boundary, measured). Measure Ctrl+Left and Ctrl+Right in
+  an `<input>` for `baz.qux` in Chromium 148; if it is one rule, `TextEdit`
+  takes the rule of `flow.rs` (a change of behaviour).
+- Code quality (M27 maintenance, skipped for cost): `delete::Point` (a place
+  named by the node before it) and `flow::Gap` (by the node after it) stay two
+  types; one type needs a sibling lookup at the sites of `delete.rs`. The
+  `EditKind` lists of `runs_unchanged` and of the command table in
+  `editing/commands.rs` differ from the plain edits (only `formats` uses
+  `is_plain_edit`); a table of properties per kind would replace them. The three
+  socket servers (`probe_socket.py`, `common/probe_socket.rs`,
+  `tests/sockets/server.rs`) keep their own handshake and frame code (the pair
+  must write one log object; the third cannot share a crate with the others).
+  The `Site` helper of the test files is copied in about ten files.
 
 ### Later
 
