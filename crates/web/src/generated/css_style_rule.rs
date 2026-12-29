@@ -18,6 +18,15 @@ pub trait CSSStyleRuleImpl: b::Host {
     /// `readonly attribute CSSStyleDeclaration style`.
     fn style(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
+    /// `readonly attribute CSSRuleList cssRules`.
+    fn css_rules(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
+    /// `undefined deleteRule(unsigned long index)`.
+    fn delete_rule(cx: &mut b::Cx<'_>, this: b::Platform, index: u32) -> b::Result<()>;
+
+    /// `unsigned long insertRule(DOMString rule, optional unsigned long index)`.
+    fn insert_rule(cx: &mut b::Cx<'_>, this: b::Platform, rule: String, index: u32) -> b::Result<u32>;
+
 }
 
 fn get_selector_text<H: CSSStyleRuleImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
@@ -55,6 +64,38 @@ fn set_style<H: CSSStyleRuleImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Nativ
     })
 }
 
+fn get_css_rules<H: CSSStyleRuleImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("CSSStyleRule", "cssRules"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CSS_STYLE_RULE)?;
+        let result = <H as CSSStyleRuleImpl>::css_rules(&mut b::Cx::new(rt, call, super::CSS_STYLE_RULE), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
+fn op_delete_rule<H: CSSStyleRuleImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("CSSStyleRule", "deleteRule"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CSS_STYLE_RULE)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(0))?;
+        <H as CSSStyleRuleImpl>::delete_rule(&mut b::Cx::new(rt, call, super::CSS_STYLE_RULE), this, a0)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+fn op_insert_rule<H: CSSStyleRuleImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("CSSStyleRule", "insertRule"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CSS_STYLE_RULE)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::dom_string(rt, v).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = if v.is_undefined() { 0 } else { b::convert::unsigned_long(rt, v, b::convert::IntMode::Plain).map_err(|e| e.argument(1))? };
+        let result = <H as CSSStyleRuleImpl>::insert_rule(&mut b::Cx::new(rt, call, super::CSS_STYLE_RULE), this, a0, a1)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(f64::from(result)))?)
+    })
+}
+
 /// Creates the interface object and the prototype of `CSSStyleRule` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: CSSStyleRuleImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
@@ -63,6 +104,9 @@ pub fn define<H: CSSStyleRuleImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_
     let _ = target;
     rt.define_accessor(realm, target, "selectorText", (Some(get_selector_text::<H> as swb_js::NativeFn), Some(set_selector_text::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "style", (Some(get_style::<H> as swb_js::NativeFn), Some(set_style::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "cssRules", (Some(get_css_rules::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "deleteRule", 1, op_delete_rule::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "insertRule", 1, op_insert_rule::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

@@ -196,6 +196,17 @@ interface CSSRule {
 interface CSSStyleRule : CSSRule {
   attribute CSSOMString selectorText;
   [SameObject, PutForwards=cssText] readonly attribute CSSStyleDeclaration style;
+  // CSS Nesting 1 (https://drafts.csswg.org/css-nesting-1/#cssom). The draft
+  // makes the interface a CSSGroupingRule; Chromium 148 has the members on
+  // CSSStyleRule itself (its prototype is CSSRule.prototype).
+  [SameObject] readonly attribute CSSRuleList cssRules;
+  undefined deleteRule(unsigned long index);
+  unsigned long insertRule(CSSOMString rule, optional unsigned long index = 0);
+};
+
+[Exposed=Window]
+interface CSSNestedDeclarations : CSSRule {
+  [SameObject, PutForwards=cssText] readonly attribute CSSStyleDeclaration style;
 };
 
 [Exposed=Window]

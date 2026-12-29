@@ -4,6 +4,19 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 step 1, CSS nesting
+
+- Style rules in style rules, `&`, nested conditional rules and `@layer`,
+  `CSSNestedDeclarations` and their CSSOM, from the fork's d790de38 (ADR
+  0074). The stylist resolves `&` when it collects the rules, so the
+  rule tables and the ancestor filter still apply; caps bound the size of
+  the resolved selectors.
+- The fork's Chrome 159 values became `css-nesting.json` (216 cases),
+  measured in Chromium 148: 6 departure rows, none about nesting itself.
+- Steps 2 (the scroll that moves pixels), 3a (the Web Animations model)
+  and 4 (`aspect-ratio`) run beside step 1: they change other crates or
+  start on top of step 1's patch.
+
 ## 2026-12-29: M27 accepted; the M28 plan
 
 - The owner accepted M27 and the seven decisions of its review as

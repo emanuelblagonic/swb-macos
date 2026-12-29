@@ -971,7 +971,13 @@ Steps (each: an implementer, then one `reviewer`, then the full checks in
 main). Each step also takes the fork's later changes of its files up to
 the pin.
 
-1. Works item 1, `implementer`. Fork: d790de38 (`css/src/selector/nesting.rs`,
+Steps 2 and 4 change other crates than step 1 (step 2: `paint`, the frame
+damage of `engine`, the GUI; step 4: `layout`), so their implementers ran
+beside step 1 and beside each other (CLAUDE.md: changes in crates that
+the plan names as separate). Step 3a changes `style` and `web` as step 1
+does and started on top of step 1's patch.
+
+1. Works item 1 (done, results below), `implementer`. Fork: d790de38 (`css/src/selector/nesting.rs`,
    `parser.rs`, `stylist.rs`, `style/src/cssom/sheet.rs`,
    `engine/tests/css_nesting`), without its Fetch Metadata part (M25).
 2. Works item 2, `implementer-hard`. Fork: f32455ba
@@ -1011,6 +1017,31 @@ the pin.
 10. Exit: the scores against the base, the hostile set,
     `crates/automation/tests/m28_exit.rs`, the maintenance (CLAUDE.md),
     the owner's tries in the GUI, then the owner's review.
+
+### M28 step 1: results (2026-12-29)
+
+- CSS nesting (ADR 0074): style rules in style rules, `&` at any place,
+  nested selectors with a leading combinator or without `&`, `@media`,
+  `@supports`, `@container` and `@layer` in style rules,
+  `CSSNestedDeclarations`; the CSSOM with `CSSStyleRule.cssRules`,
+  `insertRule()` and `deleteRule()`, `selectorText` and `cssText` with
+  `&`. The parser keeps `&`; the stylist resolves it when it collects the
+  rules (the compounds of a parent of one selector for a leftmost `&`,
+  else `:is()`), with caps of 2^14 components for a list and 2^18 for a
+  stylist. A top-level `&` is `:scope` with specificity 0.
+- `css-nesting.json`: 216 cases (439 rows), the fork's 24 sheets and
+  script changes and the points that they lack; swb matches Chromium 148
+  but for 6 departure rows (the error recovery of `insertRule` with a
+  stray `}`; `getComputedStyle` of `::first-line` and `::selection`,
+  which differs without nesting too; both in the backlog). Changed from
+  the fork: `insertRule` of an `@layer` block into a style rule throws
+  `HierarchyRequestError`, as in Chromium 148. The nesting case of
+  `github-css.json` matches now.
+- Four hostile cases (`css_nesting.py`): at most 0.8 s and 272 MiB. Cost
+  on pages without nesting: the style sheet stage of the GitHub fixture
+  +2.2 %, the style stage +1 %.
+- Review: no must-fix. Fixed: the two backlog items of the departures,
+  two doc comments.
 
 ## M29: multi-column layout (planned)
 
@@ -1358,15 +1389,13 @@ findings to the area where they belong.
 
 #### Selectors, parsing and the cascade
 
-- CSS nesting is not supported (GitHub does not use it; 3 of 4 probe cases
-  of `github-css.json` differ). (M10)
 - Selector parsing: `CSS.supports('selector(...)')` parses `:is()` and
   `:where()` as forgiving lists, so `selector(:is(.a, :bogus))` gives true
   (Chromium false); `:lang(en)` serializes as `:lang("en")` (Chromium
   `:lang(en)`). Probe case `revert-layer-contexts`. (M10 5c-1 review)
 - `css`: Chromium accepts selectors that swb refuses with `SyntaxError`:
-  `|p` (no namespace), `& p` and `div &` (the nesting selector, `:scope` in
-  a query), `::part(x)` and `::slotted(x)`. A type selector matches foreign
+  `|p` (no namespace), `::part(x)` and `::slotted(x)` (`& p` and `div &`
+  work since M28 step 1). A type selector matches foreign
   elements without regard to case in Chromium (`querySelectorAll('SVG')` and
   `('foreignobject')` find one element each; swb finds none, in style sheets
   too, as the HTML standard says). Measured in the review's probe runs; add
@@ -1392,6 +1421,14 @@ findings to the area where they belong.
   rounds 2.8 s). A change of a constructed sheet by a script of another
   window invalidates the calling window's document, not the sheet's (by
   reading; not tested). (M10 5c-2)
+- CSSOM, `insertRule()` with text after the rule: `insertRule('a{top:0}}')`
+  (a stray `}`) inserts the first rule in Chromium 148; swb throws a
+  `SyntaxError`. Low value. Departure of `css-nesting.json` (ADR 0074).
+  (M28 step 1)
+- `getComputedStyle(e, '::first-line')` and `getComputedStyle(e,
+  '::selection')` give the element's own style (Chromium: the style of the
+  pseudo-element); `::marker` works. The cases without nesting differ the
+  same way. Departures of `css-nesting.json`. (M28 step 1)
 - CSSOM sheets: rule objects for the rules that the parser drops (`@page`,
   `@namespace`, keyframe rules) are missing from `cssRules` and are a
   `SyntaxError` in `insertRule` (Chromium: `@namespace` after rules is an
@@ -6427,7 +6464,16 @@ findings to the area where they belong.
     ("description close: comments" at y 244, Chromium 298; the first
     failure of this test, in the M25 step 3b check at load 9.5 on 20 cores;
     then 13 of 13 pass: 3 alone, 3 pinned to one CPU, 3 pinned to two, 4
-    runs of the whole binary; cause not found).
+    runs of the whole binary; cause not found; M28 step 1 in `just check`
+    while three agents built: "description close" gave `scrollY` 1734
+    (Chromium 495), and the test
+    `the_interactions_match_chromium_and_the_heap_stays_below_its_mark`
+    failed in the same group; the binary passes 2 of 2 alone).
+  - `zoom.rs` `srcset_candidates_follow_the_zoom` (after five zoom steps
+    the request of `b.png` was not in the list yet: the fetcher records a
+    request on one of the two network threads, and the test reads the list
+    without a wait; M28 step 1 in `just check` while three agents built, 3
+    of 3 alone). Fix: wait until the request arrives, with a time limit.
   - The hostile case `pointer-lock-motion` (`moves` 1000 of the 2,500:
     the page exits and asks for the lock again at the 1,000th motion, and
     the steps send the later motions while the new lock is pending, so they

@@ -93,6 +93,7 @@ MODULES = (
     "editing",
     "editing_clipboard",
     "editing_commands",
+    "css_nesting",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

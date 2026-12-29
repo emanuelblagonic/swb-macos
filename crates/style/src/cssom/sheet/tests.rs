@@ -129,6 +129,36 @@ fn insert_and_delete() {
     );
 }
 
+/// `insertRule` of a style rule or of a group in one (Chromium 148): nested style rules,
+/// conditional rules and declarations go in; an `@layer` block does not, though a style
+/// sheet can have it there.
+#[test]
+fn rules_inside_a_style_rule() {
+    let sheet = StyleSheet::parse(".a { color: red; @media all { .b { top: 1px } } }", false);
+    let style = Rc::clone(&sheet.borrow().rules()[0]);
+    assert_eq!(insert_into_group(&style, ".c { top: 2px }", 0), Ok(0));
+    assert_eq!(insert_into_group(&style, "left: 3px", 1), Ok(1));
+    assert_eq!(
+        insert_into_group(&style, "@layer x { .c { top: 2px } }", 0),
+        Err(RuleError::NotNested)
+    );
+    assert_eq!(
+        insert_into_group(&style, "@font-face { }", 0),
+        Err(RuleError::NotNested)
+    );
+    assert_eq!(
+        insert_into_group(&style, "@layer x;", 0),
+        Err(RuleError::Syntax)
+    );
+    let media = Rc::clone(&style.borrow().child_rules().unwrap()[2]);
+    assert_eq!(
+        insert_into_group(&media, "@layer x { .c { top: 2px } }", 0),
+        Err(RuleError::NotNested)
+    );
+    assert_eq!(insert_into_group(&media, "top: 4px", 0), Ok(0));
+    assert_eq!(style.borrow().child_rules().unwrap().len(), 3);
+}
+
 #[test]
 fn grouping_rules() {
     let sheet = StyleSheet::parse("@media (min-width: 1px) { #a { top: 1px } }", false);
@@ -244,8 +274,8 @@ fn style_changes_reach_the_cascade_declarations() {
     let block = style.cascade_block(&ParserContext::author(None, false));
     assert_eq!(block.normal.len(), 2);
     assert_eq!(style.declarations.len(), 2);
-    assert!(style.set_selectors("#a, #b", memory));
-    assert!(!style.set_selectors("a::after *", memory));
+    assert!(style.set_selectors("#a, #b", false, memory));
+    assert!(!style.set_selectors("a::after *", false, memory));
     assert_eq!(style.selectors().cssom_text(), "#a, #b");
 }
 

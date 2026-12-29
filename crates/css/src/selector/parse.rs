@@ -7,6 +7,7 @@
 //! pseudo-elements, including vendor-prefixed ones, make the selector
 //! invalid, as in browsers that do not support them.
 
+use super::nesting::imply_nesting;
 use super::{
     AttrCase, AttrOperator, AttributeSelector, Combinator, Component, Direction, LocalName, Nth,
     PseudoClass, PseudoElement, RelativeSelector, STATE_PSEUDO_CLASSES, Selector, SelectorList,
@@ -103,11 +104,29 @@ const TOP_LEVEL: Options = Options {
 /// above this limit are invalid. Real selectors stay far below it; the limit
 /// keeps matching from overflowing the stack (`i+i+i+...` with thousands of
 /// compounds).
-const MAX_MATCH_DEPTH: usize = 256;
+pub(super) const MAX_MATCH_DEPTH: usize = 256;
 
 /// Parses a selector list. Fails if any selector is invalid.
 pub(crate) fn parse_selector_list(input: &[ComponentValue]) -> Result<SelectorList, ParseError> {
-    let list = parse_list(input, TOP_LEVEL)?;
+    check_depth(parse_list(input, TOP_LEVEL)?)
+}
+
+/// Parses the selector list of a nested rule ([`SelectorList::parse_nested`]).
+pub(crate) fn parse_nested_list(input: &[ComponentValue]) -> Result<SelectorList, ParseError> {
+    let selectors = split_on_commas(input)
+        .map(|part| {
+            let mut p = Parser::new(part);
+            let leading = leading_combinator(&mut p);
+            let (mut components, pseudos) = parse_components(p.remaining(), TOP_LEVEL)?;
+            let (shadow, pseudo_element) = pseudos.finish();
+            imply_nesting(&mut components, shadow.as_ref(), leading);
+            Ok(Selector::new(components, shadow, pseudo_element))
+        })
+        .collect::<Result<Vec<_>, ParseError>>()?;
+    check_depth(SelectorList { selectors })
+}
+
+fn check_depth(list: SelectorList) -> Result<SelectorList, ParseError> {
     if list
         .iter()
         .any(|s| selector_match_depth(s) > MAX_MATCH_DEPTH)
@@ -119,7 +138,7 @@ pub(crate) fn parse_selector_list(input: &[ComponentValue]) -> Result<SelectorLi
 
 /// An upper bound for the recursion depth of matching `selector`, with the
 /// argument of `::slotted()` and the pseudo-classes after `::part()`.
-fn selector_match_depth(selector: &Selector) -> usize {
+pub(super) fn selector_match_depth(selector: &Selector) -> usize {
     let shadow = match selector.shadow.as_deref() {
         Some(ShadowPseudo::Slotted(argument)) => match_depth(argument),
         Some(ShadowPseudo::Part { after, .. }) => match_depth(after),
@@ -299,21 +318,25 @@ fn is_structural(pc: &PseudoClass) -> bool {
     )
 }
 
+/// Consumes the combinator that a relative selector starts with.
+fn leading_combinator(p: &mut Parser<'_>) -> Option<Combinator> {
+    let combinator = match p.peek() {
+        Some(ComponentValue::Delim('>')) => Combinator::Child,
+        Some(ComponentValue::Delim('+')) => Combinator::NextSibling,
+        Some(ComponentValue::Delim('~')) => Combinator::SubsequentSibling,
+        _ => return None,
+    };
+    p.next();
+    Some(combinator)
+}
+
 /// Parses a relative selector (`:has()` argument), for example `> img`.
 fn parse_relative(
     input: &[ComponentValue],
     options: Options,
 ) -> Result<RelativeSelector, ParseError> {
     let mut p = Parser::new(input);
-    let combinator = match p.peek() {
-        Some(ComponentValue::Delim('>')) => Combinator::Child,
-        Some(ComponentValue::Delim('+')) => Combinator::NextSibling,
-        Some(ComponentValue::Delim('~')) => Combinator::SubsequentSibling,
-        _ => Combinator::Descendant,
-    };
-    if combinator != Combinator::Descendant {
-        p.next();
-    }
+    let combinator = leading_combinator(&mut p).unwrap_or(Combinator::Descendant);
     let (components, _) = parse_components(p.remaining(), options)?;
     Ok(RelativeSelector {
         combinator,
@@ -390,7 +413,7 @@ fn parse_compound(
     while let Some(value) = p.peek_including_whitespace() {
         let starts_simple_selector = matches!(
             value,
-            ComponentValue::Hash { .. } | ComponentValue::Delim('.') | ComponentValue::Colon
+            ComponentValue::Hash { .. } | ComponentValue::Delim('.' | '&') | ComponentValue::Colon
         ) || value.as_block(BlockKind::Square).is_some();
         if !starts_simple_selector {
             break;
@@ -412,6 +435,7 @@ fn parse_compound(
                 Some(ComponentValue::Ident(name)) => out.push(Component::Class(name.clone())),
                 _ => return Err(ParseError::Unexpected),
             },
+            ComponentValue::Delim('&') => out.push(Component::Nesting),
             ComponentValue::Colon => parse_pseudo(p, out, pseudos, options)?,
             ComponentValue::Block(block) => {
                 let attribute = parse_attribute(&block.contents)?;

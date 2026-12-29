@@ -1,0 +1,3396 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "cases": [
+  {
+   "name": "tree-01",
+   "html": "<!DOCTYPE html><style id=s>.a{color:red;.b{top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-02",
+   "html": "<!DOCTYPE html><style id=s>.a{color:red;> .b{top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-03",
+   "html": "<!DOCTYPE html><style id=s>.a{&:hover{top:0} left:0; .c &{top:1px}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-04",
+   "html": "<!DOCTYPE html><style id=s>.a{+ .b, .c &, &{top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-05",
+   "html": "<!DOCTYPE html><style id=s>.a{&div{top:0} div&{top:1px} &&{top:2px}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-06",
+   "html": "<!DOCTYPE html><style id=s>.a{color:red;%{x:y} top:0; .b{} left:0; right:0}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-07",
+   "html": "<!DOCTYPE html><style id=s>.a{@media (min-width:1px){top:0;.b{left:0} right:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-08",
+   "html": "<!DOCTYPE html><style id=s>.a{@supports (top:0){top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-09",
+   "html": "<!DOCTYPE html><style id=s>.a{@layer x{top:0} @layer y; @font-face{font-family:x} @keyframes k{} @import \"x\"; left:0}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-10",
+   "html": "<!DOCTYPE html><style id=s>.a{}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-11",
+   "html": "<!DOCTYPE html><style id=s>.a{.b{}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-12",
+   "html": "<!DOCTYPE html><style id=s>.a{color:red;.b{}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-13",
+   "html": "<!DOCTYPE html><style id=s>&{top:0} & .x{top:1px} .x{& > &{top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-14",
+   "html": "<!DOCTYPE html><style id=s>.a::before{&:hover{top:0} @media all{top:1px}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-15",
+   "html": "<!DOCTYPE html><style id=s>.a{:is(.b,&){top:0} :not(&){top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-16",
+   "html": "<!DOCTYPE html><style id=s>.a{::before{top:0} :hover{top:0} *{top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-17",
+   "html": "<!DOCTYPE html><style id=s>.a{div{color:red;p{top:0}}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-18",
+   "html": "<!DOCTYPE html><style id=s>.a{@container (width>1px){top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-19",
+   "html": "<!DOCTYPE html><style id=s>.a{&.b,%{top:0} & > {top:0} ||b{top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-20",
+   "html": "<!DOCTYPE html><style id=s>.a{b:hover{top:0} color:red}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-21",
+   "html": "<!DOCTYPE html><style id=s>.a{:is(&,%).c{top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-22",
+   "html": "<!DOCTYPE html><style id=s>.a{:has(&){} &:has(> &){} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-23",
+   "html": "<!DOCTYPE html><style id=s>:host{&(.a){top:0} &:hover{}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-24",
+   "html": "<!DOCTYPE html><style id=s>.a{color:red;.b{top:0}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-25",
+   "html": "<!DOCTYPE html><style id=s>.a{ foo: bar; .b{top:0} baz }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-26",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b{top:0} ; color:blue }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-27",
+   "html": "<!DOCTYPE html><style id=s>.a{ &:unknown-pseudo{top:0} color:blue }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-28",
+   "html": "<!DOCTYPE html><style id=s>.a{ & .b{top:0 } color:red; & .c{left:0} bottom:1px }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-29",
+   "html": "<!DOCTYPE html><style id=s>.a{ @media all{ @media (min-width:1px){ top:0 } } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-30",
+   "html": "<!DOCTYPE html><style id=s>.a{ @layer x{ .b{top:0} left:0 } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-31",
+   "html": "<!DOCTYPE html><style id=s>.a{ @supports (top:0){ .b{top:0} } @supports not (top:0){ left:0 } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-32",
+   "html": "<!DOCTYPE html><style id=s>.a{ @container c (width>1px){ .b{top:0} left:0 } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-33",
+   "html": "<!DOCTYPE html><style id=s>.a{ @media (bad{top:0} color:red }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-34",
+   "html": "<!DOCTYPE html><style id=s>.a{ @unknown x{top:0} color:red }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-35",
+   "html": "<!DOCTYPE html><style id=s>.a{ &{top:0} & {left:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-36",
+   "html": "<!DOCTYPE html><style id=s>.a, .b{ & .c{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-37",
+   "html": "<!DOCTYPE html><style id=s>.a:hover::before{ & .c{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-38",
+   "html": "<!DOCTYPE html><style id=s>.a{ @nest &{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-39",
+   "html": "<!DOCTYPE html><style id=s>.a{ top:0 !important; .b{left:0 !important} right:0 !important }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-40",
+   "html": "<!DOCTYPE html><style id=s>.a{ --x:{a:b}; .b{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-41",
+   "html": "<!DOCTYPE html><style id=s>@media all{.a{.b{top:0}}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-42",
+   "html": "<!DOCTYPE html><style id=s>@layer l{.a{.b{top:0}}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-43",
+   "html": "<!DOCTYPE html><style id=s>@supports (top:0){.a{ .b{top:0} }}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-44",
+   "html": "<!DOCTYPE html><style id=s>@container (width>1px){.a{ .b{top:0} }}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-45",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b{ .c{ .d{ .e{top:0} } } } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-46",
+   "html": "<!DOCTYPE html><style id=s>.a{ &:not(.x, &.y) .b{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-47",
+   "html": "<!DOCTYPE html><style id=s>.a{ & & & {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-48",
+   "html": "<!DOCTYPE html><style id=s>.a{ :is(&) {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-49",
+   "html": "<!DOCTYPE html><style id=s>.a{ &|b{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-50",
+   "html": "<!DOCTYPE html><style id=s>.a{ *{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-51",
+   "html": "<!DOCTYPE html><style id=s>.a{ #id{top:0} [x]{left:0} .c{} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-52",
+   "html": "<!DOCTYPE html><style id=s>.a{ > &{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-53",
+   "html": "<!DOCTYPE html><style id=s>.a{ ~ .b{top:0} + .c{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-54",
+   "html": "<!DOCTYPE html><style id=s>.a{ & { top : 0 ; } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-55",
+   "html": "<!DOCTYPE html><style id=s>.a{/* c */ .b /* d */ { /* e */ top:0 } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "tree-56",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b{top:0}\n  left:0;\n}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "script-changes",
+   "html": "<!DOCTYPE html><style id=s>.a{color:red;.b{top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}var R=s.sheet.cssRules[0];</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "j(()=>R.insertRule('> i{top:0}',1))"
+    },
+    {
+     "js": "j(()=>R.insertRule('left:0',0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('@layer x;',0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('@font-face{}',0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('%{}',0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('@media all{left:1px}',0))"
+    },
+    {
+     "js": "j(()=>{R.cssRules[2].selectorText='& > u';return R.cssRules[2].selectorText})"
+    },
+    {
+     "js": "j(()=>{R.cssRules[2].selectorText='q';return R.cssRules[2].selectorText})"
+    },
+    {
+     "js": "R.cssText"
+    },
+    {
+     "js": "j(()=>R.deleteRule(9))"
+    },
+    {
+     "js": "j(()=>s.sheet.insertRule('left:0',0))"
+    },
+    {
+     "js": "j(()=>s.sheet.insertRule('> a{}',0))"
+    },
+    {
+     "js": "j(()=>Object.getOwnPropertyNames(CSSStyleRule.prototype).filter(n=>n!='styleMap').sort())"
+    },
+    {
+     "js": "j(()=>Object.getPrototypeOf(CSSStyleRule.prototype)===CSSGroupingRule.prototype)"
+    },
+    {
+     "js": "j(()=>Object.getOwnPropertyNames(CSSNestedDeclarations.prototype).sort())"
+    },
+    {
+     "js": "j(()=>Object.getPrototypeOf(CSSNestedDeclarations.prototype)===CSSRule.prototype)"
+    },
+    {
+     "js": "j(()=>[...R.cssRules].map(x=>x.type))"
+    },
+    {
+     "js": "j(()=>[CSS.supports('selector(&)'),CSS.supports('selector(& a)'),CSS.supports('selector(> a)')])"
+    },
+    {
+     "js": "j(()=>document.querySelector('&').tagName)"
+    },
+    {
+     "js": "j(()=>a.querySelector('& b')?.className)"
+    },
+    {
+     "js": "j(()=>a.matches('&'))"
+    },
+    {
+     "js": "j(()=>a.querySelector(':scope > &'))"
+    },
+    {
+     "js": "j(()=>document.querySelectorAll('& b').length)"
+    },
+    {
+     "js": "j(()=>document.documentElement.matches('&'))"
+    },
+    {
+     "js": "j(()=>document.documentElement.matches(':scope'))"
+    },
+    {
+     "js": "j(()=>a.closest('&')===a)"
+    },
+    {
+     "js": "j(()=>a.matches('& &'))"
+    },
+    {
+     "js": "j(()=>a.matches(':is(&)'))"
+    },
+    {
+     "js": "j(()=>a.matches('&, .a'))"
+    },
+    {
+     "js": "j(()=>a.querySelectorAll(':scope &').length)"
+    },
+    {
+     "js": "j(()=>a.matches('.nothing, &.a'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(.a &)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(& > &)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(&:hover)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(+ a)'))"
+    },
+    {
+     "js": "j(()=>R.cssRules[1].constructor.name)"
+    },
+    {
+     "js": "j(()=>R.cssRules.length)"
+    },
+    {
+     "js": "j(()=>R.cssRules[0].parentRule===R)"
+    },
+    {
+     "js": "j(()=>R.cssRules[0].parentStyleSheet===s.sheet)"
+    },
+    {
+     "js": "j(()=>R.parentRule)"
+    },
+    {
+     "js": "j(()=>R.cssRules instanceof CSSRuleList)"
+    }
+   ]
+  },
+  {
+   "name": "script-insert-delete",
+   "html": "<!DOCTYPE html><style id=s>.a{color:red;.b{top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}var R=s.sheet.cssRules[0];</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "j(()=>R.insertRule('.c{top:1px}'))"
+    },
+    {
+     "js": "j(()=>R.insertRule('.d{top:2px}', 1))"
+    },
+    {
+     "js": "j(()=>R.insertRule('.e{top:2px}', 99))"
+    },
+    {
+     "js": "j(()=>R.insertRule('top:3px', 0))"
+    },
+    {
+     "js": "dump()"
+    },
+    {
+     "js": "j(()=>{R.deleteRule(0);return R.cssRules.length})"
+    },
+    {
+     "js": "j(()=>R.deleteRule(-1))"
+    },
+    {
+     "js": "j(()=>R.deleteRule(100))"
+    },
+    {
+     "js": "j(()=>{R.cssRules[0].insertRule('.deep{top:5px}');return dump()})"
+    },
+    {
+     "js": "j(()=>{const n=R.cssRules[0];n.insertRule('left:9px',0);return n.cssText})"
+    },
+    {
+     "js": "j(()=>{R.insertRule('color:blue');return R.cssRules[R.cssRules.length-1].style.cssText})"
+    },
+    {
+     "js": "j(()=>{const n=R.cssRules[R.cssRules.length-1];n.style.setProperty('top','7px');return n.cssText})"
+    },
+    {
+     "js": "j(()=>{const n=R.cssRules[R.cssRules.length-1];n.style.cssText='left:1px;right:2px';return n.cssText})"
+    },
+    {
+     "js": "j(()=>{const n=R.cssRules[R.cssRules.length-1];return [n.style.length,n.style.parentRule===n]})"
+    },
+    {
+     "js": "j(()=>{R.insertRule('@media all{.m{top:0}}', 0);return dump()})"
+    },
+    {
+     "js": "j(()=>{R.cssRules[0].insertRule('.k{top:0}');return R.cssRules[0].cssText})"
+    },
+    {
+     "js": "j(()=>{R.cssRules[0].insertRule('top:4px', 0);return R.cssRules[0].cssText})"
+    },
+    {
+     "js": "j(()=>R.cssRules[0].insertRule('@import \"x\";'))"
+    },
+    {
+     "js": "j(()=>R.cssRules[0].insertRule('@font-face{}'))"
+    },
+    {
+     "js": "j(()=>R.insertRule('@keyframes k{}'))"
+    },
+    {
+     "js": "j(()=>R.insertRule('@property --p{syntax:\"*\";inherits:false}'))"
+    },
+    {
+     "js": "j(()=>R.insertRule('a{top:0} b{top:0}', 0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('', 0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('top:0;left:0', 0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('&{top:0}', 0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('& &{top:0}', 0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('@container (width>1px){top:0}', 0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('@supports (top:0){top:0}', 0))"
+    },
+    {
+     "js": "dump()"
+    },
+    {
+     "js": "j(()=>R.insertRule('@layer y{top:0}', 0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('@layer y{.q{top:0}}', 0))"
+    },
+    {
+     "js": "j(()=>{R.insertRule('@media all{}',0);return R.cssRules[0].insertRule('@layer z{.q{top:0}}')})"
+    },
+    {
+     "js": "j(()=>R.cssRules[0].insertRule('@layer z;'))"
+    },
+    {
+     "js": "j(()=>R.insertRule('a{top:0}} b{', 0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('a{top:0} }', 0))"
+    },
+    {
+     "js": "j(()=>R.insertRule('a{top:0}  /* c */ ', 0))"
+    }
+   ]
+  },
+  {
+   "name": "style-descendant",
+   "html": "<!DOCTYPE html><style id=s>.a{.b{color:red}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b2",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-child-combinator",
+   "html": "<!DOCTYPE html><style id=s>.a{> .b{color:red}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b2",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-sibling",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b{ + .c{color:red} ~ .d{color:blue} } }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#d",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-sibling-leading",
+   "html": "<!DOCTYPE html><style id=s>.b{ + .c{color:red} ~ .d{color:blue} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#d",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-amp-compound",
+   "html": "<!DOCTYPE html><style id=s>.a{&.x{color:red} &.nope{color:blue}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-amp-suffix",
+   "html": "<!DOCTYPE html><style id=s>.b{.a > &{color:red}} .d{.a > &:hover{color:blue}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b2",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#d",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-amp-twice",
+   "html": "<!DOCTYPE html><style id=s>.b{& + &{color:red}} .a{.b + .b{color:blue}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b2",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-after-nested",
+   "html": "<!DOCTYPE html><style id=s>.a{color:red; & .b{color:green} color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-after-nested-order",
+   "html": "<!DOCTYPE html><style id=s>.a{& {color:green} color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-nested-order",
+   "html": "<!DOCTYPE html><style id=s>.a{color:blue; & {color:green}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-spec-and",
+   "html": "<!DOCTYPE html><style id=s>#a,.z{& .b{color:red}} .a.a.a .b{color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b3",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-spec-is-max",
+   "html": "<!DOCTYPE html><style id=s>#a,.z{& .b{color:red}} #z .b{color:blue} .z .b{color:green}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b3",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-spec-vs-element",
+   "html": "<!DOCTYPE html><style id=s>.a{.b{color:red}} div b{color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-spec-two-levels",
+   "html": "<!DOCTYPE html><style id=s>.a{.b{color:red}} .a .b.b{color:blue} .a .b{color:green}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-spec-tie-order",
+   "html": "<!DOCTYPE html><style id=s>.a .b{color:blue} .a{.b{color:red}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-spec-tie-order2",
+   "html": "<!DOCTYPE html><style id=s>.a{.b{color:red}} .a .b{color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-multi-parent",
+   "html": "<!DOCTYPE html><style id=s>.a, .z{ .b{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b3",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-multi-parent-amp-end",
+   "html": "<!DOCTYPE html><style id=s>.a, .z{ :where(&) .b{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b3",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-multi-parent-self",
+   "html": "<!DOCTYPE html><style id=s>.a, .z{ &.x{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#z",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-amp-where",
+   "html": "<!DOCTYPE html><style id=s>.a{:where(&) .b{color:red}} .b{color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-not-amp",
+   "html": "<!DOCTYPE html><style id=s>.a{ > :not(&){color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#u",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-not-amp-alt",
+   "html": "<!DOCTYPE html><style id=s>.a{ :not(.b, &){color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#u",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-has-amp",
+   "html": "<!DOCTYPE html><style id=s>.b{ &:has(+ .c){color:red} .a:has(> &){color:blue} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b2",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-amp-in-has",
+   "html": "<!DOCTYPE html><style id=s>.a{ &:has(> &){color:red} :has(&){color:blue} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#z",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-media",
+   "html": "<!DOCTYPE html><style id=s>.a{ color:red; @media (min-width:1px){color:blue} @media (min-width:99999px){color:green} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-media-nested-rule",
+   "html": "<!DOCTYPE html><style id=s>.a{ @media (min-width:1px){.b{color:blue}} @media not all{.c{color:green}} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-media-decl-order",
+   "html": "<!DOCTYPE html><style id=s>.a{ @media all{color:green} color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-media-decl-order2",
+   "html": "<!DOCTYPE html><style id=s>.a{ color:blue; @media all{color:green} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-media-then-decl",
+   "html": "<!DOCTYPE html><style id=s>.a{ @media all{color:green} .b{color:red} color:blue; }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-supports",
+   "html": "<!DOCTYPE html><style id=s>.a{ @supports (display:grid){color:blue} @supports not (display:grid){color:green} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-supports-selector",
+   "html": "<!DOCTYPE html><style id=s>.a{ @supports selector(&){color:blue} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-layer-decl",
+   "html": "<!DOCTYPE html><style id=s>.a{ color:blue; @layer x{color:green} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-layer-decl-after",
+   "html": "<!DOCTYPE html><style id=s>.a{ @layer x{color:green} color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-layer-rule",
+   "html": "<!DOCTYPE html><style id=s>@layer y,x; .a{ @layer x{.b{color:green}} @layer y{.b{color:red}} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-layer-vs-outer",
+   "html": "<!DOCTYPE html><style id=s>.a .b{color:blue} .a{@layer x{.b{color:red}}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-layer-order",
+   "html": "<!DOCTYPE html><style id=s>.a{ @layer y{ color:red } @layer x{ color:green } } @layer x,y;</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-layer-anonymous",
+   "html": "<!DOCTYPE html><style id=s>.a{ @layer { color:red } color:blue; }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-layer-important",
+   "html": "<!DOCTYPE html><style id=s>.a{ @layer x{ color:red !important } @layer y{color:green !important } color:blue !important }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-container",
+   "html": "<!DOCTYPE html><style id=s>.q{container-type:inline-size;width:200px} .q{ .i{ @container (width>100px){color:red} @container (width>300px){color:blue} } }</style><div class=q><i class=i id=i>x</i></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#i",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-container-decl",
+   "html": "<!DOCTYPE html><style id=s>.q{width:200px; container-type:inline-size} .a{ @container (width>100px){color:red} }</style><div class=q><div class=a id=a>x</div></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-container-self",
+   "html": "<!DOCTYPE html><style id=s>.a{width:200px; container-type:inline-size; @container (width>100px){color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp",
+   "html": "<!DOCTYPE html><style id=s>&{color:red}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "html",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-spec",
+   "html": "<!DOCTYPE html><style id=s>&{color:red} html{color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "html",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-spec2",
+   "html": "<!DOCTYPE html><style id=s>html{color:blue} &{color:red}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "html",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-spec3",
+   "html": "<!DOCTYPE html><style id=s>:root{color:blue} &{color:red}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "html",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-desc",
+   "html": "<!DOCTYPE html><style id=s>& .a{color:red} & > .a{color:green}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-compound",
+   "html": "<!DOCTYPE html><style id=s>&.x{color:red} html&{color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "html",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-is",
+   "html": "<!DOCTYPE html><style id=s>:is(&){color:red}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "html",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-where",
+   "html": "<!DOCTYPE html><style id=s>:where(&) body{color:red}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "body",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-list",
+   "html": "<!DOCTYPE html><style id=s>.a, &{color:red}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "html",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-nested",
+   "html": "<!DOCTYPE html><style id=s>& { .a{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-in-media",
+   "html": "<!DOCTYPE html><style id=s>@media all{&{color:red}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "html",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-in-layer",
+   "html": "<!DOCTYPE html><style id=s>@layer l{&{color:red}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "html",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-in-supports",
+   "html": "<!DOCTYPE html><style id=s>@supports (top:0){& .a{color:red}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-amp-scope-descendant",
+   "html": "<!DOCTYPE html><style id=s>:scope .a{color:red}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-top-leading-combinator",
+   "html": "<!DOCTYPE html><style id=s>> .a{color:red} .a{top:0}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-pseudo-element-self",
+   "html": "<!DOCTYPE html><style id=s>.a::before{content:'x'; &{content:'y'}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "content"
+     ]
+    },
+    {
+     "js": "getComputedStyle(a,'::before').content"
+    }
+   ]
+  },
+  {
+   "name": "style-pseudo-element-child",
+   "html": "<!DOCTYPE html><style id=s>.a{&::before{content:'x'} ::after{content:'y'} :hover{content:'z'}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "content"
+     ]
+    },
+    {
+     "js": "getComputedStyle(a,'::before').content"
+    },
+    {
+     "js": "getComputedStyle(a,'::after').content"
+    }
+   ]
+  },
+  {
+   "name": "style-pseudo-element-amp-after",
+   "html": "<!DOCTYPE html><style id=s>.a::before{ &:hover{content:'x'} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "content"
+     ]
+    },
+    {
+     "js": "getComputedStyle(a,'::before').content"
+    }
+   ]
+  },
+  {
+   "name": "style-pseudo-multi",
+   "html": "<!DOCTYPE html><style id=s>p::before, .a{ &{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#d",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-descendant-universal",
+   "html": "<!DOCTYPE html><style id=s>.a{ *{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#u",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b2",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-type-selector",
+   "html": "<!DOCTYPE html><style id=s>.a{ b{color:red} u b{color:blue} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b2",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-type-selector-compound",
+   "html": "<!DOCTYPE html><style id=s>.a{ i.c{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-id-selector",
+   "html": "<!DOCTYPE html><style id=s>.a{ #b{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-attr-selector",
+   "html": "<!DOCTYPE html><style id=s>.a{ [id=b]{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-pseudo-class",
+   "html": "<!DOCTYPE html><style id=s>.a{ :first-child{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-deep",
+   "html": "<!DOCTYPE html><style id=s>.a{ u{ b{ color:red; &.b{ background-color:blue } } } }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b2",
+     "props": [
+      "color",
+      "background-color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color",
+      "background-color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-deep-5",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b, u{ .b, & b{ & {color:red} } } }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b2",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-important",
+   "html": "<!DOCTYPE html><style id=s>.a{ color:red !important; .b{color:green !important} } #a .b{color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-important-nested-wins",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b{color:green} } .a .b{color:blue !important}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-custom-prop",
+   "html": "<!DOCTYPE html><style id=s>.a{ --x:1; .b{--x:2} } </style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "--x"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "--x"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-custom-prop-top",
+   "html": "<!DOCTYPE html><style id=s>&{--x:1} .a{--y:0;&{--y:1} --y:2} #a.z,b{&{--z:1}} b.b{--z:0} .a{b{--w:1}}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "html",
+     "props": [
+      "--x",
+      "--y",
+      "--z",
+      "--w"
+     ]
+    },
+    {
+     "style": "#a",
+     "props": [
+      "--x",
+      "--y",
+      "--z",
+      "--w"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "--x",
+      "--y",
+      "--z",
+      "--w"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-unknown-prop",
+   "html": "<!DOCTYPE html><style id=s>.a{ foo:bar; color:red; .b{color:green} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-bad-rule-middle",
+   "html": "<!DOCTYPE html><style id=s>.a{ color:red; %{x:y} .b{color:green} top:1px }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-bad-selector-recovery",
+   "html": "<!DOCTYPE html><style id=s>.a{ &:unknown-pseudo{color:red} .b{color:green} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-unclosed",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b{color:green</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-unclosed-after",
+   "html": "<!DOCTYPE html><style id=s>.a{ color:red; .b{color:green}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-semicolon-rule",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b{color:green}; color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-decl-like-rule",
+   "html": "<!DOCTYPE html><style id=s>.a{ b:hover{color:red} color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-decl-like-rule2",
+   "html": "<!DOCTYPE html><style id=s>.a{ div:not(.q){color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-nest-keyword",
+   "html": "<!DOCTYPE html><style id=s>.a{ @nest &{color:red} .b{color:green} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-at-rule-unknown",
+   "html": "<!DOCTYPE html><style id=s>.a{ @unknown x{color:red} color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-bad-media",
+   "html": "<!DOCTYPE html><style id=s>.a{ @media (bad{color:red} color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-list-has-bad",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b, %{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-bad-selector-in-list",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b, :unknown{color:red} } </style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-amp-ident",
+   "html": "<!DOCTYPE html><style id=s>.a{ &b{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-trailing-combinator",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b > {color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-namespace",
+   "html": "<!DOCTYPE html><style id=s>.a{ ||b{color:red} *|b{color:blue} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-nested-import",
+   "html": "<!DOCTYPE html><style id=s>.a{ @import 'x'; color:red }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-nested-keyframes",
+   "html": "<!DOCTYPE html><style id=s>.a{ @keyframes k{from{color:red}} color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-nested-fontface",
+   "html": "<!DOCTYPE html><style id=s>.a{ @font-face{font-family:x} color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-nested-page",
+   "html": "<!DOCTYPE html><style id=s>.a{ @page{margin:0} color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-error-nested-charset",
+   "html": "<!DOCTYPE html><style id=s>.a{ @charset 'x'; color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-no-ancestor-amp",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b &{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-nested-in-where",
+   "html": "<!DOCTYPE html><style id=s>:where(.a){ .b{color:red} } .b{color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-nested-in-is-spec",
+   "html": "<!DOCTYPE html><style id=s>:is(.a, #zz){ .b{color:red} } #a .b{color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-nested-in-not",
+   "html": "<!DOCTYPE html><style id=s>.a:not(.zz){ .b{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b3",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-nested-after-pseudo",
+   "html": "<!DOCTYPE html><style id=s>.b:hover{ & {color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-element-nested-decl-and-rule",
+   "html": "<!DOCTYPE html><style id=s>.a{ color:red; .b{color:green} color:blue; .c{color:green} color:orange }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-uppercase-at",
+   "html": "<!DOCTYPE html><style id=s>.a{ @MEDIA all{color:red} @Supports (top:0){.b{color:green}} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-nth-of-amp",
+   "html": "<!DOCTYPE html><style id=s>.a{ > :nth-child(1 of &, b){color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-nth-last",
+   "html": "<!DOCTYPE html><style id=s>.b{ + :nth-last-child(2){color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-stray-brace",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b{color:red} }} .c{color:green}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-after-important",
+   "html": "<!DOCTYPE html><style id=s>.a{ color:red !important; .b{color:blue} color:green }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-html-body",
+   "html": "<!DOCTYPE html><style id=s>html{ body{ & > div{color:red} } }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#z",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-selector-list-mixed",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b, + .z, ~ .z, > i{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#c",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#z",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b2",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-amp-in-slotted-or-host",
+   "html": "<!DOCTYPE html><style id=s>.a{ :is(.b, &.x) > &{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-first-line",
+   "html": "<!DOCTYPE html><style id=s>.d{ &::first-line{color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#d",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "js": "getComputedStyle(d,'::first-line').color"
+    }
+   ]
+  },
+  {
+   "name": "style-extra-marker-selection",
+   "html": "<!DOCTYPE html><style id=s>p{ &::selection{color:red} ::marker{color:blue} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#d",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "js": "getComputedStyle(d,'::selection').color"
+    },
+    {
+     "js": "getComputedStyle(d,'::marker').color"
+    }
+   ]
+  },
+  {
+   "name": "style-extra-has-in-has",
+   "html": "<!DOCTYPE html><style id=s>.a:has(.b){ &:has(&){color:red} :is(&) &{color:blue} } .a:has(b){ > :has(&){color:green} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-has-in-has2",
+   "html": "<!DOCTYPE html><style id=s>.z:has(.q){ .a:has(&){color:red} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-first-line-control",
+   "html": "<!DOCTYPE html><style id=s>.d::first-line{color:red}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#d",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "js": "getComputedStyle(d,'::first-line').color"
+    }
+   ]
+  },
+  {
+   "name": "style-extra-selection-control",
+   "html": "<!DOCTYPE html><style id=s>p::selection{color:red} p::marker{color:blue}</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#d",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "js": "getComputedStyle(d,'::selection').color"
+    },
+    {
+     "js": "getComputedStyle(d,'::marker').color"
+    }
+   ]
+  },
+  {
+   "name": "style-extra-empty-nested-between",
+   "html": "<!DOCTYPE html><style id=s>.a{ color:red; .nothing{} color:blue; .b{} }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-vendor-pseudo",
+   "html": "<!DOCTYPE html><style id=s>.a{ &::-webkit-scrollbar{width:0} color:red }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-custom-ident-decl",
+   "html": "<!DOCTYPE html><style id=s>.a{ --x:1; --y: { a:b } ; color:red }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "--x",
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-decl-semicolon-less",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b{color:red} color:blue }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style-extra-url-in-decl",
+   "html": "<!DOCTYPE html><style id=s>.a{ background:url(a.png); .b{top:0} left:0 }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#a",
+     "props": [
+      "left",
+      "top"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "dynamic-changes",
+   "html": "<!DOCTYPE html><style id=s>.a{ color:rgb(1,1,1); & .b{color:rgb(2,2,2)} &.on{ .b{color:rgb(3,3,3)} } @media (min-width:1px){&.wide{color:rgb(4,4,4)}} }</style><div id=a class=a><b class=b id=b></b><u id=u><b id=b2></b></u></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "getComputedStyle(b).color"
+    },
+    {
+     "js": "j(()=>{a.classList.add('on');return getComputedStyle(b).color})"
+    },
+    {
+     "js": "j(()=>{s.sheet.cssRules[0].selectorText='.none';return [getComputedStyle(b).color,getComputedStyle(a).color]})"
+    },
+    {
+     "js": "j(()=>{s.sheet.cssRules[0].selectorText='#a';return [getComputedStyle(b).color,getComputedStyle(a).color]})"
+    },
+    {
+     "js": "j(()=>{s.sheet.cssRules[0].insertRule('color:purple !important',3);return getComputedStyle(a).color})"
+    },
+    {
+     "js": "j(()=>{s.sheet.cssRules[0].cssRules[3].style.setProperty('color','navy','important');return getComputedStyle(a).color})"
+    },
+    {
+     "js": "j(()=>{s.sheet.cssRules[0].deleteRule(3);return getComputedStyle(a).color})"
+    },
+    {
+     "js": "j(()=>{s.sheet.cssRules[0].cssRules[0].selectorText='& u';return [getComputedStyle(b).color,getComputedStyle(document.getElementById('b2')).color]})"
+    },
+    {
+     "js": "j(()=>{s.sheet.cssRules[0].cssRules[0].style.color='teal';return getComputedStyle(document.getElementById('b2')).color})"
+    },
+    {
+     "js": "j(()=>{s.sheet.cssRules[0].cssRules[0].style.cssText='';return getComputedStyle(document.getElementById('b2')).color})"
+    },
+    {
+     "js": "j(()=>{s.sheet.deleteRule(0);return [getComputedStyle(a).color,s.sheet.cssRules.length]})"
+    },
+    {
+     "js": "j(()=>{s.sheet.insertRule('.a{ & .b{color:maroon} }',0);return getComputedStyle(b).color})"
+    },
+    {
+     "js": "j(()=>{const m=s.sheet.cssRules[0].cssRules[0];return m.constructor.name})"
+    },
+    {
+     "js": "j(()=>{s.disabled=true;return getComputedStyle(b).color})"
+    },
+    {
+     "js": "j(()=>{s.disabled=false;return getComputedStyle(b).color})"
+    },
+    {
+     "js": "j(()=>{s.textContent='.a{.b{color:olive}}';return getComputedStyle(b).color})"
+    },
+    {
+     "js": "j(()=>{const r=s.sheet.cssRules[0];r.cssRules[0].style.setProperty('color','red');s.sheet.deleteRule(0);return [r.cssRules.length, r.selectorText]})"
+    }
+   ]
+  },
+  {
+   "name": "live-rule-lists",
+   "html": "<!DOCTYPE html><style id=s>.a{.b{top:0}}  @media all{.a{@media (min-width:1px){.b{top:0}} color:red}} .a{@layer x{.b{top:0}} left:0} .a{@container (width>1px){top:0}} .a{@supports (top:0){top:0}}</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}var R=s.sheet.cssRules[0];</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "j(()=>R.cssRules===R.cssRules)"
+    },
+    {
+     "js": "j(()=>{const l=R.cssRules;R.insertRule('.n{top:0}',0);return l.length})"
+    },
+    {
+     "js": "j(()=>R.cssRules[0]===R.cssRules[0])"
+    },
+    {
+     "js": "j(()=>{const x=R.cssRules[0];R.deleteRule(0);return [x.parentRule===R, x.selectorText]})"
+    },
+    {
+     "js": "j(()=>{const g=s.sheet.cssRules[1];return [g.constructor.name,g.cssRules.length,g.cssRules[0].constructor.name,g.cssRules[0].cssRules.length]})"
+    },
+    {
+     "js": "j(()=>{const g=s.sheet.cssRules[1];return g.cssRules[0].parentRule===g})"
+    },
+    {
+     "js": "j(()=>s.sheet.cssRules[1].cssRules[0].cssRules[0].constructor.name)"
+    },
+    {
+     "js": "j(()=>[...s.sheet.cssRules[1].cssRules[0].cssRules].map(r=>r.cssText))"
+    },
+    {
+     "js": "j(()=>s.sheet.cssRules[1].cssText)"
+    },
+    {
+     "js": "j(()=>{const m=s.sheet.cssRules[1].cssRules[0];return [m.conditionText,m.constructor.name]})"
+    },
+    {
+     "js": "j(()=>s.sheet.cssRules[2].cssRules.length)"
+    },
+    {
+     "js": "j(()=>s.sheet.cssRules[2].cssRules[0].cssRules[0].constructor.name)"
+    },
+    {
+     "js": "j(()=>s.sheet.cssRules[2].cssText)"
+    },
+    {
+     "js": "j(()=>s.sheet.cssRules[3].cssText)"
+    },
+    {
+     "js": "j(()=>s.sheet.cssRules[4].cssText)"
+    }
+   ]
+  },
+  {
+   "name": "ser-01",
+   "html": "<!DOCTYPE html><style id=s>.a{ &:hover, & .b, .c &, & > &, .d{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-02",
+   "html": "<!DOCTYPE html><style id=s>.a{ > .b{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-03",
+   "html": "<!DOCTYPE html><style id=s>.a{ + .b{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-04",
+   "html": "<!DOCTYPE html><style id=s>.a{ ~ .b{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-05",
+   "html": "<!DOCTYPE html><style id=s>.a{ > & .b{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-06",
+   "html": "<!DOCTYPE html><style id=s>.a{ & {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-07",
+   "html": "<!DOCTYPE html><style id=s>.a{ &, & {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-08",
+   "html": "<!DOCTYPE html><style id=s>.a{ :is(&, .b) {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-09",
+   "html": "<!DOCTYPE html><style id=s>.a{ :not(&) {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-10",
+   "html": "<!DOCTYPE html><style id=s>.a{ :has(> &) {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-11",
+   "html": "<!DOCTYPE html><style id=s>.a{ :has(&) {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-12",
+   "html": "<!DOCTYPE html><style id=s>.a{ :nth-child(2 of &) {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-13",
+   "html": "<!DOCTYPE html><style id=s>.a{ div &, div& {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-14",
+   "html": "<!DOCTYPE html><style id=s>.a{ &.b {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-15",
+   "html": "<!DOCTYPE html><style id=s>.a{ & .b &{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-16",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b{ & .c{top:0} } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-17",
+   "html": "<!DOCTYPE html><style id=s>.a{ [data-x]& {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-18",
+   "html": "<!DOCTYPE html><style id=s>.a{ &[data-x] {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-19",
+   "html": "<!DOCTYPE html><style id=s>.a{ &::before {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-20",
+   "html": "<!DOCTYPE html><style id=s>.a{ &:hover::after {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-21",
+   "html": "<!DOCTYPE html><style id=s>.a{ ::before {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-22",
+   "html": "<!DOCTYPE html><style id=s>.a{ :hover {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-23",
+   "html": "<!DOCTYPE html><style id=s>.a{ \\.b {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-24",
+   "html": "<!DOCTYPE html><style id=s>.a{ & \\.b {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-25",
+   "html": "<!DOCTYPE html><style id=s>.a{  .b   >   .c  {top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-26",
+   "html": "<!DOCTYPE html><style id=s>.a{ .b>.c{top:0} .d+.e{top:0} .f~.g{top:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-27",
+   "html": "<!DOCTYPE html><style id=s>.a{ top:0; .b{top:0} left:0; &{right:0} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-28",
+   "html": "<!DOCTYPE html><style id=s>.a { @media  (min-width : 1px) { top : 0 } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-29",
+   "html": "<!DOCTYPE html><style id=s>.a { @media  (min-width : 1px) { top : 0 ; .b{top:1px} } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-30",
+   "html": "<!DOCTYPE html><style id=s>.a { @layer   x   { top : 0 } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-31",
+   "html": "<!DOCTYPE html><style id=s>.a { @layer   { top : 0 } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-32",
+   "html": "<!DOCTYPE html><style id=s>.a { @supports   (top:0)   { top : 0 } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-33",
+   "html": "<!DOCTYPE html><style id=s>.a { @container   (width>1px)   { top : 0 } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-34",
+   "html": "<!DOCTYPE html><style id=s>.a { @container n  (width>1px)   { top : 0 } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-35",
+   "html": "<!DOCTYPE html><style id=s>@media all{ .a{ .b{top:0} } }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "ser-36",
+   "html": "<!DOCTYPE html><style id=s>.a{ top:0 !important; .b{left:0 !important} }</style><div id=a class=a><b class=b></b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "dump()"
+    }
+   ]
+  },
+  {
+   "name": "selector-api",
+   "html": "<!DOCTYPE html><style id=s></style><div id=a class=a><p id=p class=p><i id=i>x</i></p><p id=q></p></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "js": "j(()=>a.querySelector('& p').id)"
+    },
+    {
+     "js": "j(()=>a.querySelectorAll('& p, & i').length)"
+    },
+    {
+     "js": "j(()=>a.querySelectorAll('& > p').length)"
+    },
+    {
+     "js": "j(()=>a.querySelectorAll('> p').length)"
+    },
+    {
+     "js": "j(()=>a.querySelector('p &'))"
+    },
+    {
+     "js": "j(()=>document.querySelector('p &'))"
+    },
+    {
+     "js": "j(()=>document.querySelector('& p'))"
+    },
+    {
+     "js": "j(()=>document.querySelector('&'))"
+    },
+    {
+     "js": "j(()=>document.querySelector('&#a'))"
+    },
+    {
+     "js": "j(()=>document.querySelector('& #a'))"
+    },
+    {
+     "js": "j(()=>document.querySelectorAll('& *').length)"
+    },
+    {
+     "js": "j(()=>a.matches('&'))"
+    },
+    {
+     "js": "j(()=>a.matches('&.a'))"
+    },
+    {
+     "js": "j(()=>a.matches('& p'))"
+    },
+    {
+     "js": "j(()=>p.matches('& p'))"
+    },
+    {
+     "js": "j(()=>p.matches('.a &'))"
+    },
+    {
+     "js": "j(()=>p.matches(':scope'))"
+    },
+    {
+     "js": "j(()=>p.closest('& p'))"
+    },
+    {
+     "js": "j(()=>i.closest('& p')?.id)"
+    },
+    {
+     "js": "j(()=>i.closest('&')?.id)"
+    },
+    {
+     "js": "j(()=>i.closest('p, &')?.id)"
+    },
+    {
+     "js": "j(()=>a.querySelector(':scope p').id)"
+    },
+    {
+     "js": "j(()=>a.querySelector('&:is(.a, .b) p').id)"
+    },
+    {
+     "js": "j(()=>a.querySelector(':is(&) p').id)"
+    },
+    {
+     "js": "j(()=>a.querySelector(':not(&)')?.id)"
+    },
+    {
+     "js": "j(()=>a.querySelector(':not(&) i')?.id)"
+    },
+    {
+     "js": "j(()=>a.querySelector('& & p'))"
+    },
+    {
+     "js": "j(()=>a.querySelector('&&'))"
+    },
+    {
+     "js": "j(()=>a.matches('&&'))"
+    },
+    {
+     "js": "j(()=>a.matches(':is(&)&'))"
+    },
+    {
+     "js": "j(()=>document.querySelector('> p'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(&)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(& p)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(p &)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(&p)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(& >)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(> p)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(+ p)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(:is(&))'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(:has(&))'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(& ::before)'))"
+    },
+    {
+     "js": "j(()=>CSS.supports('selector(&::before)'))"
+    },
+    {
+     "js": "j(()=>{const d=document.createElement('div');d.innerHTML='<p>x</p>';return d.querySelector('& p')?.tagName})"
+    },
+    {
+     "js": "j(()=>{const d=document.createElement('div');d.innerHTML='<p>x</p>';return d.querySelector('&')})"
+    },
+    {
+     "js": "j(()=>document.documentElement.matches('&'))"
+    },
+    {
+     "js": "j(()=>document.body.querySelector('&'))"
+    }
+   ]
+  },
+  {
+   "name": "nested-specificity-ladder",
+   "html": "<!DOCTYPE html><style id=s>#z1,.q{ & b{color:red} } .a.a.a b{color:blue} .z .b{color:green} .a{ :where(&) b{color:orange} } u b{color:purple} .a{ u{ & b{color:brown} } }</style><div id=a class='a x'><b class=b id=b>b</b><i class=c id=c>c</i><p class=d id=d>d</p><u id=u><b class=b id=b2>b</b></u></div><div id=z class=z><b class=b id=b3>b</b></div><script>function dump(){var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??x.name??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);var c;try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\\n')}catch(e){c=String(e)}return r.join('\\n')+'\\n'+c}function j(f){try{return String(f())}catch(e){return e.name}}</script>",
+   "javascript": true,
+   "measure": [
+    {
+     "style": "#b",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b2",
+     "props": [
+      "color"
+     ]
+    },
+    {
+     "style": "#b3",
+     "props": [
+      "color"
+     ]
+    }
+   ]
+  }
+ ]
+}
