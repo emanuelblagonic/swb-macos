@@ -10,6 +10,7 @@
 //! Unknown and unsupported properties are dropped (logged at trace level:
 //! real pages have hundreds of them).
 
+pub(crate) mod border_image;
 pub(crate) mod clip_path;
 pub(crate) mod compute;
 pub(crate) mod effects;
@@ -1761,7 +1762,9 @@ mod tests {
         ));
         let (ok, out) = parse("border", "var(--b) solid");
         assert!(ok);
-        assert_eq!(out.len(), 12);
+        // The 12 longhands of the edges and the 5 of `border-image`, which `border` resets
+        // (M28 step 6).
+        assert_eq!(out.len(), 17);
         assert!(
             matches!(&out[0], PropertyDeclaration::WithVariables(LonghandId::BorderTopWidth, u) if u.property == PropertyId::Shorthand(ShorthandId::Border))
         );

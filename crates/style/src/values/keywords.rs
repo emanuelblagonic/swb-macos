@@ -1309,6 +1309,17 @@ keyword_enum! {
 }
 
 keyword_enum! {
+    /// One axis of `border-image-repeat` (CSS Backgrounds 3 §6.4).
+    BorderImageRepeat {
+        Stretch = "stretch",
+        Repeat = "repeat",
+        Round = "round",
+        Space = "space",
+    }
+    default Stretch
+}
+
+keyword_enum! {
     /// `print-color-adjust` (CSS Color Adjust 1 §2.1): no effect, swb does not print.
     PrintColorAdjust {
         Economy = "economy",

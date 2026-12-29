@@ -92,6 +92,7 @@ use crate::svg::{FrameBudget, VectorCache};
 mod backdrop;
 mod blend;
 mod border;
+mod border_image;
 mod cache;
 mod composite;
 mod composited;
@@ -626,6 +627,11 @@ impl Rasterizer<'_> {
                     self.nearest_images = false;
                 }
             }
+            DisplayItem::BorderImage {
+                image,
+                pixelated,
+                current_color,
+            } => self.border_image(image, *pixelated, *current_color, images),
             DisplayItem::LinearGradient {
                 rect,
                 tile,

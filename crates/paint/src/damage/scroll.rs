@@ -36,6 +36,8 @@
 //!     that the rasterizer builds in device px (dashed borders, the marks of
 //!     controls), transforms that are not translations (their layer is
 //!     resampled), masks and frames;
+//!   - a border image is damage: the scales of its parts and the starts of their copies are
+//!     fractions of a pixel;
 //!   - radial and conic gradients compute each pixel from the distance to
 //!     the gradient's origin: they move if the origin moves exactly and the
 //!     viewport does not cut them.
@@ -827,9 +829,13 @@ impl Walk<'_> {
                         .path_origins(&state, transform)
                         .is_some_and(|[old, new]| scrolled.exact(old, new))
             }
+            // The nine parts of a border image have scales of their own (the size of the snapped
+            // area over the slice) and their copies start at fractions of a pixel, so their
+            // samples are not those of a power of two scale (ADR 0077 section 10).
             // The document of a frame can draw anything; the rasterizer
             // strokes and fills the marks of controls in device px.
-            DisplayItem::Frame { .. }
+            DisplayItem::BorderImage { .. }
+            | DisplayItem::Frame { .. }
             | DisplayItem::Polyline { .. }
             | DisplayItem::Polygon { .. } => false,
             _ => !cut,

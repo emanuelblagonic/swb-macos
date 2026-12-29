@@ -997,7 +997,7 @@ does and started on top of step 1's patch.
    (`style/src/properties/rare.rs`, `ids.rs`, `values/keywords.rs`,
    `counters.rs`, `content.rs`, `paint/src/background.rs`,
    `scroll_indicator.rs`, `layout/src/inline/lines.rs`, the caret).
-6. Works item 6, `implementer`. Fork: e03fbc72
+6. Works item 6 (done, results below), `implementer`. Fork: e03fbc72
    (`style/src/properties/border_image.rs`, `values/border_image.rs`,
    `paint/src/border_image.rs`, `raster/border_image.rs`,
    `engine/tests/border_image.rs` with its data).
@@ -1151,6 +1151,22 @@ does and started on top of step 1's patch.
   bounded; backlog).
 - Review: no must-fix. Fixed: a probe case for the language table,
   paint-only tests, an exhaustive match, a line-clamp probe case.
+
+### M28 step 6: results (2026-12-29)
+
+- `border-image` and `-webkit-border-image` (ADR 0077 section 10): the
+  five longhands in the rare records, one display item of nine parts with
+  the four repeat modes, images and gradients; copies counted only in the
+  visible part (a part with more than 1,024 is stretched). A border image
+  is damage after a scroll that moves pixels; the scroll oracle stays
+  exact.
+- `border-image.json`: 145 cases (131 pixel cases), departures for the
+  missing interpolation, wrapped inline boxes (one image per fragment), a
+  fractional percentage slice with `round` and a few texts. No page
+  fixture changes. Five hostile cases: at most 0.3 s.
+- Review: one must-fix (a lost match arm from my rebase onto step 5's fix
+  round; the stacked tree did not compile); fixed, with a departure
+  reason and references.
 
 ## M29: multi-column layout (planned)
 
@@ -2030,10 +2046,22 @@ findings to the area where they belong.
   follows the Exif orientation (M26 step 8b, probe case `bm-exif`); the `image-orientation` property is not parsed
   (Chromium 148 ignores `none` for `<img>` and backgrounds, so the output is the
   same; since M26 step 1 `getComputedStyle` gives the set keyword); AVIF `irot` and `imir` were not
-  measured. `border-image` paints nothing (M28 takes the fork's version).
+  measured. `border-image` follows the Exif orientation of its JPEG as Chromium 148 does
+  (M28 step 6, the `px-exif-o1` to `px-exif-o8` cases of `tools/probes/border-image.json`).
 
 #### Borders, outlines and shadows
 
+- `border-image` (M28 step 6, ADR 0077 section 10): an inline box that wraps draws one whole
+  image around each line fragment where Chromium cuts one image over the fragments
+  (`box-decoration-break: slice`; `clone` is not supported at all); no interpolation of the slice,
+  the widths and the outsets, no cross-fade of the source; a slice of `33.3% 16.7%` with `round`
+  gives copies of another size (`px-slice-percent-fractional`); `-webkit-border-image` is an
+  alias of `border-image` in `element.style` (the text of `cssText`); `-webkit-mask-box-image`
+  and its longhands are not known (Chromium 148 has them and not `mask-border`).
+- `<image>` forms of `border-image-source` and the other properties: `-webkit-gradient()`,
+  the prefixed linear and radial gradients (Chromium draws them and keeps the prefix), the computed
+  text of `image-set()` (a `url()` in swb) and of `currentcolor` in a gradient, an empty `url()`,
+  `paint()`. (M28 step 6, the rows of `g-source-forms`)
 - Under a page scale: interpolated border widths and `outline-offset`
   snap with the rule of scale 1 (the interpolation has no scale; equal end
   values are kept); `outline-offset: -0.75px` at 0.667 (-0.5 device px)
@@ -6724,8 +6752,9 @@ findings to the area where they belong.
     check` while two agents built, 3 of 3 alone; M27 step 3 the same, 10 of
     10 alone: it fails only beside the other test binaries; M27 step 5 the
     same, 3 of 3 alone; M27 step 6 the same, 3 of 3 alone; M27 step 7 the
-    same, 3 of 3 alone. It failed in 5 of the 7 full checks of M27 and once
-    before: since step 2 the 28
+    same, 3 of 3 alone; M28 step 6 the same, 3 of 3 alone. It failed in 5
+    of the 7 full checks of M27, in 1 of the 8 of M28 so far, and once
+    before: since M27 step 2 the 28
     WebSocket tests with real sockets run in the same test binary (not
     verified as the cause); the test asserts the bytes of three cache
     blocks after a close at 200,000 bytes, and a wait for the third block
@@ -6898,6 +6927,13 @@ findings to the area where they belong.
   `Open::new` has a side effect that its name hides; `walk_lists` takes a
   tuple parameter; the unit test of `Covered` does not reach the path of
   more than 64 rectangles (`on_grid`).
+- `border-image` (M28 step 6 review): it is not in the `PAINT` table of
+  `style/src/paint.rs`, so a change of a border image lays out again
+  (correct, only a cost); the `border` shorthand resets the four other
+  longhands of a border image with a copy of `RareStyle` each time
+  (`properties/rare.rs`, `apply`): an early return when the value equals the
+  current one would avoid it; the test picks the gradient tolerance by the
+  case name (`grad`, `exif`), a field of the probe case would be clearer.
 - The AVIF container reader (`paint/src/avif/container.rs`) and the MSE box
   reader (`media/src/mse/boxes.rs`) both read ISO BMFF box headers and walk
   child boxes. They cannot share code now: `swb-paint` does not depend on

@@ -1,6 +1,7 @@
 //! Value types for CSS properties: specified values (as parsed) and computed
 //! values (as stored in [`crate::ComputedStyle`]).
 
+mod border_image;
 mod color;
 pub(crate) mod color_mix;
 mod effects;
@@ -20,6 +21,7 @@ mod transform;
 
 use std::sync::Arc;
 
+pub use border_image::{BorderImageSide, BorderImageSlice, SliceEdge};
 pub use color::{Color, Rgba};
 pub(crate) use color::{named_color, system_color};
 pub use conic::{ConicGradient, ConicItem, ConicPosition};

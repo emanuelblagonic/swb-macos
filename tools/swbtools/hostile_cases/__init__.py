@@ -98,6 +98,7 @@ MODULES = (
     "aspect_ratio",
     "css_small_properties",
     "scroll_shift",
+    "border_image",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

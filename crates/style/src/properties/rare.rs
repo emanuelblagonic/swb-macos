@@ -20,16 +20,19 @@ use std::sync::{Arc, LazyLock};
 
 use swb_css::{ComponentValue, ParseError, Parser};
 
+use super::border_image;
 use super::compute::ComputeContext;
 use super::ids::{LonghandId, LonghandValue};
 use super::longhand::{keyword, list};
 use crate::ComputedStyle;
+use crate::cssom::resolved::image_text;
 use crate::parse::color::parse_color;
 use crate::parse::{ParseResult, ParserContext, parse_integer};
 use crate::values::{
-    BreakBetween, BreakInside, Color, FontOpticalSizing, ForcedColorAdjust, LengthContext,
-    MixBlendMode, PaintOrder, PrintColorAdjust, Quotes, ScrollbarGutter, TextAlignLast,
-    TextRendering,
+    BorderImageRepeat, BorderImageSide, BorderImageSlice, BreakBetween, BreakInside, Color,
+    FontOpticalSizing, ForcedColorAdjust, Image, LengthContext, MixBlendMode, PaintOrder,
+    PrintColorAdjust, Quotes, ScrollbarGutter, SliceEdge, SpecifiedLengthPercentage as Lp,
+    TextAlignLast, TextRendering,
 };
 
 /// The largest value of `orphans` and `widows` that the computed value keeps (Chromium 148
@@ -39,6 +42,16 @@ const MAX_LINES: i32 = 32767;
 /// The computed values of the not inherited properties of this module.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RareStyle {
+    /// `border-image-source`; `None` is `none`.
+    pub border_image_source: Option<Image>,
+    /// `border-image-slice`.
+    pub border_image_slice: BorderImageSlice,
+    /// `border-image-width`: top, right, bottom, left.
+    pub border_image_width: [BorderImageSide; 4],
+    /// `border-image-outset`: top, right, bottom, left.
+    pub border_image_outset: [BorderImageSide; 4],
+    /// `border-image-repeat`: horizontal, vertical.
+    pub border_image_repeat: [BorderImageRepeat; 2],
     /// `background-blend-mode`: a value per layer of the background, from the top. The list
     /// repeats or is cut to the layers (`getComputedStyle` shows it so).
     pub background_blend_mode: Arc<[MixBlendMode]>,
@@ -54,7 +67,13 @@ pub struct RareStyle {
 
 impl Default for RareStyle {
     fn default() -> Self {
+        let sides = |n| [(); 4].map(|()| BorderImageSide::Number(n));
         RareStyle {
+            border_image_source: None,
+            border_image_slice: BorderImageSlice::default(),
+            border_image_width: sides(1.0),
+            border_image_outset: sides(0.0),
+            border_image_repeat: [BorderImageRepeat::Stretch; 2],
             background_blend_mode: Arc::from([MixBlendMode::Normal]),
             scrollbar_gutter: ScrollbarGutter::default(),
             break_before: BreakBetween::default(),
@@ -149,11 +168,16 @@ pub(crate) fn update<R: Record>(slot: &mut Option<Arc<R>>, f: impl FnOnce(&mut R
 pub(crate) fn parse_longhand(
     id: LonghandId,
     p: &mut Parser<'_>,
-    _cx: &ParserContext,
+    cx: &ParserContext,
 ) -> ParseResult<LonghandValue> {
     use LonghandId as L;
     use LonghandValue as V;
     Ok(match id {
+        L::BorderImageSource => V::BorderImageSource(border_image::parse_source(p, cx)?),
+        L::BorderImageSlice => V::BorderImageSlice(border_image::parse_slice(p)?),
+        L::BorderImageWidth => V::BorderImageWidth(border_image::parse_width(p)?),
+        L::BorderImageOutset => V::BorderImageOutset(border_image::parse_outset(p)?),
+        L::BorderImageRepeat => V::BorderImageRepeat(border_image::parse_repeat(p)?),
         L::BackgroundBlendMode => V::BackgroundBlendMode(list(p, |p| {
             match keyword(p, MixBlendMode::from_ident)? {
                 // `plus-lighter` is a value of `mix-blend-mode` only (Chromium 148).
@@ -183,12 +207,25 @@ pub(crate) fn parse_longhand(
 }
 
 /// Stores the computed value of `value` in `s` (`apply` of `compute.rs`).
-pub(crate) fn apply(value: &LonghandValue, _cx: &ComputeContext<'_>, s: &mut ComputedStyle) {
+pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut ComputedStyle) {
     use LonghandValue as V;
     if apply_inherited(value, s) {
         return;
     }
+    // Each `border` declaration resets the border image: most boxes have nothing to reset.
+    if matches!(value, V::BorderImageSource(None)) && s.rare().border_image_source.is_none() {
+        return;
+    }
+    let sides =
+        |v: &border_image::Sides<Lp>| v.each_ref().map(|s| s.map(|l| l.compute(&cx.lengths)));
     update(&mut s.rare, |r| match value {
+        V::BorderImageSource(v) => {
+            r.border_image_source = v.as_ref().map(|i| i.compute(&cx.lengths));
+        }
+        V::BorderImageSlice(v) => r.border_image_slice = rounded_slice(*v),
+        V::BorderImageWidth(v) => r.border_image_width = sides(v),
+        V::BorderImageOutset(v) => r.border_image_outset = sides(v),
+        V::BorderImageRepeat(v) => r.border_image_repeat = *v,
         V::BackgroundBlendMode(v) => r.background_blend_mode = Arc::clone(v),
         V::ScrollbarGutter(v) => r.scrollbar_gutter = *v,
         V::BreakBefore(v) => r.break_before = *v,
@@ -242,6 +279,21 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
     let (r, i) = (s.rare(), s.rare_inherited());
     let color = |c: Color| c.resolved_text(s.color);
     Some(match id {
+        L::BorderImageSource => r
+            .border_image_source
+            .as_ref()
+            .map_or_else(|| "none".to_owned(), image_text),
+        L::BorderImageSlice => border_image::slice_text(&r.border_image_slice),
+        L::BorderImageWidth => border_image::side_text(&r.border_image_width),
+        L::BorderImageOutset => border_image::side_text(&r.border_image_outset),
+        L::BorderImageRepeat => {
+            let [horizontal, vertical] = r.border_image_repeat;
+            if horizontal == vertical {
+                horizontal.as_str().to_owned()
+            } else {
+                format!("{} {}", horizontal.as_str(), vertical.as_str())
+            }
+        }
         L::BackgroundBlendMode => {
             let modes: Vec<_> = r.background_blend_mode.iter().map(|m| m.as_str()).collect();
             modes.join(", ")
@@ -447,6 +499,17 @@ fn quotes_text(v: &Quotes) -> String {
             out
         }
     }
+}
+
+/// The computed slice: a number is a whole number of px, rounded half up (Chromium 148 writes
+/// `1` for `.5`, `2` for `1.5` and `0` for `1e-9`).
+fn rounded_slice(mut slice: BorderImageSlice) -> BorderImageSlice {
+    for edge in &mut slice.edges {
+        if let SliceEdge::Number(n) = edge {
+            *n = (*n + 0.5).floor();
+        }
+    }
+    slice
 }
 
 /// `<integer [1,∞]>`.

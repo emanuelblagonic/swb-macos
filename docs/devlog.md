@@ -4,6 +4,16 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 step 6, `border-image`
+
+- `border-image` from the fork's e03fbc72 (ADR 0077 section 10), with the
+  values of Chromium 148 (the full text form, slices that round half up).
+- Learned: stacking a step on the code of a step whose fix round is still
+  open breaks when the fix round changes the same lines: step 5's fix made
+  a `match` exhaustive, and step 6 added five variants against the old
+  catch-all. The review found it; a step that adds properties should
+  start on the fixed tree of the step before.
+
 ## 2026-12-29: M28 step 5, rare records and small properties
 
 - The properties that few elements set live in two shared records behind

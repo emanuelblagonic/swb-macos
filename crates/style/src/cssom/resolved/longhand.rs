@@ -678,7 +678,7 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         },
         "color-scheme" => s.color_scheme.as_deref().unwrap_or("normal").to_owned(),
         // Without a box Chromium gives `none`.
-        "transform" | "border-image-source" => "none".to_owned(),
+        "transform" => "none".to_owned(),
         "transform-origin" => format!(
             "{} {}",
             lp(&s.transform_origin.x),
@@ -958,10 +958,6 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
                 .as_ref()
                 .map_or_else(|| "auto".to_owned(), lp)
         }),
-        "border-image-slice" => "100%".to_owned(),
-        "border-image-width" => "1".to_owned(),
-        "border-image-outset" => "0".to_owned(),
-        "border-image-repeat" => "stretch".to_owned(),
         // The list repeats or is cut to the number of layers, as for the other background
         // longhands.
         "background-blend-mode" => layers(
@@ -1187,7 +1183,7 @@ fn stop_text(color: Color, stop: Option<&LengthPercentage>) -> String {
     }
 }
 
-pub(super) fn image(i: &Image) -> String {
+pub(crate) fn image(i: &Image) -> String {
     match i {
         Image::Url(u) => url(u),
         Image::LinearGradient(g) => {

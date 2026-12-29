@@ -58,6 +58,15 @@ pub(crate) fn serialize_longhand(ser: Ser, tokens: &[ComponentValue]) -> String 
         Ser::AspectRatio => aspect_ratio(tokens),
         Ser::Counter(default) => counter(tokens, default),
         Ser::FontFeatures => per_layer(tokens, font_feature),
+        Ser::BorderImageSides => {
+            let mut w = words(tokens, Style::PLAIN);
+            let count = w.len();
+            w.retain(|w| w != "fill");
+            let fill = w.len() < count;
+            let side = |i: usize| w.get(i).or(w.get(i / 3)).or(w.first()).map_or("", |s| s);
+            let text = super::shorthand::sides(&[side(0), side(1), side(2), side(3)]);
+            if fill { format!("{text} fill") } else { text }
+        }
         Ser::Radius => {
             let w = words(tokens, Style::LENGTH);
             match w.as_slice() {

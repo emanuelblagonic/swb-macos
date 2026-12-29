@@ -1,11 +1,12 @@
 # ADR 0077: The second set of CSS properties
 
-- Status: accepted (M28 step 4: section 1; step 5: sections 2 to 9; later steps add their sections)
+- Status: accepted (M28 step 4: section 1; step 5: sections 2 to 9; step 6: section 10; later steps add their sections)
 - Date: 2026-12-29
 - Applies to: `crates/layout/src/aspect.rs`, `block.rs`, `control.rs`, `flex.rs`, `grid/mod.rs`,
   `positioned.rs` (section 1); `crates/style/src/properties/rare.rs`, `values/quotes.rs`,
   `counters.rs`, `crates/layout/src/inline/lines.rs`, `crates/paint/src/display_list/builder.rs`,
-  `scroll_indicator.rs` (sections 2 to 9)
+  `scroll_indicator.rs` (sections 2 to 9); `crates/style/src/properties/border_image.rs`,
+  `values/border_image.rs`, `crates/paint/src/border_image.rs`, `raster/border_image.rs` (section 10)
 - Source of the design: the swb-macos fork (CONTRIBUTORS.md), commit `dc4c69c2` (the layout part),
   as at `71049cec`. The values are those of Chromium 148 on Linux, not the fork's (Chrome 159 on
   macOS).
@@ -217,6 +218,69 @@ the document, so we accept it. A side table with the level and the language of e
 the counter pass writes and the content of the pseudo-element reads, would keep the pseudo
 styles shared; it changes the box construction, so it stays a backlog item.
 
+### 10. `border-image` (step 6)
+
+The values come from `tools/probes/border-image.json` (145 cases, three equal runs in Chromium
+148). 14 cases are grammar: the five longhands, `border-image` and `-webkit-border-image`, the
+rows where `border` resets them, units, inheritance, interpolation, `mask-border` and
+`-webkit-mask-box-image`. 131 cases are pixels: boxes with a border image of a 30 x 30 px picture
+(nine cells, two-colored edges), of gradients, of an SVG and of eight JPEGs with Exif orientations,
+at the scales 1, 1.25 and 2, with outsets, fills, wrapped inline boxes, table cells and replaced
+elements.
+`crates/engine/tests/border_image.rs` checks every row; the rows that differ are in its
+`DEPARTURES` and `OTHER_DEPARTURES` tables.
+
+**Style.** The five longhands are properties of `RareStyle` (section 2): `border-image-source`
+(`Option<Image>`: `url()`, `image-set()` and every gradient that swb draws), `-slice`, `-width`,
+`-outset` and `-repeat`. None is inherited. `border` resets all five (it has 17 longhands now);
+the `apply` of `rare.rs` skips the reset of a style that has no border image, so that the many
+`border` declarations of a page make no record. The computed value of a slice number is a whole
+number (half up: Chromium writes `1` for `.5`); a percentage in a slice may come from `calc()`
+(`calc(10% + 5%)`); widths and outsets are numbers (times the border width) or lengths computed
+at once (`1em` is `20px`); `border-image-width` takes percentages and `auto`, `-outset` takes no
+percentage. `border-image` writes all five parts (`none 100% / 1 / 0 stretch`: Chromium 148; the
+fork's Chrome 159 omits the initial ones). `-webkit-border-image` is its own shorthand with the
+same grammar, and the slice always has `fill` when it is given (measured); for `element.style` it
+is another name of `border-image`, a departure in the text of `cssText`.
+
+**Paint.** One `DisplayItem::BorderImage` replaces the `Border` item of a box with a source that
+has a size (`BorderImage::new`: `None` while an image has no size, when it fails to load or is
+empty, and the border styles paint then, as in Chromium: `px-failed-image*`). The item holds the
+used values: the border image area (the border box grown by the outset), the size of the image
+(its natural size, or the area for a gradient), the slices clamped to the image, the widths of the
+four sides (`auto` is the slice, a number times the border width, a length or a percentage of the
+area; opposite widths that sum past the area shrink together) and the repeat modes. The item does
+not clip by `border-radius`. Its bounds are the area, so the outset is damage and ink but not
+scrollable overflow and not a hit area (measured: `px-outset-scrollable-overflow`,
+`px-hit-test-outset`). `border-image` is not in the `PAINT` table of `paint.rs`: a change lays out
+again.
+
+The rasterizer (`raster/border_image.rs`) snaps the area and the widths to device pixels (widths
+round down), cuts the nine parts and draws each at the scale of its area: corners stretch, the
+parts between them follow `stretch`, `repeat`, `round` and `space` (`Copies`, CSS Backgrounds 3
+section 6.5). The copies are counted in integers, only those that show: the number is computed
+from the visible part in `f64`, so that 30,000,000 px of copies keep their places. A part with more
+than 1,024 visible copies is stretched (a slice of 0.0001 px or a 1 px image on a 30,000 px side
+are legal input). A few copies (up to 64) are drawn one by one and clamp at their edges, as in
+Chromium; more are one repeating pattern. The part of an image is copied out before it is
+scaled, so that its edge does not blend with the part beside it. Gradients are computed at the
+scale of each part, a conic or radial gradient per visible pixel (`PointShader`).
+
+**Loading and damage.** `border-image-source` URLs go to `StyleMap::image_urls` with those of the
+backgrounds, and `images_near` counts the images of a border image for the animated images. The
+media key of the item is the key of its image, so that a new frame of an image is damage. After a
+scroll that moves the pixels (ADR 0075) a border image is damage whole: the scales of its parts
+and the starts of its copies are fractions of a pixel (`scroll_oracle.rs`,
+`script_scrolls_of_border_images`: every frame equals a full render at the scales 0.5 to 2 and a
+zoom of 110 %, with a box taller than the viewport and one wider than the page).
+
+**Limits.** Parsing and used values are bounded: every number is clamped or finite-checked in
+`BorderImage::new` (a value that is not finite gives no border image), the copies are counted
+as above, the image copied out of a part is at most 1,048,576 px, and a gradient part is drawn in
+the surface that the raster already bounds. Hostile cases
+(`tools/swbtools/hostile_cases/border_image.py`): slices of 0 and 1e9, widths of 1e9 and 0.0001
+px, a 1 px image on a box of 30,000 px, 10,000 gradients, an outset of 1e6 px.
+
 ### Departures
 
 Differences that stay (reasons and numbers: the tables in the tests):
@@ -242,6 +306,26 @@ Differences that stay (reasons and numbers: the tables in the tests):
   `webkit-line-clamp` is unchanged). `caret-color` and
   `scrollbar-color` interpolate as colors, as in Chromium; the search button of videojs.org still
   gets no `scrollbar-color` transition when it is tabbed to or hovered (backlog).
+- Step 6 (`border_image.rs`, `DEPARTURES` and `OTHER_DEPARTURES`): `border-image` is not
+  interpolated (an animation changes the value at the middle; Chromium interpolates the numbers of
+  a slice, widths and outsets that are all numbers or all lengths, and cross-fades the source; 4
+  rows). An inline box that wraps draws one whole border image around each line fragment; Chromium
+  cuts one image over the fragments (`box-decoration-break: slice`; 82 points of
+  `px-inline-wrapped`; `clone` is not supported). A slice of `33.3% 16.7%` with `round` gives
+  copies of 20 px where Chromium's copies follow another period (about 23.5 px; 8 points): the
+  cause is the fractional vertical percentage of the slice (31 % and 34 % differ too); slices in
+  numbers and `10 16.7%` are equal. A `space` part with more than 1,024 visible copies is
+  stretched (section 10), so its gaps vanish; Chromium keeps them.
+  A conic gradient with `repeat` and a hard stop in copies of 17 px differ in 3 and 5 points.
+  The text of the longhands and of `cssText`: `-webkit-border-image` is an alias for
+  `element.style` (6 rows); `-webkit-mask-box-image` is not known (6 rows); the image forms that
+  swb's parser does not share with Chromium (`-webkit-gradient()`, the prefixed gradients,
+  `cross-fade()`, `element()`, `paint()`, the computed text of `image-set()` and of
+  `currentcolor`, an empty `url()`: 12 rows, the same as for `background-image`); `border-block`
+  with `border-image`, the order of the reset longhands after `border`, and the rejoining of
+  `border-image: initial` into `border` (3 rows). Bilinear samples of a scaled image differ from
+  Chromium's by up to 8 levels at the edges of the source pixels; the test compares the colors
+  of the picture within that and skips points that are no color of the picture.
 
 ### Limits
 

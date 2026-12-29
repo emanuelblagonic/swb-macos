@@ -26,6 +26,7 @@ use super::items::{
     SELECTION_BACKGROUND, SELECTION_TEXT, Scrolling,
 };
 use crate::background::{BackgroundAreas, PaintingArea};
+use crate::border_image::BorderImage;
 use crate::group_bounds::finish_groups;
 use crate::mask::{self, MaskBoxes, MaskLayer};
 use crate::resize_handle::resize_handle;
@@ -1406,6 +1407,16 @@ impl Builder<'_> {
     fn border(&mut self, b: &BoxFragment, rect: Rect, radii: Radii) {
         let s = &b.style;
         let widths = [b.border.top, b.border.right, b.border.bottom, b.border.left];
+        if s.rare().border_image_source.is_some()
+            && let Some(image) = BorderImage::new(s, rect, widths, |i| self.images.size(i))
+        {
+            self.list.push(DisplayItem::BorderImage {
+                image: Arc::new(image),
+                pixelated: s.image_rendering.nearest(),
+                current_color: s.color,
+            });
+            return;
+        }
         if widths.iter().all(|w| *w <= 0.0) {
             return;
         }

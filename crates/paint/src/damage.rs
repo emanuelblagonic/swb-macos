@@ -47,6 +47,7 @@ use std::hash::{Hash, Hasher};
 
 use swb_layout::{GroupTransform, Matrix, Point, Rect, StickyCache};
 
+use crate::border_image::BorderImageSource;
 use crate::display_list::{DisplayItem, DisplayList, ImageRef};
 use crate::filter;
 use crate::mask::MaskLayerImage;
@@ -119,6 +120,10 @@ pub fn media_keys(list: &DisplayList, images: &dyn ImageSource) -> MediaKeys {
 pub(crate) fn item_media_key(item: &DisplayItem, images: &dyn ImageSource) -> Option<[u64; 2]> {
     match item {
         DisplayItem::Image { image, .. } => Some(image_key(image, images)),
+        DisplayItem::BorderImage { image, .. } => match &image.source {
+            BorderImageSource::Image(image) => Some(image_key(image, images)),
+            _ => None,
+        },
         DisplayItem::Frame { node, .. } => Some(images.frame(*node).map_or([0, 0], |f| {
             [
                 f.generation,
@@ -340,6 +345,7 @@ impl Lists<'_> {
     fn same_keys(&self, i: usize, j: usize, item: &DisplayItem) -> bool {
         match item {
             DisplayItem::Image { .. }
+            | DisplayItem::BorderImage { .. }
             | DisplayItem::Frame { .. }
             | DisplayItem::PushMask { .. } => self.old.keys.get(i) == self.new.keys.get(j),
             _ => true,

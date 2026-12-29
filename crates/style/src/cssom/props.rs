@@ -39,6 +39,9 @@ pub(crate) enum Ser {
     Counter(i32),
     /// `font-feature-settings`.
     FontFeatures,
+    /// `border-image-slice`, `-width`, `-outset`: the shortest form of the
+    /// sides, `fill` last.
+    BorderImageSides,
     /// A corner radius.
     Radius,
     /// `grid-template-areas`.
@@ -93,8 +96,7 @@ pub(crate) struct Longhand {
     /// How the value is written.
     pub(crate) ser: Ser,
     /// False for longhands that only a shorthand sets (swb does not parse
-    /// them on their own: `border-image-*` from `border`, the spacings of
-    /// `border-spacing`).
+    /// them on their own: the spacings of `border-spacing`).
     pub(crate) settable: bool,
 }
 
@@ -129,7 +131,7 @@ pub(crate) enum Kind {
     /// `font-variant`: ligatures, caps and numeric (Chromium's has three
     /// more longhands that swb does not store).
     FontVariant,
-    /// `border-image` (only `initial` and the other CSS-wide keywords).
+    /// `border-image`.
     BorderImage,
     /// Kept as written: the longhands read as empty strings, as for a
     /// value with `var()` (`grid`, `grid-template`, `mask`).
@@ -229,11 +231,6 @@ const EXTRA_LONGHANDS: &[(&str, Ser)] = &[
 const SHORTHAND_ONLY: &[(&str, Ser)] = &[
     ("-webkit-border-horizontal-spacing", Ser::Length),
     ("-webkit-border-vertical-spacing", Ser::Length),
-    ("border-image-source", Ser::Plain),
-    ("border-image-slice", Ser::Plain),
-    ("border-image-width", Ser::Plain),
-    ("border-image-outset", Ser::Plain),
-    ("border-image-repeat", Ser::Plain),
 ];
 
 /// Legacy and prefixed names: (alias, standard name).
@@ -278,6 +275,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("grid-gap", "gap"),
     ("-webkit-flex", "flex"),
     ("-webkit-flex-flow", "flex-flow"),
+    ("-webkit-border-image", "border-image"),
     ("-webkit-border-radius", "border-radius"),
     ("-moz-border-radius", "border-radius"),
     ("-webkit-mask", "mask"),
@@ -864,7 +862,8 @@ fn ser_of(name: &'static str) -> Ser {
         | "font-optical-sizing"
         | "forced-color-adjust"
         | "orphans"
-        | "widows" => Ser::Rare(name),
+        | "widows"
+        | "border-image-repeat" => Ser::Rare(name),
         "scrollbar-color" => Ser::Colors,
         "color"
         | "caret-color"
@@ -910,6 +909,9 @@ fn ser_of(name: &'static str) -> Ser {
         }
         "grid-auto-flow" => Ser::GridAutoFlow,
         "content" => Ser::Content,
+        "border-image-slice" | "border-image-width" | "border-image-outset" => {
+            Ser::BorderImageSides
+        }
         "font-size"
         | "text-indent"
         | "letter-spacing"
@@ -1041,7 +1043,6 @@ fn build() -> Table {
     ));
     let shorthands: &'static [Shorthand] = Box::leak(shorthands.into_boxed_slice());
     for (i, s) in shorthands.iter().enumerate() {
-        // `border-image` only resets with `border`: swb does not parse it.
         if is_known_property(s.name) {
             names.insert(s.name, Property::Shorthand(i));
         }
@@ -1213,7 +1214,7 @@ mod tests {
             ("marginInlineStart", Some("margin-inline-start")),
             ("gridGap", Some("grid-gap")),
             ("all", Some("all")),
-            ("borderImage", None),
+            ("borderImage", Some("border-image")),
             ("BACKGROUND", None),
             ("--x", None),
         ];

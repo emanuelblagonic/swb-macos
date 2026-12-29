@@ -325,6 +325,64 @@ fn script_scrolls_of_images() {
     ]);
 }
 
+/// A page of boxes with border images (M28 step 6): the picture of 19 x 14 px with every repeat
+/// mode, a fill, an outset, fractional widths and slices, gradients as the source, a box that
+/// is taller than the viewport (the edges of the viewport cut its parts and its copies) and one
+/// that is wider than the page; every section has them at another place relative to the device
+/// pixels.
+fn border_images() -> String {
+    let png = picture();
+    let section = |i: usize| {
+        format!(
+            "<section style='padding-top:{}.{}px'><h2>Border images {i}</h2>\
+             <div class='b stretch'></div><div class='b repeat'></div>\
+             <div class='b round'></div><div class='b space'></div>\
+             <div class='b fill'></div><div class='b odd'></div><div class='b lin'></div>\
+             <div class='b rad'></div><div class='b con'></div>\
+             <div class='tall'></div><div class='wide'></div></section>",
+            (i * 7) % 13,
+            (i * 3) % 10
+        )
+    };
+    let sections: String = (0..10).map(section).collect();
+    let image = format!("url('{png}')");
+    format!(
+        "<!DOCTYPE html><style>body{{margin:0 30px;width:900px;font:14px sans-serif;\
+         background:#f4f6f8}}h2{{margin:0;font-size:15px}}\
+         .b{{display:inline-block;width:113.4px;height:71.3px;margin:14px 9px;\
+         box-sizing:border-box;border:11px solid #b60;vertical-align:top}}\
+         .stretch{{border-image:{image} 5 / 11px stretch}}\
+         .repeat{{border-image:{image} 5 4 / 11px repeat}}\
+         .round{{border-image:{image} 5 / 11px round}}\
+         .space{{border-image:{image} 5 / 11px space}}\
+         .fill{{border-image:{image} 6 5 fill / 11px / 7px round space}}\
+         .odd{{border-image:{image} 33.3% 21% / 7.3px 12.7px 9px 4.1px round}}\
+         .lin{{border-image:linear-gradient(30deg,#f80,#08f 60%,#0f0) 12 / 11px round}}\
+         .rad{{border-image:radial-gradient(circle at 30% 60%,#fff,#306 80%) 14 fill / 11px}}\
+         .con{{border-image:conic-gradient(#d22,#2d2,#22d,#d22) 10 / 11px / 3px repeat}}\
+         .tall{{height:1900px;width:60px;border:9px solid #b60;margin:20px 30px;\
+         border-image:{image} 4 / 9px round}}\
+         .wide{{height:70px;width:1500px;border:9px solid #b60;margin:20px 0;\
+         border-image:{image} 5 / 9px repeat}}\
+         </style>{sections}"
+    )
+}
+
+#[test]
+fn script_scrolls_of_border_images() {
+    // A border image is damage when a scroll moves it: the scales of its parts and the starts
+    // of its copies are fractions of a pixel. The rest of a frame (the text, the headers,
+    // the boxes without one) moves with the pixels.
+    run_all(vec![
+        ("border images", border_images(), (0.5, 1.0), 1),
+        ("border images", border_images(), (1.0, 1.0), 2),
+        ("border images", border_images(), (1.25, 1.0), 2),
+        ("border images", border_images(), (1.5, 1.0), 2),
+        ("border images", border_images(), (2.0, 1.0), 2),
+        ("border images", border_images(), (1.0, 1.1), 2),
+    ]);
+}
+
 /// A page of canvases that a script draws into (gradients, arcs, text).
 fn canvases() -> String {
     let section = |i: usize| {

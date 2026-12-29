@@ -87,7 +87,14 @@ shorthands! {
     Border "border" [
         BorderTopWidth, BorderRightWidth, BorderBottomWidth, BorderLeftWidth,
         BorderTopStyle, BorderRightStyle, BorderBottomStyle, BorderLeftStyle,
-        BorderTopColor, BorderRightColor, BorderBottomColor, BorderLeftColor
+        BorderTopColor, BorderRightColor, BorderBottomColor, BorderLeftColor,
+        BorderImageSource, BorderImageSlice, BorderImageWidth, BorderImageOutset, BorderImageRepeat
+    ];
+    BorderImage "border-image" [
+        BorderImageSource, BorderImageSlice, BorderImageWidth, BorderImageOutset, BorderImageRepeat
+    ];
+    WebkitBorderImage "-webkit-border-image" [
+        BorderImageSource, BorderImageSlice, BorderImageWidth, BorderImageOutset, BorderImageRepeat
     ];
     BorderTop "border-top" [BorderTopWidth, BorderTopStyle, BorderTopColor];
     BorderRight "border-right" [BorderRightWidth, BorderRightStyle, BorderRightColor];
@@ -237,7 +244,9 @@ impl ShorthandId {
                 | S::BorderBlockColor
                 | S::BorderInlineWidth
                 | S::BorderInlineStyle
-                | S::BorderInlineColor => parse_border_shorthand(self, p, cx, out),
+                | S::BorderInlineColor
+                | S::BorderImage
+                | S::WebkitBorderImage => parse_border_shorthand(self, p, cx, out),
                 S::GridRow | S::GridColumn | S::GridArea | S::GridTemplate | S::Grid => {
                     parse_grid_shorthand(self, p, out)
                 }
@@ -435,8 +444,11 @@ fn parse_border_shorthand(
             for side in Side::ALL {
                 out.extend(side.border(w.clone(), s, c));
             }
+            out.extend(super::border_image::initial_values());
             Ok(())
         }
+        S::BorderImage => super::border_image::parse_shorthand(p, cx, false, out),
+        S::WebkitBorderImage => super::border_image::parse_shorthand(p, cx, true, out),
         S::BorderTop | S::BorderRight | S::BorderBottom | S::BorderLeft => {
             let side = match id {
                 S::BorderTop => Side::Top,

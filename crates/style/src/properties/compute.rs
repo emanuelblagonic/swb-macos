@@ -422,7 +422,12 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         | V::ScrollbarGutter(_)
         | V::BreakBefore(_)
         | V::BreakAfter(_)
-        | V::BreakInside(_) => super::rare::apply(value, cx, s),
+        | V::BreakInside(_)
+        | V::BorderImageSource(_)
+        | V::BorderImageSlice(_)
+        | V::BorderImageWidth(_)
+        | V::BorderImageOutset(_)
+        | V::BorderImageRepeat(_) => super::rare::apply(value, cx, s),
     }
 }
 

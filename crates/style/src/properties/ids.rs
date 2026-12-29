@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use super::border_image;
 use super::clip_path::SpecifiedClipPath;
 use super::effects::{SpecifiedShadows, SpecifiedTranslate};
 use super::filter::SpecifiedFilter;
@@ -29,16 +30,16 @@ use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
 use crate::parse::image::SpecifiedImage;
 use crate::values::{
     Alignment, Appearance, AspectRatio, BackgroundAttachment, BackgroundBox,
-    BackgroundRepeatKeyword, BorderCollapse, BorderStyle, BoxOrient, BoxSizing, BreakBetween,
-    BreakInside, CaptionSide, Clear, Color, CompositeOperator, Contain, ContainerName,
-    ContainerType, ContentVisibility, CornerShape, CounterList, Cursor, Direction, Display,
-    DominantBaseline, EmptyCells, FieldSizing, FillRule, FlexDirection, FlexWrap, Float,
-    FontFamily, FontOpticalSizing, FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures,
-    FontVariantNumeric, ForcedColorAdjust, GridAutoFlow, GridLine, GridTemplateAreas, Hyphens,
-    ImageRendering, InterpolateSize, Isolation, LineBreak, ListStylePosition, ListStyleType,
-    MaskClip, MaskMode, MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor,
-    OverflowWrap, Overlay, OverscrollBehavior, PaintOrder, PointerEvents, Position,
-    PrintColorAdjust, Quotes, Resize, Rotate, Scale, ScrollbarGutter, ScrollbarWidth,
+    BackgroundRepeatKeyword, BorderCollapse, BorderImageRepeat, BorderImageSlice, BorderStyle,
+    BoxOrient, BoxSizing, BreakBetween, BreakInside, CaptionSide, Clear, Color, CompositeOperator,
+    Contain, ContainerName, ContainerType, ContentVisibility, CornerShape, CounterList, Cursor,
+    Direction, Display, DominantBaseline, EmptyCells, FieldSizing, FillRule, FlexDirection,
+    FlexWrap, Float, FontFamily, FontOpticalSizing, FontSmoothing, FontStyle, FontVariantCaps,
+    FontVariantLigatures, FontVariantNumeric, ForcedColorAdjust, GridAutoFlow, GridLine,
+    GridTemplateAreas, Hyphens, ImageRendering, InterpolateSize, Isolation, LineBreak,
+    ListStylePosition, ListStyleType, MaskClip, MaskMode, MixBlendMode, ObjectFit, OutlineStyle,
+    Overflow, OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PaintOrder, PointerEvents,
+    Position, PrintColorAdjust, Quotes, Resize, Rotate, Scale, ScrollbarGutter, ScrollbarWidth,
     ShapeRendering, SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList,
     SpecifiedTrackSize, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast,
     TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextRendering,
@@ -564,6 +565,11 @@ longhands! {
     // The properties that few elements set, in the shared records
     // `ComputedStyle::rare` (not inherited) and `rare_inherited` (`rare.rs`).
     ;
+    BorderImageSource "border-image-source" reset rare border_image_source: Option<SpecifiedImage>;
+    BorderImageSlice "border-image-slice" reset rare border_image_slice: BorderImageSlice;
+    BorderImageWidth "border-image-width" reset rare border_image_width: border_image::Sides<Lp>;
+    BorderImageOutset "border-image-outset" reset rare border_image_outset: border_image::Sides<Lp>;
+    BorderImageRepeat "border-image-repeat" reset rare border_image_repeat: [BorderImageRepeat; 2];
     BackgroundBlendMode "background-blend-mode" reset rare background_blend_mode: Arc<[MixBlendMode]>;
     ScrollbarGutter "scrollbar-gutter" reset rare scrollbar_gutter: ScrollbarGutter;
     BreakBefore "break-before" reset rare break_before: BreakBetween;

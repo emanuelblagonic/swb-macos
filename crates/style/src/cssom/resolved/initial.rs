@@ -19,7 +19,6 @@
 /// Name and value, sorted by name. `currentcolor` stands for the element's
 /// color.
 static INITIAL: &[(&str, &str)] = &[
-    ("-webkit-border-image", "none"),
     ("-webkit-box-align", "stretch"),
     ("-webkit-box-decoration-break", "slice"),
     ("-webkit-box-direction", "normal"),

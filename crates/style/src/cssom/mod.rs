@@ -16,8 +16,7 @@
 //! writes; the block is the script's view of it.
 //!
 //! Deliberate departures from Chromium: the longhands that Chromium has
-//! and swb does not parse are missing (`length` is 12 + 5 for `border`
-//! with the virtual `border-image-*` longhands, Chromium's font sets 19
+//! and swb does not parse are missing (Chromium's `font` sets 19
 //! longhands, swb's 9); `grid`, `grid-template`, `mask`, system fonts in
 //! `font` and backgrounds of several layers keep the shorthand as written
 //! and their longhands read as empty strings (as for `var()`); the value
