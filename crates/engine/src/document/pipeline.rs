@@ -826,6 +826,7 @@ impl DocumentState {
             if !self.is_loading() {
                 self.pending_scroll = None;
             }
+            self.snap_after_layout();
         }
     }
 

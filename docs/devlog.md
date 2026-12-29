@@ -4,6 +4,17 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 step 9, scroll snap
+
+- Scroll snap from the fork's e03fbc72 (ADR 0077 section 13), measured
+  again in Chromium 148 with 148 probe cases, 66 of them in a window with
+  the real wheel and keys.
+- Chromium 148 differs from the fork's Chrome 159 rules: after the wheel
+  it snaps in the wheel's direction, not to the nearest position; headless
+  wheel deltas add up and snap to the nearest.
+- The review found that scrolls outside the snap code kept a stale snap
+  element; the fix routes every scroll through one entry.
+
 ## 2026-12-29: M28 step 8, smooth scrolling
 
 - Smooth scrolls of scripts, links and the history, and `scrollend`, from

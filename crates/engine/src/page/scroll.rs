@@ -8,6 +8,7 @@ use swb_layout::{Point, Rect, Size};
 
 use super::Page;
 use crate::document::ElementScroll;
+pub(super) use crate::scrollers::UserInput;
 
 impl Page {
     /// The size of the scrollable content in CSS px.
@@ -24,7 +25,10 @@ impl Page {
     }
 
     /// Scrolls to a position in CSS px, clamped to the content. Replaces a
-    /// scroll to the fragment that waits for the page to load.
+    /// scroll to the fragment that waits for the page to load. A viewport
+    /// that snaps (`scroll-snap-type`) goes to the snap position nearest to
+    /// the target, as the script call `scrollTo` does, and stays there at
+    /// the next layouts: read the position after the call.
     pub fn scroll_to(&mut self, p: Point) {
         if let Some((doc, fonts)) = self.parts()
             && doc.scroll_to(p, fonts)
@@ -58,8 +62,10 @@ impl Page {
     /// Scrolls element `node` to `offset` (clamped to its scroll range),
     /// as the DOM's `scrollTo` does: also with `overflow: hidden`. The
     /// element that scrolls the page scrolls the viewport; other elements
-    /// that are not scroll containers do not scroll. Returns the new
-    /// offset, or `None` if the element has no box.
+    /// that are not scroll containers do not scroll. A scroll container
+    /// that snaps goes to the snap position nearest to `offset`, and stays
+    /// there at the next layouts. Returns the new offset (the snap position
+    /// then), or `None` if the element has no box.
     pub fn scroll_element_to(&mut self, node: NodeId, offset: Point) -> Option<Point> {
         let (doc, fonts) = self.parts()?;
         let (offset, scrolled) = doc.scroll_element_to(node, offset, fonts);
@@ -85,8 +91,8 @@ impl Page {
     ) -> bool {
         // With smooth user scrolling the scroll moves over some frames from
         // the time of the input.
-        let smooth = self.smooth_user_scroll.then(|| self.clock.now());
-        let key = input == UserInput::Key;
+        let now = self.clock.now();
+        let smooth = self.smooth_user_scroll.then_some(now);
         let Some((doc, fonts)) = self.parts() else {
             return false;
         };
@@ -101,12 +107,12 @@ impl Page {
             };
             let (dx, dy) = delta(port);
             if let Some(to) = doc.scrollers.user_target(node, dx, dy) {
-                let scrolled = match smooth {
-                    Some(now) => {
-                        let by = to - doc.scrollers.offset(node);
-                        doc.user_scroll_smoothly(node, by, key, now)
-                    }
-                    None => doc.set_element_scroll(node, to),
+                let scrolled = if let Some(now) = smooth {
+                    let by = to - doc.scrollers.offset(node);
+                    doc.user_scroll_smoothly(node, by, input, now)
+                } else {
+                    let to = doc.user_snap_target(node, to, input, now);
+                    doc.set_element_scroll_exact(node, to)
                 };
                 if scrolled {
                     self.update_hover(false);
@@ -124,7 +130,7 @@ impl Page {
         }
         if let Some(now) = smooth {
             let scrolled = self.parts().is_some_and(|(doc, _)| {
-                doc.user_scroll_smoothly(NodeId::DOCUMENT, Point::new(dx, dy), key, now)
+                doc.user_scroll_smoothly(NodeId::DOCUMENT, Point::new(dx, dy), input, now)
             });
             if scrolled {
                 self.update_hover(false);
@@ -133,7 +139,16 @@ impl Page {
             return scrolled;
         }
         let before = self.scroll_position();
-        self.scroll_by(dx, dy);
+        let to = Point::new(before.x + dx, before.y + dy);
+        let scrolled = self.parts().is_some_and(|(doc, _)| {
+            let to = doc.user_snap_target_viewport(to, input, now);
+            doc.scroll_to_exact(to)
+        });
+        if scrolled {
+            // Other content is under the pointer now.
+            self.update_hover(false);
+            self.note_scroll(None);
+        }
         self.scroll_position() != before
     }
 
@@ -248,15 +263,6 @@ impl Page {
         self.update_states(|s| s.target = target);
         target
     }
-}
-
-/// What the user scrolls with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum UserInput {
-    /// The wheel: the content moves by the delta of each notch.
-    Wheel,
-    /// A key.
-    Key,
 }
 
 /// Replaces values that are not finite by 0.

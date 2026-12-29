@@ -149,9 +149,6 @@ static ROWS: &[Row] = &[
     row("overflow-clip-margin", false, true, "padding-box", &[("padding-box", "0px"), ("border-box", ""), ("content-box", "")]),
     row("ruby-align", true, false, "space-around", kw!["center", "space-around", "space-between", "start"]),
     row("ruby-position", true, false, "over", kw!["over", "under"]),
-    row("scroll-snap-align", false, true, "none", kw!["center", "end", "none", "start"]),
-    row("scroll-snap-stop", false, false, "normal", kw!["always", "normal"]),
-    row("scroll-snap-type", false, true, "none", kw!["block", "both", "inline", "none", "x", "y"]),
     row("shape-outside", false, true, "none", kw!["border-box", "content-box", "margin-box", "none", "padding-box"]),
     row("text-autospace", true, true, "no-autospace", kw!["no-autospace", "normal"]),
     row("text-combine-upright", true, true, "none", kw!["all", "none"]),
@@ -745,15 +742,15 @@ mod tests {
         assert!(nothing("caret-shape", "foo"));
         assert!(nothing("caret-shape", "10px"));
         // Other values of an open property: kept as the initial value.
-        let (slot, _) = row_of("scroll-snap-type").expect("row");
+        let (slot, _) = row_of("offset-path").expect("row");
         assert_eq!(
-            values("scroll-snap-type", "x mandatory"),
+            values("offset-path", "ray(45deg)"),
             [PropertyDeclaration::Keyword(
                 slot,
                 KeywordValue::CssWide(CssWideKeyword::Initial)
             )]
         );
-        assert!(nothing("scroll-snap-type", "foo"));
+        assert!(nothing("offset-path", "foo"));
         // `var()` is valid for every property.
         assert_eq!(values("caret-shape", "var(--x)").len(), 1);
     }

@@ -755,7 +755,8 @@ struct ScrollElementParams {
 
 /// Scrolls an element (a scroll container, or the element that scrolls the
 /// page: the root element, in quirks mode the body if it is not a scroll
-/// container), as the DOM's `scrollTo`.
+/// container), as the DOM's `scrollTo`: a scroll container that snaps goes
+/// to the snap position nearest to the offset and stays there.
 fn scroll_element_to(page: &mut Page, params: Value) -> MethodResult {
     let p: ScrollElementParams = parse(params)?;
     let node = node(page, p.node_id)?;

@@ -61,6 +61,7 @@ mod scroll;
 mod shape;
 #[cfg(test)]
 mod small_features_tests;
+mod snap;
 mod source_map;
 #[cfg(test)]
 mod static_css_tests;
@@ -107,6 +108,7 @@ pub use scroll::{
 pub use shape::{
     CornerRadii, ShapeGeometry, box_geometry, has_rounded_corner, rounded_path, shape_geometry,
 };
+pub use snap::{SnapArea, SnapContainer, is_snap_container, snap_containers};
 
 use block::ContainingBlock;
 use box_tree::{BuildContext, InlineFormattingContext};

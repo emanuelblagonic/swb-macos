@@ -860,7 +860,8 @@ impl DocumentState {
         let current = self.scrollers.offset(node);
         let target = scroll_target(current, request);
         self.pending_scroll = None;
-        self.scroll_container(node, target, request.motion);
+        let from = snap_from(request, current);
+        self.scroll_container(node, target, from, request.motion);
     }
 
     /// Scrolls the viewport as `window.scrollTo` and `scrollBy` do.
@@ -870,7 +871,8 @@ impl DocumentState {
         }
         let target = scroll_target(self.scroll, request);
         self.pending_scroll = None;
-        self.scroll_container(NodeId::DOCUMENT, target, request.motion);
+        let from = snap_from(request, self.scroll);
+        self.scroll_container(NodeId::DOCUMENT, target, from, request.motion);
     }
 
     /// `scrollIntoView` (CSSOM View "scroll an element into view"): every
@@ -1452,4 +1454,14 @@ fn byte_of_utf16(text: &str, offset: u32) -> Option<usize> {
         units += u32::try_from(c.len_utf16()).ok()?;
     }
     (units >= offset).then_some(text.len())
+}
+
+/// Where a scroll of a script comes from, for the snap position: `scrollBy`
+/// goes in the direction of its delta, `scrollTo` to the nearest position.
+fn snap_from(request: ScrollRequest, current: Point) -> crate::snap::SnapFrom {
+    if request.by {
+        crate::snap::SnapFrom::Offset(current)
+    } else {
+        crate::snap::SnapFrom::Position
+    }
 }

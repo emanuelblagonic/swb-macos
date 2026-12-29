@@ -1833,8 +1833,9 @@ mod guards {
             (super::SET_KEYWORDS, "DEPARTURES", 6),
             // 39 since M28 step 5 (ADR 0077): the values of `background-blend-mode`,
             // `caret-color`, `scrollbar-color`, `scrollbar-gutter`, `quotes`, `orphans` and
-            // `widows` are kept now.
-            (super::SET_KEYWORDS, "OTHER_VALUES", 39),
+            // `widows` are kept now. 37 since M28 step 9 (ADR 0077 section 13): the values of
+            // `scroll-snap-type` and `scroll-snap-align` are kept too.
+            (super::SET_KEYWORDS, "OTHER_VALUES", 37),
             (super::OBSOLETE, "DEPARTURES", 0),
             (
                 "crates/engine/tests/canvas_text_paths/tables.rs",

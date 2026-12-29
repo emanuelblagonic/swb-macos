@@ -9,9 +9,21 @@ use std::collections::{HashMap, HashSet};
 
 use swb_dom::{Document, NodeId};
 use swb_layout::{
-    FragmentRef, FragmentTree, Point, Rect, Size, clamp_scroll_offset, is_fixed_containing_block,
+    FragmentRef, FragmentTree, Point, Rect, Size, SnapContainer, clamp_scroll_offset,
+    is_fixed_containing_block, is_snap_container, snap_containers,
 };
 use swb_style::{Display, Overflow, Position, StyleMap};
+
+/// What the user scrolls with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UserInput {
+    /// The wheel: the content moves by the delta of each notch.
+    Wheel,
+    /// A key that moves by a step.
+    Key,
+    /// `Home` and `End`: to the start or the end of the content.
+    KeyEnd,
+}
 
 /// One scroll container, from the last layout.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,6 +59,36 @@ pub(crate) struct Scrollers {
     /// viewport's (see [`snap_scroll_offset_scaled`]). 1 before the first
     /// layout.
     scale: f32,
+    /// The scroll containers that snap (`scroll-snap-type`) in the last
+    /// layout, with their snap areas; the document stands for the viewport.
+    /// Empty for a document without one: the walk for the areas runs only
+    /// when the layout has a snap container (ADR 0077 section 13).
+    snap: HashMap<NodeId, SnapContainer>,
+    /// The snap containers in tree order, for the steps that visit them all.
+    snap_order: Vec<NodeId>,
+    /// The elements that a snap container is snapped to on the horizontal
+    /// and the vertical axis: a new layout keeps the container on them
+    /// (CSS Scroll Snap 1 §6.3).
+    snapped: HashMap<NodeId, [Option<NodeId>; 2]>,
+    /// The notches of a wheel gesture without animation in a snap container
+    /// (see [`WheelNotches`]).
+    wheel_notches: HashMap<NodeId, WheelNotches>,
+}
+
+/// The wheel notches that a snap container took without animation: where
+/// they add up to (`raw`, before the snap), where the container went
+/// (`at`), and the time of the last one. A notch that comes within the
+/// gesture adds to `raw`, as the notches of a gesture with animation do.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WheelNotches {
+    /// The sum of the notches from where the gesture started.
+    pub(crate) raw: Point,
+    /// The offset that the container took.
+    pub(crate) at: Point,
+    /// The last notch.
+    pub(crate) delta: Point,
+    /// The page time of the last notch, in milliseconds.
+    pub(crate) time: f64,
 }
 
 impl Default for Scrollers {
@@ -56,6 +98,10 @@ impl Default for Scrollers {
             boxes: HashMap::new(),
             transformed: HashSet::new(),
             scale: 1.0,
+            snap: HashMap::new(),
+            snap_order: Vec::new(),
+            snapped: HashMap::new(),
+            wheel_notches: HashMap::new(),
         }
     }
 }
@@ -90,7 +136,11 @@ impl Scrollers {
         self.scale = scale;
         self.boxes.clear();
         self.transformed.clear();
+        let mut snaps = false;
         tree.walk(|fragment, _| {
+            if let FragmentRef::Box(b) = fragment {
+                snaps |= is_snap_container(b);
+            }
             if let FragmentRef::Box(b) = fragment
                 && is_fixed_containing_block(b)
                 && b.pseudo.is_none()
@@ -119,6 +169,23 @@ impl Scrollers {
                 );
             }
         });
+        self.snap.clear();
+        self.snap_order.clear();
+        if snaps {
+            for container in snap_containers(tree) {
+                let node = container.node.unwrap_or(NodeId::DOCUMENT);
+                self.snap_order.push(node);
+                self.snap.insert(node, container);
+            }
+        }
+        if !self.snapped.is_empty() {
+            let snap = &self.snap;
+            self.snapped.retain(|node, _| snap.contains_key(node));
+        }
+        if !self.wheel_notches.is_empty() {
+            let snap = &self.snap;
+            self.wheel_notches.retain(|node, _| snap.contains_key(node));
+        }
         let boxes = &self.boxes;
         self.offsets.retain(|node, offset| match boxes.get(node) {
             Some(b) => {
@@ -127,6 +194,48 @@ impl Scrollers {
             }
             None => false,
         });
+    }
+
+    /// True if a scroll container of the last layout snaps.
+    pub(crate) fn has_snap_containers(&self) -> bool {
+        !self.snap.is_empty()
+    }
+
+    /// The scroll containers that snap, in tree order (the document is the
+    /// viewport).
+    pub(crate) fn snapping_nodes(&self) -> &[NodeId] {
+        &self.snap_order
+    }
+
+    /// The snap areas of `node`, if it snaps.
+    pub(crate) fn snap_container(&self, node: NodeId) -> Option<&SnapContainer> {
+        self.snap.get(&node)
+    }
+
+    /// The elements that `node` is snapped to on each axis.
+    pub(crate) fn snapped_to(&self, node: NodeId) -> [Option<NodeId>; 2] {
+        self.snapped.get(&node).copied().unwrap_or_default()
+    }
+
+    /// Notes the elements that `node` is snapped to.
+    pub(crate) fn note_snap(&mut self, node: NodeId, to: [Option<NodeId>; 2]) {
+        self.snapped.insert(node, to);
+    }
+
+    /// The wheel notches that `node` took without animation, if any.
+    pub(crate) fn wheel_notches(&self, node: NodeId) -> Option<WheelNotches> {
+        self.wheel_notches.get(&node).copied()
+    }
+
+    /// Notes the wheel notches that `node` took.
+    pub(crate) fn note_wheel_notches(&mut self, node: NodeId, notches: WheelNotches) {
+        self.wheel_notches.insert(node, notches);
+    }
+
+    /// `node` scrolls to a place that is not a snap position: it is not
+    /// snapped to an element any more.
+    pub(crate) fn forget_snap(&mut self, node: NodeId) {
+        self.snapped.remove(&node);
     }
 
     /// Sets the scroll offset of scroll container `node`, clamped to its

@@ -1011,7 +1011,7 @@ does and started on top of step 1's patch.
    (`engine/src/scroll_animation.rs`, `document/scrolling.rs`,
    `page/scroll.rs`, `page/rendering_update.rs`, `scrollers.rs`,
    `web/src/cssom_view.rs`, `engine/tests/smooth_scrolling.rs`).
-9. Works item 9, `implementer`. Fork: e03fbc72 (`layout/src/snap.rs`,
+9. Works item 9 (done, results below), `implementer`. Fork: e03fbc72 (`layout/src/snap.rs`,
    `engine/src/snap.rs`, the snap cases of `smooth_scrolling.rs`,
    `swb/src/gui/input_batch.rs` without the macOS phases).
 10. Exit: the scores against the base, the hostile set,
@@ -1202,6 +1202,20 @@ does and started on top of step 1's patch.
   the scroll oracle stays exact with smooth scrolls.
 - Review: no must-fix. Fixed: length checks, named tolerances, a test of
   the GUI setting, a HashSet per frame.
+
+### M28 step 9: results (2026-12-29)
+
+- Scroll snap (ADR 0077 section 13): the three `scroll-snap-*`
+  properties, the snap areas and the choice as Chromium 148 makes it; a
+  layout keeps the container on its element. In a window the animated
+  wheel snaps in its direction (the fork: nearest); without animation the
+  notches add up and take the nearest position, as headless Chromium.
+- Every scroll of scripts, of the automation API, of the history and of
+  the zoom goes through one entry and snaps.
+- `scroll-snap.json`: 148 cases (66 window cases), 18 departure rows. No
+  page fixture changes; the scroll oracle stays exact. Four hostile cases.
+- Review: one must-fix (a scroll that skipped the snap kept the old snap
+  element; the next layout moved the container back); fixed with tests.
 
 ## M29: multi-column layout (planned)
 
@@ -1488,8 +1502,9 @@ findings to the area where they belong.
 #### Scrolling, columns and visibility
 
 - Scrolling: `Running.to` of a smooth scroll is not clamped again after a layout change (the
-  end is right through `put_offset`; not measured); wheel-gesture latching; `overscroll-behavior`, snapping
-  (smooth scrolling is done, M28 step 8); the GUI scrolls 48 px for a wheel notch
+  end is right through `put_offset`; not measured); wheel-gesture latching;
+  `overscroll-behavior` (smooth scrolling is done, M28 step 8; snapping is done, M28 step 9,
+  with the items below); the GUI scrolls 48 px for a wheel notch
   where Chromium on Linux scrolls 120 px (measured with `xwheel` in the window cases of
   `tools/probes/smooth-scrolling.json`); a decision for the owner; classic scrollbars that take space,
   `scrollbar-gutter`, dragging the indicators; `background-attachment:
@@ -1502,6 +1517,22 @@ findings to the area where they belong.
   clipping boxes to stay linear). `page.navigate` to a fragment of the
   current URL loads the document again (Chromium navigates within the
   document). (M3)
+- Scroll snap (M28 step 9, ADR 0077 section 13): (1) the choice on both axes at a target between
+  positions: Chromium 148 takes another area than swb in the grid case `both-grid` (a target
+  between two rows and columns) and in `viewport-x-both` (a viewport of 800 px with areas of
+  700 px); the rule for one axis, an axis without an area and an area that is not visible on the
+  other axis are measured and equal. (2) A trackpad (winit's `PixelDelta`) should snap to the
+  nearest position when its gesture ends (Chromium's pixel wheel; swb treats every wheel as a
+  notch and goes on in its direction). (3) `direction: rtl` containers have no negative offsets
+  in swb, so a snap container in `rtl` does not snap. (4) Chromium 148 ignores a wheel notch that
+  comes 300 ms after the one that snapped (probe cases `wheel-*` with 300 ms; swb moves again),
+  and moves one notch further than the snap position of an area larger than the port
+  (`wheel-large-*`). (5) A key that comes while a key moves a snap container restarts the
+  animation in Chromium, with a `scrollend` for the one it replaced; swb goes on with one.
+  (6) The wheel without animation (the automation default) adds the notches of a gesture (520 ms
+  apart at most) and takes the nearest position to the sum at each notch; Chromium snaps once,
+  when the notches stop, so a page that reads the offset between two notches sees a position
+  that Chromium shows later.
 - Scroll anchoring (`overflow-anchor`): BBC's first wheel step scrolls 16 px
   less in Chromium; `bbc.rs` turns anchoring off in both browsers. Chromium
   values are in `tools/probes/web-bbc-gaps.json` (no adjustment at scroll
@@ -6793,8 +6824,9 @@ findings to the area where they belong.
     10 alone: it fails only beside the other test binaries; M27 step 5 the
     same, 3 of 3 alone; M27 step 6 the same, 3 of 3 alone; M27 step 7 the
     same, 3 of 3 alone; M28 step 6 the same, 3 of 3 alone; M28 step 7 the
-    same, 2 of 3 alone under load. It failed in 5 of the 7 full checks of
-    M27, in 2 of the 9 of M28 so far, and once before: since M27 step 2 the 28
+    same, 2 of 3 alone under load; M28 step 9 the same, 2 of 3 alone at load
+    2 (it fails on a quiet machine too). It failed in 5 of the 7 full checks
+    of M27, in 3 of the 10 of M28 so far, and once before: since M27 step 2 the 28
     WebSocket tests with real sockets run in the same test binary (not
     verified as the cause); the test asserts the bytes of three cache
     blocks after a close at 200,000 bytes, and a wait for the third block

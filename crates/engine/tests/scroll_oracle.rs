@@ -666,6 +666,86 @@ fn smooth_scrolls_of_scripts_the_wheel_and_the_keys() {
     }
 }
 
+/// Scroll snapping (M28 step 9): the viewport snaps to the sections (`proximity`) and the
+/// boxes (`.box`) snap to their paragraphs (`mandatory`). Scripts, the wheel and the keys move
+/// both, with the move to the snap position after a notch; a new layout moves the container to
+/// its element again. Each frame equals a full render.
+fn snap_scrolls(scale: f32) -> String {
+    let html = boxes(
+        ".box{height:90px;scroll-snap-type:y mandatory}.box p{scroll-snap-align:start;margin:0;\
+         height:40px}html{scroll-snap-type:y proximity}section{scroll-snap-align:start}",
+    );
+    let mut page = open(&html, scale);
+    page.set_smooth_user_scroll(true);
+    let mut oracle = DamageOracle::default();
+    let label = format!("snap (scale {scale})");
+    oracle.step(&mut page, &format!("{label}: first"));
+    let frames = |page: &mut Page, oracle: &mut DamageOracle, n: usize, what: &str| {
+        for i in 0..n {
+            page.run_event_loop(Duration::from_micros(16_667), Duration::from_secs(10));
+            oracle.step(page, &format!("{label}: {what}, frame {i}"));
+        }
+    };
+    let eval = |page: &mut Page, js: &str| {
+        page.evaluate(js, JsonForm::Strict).unwrap();
+    };
+    // Scripts: to a place between two positions, at once and smoothly, and by a delta.
+    eval(
+        &mut page,
+        "scrollTo(0, 1000); document.querySelector('.box').scrollTo(0, 50); 0",
+    );
+    frames(&mut page, &mut oracle, 2, "scripts");
+    // The box has snapped to its second paragraph (50 px is nearer to 40 than to 80).
+    assert_eq!(
+        common::value(&mut page, "document.querySelector('.box').scrollTop"),
+        "40"
+    );
+    eval(&mut page, "scrollBy({top: 300, behavior: 'smooth'}); 0");
+    frames(&mut page, &mut oracle, 40, "a smooth scrollBy");
+    eval(
+        &mut page,
+        "document.querySelector('.box').scrollTo({top: 70, behavior: 'smooth'}); 0",
+    );
+    frames(&mut page, &mut oracle, 20, "a smooth scroll of a box");
+    // The wheel: a notch on the page, three on the box, and the moves to the snap positions.
+    page.wheel(795.0, 300.0, 0.0, 120.0);
+    frames(&mut page, &mut oracle, 30, "a notch on the page");
+    let at = common::value(
+        &mut page,
+        "(() => { const r = document.querySelector('.box').getBoundingClientRect(); \
+         return [r.left + 20, r.top + 20] })()",
+    );
+    let at: Vec<f32> = serde_json::from_str(&at).unwrap();
+    let (x, y) = (at[0], at[1]);
+    for _ in 0..3 {
+        page.wheel(x, y, 0.0, 120.0);
+        page.run_event_loop(Duration::from_millis(30), Duration::from_secs(10));
+    }
+    frames(&mut page, &mut oracle, 30, "three notches on a box");
+    // Keys on the box: to the next positions, and the end.
+    page.click(x, y);
+    for key in [Key::ArrowDown, Key::PageDown, Key::ArrowUp, Key::End] {
+        page.key_down(&key, Modifiers::NONE);
+        page.key_up(&key, Modifiers::NONE);
+        frames(&mut page, &mut oracle, 20, &format!("{key:?}"));
+    }
+    // A new layout: the container stays on its paragraph.
+    eval(
+        &mut page,
+        "document.querySelector('.box p').style.height = '55px'; 0",
+    );
+    frames(&mut page, &mut oracle, 3, "a new layout");
+    check_moved(&label, &oracle, 30);
+    format!("{label}: {}", oracle.summary())
+}
+
+#[test]
+fn snap_scrolls_of_scripts_the_wheel_and_the_keys() {
+    for summary in on_page_threads([1.0, 1.25, 2.0].map(|scale| move || snap_scrolls(scale))) {
+        eprintln!("{summary}");
+    }
+}
+
 /// Scrolls of a page fixture as a wheel makes them, a page down, back up,
 /// and with the pointer over the content.
 fn fixture_scrolls(name: &str, scale: f32) -> Option<String> {

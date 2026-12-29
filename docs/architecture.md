@@ -1612,6 +1612,14 @@ runtime (ADR 0028 section 15).
   `focus()`; 150 ms for a key and about 195 ms for a wheel notch with
   `ease-in-out`) and the waiting `scrollend` events. The rendering update
   steps them before the `scroll` events (`page/rendering_update.rs`).
+- `snap.rs`, `document/scrolling.rs` and `scrollers.rs` (M28 step 9, ADR 0077 section 13):
+  scroll snapping. `swb_layout::snap_containers` (`layout/src/snap.rs`) finds the scroll
+  containers with `scroll-snap-type` and their snap areas, only when the last layout has such
+  a container (`Scrollers::update`); `snap::choose` picks the snap position (the nearest, in the
+  direction of a delta or a wheel, with the reach of `proximity` and the stop of
+  `scroll-snap-stop`); `DocumentState::snap_target` applies it to the scrolls of scripts, the
+  keys and the wheel, `snap_after_layout` after each layout (the container keeps its element),
+  and the end of a wheel animation goes on to the snap position (`Motion::Snap`).
 - `page/input.rs`: mouse and key events, element states, cursor, focus
   navigation, selection by mouse and keyboard.
 - `page/frame_input.rs`, `page/frame_focus.rs`, `page/frame_navigate.rs`

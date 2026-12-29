@@ -31,13 +31,24 @@ use crate::parse::{ParseResult, ParserContext, parse_integer};
 use crate::values::{
     BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BreakBetween,
     BreakInside, Color, FontOpticalSizing, ForcedColorAdjust, Image, LengthContext, MixBlendMode,
-    PaintOrder, PrintColorAdjust, Quotes, ScrollBehavior, ScrollbarGutter, SliceEdge,
-    SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering, TransformStyle,
+    PaintOrder, PrintColorAdjust, Quotes, ScrollBehavior, ScrollbarGutter, SliceEdge, SnapAlign,
+    SnapAxis, SnapStop, SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering,
+    TransformStyle,
 };
 
 /// The largest value of `orphans` and `widows` that the computed value keeps (Chromium 148
 /// writes `32767` for a larger one; the specified value keeps the integer).
 const MAX_LINES: i32 = 32767;
+
+/// The value of `scroll-snap-type` other than `none` (CSS Scroll Snap 1 §4.1,
+/// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-type>).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SnapType {
+    /// The axes that snap.
+    pub axis: SnapAxis,
+    /// `mandatory`; false is `proximity`.
+    pub mandatory: bool,
+}
 
 /// The computed values of the not inherited properties of this module.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +81,12 @@ pub struct RareStyle {
     /// `scroll-behavior`: smooth scrolls of scripts, links and the history (the root element's
     /// value counts for the viewport).
     pub scroll_behavior: ScrollBehavior,
+    /// `scroll-snap-type`; `None` is `none` (ADR 0077 section 13).
+    pub scroll_snap_type: Option<SnapType>,
+    /// `scroll-snap-align`: the block axis, then the inline axis.
+    pub scroll_snap_align: [SnapAlign; 2],
+    /// `scroll-snap-stop`.
+    pub scroll_snap_stop: SnapStop,
 }
 
 impl Default for RareStyle {
@@ -89,6 +106,9 @@ impl Default for RareStyle {
             backface_visibility: BackfaceVisibility::default(),
             transform_style: TransformStyle::default(),
             scroll_behavior: ScrollBehavior::default(),
+            scroll_snap_type: None,
+            scroll_snap_align: [SnapAlign::default(); 2],
+            scroll_snap_stop: SnapStop::default(),
         }
     }
 }
@@ -202,6 +222,13 @@ pub(crate) fn parse_longhand(
         L::BackfaceVisibility => V::BackfaceVisibility(keyword(p, BackfaceVisibility::from_ident)?),
         L::TransformStyle => V::TransformStyle(keyword(p, TransformStyle::from_ident)?),
         L::ScrollBehavior => V::ScrollBehavior(keyword(p, ScrollBehavior::from_ident)?),
+        L::ScrollSnapType => V::ScrollSnapType(parse_snap_type(p)?),
+        L::ScrollSnapAlign => {
+            let block = keyword(p, SnapAlign::from_ident)?;
+            let inline = keyword(p, SnapAlign::from_ident).unwrap_or(block);
+            V::ScrollSnapAlign([block, inline])
+        }
+        L::ScrollSnapStop => V::ScrollSnapStop(keyword(p, SnapStop::from_ident)?),
         L::CaretColor => V::CaretColor(auto_or(p, parse_color)?),
         L::ScrollbarColor => {
             V::ScrollbarColor(auto_or(p, |p| Ok([parse_color(p)?, parse_color(p)?]))?)
@@ -247,6 +274,9 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::BackfaceVisibility(v) => r.backface_visibility = *v,
         V::TransformStyle(v) => r.transform_style = *v,
         V::ScrollBehavior(v) => r.scroll_behavior = *v,
+        V::ScrollSnapType(v) => r.scroll_snap_type = *v,
+        V::ScrollSnapAlign(v) => r.scroll_snap_align = *v,
+        V::ScrollSnapStop(v) => r.scroll_snap_stop = *v,
         _ => {}
     });
 }
@@ -321,6 +351,18 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::BackfaceVisibility => r.backface_visibility.as_str().to_owned(),
         L::TransformStyle => r.transform_style.as_str().to_owned(),
         L::ScrollBehavior => r.scroll_behavior.as_str().to_owned(),
+        L::ScrollSnapType => r
+            .scroll_snap_type
+            .map_or_else(|| "none".to_owned(), snap_type_text),
+        L::ScrollSnapAlign => {
+            let [block, inline] = r.scroll_snap_align;
+            if block == inline {
+                block.as_str().to_owned()
+            } else {
+                format!("{} {}", block.as_str(), inline.as_str())
+            }
+        }
+        L::ScrollSnapStop => r.scroll_snap_stop.as_str().to_owned(),
         L::CaretColor => color(i.caret_color.unwrap_or(Color::CurrentColor)),
         L::ScrollbarColor => i.scrollbar_color.map_or_else(
             || "auto".to_owned(),
@@ -431,6 +473,30 @@ pub(crate) fn legacy_page_break_text(name: &str, text: &str, computed: bool) -> 
         BreakBetween::from_ident(text).and_then(BreakBetween::legacy)
     };
     Some(legacy.unwrap_or_default().to_owned())
+}
+
+/// `scroll-snap-type`: `none | [ x | y | block | inline | both ] [ mandatory | proximity ]?`
+/// (CSS Scroll Snap 1 §4.1). Without a strictness the value is `proximity`.
+fn parse_snap_type(p: &mut Parser<'_>) -> ParseResult<Option<SnapType>> {
+    if p.expect_ident_matching("none").is_ok() {
+        return Ok(None);
+    }
+    let axis = keyword(p, SnapAxis::from_ident)?;
+    let strictness = p.try_parse(|p| p.expect_one_of(&[("mandatory", true), ("proximity", false)]));
+    Ok(Some(SnapType {
+        axis,
+        mandatory: strictness.unwrap_or(false),
+    }))
+}
+
+/// The computed text of `scroll-snap-type`: Chromium 148 leaves out `proximity`.
+fn snap_type_text(v: SnapType) -> String {
+    let axis = v.axis.as_str();
+    if v.mandatory {
+        format!("{axis} mandatory")
+    } else {
+        axis.to_owned()
+    }
 }
 
 /// `auto` (`None`) or a value.
@@ -635,6 +701,37 @@ mod tests {
             "multiply,screen",
             Some("multiply, screen"),
         );
+        // The grammar of the scroll snap properties (`tools/probes/scroll-snap.json`).
+        is("scroll-snap-type", "x proximity", Some("x"));
+        is("scroll-snap-type", "X MANDATORY", Some("x mandatory"));
+        is(
+            "scroll-snap-type",
+            "inline mandatory",
+            Some("inline mandatory"),
+        );
+        is("scroll-snap-type", "both mandatory", Some("both mandatory"));
+        is("scroll-snap-type", "none", Some("none"));
+        for invalid in [
+            "mandatory x",
+            "mandatory",
+            "none mandatory",
+            "x y",
+            "x, y",
+            "1px",
+        ] {
+            is("scroll-snap-type", invalid, None);
+        }
+        is("scroll-snap-align", "start start", Some("start"));
+        is("scroll-snap-align", "center center", Some("center"));
+        is("scroll-snap-align", "none center", Some("none center"));
+        is("scroll-snap-align", "START", Some("start"));
+        for invalid in ["start center end", "left", "top", "start, end", "1px"] {
+            is("scroll-snap-align", invalid, None);
+        }
+        is("scroll-snap-stop", "always", Some("always"));
+        is("scroll-snap-stop", "ALWAYS", Some("always"));
+        is("scroll-snap-stop", "never", None);
+        is("scroll-snap-stop", "normal always", None);
         is("orphans", "0", None);
         is("orphans", "99999999999", Some("2147483647"));
     }

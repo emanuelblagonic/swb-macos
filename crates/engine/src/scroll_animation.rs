@@ -21,6 +21,13 @@
 //!   targets. A wheel notch takes about 195 ms with the same curve, and
 //!   170 ms when it comes while the content moves (a fit to the samples of
 //!   one, two and three notches).
+//! - A scroll container that snaps (ADR 0077 section 13,
+//!   `tools/probes/scroll-snap.json`) goes on after the animation of a wheel
+//!   notch: one frame after its last step the container moves to the snap
+//!   position in the direction of the wheel in 150 ms with the curve of a
+//!   key ([`Motion::Snap`]); the gesture then ends with that animation, and
+//!   without a snap position 520 ms after the last notch. The keys of a snap
+//!   container take the curve of a smooth scroll to the snap position.
 //! - `scrollend` comes two frames after the last step of an animation; for
 //!   an instant scroll in the frame of its `scroll` event; for a wheel
 //!   gesture about 520 ms after the last notch. An instant scroll that
@@ -42,6 +49,11 @@ const KEY_MS: f64 = 150.0;
 const WHEEL_MS: f64 = 195.0;
 const WHEEL_AGAIN_MS: f64 = 170.0;
 
+/// How far before the frame of the last step of a wheel animation the move to the snap position
+/// counts as started, in milliseconds: its first frame shows 9 % of the distance in Chromium 148
+/// (`wheel-1` of `tools/probes/scroll-snap.json`).
+pub(crate) const SNAP_LEAD_MS: f64 = 16.0;
+
 /// The frames between the last step of an animation and `scrollend`.
 const END_FRAMES: u8 = 2;
 
@@ -62,6 +74,9 @@ pub(crate) enum Motion {
     Wheel { again: bool },
     /// A key.
     Key,
+    /// The move of a snap container to its snap position after a wheel
+    /// notch: as a key.
+    Snap,
 }
 
 /// When an animation starts.
@@ -90,7 +105,7 @@ impl Running {
     /// The length in milliseconds.
     fn duration(&self) -> f64 {
         match self.motion {
-            Motion::Key => KEY_MS,
+            Motion::Key | Motion::Snap => KEY_MS,
             Motion::Wheel { again: false } => WHEEL_MS,
             Motion::Wheel { again: true } => WHEEL_AGAIN_MS,
             Motion::Smooth => {
@@ -112,7 +127,7 @@ impl Running {
         }
         let curve = match self.motion {
             Motion::Smooth => [0.4, 0.0, 0.0, 1.0],
-            Motion::Wheel { .. } | Motion::Key => [0.42, 0.0, 0.58, 1.0],
+            Motion::Wheel { .. } | Motion::Key | Motion::Snap => [0.42, 0.0, 0.58, 1.0],
         };
         let part = Easing::CubicBezier(curve).evaluate(progress.max(0.0), false) as f32;
         let offset = Point::new(
@@ -138,6 +153,12 @@ pub(crate) struct ScrollAnimations {
     /// Animations that an instant scroll stopped: `scrollend` comes in the
     /// next frame, before the `scroll` events. With their order.
     cancelled: HashMap<NodeId, u64>,
+    /// Snap containers that the wheel moves, with the delta of the last
+    /// notch: when its animation ends the container goes to a snap position.
+    snap_wheels: HashMap<NodeId, Point>,
+    /// Snap containers whose wheel animation ended in the last step, with
+    /// the delta of the last notch, in the order of the calls.
+    settled: Vec<(NodeId, Point)>,
     /// The number of the next call (the order of the events).
     order: u64,
 }
@@ -193,6 +214,10 @@ impl ScrollAnimations {
         }
         self.ended.remove(&node);
         self.cancelled.remove(&node);
+        if motion == Motion::Snap {
+            // The gesture ends with the move to the snap position.
+            self.wheel_gestures.remove(&node);
+        }
         let order = self.next_order();
         self.running.insert(
             node,
@@ -213,6 +238,7 @@ impl ScrollAnimations {
     /// moves it): stops the animation where it is. Its `scrollend` comes in
     /// the next frame. True if something moved it.
     pub(crate) fn interrupt(&mut self, node: NodeId) -> bool {
+        self.snap_wheels.remove(&node);
         let stopped =
             self.running.remove(&node).is_some() | self.wheel_gestures.remove(&node).is_some();
         if stopped && !self.cancelled.contains_key(&node) {
@@ -227,6 +253,21 @@ impl ScrollAnimations {
     pub(crate) fn wheel_notch(&mut self, node: NodeId) {
         self.ended.remove(&node);
         self.wheel_gestures.insert(node, WHEEL_GESTURE_FRAMES);
+    }
+
+    /// The wheel moves the snap container `node` by `delta`: when the
+    /// animation ends, the container goes to a snap position in the
+    /// direction of the delta ([`ScrollAnimations::take_settled`]).
+    pub(crate) fn wheel_snap(&mut self, node: NodeId, delta: Point) {
+        self.snap_wheels.insert(node, delta);
+    }
+
+    /// The snap containers whose wheel animation ended in the last step,
+    /// with the delta of the last notch. Each one goes to its snap position
+    /// ([`Motion::Snap`], by [`ScrollAnimations::start`]); one that has none
+    /// is quiet until the gesture ends.
+    pub(crate) fn take_settled(&mut self) -> Vec<(NodeId, Point)> {
+        std::mem::take(&mut self.settled)
     }
 
     /// A scroll of `node` ended: `scrollend` follows after the frames of
@@ -253,11 +294,16 @@ impl ScrollAnimations {
             }
             !last
         });
+        self.settled.clear();
         moves.sort_by_key(|(node, order, _)| (*node != NodeId::DOCUMENT, *order));
         finished.sort_by_key(|(order, _, _)| *order);
         for (_, node, motion) in finished {
             // The gesture of a wheel ends later than its animation.
-            if !matches!(motion, Motion::Wheel { .. }) {
+            if matches!(motion, Motion::Wheel { .. }) {
+                if let Some(delta) = self.snap_wheels.remove(&node) {
+                    self.settled.push((node, delta));
+                }
+            } else {
                 self.end(node, false);
             }
         }

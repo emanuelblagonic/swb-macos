@@ -123,7 +123,7 @@ There are no events yet; use `page.waitForLoad` to wait for a load.
 | `page.zoom` | `step`: `"in"`, `"out"` or `"reset"` | `{"changed": bool, "zoom": Z}`. One step of page zoom on Chromium's steps (25 % to 500 %; `reset` is 100 %), as Ctrl+Plus, Ctrl+Minus and Ctrl+0 do (M24 step 3, ADR 0063). The zoom is kept for the host of the page: later documents of the same host name (any port) start at it. |
 | `page.setZoom` | `zoom` (0.25 to 5; 1 is 100 %) | `{"changed": bool, "zoom": Z}`. Sets the zoom of the page and of its host to any value of the range, also between the steps. A value outside the range is an error (-32602). |
 | `page.screenshot` | `fullPage` (default false) | `{"width", "height", "png"}`: `png` is base64. The size is in device pixels. A full-page screenshot is limited to 128 Mpx; as in Chromium, it shows the page from its top with the layout of the viewport; fixed and sticky boxes are where they are at the page's scroll offset, and scroll containers keep their offsets. |
-| `page.scrollTo` | `x`, `y` | `{"scroll": {"x", "y"}}` (whole CSS px, clamped to the content, also on an axis with `overflow: hidden`) |
+| `page.scrollTo` | `x`, `y` | `{"scroll": {"x", "y"}}` (whole CSS px, clamped to the content, also on an axis with `overflow: hidden`; a viewport that snaps goes to the nearest snap position) |
 | `page.scrollBy` | `dx`, `dy` | `{"scroll": {"x", "y"}}` |
 
 `page.info` result:
@@ -263,7 +263,7 @@ runner and server run the page on a thread with a 16 MiB stack).
 | `dom.value` | `nodeId` | `{"value", "checked"}`: the current value of a form control (as the `value` IDL attribute; for a select, the value of its first selected option), and the checkedness of a checkbox or radio button or the selectedness of an option. `null` where it does not apply. The value of a password field is returned in plain text. |
 | `dom.boxes` | — | the box dump of all elements (format: [testing.md](testing.md), "Box dump") |
 | `dom.scrollInfo` | `nodeId` | the scroll state of the element (below), or `null` if it has no box |
-| `dom.scrollTo` | `nodeId`, `x`, `y` | Scrolls the element to the offset, clamped to its range, as the DOM's `scrollTo` does (also with `overflow: hidden`). The element that scrolls the page (below) scrolls the page. Other elements that are not scroll containers do not scroll. Returns the scroll state; error -32000 if the element has no box. |
+| `dom.scrollTo` | `nodeId`, `x`, `y` | Scrolls the element to the offset, clamped to its range, as the DOM's `scrollTo` does (also with `overflow: hidden`). The element that scrolls the page (below) scrolls the page. Other elements that are not scroll containers do not scroll. A scroll container that snaps (`scroll-snap-type`) goes to the snap position nearest to the offset and stays there at the next layouts, as the script call does; the returned state has the snap position. Returns the scroll state; error -32000 if the element has no box. |
 
 `:hover`, `:focus` and the other state pseudo-classes in selectors match
 the current state of the page.

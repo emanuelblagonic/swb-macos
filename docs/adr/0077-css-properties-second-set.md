@@ -1,6 +1,6 @@
 # ADR 0077: The second set of CSS properties
 
-- Status: accepted (M28 step 4: section 1; step 5: sections 2 to 9; step 6: section 10; step 7: section 11; step 8: section 12; later steps add their sections)
+- Status: accepted (M28 step 4: section 1; step 5: sections 2 to 9; step 6: section 10; step 7: section 11; step 8: section 12; step 9: section 13; later steps add their sections)
 - Date: 2026-12-29
 - Applies to: `crates/layout/src/aspect.rs`, `block.rs`, `control.rs`, `flex.rs`, `grid/mod.rs`,
   `positioned.rs` (section 1); `crates/style/src/properties/rare.rs`, `values/quotes.rs`,
@@ -11,7 +11,9 @@
   `animation/interpolate/transform.rs`, `crates/layout/src/geom.rs`, `positioned.rs`, `fragment.rs`,
   `scroll.rs`, `crates/paint/src/display_list/builder.rs`, `raster/transform_layer.rs` (section 11);
   `crates/engine/src/scroll_animation.rs`, `document/scrolling.rs`, `page/scroll.rs`,
-  `page/rendering_update.rs`, `crates/web/src/cssom_view.rs`, `host.rs` (section 12)
+  `page/rendering_update.rs`, `crates/web/src/cssom_view.rs`, `host.rs` (section 12);
+  `crates/layout/src/snap.rs`, `crates/engine/src/snap.rs`, `scrollers.rs`, `scroll_animation.rs`,
+  `document/scrolling.rs`, `page/scroll.rs`, `crates/style/src/properties/rare.rs` (section 13)
 - Source of the design: the swb-macos fork (CONTRIBUTORS.md), commit `dc4c69c2` (the layout part),
   as at `71049cec`. The values are those of Chromium 148 on Linux, not the fork's (Chrome 159 on
   macOS).
@@ -444,6 +446,102 @@ one per container and dropped when no script runs. Hostile cases
 containers, a chain of 10,000 `scrollend` listeners that scroll again, 10,000,000 px, 10,000 calls
 in one task.
 
+### 13. Scroll snap (step 9)
+
+`scroll-snap-type`, `scroll-snap-align` and `scroll-snap-stop` are properties of the rare record
+(section 2; they leave the initial-value table and the keyword table of M26). `scroll-padding` and
+`scroll-margin` were there before (ADR 0028). All values and answers are Chromium 148's
+(`tools/probes/scroll-snap.json`: 72 script cases with 100 queries, 66 window cases and 10 headless
+cases with input; three equal runs but for the frames; CSS Scroll Snap 1,
+<https://drafts.csswg.org/css-scroll-snap-1/>).
+
+*Grammar.* `scroll-snap-type: none | [ x | y | block | inline | both ] [ mandatory | proximity ]?`;
+a missing strictness is `proximity`, and `getComputedStyle` writes `x` for `x proximity` (it omits
+`proximity`) and `x mandatory` for the other. `scroll-snap-align: [ none | start | end | center
+]{1,2}` (block axis first; `start start` is written `start`); `scroll-snap-stop: normal | always`.
+None is inherited.
+
+*Areas* (`layout/src/snap.rs`, from the fork). A box with `scroll-snap-align` is a snap area of the
+nearest scroll container above it (an absolutely positioned box of the one that contains it); the
+area is its border box with `scroll-margin`, after the transforms between it and the container.
+The fragments of an element that is split are one area. A container is a scroll container
+(also with `overflow: hidden`) with `scroll-snap-type`, or the root element: its type is the
+viewport's, with the root element's `scroll-padding`; the `body`'s type counts for nothing (measured:
+`viewport-body-only`). `Scrollers::update` walks the fragment tree for areas only when the layout
+has such a container (`is_snap_container`), so other documents pay one test in the walk they make
+anyway.
+
+*The choice* (`engine/src/snap.rs`). The specification leaves it to the browser. Measured:
+
+- Each area gives one position on an axis (`start`, `end` or `center` of its box in the snapport,
+  which is the scrollport less `scroll-padding`, percentages of the scrollport), clamped to the
+  scroll range; an area larger than the snapport gives every position in which it covers the
+  port (`x-large-areas`). The nearest position wins, the lower one for a tie (`scrollTo(105)` goes to
+  0, `scrollTo(106)` to 210 for items 210 px apart).
+- `proximity` snaps only when the position is at most a third of the scrollport away (inclusive).
+- `scrollTo()`, `scrollTop = ...`, `scrollIntoView()`, `focus()`, a fragment link, a new layout
+  and `Home` and `End` take the nearest position. `scrollBy()`, the arrow keys, Page Up, Page Down
+  and Space take the nearest position in the direction of the delta from where the content is, and
+  stop at an area with `scroll-snap-stop: always` that lies between (`x-stop-always`); with
+  `proximity` and no position within reach in the direction the content stays where the delta put
+  it, with `mandatory` and none in the direction (past the last position) it takes the nearest.
+- An area counts for an axis only if it is visible on the other axis at the target. An axis with
+  no such area keeps the offset; two areas that are not visible together: the nearer axis stays and
+  the other looks again from its position (`both-visible-on-other-axis`). The choice for a target
+  between two rows and columns of a grid is not always Chromium's (departures).
+
+*A new layout* (`DocumentState::snap_after_layout`, after each layout). A snap container goes to the
+element that it was snapped to, where it is now (`relayout-*`: the container resized, an item
+resized or inserted before, `scroll-padding` changed), or snaps for the first time: at the first
+layout (`x-initial-*`, also `proximity` and the viewport), after `scroll-snap-type` or
+`scroll-snap-align` is added to a scrolled container, with a `scroll` and a `scrollend` event. A
+container that moves is left alone until its animation ends.
+
+*Scripts.* `DocumentState::scroll_container` is the one place (section 12): it takes the snap
+position of its target (`SnapFrom::Position`, or `Offset(current)` for `scrollBy`) and animates to
+it if the scroll is smooth; a smooth `scrollTo` ends on the snap position with one `scroll` and one
+`scrollend` series (`smooth-script-ends-on-snap`). The other instant scrolls take this path too
+(`DocumentState::scroll_to`, `set_element_scroll`; so `Page::scroll_to`, `scroll_element_to`,
+the automation, the history restore and the zoom): the nearest position, noted as the element that
+the next layout keeps. Only the scroll by the user, which has its snap position, skips the snap
+(`scroll_to_exact`, `set_element_scroll_exact`). The history restore and the zoom snap because the
+saved offset is a snap position in practice and a layout takes the nearest position anyway (not
+probed).
+
+*The keys, in a window.* A key in a snap container moves it to the next position in its direction
+in the time and with the curve of a smooth scroll (`sqrt(d) / 60` s, `cubic-bezier(0.4, 0, 0, 1)`,
+`key-big-*`; End: 1,790 px in 700 ms); keys that come while it moves count from the target of the
+running move, so three quick arrow keys go one item (`key-down-3-quick`).
+
+*The wheel, in a window* (X wheel notches of 120 px; `wheel-*`). The notches move the content as
+without snapping (section 12: a notch in about 195 ms, notches that come while it moves add up).
+One frame after the animation ends, a snap container goes on in 150 ms with the curve of a key
+(`Motion::Snap`) to the nearest position at or beyond the offset in the direction of the wheel
+(`SnapFrom::Wheel`): with positions 400 px apart, 120 px, 240 px and 360 px go to 400 (`wheel-1` to
+`wheel-3`), 480 px and 720 px to 800 (`wheel-4`, `wheel-6`), and one notch up from 800 to 400
+(`wheel-up-1`). `scroll-snap-stop` plays no part. `proximity` snaps
+under the same reach (120 px stay where they are; their `scrollend` comes 520 ms after the last
+notch, as without snapping). The gesture of a snapping container ends with its snap move: one
+`scrollend`, 1 to 2 frames after the last step. The container under the pointer and the viewport
+snap alike (`wheel-viewport-*`). A notch with a pixel delta (Playwright's wheel, a headless
+Chromium, and the trackpad of a window) moves the content at once and snaps to the nearest
+position, whatever its direction (`head-wheel-*`: 120 px from 0 go back to 0, 300 px to 400).
+
+*The automation default* (`Page::set_smooth_user_scroll(false)`, the headless default): the wheel and the
+keys move the content at once, as in earlier steps; a snap container then takes its snap position at
+once: the wheel the nearest, a key the next in its direction, Home and End the nearest
+(`DocumentState::user_snap_target`). The wheel adds the notches of a gesture (no more than 520 ms
+apart, the same direction, the container still where the last one put it) and takes the nearest
+position to the sum (`wheel_target`): Chromium moves at once and snaps when the notches stop, so
+`head-wheel-3` (three notches of 120 px, 400 px apart) ends at 400 in both, and one notch stays at 0.
+
+*Limits.* The cost of a choice is one pass over the areas of its container (`choose` is linear);
+it runs once for each script call, each input event, each wheel animation that ends and each snap
+container after each layout. The viewport's and each container's areas are kept for the last layout
+only. Hostile cases (`tools/swbtools/hostile_cases/scroll_snap.py`): 100,000 areas in one container (300 scrolls),
+containers nested 1,000 deep (the layout flattens boxes below 256 levels), a layout change in each frame
+of a snapping container for 600 frames, and 3,000 wheel notches on a container with 10,000 areas.
+
 ### Departures
 
 Differences that stay (reasons and numbers: the tables in the tests):
@@ -516,6 +614,21 @@ Differences that stay (reasons and numbers: the tables in the tests):
   hidden or removed element, and `smooth` inside frames whose parent scrolls, are not measured.
   `find` in the page and the caret reveal of an edit scroll at once.
 
+- Step 9 (`scroll_snap.rs`, `DEPARTURES`, 19 rows): swb has no negative scroll offsets, so a snap
+  container with `direction: rtl` does not scroll to the left (`x-rtl`, 2 rows); a target between two
+  rows and two columns of a grid, and between two columns of a viewport that snaps on both axes,
+  go to another area than in Chromium (`both-grid` 2 rows, `viewport-x-both` 1 row); Chromium
+  ignores the wheel notches that come 300 ms after the one that snapped (`wheel-4-300`, 1 row) and
+  goes one notch further than the snap position of an area larger than the port
+  (`wheel-large-3`, `wheel-large-areas-1` and `-3`, 5 rows); a key while a key moves restarts the
+  animation in Chromium, with a `scrollend` for the one that it replaced, where swb goes on with
+  one (`key-down-3-quick` and `key-right-3-quick`, 6 rows); without animation (the automation
+  default) each notch and each key takes its snap position at once, where Chromium moves
+  by the notches that come in one frame (`head-wheel-3`, `head-key-down-3`, 2 rows; the events and
+  the frames of the `head-*` cases are not compared). A touchpad (winit's pixel deltas) goes in the
+  direction of its notches like a mouse wheel; Chromium snaps to the nearest position at the end of
+  its gesture.
+
 ### Limits
 
 The growth adds no passes: the grown height comes from the layout that the box already does. The
@@ -524,6 +637,13 @@ a wrapping flex row, nested grids 50 levels deep and extreme ratios; layout resu
 item and size as before.
 
 ## Consequences
+
+- Step 9: `scroll-snap-type`, `-align` and `-stop` leave the initial-value table (99 properties
+  remain) and the keyword table of M26 (`OTHER_VALUES` has 37 rows; the two exit-test pins change
+  with comments). `computed_style.rs` counts three more properties (310, and 304 for the place of
+  `-webkit-mask-position-x`). The page fixtures that set `scroll-snap-*` or `scroll-padding` (ars-technica,
+  videojs, wikipedia, youtube-watch, bbc, github-swb) do not change: `just snapshot` is equal.
+  `UserInput` moved to `scrollers.rs` and has `KeyEnd` for Home and End.
 
 - Step 8: `scroll-behavior` leaves the initial-value table (102 properties remain) and the keyword
   table of M26. `ScrollRequest` and `EngineHost::scroll_into_view` of `swb-web` have a `motion`.

@@ -1330,6 +1330,41 @@ keyword_enum! {
 }
 
 keyword_enum! {
+    /// The axis of `scroll-snap-type` (CSS Scroll Snap 1 §4.1,
+    /// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-type>).
+    SnapAxis {
+        X = "x",
+        Y = "y",
+        Block = "block",
+        Inline = "inline",
+        Both = "both",
+    }
+    default Both
+}
+
+keyword_enum! {
+    /// One value of `scroll-snap-align` (CSS Scroll Snap 1 §5.1,
+    /// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-align>).
+    SnapAlign {
+        None = "none",
+        Start = "start",
+        End = "end",
+        Center = "center",
+    }
+    default None
+}
+
+keyword_enum! {
+    /// `scroll-snap-stop` (CSS Scroll Snap 1 §5.2,
+    /// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-stop>).
+    SnapStop {
+        Normal = "normal",
+        Always = "always",
+    }
+    default Normal
+}
+
+keyword_enum! {
     /// `break-inside` (CSS Fragmentation 3 §3.2): no effect without fragmentation.
     BreakInside {
         Auto = "auto",
