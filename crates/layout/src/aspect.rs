@@ -175,6 +175,30 @@ pub(crate) fn grows_to_content(style: &ComputedStyle) -> bool {
     style.min_height.is_auto() && !crate::scroll::is_scroll_container(style)
 }
 
+/// True if the height of a box came from its ratio (`ratio_height` is
+/// `Some`) and the box grows to the height of its content
+/// ([`grows_to_content`]).
+pub(crate) fn grows(style: &ComputedStyle, ratio_height: Option<f32>) -> bool {
+    ratio_height.is_some() && grows_to_content(style)
+}
+
+/// A height that the caller gives a grid container: a stretched flex item, or the
+/// height from the `aspect-ratio`.
+#[derive(Clone, Copy)]
+pub(crate) struct GivenHeight {
+    /// The content-box height, if given.
+    pub(crate) height: Option<f32>,
+    /// The height came from a ratio that grows to the rows ([`grows_to_content`]).
+    pub(crate) grows: bool,
+}
+
+impl GivenHeight {
+    /// A given `height`, which `grows` to the rows or not.
+    pub(crate) fn new(height: Option<f32>, grows: bool) -> Self {
+        GivenHeight { height, grows }
+    }
+}
+
 /// The content width of a box with a ratio and a definite `height`
 /// (`px`, no percentage) for its min-content and max-content sizes.
 /// `None` if the width is not `auto`, there is no ratio or the height is

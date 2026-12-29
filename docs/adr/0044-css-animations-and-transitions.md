@@ -1,5 +1,5 @@
 # ADR 0044: CSS animations and transitions
-
+- Status: accepted. Amended by M20 step 7c (section 22), by ADR 0076 (the Web Animations API) and by ADR 0077 section 11 (3D transforms).
 - Status: accepted. Amended by M20 step 7c (section 22).
 - Date: 2026-11-20
 
@@ -909,7 +909,7 @@ more than `MAX_NODES` (32) is discrete (it flips at 0.5). Making the
 matrix resolves each node once, so a page that chains animations or
 interrupts a transition again and again costs at most 32 matrix
 interpolations per element and frame. The model has no 3D transforms;
-the decomposition stays 2D.
+the decomposition stays 2D (3D since M28 step 7, ADR 0077 section 11).
 
 **Registered custom properties** interpolate by their syntax
 (`interpolate/custom.rs`, cases `interp-custom-properties` and
@@ -1252,7 +1252,8 @@ before feature 5); `AnimationEvent` has its constructor
 Departures: the constructors of `DocumentTimeline`, `Animation` and
 `KeyframeEffect` throw `TypeError: Illegal constructor` (Chromium makes
 objects); `Element.prototype.animate` does not exist (`animation-api`
-query 0).
+query 0). Both departures ended with ADR 0076 (the constructors and
+`animate()` exist; see its section 7).
 
 **The visibility rule** (`visibility.rs`, `swb_paint::animation_bounds`,
 `DocumentState::update_animation_visibility`). Each record has a reach,
@@ -2077,7 +2078,8 @@ composited group of 20,000 x 20,000 px (drawn as a transform layer) 1.36 /
   the static render draws its rounded clips and images again.
 - A layer that misses in a region raster is drawn whole (up to the cost of
   its content once), until it misses three times in a row.
-- The scroll of the viewport is still a full raster (item 4 not needed).
+- The scroll of the viewport is still a full raster (item 4 not needed;
+  ADR 0075 changes this: a scroll moves pixels).
 
 ### 20. Done in feature 5
 
@@ -2801,7 +2803,9 @@ The decision has its own record, ADR 0068; this section keeps the measurements a
   `getComputedStyle` shows `rgb()` (Chromium: `oklab()`; the pixels are
   equal); transforms are 2D; no `element.animate()`, no `finish` or
   `cancel` events of `Animation` (the CSS animation and transition events
-  are fired, section 6), no composite modes.
+  are fired, section 6), no composite modes. Since then: `element.animate()`,
+  the `finish` and `cancel` events and the composite modes exist (ADR
+  0076), and transforms are 3D (ADR 0077 section 11).
 - `--animations off` keeps the scores of the other targets independent of
   this code; the scores of videojs compare with the same convention as
   Chromium's references.

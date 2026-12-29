@@ -133,6 +133,11 @@ pub fn copy_inherited_paint_properties(from: &ComputedStyle, to: &mut ComputedSt
 /// the layout reads, see the module documentation), what the change
 /// touches; `None` if the change can change the layout.
 pub fn paint_change(old: &ComputedStyle, new: &ComputedStyle) -> Option<PaintDelta> {
+    // The rule for a transform containing block is
+    // `is_transform_containing_block` (a transform, `perspective`,
+    // `transform-style: preserve-3d`); `perspective` and `transform-style`
+    // are not paint properties, so a change of them fails the `probe`
+    // test below, and `has_transform` is the part left to test here.
     if old.has_transform() != new.has_transform()
         || old.is_filter_containing_block() != new.is_filter_containing_block()
     {

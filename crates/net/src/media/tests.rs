@@ -849,6 +849,17 @@ fn a_failed_resource_still_serves_its_cache() {
     )]);
     let loader = loader();
     let mut resource = loader.open_media(request(server.url("/v.mp4")));
+    // Wait for the failure, so that the third block is in the cache and the
+    // partial fourth one (a retry drops it) is gone: the bytes that the
+    // reads below give do not depend on the timing of the network threads.
+    let handle = resource.handle();
+    wait_for("the request fails after three blocks", || {
+        handle.error().is_some()
+            && handle
+                .cached_ranges()
+                .first()
+                .is_some_and(|&(start, end)| start == 0 && end >= 196_608)
+    });
     // Blocks 0 to 2 (196,608 bytes) are cached; the next ones fail.
     let mut data = Vec::new();
     let mut buf = [0u8; 4096];

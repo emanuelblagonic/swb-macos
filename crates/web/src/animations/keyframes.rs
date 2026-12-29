@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use swb_js::{Gc, Object, Property, PropertyKey, Runtime, Value};
 use swb_style::animation::{
-    Composition, Easing, KeyframeSet, ScriptKeyframe, easing_of_text, member_of_property,
-    property_of_member,
+    Composition, Easing, KeyframeSet, ScriptKeyframe, composition_of, composition_text,
+    easing_of_text, member_of_property, property_of_member,
 };
 
 use crate::KeyframeInfo;
@@ -106,7 +106,7 @@ fn resolve(rt: &mut Runtime, raw: Vec<Raw>, unused: &[String]) -> b::Result<Keyf
             offset,
             computed_offset: keyframe.offset,
             easing: keyframe.easing.computed_text(),
-            composite: keyframe.composite.map_or("auto", composite_text),
+            composite: keyframe.composite.map_or("auto", composition_text),
             values: values
                 .into_iter()
                 .map(|(name, value)| (member_of_property(&name), value))
@@ -126,15 +126,6 @@ pub(super) fn easing(text: &str) -> b::Result<Easing> {
     }
     easing_of_text(text)
         .ok_or_else(|| Exception::type_error(format!("'{text}' is not a valid value for easing")))
-}
-
-/// The IDL name of a composite operation.
-pub(super) fn composite_text(composite: Composition) -> &'static str {
-    match composite {
-        Composition::Replace => "replace",
-        Composition::Add => "add",
-        Composition::Accumulate => "accumulate",
-    }
 }
 
 /// "Compute missing keyframe offsets": the first is 0, the last 1 (also the
@@ -228,12 +219,8 @@ fn animated_members(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Vec<(Prop
 /// `CompositeOperationOrAuto`: `None` for `auto`.
 fn composite(rt: &mut Runtime, value: Value) -> b::Result<Option<Composition>> {
     let index = convert::enumeration(rt, value, &COMPOSITES, "CompositeOperationOrAuto")?;
-    Ok(match index {
-        1 => Some(Composition::Replace),
-        2 => Some(Composition::Add),
-        3 => Some(Composition::Accumulate),
-        _ => None,
-    })
+    // `auto` is no keyword of `animation-composition`: `None`.
+    Ok(COMPOSITES.get(index).and_then(|name| composition_of(name)))
 }
 
 /// An offset: null, a number, or the text of a number or of a percentage.

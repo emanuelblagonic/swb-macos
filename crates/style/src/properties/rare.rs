@@ -11,8 +11,11 @@
 //!
 //! A new property is one line in the fourth group of `longhands!` (`ids.rs`) and, in this
 //! module, its field in a record (with its initial value in `Default`), its grammar in
-//! [`parse_longhand`], its computed value in [`apply`] and its text in [`text`]. The macro in
-//! `ids.rs` generates the copy, the comparison and the transition slot of each property.
+//! [`parse_longhand`], its computed value in [`apply`] (a `match` on [`RareValue`] without a
+//! wildcard, so that a missing arm does not compile) and its text in [`text`], and its variant in
+//! the list of rare values in `apply` of `compute.rs` (that `match` is exhaustive). The macro in
+//! `ids.rs` generates the copy, the comparison, the transition slot, `RareValue` and
+//! `LonghandId::is_rare` for each property.
 //!
 //! The values come from Chromium 148 (`tools/probes/css-second-set-small.json`).
 
@@ -22,7 +25,7 @@ use swb_css::{ComponentValue, ParseError, Parser};
 
 use super::border_image;
 use super::compute::ComputeContext;
-use super::ids::{LonghandId, LonghandValue};
+use super::ids::{LonghandId, LonghandValue, RareValue};
 use super::longhand::{keyword, list};
 use crate::ComputedStyle;
 use crate::cssom::resolved::image_text;
@@ -246,76 +249,53 @@ pub(crate) fn parse_longhand(
     })
 }
 
-/// Stores the computed value of `value` in `s` (`apply` of `compute.rs`).
+/// Stores the computed value of `value` in `s` (`apply` of `compute.rs`). The `match` has one arm
+/// for each rare property and no wildcard: a property without an arm does not compile.
 pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut ComputedStyle) {
-    use LonghandValue as V;
-    if apply_inherited(value, s) {
+    use RareValue as V;
+    let Some(value) = value.as_rare() else {
+        debug_assert!(false, "{:?} is not a rare property", value.id());
         return;
-    }
+    };
     // Each `border` declaration resets the border image: most boxes have nothing to reset.
     if matches!(value, V::BorderImageSource(None)) && s.rare().border_image_source.is_none() {
         return;
     }
     let sides =
         |v: &border_image::Sides<Lp>| v.each_ref().map(|s| s.map(|l| l.compute(&cx.lengths)));
-    update(&mut s.rare, |r| match value {
-        V::BorderImageSource(v) => {
+    match value {
+        V::BorderImageSource(v) => update(&mut s.rare, |r| {
             r.border_image_source = v.as_ref().map(|i| i.compute(&cx.lengths));
+        }),
+        V::BorderImageSlice(v) => update(&mut s.rare, |r| r.border_image_slice = rounded_slice(*v)),
+        V::BorderImageWidth(v) => update(&mut s.rare, |r| r.border_image_width = sides(v)),
+        V::BorderImageOutset(v) => update(&mut s.rare, |r| r.border_image_outset = sides(v)),
+        V::BorderImageRepeat(v) => update(&mut s.rare, |r| r.border_image_repeat = *v),
+        V::BackgroundBlendMode(v) => {
+            update(&mut s.rare, |r| r.background_blend_mode = Arc::clone(v));
         }
-        V::BorderImageSlice(v) => r.border_image_slice = rounded_slice(*v),
-        V::BorderImageWidth(v) => r.border_image_width = sides(v),
-        V::BorderImageOutset(v) => r.border_image_outset = sides(v),
-        V::BorderImageRepeat(v) => r.border_image_repeat = *v,
-        V::BackgroundBlendMode(v) => r.background_blend_mode = Arc::clone(v),
-        V::ScrollbarGutter(v) => r.scrollbar_gutter = *v,
-        V::BreakBefore(v) => r.break_before = *v,
-        V::BreakAfter(v) => r.break_after = *v,
-        V::BreakInside(v) => r.break_inside = *v,
-        V::BackfaceVisibility(v) => r.backface_visibility = *v,
-        V::TransformStyle(v) => r.transform_style = *v,
-        V::ScrollBehavior(v) => r.scroll_behavior = *v,
-        V::ScrollSnapType(v) => r.scroll_snap_type = *v,
-        V::ScrollSnapAlign(v) => r.scroll_snap_align = *v,
-        V::ScrollSnapStop(v) => r.scroll_snap_stop = *v,
-        _ => {}
-    });
-}
-
-/// [`apply`] for the inherited properties; false for another one.
-fn apply_inherited(value: &LonghandValue, s: &mut ComputedStyle) -> bool {
-    use LonghandValue as V;
-    let known = matches!(
-        value,
-        V::CaretColor(_)
-            | V::ScrollbarColor(_)
-            | V::TextAlignLast(_)
-            | V::Quotes(_)
-            | V::PaintOrder(_)
-            | V::PrintColorAdjust(_)
-            | V::TextRendering(_)
-            | V::FontOpticalSizing(_)
-            | V::Orphans(_)
-            | V::Widows(_)
-            | V::ForcedColorAdjust(_)
-    );
-    if !known {
-        return false;
+        V::ScrollbarGutter(v) => update(&mut s.rare, |r| r.scrollbar_gutter = *v),
+        V::BreakBefore(v) => update(&mut s.rare, |r| r.break_before = *v),
+        V::BreakAfter(v) => update(&mut s.rare, |r| r.break_after = *v),
+        V::BreakInside(v) => update(&mut s.rare, |r| r.break_inside = *v),
+        V::BackfaceVisibility(v) => update(&mut s.rare, |r| r.backface_visibility = *v),
+        V::TransformStyle(v) => update(&mut s.rare, |r| r.transform_style = *v),
+        V::ScrollBehavior(v) => update(&mut s.rare, |r| r.scroll_behavior = *v),
+        V::ScrollSnapType(v) => update(&mut s.rare, |r| r.scroll_snap_type = *v),
+        V::ScrollSnapAlign(v) => update(&mut s.rare, |r| r.scroll_snap_align = *v),
+        V::ScrollSnapStop(v) => update(&mut s.rare, |r| r.scroll_snap_stop = *v),
+        V::CaretColor(v) => update(&mut s.rare_inherited, |r| r.caret_color = *v),
+        V::ScrollbarColor(v) => update(&mut s.rare_inherited, |r| r.scrollbar_color = *v),
+        V::TextAlignLast(v) => update(&mut s.rare_inherited, |r| r.text_align_last = *v),
+        V::Quotes(v) => update(&mut s.rare_inherited, |r| r.quotes = v.clone()),
+        V::PaintOrder(v) => update(&mut s.rare_inherited, |r| r.paint_order = *v),
+        V::PrintColorAdjust(v) => update(&mut s.rare_inherited, |r| r.print_color_adjust = *v),
+        V::TextRendering(v) => update(&mut s.rare_inherited, |r| r.text_rendering = *v),
+        V::FontOpticalSizing(v) => update(&mut s.rare_inherited, |r| r.font_optical_sizing = *v),
+        V::Orphans(v) => update(&mut s.rare_inherited, |r| r.orphans = (*v).min(MAX_LINES)),
+        V::Widows(v) => update(&mut s.rare_inherited, |r| r.widows = (*v).min(MAX_LINES)),
+        V::ForcedColorAdjust(v) => update(&mut s.rare_inherited, |r| r.forced_color_adjust = *v),
     }
-    update(&mut s.rare_inherited, |r| match value {
-        V::CaretColor(v) => r.caret_color = *v,
-        V::ScrollbarColor(v) => r.scrollbar_color = *v,
-        V::TextAlignLast(v) => r.text_align_last = *v,
-        V::Quotes(v) => r.quotes = v.clone(),
-        V::PaintOrder(v) => r.paint_order = *v,
-        V::PrintColorAdjust(v) => r.print_color_adjust = *v,
-        V::TextRendering(v) => r.text_rendering = *v,
-        V::FontOpticalSizing(v) => r.font_optical_sizing = *v,
-        V::Orphans(v) => r.orphans = (*v).min(MAX_LINES),
-        V::Widows(v) => r.widows = (*v).min(MAX_LINES),
-        V::ForcedColorAdjust(v) => r.forced_color_adjust = *v,
-        _ => {}
-    });
-    true
 }
 
 /// The computed value of the longhand `id` as `getComputedStyle` writes it; `None` for the

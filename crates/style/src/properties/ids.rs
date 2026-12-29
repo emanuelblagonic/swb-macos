@@ -294,7 +294,24 @@ macro_rules! longhands {
             $($rid($rspec)),+
         }
 
+        /// The specified value of a rare property (`rare.rs`), borrowed: the
+        /// variants of the fourth group and no others, so that a `match` on it
+        /// needs no wildcard and misses no property.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) enum RareValue<'a> {
+            $($rid(&'a $rspec)),+
+        }
+
         impl LonghandValue {
+            /// This value as a [`RareValue`]; `None` unless the property is
+            /// in the fourth group ([`LonghandId::is_rare`]).
+            pub(crate) fn as_rare(&self) -> Option<RareValue<'_>> {
+                match self {
+                    $(LonghandValue::$rid(v) => Some(RareValue::$rid(v)),)+
+                    _ => None,
+                }
+            }
+
             /// The property this value belongs to.
             pub(crate) fn id(&self) -> LonghandId {
                 match self {

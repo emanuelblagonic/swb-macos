@@ -54,6 +54,7 @@ use swb_style::{
 
 use crate::LayoutContext;
 use crate::align::{Edge, resolve_self_alignment};
+use crate::aspect::GivenHeight;
 use crate::block::{
     Baselines, BoxEdges, ContainingBlock, apply_relative_position, clamp_height, clamp_width,
     finish_fragment, layout_flex_item, margin_or_zero, outer_size, resolve_max_size, resolve_size,
@@ -816,23 +817,6 @@ fn size_columns(
     sizing::size_tracks(columns, &sizing, input, &mut |i, kind| {
         inline_contribution(ctx, &mut items[i], kind, rules[i], container)
     });
-}
-
-/// A height that the caller gives a grid container: a stretched flex item, or the
-/// height from the `aspect-ratio`.
-#[derive(Clone, Copy)]
-pub(crate) struct GivenHeight {
-    /// The content-box height, if given.
-    pub(crate) height: Option<f32>,
-    /// The height came from a ratio that grows to the rows (`aspect::grows_to_content`).
-    pub(crate) grows: bool,
-}
-
-impl GivenHeight {
-    /// A given `height`, which `grows` to the rows or not.
-    pub(crate) fn new(height: Option<f32>, grows: bool) -> Self {
-        GivenHeight { height, grows }
-    }
 }
 
 /// Runs the track sizing algorithm for the rows, with the items' heights

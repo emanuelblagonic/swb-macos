@@ -23,6 +23,7 @@ use std::sync::Arc;
 
 use swb_style::{BoxSizing, Clear, ComputedStyle, Display, LengthPercentageOrAuto, MaxSize, Size};
 
+use crate::aspect::GivenHeight;
 use crate::box_tree::{
     BlockContainer, BlockLevelBox, BoxBase, IndependentBox, IndependentContents, Marker,
 };
@@ -31,7 +32,6 @@ use crate::floats::{
 };
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
 use crate::geom::{Edges, Point, Rect, clamp_length};
-use crate::grid::GivenHeight;
 use crate::inline::text_align_offset;
 use crate::intrinsic::keyword_width;
 use crate::list_marker::{PendingMarker, markers_at_baseline, shift_markers};
@@ -1206,7 +1206,7 @@ fn layout_block_box<'a>(
     // A height from the aspect ratio is definite (percentage heights of the
     // children resolve against it), but the box can still grow.
     let ratio_height = crate::aspect::auto_height(style, &edges, width, cb.height);
-    let grows = ratio_height.is_some() && crate::aspect::grows_to_content(style);
+    let grows = crate::aspect::grows(style, ratio_height);
     let specified_height = specified_height.or(ratio_height);
     let options = collapse_options(style, &edges, cb, specified_height);
     let clearance = ctx.bfc().exclusions.clearance(style.clear);
@@ -1560,7 +1560,7 @@ pub(crate) fn layout_sized(
     if let IndependentContents::Grid(children) = &ib.contents {
         let contained = contained_grid_height(style, cb, edge_sum.vertical());
         let content_height = content_height.or(ratio_height).or(contained);
-        let grows = ratio_height.is_some() && crate::aspect::grows_to_content(style);
+        let grows = crate::aspect::grows(style, ratio_height);
         let given = GivenHeight::new(content_height, grows);
         return crate::grid::layout(ctx, &ib.base, children, content_width, given, cb);
     }
@@ -1583,7 +1583,7 @@ pub(crate) fn layout_sized(
     let limits = match content_height {
         Some(_) => SizeLimits::NONE,
         None => SizeLimits::of_height(style, cb.height, edge_sum.vertical())
-            .growing(ratio_height.is_some() && crate::aspect::grows_to_content(style)),
+            .growing(crate::aspect::grows(style, ratio_height)),
     };
     // The list item's own marker waits for a line box in its content.
     let mut markers: Vec<PendingMarker<'_>> = ib
@@ -1603,7 +1603,7 @@ pub(crate) fn layout_sized(
         children.content_height
     };
     let mut content = specified_height.unwrap_or(natural_height);
-    if ratio_height.is_some() && crate::aspect::grows_to_content(style) {
+    if crate::aspect::grows(style, ratio_height) {
         content = content.max(children.content_height);
     }
     let height = limits.clamp(content);

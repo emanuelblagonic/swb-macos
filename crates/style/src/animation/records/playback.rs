@@ -17,7 +17,7 @@
 //!   start time stays, and with it the times of the events.
 //!
 //! Every time that a script gives is made finite and at most [`MAX_TIME`]
-//! ([`finite`]), so that no sum of times is NaN.
+//! ([`finite_time`]), so that no sum of times is NaN.
 
 use super::{AnimationPlayState, AnimationRecord, FRAME_MS, Pending, cancel_elapsed, round_noise};
 use crate::animation::Phase;
@@ -27,7 +27,7 @@ use crate::animation::timing::ComputedTiming;
 const MAX_TIME: f64 = 1e300;
 
 /// `time` as a finite number of at most [`MAX_TIME`]; NaN is 0.
-fn finite(time: f64) -> f64 {
+fn finite_time(time: f64) -> f64 {
     if time.is_nan() {
         0.0
     } else {
@@ -84,7 +84,7 @@ impl AnimationRecord {
         Some(round_noise(if self.rate == 1.0 {
             elapsed
         } else {
-            finite(elapsed * self.rate)
+            finite_time(elapsed * self.rate)
         }))
     }
 
@@ -106,7 +106,7 @@ impl AnimationRecord {
         } else if self.rate == 0.0 {
             timeline
         } else {
-            finite(timeline - local / self.rate)
+            finite_time(timeline - local / self.rate)
         }
     }
 
@@ -252,9 +252,9 @@ impl AnimationRecord {
                 None => Ok(()),
             };
         };
-        self.seek(finite(time), timeline);
+        self.seek(finite_time(time), timeline);
         if self.pending == Some(Pending::Pause) {
-            self.hold_time = Some(finite(time));
+            self.hold_time = Some(finite_time(time));
             self.apply_pending_rate();
             self.start_time = None;
             self.pending = None;
@@ -336,7 +336,7 @@ impl AnimationRecord {
         }
         let current = self.current_time(timeline);
         self.apply_pending_rate();
-        self.start_time = start.map(finite);
+        self.start_time = start.map(finite_time);
         self.hold_time = if start.is_some() && self.rate != 0.0 {
             None
         } else {
@@ -408,7 +408,7 @@ impl AnimationRecord {
     pub(super) fn set_timeline(&mut self, detached: bool, shift: f64) {
         self.detached = detached;
         if let Some(start) = &mut self.start_time {
-            *start = finite(*start + shift);
+            *start = finite_time(*start + shift);
             self.hold_time = None;
         }
     }

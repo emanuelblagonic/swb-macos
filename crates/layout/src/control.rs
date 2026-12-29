@@ -58,6 +58,7 @@ use swb_style::{
 };
 
 use crate::LayoutContext;
+use crate::aspect::GivenHeight;
 use crate::block::{
     Baselines, BoxEdges, ContainingBlock, SizeLimits, clamp_height, finish_fragment,
     layout_flow_root, resolve_size,
@@ -69,7 +70,6 @@ use crate::box_tree::{
 use crate::fonts;
 use crate::fragment::{BoxContent, BoxFragment, ControlContent, Fragment};
 use crate::geom::{Point, Rect, clamp_length};
-use crate::grid::GivenHeight;
 use crate::inline;
 use crate::intrinsic::{self, ContentSizes};
 
@@ -682,7 +682,7 @@ fn layout_container(
         from_ratio: ratio_height,
     } = heights;
     let vertical = BoxEdges::resolve(style, cb.width).sum().vertical();
-    let grows = ratio_height.is_some() && crate::aspect::grows_to_content(style);
+    let grows = crate::aspect::grows(style, ratio_height);
     let limits = match given_height {
         Some(_) => SizeLimits::NONE,
         None => SizeLimits::of_height(style, cb.height, vertical).growing(grows),

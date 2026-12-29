@@ -33,8 +33,8 @@ use std::time::Duration;
 use serde_json::Value;
 use swb_engine::{Page, Pixmap, Size, Url};
 
-use common::probe_rows::{CaseSite, load_cases, number, viewport_of};
-use common::{answer, new_page_at_scale, on_page_thread, on_page_threads, rgb, settle};
+use common::probe_rows::{self, CaseSite, load_cases, viewport_of};
+use common::{new_page_at_scale, on_page_thread, on_page_threads, settle};
 
 /// The answers of the `js` rows where swb differs from Chromium 148: (case, key of the answer
 /// object, Chromium's value, swb's value, why). The values are JSON text.
@@ -105,87 +105,12 @@ fn open(case: &Value, size: Size, scale: f32) -> Page {
 /// True if the values are equal, numbers within 0.02, also the numbers in texts (the matrices
 /// of `getComputedStyle` and the rectangles of the geometry cases).
 fn close(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Number(x), Value::Number(y)) => {
-            (x.as_f64().unwrap_or(f64::NAN) - y.as_f64().unwrap_or(f64::NAN)).abs() <= 0.02
-        }
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(a, b)| close(a, b))
-        }
-        (Value::String(x), Value::String(y)) => close_texts(x, y),
-        _ => a == b,
-    }
-}
-
-/// True if the texts are equal with numbers that differ by less than 0.02 (or by a relative
-/// 1e-4 for large ones).
-fn close_texts(a: &str, b: &str) -> bool {
-    let split = |s: &str| -> Vec<String> {
-        s.split([' ', ',', '(', ')', '/'])
-            .map(str::to_owned)
-            .collect()
-    };
-    let (a, b) = (split(a), split(b));
-    a.len() == b.len()
-        && a.iter()
-            .zip(&b)
-            .all(|(x, y)| match (x.parse::<f64>(), y.parse::<f64>()) {
-                (Ok(x), Ok(y)) => (x - y).abs() < 0.02 || (x - y).abs() <= 1e-4 * x.abs(),
-                _ => x == y,
-            })
+    probe_rows::close(a, b, 0.02, true)
 }
 
 /// The failures of a `js` row: the whole value, or each key of an object.
 fn check_js(case: &str, row: usize, page: &mut Page, result: &Value) -> Vec<String> {
-    let query = result["label"].as_str().unwrap();
-    let want = &result["value"];
-    let got = answer(page, query);
-    let pairs: Vec<(String, &Value, Value)> = match want {
-        Value::Object(map) => map
-            .iter()
-            .map(|(k, w)| (k.clone(), w, got.get(k).cloned().unwrap_or(Value::Null)))
-            .collect(),
-        _ => vec![(row.to_string(), want, got.clone())],
-    };
-    let mut failures = Vec::new();
-    for (key, want, got) in pairs {
-        let listed = DEPARTURES.iter().find(|d| d.0 == case && d.1 == key);
-        let differs = !close(want, &got);
-        let texts = (want.to_string(), got.to_string());
-        match (differs, listed) {
-            (true, None) => failures.push(format!("{case} [{key}]: swb {got}, Chromium {want}")),
-            (true, Some(d)) if d.2 != texts.0 || d.3 != texts.1 => {
-                failures.push(format!(
-                    "{case} [{key}]: the departure says Chromium {} and swb {}, but they are {want} and {got}",
-                    d.2, d.3
-                ));
-            }
-            (false, Some(_)) => failures.push(format!(
-                "{case} [{key}] matches Chromium now: remove it from DEPARTURES"
-            )),
-            _ => {}
-        }
-    }
-    failures
-}
-
-/// The color of the device pixel under the point (`x`, `y`) of CSS px of an area that starts at
-/// (`left`, `top`) CSS px, at `scale` (as the probe tool takes it).
-fn pixel_at(shot: &Pixmap, area: [f64; 2], point: [i64; 2], scale: f64) -> [i32; 3] {
-    let device = |origin: f64, p: i64| {
-        let start = (origin * scale).round() as i64;
-        if scale == 1.0 {
-            start + p
-        } else {
-            start + ((p as f64 + 0.5) * scale).floor() as i64
-        }
-    };
-    let (x, y) = (device(area[0], point[0]), device(area[1], point[1]));
-    let c = match (u32::try_from(x), u32::try_from(y)) {
-        (Ok(x), Ok(y)) => rgb(shot, x, y),
-        _ => (255, 255, 255),
-    };
-    [i32::from(c.0), i32::from(c.1), i32::from(c.2)]
+    probe_rows::check_js(case, row, page, result, DEPARTURES, close)
 }
 
 /// The number of points of a `pixels` row that differ, with a description of the first ones.
@@ -196,45 +121,12 @@ fn pixels_row(
     result: &Value,
     scale: f64,
 ) -> (usize, String) {
-    let area: Vec<f64> = result["area"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(number)
-        .collect();
-    let points = result["points"].as_array().unwrap();
-    let want = result["pixels"].as_array().unwrap();
-    let mut bad = Vec::new();
-    let mut compared = 0;
-    for (point, want) in points.iter().zip(want) {
-        let want: Vec<i32> = want
-            .as_array()
-            .unwrap()
+    probe_rows::pixels_row_scaled(case, row, shot, result, scale, |want| {
+        PALETTE
             .iter()
-            .map(|v| v.as_i64().unwrap() as i32)
-            .collect();
-        if !PALETTE.iter().any(|c| c[..] == want[..]) {
-            continue;
-        }
-        compared += 1;
-        let p = [point[0].as_i64().unwrap(), point[1].as_i64().unwrap()];
-        let got = pixel_at(shot, [area[0], area[1]], p, scale);
-        if got
-            .iter()
-            .zip(&want)
-            .any(|(a, b)| (a - b).abs() > PIXEL_TOLERANCE)
-        {
-            bad.push(format!("{point} swb {got:?} Chromium {want:?}"));
-        }
-    }
-    assert!(compared > 0, "{case} #{row}: no point is compared");
-    let shown: Vec<String> = bad.iter().take(8).cloned().collect();
-    let text = format!(
-        "{case} #{row} pixels: {} of {compared} points differ: {}",
-        bad.len(),
-        shown.join("; ")
-    );
-    (bad.len(), text)
+            .any(|c| c[..] == want[..])
+            .then_some(PIXEL_TOLERANCE)
+    })
 }
 
 /// Checks the points that differ against the list of departures.
@@ -244,21 +136,7 @@ fn departure_check(
     differing: usize,
     text: impl FnOnce() -> String,
 ) -> Option<String> {
-    let listed = OTHER_DEPARTURES
-        .iter()
-        .find(|&&(c, r, _, _)| c == case && r == row);
-    match (differing, listed) {
-        (0, None) => None,
-        (0, Some(_)) => Some(format!(
-            "{case} #{row} matches Chromium now: remove it from OTHER_DEPARTURES"
-        )),
-        (n, Some(&(_, _, count, _))) if n == count => None,
-        (n, Some(&(_, _, count, _))) => Some(format!(
-            "{case} #{row}: {n} points differ, the departure says {count}; {}",
-            text()
-        )),
-        (_, None) => Some(text()),
-    }
+    probe_rows::departure_check(case, row, differing, text, OTHER_DEPARTURES)
 }
 
 fn run_case(case: &'static Value, results: &'static Value) -> Vec<String> {

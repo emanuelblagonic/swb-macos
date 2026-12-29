@@ -113,10 +113,18 @@ impl DocumentState {
         motion: ScrollMotion,
     ) -> (Point, bool) {
         let current = self.offset_of(node);
-        let Some(to) = self.end_of(node, to) else {
+        let Some(end) = self.end_of(node, to) else {
+            if node == NodeId::DOCUMENT {
+                // A viewport without a layout (a document without styles):
+                // the offset is kept as far as `clamp_scroll` can clamp it
+                // (the layout clamps it again), and a running scroll stops.
+                self.scroll_animations.interrupt(node);
+                let moved = self.put_offset(node, to);
+                return (self.scroll, moved);
+            }
             return (current, false);
         };
-        let to = self.snap_target(node, to, from);
+        let to = self.snap_target(node, end, from);
         if to != current && self.is_smooth(node, motion) {
             let at = self.animation_start();
             self.scroll_animations

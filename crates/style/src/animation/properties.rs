@@ -178,7 +178,8 @@ fn play_state_text(p: PlayState) -> &'static str {
     }
 }
 
-fn composition_of(ident: &str) -> Option<Composition> {
+/// The composite operation of a keyword (`None` for any other word).
+pub fn composition_of(ident: &str) -> Option<Composition> {
     Some(match ident.to_ascii_lowercase().as_str() {
         "replace" => Composition::Replace,
         "add" => Composition::Add,
@@ -187,7 +188,9 @@ fn composition_of(ident: &str) -> Option<Composition> {
     })
 }
 
-fn composition_text(c: Composition) -> &'static str {
+/// The keyword of a composite operation (`animation-composition`; the IDL
+/// `CompositeOperation` names are the same words).
+pub fn composition_text(c: Composition) -> &'static str {
     match c {
         Composition::Replace => "replace",
         Composition::Add => "add",

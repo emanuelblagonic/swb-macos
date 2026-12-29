@@ -32,8 +32,8 @@ use std::time::Duration;
 use serde_json::Value;
 use swb_engine::{Page, Size, Url};
 
-use common::probe_rows::{box_row, ink_row, load_cases, number, pixels_row, viewport_of};
-use common::{OnePage, answer, new_page, on_page_threads, settle};
+use common::probe_rows::{self, box_row, ink_row, load_cases, pixels_row, viewport_of};
+use common::{OnePage, new_page, on_page_threads, settle};
 
 /// The answers of the `js` rows where swb differs from Chromium 148: (case, key of the answer
 /// object or the row number, Chromium's value, swb's value, why). The values are JSON text.
@@ -219,83 +219,20 @@ fn open(html: &str, size: Size) -> Page {
     page
 }
 
-/// True if the values are equal, numbers within 0.05.
-fn close(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Number(x), Value::Number(y)) => {
-            (x.as_f64().unwrap_or(f64::NAN) - y.as_f64().unwrap_or(f64::NAN)).abs() <= 0.05
-        }
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(a, b)| close(a, b))
-        }
-        _ => a == b,
-    }
-}
-
-/// The failures of a `js` row: the whole value, or each key of an object.
-fn check_js(case: &str, row: usize, page: &mut Page, result: &Value) -> Vec<String> {
-    let query = result["label"].as_str().unwrap();
-    let want = &result["value"];
-    let got = answer(page, query);
-    let pairs: Vec<(String, &Value, Value)> = match want {
-        Value::Object(map) => map
-            .iter()
-            .map(|(k, w)| (k.clone(), w, got.get(k).cloned().unwrap_or(Value::Null)))
-            .collect(),
-        _ => vec![(row.to_string(), want, got.clone())],
-    };
-    let mut failures = Vec::new();
-    for (key, want, got) in pairs {
-        let listed = DEPARTURES.iter().find(|d| d.0 == case && d.1 == key);
-        let differs = !close(want, &got);
-        let texts = (want.to_string(), got.to_string());
-        match (differs, listed) {
-            (true, None) => failures.push(format!("{case} [{key}]: swb {got}, Chromium {want}")),
-            (true, Some(d)) if d.2 != texts.0 || d.3 != texts.1 => {
-                failures.push(format!(
-                    "{case} [{key}]: the departure says Chromium {} and swb {}, but they are {want} and {got}",
-                    d.2, d.3
-                ));
-            }
-            (false, Some(_)) => failures.push(format!(
-                "{case} [{key}] matches Chromium now: remove it from DEPARTURES"
-            )),
-            _ => {}
-        }
-    }
-    failures
-}
-
-/// The failure of a `rects` row: the client rectangle `k` of the `n`th match of the selector.
-fn rects_row(case: &str, row: usize, page: &mut Page, result: &Value) -> Option<String> {
-    let label = result["label"].as_str().unwrap();
-    let (selector, rest) = label.rsplit_once('[').unwrap();
-    let (n, k) = rest.split_once("]#").unwrap();
-    let (n, k): (usize, usize) = (n.parse().unwrap(), k.parse().unwrap());
-    let expression = format!(
-        "(() => {{ const r = document.querySelectorAll({selector:?})[{}].getClientRects()[{}]; return r ? [r.x + scrollX, r.y + scrollY, r.width, r.height] : null; }})()",
-        n - 1,
-        k - 1
-    );
-    let got = answer(page, &expression);
-    let want: Vec<f64> = result["rect"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(number)
-        .collect();
-    let ok = got.as_array().is_some_and(|g| {
-        g.iter()
-            .zip(&want)
-            .all(|(a, b)| (a.as_f64().unwrap_or(f64::NAN) - b).abs() <= TOLERANCE)
-    });
-    (!ok).then(|| format!("{case} #{row} {label}: swb {got}, Chromium {want:?}"))
-}
-
 fn listed(case: &str, row: usize) -> bool {
     OTHER_DEPARTURES
         .iter()
         .any(|&(c, r, _)| c == case && r == row)
+}
+
+/// True if the values are equal, numbers within 0.05.
+fn close(a: &Value, b: &Value) -> bool {
+    probe_rows::close(a, b, 0.05, false)
+}
+
+/// The failures of a `js` row: the whole value, or each key of an object.
+fn check_js(case: &str, row: usize, page: &mut Page, result: &Value) -> Vec<String> {
+    probe_rows::check_js(case, row, page, result, DEPARTURES, close)
 }
 
 /// Runs a case: its rows against Chromium's answers.
@@ -312,7 +249,7 @@ fn run_case(case: &'static Value, results: &'static Value) -> Vec<String> {
         }
         let failure = match kind {
             "boxes" => box_row(name, row, &mut page, result, TOLERANCE),
-            "rects" => rects_row(name, row, &mut page, result),
+            "rects" => probe_rows::rects_row(name, row, &mut page, result, TOLERANCE),
             "ink" => {
                 let shot = page.screenshot(true).unwrap();
                 ink_row(name, row, &shot, result, 0.05, 3.0)

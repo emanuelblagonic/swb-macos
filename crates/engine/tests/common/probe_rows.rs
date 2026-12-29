@@ -6,8 +6,12 @@
 //! `static_position_align.rs`): `ink`
 //! areas and `ink` rows, `pixels` rows, `boxes` rows (border boxes, within a
 //! tolerance), `style` rows (computed values), and the loading of a probe
-//! file with Chromium's answers. Each test keeps its own `js` rows, its
-//! tolerances and its lists of departures.
+//! file with Chromium's answers. The newer tests (`border_image.rs`,
+//! `transforms_3d.rs`, `css_second_set_small.rs`) share `check_js` (the `js`
+//! rows against a list of departures), `rects_row`, `pixels_row_scaled` (a
+//! `pixels` row at a device scale) and `departure_check`. Each test keeps its
+//! tolerances and its lists of departures; the older tests keep their own
+//! copies of the `js` rows.
 
 // Test helpers unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -419,4 +423,216 @@ pub(crate) fn case_screenshot(source: super::OnePage, answers: &Value) -> Pixmap
     assert!(page.wait_until_loaded(std::time::Duration::from_secs(20)));
     super::settle(&mut page);
     page.screenshot(true).unwrap()
+}
+
+/// A listed difference of a `js` row: case, key, Chromium's value and swb's value as texts, and
+/// the reason.
+pub(crate) type JsDeparture = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
+/// A listed difference of a `boxes`, `rects` or `pixels` row: case, row, the number of points
+/// that differ, and the reason.
+pub(crate) type RowDeparture = (&'static str, usize, usize, &'static str);
+
+/// True if the values are equal, numbers within `tolerance`. With `texts`, also the numbers in
+/// texts (the matrices of `getComputedStyle` and the rectangles of the geometry cases): equal
+/// within `tolerance`, or within a relative 1e-4 for large ones.
+pub(crate) fn close(a: &Value, b: &Value, tolerance: f64, texts: bool) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            (x.as_f64().unwrap_or(f64::NAN) - y.as_f64().unwrap_or(f64::NAN)).abs() <= tolerance
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(a, b)| close(a, b, tolerance, texts))
+        }
+        (Value::String(x), Value::String(y)) if texts => close_texts(x, y, tolerance),
+        _ => a == b,
+    }
+}
+
+/// True if the texts are equal with numbers that differ by less than `tolerance` (or by a
+/// relative 1e-4 for large ones).
+fn close_texts(a: &str, b: &str, tolerance: f64) -> bool {
+    let split = |s: &str| -> Vec<String> {
+        s.split([' ', ',', '(', ')', '/'])
+            .map(str::to_owned)
+            .collect()
+    };
+    let (a, b) = (split(a), split(b));
+    a.len() == b.len()
+        && a.iter()
+            .zip(&b)
+            .all(|(x, y)| match (x.parse::<f64>(), y.parse::<f64>()) {
+                (Ok(x), Ok(y)) => (x - y).abs() < tolerance || (x - y).abs() <= 1e-4 * x.abs(),
+                _ => x == y,
+            })
+}
+
+/// The failures of a `js` row: the whole value, or each key of an object. `close` decides if
+/// two values are equal; `departures` lists the differences that stay.
+pub(crate) fn check_js(
+    case: &str,
+    row: usize,
+    page: &mut Page,
+    result: &Value,
+    departures: &[JsDeparture],
+    close: impl Fn(&Value, &Value) -> bool,
+) -> Vec<String> {
+    let query = result["label"].as_str().unwrap();
+    let want = &result["value"];
+    let got = answer(page, query);
+    let pairs: Vec<(String, &Value, Value)> = match want {
+        Value::Object(map) => map
+            .iter()
+            .map(|(k, w)| (k.clone(), w, got.get(k).cloned().unwrap_or(Value::Null)))
+            .collect(),
+        _ => vec![(row.to_string(), want, got.clone())],
+    };
+    let mut failures = Vec::new();
+    for (key, want, got) in pairs {
+        let listed = departures.iter().find(|d| d.0 == case && d.1 == key);
+        let differs = !close(want, &got);
+        let texts = (want.to_string(), got.to_string());
+        match (differs, listed) {
+            (true, None) => failures.push(format!("{case} [{key}]: swb {got}, Chromium {want}")),
+            (true, Some(d)) if d.2 != texts.0 || d.3 != texts.1 => {
+                failures.push(format!(
+                    "{case} [{key}]: the departure says Chromium {} and swb {}, but they are {want} and {got}",
+                    d.2, d.3
+                ));
+            }
+            (false, Some(_)) => failures.push(format!(
+                "{case} [{key}] matches Chromium now: remove it from DEPARTURES"
+            )),
+            _ => {}
+        }
+    }
+    failures
+}
+
+/// The failure of a `rects` row: the client rectangle `k` of the `n`th match of the selector,
+/// each number within `tolerance`.
+pub(crate) fn rects_row(
+    case: &str,
+    row: usize,
+    page: &mut Page,
+    result: &Value,
+    tolerance: f64,
+) -> Option<String> {
+    let label = result["label"].as_str().unwrap();
+    let (selector, rest) = label.rsplit_once('[').unwrap();
+    let (n, k) = rest.split_once("]#").unwrap();
+    let (n, k): (usize, usize) = (n.parse().unwrap(), k.parse().unwrap());
+    let expression = format!(
+        "(() => {{ const r = document.querySelectorAll({selector:?})[{}].getClientRects()[{}]; return r ? [r.x + scrollX, r.y + scrollY, r.width, r.height] : null; }})()",
+        n - 1,
+        k - 1
+    );
+    let got = answer(page, &expression);
+    let want: Vec<f64> = result["rect"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(number)
+        .collect();
+    let ok = got.as_array().is_some_and(|g| {
+        g.iter()
+            .zip(&want)
+            .all(|(a, b)| (a.as_f64().unwrap_or(f64::NAN) - b).abs() <= tolerance)
+    });
+    (!ok).then(|| format!("{case} #{row} {label}: swb {got:?}, Chromium {want:?}"))
+}
+
+/// The color of the device pixel under the point (`x`, `y`) of CSS px of an area that starts at
+/// (`left`, `top`) CSS px, at `scale` (as the probe tool takes it).
+#[allow(clippy::cast_possible_truncation)]
+pub(crate) fn pixel_at(shot: &Pixmap, area: [f64; 2], point: [i64; 2], scale: f64) -> [i32; 3] {
+    let device = |origin: f64, p: i64| {
+        let start = (origin * scale).round() as i64;
+        if scale == 1.0 {
+            start + p
+        } else {
+            start + ((p as f64 + 0.5) * scale).floor() as i64
+        }
+    };
+    let (x, y) = (device(area[0], point[0]), device(area[1], point[1]));
+    let c = match (u32::try_from(x), u32::try_from(y)) {
+        (Ok(x), Ok(y)) => super::rgb(shot, x, y),
+        _ => (255, 255, 255),
+    };
+    [i32::from(c.0), i32::from(c.1), i32::from(c.2)]
+}
+
+/// The number of points of a `pixels` row that differ at `scale`, with a description of the
+/// first ones. `limit_of` gives the largest difference of a channel for a point (Chromium's
+/// color), or `None` for a point that is not compared.
+#[allow(clippy::cast_possible_truncation)]
+pub(crate) fn pixels_row_scaled(
+    case: &str,
+    row: usize,
+    shot: &Pixmap,
+    result: &Value,
+    scale: f64,
+    limit_of: impl Fn(&[i32]) -> Option<i32>,
+) -> (usize, String) {
+    let area = area_of(result);
+    let points = result["points"].as_array().unwrap();
+    let want = result["pixels"].as_array().unwrap();
+    let mut bad = Vec::new();
+    let mut compared = 0;
+    for (point, want) in points.iter().zip(want) {
+        let want: Vec<i32> = want
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_i64().unwrap() as i32)
+            .collect();
+        let Some(limit) = limit_of(&want) else {
+            continue;
+        };
+        compared += 1;
+        let p = [point[0].as_i64().unwrap(), point[1].as_i64().unwrap()];
+        let got = pixel_at(shot, [area[0], area[1]], p, scale);
+        if got.iter().zip(&want).any(|(a, b)| (a - b).abs() > limit) {
+            bad.push(format!("{point} swb {got:?} Chromium {want:?}"));
+        }
+    }
+    assert!(compared > 0, "{case} #{row}: no point is compared");
+    let shown: Vec<String> = bad.iter().take(6).cloned().collect();
+    let text = format!(
+        "{case} #{row} pixels: {} of {compared} points differ: {}",
+        bad.len(),
+        shown.join("; ")
+    );
+    (bad.len(), text)
+}
+
+/// Checks the number of points of a row that differ against `departures`.
+pub(crate) fn departure_check(
+    case: &str,
+    row: usize,
+    differing: usize,
+    text: impl FnOnce() -> String,
+    departures: &[RowDeparture],
+) -> Option<String> {
+    let listed = departures
+        .iter()
+        .find(|&&(c, r, _, _)| c == case && r == row);
+    match (differing, listed) {
+        (0, None) => None,
+        (0, Some(_)) => Some(format!(
+            "{case} #{row} matches Chromium now: remove it from OTHER_DEPARTURES"
+        )),
+        (n, Some(&(_, _, count, _))) if n == count => None,
+        (n, Some(&(_, _, count, _))) => Some(format!(
+            "{case} #{row}: {n} points differ, the departure says {count}; {}",
+            text()
+        )),
+        (_, None) => Some(text()),
+    }
 }

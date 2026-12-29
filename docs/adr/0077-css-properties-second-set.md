@@ -94,14 +94,21 @@ The macro generates the copy (`copy_value`: `inherit`, `initial`, `unset`), the 
 variant. `rare.rs` has the rest of a property: its field with its initial value, its grammar
 (`parse_longhand`), its computed value (`apply`) and its text for `getComputedStyle` (`text`),
 so that a property of a later step (6 `border-image`, 7 3D, 8 `scroll-behavior`, 9 snap, M29
-columns) is a line in the group and four short pieces in this module. A test (`every_longhand_has_a_grammar_and_a_text`)
+columns) is a line in the group, four short pieces in this module (the field with its initial value, the
+grammar, the computed value, the text) and its variant in the list of rare values in `compute.rs`.
+The macro generates the other lists: `LonghandId::is_rare` and `is_inherited`, and `RareValue`, the
+borrowed view of the rare values that `rare::apply` matches without a wildcard, so that a property
+without an arm does not compile. A test (`every_longhand_has_a_grammar_and_a_text`)
 parses the initial text of each property, so that a property without a grammar or a text fails.
 
-Memory (three page fixtures, peak RSS of `swb --headless --replay`, median of three runs, debug
-profile; `ComputedStyle` grows by the 16 bytes of the two pointers): `ComputedStyle` is 2,072 bytes (the two pointers are 16 of them); the records are 24 bytes
-(`RareStyle`) and 64 bytes (`RareInherited`) plus 16 for the `Arc`, made only for an element that sets
-one of the properties. The 16 properties as fields of `ComputedStyle` would add 88 bytes to every
-style (4 %); the records add 16. Peak RSS of `--replay ... --dump-layout` at 1280 x 800, median of
+Memory at step 5 (the sizes and counts below are those of step 5; later steps added fields to
+`RareStyle`: `border-image` at step 6, 3D transforms, `scroll-behavior` and snapping at steps 7 to
+9; 16 properties at step 5, 27 after step 9). Three page fixtures, peak RSS of
+`swb --headless --replay`, median of three runs, debug profile; `ComputedStyle` grows by the 16
+bytes of the two pointers: `ComputedStyle` is 2,072 bytes (the two pointers are 16 of them); the
+records are 24 bytes (`RareStyle`) and 64 bytes (`RareInherited`) plus 16 for the `Arc`, made only
+for an element that sets one of the properties. The 16 properties as fields of `ComputedStyle`
+would add 88 bytes to every style (4 %); the records add 16. Peak RSS of `--replay ... --dump-layout` at 1280 x 800, median of
 five runs, the base tree and this one: wikipedia-web-browser 61.2 and 61.3 MB, ars-technica 175.1
 and 174.8 MB, bbc 178.2 and 178.3 MB (the runs of one tree spread by 1 MB: no change that the
 measurement shows).
@@ -542,6 +549,14 @@ only. Hostile cases (`tools/swbtools/hostile_cases/scroll_snap.py`): 100,000 are
 containers nested 1,000 deep (the layout flattens boxes below 256 levels), a layout change in each frame
 of a snapping container for 600 frames, and 3,000 wheel notches on a container with 10,000 areas.
 
+*Areas larger than the port.* When an area is larger than the snapport, every offset at which the
+area covers the port is a snap position (CSS Scroll Snap 1 section 6.2), so a container has a
+range of positions, not one, for such an area. At a zoom of 110 % the viewport is 200 / 1.1 =
+181.82 CSS px high and `html` items are 200 px high: each offset from the start of an item to
+start + 18.18 px is a snap position, and a `scrollTo` sweep in swb gives them (7 gives 7.27, 21 to
+105 give 18.18). This is the covering rule, not a unit error. Chromium 148 is not measured at this
+zoom (backlog).
+
 ### Departures
 
 Differences that stay (reasons and numbers: the tables in the tests):
@@ -629,7 +644,7 @@ Differences that stay (reasons and numbers: the tables in the tests):
   direction of its notches like a mouse wheel; Chromium snaps to the nearest position at the end of
   its gesture.
 
-### Limits
+### Limits of section 1
 
 The growth adds no passes: the grown height comes from the layout that the box already does. The
 hostile cases (`tools/swbtools/hostile_cases/aspect_ratio.py`) run 10,000 buttons with ratios in
@@ -657,7 +672,7 @@ item and size as before.
 
 - Step 5: one page fixture changes, `wikipedia-web-browser`: its `q { quotes: '"' '"' "'" "'" }` gives
   straight quotation marks, as in Chromium (the scores of `swbtools compare --all` are the same). The
-  `videojs-departures.json` entries of `scrollbar-color` shrink to the tab and hover groups. The 15 properties of this step
+  `videojs-departures.json` entries of `scrollbar-color` shrink to the tab and hover groups. The 16 rare properties of step 5
   leave the initial-value table of M25 (11 of them also the keyword table of M26). A `lang` attribute change runs the counter pass.
 
 - One page fixture changes: `osm-zagreb` at 700 px (a stretched button whose icon is higher than its

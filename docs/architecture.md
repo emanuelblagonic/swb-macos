@@ -175,7 +175,9 @@ Rules:
   image layers of a rounded box paint inside rounded clip groups, with
   the color: one group for the rows with the corners at the top and one
   at the bottom, the part between them without a group
-  (`display_list/builder/layers.rs`). The builder collects items in chunks
+  (`display_list/builder/layers.rs`; the layers themselves are in
+`builder/background_layers.rs`; the planes of a 3D rendering context in
+`builder/planes.rs`, ADR 0077 section 11). The builder collects items in chunks
   (`paint/src/rope.rs`), so moving the items of positioned boxes copies
   each item a bounded number of times, and computes the bounds of all
   groups in one pass at the end (`paint/src/group_bounds.rs`). Form
@@ -925,7 +927,9 @@ the document timeline's time, the animation records by id and the index
 from each owning element (and `::before`, `::after`, `::marker`) to its
 records in composite order. CSS transitions are records too, with a
 `TransitionState` (`records/transitions.rs`: property, start and end
-values, reversing data, generation) and an index of their own per owner. The data flow of a frame with animations:
+values, reversing data, generation) and an index of their own per owner. The sync
+of the records with the computed styles (`DocumentAnimations::sync`) and the
+page-wide limit of records are in `records/sync.rs`. The data flow of a frame with animations:
 
 1. *The rendering update* (`page/rendering_update.rs`). `Page::frame_time`
    includes `Page::animation_time`: the next time a record needs an update

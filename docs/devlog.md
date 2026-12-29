@@ -4,6 +4,24 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 maintenance and the exit measurements
+
+- Two read-only reviews of the M28 code gave 17 items: stale ADR text,
+  one mapping written twice, long functions split, the records sync and
+  the 3D planes of the display list in their own modules, a generated
+  view that makes a missing rare-property arm a compile error, shared
+  probe-test helpers. `just snapshot` stayed byte equal (418 files). The
+  rest went to the backlog.
+- Two fixes: a scroll in a document without a layout keeps its offset
+  again (an edge case of step 9), and the `swb-net` cache test waits for
+  its third block instead of depending on the timing (it failed in 3 of
+  10 full checks of M28).
+- The exit measurements at e3cc702d: the page fixtures equal the M27
+  exit, the JavaScript fixtures equal or higher, the hostile set passes
+  (two cases that failed in the full run pass alone: the memory of
+  `dialog-modal-over-100000-nodes` varies from 519 to 619 MiB at the same
+  commit, measured against five commits of M28 and the base).
+
 ## 2026-12-29: M28 step 9, scroll snap
 
 - Scroll snap from the fork's e03fbc72 (ADR 0077 section 13), measured

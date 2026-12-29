@@ -26,13 +26,13 @@ fork's reason). swb had, since M13 (ADR 0044), the CSS animations and transition
 of `Animation` and `KeyframeEffect` for them, and no `animate()`.
 
 The values below come from the probe file `tools/probes/web-animations.json`: the fork's 55
-cases (`crates/engine/tests/script_animations/{errors,keyframes,playback,stack,transitions}.js`)
-, 19 cases of step 3a (`animate.js`) and 21 cases of step 3b (`events.js`), each a `test()` in
+rows (`crates/engine/tests/script_animations/{errors,keyframes,playback,stack,transitions}.js`),
+19 rows of step 3a (`animate.js`) and 21 rows of step 3b (`events.js`), each a `test()` in
 `page.html`, run in Chromium 148 (three equal runs). Chromium 148 gives the values that the fork measured in Chrome 159 for all
-55 cases. `crates/engine/tests/script_animations.rs` checks every row.
+55 rows. `crates/engine/tests/script_animations.rs` checks every row.
 
 Step 3 has two parts. Step 3a builds the model and `animate()` (sections 1 to 7). Step 3b adds
-the rest of the interface (sections 8 to 12).
+the rest of the interface (sections 8 to 11).
 
 ## Decision
 

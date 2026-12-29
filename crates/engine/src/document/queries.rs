@@ -172,7 +172,8 @@ impl DocumentState {
     }
 
     /// Scrolls the viewport to `p` (clamped) without a snap: the scroll by
-    /// the user, which has taken its snap position already.
+    /// the user, which has taken its snap position already. The caller has
+    /// brought the layout up to date (`user_scroll` does).
     pub(crate) fn scroll_to_exact(&mut self, p: Point) -> bool {
         self.pending_scroll = None;
         self.scroll_animations.interrupt(NodeId::DOCUMENT);
@@ -310,6 +311,7 @@ impl DocumentState {
 
     /// [`DocumentState::set_element_scroll`] without a snap: the scroll by
     /// the user, which has taken its snap position already.
+    /// The caller has brought the layout up to date (`user_scroll` does).
     pub(crate) fn set_element_scroll_exact(&mut self, node: NodeId, offset: Point) -> bool {
         self.pending_scroll = None;
         self.scroll_animations.interrupt(node);

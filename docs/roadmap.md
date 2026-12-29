@@ -1502,21 +1502,20 @@ findings to the area where they belong.
 #### Scrolling, columns and visibility
 
 - Scrolling: `Running.to` of a smooth scroll is not clamped again after a layout change (the
-  end is right through `put_offset`; not measured); wheel-gesture latching;
-  `overscroll-behavior` (smooth scrolling is done, M28 step 8; snapping is done, M28 step 9,
-  with the items below); the GUI scrolls 48 px for a wheel notch
-  where Chromium on Linux scrolls 120 px (measured with `xwheel` in the window cases of
-  `tools/probes/smooth-scrolling.json`); a decision for the owner; classic scrollbars that take space,
-  `scrollbar-gutter`, dragging the indicators; `background-attachment:
-  local`; table cells as scroll containers; keyboard-focusable scrollers;
-  element offsets in history; autoscroll while drag-selecting;
-  right-to-left, vertical writing modes and the start-edge overflow of
-  reverse flex containers; scrolling of pseudo-elements. Absolutely
-  positioned boxes inside a nested clipping box, whose containing block is
-  outside it, do not extend the outer scroll range (the walk stops at
-  clipping boxes to stay linear). `page.navigate` to a fragment of the
-  current URL loads the document again (Chromium navigates within the
-  document). (M3)
+  end is right through `put_offset`; not measured). (M28 step 8)
+- Scrolling: wheel-gesture latching; `overscroll-behavior` (smooth scrolling is done, M28
+  step 8; snapping is done, M28 step 9, with the items below). (M28 step 8)
+- Scrolling: the GUI scrolls 48 px for a wheel notch where Chromium on Linux scrolls 120 px
+  (measured with `xwheel` in the window cases of `tools/probes/smooth-scrolling.json`); a
+  decision for the owner. (M28 step 8)
+- Scrolling: classic scrollbars that take space, `scrollbar-gutter`, dragging the indicators;
+  `background-attachment: local`; table cells as scroll containers; keyboard-focusable
+  scrollers; element offsets in history; autoscroll while drag-selecting; right-to-left,
+  vertical writing modes and the start-edge overflow of reverse flex containers; scrolling of
+  pseudo-elements. Absolutely positioned boxes inside a nested clipping box, whose containing
+  block is outside it, do not extend the outer scroll range (the walk stops at clipping boxes
+  to stay linear). `page.navigate` to a fragment of the current URL loads the document again
+  (Chromium navigates within the document). (M3)
 - Scroll snap (M28 step 9, ADR 0077 section 13): (1) the choice on both axes at a target between
   positions: Chromium 148 takes another area than swb in the grid case `both-grid` (a target
   between two rows and columns) and in `viewport-x-both` (a viewport of 800 px with areas of
@@ -1532,7 +1531,12 @@ findings to the area where they belong.
   (6) The wheel without animation (the automation default) adds the notches of a gesture (520 ms
   apart at most) and takes the nearest position to the sum at each notch; Chromium snaps once,
   when the notches stop, so a page that reads the offset between two notches sees a position
-  that Chromium shows later.
+  that Chromium shows later. (7) Measure a viewport snap at zoom 1.1 in Chromium 148 (window
+  case with the zoom keys). At zoom 1.1 the port is 181.82 CSS px high and the items 200 px, so
+  each area is larger than the port; the specification (CSS Scroll Snap 1 section 6.2, covering
+  areas) makes every offset from the start of the area to start + 18.18 px a snap position,
+  and swb does this (a `scrollTo` sweep gives 7 to 7.27, 21 to 105 to 18.18). Chromium probably
+  does the same; no probe yet.
 - Scroll anchoring (`overflow-anchor`): BBC's first wheel step scrolls 16 px
   less in Chromium; `bbc.rs` turns anchoring off in both browsers. Chromium
   values are in `tools/probes/web-bbc-gaps.json` (no adjustment at scroll
@@ -1901,6 +1905,14 @@ findings to the area where they belong.
 
 #### Animations and transitions
 
+- Animations (M28 maintenance, reviews A and B): the nesting code is written
+  twice in `style/src/stylist.rs` (`add_rules` and `add_cssom_rules`: resolve
+  the selector, charge, recurse with `NestingParent`, nested declarations);
+  merge them when a third walker appears. Functions over 80 lines:
+  `css/src/parser.rs` `handle_at_rule` (106; the four grouping arms differ
+  only in the prelude), `records/transitions.rs` `sync_transitions` (132),
+  `cascade/animated.rs` `custom_values` (100), `records.rs` `update` (97):
+  shorten them with helpers.
 - Animation keyframes rule objects: `CSSKeyframesRule` has no `cssRules`,
   `appendRule()`, `deleteRule()` or `findRule()`, and there is no
   `CSSKeyframeRule` (case `keyframes-rule-members` of
@@ -6795,7 +6807,9 @@ findings to the area where they belong.
     problems); 3 of 3 alone. M24 maintenance, the first in `just check`
     (markers `#1` and `#2` swapped, one sample pixel on a marker), 3 of 3
     alone. M26 maintenance, the second in `just check-media`
-    (markers `#1` and `#2` swapped), 3 of 3 alone.
+    (markers `#1` and `#2` swapped), 3 of 3 alone. M28 maintenance, the
+    second in `just check-media` (markers `#1` and `#2` swapped), 2 of 3
+    alone while another program used about 2.7 cores (load 8.7).
   - `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` (case
     `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
     against a server that sleeps 30 ms or more per request).
@@ -6817,20 +6831,13 @@ findings to the area where they belong.
     A fix needs more than two blocks of tolerance, or the wait. M27
     maintenance, in `just check-media-no-asan`: the two `metadata` elements
     ended at 6.25 and 5.06 s; 3 of 3 alone.
-  - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache` (an
-    assertion on the bytes, `crates/net/src/media/tests.rs:862`; failed once
-    in the M19 step 5b check; passed alone 3 of 3; M27 step 2 in `just
-    check` while two agents built, 3 of 3 alone; M27 step 3 the same, 10 of
-    10 alone: it fails only beside the other test binaries; M27 step 5 the
-    same, 3 of 3 alone; M27 step 6 the same, 3 of 3 alone; M27 step 7 the
-    same, 3 of 3 alone; M28 step 6 the same, 3 of 3 alone; M28 step 7 the
-    same, 2 of 3 alone under load; M28 step 9 the same, 2 of 3 alone at load
-    2 (it fails on a quiet machine too). It failed in 5 of the 7 full checks
-    of M27, in 3 of the 10 of M28 so far, and once before: since M27 step 2 the 28
-    WebSocket tests with real sockets run in the same test binary (not
-    verified as the cause); the test asserts the bytes of three cache
-    blocks after a close at 200,000 bytes, and a wait for the third block
-    would make it independent of the timing).
+  - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache`
+    (an assertion on the bytes; failed once in the M19 step 5b check, in the
+    full checks of M27 step 2, M27 step 3, M27 step 5, M27 step 6 and M27
+    step 7, in 3 of the 10 of M28, and 2 of 3 alone under load; fixed in the M28
+    maintenance: the test waits, with a time limit, until the request has
+    failed and the cache holds the three blocks; 30 of 30 alone. A failure
+    of it now is real until shown otherwise).
   - `race_frames.rs` (3 of 5 tests failed in the full check of M19 step 4b:
     the race never started, `Game.screen.race` undefined; passed alone 3 of
     3; four copies at once fail the same 3 tests in about 14 s, also at
@@ -7006,10 +7013,38 @@ findings to the area where they belong.
 - `border-image` (M28 step 6 review): it is not in the `PAINT` table of
   `style/src/paint.rs`, so a change of a border image lays out again
   (correct, only a cost); the `border` shorthand resets the four other
-  longhands of a border image with a copy of `RareStyle` each time
-  (`properties/rare.rs`, `apply`): an early return when the value equals the
-  current one would avoid it; the test picks the gradient tolerance by the
-  case name (`grad`, `exif`), a field of the probe case would be clearer.
+  longhands (slice, width, outset, repeat) of a border image with a copy of
+  `RareStyle` each time (`properties/rare.rs`, `apply` returns early for the
+  source only): an early return in `update` when the value equals the
+  current one, for all properties, would avoid it; the test picks the
+  gradient tolerance by the case name (`grad`, `exif`), a field of the probe
+  case would be clearer.
+- Layout transforms (M28 maintenance, review B): `layout/src/positioned.rs`
+  has two transform chains, `style_transform` (f32, `Matrix`; the SVG code
+  calls it) and `style_matrix` with `project` (f64, `Matrix4`, since step
+  7), and two copies of the sin/cos with exact quarter turns
+  (`rotate_matrix` and `exact_sin_cos` against `Matrix4::rotate` and
+  `matrix4::sin_cos`; `web/src/matrix.rs` `sin_cos_degrees` is a third, with
+  its own rule from the DOMMatrix measurements). Making `style_transform` a
+  call of `project(&style_matrix(..))` can change the last f32 bit of 2D
+  transforms: try it with `just snapshot` and keep it only if every file is
+  byte equal.
+- Rare properties (M28 maintenance): the exhaustive list of the rare
+  variants in `properties/compute.rs` `apply` stays (it keeps the `match`
+  exhaustive for the other properties); `rare::text` repeats
+  `x => r.x.as_str().to_owned()` 14 times (a small helper or a macro).
+- Probe tests (M28 maintenance): `css_small_features.rs`, `cascade_layers.rs`,
+  `container_queries.rs`, `top_layer.rs`, `shadow_rendering.rs`,
+  `backdrop_filter.rs` and `css_nesting.rs` keep their own copies of `close`
+  and `check_js` (`common/probe_rows.rs` has them since the maintenance; each
+  copy differs in its tolerance or its return type, `Option` against `Vec`).
+- Display list (M28 maintenance): `box_contents` (109 lines) and `paint_box`
+  (111) of `display_list/builder.rs` grew in M28; `builder.rs` has 1,665
+  lines after the split of `planes.rs` and `background_layers.rs`.
+- Scroll damage (M28 maintenance): `paint/src/damage/scroll.rs` has 1,210
+  lines (the tests are in `scroll/tests.rs`); split `Shift` and `Covered`
+  (lines 60 to 290) into `damage/shift.rs` when it grows. `scrolled_border`
+  (111 lines) and `add_kept` (106) are long.
 - The AVIF container reader (`paint/src/avif/container.rs`) and the MSE box
   reader (`media/src/mse/boxes.rs`) both read ISO BMFF box headers and walk
   child boxes. They cannot share code now: `swb-paint` does not depend on
