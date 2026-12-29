@@ -4,6 +4,23 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M27 accepted; the M28 plan
+
+- The owner accepted M27 and the seven decisions of its review as
+  recommended (2026-12-29).
+- The plan and the step results of M27 moved to the milestone records
+  ("M27", text of 6f155a35); the roadmap keeps a summary. `m27_exit.rs`
+  cites the records.
+- The M28 plan: 10 works items in 11 steps from the fork's commits
+  d790de38 (CSS nesting), f32455ba (the scroll that moves pixels),
+  0f84f148 (the Web Animations API), dc4c69c2 (`aspect-ratio` on
+  controls) and e03fbc72 (the second set of CSS properties, split into
+  five features), in the fork's order. The scroll that moves pixels must
+  give exact pixels; otherwise it stays on a branch and the owner looks
+  at a build. Step 8 measures whether Chromium on Linux animates the
+  steps of the wheel. The fork's 3D transforms, the scroll and the model
+  of the Web Animations go to `implementer-hard`.
+
 ## 2026-12-29: M27 exit test; M27 done
 
 - `m27_exit.rs`: the verdicts of the 7 works items with their maps and

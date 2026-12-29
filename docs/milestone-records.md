@@ -1,7 +1,7 @@
 # Milestone records
 
 Text from the roadmap at commit 1f701016 (M8 to M22), 16768761 (M23),
-e9b6b107 (M24), e87e0e12 (M25) and 4ca064b1 (M26)
+e9b6b107 (M24), e87e0e12 (M25), 4ca064b1 (M26) and 6f155a35 (M27)
 that tests, ADRs and docs cite: the works lists that the owner
 confirmed, the "Not in" lists, and the step results and surveys that are
 cited by name. Copied without change;
@@ -2978,3 +2978,279 @@ and measures them in Chromium 148.
   tables (the seven tests whose departures are code assert their row
   counts), the 57 hostile cases of the 10 new hostile files, and the
   scores.
+
+## M27
+
+M27: editing and sockets.
+
+### M27 plan
+
+Base: 4ca064b1 (the M26 exit); the scores of the exit are those of the
+M26 exit measurements. The rules of M25 to M29 above apply. Works list:
+
+1. The probe tool gets sockets. Its case server answers WebSocket
+   handshakes on both origins, with the framing of RFC 6455 written on
+   the Python standard library (no new package). A case gives a script
+   for each socket path: accept, with a subprotocol, or refuse with a
+   status; text, binary, fragmented and ping frames after delays; echo;
+   a close frame with a code and a reason; the end of TCP without a close
+   frame; no answer. The log of a case has the request headers of the
+   handshake and the frames that the server received. Event streams: a
+   resource can give a different answer to each request, and the log
+   keeps `Last-Event-ID`. The Chrome 159 values of the fork
+   (`engine/tests/sockets.rs`) become probe cases for `WebSocket`,
+   `EventSource` and `BroadcastChannel`, measured in Chromium 148.
+2. `WebSocket` in windows and workers: the handshake in `swb-net` on a
+   connection of its own, with the TLS settings, the proxy (`CONNECT`)
+   and the cookie rules of the HTTP client, and `Origin`; the frames of
+   `tungstenite` (already a dependency); one pump thread with `poll()`
+   for all open sockets; `binaryType`, `bufferedAmount`, `protocol`,
+   `extensions` (always empty), `CloseEvent`. Chromium's rules: the bad
+   ports of Fetch, a `SyntaxError` for a URL with a fragment, `http:` and
+   `https:` URLs allowed, a `SecurityError` for `ws:` in an `https:`
+   page except on loopback addresses. The limits of the fork: 64 sockets
+   for a page with its workers, 128 for the process, 6 handshakes of a
+   page at a time, 64 MiB for a message, 4 MiB of messages that wait for
+   the page per socket, budgets for all sockets of a page, a time limit
+   for each phase. The collector frees a socket only when no listener
+   can hear it; the sockets of a document that goes end with the code
+   1001. A page without a live network (replays, tests) gets a failed
+   connection: `error`, then `close` with 1006. Tests never use the
+   network: a local test server.
+3. `EventSource` and `BroadcastChannel` in windows and workers.
+   `EventSource` reads its stream as the body of a `fetch()` in parts
+   (ADR 0058 section 5): the event-stream parser, reconnection, `retry`
+   (100 ms to a day), `Last-Event-ID` without a preflight,
+   `withCredentials` and CORS, the end on another status than 200 or
+   another type; limits (256 open objects of a runtime, 64 MiB for an
+   event). `BroadcastChannel` is an entry of the port hub, found by the
+   storage key and the name: messages between the documents and workers
+   of a page, with structured clone, `close()` and `messageerror`.
+4. Editable content, the core: `contenteditable` (`true`, `false`,
+   `plaintext-only`) and `designMode`; the editing host, with focus; the
+   caret, painted at the selection; typing, Enter, Shift+Enter,
+   Backspace, Delete, deletion by words (Ctrl+Backspace and
+   Ctrl+Delete), the replacement of a selection, Enter in lists,
+   headings, quotes and `pre`; white space as Chromium writes it; undo
+   and redo by keys (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) with limits on the
+   history, also in text controls. The events `beforeinput` (with
+   `getTargetRanges()`), `textInput`, `input`, the mutation records and
+   `selectionchange` in Chromium's order. The edits change the DOM only
+   through the functions that scripts use. The keys are those of Linux;
+   the fork's macOS keys are not taken.
+5. `document.execCommand()`: the formatting commands (also with
+   `styleWithCSS`), lists, `indent` and `outdent`, the `justify`
+   commands, `formatBlock`, `createLink` and `unlink`, the insert
+   commands (`insertText`, `insertHTML`, `insertImage`,
+   `insertParagraph`, `insertLineBreak`, `insertHorizontalRule`),
+   `delete` and `forwardDelete`, `selectAll`, `removeFormat`, `undo` and
+   `redo`, `copy` and `cut`, `defaultParagraphSeparator`;
+   `queryCommandState()`, `queryCommandValue()`,
+   `queryCommandEnabled()`, `queryCommandIndeterm()` and
+   `queryCommandSupported()`; Ctrl+B, Ctrl+I and Ctrl+U. A command fires
+   only `input`, at once; a command in a listener of a command returns
+   false.
+6. Motion, the clipboard and compositions: `Selection.modify()` and the
+   caret keys in editable content (the arrows, Ctrl with the arrows,
+   Home, End, Ctrl+Home, Ctrl+End, Shift to extend); `copy`, `cut` and
+   `paste` as `ClipboardEvent` with a `DataTransfer` (`getData()`,
+   `setData()`, `clearData()`, `types`) in editable content and text
+   controls; a paste of markup keeps only what the fork's lists allow
+   (elements, attributes, URL schemes, `style` properties); the GUI
+   reads text and markup from the system clipboard and writes text.
+   Compositions: `CompositionEvent`, the steps of a composition in the
+   engine, an automation step for them, and the input method of the GUI
+   (winit's `Ime` events) when the focus is in editable content.
+7. Exit, as for M25 to M29 above, with hostile cases for sockets (many
+   sockets, a server that floods, a page that does not take its
+   messages, large messages, handshakes without an answer, many closes,
+   reconnections with `retry` 100 ms, short events after a long ID,
+   `BroadcastChannel` messages between many workers) and for editing
+   (typing in 100 000 elements, commands on 20 000 elements, deep trees,
+   a long undo history, large or hostile markup in a paste,
+   `Selection.modify()` in a loop, `beforeinput` listeners that change
+   the document).
+
+Not in M27: `permessage-deflate`, `WebSocketStream`, SOCKS and HTTPS
+proxies for sockets, a race between IPv6 and IPv4 addresses, the mixed
+content check of other origins than the page's, `BroadcastChannel`
+between pages and processes, drag and drop, spell checking, the handles
+of tables and images, a blinking caret, `navigator.clipboard` (stays
+closed, ADR 0028), `DataTransfer.items` and `files`, `execCommand("paste")`,
+the macOS keys.
+
+Steps (each: `implementer`, then one `reviewer`, then the full checks in
+main):
+
+1. Works item 1 (done, results below). Only `tools/`. Fork: 9c082ed4 (the values of
+   `engine/tests/sockets.rs`; the fork has no socket server in the
+   probe tool).
+2. Works item 2 (done, results below). Fork: 9c082ed4 (`net/src/websocket/`,
+   `web/src/web_socket.rs`, `web/src/live_table.rs`,
+   `engine/tests/sockets.rs` and `sockets/server.rs`, the changes of
+   `net/src/loader.rs`, `network/http.rs`, `web/src/runtime.rs`,
+   `engine/src/page/agents.rs`, `engine/src/workers/`), 6dba543a and
+   86acd459 (only these files).
+3. Works item 3 (done, results below). Fork: 9c082ed4 (`web/src/event_source.rs`,
+   `broadcast_channel.rs`, `message_port/channels.rs`, `hub.rs`).
+4. Works item 4 (done in one step, results below), in two steps if the implementer hands back a part:
+   4a (typing, Enter, deletion, the events) and 4b (undo, text controls).
+   Fork: 7fc3005c (`engine/src/editing/` without `commands.rs`,
+   `style.rs`, `motion.rs`, `html.rs` and `clean.rs`;
+   `engine/src/page/editing.rs`, `engine/src/edit.rs`,
+   `web/src/editing/mod.rs`, `user.rs`; its changes of `dom/src/tree.rs`,
+   `engine/src/selection.rs`, `focus.rs`, the display list and `ua.css`),
+   c830ee81 (the parts of `page/editing.rs` that are not macOS's). The
+   fork's cases (`engine/tests/editing/*.json`, measured in Chrome 159 on
+   macOS) become probe cases with key steps, measured in Chromium 148 on
+   Linux.
+5. Works item 5 (done, results below). Fork: 7fc3005c (`editing/commands.rs`, `style.rs`,
+   `web/src/editing/commands.rs`), e03fbc72 (`commands.rs`).
+6. Works item 6 (done, results below). Fork: 7fc3005c (`editing/motion.rs`, `html.rs`,
+   `clean.rs`, `web/src/editing/data_transfer.rs`, `idl/clipboard.idl`,
+   the parts of `swb/src/gui/mod.rs` that are not macOS's), 0d6be9d4
+   (`clean.rs`), c830ee81 (the compositions).
+7. Exit (done, results below): first the exit-test helpers move into the shared guards
+   (backlog), then the scores against the base, the hostile set,
+   `crates/automation/tests/m27_exit.rs`, the maintenance (CLAUDE.md),
+   then the owner's review.
+
+### M27 step 1: results (2026-12-28)
+
+- The case server of the probe tool answers WebSocket handshakes on both
+  origins (`tools/swbtools/probe_socket.py`, RFC 6455 on the Python
+  standard library) with a script for each socket resource (messages,
+  fragments, pings, echo, waits, close, the end of TCP, invalid frames,
+  raw bytes, refusals, subprotocol choices) and logs the handshake and
+  the client's frames. A resource can give a different answer to each
+  request (`answers`) and keep a body open (`hold_ms`); `Last-Event-ID`
+  is a logged header.
+- Probe files, Chromium 148, three equal runs: `websocket.json` (31
+  cases), `event-source.json` (18), `broadcast-channel.json` (19). No
+  value differs from the fork's Chrome 159 values; the files add
+  handshake failures, invalid frames and their close codes, the parsing
+  and reconnection rules of event streams, CORS, and the structured clone
+  of channels. Not measurable: `ws:` from an `https:` page (the case
+  server has no TLS; step 2 keeps the fork's rule), `BroadcastChannel`
+  between tabs, `messageerror`.
+- Review: no must-fix. Fixed: a message of many frames has the 16 MiB cap
+  too and the log of a connection keeps at most 1,000 frames; a stray
+  continuation or a data frame inside a message closes with 1002;
+  `close()` joins the threads of held bodies; the delays of answers are
+  documented. 69 tests in `tools/tests/test_probe_socket.py`.
+
+### M27 step 2: results (2026-12-28)
+
+- `WebSocket` and `CloseEvent` in windows and dedicated workers (ADR
+  0072): the handshake in `swb-net` with the HTTP client's TLS, proxy and
+  cookie rules; dials on short-lived threads, one pump thread with
+  `poll()` for all open sockets; the limits of the fork, restated for
+  Linux's limit of open files. A fetcher without a network (replays,
+  tests) gets `error`, then `close` with 1006, in the next task.
+- The 31 cases of `websocket.json` run in swb against a Rust version of
+  the probe tool's socket server and match Chromium 148 but for three
+  departures: `permessage-deflate`, a host with a space, the close frame
+  for the codes 1005 and 999. Measured and changed from the fork: no
+  `Accept-Language`, a connecting socket ends within 30 ms of `close()`,
+  Chromium's reasons in the 1002 close frame for broken frames.
+- The 1.fm page's Socket.IO client ends with `websocket error` in the
+  replay, as in Chromium's. Eight hostile cases (`sockets.py`).
+- Review: no must-fix. Fixed: the writes of a socket have the 256 KiB
+  bound of a turn too; the Rust test server got the step 1 review fixes;
+  the 1.fm test ignores only the two known console lines; ADR 0072 states
+  the resolver look-up that cannot be stopped.
+
+### M27 step 3: results (2026-12-28)
+
+- `EventSource` (ADR 0072 section 8): the stream is the body of a
+  `fetch()` in parts; the parser of HTML §9.2, reconnection with `retry`
+  and `Last-Event-ID` (no preflight), the end on another status, type or
+  charset and on a CORS failure; limits of 256 objects, 32 streams of a
+  page, 64 MiB for an event.
+- `BroadcastChannel` (section 9): an entry of the port hub by storage key
+  and name, between the documents, frames and workers of a page; not
+  between pages.
+- The 18 cases of `event-source.json` and the 19 of
+  `broadcast-channel.json` match Chromium 148 but for three departures
+  (an `error` at the object of a removed frame, the geometry interfaces
+  in the clone, a lone surrogate in a name). Measured and not in the
+  fork: a charset other than UTF-8 ends the stream. Six hostile cases.
+- Review: one must-fix (the build: step 2's review had removed a method
+  that this step calls). Fixed: a broadcast reaches all receivers or
+  none when the budget cannot hold a copy for each. Known gap (backlog):
+  a closed stream keeps its connection until the server sends or closes.
+
+### M27 step 4: results (2026-12-28)
+
+- Editable content (ADR 0073): `contenteditable` and `designMode` hosts
+  with focus and a caret; typing, Enter, deletion by characters and
+  words, lists, headings, quotes, `pre`, plain-text hosts; the events in
+  Chromium 148's order; the core commands of `execCommand`; undo in
+  hosts and text controls. Undo came in the same step (no 4b).
+- Probe files measured in Chromium 148 on Linux: `editing-typing.json`
+  (664 cases), `-hosts` (45), `-events` (18), `-focus` (10), `-design`
+  (5). 4 typing cases differ from the fork's Chrome 159 values; 69
+  departures with reasons (the largest groups: an outer `div` that
+  Chromium unwraps, a non-editable block in the selection, the line
+  above a selection). Not done: `caret-color` (backlog).
+- Review: no must-fix. Fixed: `designMode` in the style system (every
+  element matches `:read-write`, also under `contenteditable=false`), the
+  departure reasons, the fork's numbers in comments, macOS key names in
+  the cases.
+
+### M27 step 5: results (2026-12-28)
+
+- `execCommand` (ADR 0073 sections 7 to 9): the formatting, block, link
+  and insert commands, `selectAll` and `unselect`, the five
+  `queryCommand*` methods, Ctrl+B/I/U. `insertHTML` came with this step
+  (the fork's `html.rs`); `copy` and `cut` wait for step 6.
+- Probe files measured in Chromium 148: `editing-commands.json` (644
+  cases; the fork's 204 have the same value as in Chrome 159),
+  `-queries` (129), `-format-events` (29), `-html` (37). Measured and
+  different from the fork: a command that changes nothing still fires
+  `input`; a mixed selection is indeterminate and toggling it applies
+  the style; `insertHTML` drops `style`, `link`, `meta`, `title`, `base`.
+- Review: two must-fix (the stale checks of two departure tables, reasons
+  without values). Fixed with them: a node leak per `insertImage` or
+  `insertHorizontalRule` call, `outdent` (quadratic), the cost of
+  `indent` stated (linear per call in the depth; the time limit stops a
+  loop).
+
+### M27 step 6: results (2026-12-28)
+
+- `Selection.modify()` and the caret keys of Linux, presses in hosts
+  (ADR 0073 section 10); `copy`, `cut` and `paste` with `DataTransfer` and
+  the allow-lists of a paste (section 11); compositions with the events
+  of Chromium 148 and winit's `Ime` events in the window (sections 12
+  and 13). The page has its own clipboard: in memory in tests and
+  headless runs, the system's in the window.
+- Probe files measured in Chromium 148: `editing-motion.json` (137
+  cases), `-clipboard` (118), `-compose` (46); 55 departures with values.
+  Measured: Chromium moves from the focus of the selection; Ctrl+Up and
+  Ctrl+Down step by paragraphs on Linux; a paste keeps `id` and
+  `text-shadow` and drops `contenteditable=true`.
+- Review: no must-fix. Fixed: one system clipboard handle in the window
+  (two could conflict on X11), the reasons, the cost of a motion step
+  (linear in the paragraph's text) with a hostile case, a cap of 1,024
+  types in a `DataTransfer`. No input method was available on Xvfb: the
+  `Ime` path has no window test.
+
+### M27 exit: results (2026-12-29)
+
+- Measured at f8377da9 (`out/m27/exit/`): the 14 page fixtures equal the
+  base (the M26 exit); the 17 JavaScript fixtures equal or higher but for
+  two that vary at the base too: js-senko-rts is bimodal (pixels about
+  0.75 or about 0.998; 4 of 6 runs low at the base 4ca064b1, 6 of 9 at
+  f8377da9; backlog) and js-super-on-and-off-road within its known
+  spread; the hostile set passes in the default (979 cases: 935 ok, the
+  known failure `nest-div-100000`, 43 skipped), media (42) and WebGL (10)
+  builds.
+- Maintenance (the commit before the exit test): two read-only reviews,
+  cleanups that change no behaviour, `just snapshot` byte equal (418
+  files); the rest in the backlog ("(M27 maintenance)").
+- The exit test `crates/automation/tests/m27_exit.rs` records the
+  verdicts of the 7 works items: items 1 and 7 met, the others met with
+  listed departures. It pins the 15 probe files of M27 (1,950 cases), the
+  departure tables, the 34 hostile cases of the 5 new hostile files, the
+  backlog lines and the scores. The exit-test helpers of M24 to M26 are
+  shared now (`crates/engine/tests/common/exit_guards.rs`).

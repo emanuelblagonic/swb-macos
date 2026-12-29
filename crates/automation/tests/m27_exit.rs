@@ -1,5 +1,5 @@
-//! M27 step 7, the exit test: each of the 7 works items of M27 (`docs/roadmap.md`, "M27: editing
-//! and sockets", "M27 plan", and the sections "M27 step N: results") against its tests, one module
+//! M27 step 7, the exit test: each of the 7 works items of M27 (`docs/milestone-records.md`,
+//! "M27", "M27 plan", and the sections "M27 step N: results") against its tests, one module
 //! per item, with the verdict of the item. A module starts with the map: the tests, the probe
 //! files and cases with the answer files, the tool runs (with the step that ran them and the
 //! numbers), the hostile cases, the departures with their backlog lines, and what no test checks.
