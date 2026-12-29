@@ -113,11 +113,15 @@ fn enter_container(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> Option
     std::mem::replace(&mut ctx.intrinsic_height_base, base)
 }
 
-/// Content-box sizes of an independent box's contents.
+/// Content-box sizes of an independent box's contents (kept).
 pub(crate) fn independent_content_sizes(
     ctx: &mut LayoutContext<'_>,
     ib: &IndependentBox,
 ) -> ContentSizes {
+    ctx.content_sizes_of(ib.base.id, |ctx| compute_independent_sizes(ctx, ib))
+}
+
+fn compute_independent_sizes(ctx: &mut LayoutContext<'_>, ib: &IndependentBox) -> ContentSizes {
     // Size and inline-size containment (`contain`, `container-type`; ADR
     // 0038): the inline sizes of an empty box, or
     // `contain-intrinsic-inline-size` (measured in Chromium 148,
@@ -402,10 +406,12 @@ fn block_level_outer_sizes(ctx: &mut LayoutContext<'_>, b: &BlockLevelBox) -> Co
             if let Some(w) = crate::aspect::width_of_definite_height(&base.style) {
                 return ContentSizes { min: w, max: w };
             }
-            let saved = enter_container(ctx, &base.style);
-            let sizes = container_content_sizes(ctx, contents, &base.style);
-            ctx.intrinsic_height_base = saved;
-            with_inside_marker(ctx, sizes, contents, marker.as_ref())
+            ctx.content_sizes_of(base.id, |ctx| {
+                let saved = enter_container(ctx, &base.style);
+                let sizes = container_content_sizes(ctx, contents, &base.style);
+                ctx.intrinsic_height_base = saved;
+                with_inside_marker(ctx, sizes, contents, marker.as_ref())
+            })
         }),
         BlockLevelBox::Independent(ib) | BlockLevelBox::Float(ib) => {
             independent_outer_sizes(ctx, ib)

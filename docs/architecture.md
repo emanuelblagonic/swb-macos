@@ -278,6 +278,16 @@ Rules:
   chosen `srcset` candidate. A layout notes what it read of each natural
   size (`FragmentTree::natural_uses`), so that an image that arrives and
   changes none of it keeps the layout (ADR 0189).
+- **Layout again** (`layout/src/memory.rs`, `same.rs`; ADR 0190): each
+  layout builds a new box tree. A box whose whole subtree is the same as in
+  the last tree takes over its old number, and the results of the last
+  layouts (shaped text, fragments, content sizes) are kept by number and by
+  the sizes that they were made for, in the document's `LayoutMemory`. So a
+  layout does the work of what changed and of what that moves. A new input
+  of a layout must go into the comparison of the boxes, into the key of the
+  kept results or into `Setting`; the check mode compares every such layout
+  with one from nothing. Passes after the layout copy the fragments that
+  they change, because the memory shares them.
 - **SVG images** (`paint/src/svg/`, ADR 0011): usvg and resvg behind
   limits that are checked before conversion: source size, XML entities,
   XML nodes and depth, style sheets (`css.rs`), the size of the render

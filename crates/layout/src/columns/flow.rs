@@ -98,6 +98,7 @@ impl Slice {
             children: Arc::default(),
             hidden: None,
             fragmentation: None,
+            placeholders: false,
             ..b.clone()
         }
     }

@@ -46,7 +46,7 @@ use crate::control::FormControls;
 use crate::media::Media;
 use crate::replaced::{Natural, NaturalUse};
 use crate::source_map::{CharSource, SourceMap};
-use crate::svg::{SvgBudget, SvgContent};
+use crate::svg::{ParsedPaths, SvgBudget, SvgContent};
 use crate::{NaturalSize, ReplacedSizes};
 
 /// The maximum nesting depth of boxes (elements, pseudo-elements and
@@ -71,8 +71,9 @@ pub(crate) struct BoxBase {
     pub(crate) node: Option<NodeId>,
     pub(crate) pseudo: Option<PseudoKind>,
     pub(crate) style: Arc<ComputedStyle>,
-    /// A number that identifies the box during one layout pass. The parts
-    /// of an inline box that is split by a block share the number.
+    /// A number that identifies the box in its document. A box keeps it from
+    /// one layout to the next while its subtree stays the same (`same.rs`).
+    /// The parts of an inline box that is split by a block share the number.
     pub(crate) id: usize,
 }
 
@@ -187,8 +188,8 @@ pub(crate) struct Marker {
 /// they refer to.
 #[derive(Debug, Default)]
 pub(crate) struct InlineFormattingContext {
-    /// A number that identifies the context during one layout pass (the
-    /// key of the shaping cache).
+    /// A number that identifies the context in its document: the key of its
+    /// shaped text, kept while that stays the same (`same.rs`).
     pub(crate) id: usize,
     pub(crate) items: Vec<InlineItem>,
     /// All text of the context after white-space processing. Atomic inlines
@@ -477,23 +478,48 @@ impl BuildState {
 
 /// The boxes of a document: the box of the root element and the boxes of
 /// the top layer.
+#[derive(Default)]
 pub(crate) struct BoxTree {
     pub(crate) root: Option<IndependentBox>,
     /// See [`build_top_layer`].
     pub(crate) top_layer: Vec<IndependentBox>,
+    /// See [`BuildContext::overflow_source`].
+    pub(crate) overflow_source: Option<NodeId>,
+    /// The last number given to a box.
+    pub(crate) last_id: usize,
+    /// True if [`MAX_GENERATED_TEXT`] cut text.
+    pub(crate) text_cut: bool,
+    /// The path data of inline SVG, for the next box tree.
+    pub(crate) svg_paths: ParsedPaths,
 }
 
 /// Builds the box of the root element and the boxes of the top layer (one
-/// numbering of boxes for both).
-pub(crate) fn build_boxes(ctx: &BuildContext<'_>) -> BoxTree {
-    let mut state = BuildState::default();
+/// numbering of boxes for both). The numbers start after `last_id`;
+/// `svg_paths` are those of the box tree before.
+pub(crate) fn build_boxes(
+    ctx: &BuildContext<'_>,
+    last_id: usize,
+    svg_paths: ParsedPaths,
+) -> BoxTree {
+    let mut state = BuildState {
+        last_id,
+        svg: SvgBudget::new(svg_paths),
+        ..BuildState::default()
+    };
     let root = build_root(ctx, &mut state);
     let top_layer = if ctx.top_layer {
         build_top_layer(ctx, &mut state)
     } else {
         Vec::new()
     };
-    BoxTree { root, top_layer }
+    BoxTree {
+        root,
+        top_layer,
+        overflow_source: ctx.overflow_source,
+        last_id: state.last_id,
+        text_cut: state.generated_cut,
+        svg_paths: state.svg.into_paths(),
+    }
 }
 
 /// Builds the box of the root element.
@@ -1646,7 +1672,11 @@ fn process_text(
     after_space: &mut bool,
 ) {
     let ws = source.style.white_space;
-    let mut segment = Segment::new(ifc);
+    ifc.text.reserve(text.len());
+    let mut segment = Segment {
+        start: ifc.text.len(),
+        chars: Vec::with_capacity(text.len()),
+    };
     if ws.collapses_spaces() {
         let mut chars = text.char_indices().peekable();
         while let Some((start, c)) = chars.next() {
@@ -1666,7 +1696,7 @@ fn process_text(
             }
             if ws.is_pre_line() && breaks > 0 {
                 for _ in 0..breaks {
-                    segment = segment.finish(ifc, &source);
+                    segment.finish(ifc, &source);
                     ifc.items.push(InlineItem::LineBreak(None));
                 }
                 *after_space = true;
@@ -1679,7 +1709,7 @@ fn process_text(
         for (start, c) in text.char_indices() {
             match c {
                 '\n' => {
-                    segment = segment.finish(ifc, &source);
+                    segment.finish(ifc, &source);
                     ifc.items.push(InlineItem::LineBreak(None));
                 }
                 '\r' => {}
@@ -1709,13 +1739,6 @@ struct Segment {
 }
 
 impl Segment {
-    fn new(ifc: &InlineFormattingContext) -> Self {
-        Segment {
-            start: ifc.text.len(),
-            chars: Vec::new(),
-        }
-    }
-
     /// Appends `c`, which comes from `node_len` bytes at `node` in the
     /// node's data.
     fn push(&mut self, ifc: &mut InlineFormattingContext, c: char, node: usize, node_len: usize) {
@@ -1730,9 +1753,9 @@ impl Segment {
         ifc.text.push(c);
     }
 
-    /// Applies `text-transform`, adds the text item, and returns an empty
-    /// segment that starts at the end of the text.
-    fn finish(mut self, ifc: &mut InlineFormattingContext, source: &TextSource<'_>) -> Segment {
+    /// Applies `text-transform`, adds the text item, and starts an empty
+    /// segment at the end of the text.
+    fn finish(&mut self, ifc: &mut InlineFormattingContext, source: &TextSource<'_>) {
         let start = self.start;
         if ifc.text.len() > start {
             let style = source.style;
@@ -1751,7 +1774,8 @@ impl Segment {
                 source: (!source.generated).then(|| SourceMap::new(&self.chars)),
             });
         }
-        Segment::new(ifc)
+        self.start = ifc.text.len();
+        self.chars.clear();
     }
 
     /// Updates the item offsets of the characters after `text-transform`.

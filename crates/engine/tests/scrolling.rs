@@ -44,12 +44,10 @@ fn pixel(pixels: &[[u8; 4]], x: usize, y: usize) -> [u8; 3] {
     [p[0], p[1], p[2]]
 }
 
-/// The address of the root fragment's children: it changes when the page
-/// is laid out again.
-fn layout_identity(page: &mut Page) -> *const () {
+/// The number of layouts of the page, after a layout if it needs one.
+fn layouts(page: &mut Page) -> u32 {
     page.update_layout();
-    let root = page.fragments().unwrap().root.as_ref().unwrap();
-    Arc::as_ptr(&root.children).cast()
+    page.flush_counters().layout_runs
 }
 
 /// A 200×100 scroll container with six 50 px rows (a scroll range of
@@ -170,11 +168,11 @@ fn scrolled_content_is_hit_tested_and_painted_at_its_offset() {
     let (mut page, _) = open(&site, ROWS);
     let before = pixels(&mut page);
     assert_eq!(pixel(&before, 150, 10), [255, 0, 0]);
-    let layout = layout_identity(&mut page);
+    let layout = layouts(&mut page);
     let s = node(&page, "s");
     page.scroll_element_to(s, Point::new(0.0, 50.0));
     // Only the display list is built again.
-    assert_eq!(layout_identity(&mut page), layout);
+    assert_eq!(layouts(&mut page), layout);
     let after = pixels(&mut page);
     assert_eq!(pixel(&after, 150, 10), [0, 255, 0]);
     // The rows end at 300 - 50 px: the container's own background stays.

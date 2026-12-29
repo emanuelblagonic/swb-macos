@@ -171,6 +171,9 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
   any more; before, the gaps of a scroll of 5 s came to 5.1 s.
 - An image that arrives keeps the layout if the layout read nothing of its size that is different (`layout/src/replaced.rs`,
   `NaturalUses`): all systems, ADR 0189.
+- A layout keeps the results of the boxes that are the same (`layout/src/memory.rs`, `same.rs`), and the path data of inline
+  SVG stays parsed (`layout/src/svg/mod.rs`, `ParsedPaths`): all systems, ADR 0190. On twelve real pages the layouts after
+  the first take a third of the time together.
 - The address of a CSS image is parsed once, not at each use (long `data:` URLs): all systems (`engine/src/resources.rs`,
   `Addresses`).
 - Large layers composite on up to 8 threads: all systems, ec4716dc, ADR 0162.
@@ -451,6 +454,11 @@ code or in the GPU process.
   `load` event of an image comes after its decode, as before, but no longer in the order of the responses. Runs without a
   window are unchanged. Not measured on Linux.
 - An image that arrives no longer always drops the layout (ADR 0189). The boxes are the same; there are fewer layouts.
+- A layout takes results of the last one (ADR 0190). It is the same as a layout from nothing, except on a page at a limit of
+  the work of a layout. Two things make some boxes different from before: the definite height of a container that measures a box does not count inside that box or for the
+  columns of a table in it (before, it did or did not, depending on who asked first), and the place of a block or line is
+  computed from the content before it, not from its position in the formatting context, which can round to another
+  neighbour in the last bit.
 - A loader that goes ends its threads: the one for navigations stayed before, one for each closed page
   (`net/src/loader.rs`, `Drop`).
 

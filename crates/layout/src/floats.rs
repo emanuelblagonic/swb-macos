@@ -598,6 +598,12 @@ impl Bfc {
         self.waiting.total() > 0
     }
 
+    /// True if there is no trace of a float and no line clamp: then nothing
+    /// in the BFC depends on its block position.
+    pub(crate) fn is_plain(&self) -> bool {
+        self.exclusions.is_empty() && !self.has_pending() && self.clamp.is_none()
+    }
+
     /// True if a box with `clear` would clear a float that waits in the
     /// chain of containers without a known position (Chromium's
     /// `HasClearancePastAdjoiningFloats`).

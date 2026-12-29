@@ -153,42 +153,54 @@ impl Moved {
             let key = (Arc::as_ptr(&m.pieces).cast(), m.index);
             by_piece.entry(key).or_default().push(m);
         }
-        if !by_piece.is_empty() {
-            let _ = Moved::insert_in(&mut by_piece, root);
+        if !by_piece.is_empty()
+            && let Some(changed) = Moved::insert_in(&mut by_piece, root)
+        {
+            *root = changed;
         }
     }
 
-    /// Fills `b` and its descendants. Returns true if it put a fragment
-    /// there. The recursion depth is bounded by the depth of the box tree.
-    fn insert_in(moved: &mut MovedByPiece, b: &mut BoxFragment) -> bool {
-        let mut placed = false;
+    /// `b` with the fragments that go into it and its descendants; `None` if
+    /// there are none. Kept fragments share their children with the tree, so
+    /// only what changes is copied. The recursion depth is bounded by the
+    /// depth of the box tree.
+    fn insert_in(moved: &mut MovedByPiece, b: &BoxFragment) -> Option<BoxFragment> {
+        let mut changed = None;
         let key = b.slice().map(|s| (Arc::as_ptr(&s.pieces).cast(), s.index));
         if let Some(found) = key.and_then(|key| moved.remove(&key)) {
-            placed = true;
             let left = b.border.left;
             let put = |mut m: Moved| {
                 m.fragment.border_rect.x += left;
                 Fragment::Box(m.fragment)
             };
             let (before, after): (Vec<_>, Vec<_>) = found.into_iter().partition(|m| m.before);
-            let children = Arc::make_mut(&mut b.children);
-            children.splice(0..0, before.into_iter().map(put));
+            let mut children: Vec<Fragment> = before.into_iter().map(put).collect();
+            children.extend(b.children.iter().cloned());
             children.extend(after.into_iter().map(put));
+            changed = Some(children);
         }
         // After the insertion: a moved fragment can hold pieces that others
         // go into.
-        for child in Arc::make_mut(&mut b.children) {
-            if moved.is_empty() {
-                break;
+        let mut i = 0;
+        while !moved.is_empty()
+            && let Some(child) = changed.as_ref().unwrap_or(&b.children).get(i)
+        {
+            if let Fragment::Box(child) = child
+                && let Some(child) = Moved::insert_in(moved, child)
+            {
+                let children = changed.get_or_insert_with(|| Vec::clone(&b.children));
+                children[i] = Fragment::Box(child);
             }
-            if let Fragment::Box(child) = child {
-                placed |= Moved::insert_in(moved, child);
-            }
+            i += 1;
         }
-        if placed && let Some(overflow) = b.scrollable_overflow {
-            b.scrollable_overflow = Some(crate::scroll::with_out_of_flow(b, overflow));
+        let mut b = BoxFragment {
+            children: Arc::new(changed?),
+            ..b.clone()
+        };
+        if let Some(overflow) = b.scrollable_overflow {
+            b.scrollable_overflow = Some(crate::scroll::with_out_of_flow(&b, overflow));
         }
-        placed
+        Some(b)
     }
 }
 

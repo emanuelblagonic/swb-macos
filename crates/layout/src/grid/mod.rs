@@ -83,12 +83,17 @@ const SPAN_BUDGET: usize = 4_000_000;
 pub(crate) struct GridCache {
     /// The placement of each grid, by box and automatic repetitions.
     placements: HashMap<(usize, u32, u32), Rc<Placement>>,
-    /// The content sizes of each grid container.
-    content_sizes: HashMap<usize, ContentSizes>,
     /// The extra tracks that items spanned so far (see [`SPAN_BUDGET`]).
     spans_used: usize,
     /// True once a limit was logged.
     warned: bool,
+}
+
+impl GridCache {
+    /// True once a limit of the layout pass was reached.
+    pub(crate) fn is_limited(&self) -> bool {
+        self.warned
+    }
 }
 
 /// The in-flow items of a grid container, in order-modified document
@@ -237,20 +242,13 @@ fn placement(
 }
 
 /// The min-content and max-content widths of the content box of grid
-/// container `base` (cached per layout pass).
+/// container `base`.
 pub(crate) fn content_sizes(
     ctx: &mut LayoutContext<'_>,
     base: &BoxBase,
     children: &[IndependentBox],
 ) -> ContentSizes {
-    if let Some(sizes) = ctx.grids.content_sizes.get(&base.id) {
-        return *sizes;
-    }
-    let sizes = crate::table::TableCache::percent_free(ctx, |ctx| {
-        compute_content_sizes(ctx, base, children)
-    });
-    ctx.grids.content_sizes.insert(base.id, sizes);
-    sizes
+    crate::table::TableCache::percent_free(ctx, |ctx| compute_content_sizes(ctx, base, children))
 }
 
 /// A grid item during layout.
@@ -866,7 +864,7 @@ pub(crate) fn layout_contents(
         let (mut fragments, baselines) = place_items(ctx, &grid, style);
         // Absolutely positioned children are laid out after the document
         // (`positioned.rs`).
-        add_placeholders(ctx, children, &mut fragments, StaticParent::Grid);
+        add_placeholders(children, &mut fragments, StaticParent::Grid);
         GridContents {
             fragments,
             content_height: grid.content_height,

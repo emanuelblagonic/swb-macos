@@ -27,8 +27,8 @@ const ROUNDED_SHARE: usize = 100;
 /// One sample of the antialiasing: a 16th of the 256 levels. The last bit of a
 /// position decides whether the edge of a curve covers it.
 const EDGE_STEP: u8 = 16;
-/// The pixels of a frame that can be off by one sample: 4 of 750,000 were, on Linux
-/// at scale 1.25; none on macOS.
+/// The pixels of a frame that can be off by one sample, at scale 1.25: 4 of 750,000
+/// were on Linux, and 3 on macOS since the layout rounds differently (ADR 0190).
 const EDGE_PIXELS: usize = 8;
 
 /// A pixel of the layers is wrong if a channel is so many levels outside the
@@ -191,8 +191,7 @@ struct Differences {
 impl Differences {
     /// True within the tolerance after a scroll.
     fn allowed(self, all: usize) -> bool {
-        let edges =
-            !cfg!(target_os = "macos") && self.beyond <= EDGE_PIXELS && self.largest <= EDGE_STEP;
+        let edges = self.beyond <= EDGE_PIXELS && self.largest <= EDGE_STEP;
         (self.largest <= ROUNDING || edges) && self.pixels <= all / ROUNDED_SHARE
     }
 }

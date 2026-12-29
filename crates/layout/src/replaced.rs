@@ -123,6 +123,18 @@ impl Natural {
         self.size.height
     }
 
+    /// True if the parts of the old size `old` that layouts read are the same
+    /// here, in a box with the same style. Then `self` counts as read as far
+    /// as `old` was: kept results (`memory.rs`) come from those reads.
+    pub(crate) fn adopt(&self, old: &Natural, aspect: AspectRatio) -> bool {
+        let read = old.read.get();
+        let same = same_parts(read, aspect, &old.size, &self.size);
+        if same {
+            self.note(read);
+        }
+        same
+    }
+
     /// The preferred aspect ratio with the style `style`.
     fn ratio(&self, style: &ComputedStyle) -> Option<f32> {
         self.note(RATIO);
@@ -144,6 +156,16 @@ impl Natural {
 
 fn has_lengths(size: &NaturalSize) -> bool {
     size.width.is_some() || size.height.is_some()
+}
+
+/// True if the parts `read` of two natural sizes are the same for a box with
+/// the `aspect-ratio` `aspect`.
+fn same_parts(read: u8, aspect: AspectRatio, old: &NaturalSize, new: &NaturalSize) -> bool {
+    let read = |part: u8| read & part != 0;
+    (!read(WIDTH) || old.width == new.width)
+        && (!read(HEIGHT) || old.height == new.height)
+        && (!read(RATIO) || aspect_ratio(aspect, old) == aspect_ratio(aspect, new))
+        && (!read(LENGTHS) || has_lengths(old) == has_lengths(new))
 }
 
 /// What a layout read of the natural size of the image of one element.
@@ -214,13 +236,8 @@ impl NaturalUses {
     /// `sizes`: a new layout would give the same boxes.
     pub fn hold(&self, sizes: &dyn ReplacedSizes) -> bool {
         self.0.iter().all(|used| {
-            let (old, read) = (&used.size, |part: u8| used.read & part != 0);
             let new = sizes.natural_size(used.node).unwrap_or(used.absent);
-            let ratio = |size: &NaturalSize| aspect_ratio(used.aspect, size);
-            (!read(WIDTH) || old.width == new.width)
-                && (!read(HEIGHT) || old.height == new.height)
-                && (!read(RATIO) || ratio(old) == ratio(&new))
-                && (!read(LENGTHS) || has_lengths(old) == has_lengths(&new))
+            same_parts(used.read, used.aspect, &used.size, &new)
         })
     }
 }

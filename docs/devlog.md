@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: a layout of the changed part only
+
+- A layout keeps its results, and the next one takes those of the boxes that are the same (ADR 0190). On twelve real pages
+  the layouts after the first take 1.2 s together, 3.6 s before; on a news page one that a script asks for takes 1.7 ms, not 14.
+- No change of the page needs a rule. Each layout still builds its box tree, compares it with the last one, and a box whose
+  subtree is equal takes over its old number; results are kept by number and by the sizes that they were made for. The
+  comparison names every field, so the compiler asks about a new one.
+- That a layout is a function had to be made true first. A container that measured a box left its height behind for the
+  boxes inside, and lines were placed by their position in the formatting context, which rounds by what is above.
+- The check mode compares each such layout with one from nothing. 734 layouts of 24 real pages: no difference. The test that
+  changes every element of 24 documents in 15 ways found the errors before that; deliberate errors showed two cases that it
+  lacked.
+- The review found what the tests could not: old results stayed for a while, by number and not by size, and 300 changes in
+  a list of 20,000 paragraphs took 1.3 GB (154 MB now); and clip paths that refer to each other took exponential time to compare.
+- Two tests knew more than they said. One took the address of the fragments for "no layout ran"; a repaint copies fragments
+  that the memory shares, so it counts layouts now. The scroll oracle had no tolerance on macOS because no pixel had needed
+  it: positions differ in the last bit now, and three pixels of a curve do, as on Linux.
+- 8,590 tests pass on macOS; three more fail under load only and pass alone.
+- A measurement that shows no change can be one of the old program: a build script had copied the last binary after a
+  failed build. It deletes the binary first now.
+- Next: pages apart from the thread of the window.
+
 ## 2026-12-29: the original's M25 to M27 merged
 
 - The 31 commits of senko/swb up to 6f155a35 are in. Most of them took features from this port (from 71049cec) and measured

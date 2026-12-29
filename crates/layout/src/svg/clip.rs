@@ -42,6 +42,7 @@
 //! A clip that is one axis-aligned rectangle becomes a plain clip
 //! rectangle ([`ClipRegion::Rect`]); any other clip needs a layer.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use swb_dom::{ElementData, NodeId, ns};
@@ -61,7 +62,7 @@ use crate::shape::{ShapeGeometry, shape_geometry as basic_shape_geometry};
 pub(super) const MAX_CLIP_SHAPES: usize = 20_000;
 
 /// A `clipPath` element, ready to be resolved against an element.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub(crate) struct ClipDef {
     /// True for `clipPathUnits="objectBoundingBox"`.
     units_bbox: bool,
@@ -77,10 +78,12 @@ pub(crate) struct ClipDef {
     /// True if the clip can be one axis-aligned rectangle, if the matrix of
     /// the clipped element does not rotate: it then needs no layer.
     pub(super) maybe_rect: bool,
+    /// The most clip paths behind each other in it, with itself.
+    pub(super) depth: usize,
 }
 
 /// A child of a `clipPath`.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 struct ClipShapeDef {
     /// The style of the shape (`transform`, `clip-rule`).
     style: Arc<ComputedStyle>,
@@ -94,11 +97,105 @@ struct ClipShapeDef {
 }
 
 /// The `use` element of a `use` child of a `clipPath`.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 struct UseDef {
     style: Arc<ComputedStyle>,
     x: swb_style::LengthPercentage,
     y: swb_style::LengthPercentage,
+}
+
+/// Compares the clip paths of two box trees. Each pair is compared once:
+/// many elements can use one clip path, and the children of a clip path can
+/// have clip paths, so that a few elements describe a very large tree.
+#[derive(Debug, Default)]
+pub(crate) struct SameClips {
+    pairs: HashMap<(*const ClipDef, *const ClipDef), bool>,
+    /// True to take equal styles for the same, false for the same objects
+    /// only (see `same.rs`).
+    by_value: bool,
+}
+
+impl SameClips {
+    /// For a comparison of styles by value.
+    pub(super) fn by_value() -> Self {
+        SameClips {
+            by_value: true,
+            ..SameClips::default()
+        }
+    }
+
+    /// True if `new` and `old` are the same style.
+    pub(super) fn style(&self, new: &Arc<ComputedStyle>, old: &Arc<ComputedStyle>) -> bool {
+        Arc::ptr_eq(new, old) || self.by_value && **new == **old
+    }
+
+    /// [`SameClips::style`] for parts that can have none.
+    pub(super) fn optional_style(
+        &self,
+        new: Option<&Arc<ComputedStyle>>,
+        old: Option<&Arc<ComputedStyle>>,
+    ) -> bool {
+        match (new, old) {
+            (Some(new), Some(old)) => self.style(new, old),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    /// True if `new` and `old` clip the same way, with the same styles.
+    pub(crate) fn same(&mut self, new: Option<&Arc<ClipDef>>, old: Option<&Arc<ClipDef>>) -> bool {
+        let (new, old) = match (new, old) {
+            (Some(new), Some(old)) => (new, old),
+            (None, None) => return true,
+            _ => return false,
+        };
+        let pair = (Arc::as_ptr(new), Arc::as_ptr(old));
+        if let Some(&same) = self.pairs.get(&pair) {
+            return same;
+        }
+        let ClipDef {
+            units_bbox,
+            style,
+            basic,
+            shapes,
+            outer,
+            maybe_rect,
+            depth,
+        } = &**new;
+        let same = *units_bbox == old.units_bbox
+            && *maybe_rect == old.maybe_rect
+            && *depth == old.depth
+            && self.optional_style(style.as_ref(), old.style.as_ref())
+            && *basic == old.basic
+            && shapes.len() == old.shapes.len()
+            && shapes.iter().zip(&old.shapes).all(|s| self.same_shape(s))
+            && self.same(outer.as_ref(), old.outer.as_ref());
+        self.pairs.insert(pair, same);
+        same
+    }
+
+    fn same_shape(&mut self, (new, old): (&ClipShapeDef, &ClipShapeDef)) -> bool {
+        let ClipShapeDef {
+            style,
+            use_element,
+            geometry,
+            clip,
+            target_clip,
+        } = new;
+        let same_use = match (use_element, &old.use_element) {
+            (Some(new), Some(old)) => {
+                let UseDef { style, x, y } = new;
+                self.style(style, &old.style) && *x == old.x && *y == old.y
+            }
+            (None, None) => true,
+            _ => false,
+        };
+        same_use
+            && self.style(style, &old.style)
+            && *geometry == old.geometry
+            && self.same(clip.as_ref(), old.clip.as_ref())
+            && self.same(target_clip.as_ref(), old.target_clip.as_ref())
+    }
 }
 
 /// The area that remains visible, in the coordinates of the content box.
@@ -166,7 +263,13 @@ impl Builder<'_> {
     /// The clip path `node`, built once per document.
     fn clip_def(&mut self, node: NodeId) -> Option<Arc<ClipDef>> {
         if let Some(def) = self.budget.clips.get(&node) {
-            return def.clone();
+            // A chain that was built from its end grows with each new clip
+            // path. It ends where [`resolve`] stops, so that no recursion
+            // over clip paths gets deeper.
+            let inside = !self.budget.clip_stack.is_empty();
+            return def
+                .clone()
+                .filter(|def| !inside || def.depth < 2 * MAX_CLIP_DEPTH);
         }
         if self.budget.clip_stack.contains(&node) || self.budget.clip_stack.len() >= MAX_CLIP_DEPTH
         {
@@ -199,6 +302,8 @@ impl Builder<'_> {
         }
         let maybe_rect =
             outer.is_none() && !rotates(style) && matches!(&shapes[..], [one] if one.maybe_rect());
+        let inner = shapes.iter().flat_map(|s| [&s.clip, &s.target_clip]);
+        let depth = inner.chain([&outer]).flatten().map(|def| def.depth).max();
         Some(ClipDef {
             units_bbox: e.attr("clipPathUnits") == Some("objectBoundingBox"),
             style: Some(Arc::clone(style)),
@@ -206,6 +311,7 @@ impl Builder<'_> {
             shapes,
             outer,
             maybe_rect,
+            depth: depth.unwrap_or(0) + 1,
         })
     }
 
@@ -294,6 +400,7 @@ impl ClipDef {
             shapes: Vec::new(),
             outer: None,
             maybe_rect: rectangular,
+            depth: 1,
         }
     }
 }

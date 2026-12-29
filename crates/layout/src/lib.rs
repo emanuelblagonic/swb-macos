@@ -56,9 +56,13 @@ mod list_symbol;
 #[cfg(all(test, target_os = "macos"))]
 mod macos_tests;
 mod media;
+mod memory;
+#[cfg(test)]
+mod memory_tests;
 mod paint_restyle;
 mod positioned;
 mod replaced;
+mod same;
 #[cfg(test)]
 mod scale_tests;
 mod scroll;
@@ -76,8 +80,6 @@ mod table;
 #[cfg(test)]
 mod top_layer_tests;
 
-use std::collections::HashMap;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -103,6 +105,7 @@ pub use media::{
     MediaHit, THUMB_BAND, THUMB_SIZE, VolumeSlider, media_hit, media_time_text, time_label,
     timeline_fraction, volume_fraction, volume_slider,
 };
+pub use memory::LayoutMemory;
 pub use paint_restyle::Unsupported;
 pub use positioned::{
     Ancestry, GroupTransform, Placeholder, StickyCache, StickyConstraints, clip_property_area,
@@ -119,7 +122,7 @@ pub use shape::{
 pub use snap::{SnapArea, SnapContainer, is_snap_container, snap_containers};
 
 use block::ContainingBlock;
-use box_tree::{BuildContext, InlineFormattingContext};
+use box_tree::BuildContext;
 
 /// Natural sizes of replaced elements (images, video posters), supplied by
 /// the engine.
@@ -179,18 +182,12 @@ pub(crate) struct LayoutContext<'a> {
     /// True in quirks mode and limited-quirks mode: the line height quirks
     /// apply (see `inline/mod.rs`).
     pub(crate) line_height_quirks: bool,
-    /// Shaped text per inline formatting context, keyed by its number and
-    /// whether its container's text wraps.
-    shaped: HashMap<(usize, bool), Rc<inline::ShapedText>>,
-    /// Laid-out boxes per box and constraints: flex items (see
-    /// [`block::layout_flex_item`]), grid items and table cells.
-    pub(crate) layouts: LayoutCache,
-    /// The number of flex item and table cell layouts that were not in the
-    /// cache.
+    /// The results of this layout and of the ones before, by box: a
+    /// container lays its boxes out several times, and most boxes are the
+    /// same in the next layout.
+    memory: &'a mut LayoutMemory,
+    /// The number of boxes laid out whose result was not in `memory`.
     pub(crate) uncached_layouts: usize,
-    /// The number of placeholders of absolutely positioned boxes created
-    /// (see `positioned.rs`).
-    pub(crate) placeholders: usize,
     /// The number of block boxes, independent boxes and line boxes laid
     /// out: a measure of layout work (see `block::fit_independent`).
     pub(crate) layout_units: u64,
@@ -226,16 +223,14 @@ pub(crate) struct LayoutContext<'a> {
 static FLOAT_BUDGET_WARNED: AtomicBool = AtomicBool::new(false);
 
 impl<'a> LayoutContext<'a> {
-    pub(crate) fn new(fonts: &'a mut FontContext) -> Self {
+    pub(crate) fn new(fonts: &'a mut FontContext, memory: &'a mut LayoutMemory) -> Self {
         LayoutContext {
             fonts,
+            memory,
             scale: 1.0,
             quirks: false,
             line_height_quirks: false,
-            shaped: HashMap::new(),
-            layouts: LayoutCache::default(),
             uncached_layouts: 0,
-            placeholders: 0,
             layout_units: 0,
             tables: table::TableCache::default(),
             grids: grid::GridCache::default(),
@@ -298,78 +293,32 @@ impl<'a> LayoutContext<'a> {
         bottom
     }
 
-    /// The shaped text of an inline formatting context (cached).
-    /// `root_wraps` is true if the text of its container wraps (part of
-    /// the key: the callers pass the style that they lay the context out
-    /// with).
-    pub(crate) fn shaped(
-        &mut self,
-        ifc: &InlineFormattingContext,
-        root_wraps: bool,
-    ) -> Rc<inline::ShapedText> {
-        if let Some(s) = self.shaped.get(&(ifc.id, root_wraps)) {
-            return Rc::clone(s);
-        }
-        let shaped = Rc::new(inline::shape_ifc(self.fonts, ifc, root_wraps, self.scale));
-        self.shaped.insert((ifc.id, root_wraps), Rc::clone(&shaped));
-        shaped
-    }
-}
-
-/// The layout cache of flex items and table cells, which their containers
-/// lay out several times. Entries are cheap: a fragment's children are
-/// shared (`Arc`), so a nested subtree is stored once, not once per level,
-/// and a cache hit copies only the top fragment.
-#[derive(Default)]
-pub(crate) struct LayoutCache {
-    entries: HashMap<LayoutKey, BoxFragment>,
-}
-
-impl LayoutCache {
-    pub(crate) fn get(&self, key: &LayoutKey) -> Option<&BoxFragment> {
-        self.entries.get(key)
-    }
-
-    pub(crate) fn insert(&mut self, key: LayoutKey, fragment: BoxFragment) {
-        self.entries.insert(key, fragment);
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.entries.clear();
-    }
-}
-
-/// A box (by its number) and the constraints it is laid out with: the key
-/// of the layout cache. Sizes are compared by their bits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct LayoutKey {
-    box_id: usize,
-    content_width: u32,
-    content_height: Option<u32>,
-    cb_width: u32,
-    cb_height: Option<u32>,
-}
-
-impl LayoutKey {
-    pub(crate) fn new(
-        box_id: usize,
-        content_width: f32,
-        content_height: Option<f32>,
-        cb: ContainingBlock,
-    ) -> Self {
-        LayoutKey {
-            box_id,
-            content_width: content_width.to_bits(),
-            content_height: content_height.map(f32::to_bits),
-            cb_width: cb.width.to_bits(),
-            cb_height: cb.height.map(f32::to_bits),
-        }
+    /// True if no limit of the work of a layout acted in this one. Which
+    /// boxes such a limit reaches depends on the order of the work.
+    fn within_limits(&self) -> bool {
+        !self.float_budget_spent
+            && !self.tables.is_limited()
+            && !self.grids.is_limited()
+            && !self.column_budget.is_spent()
     }
 }
 
 /// Lays out a document.
 pub fn layout(input: &LayoutInput<'_>, fonts: &mut FontContext) -> FragmentTree {
-    layout_with(input, &mut LayoutContext::new(fonts))
+    layout_again(input, fonts, &mut LayoutMemory::default())
+}
+
+/// Lays out a document that was laid out before: `memory` is what the last
+/// layout kept, and gets what this one keeps (ADR 0190). The result is the
+/// one of [`layout`]; only the work differs. The exception is a page at a
+/// limit of that work (`LayoutContext::within_limits`): results that are kept
+/// take nothing from it, so it acts later or not at all.
+pub fn layout_again(
+    input: &LayoutInput<'_>,
+    fonts: &mut FontContext,
+    memory: &mut LayoutMemory,
+) -> FragmentTree {
+    layout_with(input, &mut LayoutContext::new(fonts, memory))
 }
 
 /// Lays out a document with an existing layout context.
@@ -377,6 +326,12 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
     ctx.scale = swb_style::sane_scale(input.scale);
     ctx.quirks = input.document.quirks_mode == swb_dom::QuirksMode::Quirks;
     ctx.line_height_quirks = input.document.quirks_mode != swb_dom::QuirksMode::NoQuirks;
+    let setting = memory::Setting {
+        scale: ctx.scale,
+        quirks: input.document.quirks_mode,
+        fonts: ctx.fonts.font_set(),
+    };
+    ctx.memory.begin(setting, input.viewport);
     let viewport_overflow = viewport_overflow(input.document, input.styles);
     let build = BuildContext {
         doc: input.document,
@@ -392,25 +347,26 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
         reached: std::cell::RefCell::default(),
         natural_uses: std::cell::RefCell::default(),
     };
-    let boxes = box_tree::build_boxes(&build);
+    let mut boxes = box_tree::build_boxes(&build, ctx.memory.last_id(), ctx.memory.svg_paths());
+    ctx.memory.adopt(&mut boxes);
     let icb = ContainingBlock {
         width: input.viewport.width,
         height: Some(input.viewport.height),
     };
-    let mut root = boxes.root.map(|root_box| {
-        let mut root = block::layout_root(ctx, &root_box, icb);
+    let mut root = boxes.root.as_ref().map(|root_box| {
+        let mut root = block::layout_root(ctx, root_box, icb);
         root.is_root = true;
-        positioned::place_out_of_flow(ctx, &root_box, &mut root, input.viewport);
+        positioned::place_out_of_flow(ctx, root_box, &mut root, input.viewport);
         root
     });
     let mut top_layer = positioned::lay_out_top_layer(ctx, &boxes.top_layer, input.viewport);
     if input.styles.has_hidden_contents() {
-        // The cached fragments share their children with the tree.
-        ctx.layouts.clear();
         for b in root.iter_mut().chain(&mut top_layer) {
             hide_contents(b);
         }
     }
+    let complete = ctx.within_limits() && !boxes.text_cut;
+    ctx.memory.end(boxes, complete);
     let scroll_size = scroll::viewport_scroll_size(root.iter().chain(&top_layer), input.viewport);
     FragmentTree {
         root,
@@ -438,17 +394,36 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
 /// Moves the children of the boxes with hidden contents into
 /// [`BoxFragment::hidden`], so that only the walks that ask for them see
 /// them. Runs after the out-of-flow pass, which places the boxes in the
-/// hidden contents. The recursion depth is bounded by the box tree depth.
+/// hidden contents. The kept fragments share their children with the tree:
+/// only the children on the way to a hidden box are copied. The recursion
+/// depth is bounded by the box tree depth.
 fn hide_contents(b: &mut BoxFragment) {
-    if b.style.skips_contents() {
-        b.hidden = Some(std::mem::take(&mut b.children));
-        return;
+    if let Some(hidden) = with_hidden_contents(b) {
+        *b = hidden;
     }
-    for child in Arc::make_mut(&mut b.children) {
-        if let Fragment::Box(child) = child {
-            hide_contents(child);
+}
+
+/// `b` with the hidden contents moved; `None` if it has none.
+fn with_hidden_contents(b: &BoxFragment) -> Option<BoxFragment> {
+    if b.style.skips_contents() {
+        let mut b = b.clone();
+        b.hidden = Some(std::mem::take(&mut b.children));
+        return Some(b);
+    }
+    let mut children = None;
+    for (i, child) in b.children.iter().enumerate() {
+        if let Fragment::Box(child) = child
+            && let Some(child) = with_hidden_contents(child)
+        {
+            let children = children.get_or_insert_with(|| Vec::clone(&b.children));
+            children[i] = Fragment::Box(child);
         }
     }
+    let children = Arc::new(children?);
+    Some(BoxFragment {
+        children,
+        ..b.clone()
+    })
 }
 
 /// The element whose `overflow` applies to the viewport, and that value

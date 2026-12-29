@@ -39,7 +39,7 @@ pub use boxes::{ElementBox, element_boxes};
 pub use dialogs::{Dialog, DialogAnswer, DialogHandler, DialogKind};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
-pub use document::restyle_check::{paint_checks, restyle_checks, set_restyle_check};
+pub use document::restyle_check::{layout_checks, paint_checks, restyle_checks, set_restyle_check};
 pub use document::{DocumentState, FrameDamage, PageLayers};
 pub use edit::{ShownText, TextEdit};
 pub use forms::files::{FileRequest, read_files};

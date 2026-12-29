@@ -48,7 +48,8 @@ pub struct SvgPath {
 /// Two paths are equal if their segments are: `fill_bounds` is a cache.
 impl PartialEq for SvgPath {
     fn eq(&self, other: &SvgPath) -> bool {
-        self.segments == other.segments && self.bounds == other.bounds
+        std::ptr::eq(self, other)
+            || (self.segments == other.segments && self.bounds == other.bounds)
     }
 }
 

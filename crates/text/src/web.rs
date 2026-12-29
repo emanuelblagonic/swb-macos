@@ -28,6 +28,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::FontId;
 use crate::context::{Face, FaceState, FontContext, Synthesis, Variations};
@@ -244,7 +245,12 @@ pub(crate) struct WebFonts {
     /// face changes state.
     composites: Vec<Composite>,
     composite_ids: HashMap<(String, CompositeKey), usize>,
+    /// See [`FontContext::font_set`].
+    number: u64,
 }
+
+/// The last number given to a state of a set of web fonts.
+static LAST_SET: AtomicU64 = AtomicU64::new(0);
 
 /// The web font faces of a document that is not the current one of its
 /// [`FontContext`]: a frame document (ADR 0031 section 4). The context holds
@@ -291,8 +297,10 @@ impl WebFonts {
         order
     }
 
-    /// Drops the composite fonts (and the wishes that refer to them).
+    /// Drops the composite fonts (and the wishes that refer to them): a face
+    /// came, went or changed its state.
     fn clear_composites(&mut self) {
+        self.number = LAST_SET.fetch_add(1, Ordering::Relaxed) + 1;
         self.composites.clear();
         self.composite_ids.clear();
         self.wishes.clear();
@@ -300,6 +308,14 @@ impl WebFonts {
 }
 
 impl FontContext {
+    /// A number for the current web fonts of the document and the state of
+    /// their loads. While it is the same, the same text in the same style
+    /// gets the same glyphs. Sets of different documents have different
+    /// numbers, except that every set without web fonts has 0.
+    pub fn font_set(&self) -> u64 {
+        self.web.number
+    }
+
     /// Replaces the web font faces with `faces` (the document's
     /// `@font-face` rules, in order). A face equal to a current one keeps
     /// its id and its loading state; faces that are no longer present are

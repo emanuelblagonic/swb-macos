@@ -510,6 +510,39 @@ impl StyleMap {
         self.elements[index] = Some(style);
     }
 
+    /// Puts the style objects of `old`, the styles before a restyle of the
+    /// whole document, in place of the equal ones here. Layout knows a box
+    /// that did not change by its style object (ADR 0190).
+    pub fn keep_equal(&mut self, old: &StyleMap) {
+        let keep = |new: &mut Arc<ComputedStyle>, old: &Arc<ComputedStyle>| {
+            if !Arc::ptr_eq(new, old) && *new == *old {
+                *new = Arc::clone(old);
+            }
+        };
+        for pair in self.elements.iter_mut().zip(&old.elements) {
+            if let (Some(new), Some(old)) = pair {
+                keep(new, old);
+            }
+        }
+        for (node, styles) in &mut self.pseudos {
+            let Some(old) = old.pseudos.get(node) else {
+                continue;
+            };
+            for pair in styles.iter_mut().zip(old) {
+                if let (Some(new), Some(old)) = pair {
+                    keep(new, old);
+                }
+            }
+        }
+        for (instance, old) in self.instances.iter_mut().zip(&old.instances) {
+            for (node, new) in &mut instance.styles {
+                if let Some(old) = old.styles.get(node) {
+                    keep(new, old);
+                }
+            }
+        }
+    }
+
     /// True if both maps have equal styles for all elements and
     /// pseudo-elements, and equal list item ordinals.
     pub fn same_styles(&self, other: &StyleMap) -> bool {

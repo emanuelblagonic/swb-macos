@@ -29,7 +29,11 @@ mod grid;
 mod layout;
 mod rows;
 
+use swb_dom::NodeId;
+use swb_style::PseudoKind;
+
 use crate::box_tree::{BoxBase, IndependentBox};
+use crate::same::{Matched, Matcher};
 
 pub(crate) use build::{TableBuilder, build_table};
 pub(crate) use layout::{
@@ -122,6 +126,111 @@ impl TableBox {
         {
             f(&cell.inner);
         }
+    }
+}
+
+impl Matched for TableBox {
+    fn owner(&self) -> (Option<NodeId>, Option<PseudoKind>) {
+        let sections = self.sections.iter().find_map(|s| s.owner().0);
+        let captions = || self.captions.iter().find_map(|c| c.owner().0);
+        (sections.or_else(captions), None)
+    }
+
+    fn adopt(&mut self, old: &Self, m: &mut Matcher) -> bool {
+        let TableBox {
+            captions,
+            columns,
+            sections,
+        } = self;
+        let captions = m.list(captions, &old.captions);
+        let columns = m.list(columns, &old.columns);
+        m.list(sections, &old.sections) && captions && columns
+    }
+
+    fn ids(&self, ids: &mut Vec<usize>) {
+        self.for_each_box(|b| b.ids(ids));
+    }
+}
+
+impl Matched for ColumnBox {
+    fn owner(&self) -> (Option<NodeId>, Option<PseudoKind>) {
+        (self.base.node, self.base.pseudo)
+    }
+
+    fn adopt(&mut self, old: &Self, m: &mut Matcher) -> bool {
+        let ColumnBox {
+            base,
+            span,
+            is_group,
+            children,
+        } = self;
+        m.list(children, &old.children)
+            && *span == old.span
+            && *is_group == old.is_group
+            && m.base(base, &old.base)
+    }
+
+    fn ids(&self, _: &mut Vec<usize>) {}
+}
+
+impl Matched for SectionBox {
+    fn owner(&self) -> (Option<NodeId>, Option<PseudoKind>) {
+        let node = self.base.node;
+        let first = || self.rows.first().and_then(|row| row.owner().0);
+        (node.or_else(first), self.base.pseudo)
+    }
+
+    fn adopt(&mut self, old: &Self, m: &mut Matcher) -> bool {
+        let SectionBox {
+            base,
+            rows,
+            is_body,
+        } = self;
+        m.list(rows, &old.rows) && *is_body == old.is_body && m.base(base, &old.base)
+    }
+
+    fn ids(&self, ids: &mut Vec<usize>) {
+        self.rows.iter().for_each(|row| row.ids(ids));
+    }
+}
+
+impl Matched for RowBox {
+    fn owner(&self) -> (Option<NodeId>, Option<PseudoKind>) {
+        let node = self.base.node;
+        let first = || self.cells.first().and_then(|cell| cell.owner().0);
+        (node.or_else(first), self.base.pseudo)
+    }
+
+    fn adopt(&mut self, old: &Self, m: &mut Matcher) -> bool {
+        let RowBox { base, cells } = self;
+        m.list(cells, &old.cells) && m.base(base, &old.base)
+    }
+
+    fn ids(&self, ids: &mut Vec<usize>) {
+        self.cells.iter().for_each(|cell| cell.ids(ids));
+    }
+}
+
+impl Matched for CellBox {
+    fn owner(&self) -> (Option<NodeId>, Option<PseudoKind>) {
+        self.inner.owner()
+    }
+
+    fn adopt(&mut self, old: &Self, m: &mut Matcher) -> bool {
+        let CellBox {
+            inner,
+            colspan,
+            rowspan,
+            nowrap,
+        } = self;
+        inner.adopt(&old.inner, m)
+            && *colspan == old.colspan
+            && *rowspan == old.rowspan
+            && *nowrap == old.nowrap
+    }
+
+    fn ids(&self, ids: &mut Vec<usize>) {
+        self.inner.ids(ids);
     }
 }
 

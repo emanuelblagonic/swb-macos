@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use swb_css::{MediaEnvironment, MediaQueryList};
-use swb_layout::{BoxContent, FragmentRef, LayoutInput, Point};
+use swb_layout::{BoxContent, FragmentRef, LayoutInput, LayoutMemory, Point};
 use swb_net::Url;
 use swb_paint::{DisplayList, NoHighlights, Pixmap, RasterParams, Scrolling};
 use swb_style::Stylist;
@@ -951,11 +951,13 @@ impl DocumentState {
     }
 
     /// The layout of the document with the styles `styles`, at the current
-    /// viewport, images, form values and focus.
+    /// viewport, images, form values and focus. `memory` is what the layout
+    /// before kept.
     pub(super) fn layout_with(
         &self,
         styles: &swb_style::StyleMap,
         fonts: &mut FontContext,
+        memory: &mut LayoutMemory,
     ) -> swb_layout::FragmentTree {
         let controls = LayoutControls {
             doc: &self.dom,
@@ -973,7 +975,7 @@ impl DocumentState {
             controls: &controls,
             smil: animations.as_ref().map(|a| a.smil()),
         };
-        swb_layout::layout(&input, fonts)
+        swb_layout::layout_again(&input, fonts, memory)
     }
 
     /// Lays out the document, if it has styles. Returns false if not.
@@ -982,8 +984,16 @@ impl DocumentState {
             return false;
         };
         let started = Instant::now();
-        let fragments = self.layout_with(styles, fonts);
+        let mut memory = std::mem::take(&mut self.layout_memory);
+        #[cfg(debug_assertions)]
+        let first = memory.is_empty();
+        let fragments = self.layout_with(styles, fonts, &mut memory);
         self.timings.layout = started.elapsed();
+        #[cfg(debug_assertions)]
+        if !first && !memory.is_empty() {
+            self.check_layout_again(styles, &fragments, fonts);
+        }
+        self.layout_memory = memory;
         self.flushes.layout(self.timings.layout, self.in_query);
         log::debug!("layout: {:?}", self.timings.layout);
         self.scrollers.update(&fragments, self.view.scale);
@@ -1268,7 +1278,7 @@ impl DocumentState {
         // A full restyle restyles every owner of an animation.
         self.animations.borrow_mut().take_marked();
         self.owed_marks.clear();
-        let styles = swb_style::compute_styles_animated(
+        let mut styles = swb_style::compute_styles_animated(
             &self.dom,
             stylist,
             &env,
@@ -1284,6 +1294,9 @@ impl DocumentState {
                 },
             ),
         );
+        if let Some(previous) = previous {
+            styles.keep_equal(previous);
+        }
         if change_event {
             self.queried_styles.clear();
         }
@@ -1312,6 +1325,7 @@ impl DocumentState {
         for slot in self.sheets.iter_mut() {
             slot.parse_again();
         }
+        self.layout_memory = LayoutMemory::default();
         self.invalidate_style();
     }
 

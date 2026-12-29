@@ -2,7 +2,7 @@
 
 - Status: accepted (M25 step 5)
 - Date: 2026-12-27
-- Extends ADR 0044 (the section 23 there was the first record of this decision; it points
+- Extends ADR 0044 (the section 25 there was the first record of this decision; it points
   here) and ADR 0047 section 6 (the fix for a paused video that becomes visible).
 
 ## Context

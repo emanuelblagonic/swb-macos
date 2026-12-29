@@ -5939,7 +5939,7 @@ findings to the area where they belong.
   types, as the player of Vimeo does on v1.quilljs.com).
 - A key in editable content waits for the layout of the whole document, as a change by
   a script does: about 0.25 s in release with 100 000 elements (the editor's part is a few
-  milliseconds). It needs incremental layout (ADR 0168).
+  milliseconds; measured before ADR 0190, which keeps the layout of what did not change).
 - A scroll of the viewport moves the kept pixels (ADR 0044 section 23).
   Still full rasters: a scroll that is no whole number of device px (scales
   such as 1.25), and one whose damage covers more than three quarters of the
@@ -6075,12 +6075,18 @@ findings to the area where they belong.
 
 ### Performance
 
+#### Layout of the changed part (ADR 0190)
+
+- Each layout builds the whole box tree anew, 1 to 4 ms on large pages. With the layout of the changed part only (ADR 0190),
+  this is the largest part of a layout that a script asks for. A box tree that keeps the parts without a change of the DOM
+  or of a style would need a rule for each kind of change (anonymous boxes, counters, white space between blocks); the
+  check mode finds a missing one.
+- A web font that arrives lays out the whole page, because any text can use it. A page with eight fonts has eight full
+  layouts. The fonts that a text uses are known after shaping, so only their boxes need it.
+- In a formatting context with a float, and in columns, the blocks of the flow are not kept (ADR 0190).
+
 #### Kept layers (ADR 0187)
 
-- A script that asks for sizes in a loop costs a layout of the whole page each time: 20 ms on a news page, 13 to 22 times
-  in one task, which stops a scroll for 0.2 to 0.45 s. Images whose size changes nothing keep the layout (ADR 0189). What
-  is left needs a layout of the changed part only: a slider that takes away the margins of 48 boxes, reads a size and sets
-  them again, in the `load` event of each image, lays out the whole page twice.
 - The pixels of all images stay in memory as long as the page: 96 photos of 12 megapixels hold 4.6 GB. Images far from the
   viewport could go back to their files, as `blob:` images do (`ImageState::Packed`).
 - The first frame of an animated image is decoded twice, once on the page thread (ADR 0188 section 3).
@@ -6200,15 +6206,11 @@ findings to the area where they belong.
   and 70 % later, so about 50 ms per frame then against 23 ms. The log
   does not show what the page showed then; the cause in the page's work
   is not measured. (M23 maintenance)
-- Layout is not incremental: after a change of one `span`, a layout run lays
-  out the page again (10 ms, 8,800 elements; 224 runs and 2.2 s in the 25 s
-  session on the YouTube page). The owner left this and the next cause for a
-  later milestone. (M20 step 7a) Later list: GPU rasterization if needed;
-  incremental style is done (M11 features 5 and 6). A Craigslist search page
-  (M8 "Later") also needs incremental layout: its result grid creates and
+- A Craigslist search page (M8 "Later"): its result grid creates and
   removes about 140,000 elements, and Chromium lays it out 1,119 times while
-  it loads and scrolls; replay of its credentialed API requests is missing
-  too.
+  it loads and scrolls. Layout is incremental now (ADR 0190), but the box
+  tree is not (see "Layout of the changed part"); not measured. Replay of its credentialed
+  API requests is missing too. Later list: GPU rasterization if needed.
 - The idle YouTube watch page still costs 1.7 frames a second and 7 % of a
   core at rest (Chromium 1.8 %): not diagnosed. Candidates: the event times
   of the invisible animations (the ends of their iterations) and the page's
@@ -7216,6 +7218,10 @@ findings to the area where they belong.
     `module_graph_probe_cases_match_chromium` again (3 of 3 alone). `swb-automation`
     `zoom.rs` `srcset_candidates_follow_the_zoom` read the list of requests before the
     network threads had noted them (1 of 3 failed alone); it waits for them now.
+  - macOS, 2026-12-29, the check of ADR 0190 (six test programs at once): `slow_replay`
+    `after_and_count_choose_the_late_requests` (two requests of one moment in the other
+    order) and `date_hostile` `long_strings_to_parse` (3 of 3 alone each), `probe_net`
+    `module_graph_probe_cases_match_chromium` again (2 of 3 alone).
   - Linux, 2026-12-25, a container with 10 processors (aarch64), four test programs at once
     beside the media tests, load averages of 10 to 25: 6 of 7,426 tests failed. Five pass 3 of
     3 alone: `swb-js` `language_hostile` `locale_compare_of_long_strings`, `frames`

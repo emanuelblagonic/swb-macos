@@ -6,6 +6,8 @@
 
 use swb_style::TextAlignLast;
 
+use crate::fragment::hold_placeholders;
+
 use super::{
     Arc, BoxContent, BoxEdges, BoxFragment, ComputedStyle, Cut, Display, EPSILON, FIT_TOLERANCE,
     Fill, FloatAt, FloatSite, Flow, FlowY, Fragment, Group, GroupText, InlineBoxEdges, InlineItem,
@@ -640,7 +642,10 @@ impl LineBuilder<'_, '_> {
             self.finish_empty_line(state, left - self.flow_x, right - left)
         } else {
             markers.clear();
-            self.y = top - content_y;
+            if top != content_y + self.y {
+                // Floats moved the line down.
+                self.y = top - content_y;
+            }
             let soft_wrap = self.ends_at_soft_wrap(Self::piece_range(groups, &line));
             // The line that a `-webkit-line-clamp` ends at.
             let clamped = self.clamp.filter(|c| c.line == self.line_count + 1);
@@ -1024,7 +1029,7 @@ impl LineBuilder<'_, '_> {
         // The static-position rectangle has no width; it gets the height
         // of the line box in `move_placeholders`.
         let extent = crate::geom::Size::default();
-        let fragment = placeholder(self.ctx, ib, at, StaticParent::Inline, extent);
+        let fragment = placeholder(ib, at, StaticParent::Inline, extent);
         state.push_child(fragment);
         state.placeholders.push(if inline_level {
             StaticRule::Inline
@@ -1252,6 +1257,7 @@ impl LineBuilder<'_, '_> {
             border,
             padding,
             content: BoxContent::None,
+            placeholders: hold_placeholders(&children),
             children: Arc::new(children),
             first_baseline: None,
             last_baseline: None,

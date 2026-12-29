@@ -684,6 +684,27 @@ fn clip_path_references_are_limited_in_depth() {
 }
 
 #[test]
+fn a_chain_of_clip_paths_that_is_built_from_its_end_is_limited_in_depth() {
+    // Each clip path is used before the one that refers to it.
+    let mut html = String::from("<svg width=100 height=100>");
+    for i in 0..3000 {
+        let _ = write!(
+            html,
+            "<clipPath id=k{} clip-path='url(#k{i})'><rect width=50 height=50 /></clipPath>\
+             <rect width=9 height=9 clip-path='url(#k{i})' />",
+            i + 1
+        );
+    }
+    let (content, _) = svg_content(&(html + "</svg>"));
+    let depths = content.nodes.iter().filter_map(|node| match node {
+        Node::Shape(shape) => shape.clip.as_ref().map(|clip| clip.depth),
+        _ => None,
+    });
+    let deepest = depths.max().expect("shapes with a clip path");
+    assert!(deepest <= 3 * MAX_CLIP_DEPTH, "{deepest}");
+}
+
+#[test]
 fn use_draws_a_translated_copy_with_inherited_styles() {
     let items = draw(
         "<svg width=100 height=100 fill=red><defs><rect id=r width=5 height=5 />\
@@ -1397,4 +1418,33 @@ fn the_text_of_an_svg_is_shaped_once_per_box_tree() {
     let second = SvgContent::with_text_shaped(&content, &mut fonts);
     assert!(Arc::ptr_eq(&first, &second));
     assert!(!Arc::ptr_eq(&first, &content));
+}
+
+#[test]
+fn path_data_stays_parsed_for_the_next_box_tree() {
+    let (data, other) = ("M0 0h5v5z", "M1 1h2");
+    let path = |budget: &mut SvgBudget| match budget.path(data) {
+        Geometry::Path(path) => path,
+        other => panic!("{other:?}"),
+    };
+    let mut first = SvgBudget::default();
+    let parsed = path(&mut first);
+    assert!(Arc::ptr_eq(&parsed, &path(&mut first)));
+    first.path(other);
+
+    let mut second = SvgBudget::new(first.into_paths());
+    assert!(Arc::ptr_eq(&parsed, &path(&mut second)));
+    // It takes the same of the budget as when it is parsed.
+    let mut fresh = SvgBudget::default();
+    path(&mut fresh);
+    assert_eq!(second.segments.left, fresh.segments.left);
+    second.segments.left = 2;
+    fresh.segments.left = 2;
+    assert_eq!(second.path(data), fresh.path(data));
+    assert_eq!(second.segments.left, fresh.segments.left);
+
+    // A path that the last tree did not use is gone.
+    let mut third = SvgBudget::new(second.into_paths());
+    assert!(third.paths.get(data).is_some());
+    assert!(third.paths.get(other).is_none());
 }

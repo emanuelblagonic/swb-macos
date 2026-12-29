@@ -29,13 +29,14 @@ use crate::box_tree::{
 use crate::floats::{
     EPSILON, FloatBox, Opportunity, PendingFloat, PlacedFloat, Side, move_fragment,
 };
-use crate::fragment::{BoxContent, BoxFragment, Fragment};
+use crate::fragment::{BoxContent, BoxFragment, Fragment, hold_placeholders};
 use crate::geom::{Edges, Point, Rect, clamp_length};
 use crate::inline::text_align_offset;
 use crate::intrinsic::keyword_width;
 use crate::list_marker::{PendingMarker, markers_at_baseline, shift_markers};
+use crate::memory::LayoutKind;
 use crate::positioned::{StaticParent, placeholder};
-use crate::{LayoutContext, LayoutKey, inline};
+use crate::{LayoutContext, inline};
 
 /// The containing block of a box: the content box of its parent.
 #[derive(Clone, Copy, Debug)]
@@ -49,6 +50,7 @@ pub(crate) struct ContainingBlock {
 pub(crate) use crate::collapsed_margin::{BlockMargins, CollapsedMargin};
 
 /// A laid-out block-level box, before its parent positions it.
+#[derive(Clone, Debug)]
 pub(crate) struct LaidOutBlock {
     /// The fragment; `border_rect.y` is still 0 and `border_rect.x` is the
     /// left margin.
@@ -126,6 +128,15 @@ struct BlockResult {
     /// Floats in it that wait for its position (its margins collapse
     /// through it and its parent's position is not known).
     floats: Vec<PendingFloat>,
+}
+
+/// The part of a [`BlockResult`] that does not depend on the position of a
+/// box without floats around and in it.
+#[derive(Clone, Debug)]
+pub(crate) struct KeptBlock {
+    laid_out: LaidOutBlock,
+    /// True if the box has a position ([`BlockResult::bfc_y`]).
+    placed: bool,
 }
 
 impl BlockResult {
@@ -700,9 +711,14 @@ impl ChildCursor {
         cb: ContainingBlock,
     ) -> Baselines {
         self.all_collapsed_through = false;
-        let top = match bfc_y {
-            Some(y) => y - self.content_y.unwrap_or(0.0),
-            None => self.y + self.pending.adjoin(margins.start).solve(),
+        // The place after the margins, unless floats moved the child. It is
+        // not computed from the BFC y, whose rounding depends on what is
+        // above the container.
+        let margin = self.pending.adjoin(margins.start).solve();
+        let top = match (bfc_y, self.content_y) {
+            (Some(y), Some(content_y)) if y != content_y + self.y + margin => y - content_y,
+            (Some(y), None) => y,
+            _ => self.y + margin,
         };
         if self.at_start {
             self.start_margin = self.start_margin.adjoin(margins.start);
@@ -856,7 +872,7 @@ fn layout_block_children<'a>(
                     (0.0, cb.width, StaticParent::Flow)
                 };
                 let extent = crate::geom::Size::new(width, 0.0);
-                fragments.push(placeholder(ctx, ib, Point::new(x, y), parent, extent));
+                fragments.push(placeholder(ib, Point::new(x, y), parent, extent));
                 continue;
             }
             // Box construction never nests these.
@@ -1182,8 +1198,75 @@ fn place_unplaced_markers(
 /// Lays out an in-flow block box that does not establish a new block
 /// formatting context. `marker` is its own list marker; `markers` are the
 /// markers of ancestors that wait for a line box.
+///
+/// Without floats around and in it, the layout of the box does not depend on
+/// its block position: it is kept ([`crate::memory`]).
 #[expect(clippy::too_many_arguments, reason = "the state of block layout")]
 fn layout_block_box<'a>(
+    ctx: &mut LayoutContext<'_>,
+    base: &BoxBase,
+    contents: &'a BlockContainer,
+    marker: Option<&'a Marker>,
+    cb: ContainingBlock,
+    markers: &mut Vec<PendingMarker<'a>>,
+    place: ChildPlace,
+    parent_style: &ComputedStyle,
+) -> BlockResult {
+    let alone = markers.is_empty()
+        && place.forced.is_none()
+        && ctx.columns.is_none()
+        && ctx.bfc().is_plain();
+    if !alone {
+        return compute_block_box(
+            ctx,
+            base,
+            contents,
+            marker,
+            cb,
+            markers,
+            place,
+            parent_style,
+        );
+    }
+    let key = ctx.layout_key(LayoutKind::block(parent_style), place.x, None, cb);
+    if let Some(kept) = ctx.kept_block(base.id, &key) {
+        let KeptBlock { laid_out, placed } = kept;
+        // Its content resolves the position of the containers that wait for
+        // theirs, as when it is laid out.
+        ctx.bfc().push_frame(place.before, place.strut, None, None);
+        let start = place.strut.adjoin(laid_out.margins.start);
+        let bfc_y = placed.then(|| ctx.bfc().resolve(start));
+        ctx.bfc().pop_frame();
+        return BlockResult {
+            laid_out,
+            bfc_y,
+            cleared: false,
+            floats: Vec::new(),
+        };
+    }
+    let result = compute_block_box(
+        ctx,
+        base,
+        contents,
+        marker,
+        cb,
+        markers,
+        place,
+        parent_style,
+    );
+    if markers.is_empty() && !result.cleared && ctx.bfc().is_plain() {
+        let kept = KeptBlock {
+            laid_out: result.laid_out.clone(),
+            placed: result.bfc_y.is_some(),
+        };
+        ctx.keep_block(base.id, key, kept);
+    }
+    result
+}
+
+/// Lays out a block box for [`layout_block_box`].
+#[expect(clippy::too_many_arguments, reason = "the state of block layout")]
+fn compute_block_box<'a>(
     ctx: &mut LayoutContext<'_>,
     base: &BoxBase,
     contents: &'a BlockContainer,
@@ -1481,6 +1564,7 @@ pub(crate) fn finish_fragment(
     for child in &mut children {
         child.move_by(offset.left, offset.top);
     }
+    let placeholders = hold_placeholders(&children);
     BoxFragment {
         node: base.node,
         pseudo: base.pseudo,
@@ -1501,6 +1585,7 @@ pub(crate) fn finish_fragment(
         hidden: None,
         ellipsized: false,
         fragmentation: None,
+        placeholders,
     }
 }
 
@@ -1550,7 +1635,26 @@ fn contained_grid_height(style: &ComputedStyle, cb: ContainingBlock, edges: f32)
 /// (final, not clamped); else the specified height, else the content
 /// height, clamped by `min-height` and `max-height`. The returned fragment
 /// is at (0, 0).
+///
+/// Results are kept per box and constraints ([`crate::memory`]): flex and
+/// grid layout lay out an item several times (to measure it, then at its
+/// final size), so without that nested containers would take exponential
+/// time; and most boxes are the same in the next layout.
 pub(crate) fn layout_sized(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    content_width: f32,
+    content_height: Option<f32>,
+    cb: ContainingBlock,
+) -> BoxFragment {
+    let key = ctx.layout_key(LayoutKind::Sized, content_width, content_height, cb);
+    ctx.layout_of(ib.base.id, key, |ctx| {
+        compute_sized(ctx, ib, content_width, content_height, cb)
+    })
+}
+
+/// Lays out a box for [`layout_sized`].
+fn compute_sized(
     ctx: &mut LayoutContext<'_>,
     ib: &IndependentBox,
     content_width: f32,
@@ -1746,19 +1850,17 @@ pub(crate) fn layout_independent_block_level(
     ib: &IndependentBox,
     cb: ContainingBlock,
 ) -> LaidOutBlock {
-    layout_independent_in(ctx, ib, cb, cb.width, false)
+    layout_independent_in(ctx, ib, cb, cb.width)
 }
 
 /// [`layout_independent_block_level`] in a space `available` px wide (a
 /// layout opportunity next to floats, with the box's margins); percentages
-/// still resolve against `cb`. With `cache`, the layout is cached per box
-/// and size (it is tried at several opportunities).
+/// still resolve against `cb`.
 fn layout_independent_in(
     ctx: &mut LayoutContext<'_>,
     ib: &IndependentBox,
     cb: ContainingBlock,
     available: f32,
-    cache: bool,
 ) -> LaidOutBlock {
     if let IndependentContents::Table(table) = &ib.contents {
         return crate::table::layout_block_level(ctx, ib, table, cb, available);
@@ -1794,18 +1896,7 @@ fn layout_independent_in(
                 block_width_and_margins(style, cb, available, &edges, keyword.or(ratio_width));
             (w, ml, None)
         };
-    let mut fragment = if cache {
-        let key = LayoutKey::new(ib.base.id, width, content_height, cb);
-        if let Some(fragment) = ctx.layouts.get(&key) {
-            fragment.clone()
-        } else {
-            let fragment = layout_sized(ctx, ib, width, content_height, cb);
-            ctx.layouts.insert(key, fragment.clone());
-            fragment
-        }
-    } else {
-        layout_sized(ctx, ib, width, content_height, cb)
-    };
+    let mut fragment = layout_sized(ctx, ib, width, content_height, cb);
     fragment.border_rect.x = margin_left;
     LaidOutBlock {
         fragment,
@@ -1961,7 +2052,7 @@ fn fit_independent(
         }
     }
     let top = ctx.bfc().exclusions.below_all(origin, cx0, cx1).top;
-    let mut laid_out = layout_independent_in(ctx, ib, container.cb, container.cb.width, true);
+    let mut laid_out = layout_independent_in(ctx, ib, container.cb, container.cb.width);
     laid_out.fragment.border_rect.x +=
         cx0 + webkit_align_offset(container.style, &laid_out.fragment, container.cb);
     (laid_out, top)
@@ -2008,7 +2099,7 @@ fn try_opportunity(
     };
     let available = ((line_right - line_left).max(0.0) + margin_left + margin_right).max(0.0);
     let before = ctx.layout_units;
-    let mut laid_out = layout_independent_in(ctx, ib, cb, available, true);
+    let mut laid_out = layout_independent_in(ctx, ib, cb, available);
     let work = ctx.layout_units.saturating_sub(before);
     if work > 0 {
         if *attempts > 0 {
@@ -2119,10 +2210,6 @@ fn shrink_to_fit_width(
 
 /// Lays out a flex or grid item with a fixed content-box width and,
 /// optionally, a fixed content-box height. The fragment is at (0, 0).
-///
-/// Flex and grid layout lay out an item several times (to measure it, then
-/// at its final size). Results are cached per item and constraints, so that
-/// nested containers do not take exponential time.
 pub(crate) fn layout_flex_item(
     ctx: &mut LayoutContext<'_>,
     item: &IndependentBox,
@@ -2130,11 +2217,6 @@ pub(crate) fn layout_flex_item(
     content_height: Option<f32>,
     cb: ContainingBlock,
 ) -> BoxFragment {
-    let key = LayoutKey::new(item.base.id, content_width, content_height, cb);
-    if let Some(fragment) = ctx.layouts.get(&key) {
-        return fragment.clone();
-    }
-    ctx.uncached_layouts += 1;
     let height = match &item.contents {
         IndependentContents::Replaced(r) if content_height.is_none() => {
             let style = &item.base.style;
@@ -2149,9 +2231,7 @@ pub(crate) fn layout_flex_item(
         }
         _ => content_height,
     };
-    let fragment = layout_sized(ctx, item, content_width, height, cb);
-    ctx.layouts.insert(key, fragment.clone());
-    fragment
+    layout_sized(ctx, item, content_width, height, cb)
 }
 
 #[cfg(test)]

@@ -5,8 +5,6 @@
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
 
-use std::sync::Arc;
-
 use swb_engine::{Cursor, Key, Modifiers, MouseButton, Page, Point, Rect, Size, Url};
 use swb_paint::SELECTION_BACKGROUND;
 use swb_style::TextDecorationLine;
@@ -28,12 +26,10 @@ fn key(page: &mut Page, key: &Key, modifiers: Modifiers) -> bool {
     page.key_down(key, modifiers)
 }
 
-/// The address of the root fragment's children: it changes when the page
-/// is laid out again.
-fn layout_identity(page: &mut Page) -> *const () {
+/// The number of layouts of the page, after a layout if it needs one.
+fn layouts(page: &mut Page) -> u32 {
     page.update_layout();
-    let root = page.fragments().unwrap().root.as_ref().unwrap();
-    Arc::as_ptr(&root.children).cast()
+    page.flush_counters().layout_runs
 }
 
 const LINKS: &str = "<!DOCTYPE html><style>body { margin: 0; font: 20px sans-serif }\
@@ -111,16 +107,16 @@ fn hover_rules_of_tailwind_links() {
 fn hover_without_style_changes_keeps_the_layout() {
     let site = Site::new("hover-layout");
     let (mut page, _) = open(&site, LINKS);
-    let before = layout_identity(&mut page);
+    let before = layouts(&mut page);
     // Moving over the paragraph text: `a:hover` does not match anything.
     page.mouse_move(5.0, 10.0);
-    assert_eq!(layout_identity(&mut page), before);
+    assert_eq!(layouts(&mut page), before);
     let (x, y) = center(rect(&mut page, "a"));
     page.mouse_move(x, y);
     // The hover changes the color and the underline, which are paint
     // properties (ADR 0044 section 9): the fragments get the new styles and
     // the layout stays.
-    assert_eq!(layout_identity(&mut page), before);
+    assert_eq!(layouts(&mut page), before);
 }
 
 #[test]
@@ -436,10 +432,10 @@ fn scrolling_does_not_restyle_hover() {
         page.styles().unwrap().get(a).unwrap().color,
         swb_style::Rgba::rgb(255, 0, 0)
     );
-    let before = layout_identity(&mut page);
+    let before = layouts(&mut page);
     page.scroll_by(0.0, 300.0);
     // The pointer is over #b now, but `:hover` waits for a mouse movement.
-    assert_eq!(layout_identity(&mut page), before);
+    assert_eq!(layouts(&mut page), before);
     page.mouse_move(10.0, 10.0);
     let b = node(&page, "b");
     assert_eq!(

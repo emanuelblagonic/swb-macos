@@ -110,3 +110,4 @@ number that the original repository gives to one of its own.
 | 0187 | [Kept layers, put together on the graphics card](0187-kept-layers.md) | 2026-12-26 | accepted (amends ADR 0040, ADR 0044 and ADR 0162) |
 | 0188 | [Images are decoded off the page thread, and a turn has a share for the network](0188-images-off-the-page-thread.md) | 2026-12-29 | accepted (amends ADR 0024, ADR 0028 section 7 and ADR 0055) |
 | 0189 | [An image that arrives keeps a layout that read nothing of it](0189-images-that-keep-the-layout.md) | 2026-12-29 | accepted (continues ADR 0188) |
+| 0190 | [A layout keeps the results of the boxes that are the same](0190-layout-of-the-changed-part.md) | 2026-12-29 | accepted (continues ADR 0042 and ADR 0189) |

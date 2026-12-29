@@ -7,7 +7,7 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use crate::fragment::{BoxFragment, Fragment};
+use crate::fragment::{BoxFragment, Fragment, hold_placeholders};
 
 use super::facts::{ChildKind, FactMap, strip_top};
 use super::flow::{Fragmentation, HeightRule, Slice, SlicePiece};
@@ -111,6 +111,7 @@ impl PartBuilder<'_> {
     fn end(&mut self, bottom: f32, last: bool) -> BoxFragment {
         let b = self.b;
         let mut part = b.clone();
+        part.placeholders = hold_placeholders(&self.children);
         part.children = Arc::new(std::mem::take(&mut self.children));
         part.border_rect.height = (bottom - self.top).max(0.0);
         if !self.first {

@@ -16,7 +16,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use crate::block::{CollapsedMargin, margin_or_zero};
-use crate::fragment::{BoxContent, BoxFragment, Fragment};
+use crate::fragment::{BoxContent, BoxFragment, Fragment, hold_placeholders};
 use crate::geom::{Point, Rect};
 
 use super::EPSILON;
@@ -1192,6 +1192,7 @@ impl<'a> Slicer<'a> {
             for c in column + 1..=end.column {
                 let mut fragment = model.clone();
                 fragment.children = Arc::default();
+                fragment.placeholders = false;
                 fragment.border_rect.height = bottom(c);
                 fragment.border.top = 0.0;
                 fragment.padding.top = 0.0;
@@ -1534,6 +1535,7 @@ fn piece_of(
         }
     }
     let mut fragment = BoxFragment {
+        placeholders: hold_placeholders(&children),
         children: Arc::new(children),
         first_baseline,
         last_baseline,

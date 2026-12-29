@@ -125,13 +125,11 @@ impl Placeholder {
 /// the container's other children), with the static-position rectangle
 /// `extent` (see [`Placeholder::extent`]).
 pub(crate) fn placeholder(
-    ctx: &mut LayoutContext<'_>,
     ib: &IndependentBox,
     at: Point,
     parent: StaticParent,
     extent: Size,
 ) -> Fragment {
-    ctx.placeholders += 1;
     let base = BoxBase {
         node: None,
         pseudo: None,
@@ -161,7 +159,6 @@ pub(crate) fn placeholder(
 /// reverse direction, the item fragments are not in document order; the
 /// placeholders then keep their position among the fragments.
 pub(crate) fn add_placeholders(
-    ctx: &mut LayoutContext<'_>,
     children: &[IndependentBox],
     fragments: &mut Vec<Fragment>,
     parent: StaticParent,
@@ -177,7 +174,6 @@ pub(crate) fn add_placeholders(
     for child in children {
         if child.base.style.is_absolutely_positioned() {
             merged.push(placeholder(
-                ctx,
                 child,
                 Point::default(),
                 parent,
@@ -432,12 +428,9 @@ pub(crate) fn place_out_of_flow(
     root: &mut BoxFragment,
     viewport: Size,
 ) {
-    if ctx.placeholders == 0 {
+    if !root.placeholders {
         return;
     }
-    // The cached fragments share their children with the tree; without
-    // the cache, the walk below changes the tree without copies.
-    ctx.layouts.clear();
     let pass = OutOfFlow {
         boxes: out_of_flow_boxes(root_box),
         moved: RefCell::default(),
@@ -543,7 +536,13 @@ impl OutOfFlow<'_> {
     /// Visits `f` and its descendants. `outer` are the containing blocks
     /// of `f`'s ancestors, relative to `f`. Returns true if it placed a box
     /// (the scrollable overflow of the scroll containers above can grow).
+    ///
+    /// Fragments that hold no placeholder stay as they are: kept fragments
+    /// share their children with the tree, so that a change copies them.
     fn visit(&self, ctx: &mut LayoutContext<'_>, f: &mut BoxFragment, outer: Scope<'_>) -> bool {
+        if !std::mem::take(&mut f.placeholders) {
+            return false;
+        }
         let mut scope = outer;
         let slice = f.slice().cloned();
         if f.is_inline {
@@ -996,12 +995,8 @@ pub(crate) fn lay_out_top_layer(
     boxes
         .iter()
         .map(|ib| {
-            let placeholders = ctx.placeholders;
             let mut fragment = layout_absolute(ctx, ib, icb, position);
-            if ctx.placeholders != placeholders {
-                // As in `place_out_of_flow`: the walk changes the fragments
-                // in place, without copies of cached children.
-                ctx.layouts.clear();
+            if fragment.placeholders {
                 let pass = OutOfFlow {
                     boxes: out_of_flow_boxes(ib),
                     moved: RefCell::default(),

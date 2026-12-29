@@ -127,7 +127,8 @@ pub(crate) fn layout_document_with(
     scale: f32,
 ) -> TestLayout {
     let styles = styles_at(&doc, scale);
-    let mut ctx = LayoutContext::new(fonts);
+    let mut memory = crate::LayoutMemory::default();
+    let mut ctx = LayoutContext::new(fonts, &mut memory);
     let input = LayoutInput {
         document: &doc,
         styles: &styles,
@@ -149,7 +150,7 @@ pub(crate) fn layout_document_with(
 /// Form controls from the attributes of `input`, `textarea`, `select`
 /// and `button` elements (the value is the `value` attribute), for tests.
 /// The engine keeps the real state of controls.
-struct TestControls<'a>(&'a Document);
+pub(crate) struct TestControls<'a>(pub(crate) &'a Document);
 
 impl FormControls for TestControls<'_> {
     fn is_control(&self, node: NodeId) -> bool {
@@ -252,8 +253,8 @@ pub(crate) fn styles_for(doc: &Document) -> StyleMap {
     styles_at(doc, 1.0)
 }
 
-/// [`styles_for`] at the device pixel ratio `scale`.
-fn styles_at(doc: &Document, scale: f32) -> StyleMap {
+/// The user-agent stylesheet and the `<style>` elements of `doc`.
+pub(crate) fn stylist_for(doc: &Document) -> Stylist {
     let mut stylist = Stylist::new(doc.quirks_mode);
     let base = url::Url::parse("about:blank").expect("valid URL");
     let root = doc.document_element().expect("the document has a root");
@@ -263,6 +264,13 @@ fn styles_at(doc: &Document, scale: f32) -> StyleMap {
             stylist.add_author_sheet(&swb_css::parse_stylesheet(&css), &base);
         }
     }
+    stylist
+}
+
+/// [`styles_for`] at the device pixel ratio `scale`.
+fn styles_at(doc: &Document, scale: f32) -> StyleMap {
+    let stylist = stylist_for(doc);
+    let base = url::Url::parse("about:blank").expect("valid URL");
     compute_styles(
         doc,
         &stylist,

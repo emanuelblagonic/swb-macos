@@ -90,6 +90,13 @@ impl Default for ColumnBudget {
     }
 }
 
+impl ColumnBudget {
+    /// True once a limit was reached.
+    pub(crate) fn is_spent(&self) -> bool {
+        self.fragments == 0 || self.steps.get() == 0
+    }
+}
+
 /// Takes `cost` from the steps that are left; false if there were none.
 fn charge(steps: &Cell<usize>, cost: usize) -> bool {
     let left = steps.get();
@@ -280,6 +287,11 @@ pub(crate) struct ColumnContext {
 }
 
 impl ColumnContext {
+    /// The number of multi-column containers around the strip.
+    pub(crate) fn nesting(&self) -> usize {
+        self.depth
+    }
+
     /// True if a child with `style` of a box with the style `parent`, in a
     /// block formatting context of `bfc_depth`, spans the columns. A
     /// transformed parent keeps it in its column (measured in Chrome 159).

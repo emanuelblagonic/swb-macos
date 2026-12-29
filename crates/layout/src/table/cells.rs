@@ -25,10 +25,11 @@ use super::TableCache;
 use super::columns::{CellWidths, cell_border_padding, sizes_from_style};
 use super::grid::GridCell;
 use super::rows::{RowData, RowspanCell};
+use crate::LayoutContext;
 use crate::block::{BoxEdges, ContainingBlock, SizeLimits, finish_fragment, layout_contents};
 use crate::fragment::{BoxFragment, Fragment};
 use crate::geom::{Edges, Rect, clamp_length};
-use crate::{LayoutContext, LayoutKey};
+use crate::memory::LayoutKind;
 
 /// The width constraints of a cell (Chromium's
 /// `CreateCellInlineConstraint`). In fixed layout the min-content width is
@@ -116,33 +117,31 @@ pub(crate) fn layout_cell(
         width: basis,
         height: None,
     };
-    let key = LayoutKey::new(ib.base.id, content_width, content_height, cb);
-    if let Some(fragment) = ctx.layouts.get(&key) {
-        return fragment.clone();
-    }
-    ctx.uncached_layouts += 1;
-    let content_cb = ContainingBlock {
-        width: content_width,
-        height: content_height,
-    };
-    let mut markers = Vec::new();
-    let mut children = TableCache::percent_free(ctx, |ctx| {
-        layout_contents(ctx, ib, content_cb, SizeLimits::NONE, &mut markers)
-    });
-    let height = children.content_height + sum.vertical();
-    let flow = children.take_flow(ctx.columns.is_some());
-    let mut fragment = finish_fragment(
-        &ib.base,
-        Rect::new(0.0, 0.0, width, height),
-        edges,
-        children.fragments,
-        children.baselines.offset(sum.top),
-    );
-    if let Some(flow) = flow {
-        fragment.record_flow(flow, false);
-    }
-    ctx.layouts.insert(key, fragment.clone());
-    fragment
+    let kind = LayoutKind::cell(&edges.border);
+    let key = ctx.layout_key(kind, content_width, content_height, cb);
+    ctx.layout_of(ib.base.id, key, |ctx| {
+        let content_cb = ContainingBlock {
+            width: content_width,
+            height: content_height,
+        };
+        let mut markers = Vec::new();
+        let mut children = TableCache::percent_free(ctx, |ctx| {
+            layout_contents(ctx, ib, content_cb, SizeLimits::NONE, &mut markers)
+        });
+        let height = children.content_height + sum.vertical();
+        let flow = children.take_flow(ctx.columns.is_some());
+        let mut fragment = finish_fragment(
+            &ib.base,
+            Rect::new(0.0, 0.0, width, height),
+            edges,
+            children.fragments,
+            children.baselines.offset(sum.top),
+        );
+        if let Some(flow) = flow {
+            fragment.record_flow(flow, false);
+        }
+        fragment
+    })
 }
 
 /// How a cell aligns its content vertically (Chromium's

@@ -701,6 +701,18 @@ pub struct BoxFragment {
     /// The data of a box in a multi-column container, and of the container
     /// (ADR 0177).
     pub fragmentation: Option<Arc<crate::Fragmentation>>,
+    /// True if a descendant is a placeholder of an absolutely positioned box
+    /// (`positioned.rs`): only then does the out-of-flow pass look at the
+    /// descendants, which kept fragments share with the tree (ADR 0190).
+    pub(crate) placeholders: bool,
+}
+
+/// True if a placeholder is among `children` or their descendants.
+pub(crate) fn hold_placeholders(children: &[Fragment]) -> bool {
+    children.iter().any(|child| match child {
+        Fragment::Box(b) => b.placeholders || matches!(b.content, BoxContent::Placeholder(_)),
+        Fragment::Text(_) => false,
+    })
 }
 
 impl BoxFragment {

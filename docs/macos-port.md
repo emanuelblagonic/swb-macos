@@ -278,8 +278,8 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 Found on the way and not fixed:
 
 - **Stalls in a scroll.** Images do not cause them any more (ADR 0188). What is left: the first drawing of a large SVG
-  background, up to 0.2 s, and scripts that ask for sizes in a loop, because each time the whole page is laid out (20 ms on
-  a news page; roadmap, "Performance").
+  background, up to 0.2 s. A script that asks for sizes in a loop costs 1 to 3 ms each time on a large page (ADR 0190; 20 ms
+  before): the box tree is built anew (roadmap, "Performance").
 - **WebGL.** What is open is in the roadmap ("WebGL" in the backlog). What a
   page meets first: no BPTC, ETC and ASTC textures (Apple's OpenGL has none),
   no `WEBGL_multi_draw`, no `OES_draw_buffers_indexed`, 6 draw buffers (Chrome:
@@ -345,8 +345,8 @@ Found on the way and not fixed:
 WebGL was completed on 2026-12-24 (docs/devlog.md), with nothing half done.
 Candidates for the next round:
 
-1. A layout of the changed part only: a page whose script asks for a size in a
-   loop pays for a layout of the whole page each time (ADR 0189).
+1. Pages apart from the thread of the window: one slow page stops all tabs and
+   the toolbar now. It is also the first step to a sandbox.
 2. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
 3. What pages miss most: `@import` in style sheets, `<mask>` and text in

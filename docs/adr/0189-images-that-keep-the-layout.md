@@ -62,4 +62,4 @@ the whole page.
   case, or needs the rules of layout a second time.
 - **Keep the last layouts with their styles, and take one back when the styles are the same again**, for sliders like the
   one above. Tried: 83 of 1846 layouts on the news page came back, and none on the eight pages of the table. Not kept.
-- **Lay out only what changed.** This is the real answer for scripts that read sizes, and a project of its own (roadmap).
+- **Lay out only what changed.** This is the real answer for scripts that read sizes, and a project of its own (ADR 0190).

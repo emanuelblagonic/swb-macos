@@ -51,6 +51,7 @@ use crate::box_tree::IndependentBox;
 use crate::fragment::BoxFragment;
 use crate::geom::{Edges, clamp_length};
 use crate::intrinsic::{ContentSizes, fixed_margins, independent_outer_sizes};
+use crate::memory::LayoutKind;
 
 /// Table data that is kept for one layout pass.
 #[derive(Default)]
@@ -84,6 +85,17 @@ impl TableCache {
         let result = f(ctx);
         ctx.tables.percent_free_depth -= 1;
         result
+    }
+
+    /// True inside a table cell, a flex container or a grid container.
+    pub(crate) fn is_percent_free(&self) -> bool {
+        self.percent_free_depth > 0
+    }
+
+    /// True once a table of the layout pass was over the limit of collapsed
+    /// edges, which all of them share.
+    pub(crate) fn is_limited(&self) -> bool {
+        self.collapsed_edges.is_spent()
     }
 }
 
@@ -266,6 +278,9 @@ impl<'a> Prepared<'a> {
         let columns = if let Some(columns) = ctx.tables.columns.get(&ib.base.id) {
             Rc::clone(columns)
         } else {
+            // The widths of the cells are the same wherever the table is: the
+            // height of a container around it does not count.
+            let base = ctx.intrinsic_height_base.take();
             let columns = Rc::new(column_constraints(
                 &table.columns,
                 &grid,
@@ -273,6 +288,7 @@ impl<'a> Prepared<'a> {
                 spacing.0,
                 &mut |i| cell_widths(ctx, &grid.cells[i], cell_borders[i], fixed),
             ));
+            ctx.intrinsic_height_base = base;
             ctx.tables.columns.insert(ib.base.id, Rc::clone(&columns));
             columns
         };
@@ -384,8 +400,27 @@ fn empty_table_width(
     assignable + edges.sum().horizontal()
 }
 
-/// Lays out a table. The fragment is at (0, 0).
+/// Lays out a table (kept). The fragment is at (0, 0).
 fn layout_table(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    table: &TableBox,
+    width: TableWidth,
+    height: Option<f32>,
+    cb: ContainingBlock,
+) -> BoxFragment {
+    let (kind, space) = match width {
+        TableWidth::Fixed(width) => (LayoutKind::Table, width),
+        TableWidth::Available(space) => (LayoutKind::TableIn, space),
+    };
+    let key = ctx.layout_key(kind, space, height, cb);
+    ctx.layout_of(ib.base.id, key, |ctx| {
+        compute_table(ctx, ib, table, width, height, cb)
+    })
+}
+
+/// Lays out a table.
+fn compute_table(
     ctx: &mut LayoutContext<'_>,
     ib: &IndependentBox,
     table: &TableBox,

@@ -40,6 +40,13 @@ pub(crate) struct EdgeBudget {
     warned: bool,
 }
 
+impl EdgeBudget {
+    /// True once a table was over the limit.
+    pub(crate) fn is_spent(&self) -> bool {
+        self.warned
+    }
+}
+
 /// The width, style and color of a border.
 type Border = (f32, BorderStyle, Rgba);
 

@@ -76,7 +76,7 @@ use swb_dom::{Document, ElementData, NodeId, ns};
 use swb_style::smil::SmilDocument;
 use swb_style::{ComputedStyle, Display, InstanceId, LengthPercentage, Overflow, StyleMap};
 
-pub(crate) use clip::ClipDef;
+pub(crate) use clip::{ClipDef, SameClips};
 pub use clip::{ClipPath, ClipRegion, ClipShape};
 pub use draw::{HitShape, StrokeStyle, SvgDrawItem};
 pub use path::{PathSegment, SvgPath, path_from_data, path_segments};
@@ -118,7 +118,7 @@ pub(crate) const MAX_CLIP_DEPTH: usize = 8;
 
 /// What the descendants of one outer `<svg>` element draw, in the
 /// element's user space.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct SvgContent {
     /// The `viewBox`, if valid.
     pub(crate) view_box: Option<crate::geom::Rect>,
@@ -136,20 +136,69 @@ pub struct SvgContent {
     shaped: ShapedCache,
 }
 
+/// [`SvgContent::same`] for a new and an old group or shape.
+fn same_node(nodes: (&Node, &Node), clips: &mut SameClips) -> bool {
+    match nodes {
+        (Node::BeginGroup(new), Node::BeginGroup(old)) => {
+            let Group {
+                style,
+                layer,
+                node,
+                clip,
+                kind,
+            } = &**new;
+            clips.optional_style(style.as_ref(), old.style.as_ref())
+                && *layer == old.layer
+                && *node == old.node
+                && *kind == old.kind
+                && clips.same(clip.as_ref(), old.clip.as_ref())
+        }
+        (Node::Shape(new), Node::Shape(old)) => {
+            let Shape {
+                style,
+                layered,
+                geometry,
+                path_length,
+                node,
+                clip,
+                hit,
+            } = &**new;
+            let same_geometry = match (geometry, &old.geometry) {
+                (Geometry::Text(new), Geometry::Text(old)) => {
+                    let mut styles = new.styles().zip(old.styles());
+                    styles.all(|(new, old)| clips.style(new.1, old.1)) && new == old
+                }
+                (new, old) => new == old,
+            };
+            clips.style(style, &old.style)
+                && *layered == old.layered
+                && *path_length == old.path_length
+                && *node == old.node
+                && *hit == old.hit
+                && same_geometry
+                && clips.same(clip.as_ref(), old.clip.as_ref())
+        }
+        (Node::EndGroup, Node::EndGroup) => true,
+        _ => false,
+    }
+}
+
+/// By [`SvgContent::same`]: a derived comparison would follow each use of a
+/// clip path.
+impl PartialEq for SvgContent {
+    fn eq(&self, other: &Self) -> bool {
+        self.same(other, &mut SameClips::by_value())
+    }
+}
+
 /// The cache of [`SvgContent::with_text_shaped`]: a copy of the content does not
-/// copy it, and two contents compare equal whatever their caches hold.
+/// copy it.
 #[derive(Debug, Default)]
 struct ShapedCache(std::sync::OnceLock<Arc<SvgContent>>);
 
 impl Clone for ShapedCache {
     fn clone(&self) -> Self {
         ShapedCache::default()
-    }
-}
-
-impl PartialEq for ShapedCache {
-    fn eq(&self, _: &Self) -> bool {
-        true
     }
 }
 
@@ -187,6 +236,27 @@ impl SvgContent {
             }
         }
         Ok(())
+    }
+
+    /// True if `old`, of the box tree before, gives the same drawing with
+    /// the same styles. `clips` says what the same style is, and compares each
+    /// pair of clip paths once: they are shared, also by each other.
+    pub(crate) fn same(&self, old: &SvgContent, clips: &mut SameClips) -> bool {
+        let SvgContent {
+            view_box,
+            preserve_aspect_ratio,
+            nodes,
+            has_text,
+            shaped: _,
+        } = self;
+        *view_box == old.view_box
+            && *preserve_aspect_ratio == old.preserve_aspect_ratio
+            && *has_text == old.has_text
+            && nodes.len() == old.nodes.len()
+            && nodes
+                .iter()
+                .zip(&old.nodes)
+                .all(|nodes| same_node(nodes, clips))
     }
 
     /// True if one of the styles of the content satisfies `pred`, which
@@ -276,7 +346,7 @@ fn structure(style: &ComputedStyle) -> (bool, bool, bool, bool) {
 }
 
 /// One entry of [`SvgContent::nodes`].
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 enum Node {
     /// The start of a group.
     BeginGroup(Box<Group>),
@@ -287,7 +357,7 @@ enum Node {
 }
 
 /// A group: `g`, `a`, `use`, and the translation inside a `use`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 struct Group {
     /// The style of the group (`opacity`, `transform`); `None` for the
     /// translation of a `use` element.
@@ -341,7 +411,7 @@ struct SymbolView {
 }
 
 /// A shape element.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 struct Shape {
     style: Arc<ComputedStyle>,
     /// False if the shape must not use a layer for its `opacity` (the
@@ -465,6 +535,41 @@ pub(crate) struct SvgBudget {
     clips: HashMap<NodeId, Option<Arc<ClipDef>>>,
     /// The `clipPath` elements being built (to cut cycles).
     clip_stack: Vec<NodeId>,
+    paths: ParsedPaths,
+}
+
+/// The path data that was parsed for a box tree, by its text. Each layout
+/// builds its box tree anew, a page can have thousands of icons, and parsing
+/// is most of the work for them. Many icons also occur more than once.
+#[derive(Debug, Default)]
+pub(crate) struct ParsedPaths {
+    current: HashMap<Box<str>, ParsedPath>,
+    /// Those of the box tree before that this one did not use so far.
+    before: HashMap<Box<str>, ParsedPath>,
+}
+
+#[derive(Debug)]
+struct ParsedPath {
+    geometry: Geometry,
+    /// What it takes of [`MAX_SEGMENTS`].
+    segments: usize,
+}
+
+impl ParsedPaths {
+    /// For the next box tree.
+    pub(crate) fn next(self) -> Self {
+        ParsedPaths {
+            before: self.current,
+            current: HashMap::new(),
+        }
+    }
+
+    fn get(&mut self, data: &str) -> Option<&ParsedPath> {
+        if let Some((data, path)) = self.before.remove_entry(data) {
+            self.current.insert(data, path);
+        }
+        self.current.get(data)
+    }
 }
 
 impl Default for SvgBudget {
@@ -480,11 +585,53 @@ impl Default for SvgBudget {
             ids: None,
             clips: HashMap::new(),
             clip_stack: Vec::new(),
+            paths: ParsedPaths::default(),
         }
     }
 }
 
 impl SvgBudget {
+    /// The budget of a box tree after one that parsed `paths`.
+    pub(crate) fn new(paths: ParsedPaths) -> Self {
+        SvgBudget {
+            paths: paths.next(),
+            ..SvgBudget::default()
+        }
+    }
+
+    pub(crate) fn into_paths(self) -> ParsedPaths {
+        self.paths
+    }
+
+    /// The path of the path data `data`.
+    fn path(&mut self, data: &str) -> Geometry {
+        if let Some(path) = self.paths.get(data)
+            && let Some(left) = self.segments.left.checked_sub(path.segments)
+        {
+            self.segments.left = left;
+            return path.geometry.clone();
+        }
+        let left = self.segments.left;
+        let mut b = path::PathBuilder::new(&mut self.segments.left);
+        path::parse_path_data(data, &mut b);
+        let exhausted = b.exhausted;
+        let point = b.lone_point();
+        let geometry = match b.finish() {
+            Some(path) => Geometry::Path(Arc::new(path)),
+            None => Geometry::Point(point),
+        };
+        if exhausted {
+            self.segments_ran_out();
+        } else {
+            let path = ParsedPath {
+                geometry: geometry.clone(),
+                segments: left - self.segments.left,
+            };
+            self.paths.current.insert(data.into(), path);
+        }
+        geometry
+    }
+
     /// Takes one opacity layer; false (with a warning, once) if there is
     /// none left.
     fn take_layer(&mut self) -> bool {
@@ -920,22 +1067,9 @@ impl Builder<'_> {
                 .unwrap_or_else(zero)
         };
         Some(match &**e.local_name() {
-            "path" => {
-                let mut b = path::PathBuilder::new(&mut self.budget.segments.left);
-                if let Some(d) = animated_attr(smil, node, e, "d") {
-                    path::parse_path_data(d, &mut b);
-                }
-                let exhausted = b.exhausted;
-                let point = b.lone_point();
-                let path = b.finish();
-                if exhausted {
-                    self.budget.segments_ran_out();
-                }
-                match path {
-                    Some(path) => Geometry::Path(Arc::new(path)),
-                    None => Geometry::Point(point),
-                }
-            }
+            "path" => self
+                .budget
+                .path(animated_attr(smil, node, e, "d").unwrap_or("")),
             name @ ("polyline" | "polygon") => {
                 let (path, point, exhausted) = path::points_path(
                     animated_attr(smil, node, e, "points").unwrap_or(""),

@@ -542,6 +542,8 @@ pub struct DocumentState {
     /// `change` fires when the control commits, if the value differs.
     pub(crate) commit_baseline: Option<(NodeId, String)>,
     pub(crate) fragments: Option<FragmentTree>,
+    /// What the last layout kept for the next one (ADR 0190).
+    pub(crate) layout_memory: swb_layout::LayoutMemory,
     /// True if `fragments` went through a paint-only refresh since its
     /// layout and the check mode (debug builds) has not compared it with a
     /// full layout yet (`paint_check.rs`).
@@ -736,6 +738,7 @@ impl DocumentState {
             navigation: swb_web::NavigationInfo::default(),
             commit_baseline: None,
             fragments: None,
+            layout_memory: swb_layout::LayoutMemory::default(),
             paint_refreshed: false,
             images_arrived: false,
             layout_serial: 0,
