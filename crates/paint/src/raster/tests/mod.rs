@@ -804,6 +804,7 @@ fn rasterizer<'a>(
             viewport_scroll: Point::default(),
             scale: 1.0,
         },
+        whole_scroll: Some(Point::default()),
         layers: Vec::new(),
         budget: Budget {
             max_layer_pixels,

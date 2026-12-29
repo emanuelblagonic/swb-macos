@@ -49,9 +49,11 @@ impl Page {
     /// rasterizes only what changed since the last render (ADR 0044 section
     /// 18): `target` must hold the pixels of the last [`Page::render`] or
     /// `render_update` of this page, at the same size. The first frame of a
-    /// document, a frame after a scroll of the viewport or a change of the
-    /// viewport or the scale, and a frame whose damage covers more than half
-    /// of the viewport rasterize everything. Returns what was rasterized.
+    /// document, a frame after a change of the viewport or the scale, and a
+    /// frame whose damage covers more than half of the viewport rasterize
+    /// everything. After a scroll of the viewport by whole device px the
+    /// kept pixels move first, and the frame still equals a full render
+    /// (ADR 0075). Returns what was rasterized.
     pub fn render_update(&mut self, target: &mut Pixmap) -> FrameDamage {
         self.render_frame(target, true)
     }
@@ -110,6 +112,16 @@ impl Page {
             doc.images.enable_raster_cache(enabled);
         }
         self.maker.raster.set_enabled(enabled);
+    }
+
+    /// Empties the raster caches of the page's documents (ADR 0044 section
+    /// 19), so that the next renders start cold: `--bench` compares two
+    /// scroll stages with equal work.
+    pub fn clear_raster_cache(&mut self) {
+        if let Some(doc) = self.doc.as_deref() {
+            doc.images.clear_raster_cache();
+        }
+        self.maker.raster.clear();
     }
 
     /// The counts of the raster cache of the page's document (ADR 0044

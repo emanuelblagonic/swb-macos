@@ -15,17 +15,15 @@ use tiny_skia::{IntRect, IntSize, Mask, Pixmap};
 /// gathered copy stays small for any layer.
 const MAX_GATHERED: usize = 1 << 20;
 
-/// Multiplies `pixmap` by the part `within` of `coverage` (one value per
-/// pixel, rows of `width` values): the pixmap has the size of `within`, and
-/// `within` lies inside the coverage (callers make both from one layer
-/// plan; a mismatch is a bug, logged, and leaves the pixmap as it is).
-pub(super) fn multiply(pixmap: &mut Pixmap, coverage: &[u8], width: u32, within: IntRect) {
-    let (pw, ph) = (pixmap.width() as usize, pixmap.height() as usize);
-    let (x0, y0, width) = (within.x() as usize, within.y() as usize, width as usize);
-    let fits = within.width() as usize == pw
-        && within.height() as usize == ph
-        && x0 + pw <= width
-        && (y0 + ph) * width <= coverage.len();
+/// Multiplies the pixels of `pixmap` in `parts` (which do not overlap) by
+/// `coverage`, one value per pixel of the pixmap (callers make both from one
+/// layer plan; a mismatch is a bug, logged, and leaves the pixmap as it is).
+pub(super) fn multiply(pixmap: &mut Pixmap, coverage: &[u8], parts: &[IntRect]) {
+    let (width, height) = (pixmap.width() as usize, pixmap.height() as usize);
+    let inside = |r: &IntRect| {
+        r.x() >= 0 && r.y() >= 0 && r.right() as usize <= width && r.bottom() as usize <= height
+    };
+    let fits = coverage.len() >= width * height && parts.iter().all(inside);
     if !fits {
         debug_assert!(fits, "a clip coverage that does not fit its layer");
         log::warn!("clip coverage: the coverage does not fit the layer; the clip is not applied");
@@ -35,12 +33,15 @@ pub(super) fn multiply(pixmap: &mut Pixmap, coverage: &[u8], width: u32, within:
     // index), gathered with their coverage.
     let mut places: Vec<usize> = Vec::new();
     let mut values: Vec<u8> = Vec::new();
-    for row in 0..ph {
-        let from = (y0 + row) * width + x0;
+    let rows = parts.iter().flat_map(|r| {
+        let (x, columns) = (r.x() as usize, r.width() as usize);
+        (r.y() as usize..r.bottom() as usize).map(move |row| (row * width + x, columns))
+    });
+    for (from, columns) in rows {
         let data = pixmap.data_mut();
         let (Some(line), Some(out)) = (
-            coverage.get(from..from + pw),
-            data.get_mut(row * pw * 4..(row + 1) * pw * 4),
+            coverage.get(from..from + columns),
+            data.get_mut(from * 4..(from + columns) * 4),
         ) else {
             return;
         };
@@ -50,7 +51,7 @@ pub(super) fn multiply(pixmap: &mut Pixmap, coverage: &[u8], width: u32, within:
                 255 => {}
                 0 => *px = [0; 4],
                 _ => {
-                    places.push(row * pw + column);
+                    places.push(from + column);
                     values.push(c);
                 }
             }
@@ -161,12 +162,26 @@ mod tests {
         whole.apply_mask(&Mask::from_vec(coverage.clone(), size).unwrap());
         let all = IntRect::from_xywh(0, 0, width, height).unwrap();
         let mut fast = pixmap.clone();
-        multiply(&mut fast, &coverage, width, all);
+        multiply(&mut fast, &coverage, &[all]);
         assert_eq!(fast.data(), whole.data());
-        // A part of the layer with the same part of the coverage.
-        let within = IntRect::from_xywh(7, 5, 30, 20).unwrap();
-        let mut part = pixmap.clone_rect(within).unwrap();
-        multiply(&mut part, &coverage, width, within);
-        assert_eq!(part.data(), whole.clone_rect(within).unwrap().data());
+        // Parts of the layer; the other pixels stay.
+        let parts = [(7, 5, 30, 20), (40, 0, 21, 37)]
+            .map(|(x, y, w, h)| IntRect::from_xywh(x, y, w, h).unwrap());
+        let mut some = pixmap.clone();
+        multiply(&mut some, &coverage, &parts);
+        for y in 0..height as i32 {
+            for x in 0..width as i32 {
+                let inside = |r: &IntRect| {
+                    (r.x()..r.right()).contains(&x) && (r.y()..r.bottom()).contains(&y)
+                };
+                let want = if parts.iter().any(inside) {
+                    &whole
+                } else {
+                    &pixmap
+                };
+                let at = |p: &Pixmap| p.pixel(x as u32, y as u32);
+                assert_eq!(at(&some), at(want), "({x}, {y})");
+            }
+        }
     }
 }

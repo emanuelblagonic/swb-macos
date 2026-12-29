@@ -131,16 +131,9 @@ impl Rasterizer<'_> {
         let device_scale = self.params.scale;
         let scale = group_layer_scale(device_scale, transform)?;
         let (width, height) = group_layer_size(bounds, scale)?;
-        let scroll = self.params.scroll;
-        let to_device = Matrix::new(
-            device_scale,
-            0.0,
-            0.0,
-            device_scale,
-            -scroll.x * device_scale,
-            -scroll.y * device_scale - self.offset_y,
-        )
-        .multiply(transform);
+        let origin = self.device_translation();
+        let to_device = Matrix::new(device_scale, 0.0, 0.0, device_scale, origin.x, origin.y)
+            .multiply(transform);
         // The work of a transform layer of this size.
         let covered = self.visible_area().map_or(0, |visible| {
             to_device

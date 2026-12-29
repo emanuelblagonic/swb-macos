@@ -47,7 +47,7 @@ impl GradientRef<'_> {
 /// and end points and its length. The line goes through the center of
 /// `rect` at the gradient angle, with the length that CSS Images 3 §3.1.1
 /// defines (<https://www.w3.org/TR/css-images-3/#linear-gradient-syntax>).
-pub(super) fn gradient_line(rect: Rect, angle_deg: f32) -> (Point, Point, f32) {
+pub(crate) fn gradient_line(rect: Rect, angle_deg: f32) -> (Point, Point, f32) {
     let (sin, cos) = angle_deg.to_radians().sin_cos();
     let half_len = f32::midpoint(rect.width * sin.abs(), rect.height * cos.abs());
     let cx = rect.x + rect.width / 2.0;

@@ -3,6 +3,10 @@
 //! must equal a full render of the same frame bit for bit. A difference is a
 //! bug of the display list diff, of an input of the render that gives no
 //! damage, or of the region raster.
+//!
+//! After a scroll of the viewport, `render_update` moves the kept pixels
+//! first (ADR 0075). The frame must still equal a full render bit for bit:
+//! there is no tolerance for rounding.
 
 use swb_engine::{FrameDamage, Page, Pixmap};
 
@@ -14,6 +18,8 @@ pub(crate) struct DamageOracle {
     pub(crate) region_frames: usize,
     /// Frames rasterized in full.
     pub(crate) full_frames: usize,
+    /// Frames whose kept pixels moved with a scroll (region frames too).
+    pub(crate) scrolled_frames: usize,
     /// Frames without damage.
     pub(crate) empty_frames: usize,
     /// The device pixels of the region frames.
@@ -41,6 +47,9 @@ impl DamageOracle {
             self.kept.insert(pixmap)
         };
         let damage = page.render_update(kept);
+        if damage.shift.is_some() {
+            self.scrolled_frames += 1;
+        }
         if damage.full {
             self.full_frames += 1;
         } else if damage.rects.is_empty() {
@@ -51,9 +60,10 @@ impl DamageOracle {
         }
         let full = page.screenshot(false).expect("a viewport screenshot");
         if let Some((x, y, want, got)) = first_difference(&full, kept) {
+            let all = differences(&full, kept);
             panic!(
                 "{label}: pixel ({x}, {y}) is {got:?} after the damage {damage:?}, a full \
-                 render gives {want:?}"
+                 render gives {want:?} ({all})"
             );
         }
         // The raster caches (ADR 0044 section 19) give the pixels of a raster
@@ -74,10 +84,46 @@ impl DamageOracle {
     /// A line with the counts.
     pub(crate) fn summary(&self) -> String {
         format!(
-            "{} region frames ({} px), {} full, {} without damage",
-            self.region_frames, self.region_pixels, self.full_frames, self.empty_frames
+            "{} region frames ({} px, {} after a scroll that moved the pixels), {} full, {} \
+             without damage",
+            self.region_frames,
+            self.region_pixels,
+            self.scrolled_frames,
+            self.full_frames,
+            self.empty_frames
         )
     }
+}
+
+/// What two pixmaps of the same size differ in, as a text for a failure:
+/// the number of pixels, the largest difference of a channel and the box of
+/// the pixels (left, top, right, bottom).
+fn differences(a: &Pixmap, b: &Pixmap) -> String {
+    let width = a.width() as usize;
+    let (mut pixels, mut largest) = (0, 0);
+    let mut area = (usize::MAX, usize::MAX, 0, 0);
+    let pairs = a
+        .data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(b.data().as_chunks::<4>().0);
+    for (i, (p, q)) in pairs.enumerate() {
+        if p == q {
+            continue;
+        }
+        pixels += 1;
+        let most = p.iter().zip(q).map(|(p, q)| p.abs_diff(*q)).max();
+        largest = largest.max(most.unwrap_or(0));
+        let (column, row) = (i % width, i / width);
+        area = (
+            area.0.min(column),
+            area.1.min(row),
+            area.2.max(column),
+            area.3.max(row),
+        );
+    }
+    format!("{pixels} pixels differ, by up to {largest} levels, in {area:?}")
 }
 
 /// The first pixel where `a` and `b` differ, with both values.

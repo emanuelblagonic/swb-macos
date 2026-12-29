@@ -980,7 +980,7 @@ does and started on top of step 1's patch.
 1. Works item 1 (done, results below), `implementer`. Fork: d790de38 (`css/src/selector/nesting.rs`,
    `parser.rs`, `stylist.rs`, `style/src/cssom/sheet.rs`,
    `engine/tests/css_nesting`), without its Fetch Metadata part (M25).
-2. Works item 2, `implementer-hard`. Fork: f32455ba
+2. Works item 2 (done, exact; results below), `implementer-hard`. Fork: f32455ba
    (`paint/src/damage/scroll.rs`, `engine/src/document/frame_damage.rs`,
    `paint/src/raster.rs`, `engine/tests/common/damage.rs` without its
    tolerance). M24 changed `frame_damage.rs` and `pipeline.rs` too.
@@ -1042,6 +1042,32 @@ does and started on top of step 1's patch.
   +2.2 %, the style stage +1 %.
 - Review: no must-fix. Fixed: the two backlog items of the departures,
   two doc comments.
+
+### M28 step 2: results (2026-12-29)
+
+- A scroll of the viewport by whole device px moves the pixels of the
+  last frame and draws only what differs (ADR 0075). Exact: each frame
+  after a scroll equals a full raster byte for byte; the damage oracle
+  has no tolerance. The raster subtracts the scroll offset after scaling,
+  rounds halves up and draws linear gradients in bands of 256 device rows
+  of the page; the damage adds what the raster cannot draw alike at the
+  two offsets (paths whose coordinates cross a power of two, images at
+  other scales than powers of two, strokes in device px, transforms that
+  are not translations, masks, frames, the bottom band of a rounded
+  border with its top band).
+- The gradient bands change 4 snapshot files by at most 2 levels
+  (videojs, senko-rts, a video sizing layout); the pixel scores count
+  differences above 32 levels.
+- A wheel step (median, empty raster caches): github-swb 5.7 to 3.5 ms at
+  scale 1 and 16.3 to 9.0 ms at scale 2; Wikipedia and BBC about equal
+  (BBC's fixed layer covers the viewport, so each step is a full raster).
+  The first step at the top of github-swb is 0.5 ms slower than a full
+  raster (backlog).
+- Review: no must-fix. Fixed: oracle sessions of images, canvases and
+  view changes between scrolls, random scrolls at offsets near 256 and
+  4096 (they found the rounded-border case: 2 frames of 30,000), the walk
+  stops at three quarters of the viewport, the bench starts both stages
+  with empty caches.
 
 ### M28 step 4: results (2026-12-29)
 
@@ -5647,15 +5673,45 @@ findings to the area where they belong.
   the first paint); drawing it in the next frame moves the cost there (about
   33 ms), and every frame below 33 ms needs layers drawn in tiles over
   several frames. The end of the reveal is a full static raster (24 to 27
-  ms). The viewport scroll is still a full raster. (M13 feature 4b, 4c)
+  ms). Since M28 step 2 (ADR 0075) a wheel step moves the kept pixels, but
+  on videojs most steps still draw in full: its masks, transforms and wide
+  SVG paths are damage after a scroll. (M13 feature 4b, 4c; M28 step 2)
 - Region frames still draw some parts in full: transform layers (layer and
   quad), the coverage of large rounded clips, masks, the blur of large
   filter layers, anti-aliased paths. videojs at the marquee and the bars
   idles at 30 % CPU (4.1 ms per frame); on github-swb a region of 19 % of
   the viewport costs nearly a full raster. Limit these to the parts, or
-  cache layers. At the marquee each frame also draws the page's background
-  image under the opaque card (0.4 ms), restyles (0.35 ms) and builds the
-  whole display list (0.35 ms). (M13 feature 4b, 4c)
+  cache layers. After a scroll (ADR 0075) at the top of github-swb a
+  region frame of a third of the viewport costs about a full raster (5.3
+  against 5.2 ms at scale 1 for the first wheel step, with empty raster
+  caches in both): both compute the coverage of the two clip paths that
+  the viewport cuts (their layer starts at the edge of the viewport, so
+  the cached coverage does not fit the next frame; 0.8 ms each) and fill
+  the whole ring of the large rounded border (1.2 ms); with the copy of
+  the move, the first step takes 0.5 ms longer than a full raster, the
+  next steps less. At the marquee each frame also draws the page's
+  background image under the opaque card (0.4 ms), restyles (0.35 ms) and
+  builds the whole display list (0.35 ms). (M13 feature 4b, 4c; M28 step
+  2)
+- The scroll damage on pages with a fixed layer that covers the viewport
+  (BBC): the walk stops at three quarters of the viewport, but it reaches
+  the fixed layer only at the end of the paint order (0.25 ms of a 9 ms
+  frame at scale 1). A pass over the top-level fixed groups first (the
+  bounds of their items) would stop it at once. (M28 step 2)
+- What a scroll of the viewport still draws anew (ADR 0075, M28 step 2):
+  paths (rounded corners, SVG icons) whose `f32` coordinates cross a power
+  of two between the two offsets (most of the top third of the viewport
+  after a wheel step; the bottom band of a rounded border with its top
+  band, a border whose sides are filled one by one when its box crosses
+  one), images at scales that are not powers of two, linear
+  gradients after a horizontal scroll and in the band of 256 rows at the
+  top of the viewport, strokes that the raster builds in device px (dashed
+  borders, the marks of controls), transforms that are not translations,
+  masks and frames. Drawing all of these in bands of the page (as linear
+  gradients are) would make them move, at the price of other pixels than
+  now for paths and images and a large path drawn once per band. The move
+  itself copies the viewport (16 MB at scale 2, about 2 ms): a ring buffer
+  of rows would avoid the copy. (M28 step 2)
 - Damage margins: `BorderGeometry::edge` snaps the inner edge to at least 1
   px, so a box narrower than its border widths at a fractional scale paints
   1 px outside its border box; the region cull has 2 px of slack for it. The
@@ -6484,8 +6540,14 @@ findings to the area where they belong.
     `swb-engine` beside a clippy run, 3 of 3 alone; M26 step 7 in a run of
     `swb-engine`, 2 of 3 alone; M27 step 5 in `just check` while an agent
     built, then 1 of 3 and 8 of 10 alone, and 4 of 10 at the step 4 commit
-    (the base) under the same load; a test that waits for the
-    abort's rejection instead of 30 ms of quiet would close it) and
+    (the base) under the same load; M28 step 2 in `just
+    check-media-no-asan` while two agents built, 1 of 3 alone; a test that
+    waits for the abort's rejection instead of 30 ms of quiet would close
+    it), `a_late_frame_document_ends_the_event_loop_wait_by_a_jump` (the
+    assertion "no real waiting": the run took more than 4 s of real time
+    for 4 s of page time; M28 step 2 in `just check-media-no-asan` while two
+    agents built; 3 of 3 alone, each in 0.01 s, so the clock jumps; a bound
+    on the real time under load) and
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
     while an agent built in parallel, 3 of 3 alone; M23 step 8c, 3 of 3
@@ -6736,6 +6798,11 @@ findings to the area where they belong.
 
 #### Style, paint and canvas
 
+- Scroll damage (M28 step 2, nits of the review of its fix round):
+  `paint/src/damage/scroll.rs` has a comment twice (near line 970);
+  `Open::new` has a side effect that its name hides; `walk_lists` takes a
+  tuple parameter; the unit test of `Covered` does not reach the path of
+  more than 64 rectangles (`on_grid`).
 - The AVIF container reader (`paint/src/avif/container.rs`) and the MSE box
   reader (`media/src/mse/boxes.rs`) both read ISO BMFF box headers and walk
   child boxes. They cannot share code now: `swb-paint` does not depend on

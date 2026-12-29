@@ -211,6 +211,8 @@ impl Rasterizer<'_> {
                     viewport_scroll: self.viewport_scroll,
                     scale,
                 },
+                // A transform layer does not subtract a whole offset.
+                whole_scroll: None,
                 layers: Vec::new(),
                 budget,
                 clips: Vec::new(),
@@ -244,9 +246,8 @@ impl Rasterizer<'_> {
     /// visible or the transform cannot be inverted.
     fn plan_layer(&self, m: &Matrix, bounds: Rect) -> Option<LayerPlan> {
         let s = self.params.scale;
-        let scroll = self.params.scroll;
-        let to_device =
-            Matrix::new(s, 0.0, 0.0, s, -scroll.x * s, -scroll.y * s - self.offset_y).multiply(m);
+        let origin = self.device_translation();
+        let to_device = Matrix::new(s, 0.0, 0.0, s, origin.x, origin.y).multiply(m);
         let visible = self.visible_area()?;
         let visible_part = to_device
             .invert()?

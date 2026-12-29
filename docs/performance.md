@@ -103,8 +103,13 @@ sample shows the keys; the numbers of `animation`, `render` and
   },
   "scroll": {
     "steps": 40, "median_ms": 5.8, "p90_ms": 15.3,
-    "style_runs": 0, "layout_runs": 0, "style_ms": 0.0, "layout_ms": 0.0
+    "step_ms": [6.6, 6.1, "..."], "step_kinds": "MMMM...",
+    "style_runs": 0, "layout_runs": 0, "style_ms": 0.0, "layout_ms": 0.0,
+    "render": { "raster_ms": 4.0, "raster_p90_ms": 9.0, "damage_ms": 0.2,
+      "full_frames": 2, "region_frames": 38, "empty_frames": 0,
+      "region_pixels_median": 700000 }
   },
+  "scroll_full": { "steps": 40, "median_ms": 7.0, "p90_ms": 13.0, "...": "as scroll" },
   "raster_cache": {
     "peak_bytes": 8000000, "bytes": 6000000, "entries": 12, "hits": 300, "misses": 14
   }
@@ -165,8 +170,14 @@ sample shows the keys; the numbers of `animation`, `render` and
   `paint_only_changes` as a column of the interaction table.
 - Damage (since M13 feature 4b, ADR 0044 section 18): the hover and
   animation steps render with `Page::render_update` into the pixmap of the
-  last frame, as the GUI does, so their raster is that of the damage; the
-  scroll steps render in full (each scrolls the viewport). Both stages
+  last frame, as the GUI does, so their raster is that of the damage. Since
+  M28 step 2 (ADR 0075) the scroll steps do too: each moves the kept pixels
+  and rasterizes the damage of the scroll; `scroll_full` holds the same
+  steps with a full raster each. Both scroll stages start with empty
+  raster caches (`Page::clear_raster_cache`), so that they do the same
+  work; they also report the time of each step (`step_ms`) and what it
+  drew (`step_kinds`: `M` moved pixels and regions, `F` a full raster,
+  `R` regions, `E` nothing). The stages
   report `render` for the steps that rendered: `raster_ms` and
   `raster_p90_ms` (the raster of the damage), `damage_ms` (the median time
   of the diff of the display lists), `full_frames`, `region_frames` and
@@ -1058,6 +1069,41 @@ off 38.4 against 28 ms, Wikipedia 29.1 against 27 ms). The Ars Technica
 JS-on fixture has 2,698 elements against 1,943 with JavaScript off. On BBC
 with JavaScript on, only 1 of 240 grid steps changed the hover state (65
 with JavaScript off); the cause is not examined (backlog).
+
+### A scroll moves the pixels (M28 step 2)
+
+ADR 0075. After a scroll of the viewport by whole device px, the frame
+moves the kept pixels and rasterizes only the damage of the scroll.
+Release build, `swb --bench 3 --js` with the fixture's clock,
+`--size 1280x800`, the `scroll` stage (one wheel step with its render, up
+to 40 steps down and back up), medians of three runs; before: `8460f381`
+(each step a full raster). `scroll_full` is the same steps with a full
+raster each in the same build; both scroll stages start with empty raster
+caches.
+
+| Fixture, scale | Median before | Median after | p90 before | p90 after | `scroll_full` |
+|---|---|---|---|---|---|
+| wikipedia-web-browser, 1 | 1.96 | 1.91 | 2.18 | 2.10 | 1.97 |
+| wikipedia-web-browser, 2 | 4.36 | 4.12 | 5.05 | 4.53 | 4.19 |
+| github-swb, 1 | 5.73 | 3.53 | 11.38 | 6.86 | 3.63 |
+| github-swb, 2 | 16.34 | 9.04 | 38.98 | 19.29 | 12.15 |
+| bbc, 1 | 9.10 | 9.25 | 15.86 | 10.66 | 9.09 |
+| bbc, 2 | 29.03 | 27.70 | 30.66 | 29.11 | 27.91 |
+
+Times in ms. The two builds ran in turns, one run each, three times
+(`out/m28/step2-scrollbench.py`), at a load average of 2.5 to 6. Full
+rasters of this step are faster than before also without the move (the
+region raster changes and the bands of rounded borders apply to them
+too). On GitHub a step rasterizes 17 % of the viewport (median of 0.70
+Mpx of 4.1 Mpx at scale 2) and every step moves its pixels; at the top of
+the page a region frame costs about a full raster (the coverage of two
+clip paths that the viewport cuts and the ring of a large rounded border
+do not depend on the region), and the first step takes 0.5 ms longer
+than a full raster. On Wikipedia a step rasterizes 30 %, and the copy of
+the move (about 2 ms at scale 2) costs about what the raster saves; on BBC
+a fixed layer covers the viewport and every step is a full raster. The
+fork's numbers (Apple silicon, scale 2): Wikipedia 5.1 to 3.2 ms, GitHub
+21.8 to 7.4 ms, BBC 1.8 ms both.
 
 ### Paint-only frames (M13 feature 4a)
 

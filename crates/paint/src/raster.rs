@@ -118,6 +118,7 @@ mod svg_clip;
 mod transform_layer;
 
 use blend::blend_mode;
+pub(crate) use border::draws_rings;
 pub use cache::{CacheStats, RasterCache};
 use composited::Composited;
 #[doc(hidden)]
@@ -125,11 +126,14 @@ pub use cull::{CullCounts, cull_counts};
 pub use frame::FrameContent;
 pub(crate) use geometry::render_size;
 use geometry::{
-    AlphaMask, blit_mask, clip_mask, is_tiled, push_rounded_rect, rounded_rect_path, scale_radii,
-    shade, skia_rect, snap, snap_by_size, snap_out, solid_paint, subpixel_position, to_skia_color,
-    vector_render_size,
+    AlphaMask, blit_mask, clip_mask, push_rounded_rect, rounded_rect_path, scale_radii, shade,
+    skia_rect, solid_paint, to_skia_color,
+};
+pub(crate) use geometry::{
+    is_tiled, round_half_up, snap, snap_by_size, snap_out, subpixel_position, vector_render_size,
 };
 use gradient::GradientRef;
+pub(crate) use gradient::gradient_line;
 #[cfg(test)]
 use gradient_layer::{MAX_GRADIENT_TILES, TilePlan};
 use image_fast::FastImage;
@@ -145,6 +149,12 @@ use transform_layer::GroupItems;
 /// to at least one pixel, which can lie one pixel outside the outer edge
 /// (backlog); other areas are exact.
 const REGION_SLACK: f32 = 2.0;
+
+/// The rows (device px) of a band of the page in which a linear gradient
+/// starts the coordinates of its pixels (ADR 0075): at two scroll offsets
+/// of whole device px it gives the same pixels, except in the band that the
+/// top of the viewport cuts.
+pub(crate) const SHADER_BAND: f32 = 256.0;
 
 /// The most pixels of a layer for a transform group (a larger layer gets
 /// a lower resolution).
@@ -299,6 +309,29 @@ pub struct RasterParams {
     pub scale: f32,
 }
 
+impl RasterParams {
+    /// The scroll offset in whole device px, if it is whole on both axes:
+    /// the engine snaps the offsets of the viewport to whole device px
+    /// (ADR 0063), and their product with the scale is whole up to the
+    /// error of `f32`. `None` for other offsets.
+    ///
+    /// With whole offsets the rasterizer multiplies list coordinates by the
+    /// scale first and subtracts the offset last (ADR 0075): two rasters
+    /// whose offsets differ by whole device px then place an item at device
+    /// coordinates that differ by exactly that number of px.
+    pub fn whole_device_scroll(&self) -> Option<Point> {
+        let whole = |v: f32| {
+            let device = f64::from(v) * f64::from(self.scale);
+            let rounded = device.round();
+            // Far above the error of an offset of whole device px in `f32`
+            // (a relative 2^-23), far below a pixel.
+            let tolerance = (rounded.abs() * 1e-6).max(1e-3);
+            ((device - rounded).abs() <= tolerance && rounded.abs() < 1e7).then_some(rounded as f32)
+        };
+        Some(Point::new(whole(self.scroll.x)?, whole(self.scroll.y)?))
+    }
+}
+
 /// The most pixels that the layers of open opacity, mask and transform
 /// groups may hold together in one strip (see [`rasterize_in_strips`]): 64
 /// Mpx (256 MiB), or four times the strip if that is more, so that a mask
@@ -368,6 +401,9 @@ struct Rasterizer<'a> {
     /// subtracted after scaling, so that rounding is as in one pass.
     offset_y: f32,
     params: RasterParams,
+    /// `params.whole_device_scroll()`, computed once (see
+    /// [`Rasterizer::device_offset`]).
+    whole_scroll: Option<Point>,
     /// Open opacity and mask groups, innermost last.
     layers: Vec<Layer>,
     /// The budgets of the strip.
@@ -488,13 +524,10 @@ impl Rasterizer<'_> {
                 };
                 // Content fixed to the viewport in the group moves with the
                 // viewport scroll offset.
-                let fixed_visible = fixed_bounds.is_some_and(|f| {
-                    f.translate(self.fixed_origin)
-                        .intersection(&self.visible)
-                        .is_some()
-                });
-                let visible = m.is_finite()
-                    && (m.map_rect(bounds).intersection(&self.visible).is_some() || fixed_visible);
+                let fixed_visible =
+                    fixed_bounds.is_some_and(|f| self.can_show(&f.translate(self.fixed_origin)));
+                let visible =
+                    m.is_finite() && (self.can_show(&m.map_rect(bounds)) || fixed_visible);
                 if visible && self.enter_group() {
                     if m.is_translation() {
                         let saved = self.translation;
@@ -519,16 +552,34 @@ impl Rasterizer<'_> {
                 i = next;
                 continue;
             }
-            let culled = item.bounds().is_some_and(|b| {
-                b.translate(self.translation)
-                    .intersection(&self.visible)
-                    .is_none()
-            });
-            if !culled {
+            let bounds = item.bounds().map(|b| b.translate(self.translation));
+            if bounds.is_none_or(|b| self.can_show(&b)) {
                 self.item(item, fonts, images);
+            } else if self.region.is_some()
+                && matches!(
+                    item,
+                    DisplayItem::FillPath { .. } | DisplayItem::StrokePath { .. }
+                )
+                && bounds.is_some_and(|b| b.intersection(&self.visible).is_some())
+            {
+                // In the box around the parts, but in no part.
+                cull::count_culled();
             }
             i += 1;
         }
+    }
+
+    /// True if a drawing in `area` (CSS px, the coordinates that `params`
+    /// maps to device px) can change a pixel that matters: it is in the
+    /// visible area, and in a raster of parts it touches one of them.
+    fn can_show(&self, area: &Rect) -> bool {
+        area.intersection(&self.visible).is_some()
+            && self.region.as_ref().is_none_or(|region| {
+                let s = self.params.scale;
+                let origin = self.list_point_to_device(area.origin());
+                let device = Rect::new(origin.x, origin.y, area.width * s, area.height * s);
+                region.touches(&device.outset(REGION_SLACK + 1.0))
+            })
     }
 
     #[allow(clippy::too_many_lines)] // One arm per item.
@@ -763,11 +814,50 @@ impl Rasterizer<'_> {
     }
 
     fn to_device_point(&self, p: Point) -> Point {
+        self.list_point_to_device(Point::new(
+            p.x + self.translation.x,
+            p.y + self.translation.y,
+        ))
+    }
+
+    /// A point in the coordinates that `params` maps to device px (after
+    /// `translation`) in target device px. With a scroll offset of whole
+    /// device px (the page's raster), the offset comes last (ADR 0075):
+    /// then the device coordinates of a point at two such offsets differ by
+    /// exactly the difference of the offsets, where it is visible.
+    fn list_point_to_device(&self, p: Point) -> Point {
         let s = self.params.scale;
-        Point::new(
-            (p.x + self.translation.x - self.params.scroll.x) * s,
-            (p.y + self.translation.y - self.params.scroll.y) * s - self.offset_y,
-        )
+        match self.device_offset() {
+            Some(d) => Point::new(p.x * s - d.x, p.y * s - d.y),
+            None => Point::new(
+                (p.x - self.params.scroll.x) * s,
+                (p.y - self.params.scroll.y) * s - self.offset_y,
+            ),
+        }
+    }
+
+    /// The whole device px that [`Self::list_point_to_device`] subtracts
+    /// after scaling: the scroll offset and the strip's first row. `None`
+    /// inside a transform layer, whose origin is not whole, and for an
+    /// offset that is not whole.
+    fn device_offset(&self) -> Option<Point> {
+        if self.depth > 0 {
+            return None;
+        }
+        let d = self.whole_scroll?;
+        Some(Point::new(d.x, d.y + self.offset_y))
+    }
+
+    /// The translation of the matrix from the coordinates that `params`
+    /// maps to device px to target device px (its scale is the device
+    /// scale): as [`Self::list_point_to_device`] places the origin.
+    fn device_translation(&self) -> Point {
+        if let Some(d) = self.device_offset() {
+            Point::new(-d.x, -d.y)
+        } else {
+            let (s, scroll) = (self.params.scale, self.params.scroll);
+            Point::new(-scroll.x * s, -scroll.y * s - self.offset_y)
+        }
     }
 
     /// The current drawing surface in target device px, or `None` while
@@ -793,6 +883,57 @@ impl Rasterizer<'_> {
 
     fn surface_mut(&mut self) -> Option<PixmapMut<'_>> {
         top_pixmap(&mut self.layers, self.target, self.target_size)
+    }
+
+    /// The rows from `top` to `bottom` (target device px) of the current
+    /// surface as a pixmap of their own, with the place of its first row on
+    /// the target. `None` while drawing is skipped or if the surface has
+    /// none of the rows.
+    fn surface_rows(&mut self, top: f32, bottom: f32) -> Option<(PixmapMut<'_>, f32)> {
+        let surface = self.surface_rect()?;
+        let (top, bottom) = (top.max(surface.y), bottom.min(surface.bottom()));
+        if bottom <= top {
+            return None;
+        }
+        let width = surface.width as usize;
+        let (from, to) = ((top - surface.y) as usize, (bottom - surface.y) as usize);
+        let Rasterizer { target, layers, .. } = self;
+        let data: &mut [u8] = match layers.iter_mut().rev().find(|l| !l.direct) {
+            None => target,
+            Some(layer) => {
+                layer.drawn = true;
+                layer.pixmap.as_mut()?.data_mut()
+            }
+        };
+        let rows = data.get_mut(from * width * 4..to * width * 4)?;
+        let pixmap = PixmapMut::from_bytes(rows, width as u32, (to - from) as u32)?;
+        Some((pixmap, top))
+    }
+
+    /// The parts of `area` (target device px) in the bands of
+    /// [`SHADER_BAND`] rows of the page (ADR 0075), with the first row of
+    /// each band on the target. A shader that starts its coordinates at the
+    /// first row of its band (or of the surface, if that is lower) gives the
+    /// same pixels at every scroll offset of whole device px. `None`
+    /// without such an offset (inside a transform layer).
+    fn shader_bands(&self, area: Rect) -> Option<Vec<(f32, Rect)>> {
+        let d = self.device_offset()?;
+        let band = |row: f32| ((row + d.y) / SHADER_BAND).floor();
+        let (first, last) = (band(area.y), band(area.bottom() - 1.0));
+        if !(first.is_finite() && last.is_finite()) || last - first > 1e4 {
+            return None;
+        }
+        let mut parts = Vec::new();
+        let mut k = first;
+        while k <= last {
+            let top = k * SHADER_BAND - d.y;
+            let rows = Rect::new(area.x, top, area.width, SHADER_BAND);
+            if let Some(part) = rows.intersection(&area) {
+                parts.push((top, part));
+            }
+            k += 1.0;
+        }
+        Some(parts)
     }
 
     /// The part of the current surface inside the clip, in target device
@@ -929,6 +1070,11 @@ impl Rasterizer<'_> {
         let area = visible
             .zip(device)
             .and_then(|(v, d)| snap_out(d).intersection(&v));
+        // In a raster of parts, the layer matters only if it touches one.
+        let area = area.filter(|a| {
+            let region = self.region.as_ref();
+            region.is_none_or(|r| r.touches(&a.outset(REGION_SLACK)))
+        });
         // A mask group starts only if its work fits into the budget.
         let work = match (&kind, area) {
             (LayerKind::Mask(layers), Some(a)) => self.mask_work(a, layers),
@@ -996,17 +1142,15 @@ impl Rasterizer<'_> {
             cull::count_layer_skipped();
             return;
         }
-        let mut origin = layer.origin;
+        let origin = layer.origin;
         let visible = match &layer.kind {
             LayerKind::Opacity | LayerKind::Blend(_) | LayerKind::Filter(_) => true,
             LayerKind::Mask(layers) => {
                 self.apply_mask(&mut pixmap, layer.origin, layers, images, fonts)
             }
             LayerKind::SvgClip(c) => {
-                let (result, clipped, at) =
-                    self.apply_svg_clip(pixmap, layer.origin, &c.clip, &c.transform, images);
-                (pixmap, origin) = (clipped, at);
-                match result {
+                match self.apply_svg_clip(&mut pixmap, layer.origin, &c.clip, &c.transform, images)
+                {
                     ClipResult::Applied => true,
                     ClipResult::Hidden => false,
                     // The content stays inside the layer, which is the
@@ -1019,6 +1163,13 @@ impl Rasterizer<'_> {
         let Some(parent) = self.surface_rect().filter(|_| visible) else {
             return;
         };
+        let plain = !matches!(layer.kind, LayerKind::Blend(_))
+            && layer.opacity.to_bits() == 1.0f32.to_bits();
+        if plain {
+            let area = layer_rect(&pixmap, origin);
+            self.blend_layer(&pixmap, origin, &[area]);
+            return;
+        }
         let Some((pixmap, origin)) = self.crop(pixmap, origin) else {
             return;
         };
@@ -1039,15 +1190,35 @@ impl Rasterizer<'_> {
             ..PixmapPaint::default()
         };
         if let Some(mut surface) = self.surface_mut() {
-            let plain = blend_mode == tiny_skia::BlendMode::SourceOver
-                && layer.opacity.to_bits() == 1.0f32.to_bits();
-            if plain {
-                composite::blend_over(&mut surface, (x, y), &pixmap, None);
-                return;
-            }
             surface.draw_pixmap(x, y, pixmap.as_ref(), &paint, Transform::identity(), None);
         }
     }
+
+    /// Draws a layer `pixmap` at `origin` (target device px) over the
+    /// surface with source-over and opacity 1: the pixels inside `areas`
+    /// (whole device px that do not overlap), in a raster of parts only
+    /// those inside the parts.
+    fn blend_layer(&mut self, pixmap: &Pixmap, origin: (i32, i32), areas: &[Rect]) {
+        let Some(surface) = self.surface_rect() else {
+            return;
+        };
+        let pieces: Vec<Rect> = areas.iter().flat_map(|a| self.pieces(*a)).collect();
+        let (left, top) = (surface.x as i32, surface.y as i32);
+        let at = (origin.0 - left, origin.1 - top);
+        let Some(mut surface) = self.surface_mut() else {
+            return;
+        };
+        for r in pieces {
+            let limit = (
+                r.x as i32 - left,
+                r.y as i32 - top,
+                r.right() as i32 - left,
+                r.bottom() as i32 - top,
+            );
+            composite::blend_over(&mut surface, at, pixmap, Some(limit));
+        }
+    }
+
     /// The part of a layer at `origin` (target device px) inside the region
     /// of a raster of parts, with its origin: compositing is the same for
     /// each pixel. `None` if no part is inside.
@@ -1055,12 +1226,7 @@ impl Rasterizer<'_> {
         let Some(region) = &self.region else {
             return Some((pixmap, origin));
         };
-        let rect = Rect::new(
-            origin.0 as f32,
-            origin.1 as f32,
-            pixmap.width() as f32,
-            pixmap.height() as f32,
-        );
+        let rect = layer_rect(&pixmap, origin);
         if !region.touches(&rect) {
             return None;
         }
@@ -1163,7 +1329,9 @@ impl Rasterizer<'_> {
             None => None,
         };
         let start = self.to_device_point(origin);
-        let baseline_y = start.y.round();
+        // Halves round up, also above the target: a baseline moved by whole
+        // px rounds to the row moved by them (ADR 0075).
+        let baseline_y = round_half_up(start.y);
         // The clip in surface px.
         let clip = Rect::new(
             visible.x - surface.x,
@@ -1402,6 +1570,16 @@ fn is_whole(r: Rect) -> bool {
     [r.x, r.y, r.right(), r.bottom()]
         .iter()
         .all(|v| v.fract() == 0.0)
+}
+
+/// The rectangle of a layer `pixmap` at `origin`.
+fn layer_rect(pixmap: &Pixmap, origin: (i32, i32)) -> Rect {
+    Rect::new(
+        origin.0 as f32,
+        origin.1 as f32,
+        pixmap.width() as f32,
+        pixmap.height() as f32,
+    )
 }
 
 /// A rendered mask layer.

@@ -139,10 +139,15 @@ impl Rasterizer<'_> {
         // The corner of the content box, on the device pixel of the clip,
         // in the coordinates that `params` maps to device px.
         let corner = snap(self.to_device(rect));
-        let origin = Point::new(
-            corner.x / s + self.params.scroll.x,
-            (corner.y + self.offset_y) / s + self.params.scroll.y,
-        );
+        let origin = match self.device_offset() {
+            // The same origin at every whole offset that moves the corner
+            // with it (ADR 0075).
+            Some(d) => Point::new((corner.x + d.x) / s, (corner.y + d.y) / s),
+            None => Point::new(
+                corner.x / s + self.params.scroll.x,
+                (corner.y + self.offset_y) / s + self.params.scroll.y,
+            ),
+        };
         self.push_rect_clip(rect);
         let outer = Outer {
             translation: self.translation,

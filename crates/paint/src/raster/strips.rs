@@ -339,6 +339,7 @@ fn rasterize_strip(
         target_size: (width, height),
         offset_y: top as f32,
         params,
+        whole_scroll: params.whole_device_scroll(),
         layers: Vec::new(),
         budget: Budget {
             max_layer_pixels: MAX_GROUP_LAYER_PIXELS.max(pixels.saturating_mul(4)),

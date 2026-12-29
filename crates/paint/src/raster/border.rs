@@ -4,11 +4,12 @@
 
 use swb_layout::{Rect, has_rounded_corner};
 use swb_style::{BorderStyle, Rgba};
-use tiny_skia::{Path, PathBuilder, Stroke, StrokeDash};
+use tiny_skia::{IntRect, Path, PathBuilder, Stroke, StrokeDash};
 
+use super::coverage::multiply;
 use super::{
-    FillRule, Mask, Paint, Pixmap, PixmapPaint, Radii, Rasterizer, Transform, push_rounded_rect,
-    scale_radii, shade, snap, snap_out, solid_paint,
+    FillRule, Mask, Paint, Pixmap, Radii, Rasterizer, Transform, push_rounded_rect, scale_radii,
+    shade, snap, snap_out, solid_paint,
 };
 
 /// The geometry of a border box in device px.
@@ -61,6 +62,29 @@ impl BorderGeometry {
             ((r[3].0 - left).max(0.0), (r[3].1 - bottom).max(0.0)),
         ];
         (rect, radii)
+    }
+
+    /// The four bands (whole device px, not overlapping) that hold all
+    /// pixels of the border: along the top and bottom sides as high as the
+    /// corners, and the left and right sides between them.
+    fn bands(&self) -> [Rect; 4] {
+        let o = snap_out(self.outer);
+        let [tl, tr, br, bl] = self.radii;
+        let size = |width: f32, a: f32, b: f32| width.max(a).max(b).ceil() + 1.0;
+        let [top, right, bottom, left] = self.widths;
+        let (top, bottom) = (size(top, tl.1, tr.1), size(bottom, bl.1, br.1));
+        let (left, right) = (size(left, tl.0, bl.0), size(right, tr.0, br.0));
+        let y0 = (o.y + top).min(o.bottom());
+        let y1 = (o.bottom() - bottom).max(y0);
+        let x0 = (o.x + left).min(o.right());
+        let x1 = (o.right() - right).max(x0);
+        let rect = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::new(x0, y0, x1 - x0, y1 - y0);
+        [
+            rect(o.x, o.y, o.right(), y0),
+            rect(o.x, y1, o.right(), o.bottom()),
+            rect(o.x, y0, x0, y1),
+            rect(x1, y0, o.right(), y1),
+        ]
     }
 
     /// The area between the edges at `from` and `to` (see [`Self::edge`]),
@@ -215,6 +239,50 @@ fn miter_apex(outer: &[(f32, f32); 4], inner: &[(f32, f32); 4], side: usize) -> 
     reaches.then(|| lateral_depth(horizontal, (ls + ks * dd, d0 + dd)))
 }
 
+/// The first side of a border that has a width, and whether all sides with
+/// a width have its color and style; `None` if no side has a width.
+fn first_side(
+    widths: [f32; 4],
+    colors: [Rgba; 4],
+    styles: [BorderStyle; 4],
+) -> Option<(usize, bool)> {
+    let has_width = |i: usize| widths[i] > 0.0 && !styles[i].has_no_width();
+    let first = (0..4).find(|&i| has_width(i))?;
+    let uniform = (0..4)
+        .filter(|&i| has_width(i))
+        .all(|i| colors[i] == colors[first] && styles[i] == styles[first]);
+    Some((first, uniform))
+}
+
+/// True if a box has rounded and square corners.
+fn has_mixed(radii: &Radii) -> bool {
+    has_rounded_corner(radii) && radii.iter().any(|&(h, v)| h <= 0.0 || v <= 0.0)
+}
+
+/// True if the rasterizer draws a border as one ring between its outer and
+/// inner edge (two rings for `double`): all sides with a width have one
+/// color and a solid or double style. Else it fills the sides one by one
+/// (`Rasterizer::border_sides`), also a solid border whose box has rounded
+/// and square corners: Chromium paints its sides one by one, and the
+/// diagonal between two sides, anti-aliased twice, covers 0.75 of its
+/// pixels here, 0.79 in Chromium (a corner pixel of a square corner of a
+/// link of a pagination, for example).
+pub(crate) fn draws_rings(
+    widths: [f32; 4],
+    colors: [Rgba; 4],
+    styles: [BorderStyle; 4],
+    radii: &Radii,
+) -> bool {
+    first_side(widths, colors, styles).is_some_and(|(first, uniform)| {
+        uniform
+            && match styles[first] {
+                BorderStyle::Double => true,
+                BorderStyle::Solid => !has_mixed(radii),
+                _ => false,
+            }
+    })
+}
+
 /// Appends a closed polygon to a path.
 fn push_polygon(pb: &mut PathBuilder, points: &[(f32, f32)]) {
     let Some((first, rest)) = points.split_first() else {
@@ -242,25 +310,14 @@ impl Rasterizer<'_> {
             widths.map(|w| w.max(0.0) * s),
             scale_radii(radii, s),
         );
-        let has_width = |i: usize| widths[i] > 0.0 && !styles[i].has_no_width();
-        let first = (0..4).find(|&i| has_width(i));
-        let Some(first) = first else {
+        let Some((first, uniform)) = first_side(widths, colors, styles) else {
             return;
         };
-        let uniform = (0..4)
-            .filter(|&i| has_width(i))
-            .all(|i| colors[i] == colors[first] && styles[i] == styles[first]);
-        // A box with rounded and square corners paints its sides one by
-        // one in Chromium: the diagonal between two sides, anti-aliased
-        // twice, covers 0.75 of its pixels here, 0.79 in Chromium (a corner
-        // pixel of a square corner of a link of a pagination, for example).
-        let mixed = geometry.has_radius && radii.iter().any(|&(h, v)| h <= 0.0 || v <= 0.0);
-        if uniform && styles[first] == BorderStyle::Solid && mixed {
-            geometry.seams = true;
-            self.border_sides(&geometry, colors, styles);
-        } else if uniform && matches!(styles[first], BorderStyle::Solid | BorderStyle::Double) {
+        if draws_rings(widths, colors, styles, radii) {
             self.uniform_border(&geometry, colors[first], styles[first]);
         } else {
+            // See `draws_rings`.
+            geometry.seams = uniform && styles[first] == BorderStyle::Solid && has_mixed(radii);
             self.border_sides(&geometry, colors, styles);
         }
     }
@@ -401,22 +458,32 @@ impl Rasterizer<'_> {
         ) else {
             return;
         };
+        // The ring has no pixels in the middle of the box: only the bands
+        // along the sides are multiplied and drawn.
+        let bands: Vec<Rect> = geometry
+            .bands()
+            .into_iter()
+            .filter_map(|b| b.intersection(&area))
+            .flat_map(|b| self.pieces(b))
+            .collect();
+        if bands.is_empty() {
+            return;
+        }
         let to_layer = Transform::from_translate(-area.x, -area.y);
         for (path, paint) in &sides {
             layer.fill_path(path, paint, FillRule::Winding, to_layer, None);
         }
         ring_mask.fill_path(&ring, FillRule::EvenOdd, true, to_layer);
-        layer.apply_mask(&ring_mask);
-        self.draw(area, |p, t, m| {
-            p.draw_pixmap(
-                area.x as i32,
-                area.y as i32,
-                layer.as_ref(),
-                &PixmapPaint::default(),
-                t,
-                m,
-            );
-        });
+        let origin = (area.x as i32, area.y as i32);
+        let parts: Vec<IntRect> = bands
+            .iter()
+            .filter_map(|b| {
+                let (x, y) = (b.x as i32 - origin.0, b.y as i32 - origin.1);
+                IntRect::from_xywh(x, y, b.width as u32, b.height as u32)
+            })
+            .collect();
+        multiply(&mut layer, ring_mask.data(), &parts);
+        self.blend_layer(&layer, origin, &bands);
     }
 
     /// A dashed or dotted side: a stroke along the middle of the side.

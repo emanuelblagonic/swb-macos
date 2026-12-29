@@ -4,6 +4,24 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M28 step 2, a scroll moves pixels
+
+- A scroll of the viewport moves the pixels of the last frame and draws
+  only what differs (from the fork's f32455ba, ADR 0075), with exact
+  pixels as the owner asked: the fork's oracle allowed 1 % of the pixels
+  off by 2 levels; swb's has no tolerance.
+- Exactness came from three changes of the raster (the offset is
+  subtracted after the scale, halves round up, linear gradients are drawn
+  in bands of the page) and from damage for what still differs. Random
+  scrolls at large offsets found two inexact frames in 30,000 (rounded
+  borders) after the first version passed every test: tests at offsets
+  near powers of two matter.
+- A wheel step on github-swb takes about half the time; Wikipedia and BBC
+  gain little (the copy of the move costs about what the raster saves; a
+  ring buffer of rows would avoid it).
+- Learned: the bench compared a cold region raster with a warm full raster;
+  both stages start with empty caches now.
+
 ## 2026-12-29: M28 step 4, `aspect-ratio` on controls
 
 - From the fork's dc4c69c2 (ADR 0077): buttons and the other controls

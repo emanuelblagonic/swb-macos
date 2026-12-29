@@ -43,79 +43,49 @@ pub(super) enum ClipResult {
 impl Rasterizer<'_> {
     /// Multiplies the pixels of a clip group's layer `pixmap` (at `origin` on
     /// the target) by the coverage of `clip`, whose coordinates are mapped to
-    /// the display list's by `list`. Returns the result with the layer, and
-    /// its origin: in a raster of parts, only the part of the layer inside
-    /// the region's bounds (the multiplication is the same for each pixel;
-    /// the coverage is that of the whole layer, which can come from the
-    /// raster cache).
+    /// the display list's by `list`. In a raster of parts, only the pixels
+    /// inside the parts are multiplied (the multiplication is the same for
+    /// each pixel; the coverage is that of the whole layer, which can come
+    /// from the raster cache).
     pub(super) fn apply_svg_clip(
         &mut self,
-        pixmap: Pixmap,
+        pixmap: &mut Pixmap,
         origin: (i32, i32),
         clip: &Arc<ClipPath>,
         list: &Matrix,
         images: &dyn ImageSource,
-    ) -> (ClipResult, Pixmap, (i32, i32)) {
+    ) -> ClipResult {
         let Some(size) = IntSize::from_wh(pixmap.width(), pixmap.height()) else {
-            return (ClipResult::Hidden, pixmap, origin);
+            return ClipResult::Hidden;
         };
         let device = self.device_matrix(list);
         let to_layer = Matrix::translate(-(origin.0 as f32), -(origin.1 as f32)).multiply(&device);
         let Some(coverage) = self.whole_coverage(clip, &to_layer, size, images) else {
-            return (ClipResult::OverBudget, pixmap, origin);
+            return ClipResult::OverBudget;
         };
         if coverage.hidden {
-            return (ClipResult::Hidden, pixmap, origin);
+            return ClipResult::Hidden;
         }
-        match self.region_part(&pixmap, origin) {
-            Part::Whole => {
-                let mut pixmap = pixmap;
-                if let Some(all) = IntRect::from_xywh(0, 0, size.width(), size.height()) {
-                    multiply(&mut pixmap, coverage.mask.data(), size.width(), all);
-                }
-                (ClipResult::Applied, pixmap, origin)
-            }
-            // Nothing of the layer is in the region: its pixels do not
-            // matter.
-            Part::Outside => (ClipResult::Applied, pixmap, origin),
-            Part::Inside(within) => {
-                let Some(mut part) = pixmap.clone_rect(within) else {
-                    return (ClipResult::Applied, pixmap, origin);
-                };
-                multiply(&mut part, coverage.mask.data(), size.width(), within);
-                let at = (origin.0 + within.x(), origin.1 + within.y());
-                (ClipResult::Applied, part, at)
-            }
-        }
-    }
-
-    /// The part of a layer (at `origin` on the target) inside the bounds of
-    /// the region of a raster of parts, in layer px.
-    fn region_part(&self, pixmap: &Pixmap, origin: (i32, i32)) -> Part {
-        let Some(region) = &self.region else {
-            return Part::Whole;
-        };
         let layer = Rect::new(
             origin.0 as f32,
             origin.1 as f32,
-            pixmap.width() as f32,
-            pixmap.height() as f32,
+            size.width() as f32,
+            size.height() as f32,
         );
-        let Some(part) = region.bounds().intersection(&layer) else {
-            return Part::Outside;
-        };
-        if part == layer {
-            return Part::Whole;
-        }
-        match IntRect::from_xywh(
-            part.x as i32 - origin.0,
-            part.y as i32 - origin.1,
-            part.width as u32,
-            part.height as u32,
-        ) {
-            Some(within) => Part::Inside(within),
-            None => Part::Outside,
-        }
+        let parts: Vec<IntRect> = self
+            .pieces(layer)
+            .into_iter()
+            .filter_map(|r| {
+                IntRect::from_xywh(
+                    r.x as i32 - origin.0,
+                    r.y as i32 - origin.1,
+                    r.width as u32,
+                    r.height as u32,
+                )
+            })
+            .collect();
+        multiply(pixmap, coverage.mask.data(), &parts);
+        ClipResult::Applied
     }
 
     /// The coverage of `clip` for a whole layer of `size` (see
@@ -328,16 +298,6 @@ impl Rasterizer<'_> {
             None,
         );
     }
-}
-
-/// Where a layer is in the region of a raster of parts.
-enum Part {
-    /// All of it is inside the region's bounds (or there is no region).
-    Whole,
-    /// None of it.
-    Outside,
-    /// This part of it (layer px).
-    Inside(IntRect),
 }
 
 /// The rectangle as a tiny-skia path, or `None` if it is empty.

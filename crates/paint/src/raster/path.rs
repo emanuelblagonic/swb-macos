@@ -341,14 +341,8 @@ impl Rasterizer<'_> {
     /// The matrix from list coordinates through `m` to target device px.
     pub(super) fn device_matrix(&self, m: &Matrix) -> Matrix {
         let s = self.params.scale;
-        let to_device = Matrix::new(
-            s,
-            0.0,
-            0.0,
-            s,
-            (self.translation.x - self.params.scroll.x) * s,
-            (self.translation.y - self.params.scroll.y) * s - self.offset_y,
-        );
+        let origin = self.to_device_point(Point::default());
+        let to_device = Matrix::new(s, 0.0, 0.0, s, origin.x, origin.y);
         to_device.multiply(m)
     }
 

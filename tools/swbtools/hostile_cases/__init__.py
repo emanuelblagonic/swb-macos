@@ -95,6 +95,7 @@ MODULES = (
     "editing_commands",
     "css_nesting",
     "aspect_ratio",
+    "scroll_shift",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")
