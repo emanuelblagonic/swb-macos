@@ -932,7 +932,7 @@ main):
    `clean.rs`, `web/src/editing/data_transfer.rs`, `idl/clipboard.idl`,
    the parts of `swb/src/gui/mod.rs` that are not macOS's), 0d6be9d4
    (`clean.rs`), c830ee81 (the compositions).
-7. Exit: first the exit-test helpers move into the shared guards
+7. Exit (done, results below): first the exit-test helpers move into the shared guards
    (backlog), then the scores against the base, the hostile set,
    `crates/automation/tests/m27_exit.rs`, the maintenance (CLAUDE.md),
    then the owner's review.
@@ -1056,6 +1056,26 @@ main):
   (linear in the paragraph's text) with a hostile case, a cap of 1,024
   types in a `DataTransfer`. No input method was available on Xvfb: the
   `Ime` path has no window test.
+
+### M27 exit: results (2026-12-29)
+
+- Measured at f8377da9 (`out/m27/exit/`): the 14 page fixtures equal the
+  base (the M26 exit); the 17 JavaScript fixtures equal or higher but for
+  two that vary at the base too: js-senko-rts is bimodal (pixels about
+  0.75 or about 0.998; 4 of 6 runs low at the base 4ca064b1, 6 of 9 at
+  f8377da9; backlog) and js-super-on-and-off-road within its known
+  spread; the hostile set passes in the default (979 cases: 935 ok, the
+  known failure `nest-div-100000`, 43 skipped), media (42) and WebGL (10)
+  builds.
+- Maintenance (the commit before the exit test): two read-only reviews,
+  cleanups that change no behaviour, `just snapshot` byte equal (418
+  files); the rest in the backlog ("(M27 maintenance)").
+- The exit test `crates/automation/tests/m27_exit.rs` records the
+  verdicts of the 7 works items: items 1 and 7 met, the others met with
+  listed departures. It pins the 15 probe files of M27 (1,950 cases), the
+  departure tables, the 34 hostile cases of the 5 new hostile files, the
+  backlog lines and the scores. The exit-test helpers of M24 to M26 are
+  shared now (`crates/engine/tests/common/exit_guards.rs`).
 
 ## M28: CSS and rendering (planned)
 
@@ -5986,11 +6006,6 @@ findings to the area where they belong.
   scale would make the scores comparable. (M24 step 1c) Since step 4b swb
   asks for Chromium's candidates at the boundary: `compare bbc --scale
   1.5` pixels 0.9347 to 0.8764 from the missing files. (M24 step 4b)
-- Tests: the exit-test helpers `claims`, `cover_problems`, `check_probe`,
-  `Files` and `backlog_items` exist in three copies (`m24_exit.rs`,
-  `m25_exit.rs`, `m26_exit.rs`). Move them into
-  `crates/engine/tests/common/exit_guards.rs` before the M27 exit test.
-  (M26 step 9)
 - The probe tool has no `url` key for a case: a case on a live page
   navigates from a local page with an `eval` step. (M20 step 1)
 - Tests: `common/probe_rows.rs` `pixels_row` rounds the corner of an area
@@ -6539,8 +6554,9 @@ findings to the area where they belong.
     in the M19 step 5b check; passed alone 3 of 3; M27 step 2 in `just
     check` while two agents built, 3 of 3 alone; M27 step 3 the same, 10 of
     10 alone: it fails only beside the other test binaries; M27 step 5 the
-    same, 3 of 3 alone; M27 step 6 the same, 3 of 3 alone. It failed in 4
-    of the 5 full checks of M27 and once before: since step 2 the 28
+    same, 3 of 3 alone; M27 step 6 the same, 3 of 3 alone; M27 step 7 the
+    same, 3 of 3 alone. It failed in 5 of the 7 full checks of M27 and once
+    before: since step 2 the 28
     WebSocket tests with real sockets run in the same test binary (not
     verified as the cause); the test asserts the bytes of three cache
     blocks after a close at 200,000 bytes, and a wait for the third block
@@ -6641,6 +6657,14 @@ findings to the area where they belong.
 - `compare --js` of Ars Technica varies from run to run, at the base too
   (pixels 0.9901 or 0.9891, one extra element); cause not looked for. (M9
   feature 12b2)
+- `compare --js senko-rts` is bimodal: pixels about 0.75 or about 0.998
+  from run to run, the geometry the same. At the final code of M27 (f8377da9)
+  6 of 9 runs were low; at the M27 base 4ca064b1, measured with the base's
+  binary, 4 of 6 were low; the single run of the M26 exit was high. Cause
+  not looked for. Also from run to run:
+  `js-super-on-and-off-road` pixels 0.9853 to 0.9858 (its known spread
+  0.9852 to 0.9868, M25) and `js-ars-technica` pixels 0.9980 to 0.9990 (one
+  extra element or none). (M27 exit)
 - `compare --js osm-zagreb` sometimes gives an empty map under load
   (geometry 0.8082, pixels 0.4974, 23 of 25 tile images missing; otherwise
   1.0000 and 0.9982): once in step 8a (the `webgl` build of 240a8f48,

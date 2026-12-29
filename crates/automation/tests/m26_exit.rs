@@ -59,25 +59,7 @@
 
 mod common;
 
-/// A test that a map names: the file and the function.
-type Named = (&'static str, &'static str);
-
-/// The cases of a probe file that one cover serves: a name, or `*`
-/// for all that no earlier part claims. The first part that fits claims a case.
-struct Part {
-    cases: &'static str,
-    count: usize,
-    tests: &'static [Named],
-}
-
-/// A probe file that an item owns: Chromium's answer file (`""`: the test holds the values), the
-/// number of its distinct cases and its parts.
-struct Probe {
-    file: &'static str,
-    answers: &'static str,
-    count: usize,
-    parts: &'static [Part],
-}
+use common::exit_guards::Named;
 
 // The test files that many parts name.
 const SET_KEYWORDS: &str = "crates/engine/tests/computed_set_keywords.rs";
@@ -1142,9 +1124,10 @@ mod item10_exit {
 
 mod probes {
     use super::{
-        BITMAPS, BUILT_INS, CONTROLS, EFFECTS, FONT_FACES, OBSOLETE, Part, Probe, SET_KEYWORDS,
-        TEXT_PATHS, VIEW, XHR_DOCUMENTS, XML_DOCUMENTS, XML_PARSER, XPATH,
+        BITMAPS, BUILT_INS, CONTROLS, EFFECTS, FONT_FACES, OBSOLETE, SET_KEYWORDS, TEXT_PATHS,
+        VIEW, XHR_DOCUMENTS, XML_DOCUMENTS, XML_PARSER, XPATH,
     };
+    use crate::common::exit_guards::{Answer, How::Tests, Part, Probe};
 
     /// One case of a probe that one test runs.
     macro_rules! case {
@@ -1152,7 +1135,8 @@ mod probes {
             Part {
                 cases: $case,
                 count: 1,
-                tests: &[($file, $test)],
+                answer: Answer::Probe,
+                how: Tests(&[($file, $test)]),
             }
         };
     }
@@ -1577,10 +1561,11 @@ mod probes {
         parts: &[Part {
             cases: "*",
             count: 26,
-            tests: &[(
+            answer: Answer::Probe,
+            how: Tests(&[(
                 TEXT_PATHS,
                 "canvas_text_and_path_probe_cases_match_chromium_within_the_bounds",
-            )],
+            )]),
         }],
     };
 
@@ -1593,10 +1578,11 @@ mod probes {
         parts: &[Part {
             cases: "*",
             count: 11,
-            tests: &[(
+            answer: Answer::Probe,
+            how: Tests(&[(
                 EFFECTS,
                 "canvas_text_and_path_probe_cases_match_chromium_within_the_bounds",
-            )],
+            )]),
         }],
     };
 
@@ -1608,7 +1594,8 @@ mod probes {
         parts: &[Part {
             cases: "*",
             count: 16,
-            tests: &[(BITMAPS, "bitmap_and_svg_probe_cases_match_chromium")],
+            answer: Answer::Probe,
+            how: Tests(&[(BITMAPS, "bitmap_and_svg_probe_cases_match_chromium")]),
         }],
     };
 
@@ -1717,18 +1704,19 @@ const BACKLOG: &[(&str, &str, &str)] = &[
 mod guards {
     //! The guards of the file (the module docs of the file).
 
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
 
     use serde_json::Value;
 
     use super::{
-        BACKLOG, Named, Part, Probe, item1_set_keywords as i1, item2_reflected_members as i2,
-        item3_xml as i3, item4_xpath as i4, item5_fonts as i5, item6_custom_elements_forms as i6,
+        BACKLOG, Named, item1_set_keywords as i1, item2_reflected_members as i2, item3_xml as i3,
+        item4_xpath as i4, item5_fonts as i5, item6_custom_elements_forms as i6,
         item7_roots_and_view as i7, item8_canvas_text_paths as i8,
         item9_canvas_effects_exports as i9, item10_exit as i10, probes,
     };
     use crate::common::exit_guards::{
-        check_hostile_files, hostile_functions, probe_cases, read, table_entries, test_problem,
+        Files, How, backlog_items, check_hostile_files, check_probe, hostile_functions, read,
+        table_entries, test_problem,
     };
     use crate::common::repo_root;
 
@@ -1779,8 +1767,10 @@ mod guards {
         }
         for (item, probe) in probes::ALL.iter().chain(probes::EXTENDED) {
             for part in probe.parts {
-                for (file, name) in part.tests {
-                    test_problem(item, file, name, false, &mut problems);
+                if let How::Tests(tests) = part.how {
+                    for (file, name) in tests {
+                        test_problem(item, file, name, false, &mut problems);
+                    }
                 }
             }
         }
@@ -1790,116 +1780,6 @@ mod guards {
             }
         }
         assert!(problems.is_empty(), "{}", problems.join("\n"));
-    }
-
-    /// The parsed JSON files that the guards read, by path.
-    #[derive(Default)]
-    struct Files(BTreeMap<&'static str, Value>);
-
-    impl Files {
-        fn get(&mut self, file: &'static str) -> &Value {
-            self.0.entry(file).or_insert_with(|| {
-                // The probe tool writes `NaN` and `Infinity` for values that JSON lacks.
-                let text = read(file)
-                    .replace("-Infinity", "null")
-                    .replace("Infinity", "null")
-                    .replace("NaN", "null");
-                serde_json::from_str(&text).expect("answers are JSON")
-            })
-        }
-    }
-
-    /// Whether the part `cases` claims the case `name`.
-    fn claims(cases: &str, name: &str) -> bool {
-        cases == "*" || cases == name
-    }
-
-    /// The problems of the cover of the case `name` by `part`.
-    fn cover_problems(label: &str, probe: &Probe, name: &str, part: &Part, out: &mut Vec<String>) {
-        let short = probe.file.trim_start_matches("tools/probes/");
-        let data = format!(
-            "data/{}",
-            probe.answers.rsplit('/').next().unwrap_or(probe.answers)
-        );
-        assert!(!part.tests.is_empty(), "{name}");
-        for (test, _) in part.tests {
-            let source = read(test);
-            if !source.contains(probe.file) && !source.contains(short) {
-                out.push(format!("{label}: {test} does not name the file"));
-            }
-            if !probe.answers.is_empty()
-                && !source.contains(&data)
-                && !source.contains(probe.answers)
-            {
-                out.push(format!("{label}: {test} does not read {data}"));
-            }
-        }
-    }
-
-    /// Checks one probe: the count, the claim of every case by one part, the counts of the parts,
-    /// the answers, the cover, and that the answer file holds exactly the cases of the probe.
-    fn check_probe(label: &str, probe: &Probe, problems: &mut Vec<String>, files: &mut Files) {
-        let mut names = probe_cases(probe.file);
-        names.sort_unstable();
-        names.dedup();
-        let label = format!("{label} {}", probe.file);
-        if names.len() != probe.count {
-            problems.push(format!(
-                "{label} has {} cases, the exit test expects {}: update it",
-                names.len(),
-                probe.count
-            ));
-        }
-        let answers = if probe.answers.is_empty() {
-            Vec::new()
-        } else {
-            files.get(probe.answers)["cases"]
-                .as_array()
-                .expect("answers have cases")
-                .clone()
-        };
-        let mut claimed: BTreeMap<&str, usize> = BTreeMap::new();
-        for name in &names {
-            let Some(part) = probe.parts.iter().find(|p| claims(p.cases, name)) else {
-                problems.push(format!("{label}: {name} belongs to no part"));
-                continue;
-            };
-            *claimed.entry(part.cases).or_default() += 1;
-            if !probe.answers.is_empty() {
-                match answers.iter().find(|a| a["name"] == name.as_str()) {
-                    None => problems.push(format!("{label}: {name} has no answer")),
-                    Some(a) if a["results"].as_array().is_none_or(Vec::is_empty) => {
-                        problems.push(format!("{label}: {name}: the answer has no rows"));
-                    }
-                    Some(_) => {}
-                }
-            }
-            cover_problems(&label, probe, name, part, problems);
-        }
-        for part in probe.parts {
-            let got = claimed.get(part.cases).copied().unwrap_or(0);
-            if got != part.count {
-                problems.push(format!(
-                    "{label}: the part {} claims {got} cases, the map says {}",
-                    part.cases, part.count
-                ));
-            }
-        }
-        if probe.answers.is_empty() {
-            return;
-        }
-        let in_file: BTreeSet<String> = answers
-            .iter()
-            .map(|a| a["name"].as_str().unwrap_or_default().to_owned())
-            .collect();
-        let mine: BTreeSet<String> = names.iter().cloned().collect();
-        if in_file != mine {
-            problems.push(format!(
-                "{label}: {} and the probe differ: {:?}",
-                probe.answers,
-                in_file.symmetric_difference(&mine).collect::<Vec<_>>()
-            ));
-        }
     }
 
     /// Every case of the M26 probe files has the count of its map, Chromium's answer, and a test,
@@ -2034,29 +1914,6 @@ mod guards {
                 "{file} does not assert {rows} rows of departures()"
             );
         }
-    }
-
-    /// The items of `docs/roadmap.md` under "## Backlog" (a line that starts with `- ` opens one),
-    /// each with its white space collapsed to one space.
-    fn backlog_items() -> Vec<String> {
-        let roadmap = read("docs/roadmap.md");
-        let start = roadmap
-            .find("\n## Backlog")
-            .expect("the roadmap has a backlog");
-        let mut items: Vec<String> = Vec::new();
-        for line in roadmap[start..].lines() {
-            if line.starts_with("- ") {
-                items.push(String::new());
-            }
-            if let Some(item) = items.last_mut() {
-                item.push(' ');
-                item.push_str(line.trim());
-            }
-        }
-        items
-            .iter()
-            .map(|i| i.split_whitespace().collect::<Vec<_>>().join(" "))
-            .collect()
     }
 
     /// Each departure that a map gives to the backlog has its item there (an item starts with the

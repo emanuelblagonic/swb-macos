@@ -423,8 +423,9 @@ fn the_order_of_events() {
     });
 }
 
-/// Focus and the selection (measured in Chromium 148): each script gives
-/// the focused element and the selection.
+/// Focus and the selection (the cases of `tools/probes/editing-focus.json`,
+/// measured in Chromium 148): each script gives the focused element and the
+/// selection.
 #[test]
 fn focus_and_the_selection() {
     let cases = [

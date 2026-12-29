@@ -60,37 +60,7 @@
 
 mod common;
 
-/// A test that a map names: the file and the function.
-type Named = (&'static str, &'static str);
-
-/// What runs the cases of a part.
-#[derive(Clone, Copy)]
-enum How {
-    /// The `family!` calls of this test file on the probe constant of this name: every case of the
-    /// part must start with a prefix of one of them.
-    Family(&'static str, &'static str),
-    /// These tests (each file names the probe file and the answer file).
-    Tests(&'static [Named]),
-    /// No test; the reason, which starts with `backlog:` or `tool:`.
-    Gap(&'static str),
-}
-
-/// The cases of a probe file that one cover serves: a name, a prefix that ends with `-`, or `*`
-/// for all that no earlier part claims. The first part that fits claims a case.
-struct Part {
-    cases: &'static str,
-    count: usize,
-    how: How,
-}
-
-/// A probe file that an item owns: Chromium's answer file, the number of its distinct cases and
-/// its parts.
-struct Probe {
-    file: &'static str,
-    answers: &'static str,
-    count: usize,
-    parts: &'static [Part],
-}
+use common::exit_guards::Named;
 
 // The test files that many parts name.
 const REFERRER: &str = "crates/automation/tests/referrer_probe.rs";
@@ -869,10 +839,11 @@ mod item8_exit {
 // ----- The probe files -----
 
 mod probes {
-    use super::{
-        BLOB_SYNC, ENGINE_STREAMS,
+    use super::{BLOB_SYNC, ENGINE_STREAMS, REFERRER, SCRIPT_IFACES, TIMING};
+    use crate::common::exit_guards::{
+        Answer,
         How::{Family, Gap, Tests},
-        Part, Probe, REFERRER, SCRIPT_IFACES, TIMING,
+        Part, Probe,
     };
 
     /// The files of M25 (`git diff --name-status f8b88997 HEAD -- tools/probes`, added files).
@@ -901,6 +872,7 @@ mod probes {
         parts: &[
             Part {
                 cases: "referrer-nav-area-noreferrer",
+                answer: Answer::Probe,
                 count: 1,
                 how: Gap(
                     "backlog: swb has no image maps: a click on an `area` does nothing (`SKIPPED` of `referrer_probe.rs`)",
@@ -908,6 +880,7 @@ mod probes {
             },
             Part {
                 cases: "referrer-nav-area",
+                answer: Answer::Probe,
                 count: 1,
                 how: Gap(
                     "backlog: swb has no image maps: a click on an `area` does nothing (`SKIPPED` of `referrer_probe.rs`)",
@@ -915,6 +888,7 @@ mod probes {
             },
             Part {
                 cases: "*",
+                answer: Answer::Probe,
                 count: 237,
                 how: Family(REFERRER, "PROBE"),
             },
@@ -928,6 +902,7 @@ mod probes {
         count: 9,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 9,
             how: Family(BLOB_SYNC, "SYNC"),
         }],
@@ -941,6 +916,7 @@ mod probes {
         count: 13,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 13,
             how: Family(BLOB_SYNC, "BLOB"),
         }],
@@ -953,6 +929,7 @@ mod probes {
         count: 3,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 3,
             how: Tests(&[(SCRIPT_IFACES, "probe_cases_match_chromium")]),
         }],
@@ -967,6 +944,7 @@ mod probes {
         count: 7,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 7,
             how: Tests(&[(ENGINE_STREAMS, "the_probe_cases_match_chromium")]),
         }],
@@ -980,6 +958,7 @@ mod probes {
         count: 53,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 53,
             how: Family(TIMING, "PROBE"),
         }],
@@ -992,6 +971,7 @@ mod probes {
         count: 1,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 1,
             how: Tests(&[(
                 "crates/engine/tests/computed_initial.rs",
@@ -1007,6 +987,7 @@ mod probes {
         count: 7,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 7,
             how: Tests(&[(
                 "crates/engine/tests/exif_orientation.rs",
@@ -1022,6 +1003,7 @@ mod probes {
         count: 4,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 4,
             how: Tests(&[(
                 "crates/engine/tests/css_conic_gradient.rs",
@@ -1037,6 +1019,7 @@ mod probes {
         count: 1,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 1,
             how: Tests(&[(
                 "crates/engine/tests/css_conic_gradient.rs",
@@ -1052,6 +1035,7 @@ mod probes {
         count: 1,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 1,
             how: Tests(&[(
                 "crates/engine/tests/img_radius_clip.rs",
@@ -1067,6 +1051,7 @@ mod probes {
         count: 18,
         parts: &[Part {
             cases: "*",
+            answer: Answer::Probe,
             count: 18,
             how: Tests(&[(
                 "crates/engine/tests/static_position_align.rs",
@@ -1155,17 +1140,18 @@ const BACKLOG: &[(&str, &str, &str)] = &[
 mod guards {
     //! The guards of the file (the module docs of the file).
 
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
 
     use serde_json::Value;
 
     use super::{
-        BACKLOG, How, Named, Part, Probe, item1_network as i1, item2_blob as i2,
-        item3_interfaces as i3, item4_fast_path as i4, item5_style_images as i5,
-        item6_raster as i6, item7_media as i7, item8_exit as i8, probes,
+        BACKLOG, Named, item1_network as i1, item2_blob as i2, item3_interfaces as i3,
+        item4_fast_path as i4, item5_style_images as i5, item6_raster as i6, item7_media as i7,
+        item8_exit as i8, probes,
     };
     use crate::common::exit_guards::{
-        check_hostile_files, defines, hostile_functions, read, table_entries,
+        Files, How, backlog_items, check_hostile_files, check_probe, hostile_functions, read,
+        table_entries, test_problem,
     };
     use crate::common::repo_root;
 
@@ -1195,44 +1181,6 @@ mod guards {
         ]
     }
 
-    /// The `family!` calls of a test file: (the probe constant, the prefixes) of each, and the
-    /// names of the tests. The probe tests of the automation crate make their tests with the macro
-    /// `family!(name, PROBE, check, "prefix", ...)`.
-    fn families(source: &str) -> Vec<(String, String, Vec<String>)> {
-        let squashed: String = source.split_whitespace().collect();
-        let mut out = Vec::new();
-        for call in squashed.split("family!(").skip(1) {
-            let body = call.split(");").next().unwrap_or_default();
-            let args: Vec<&str> = body.split(',').collect();
-            let [name, probe, _check, prefixes @ ..] = args.as_slice() else {
-                continue;
-            };
-            let prefixes = prefixes
-                .iter()
-                .map(|p| p.trim_matches('"').to_owned())
-                .filter(|p| !p.is_empty())
-                .collect();
-            out.push(((*name).to_owned(), (*probe).to_owned(), prefixes));
-        }
-        out
-    }
-
-    /// Whether `file` defines the test `name`: a `#[test]` function, a `def`, or a test that a
-    /// macro of the probe tests makes (`family!(name, ...)`, `every_case_has_chromium_values!`).
-    fn test_problem(item: &str, file: &str, name: &str, out: &mut Vec<String>) {
-        match std::fs::read_to_string(repo_root().join(file)) {
-            Ok(source) => {
-                let by_macro = families(&source).iter().any(|(n, ..)| n == name)
-                    || (name == "every_case_has_chromium_values"
-                        && source.contains("every_case_has_chromium_values!("));
-                if !defines(file, &source, name, false) && !by_macro {
-                    out.push(format!("{item}: {file} has no test or case {name}"));
-                }
-            }
-            Err(e) => out.push(format!("{item}: {file}: {e}")),
-        }
-    }
-
     /// Each test that a map or a probe part names is defined in its file as a test, and each file
     /// exists.
     #[test]
@@ -1240,7 +1188,7 @@ mod guards {
         let mut problems = Vec::new();
         for (item, tests, files) in all() {
             for (file, name) in tests {
-                test_problem(item, file, name, &mut problems);
+                test_problem(item, file, name, false, &mut problems);
             }
             for file in files {
                 if !repo_root().join(file).is_file() {
@@ -1252,7 +1200,7 @@ mod guards {
             for part in probe.parts {
                 if let How::Tests(tests) = part.how {
                     for (file, name) in tests {
-                        test_problem(item, file, name, &mut problems);
+                        test_problem(item, file, name, false, &mut problems);
                     }
                 }
             }
@@ -1265,140 +1213,6 @@ mod guards {
             }
         }
         assert!(problems.is_empty(), "{}", problems.join("\n"));
-    }
-
-    /// The parsed JSON files that the guards read, by path.
-    #[derive(Default)]
-    struct Files(BTreeMap<&'static str, Value>);
-
-    impl Files {
-        fn get(&mut self, file: &'static str) -> &Value {
-            self.0.entry(file).or_insert_with(|| {
-                // The probe tool writes `NaN` and `Infinity` for values that JSON lacks.
-                let text = read(file)
-                    .replace("-Infinity", "null")
-                    .replace("Infinity", "null")
-                    .replace("NaN", "null");
-                serde_json::from_str(&text).expect("answers are JSON")
-            })
-        }
-    }
-
-    /// Whether the part `cases` claims the case `name`.
-    fn claims(cases: &str, name: &str) -> bool {
-        match cases {
-            "*" => true,
-            prefix if prefix.ends_with('-') => name.starts_with(prefix),
-            exact => name == exact,
-        }
-    }
-
-    /// The problems of the cover of the case `name` by `part`.
-    fn cover_problems(label: &str, probe: &Probe, name: &str, part: &Part, out: &mut Vec<String>) {
-        let short = probe.file.trim_start_matches("tools/probes/");
-        let data = format!(
-            "data/{}",
-            probe.answers.rsplit('/').next().unwrap_or(probe.answers)
-        );
-        match part.how {
-            How::Gap(reason) => {
-                if !reason.starts_with("backlog:") && !reason.starts_with("tool:") {
-                    out.push(format!("{label}: {name}: the reason has no kind: {reason}"));
-                }
-            }
-            How::Tests(tests) => {
-                assert!(!tests.is_empty(), "{name}");
-                for (test, _) in tests {
-                    let source = read(test);
-                    if !source.contains(probe.file) && !source.contains(short) {
-                        out.push(format!("{label}: {test} does not name the file"));
-                    }
-                    if !source.contains(&data) && !source.contains(probe.answers) {
-                        out.push(format!("{label}: {test} does not read {data}"));
-                    }
-                }
-            }
-            How::Family(test, ident) => {
-                let source = read(test);
-                if !source.contains(probe.file) {
-                    out.push(format!("{label}: {test} does not name the file"));
-                }
-                if !source.contains(probe.answers) {
-                    out.push(format!("{label}: {test} does not name {}", probe.answers));
-                }
-                let fits = families(&source).iter().any(|(_, p, prefixes)| {
-                    p == ident && prefixes.iter().any(|x| name.starts_with(x))
-                });
-                if !fits {
-                    out.push(format!(
-                        "{label}: {name} fits no prefix of a `family!` on {ident} in {test}"
-                    ));
-                }
-            }
-        }
-    }
-
-    /// Checks one probe: the count, the claim of every case by one part, the counts of the parts,
-    /// the answers, the cover, and that the answer file holds exactly the cases of the probe.
-    fn check_probe(label: &str, probe: &Probe, problems: &mut Vec<String>, files: &mut Files) {
-        let probe_file: Value = serde_json::from_str(&read(probe.file)).expect("a probe is JSON");
-        let mut names: Vec<String> = probe_file["cases"]
-            .as_array()
-            .expect("a probe file has cases")
-            .iter()
-            .map(|c| c["name"].as_str().expect("a case has a name").to_owned())
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        let label = format!("{label} {}", probe.file);
-        if names.len() != probe.count {
-            problems.push(format!(
-                "{label} has {} cases, the exit test expects {}: update it",
-                names.len(),
-                probe.count
-            ));
-        }
-        let answers = files.get(probe.answers)["cases"]
-            .as_array()
-            .expect("answers have cases")
-            .clone();
-        let mut claimed: BTreeMap<&str, usize> = BTreeMap::new();
-        for name in &names {
-            let Some(part) = probe.parts.iter().find(|p| claims(p.cases, name)) else {
-                problems.push(format!("{label}: {name} belongs to no part"));
-                continue;
-            };
-            *claimed.entry(part.cases).or_default() += 1;
-            match answers.iter().find(|a| a["name"] == name.as_str()) {
-                None => problems.push(format!("{label}: {name} has no answer")),
-                Some(a) if a["results"].as_array().is_none_or(Vec::is_empty) => {
-                    problems.push(format!("{label}: {name}: the answer has no rows"));
-                }
-                Some(_) => {}
-            }
-            cover_problems(&label, probe, name, part, problems);
-        }
-        for part in probe.parts {
-            let got = claimed.get(part.cases).copied().unwrap_or(0);
-            if got != part.count {
-                problems.push(format!(
-                    "{label}: the part {} claims {got} cases, the map says {}",
-                    part.cases, part.count
-                ));
-            }
-        }
-        let in_file: BTreeSet<String> = answers
-            .iter()
-            .map(|a| a["name"].as_str().unwrap_or_default().to_owned())
-            .collect();
-        let mine: BTreeSet<String> = names.iter().cloned().collect();
-        if in_file != mine {
-            problems.push(format!(
-                "{label}: {} and the probe differ: {:?}",
-                probe.answers,
-                in_file.symmetric_difference(&mine).collect::<Vec<_>>()
-            ));
-        }
     }
 
     /// Every case of the M25 probe files has the count of its map, Chromium's answer, and a test
@@ -1472,29 +1286,6 @@ mod guards {
             radius.contains("const CURVE_POINTS: usize = 12;") && !radius.contains("DEPARTURES"),
             "item 5: img_radius_clip.rs changed"
         );
-    }
-
-    /// The items of `docs/roadmap.md` under "## Backlog" (a line that starts with `- ` opens one),
-    /// each with its white space collapsed to one space.
-    fn backlog_items() -> Vec<String> {
-        let roadmap = read("docs/roadmap.md");
-        let start = roadmap
-            .find("\n## Backlog")
-            .expect("the roadmap has a backlog");
-        let mut items: Vec<String> = Vec::new();
-        for line in roadmap[start..].lines() {
-            if line.starts_with("- ") {
-                items.push(String::new());
-            }
-            if let Some(item) = items.last_mut() {
-                item.push(' ');
-                item.push_str(line.trim());
-            }
-        }
-        items
-            .iter()
-            .map(|i| i.split_whitespace().collect::<Vec<_>>().join(" "))
-            .collect()
     }
 
     /// Each departure that a map gives to the backlog has its item there (an item starts with the

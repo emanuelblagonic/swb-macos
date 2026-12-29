@@ -4,6 +4,47 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-29: M27 exit test; M27 done
+
+- `m27_exit.rs`: the verdicts of the 7 works items with their maps and
+  six guards (tests, 1,950 probe cases in 15 files, departure tables,
+  backlog lines, 34 hostile cases, scores). The helpers that the exit
+  tests of M24 to M26 each copied are shared now; the three tests check
+  at least what they checked.
+- M27 added `WebSocket`, `EventSource` and `BroadcastChannel` (ADR 0072)
+  and editable content with `execCommand`, `Selection.modify()`, the
+  clipboard and compositions (ADR 0073), from the fork's commits
+  9c082ed4 and 7fc3005c, every value measured again in Chromium 148.
+- Decisions for the owner's review (each taken as recommended inside its
+  step):
+  1. The keys of Linux only; the fork's macOS keys are not taken. The
+     fork's editing cases were measured again with Ctrl for the word keys.
+  2. The fork's socket limits stay (64 sockets per page, 128 per
+     process), with Linux's limit of 1024 open files as the reason.
+  3. `BroadcastChannel` reaches the documents and workers of one page,
+     not other pages (swb has one page per window); a broadcast that the
+     budget cannot copy to every receiver goes to none.
+  4. Departures: `permessage-deflate` (swb offers none); an event stream
+     with a charset other than UTF-8 fails, as in Chromium; a closed
+     `EventSource` keeps its TCP connection until the server sends or
+     closes (backlog: the loader cannot wake a blocking read);
+     `caret-color` is not done (backlog); a `DataTransfer` holds at most
+     1,024 types (Chromium has no cap); 69 + 67 + 30 + 8 + 55 editing
+     rows, each with what Chromium does and what swb does.
+  5. Costs that a page controls: one `indent` costs time linear in the
+     nesting depth, so a loop that nests 10,000 levels takes 14 s (the
+     script time limit stops it); a motion step costs time linear in the
+     text of its paragraph; the nodes of deleted inserts stay in the
+     arena (no collection, limit 1,048,576 nodes).
+  6. The page has a clipboard of its own (in memory); the window gives it
+     the system's. The input method of the window has no window test:
+     Xvfb has none. The owner can try typing, Ctrl+B, undo, copy and
+     paste in a `contenteditable` page, and an input method, in the GUI.
+  7. js-senko-rts is bimodal at the base too (backlog). The net media
+     cache test failed in 5 of the 7 full checks of M27 (passes alone;
+     the WebSocket tests in its binary are the suspected cause); the
+     backlog item names the fix of the test.
+
 ## 2026-12-29: M27 maintenance and the exit measurements
 
 - Exit measurements at f8377da9 on a quiet machine (`out/m27/exit/`): the
