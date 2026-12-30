@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-30: the memory of removed nodes comes back
+
+- A node that left the document and that nothing reaches gives its memory back (ADR 0196). Before, an arena only grew, and after
+  1,048,576 nodes ever made a page could make no more. A page that replaces 200 rows 800 times now stays at 77 MB; before it
+  took 452 MB.
+- The id of a node has a generation. An id that a table forgot to drop is harmless then: it names nothing. The dangerous mistake is
+  the other one, a node that goes although something still needs it. So the engine can search in every turn of the event loop
+  (`SWB_RECLAIM_STRESS=1`), and its own tests run that way.
+- The mutation, resize and intersection observers no longer hold themselves. They live as long as what they observe, so a
+  cycle of an observer, its callback and a removed tree goes too.
+- The strict run found what the review and the ordinary tests had missed: the page forgot the element under the pointer when a script
+  removed it, so the next `mouseover` did not come.
+- The review found eight faults. Four are the same thought: a new node in an old slot is not what `NodeId::from_index` names, and
+  an order of ids is not an order of creation. The others: the file input whose panel is open, the undo of a removed editor, the
+  ids of a document that a script made, and an arena that was full before it searched.
+- One of the new hostile pages, almost as many nodes as an arena holds, lost its scripts although there was room for them: after a search
+  the page waited too long for the next one. Now three quarters of the room are enough for a search.
+- 8,772 tests pass on macOS, and 3,453 of the engine, the bindings and whole pages with a search in every turn. One more failed in the
+  full check (`module_graph_probe_cases_match_chromium`), load-sensitive and known (roadmap, "Load-sensitive tests"). The simulated check
+  for Linux found an unused field of the number, date and color fields.
+- Next: a faster JavaScript engine (docs/macos-port.md, "Next steps").
+
 ## 2026-12-30: number, date and color fields
 
 - The fields for numbers, dates, times and colors are no longer text fields on macOS (ADR 0195): a number has arrows, a date has

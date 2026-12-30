@@ -152,7 +152,7 @@ impl NodeRef {
         Some(NodeRef {
             object,
             document: node_document(word),
-            node: NodeId::from_index(word as u32 as usize)?,
+            node: NodeId::from_bits(word as u32)?,
         })
     }
 
@@ -192,7 +192,7 @@ pub fn node_data(node: NodeId) -> HostData {
 
 /// The host data of the wrapper of a node of the document `document`.
 pub fn node_data_in(document: u32, node: NodeId) -> HostData {
-    HostData::Word((u64::from(document) << DOCUMENT_SHIFT) | node.index() as u64)
+    HostData::Word(word_of(document, node))
 }
 
 /// The document key in a wrapper's host data word.
@@ -202,15 +202,12 @@ pub(crate) fn node_document(word: u64) -> u32 {
 
 /// The word of a node of the document `document`.
 pub(crate) fn word_of(document: u32, node: NodeId) -> u64 {
-    (u64::from(document) << DOCUMENT_SHIFT) | node.index() as u64
+    (u64::from(document) << DOCUMENT_SHIFT) | u64::from(node.bits())
 }
 
 /// The document and the node of a word.
 pub(crate) fn word_parts(word: u64) -> Option<(u32, NodeId)> {
-    Some((
-        node_document(word),
-        NodeId::from_index(word as u32 as usize)?,
-    ))
+    Some((node_document(word), NodeId::from_bits(word as u32)?))
 }
 
 /// The node of a wrapper's host data, without a look at its document. A
@@ -219,7 +216,7 @@ pub(crate) fn word_parts(word: u64) -> Option<(u32, NodeId)> {
 /// wrapper, use [`node_here`].
 pub fn node_of(data: HostData) -> Option<NodeId> {
     match data {
-        HostData::Word(word) => NodeId::from_index(word as u32 as usize),
+        HostData::Word(word) => NodeId::from_bits(word as u32),
         HostData::Generic(_) => None,
     }
 }

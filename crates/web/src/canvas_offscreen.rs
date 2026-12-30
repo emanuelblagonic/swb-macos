@@ -32,7 +32,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use swb_canvas::{Canvas, DocumentCanvasState, PlaceholderFrames, PlaceholderSource};
-use swb_dom::{LocalName, NodeId, QualName, ns};
+use swb_dom::{Document, LocalName, NodeId, QualName, ns};
 use swb_js::{Gc, Object, Runtime, Tracer, Value};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
@@ -120,6 +120,11 @@ impl Placeholders {
     /// placeholder: its last frame goes, and its link takes no more.
     pub(crate) fn forget(&mut self, node: NodeId) {
         self.elements.remove(&node);
+    }
+
+    /// [`Placeholders::forget`] for the nodes that left the arena.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        self.elements.retain(|node, _| dom.has(*node));
     }
 
     /// Each canvas gives its placeholder the bitmap, if it changed; the

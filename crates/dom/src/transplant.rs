@@ -4,9 +4,9 @@
 //!
 //! All walks are iterative: a script can build a tree of a million levels.
 //!
-//! A taken node stays in its arena as an empty detached comment, because a
-//! `NodeId` stays valid for the lifetime of the arena: what still holds the id
-//! reads nothing of the moved node.
+//! A taken node stays in its arena as an empty detached comment: what still
+//! holds the id reads nothing of the moved node, and the host finds the node's
+//! new place by it. It goes when nothing holds it (`reclaim.rs`).
 //!
 //! Shadow roots go with their hosts (all of them when a subtree is taken, the
 //! clonable ones in a copy: DOM "clone a node"), and the arena that gets them
@@ -174,6 +174,19 @@ impl Document {
     /// contents, out of the arena. Each taken node stays as an empty detached
     /// comment.
     pub fn take_subtree(&mut self, root: NodeId) -> Subtree {
+        self.generation += 1;
+        self.structure_generation += 1;
+        self.take_nodes(root)
+    }
+
+    /// The nodes of the subtree of `root` with all template contents and shadow roots.
+    pub(crate) fn whole_subtree(&self, root: NodeId) -> Vec<NodeId> {
+        let nodes = self.subtree_nodes(root, true, true);
+        nodes.into_iter().map(|(node, _)| node).collect()
+    }
+
+    /// [`Document::take_subtree`] without a new generation.
+    pub(crate) fn take_nodes(&mut self, root: NodeId) -> Subtree {
         let found = self.subtree_nodes(root, true, true);
         self.subtrees_taken = true;
         let mut subtree = Subtree {
@@ -193,7 +206,7 @@ impl Document {
             node.prev_sibling = None;
             node.next_sibling = None;
             node.child_count = 0;
-            node.element_child_count = 0;
+            node.elements.remove(node.elements.count() as u32);
             let data = std::mem::replace(&mut node.data, NodeData::Comment(String::new()));
             self.text_bytes = self.text_bytes.saturating_sub(data_bytes(&data));
             let cdata = self.cdata_sections.remove(&old);
@@ -215,8 +228,6 @@ impl Document {
             }
             subtree.return_values = self.forget_top_layer_nodes(&taken);
         }
-        self.generation += 1;
-        self.structure_generation += 1;
         subtree
     }
 

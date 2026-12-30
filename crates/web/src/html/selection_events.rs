@@ -70,6 +70,11 @@ pub(crate) struct SelectionEvents {
 }
 
 impl SelectionEvents {
+    /// The nodes that wait for an event.
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = NodeId> {
+        self.pending.iter().map(|(node, _)| *node)
+    }
+
     /// The controls among `pairs` (old id, new id) went to another document:
     /// their events go.
     pub(crate) fn forget(&mut self, pairs: &[(NodeId, NodeId)]) {

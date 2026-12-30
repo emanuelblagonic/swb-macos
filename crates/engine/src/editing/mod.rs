@@ -31,7 +31,9 @@ mod motion;
 mod style;
 mod undo;
 
-use swb_dom::{Boundary, NodeId};
+use std::collections::HashSet;
+
+use swb_dom::{Boundary, Document, NodeId};
 
 use cx::Typing;
 use undo::{Ends, History};
@@ -56,6 +58,25 @@ pub(crate) struct Editor {
     composition: Option<Ends>,
     /// The text that the last edit typed.
     typed: Option<Ends>,
+}
+
+impl Editor {
+    /// Adds the editing hosts, each with a node that an undo or a redo in it puts back.
+    pub(crate) fn add_links(&self, links: &mut Vec<(NodeId, NodeId)>) {
+        self.history.add_links(links);
+    }
+
+    /// Adds the nodes that the editor names.
+    pub(crate) fn add_nodes(&self, nodes: &mut HashSet<NodeId>) {
+        for (anchor, focus) in [self.composition, self.typed].into_iter().flatten() {
+            nodes.extend([anchor.node, focus.node]);
+        }
+    }
+
+    /// Forgets the editing hosts that left the arena `dom`.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        self.history.drop_gone(dom);
+    }
 }
 
 /// The place of the caret of editable content, for painting: the editing

@@ -28,6 +28,8 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
+use swb_dom::NodeId;
+
 use swb_js::{Gc, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult};
 
 use crate::generated::types::BlobCallback;
@@ -109,21 +111,21 @@ pub(crate) enum Task {
     SelectionEvents,
     /// Fire `error` at a script element whose `src` is empty or not a URL
     /// (HTML "queue an element task").
-    ScriptErrorEvent(swb_dom::NodeId),
+    ScriptErrorEvent(NodeId),
     /// The fetch of a script element's script failed at once.
-    ScriptFetchFailed(swb_dom::NodeId),
+    ScriptFetchFailed(NodeId),
     /// The module fetch of a `link rel=modulepreload` ended: fire `load` or
     /// `error` (`error` true) at the element (`scripts/preload.rs`).
     LinkEvent {
         /// The `link` element.
-        node: swb_dom::NodeId,
+        node: NodeId,
         /// True for `error`.
         error: bool,
     },
     /// The module script of an element is ready without a fetch: an inline
     /// module, or a URL that the module map already has (HTML "fetch an
     /// inline module script graph", "fetch a single module script").
-    ModuleReady(swb_dom::NodeId),
+    ModuleReady(NodeId),
     /// An `import()` of a module that the module map has gets its answer
     /// (the engine's token; `scripts/module_hooks.rs`).
     ModuleImport(u32),
@@ -157,7 +159,7 @@ pub(crate) enum Task {
     /// the serial of its toggle task.
     Toggle {
         /// The element.
-        node: swb_dom::NodeId,
+        node: NodeId,
         /// The serial; a later change of the element replaces the task.
         serial: u64,
     },
@@ -165,16 +167,64 @@ pub(crate) enum Task {
     /// the DOM manipulation task source; `html/dialog.rs`).
     DialogToggle {
         /// The dialog.
-        node: swb_dom::NodeId,
+        node: NodeId,
         /// The serial; a later change of the dialog replaces the task.
         serial: u64,
     },
     /// Fire `close` at a dialog (HTML "close the dialog", the user
     /// interaction task source; `html/dialog.rs`).
-    DialogClose(swb_dom::NodeId),
+    DialogClose(NodeId),
     /// A task of the text tracks (`text_tracks.rs`): `addtrack`, `change`,
     /// `load` of a `track` element, the start of its fetch.
     TextTrack(crate::text_tracks::TrackTask),
+}
+
+impl Task {
+    /// The node that the task names.
+    fn node(&self) -> Option<NodeId> {
+        match *self {
+            Task::ScriptErrorEvent(node)
+            | Task::ScriptFetchFailed(node)
+            | Task::LinkEvent { node, .. }
+            | Task::ModuleReady(node)
+            | Task::Toggle { node, .. }
+            | Task::DialogToggle { node, .. }
+            | Task::DialogClose(node) => Some(node),
+            Task::TextTrack(task) => task.node(),
+            #[cfg(feature = "webgl")]
+            Task::WebGlContextLost(owner) | Task::WebGlContextRestore(owner) => owner.node(),
+            // Exhaustive: a new task with a node must be in the list above.
+            Task::Timer { .. }
+            | Task::NotifyRejections
+            | Task::PerformanceObservers
+            | Task::PerformanceBufferFull
+            | Task::IntersectionObservers
+            | Task::IdleTimeout(_)
+            | Task::CanvasBlob(_)
+            | Task::FinalizationCleanup
+            | Task::AbortTimeout(_)
+            | Task::XhrTimeout(_)
+            | Task::LocalFetch(_)
+            | Task::BodyRead(_)
+            | Task::BodyPart(_)
+            | Task::IndexedDb
+            | Task::WebAssembly(_)
+            | Task::Socket(_)
+            | Task::EventSource { .. }
+            | Task::FileReader { .. }
+            | Task::ParserResume
+            | Task::FocusFixup
+            | Task::SelectionEvents
+            | Task::ModuleImport(_)
+            | Task::WorkerModuleText(_)
+            | Task::WorkerModuleReady
+            | Task::JavascriptUrl(_)
+            | Task::HashChange { .. }
+            | Task::Message
+            | Task::PortMessage(_)
+            | Task::Storage => None,
+        }
+    }
 }
 
 /// A due time in page time (milliseconds), ordered as a number.
@@ -289,6 +339,14 @@ impl TaskQueue {
         let key = (Due(due), seq);
         self.queue_of(&task).insert(key, (document, task));
         key
+    }
+
+    /// The nodes of the document `document` that the waiting tasks name.
+    pub(crate) fn nodes(&self, document: DocKey) -> impl Iterator<Item = NodeId> {
+        self.queue
+            .values()
+            .filter(move |(key, _)| *key == document)
+            .filter_map(|(_, task)| task.node())
     }
 
     /// Removes the task of `key` (a cleared timer).

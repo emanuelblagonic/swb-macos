@@ -40,6 +40,19 @@ pub(crate) struct Files {
 }
 
 impl Files {
+    /// True if a control that left the arena `dom` has files here.
+    pub(super) fn has_gone(&self, dom: &Document) -> bool {
+        self.map.keys().any(|node| !dom.has(*node))
+    }
+
+    /// Forgets the controls that left the arena `dom`.
+    pub(super) fn drop_gone(&mut self, dom: &Document) {
+        let gone: Vec<NodeId> = self.map.keys().filter(|n| !dom.has(**n)).copied().collect();
+        for node in gone {
+            self.remove(node);
+        }
+    }
+
     /// The control `node` has no files any more.
     fn remove(&mut self, node: NodeId) {
         let Some((_, files)) = self.map.remove(&node) else {

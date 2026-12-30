@@ -97,10 +97,13 @@ impl GenericData for ResultData {
     }
 
     fn trace(&self, tracer: &mut Tracer<'_>) {
-        if let Answer::Nodes(nodes) = &self.answer {
+        if let Answer::Nodes(nodes) = &self.answer
+            && let Some((document, _)) = b::word_parts(self.word)
+        {
             for node in nodes {
-                if let Found::Attr(object) = node {
-                    tracer.object(*object);
+                match node {
+                    Found::Node(node) => tracer.note_word(b::word_of(document, *node)),
+                    Found::Attr(object) => tracer.object(*object),
                 }
             }
         }

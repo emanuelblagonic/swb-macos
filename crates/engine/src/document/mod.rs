@@ -67,6 +67,7 @@ pub(crate) mod pointer_capture;
 pub(crate) mod pointer_lock;
 pub(crate) mod preload;
 mod queries;
+pub(crate) mod reclaim;
 mod resolved;
 mod resource_entries;
 #[cfg(debug_assertions)]
@@ -618,6 +619,8 @@ pub struct DocumentState {
     /// The scrolls that move over some frames, and the `scrollend` events
     /// that wait (`scroll_animation.rs`, `scrolling.rs`).
     pub(crate) scroll_animations: crate::scroll_animation::ScrollAnimations,
+    /// When the document last looked for nodes that nothing reaches (`reclaim.rs`).
+    pub(crate) reclaim: reclaim::ReclaimState,
     /// The time of the rendering update that runs now (set by the page
     /// while it runs the steps of an update): a smooth scroll that a script
     /// starts in an animation frame callback starts at this time.
@@ -776,6 +779,7 @@ impl DocumentState {
             svg_geometry: None,
             scrolled: Vec::new(),
             scroll_animations: crate::scroll_animation::ScrollAnimations::default(),
+            reclaim: reclaim::ReclaimState::default(),
             frame_time: None,
             lent_fonts: init.fonts,
             drained: None,
@@ -1724,6 +1728,22 @@ impl swb_web::EngineHost for DocumentState {
         self.animations.get_mut().searched();
     }
 
+    fn animation_targets(&mut self) -> Vec<(u64, NodeId)> {
+        self.animations.get_mut().targets_of_scripts()
+    }
+
+    fn nodes_in_use(&mut self, nodes: &mut std::collections::HashSet<NodeId>) {
+        self.add_nodes_in_use(nodes);
+    }
+
+    fn node_links(&mut self, links: &mut Vec<(NodeId, NodeId)>) {
+        self.add_node_links(links);
+    }
+
+    fn free_nodes(&mut self, trees: &[swb_dom::DetachedTree]) {
+        self.free_detached(trees);
+    }
+
     fn forget_animation_targets(&mut self, root: NodeId) {
         DocumentState::forget_animation_targets(self, root);
     }
@@ -2082,7 +2102,7 @@ impl DocumentState {
     /// The source of a retired document costs nothing more: the nodes that it
     /// holds, for the page's budget.
     pub(crate) fn node_count(&self) -> usize {
-        self.dom.len()
+        self.dom.node_count()
     }
 
     /// One step of the parser (the script runtime calls it through
@@ -2097,7 +2117,7 @@ impl DocumentState {
         self.process_changes();
         // A frame document's parser stops at the room that the page's budget
         // has left (ADR 0031 section 11).
-        let nodes_before = self.dom.len();
+        let nodes_before = self.dom.node_count();
         if let Some(room) = &self.node_room {
             self.dom
                 .set_max_nodes(nodes_before.saturating_add(room.get()));
@@ -2106,7 +2126,7 @@ impl DocumentState {
         let step = parser.resume(&mut self.dom);
         self.timings.parse += started.elapsed();
         if let Some(room) = &self.node_room {
-            let added = self.dom.len().saturating_sub(nodes_before);
+            let added = self.dom.node_count().saturating_sub(nodes_before);
             room.set(room.get().saturating_sub(added));
             // An iframe srcdoc document is never in quirks mode (HTML "the
             // initial insertion mode").

@@ -67,9 +67,9 @@ mod select;
 pub(crate) mod source;
 mod step;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use swb_dom::NodeId;
+use swb_dom::{Document, NodeId};
 use swb_net::Url;
 use swb_web::{MediaDelivery, MediaErrorInfo, MediaInfo, MediaTask};
 
@@ -746,6 +746,44 @@ impl Media {
             sources: source::Sources::default(),
             cue_watch: HashMap::new(),
         }
+    }
+
+    /// Adds the elements that play, load or have an event to come: they go on also outside
+    /// the document (HTML "Playing the media resource": an element that may still play is
+    /// not garbage).
+    pub(crate) fn add_busy(&self, nodes: &mut HashSet<NodeId>) {
+        for (&node, element) in &self.elements {
+            let loads = match element.phase {
+                Phase::Selecting | Phase::Source => true,
+                Phase::Fetching => !element.suspend_sent || element.pending(),
+                Phase::Empty | Phase::Deferred | Phase::Waiting | Phase::Failed => {
+                    element.failed_pending
+                }
+            };
+            if loads || !element.paused || element.seeking {
+                nodes.insert(node);
+            }
+        }
+        for entry in &self.events {
+            match entry {
+                Entry::Task { target, owner, .. } => nodes.extend([*target, *owner]),
+                Entry::Select { node, .. } => {
+                    nodes.insert(*node);
+                }
+                // It names a `MediaSource`; its element is in the phase `Source`.
+                Entry::Mse(_) => {}
+            }
+        }
+    }
+
+    /// Forgets the elements that left the arena `dom`: their pipelines close.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        let before = self.elements.len();
+        self.elements.retain(|node, _| dom.has(*node));
+        self.failed.retain(|node| dom.has(*node));
+        self.touched.retain(|node| dom.has(*node));
+        self.cue_watch.retain(|node, _| dom.has(*node));
+        self.resync_all |= self.elements.len() != before;
     }
 
     /// Forgets every element: the pipelines close (a document that left its

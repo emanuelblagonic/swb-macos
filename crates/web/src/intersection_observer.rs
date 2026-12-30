@@ -33,7 +33,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use swb_dom::NodeId;
+use swb_dom::{Document, NodeId};
 use swb_js::{
     Gc, GenericData, HostData, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult,
 };
@@ -47,6 +47,7 @@ use crate::generated::types::{
     IntersectionObserverInit,
 };
 use crate::host::{DomRect, ObservedBox, ObservedPosition};
+use crate::reach::Search;
 use crate::state::{WebState, engine_mut, state, state_mut};
 
 /// The most targets that all observers of a document observe.
@@ -160,10 +161,20 @@ impl IoState {
     }
 
     /// Reports the handles that the state holds.
-    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
+    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>, search: Option<&Search>) {
         for observer in self.observers.values() {
-            tracer.object(observer.object);
+            if search.is_none_or(|search| !search.holds_observer(observer.object)) {
+                tracer.object(observer.object);
+            }
         }
+    }
+
+    /// The observers without a queued entry, with their targets.
+    pub(crate) fn observers_with_targets(&self) -> Vec<(Gc<Object>, Vec<NodeId>)> {
+        let quiet = self.observers.values().filter(|o| o.queue.is_empty());
+        quiet
+            .map(|o| (o.object, o.targets.values().map(|t| t.node).collect()))
+            .collect()
     }
 
     /// The observed nodes and the roots.
@@ -172,6 +183,32 @@ impl IoState {
             let targets = observer.targets.values().map(|t| t.node);
             targets.chain(observer.config.root)
         })
+    }
+
+    /// The nodes that an observer still has something to say about: a target without a first
+    /// entry or with one that says "intersecting", and the targets of the queued entries. A
+    /// target outside the document gives one more entry at most.
+    pub(crate) fn waiting_nodes(&self) -> impl Iterator<Item = NodeId> {
+        self.observers.values().flat_map(|observer| {
+            let targets = observer.targets.values();
+            targets
+                .filter(|t| t.previous_threshold < 0 || t.previous_intersecting)
+                .map(|t| t.node)
+                .chain(observer.queue.iter().map(|entry| entry.target))
+        })
+    }
+
+    /// Ends the observations of the nodes that left the arena `dom`.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        for observer in self.observers.values_mut() {
+            let before = observer.targets.len();
+            observer.targets.retain(|_, target| dom.has(target.node));
+            observer.index.retain(|node, _| dom.has(*node));
+            self.targets = self.targets.saturating_sub(before - observer.targets.len());
+        }
+        // As `unobserve()` and `disconnect()`: an observer without targets is no root.
+        self.observers
+            .retain(|_, observer| !observer.targets.is_empty() || !observer.queue.is_empty());
     }
 
     /// True if an observer has targets.

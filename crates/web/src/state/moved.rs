@@ -137,15 +137,10 @@ pub(crate) fn move_node_state(
         if !from.scripts.elements.is_empty() {
             crate::scripts::node_moved(&from.scripts, &mut to.scripts, old, new);
         }
-        let Some(wrapper) = from.wrappers.get_mut(old.index()).and_then(Option::take) else {
+        let Some(wrapper) = from.take_wrapper(old) else {
             continue;
         };
-        if to.wrappers.len() <= new.index() {
-            to.wrappers.resize(new.index() + 1, None);
-        }
-        if let Some(slot) = to.wrappers.get_mut(new.index()) {
-            *slot = Some(wrapper);
-        }
+        to.set_wrapper(new, wrapper);
         words.push((wrapper, b::word_of(target, new)));
         with_wrapper.push((old, new));
     }

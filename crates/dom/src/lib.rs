@@ -23,6 +23,7 @@ mod microsyntax;
 mod mutation;
 mod parser;
 mod ranges;
+mod reclaim;
 mod serialize;
 mod shadow;
 mod slots;
@@ -59,6 +60,7 @@ pub use parser::{
     parse_html_bytes_with, parse_html_limited, parse_html_with,
 };
 pub use ranges::{Boundary, Contents, Flow, HOST_ID_LIMIT, LiveRange, RangePiece, SelectionState};
+pub use reclaim::DetachedTree;
 pub use serialize::{ShadowOptions, html_with_roots, inner_html, outer_html};
 pub use shadow::{
     AttachError, ShadowIncludingDescendants, ShadowRootInit, is_valid_shadow_host_name,

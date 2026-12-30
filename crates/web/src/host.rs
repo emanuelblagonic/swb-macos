@@ -10,6 +10,7 @@
 
 use crate::editing::{EditKind, EditOutcome, EditSettings, EditState, EditTarget, SelectionStep};
 use std::any::Any;
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -2523,6 +2524,29 @@ pub trait EngineHost: Any {
     /// those that no script can reach.
     fn unobserved_candidates(&mut self) -> Vec<(u64, NodeId)> {
         Vec::new()
+    }
+
+    /// The live animations of scripts that have a target, with their targets.
+    fn animation_targets(&mut self) -> Vec<(u64, NodeId)> {
+        Vec::new()
+    }
+
+    /// Adds the nodes that the engine names and needs again although they can be outside the
+    /// document: an image that loads, a media element that plays.
+    fn nodes_in_use(&mut self, nodes: &mut HashSet<NodeId>) {
+        let _ = nodes;
+    }
+
+    /// Adds pairs of nodes: as long as the first one stays, the engine needs the second one
+    /// (an editing host and what an undo in it puts back).
+    fn node_links(&mut self, links: &mut Vec<(NodeId, NodeId)>) {
+        let _ = links;
+    }
+
+    /// Frees the nodes of `trees`, which nothing reaches
+    /// ([`swb_dom::Document::free_trees`]), with everything that the engine keeps for them.
+    fn free_nodes(&mut self, trees: &[swb_dom::DetachedTree]) {
+        self.dom_mut().free_trees(trees);
     }
 
     /// The search is over: the next one waits for new animations.

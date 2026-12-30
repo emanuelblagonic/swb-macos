@@ -28,6 +28,14 @@ pub(super) struct FileChooser {
     target: Option<(FrameId, ClientId, NodeId)>,
 }
 
+impl FileChooser {
+    /// The input of `frame` that waits for its files.
+    pub(super) fn waiting_input(&self, frame: FrameId) -> Option<NodeId> {
+        let (_, _, node) = self.target.filter(|(of, ..)| *of == frame)?;
+        Some(node)
+    }
+}
+
 impl Page {
     /// Says whether the front end lets the user choose files. Off by default.
     pub fn set_chooses_files(&mut self, enabled: bool) {

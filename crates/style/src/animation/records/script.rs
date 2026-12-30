@@ -890,6 +890,15 @@ impl DocumentAnimations {
             .collect()
     }
 
+    /// The live animations of scripts with a target, with their targets.
+    pub fn targets_of_scripts(&self) -> Vec<(AnimationId, NodeId)> {
+        self.records
+            .values()
+            .filter(|record| record.scripted)
+            .filter_map(|record| Some((record.id, record.target()?.node)))
+            .collect()
+    }
+
     /// The search for unreachable animations ended: the next one comes
     /// after as many new records as are left, at most
     /// [`SEARCH_STEP`].

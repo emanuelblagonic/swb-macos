@@ -16,6 +16,7 @@ on macOS 26.4 with Rust 1.99.
 | Emoji | in color, with the sizes of Chrome |
 | Threads | each page has its own, so a slow page stops neither the window nor the other tabs (ADR 0191) |
 | Scrolling | the window moves the kept layers itself, also while a script of the page runs (ADR 0192) |
+| Memory of a page | elements that a page removed and that nothing reaches give theirs back (ADR 0196) |
 | Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |
 | Keyboard | the keys of macOS (README "Use") |
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |

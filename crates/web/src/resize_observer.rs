@@ -27,7 +27,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use swb_dom::NodeId;
+use swb_dom::{Document, NodeId};
 use swb_js::{
     Gc, GenericData, HostData, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult,
 };
@@ -39,6 +39,7 @@ use crate::generated::types::{
     ResizeObserverBoxOptions, ResizeObserverCallback, ResizeObserverOptions,
 };
 use crate::host::DomRect;
+use crate::reach::Search;
 use crate::state::{DocKey, WebState, dom, engine_mut, state, state_mut};
 
 /// The most targets that all resize observers of a document observe.
@@ -143,10 +144,24 @@ impl RoState {
     }
 
     /// Reports the handles that the state holds.
-    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
+    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>, search: Option<&Search>) {
         for observer in self.observers.values() {
-            tracer.object(observer.object);
+            if search.is_none_or(|search| !search.holds_observer(observer.object)) {
+                tracer.object(observer.object);
+            }
         }
+    }
+
+    /// The observers whose targets are all nodes of the document `document`, with these.
+    pub(crate) fn observers_in(&self, document: DocKey) -> Vec<(Gc<Object>, Vec<NodeId>)> {
+        let observers = self.observers.values();
+        observers
+            .filter_map(|o| {
+                let nodes = o.targets.values();
+                let nodes = nodes.map(|t| (t.document == document).then_some(t.node));
+                Some((o.object, nodes.collect::<Option<Vec<_>>>()?))
+            })
+            .collect()
     }
 
     /// The observed nodes of the document `document`.
@@ -156,6 +171,30 @@ impl RoState {
             .flat_map(|observer| observer.targets.values())
             .filter(move |target| target.document == document)
             .map(|target| target.node)
+    }
+
+    /// The nodes of the document `document` that an observer still has something to say about:
+    /// a target outside the document gives its size 0 once.
+    pub(crate) fn waiting_nodes(&self, document: DocKey) -> impl Iterator<Item = NodeId> {
+        self.observers
+            .values()
+            .flat_map(|observer| observer.targets.values())
+            .filter(move |target| target.document == document && target.last != Some((0.0, 0.0)))
+            .map(|target| target.node)
+    }
+
+    /// Ends the observations of the nodes of the document `document` that left its arena.
+    pub(crate) fn drop_gone(&mut self, document: DocKey, dom: &Document) {
+        let stays = |of: DocKey, node: NodeId| of != document || dom.has(node);
+        for observer in self.observers.values_mut() {
+            let before = observer.targets.len();
+            let kept = |_: &u64, target: &mut Target| stays(target.document, target.node);
+            observer.targets.retain(kept);
+            observer.index.retain(|(of, node), _| stays(*of, *node));
+            self.targets = self.targets.saturating_sub(before - observer.targets.len());
+        }
+        self.observers
+            .retain(|_, observer| !observer.targets.is_empty());
     }
 
     /// True if an observer has targets.

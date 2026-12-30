@@ -92,11 +92,13 @@ Rules:
 ## Key data structures
 
 - **DOM** (`dom`): nodes are stored in a `Vec` (the arena, type
-  `Document`) and addressed by `NodeId` (a `u32` index; `Option<NodeId>`
-  takes four bytes). Nodes link to parent, siblings and children by
-  `NodeId`, and to their node document. Nodes are never freed. This makes
+  `Document`) and addressed by `NodeId` (a `u32`: the slot and its
+  generation; `Option<NodeId>` takes four bytes). Nodes link to parent,
+  siblings and children by `NodeId`, and to their node document. This makes
   the tree easy to traverse without reference counting. It also gives a
-  stable handle for the automation API and for JavaScript. The parser
+  stable handle for the automation API and for JavaScript. A detached tree
+  that no script reaches and that the engine does not need is freed between
+  two tasks; an id of a freed node never names another node (ADR 0196). The parser
   limits the tree depth to 512 (as Blink does), because later stages
   recurse over the tree. ADR 0028 section 3 adds what scripts need:
   - *More documents in one arena:* document and fragment nodes besides

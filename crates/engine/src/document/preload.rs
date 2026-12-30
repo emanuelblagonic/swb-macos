@@ -32,7 +32,7 @@
 //!
 //! <https://html.spec.whatwg.org/multipage/links.html#link-type-preload>
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Weak};
 
 use swb_dom::{ElementData, NodeId, is_html_whitespace};
@@ -132,6 +132,17 @@ pub(crate) struct Preloads {
 }
 
 impl Preloads {
+    /// Adds the links whose event is to come.
+    pub(super) fn add_waiting(&self, nodes: &mut HashSet<NodeId>) {
+        nodes.extend(self.waiting.values().flatten().copied());
+        nodes.extend(self.prefetches.iter().map(|(.., node)| *node));
+    }
+
+    /// Forgets the links that left the arena `dom`.
+    pub(super) fn drop_gone(&mut self, dom: &swb_dom::Document) {
+        self.links.retain(|node, _| dom.has(*node));
+    }
+
     /// The requests in flight. They are in the document's requests too and do
     /// not delay the `load` event.
     pub(crate) fn in_flight(&self) -> usize {

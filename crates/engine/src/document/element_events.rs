@@ -32,7 +32,7 @@
 //! Chromium after a microtask); a change of the viewport that selects
 //! another source does not fire `load` again.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use swb_dom::NodeId;
 use swb_web::ImageInfo;
@@ -101,6 +101,26 @@ impl Default for ElementEvents {
 }
 
 impl ElementEvents {
+    /// Adds the elements whose event is to come.
+    pub(super) fn add_waiting(&self, nodes: &mut HashSet<NodeId>) {
+        let pending = self.watches.iter();
+        nodes.extend(
+            pending
+                .filter(|(_, watch)| watch.state == WatchState::Pending)
+                .map(|(node, _)| *node),
+        );
+        nodes.extend(self.queue.iter().map(|(node, _)| *node));
+    }
+
+    /// Forgets the elements that left the arena `dom`.
+    pub(super) fn drop_gone(&mut self, dom: &swb_dom::Document) {
+        self.watches.retain(|node, _| dom.has(*node));
+        self.waiting.retain(|_, waiting| {
+            waiting.retain(|(node, _)| dom.has(*node));
+            !waiting.is_empty()
+        });
+    }
+
     /// True if events wait for delivery.
     pub(crate) fn has_queued(&self) -> bool {
         !self.queue.is_empty()

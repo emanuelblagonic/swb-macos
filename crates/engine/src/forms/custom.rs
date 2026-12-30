@@ -33,6 +33,21 @@ struct Values {
     bytes: usize,
 }
 
+impl CustomControls {
+    /// Forgets the elements that left the arena `dom`.
+    pub(super) fn drop_gone(&mut self, dom: &Document) {
+        self.owners.retain(|node, _| dom.has(*node));
+        let gone = |node: &&NodeId| !dom.has(**node);
+        let gone: Vec<NodeId> = self.values.map.keys().filter(gone).copied().collect();
+        if !gone.is_empty() {
+            let values = Rc::make_mut(&mut self.values);
+            for node in gone {
+                values.remove(node);
+            }
+        }
+    }
+}
+
 impl Values {
     fn remove(&mut self, node: NodeId) -> Option<SubmissionValue> {
         let value = self.map.remove(&node)?;

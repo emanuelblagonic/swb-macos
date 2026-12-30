@@ -308,7 +308,7 @@ axis-aligned (`rotate(1e-9)` fills whole pixels in Chromium).
   works.
 - The save stack holds 262,144 states; further `save()` calls are counted
   and change nothing, and their `restore()` calls pop nothing.
-- Canvases live as long as their document (nodes are never freed, ADR 0028
+- Canvases live as long as their document (this ended with ADR 0196; ADR 0028
   section 16); the document's budget bounds them.
 
 ### 8. The cost

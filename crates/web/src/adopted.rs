@@ -28,7 +28,7 @@
 
 use std::collections::HashMap;
 
-use swb_dom::NodeId;
+use swb_dom::{Document, NodeId};
 use swb_js::{
     ClassId, ClassSpec, Gc, HostData, NativeCall, NativeReturn, Object, PropertyKey, Runtime,
     Tracer, Value, VmError, VmResult,
@@ -37,6 +37,7 @@ use swb_style::cssom::sheet::SheetRef;
 
 use crate::bindings::{self as b, Cx};
 use crate::generated as g;
+use crate::reach::Search;
 use crate::state::{DocKey, dom, engine_mut, state, state_mut};
 
 /// The most entries of one array (ADR 0036 section 12; Chromium has no
@@ -62,13 +63,29 @@ struct Record {
 }
 
 impl AdoptedArrays {
-    /// Reports the arrays to the collector.
-    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
-        for record in self.records.values() {
-            tracer.object(record.proxy);
-            tracer.object(record.target);
-            tracer.object(record.handler);
+    /// Reports the arrays to the collector, without those of the shadow roots that a
+    /// search for unreachable trees holds back.
+    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>, search: Option<&Search>) {
+        for (scope, record) in &self.records {
+            if search.is_none_or(|search| !search.holds_back(*scope)) {
+                for object in [record.proxy, record.target, record.handler] {
+                    tracer.object(object);
+                }
+            }
         }
+    }
+
+    /// The objects of the arrays, with their scopes.
+    pub(crate) fn objects(&self) -> impl Iterator<Item = (NodeId, Gc<Object>)> {
+        self.records.iter().flat_map(|(scope, record)| {
+            let objects = [record.proxy, record.target, record.handler];
+            objects.into_iter().map(|object| (*scope, object))
+        })
+    }
+
+    /// Drops the arrays of the shadow roots that left the arena.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        self.records.retain(|scope, _| dom.has(*scope));
     }
 
     /// The array of the shadow root `old` goes to the document `to` with the

@@ -16,6 +16,8 @@
 //! The outcome of the checks is stored with the request; the update settles
 //! the promise and fires the events in the order of the calls.
 
+use std::collections::HashSet;
+
 use swb_dom::NodeId;
 use swb_layout::Point;
 use swb_web::{PointerLockCall, PointerLockRejection};
@@ -90,6 +92,17 @@ pub(crate) struct PointerLockWork {
 }
 
 impl PointerLockWork {
+    /// Adds the locked element and those of the waiting calls.
+    pub(super) fn add_nodes(&self, nodes: &mut HashSet<NodeId>) {
+        nodes.extend(self.element);
+        nodes.extend(self.awaiting.map(|(_, element)| element));
+        for job in &self.pending {
+            if let Job::Request { element, .. } = job {
+                nodes.insert(*element);
+            }
+        }
+    }
+
     /// Tells the document what the host does with a request.
     pub(crate) fn set_host(&mut self, host: PointerLockHost) {
         self.host = host;

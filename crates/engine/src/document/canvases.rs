@@ -84,6 +84,11 @@ impl Canvases {
         self.by_node.remove(&node);
     }
 
+    /// [`Canvases::forget`] for the elements that left the arena `dom`.
+    pub(crate) fn drop_gone(&mut self, dom: &swb_dom::Document) {
+        self.by_node.retain(|node, _| dom.has(*node));
+    }
+
     /// The budgets that the document's canvases share.
     pub(crate) fn budget(&self) -> DocumentCanvasState {
         self.budget.clone()

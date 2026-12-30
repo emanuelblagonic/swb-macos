@@ -200,6 +200,15 @@ enum CompositionPlace {
     Host(NodeId),
 }
 
+impl Composition {
+    /// The control or the host.
+    pub(super) fn node(&self) -> NodeId {
+        match self.place {
+            CompositionPlace::Control(node) | CompositionPlace::Host(node) => node,
+        }
+    }
+}
+
 impl Page {
     /// The editing host whose content the keyboard edits: it contains the
     /// selection and has the focus (or the focused element is in it, or the

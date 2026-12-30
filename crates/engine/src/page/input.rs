@@ -149,6 +149,31 @@ pub(super) struct InputState {
 }
 
 impl InputState {
+    /// Adds the nodes that the state names (ADR 0196).
+    pub(super) fn add_nodes(&self, nodes: &mut Vec<NodeId>) {
+        nodes.extend(
+            [
+                self.focus_start,
+                self.last_press,
+                self.over,
+                self.capture,
+                self.space_down,
+                self.slider.as_ref().map(super::range::SliderPress::node),
+                self.down.as_ref().map(|down| down.target),
+                self.composition
+                    .as_ref()
+                    .map(super::editing::Composition::node),
+            ]
+            .into_iter()
+            .flatten(),
+        );
+        if let Some(press) = &self.press {
+            let anchor = press.anchor.map(|anchor| anchor.node);
+            nodes.extend([press.target, anchor, press.control].into_iter().flatten());
+        }
+        nodes.extend(&self.scroll_order);
+    }
+
     /// The state for a new document: only the pointer position stays.
     pub(super) fn for_new_document(&self) -> InputState {
         InputState {

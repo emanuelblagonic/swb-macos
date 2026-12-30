@@ -41,6 +41,7 @@ MODULES = (
     "frames",
     "storage_iterator",
     "tree_walker",
+    "removed_nodes",
     "range",
     "selection",
     "editing",

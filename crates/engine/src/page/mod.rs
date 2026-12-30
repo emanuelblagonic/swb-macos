@@ -65,6 +65,7 @@ mod pipeline;
 mod pointer_lock;
 mod popovers;
 mod range;
+mod reclaim;
 mod rendering_update;
 mod script;
 mod scroll;

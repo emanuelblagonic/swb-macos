@@ -175,6 +175,7 @@ mod pointer_capture;
 mod pointer_lock;
 mod range;
 mod reach;
+mod reclaim;
 mod resize_observer;
 mod runtime;
 mod scripts;

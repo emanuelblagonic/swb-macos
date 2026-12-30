@@ -1078,6 +1078,11 @@ impl DocumentAnimations {
         std::mem::take(&mut self.events)
     }
 
+    /// The elements of the events that wait for the next rendering update.
+    pub fn nodes_of_events(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.events.iter().map(|event| event.owner.node)
+    }
+
     /// True if events wait for the next rendering update.
     pub fn has_events(&self) -> bool {
         !self.events.is_empty()

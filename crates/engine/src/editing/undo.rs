@@ -70,6 +70,22 @@ pub(crate) struct History {
 }
 
 impl History {
+    /// Adds the editing hosts, each with a node that undo or redo needs.
+    pub(crate) fn add_links(&self, links: &mut Vec<(NodeId, NodeId)>) {
+        let units = self.undo.iter().map(|(unit, _)| unit).chain(&self.redo);
+        for unit in units {
+            let nodes = unit.ops.iter().flat_map(Op::nodes);
+            links.extend(nodes.map(|node| (unit.host, node)));
+        }
+    }
+
+    /// Drops the units of the hosts that left the arena `dom`.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        self.undo.retain(|(unit, _)| dom.has(unit.host));
+        self.redo.retain(|unit| dom.has(unit.host));
+        self.bytes = self.undo.iter().map(|(_, size)| size).sum();
+    }
+
     /// Notes an edit that began with the selection `began`. It joins the last
     /// unit if it goes on from there.
     pub(crate) fn push(&mut self, unit: Unit, began: Ends) {

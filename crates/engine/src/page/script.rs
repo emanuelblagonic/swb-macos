@@ -1071,6 +1071,7 @@ impl Page {
         if !changed {
             changed |= self.run_idle();
         }
+        self.reclaim_nodes(!changed);
         self.network_turn.spent = false;
         Pump {
             changed,

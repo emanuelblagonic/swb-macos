@@ -24,6 +24,12 @@ pub(super) struct SliderPress {
     grab: f32,
 }
 
+impl SliderPress {
+    pub(super) fn node(&self) -> NodeId {
+        self.node
+    }
+}
+
 /// Where a slider is in the viewport.
 struct Track {
     /// The start of the content box: its right edge in a right-to-left slider.

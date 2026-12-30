@@ -9474,6 +9474,23 @@ IDL.
   limit of waiting faces); each expects its `m26 fonts` line in the log. A
   page of a file cannot `fetch`: the cases that need the font decode it from base64.
 
+### The memory of removed nodes (ADR 0196, on the macOS port)
+
+- `crates/engine/tests/node_memory.rs`: a page makes 1.5 times as many nodes as an arena holds; about 30 ways to come back
+  to a removed tree (the table `HELD`: a variable, an item of a static list, a range, an iterator, an observer that watches
+  something else, an event to come, an undo) each keep it, and without them it goes; a `WeakRef` to it is empty then;
+  cycles through listeners and observers go; a new node in an old slot has nothing of the old node; the texts count too.
+- Unit tests in `crates/dom/src/reclaim.rs` (ids and generations, trees with shadow roots and templates, documents of
+  scripts, the counts) and in `crates/engine/src/document/reclaim.rs` (when a search is due).
+- `SWB_RECLAIM_STRESS=1` (builds with debug assertions): each turn of the event loop searches for unreachable nodes and
+  frees them. Run the tests of `swb-engine` and `swb-web` with it after a change that lets a table name nodes: a table
+  that does not say so in `nodes_in_use`, `held_nodes` or `Page::nodes_named_in` shows as a lost event or a wrong answer.
+  Two tests can fail in such a run because each turn is slower, not because a node went: `slow_replay.rs`
+  `after_and_count_choose_the_late_requests` and `probe_net.rs` `module_graph_probe_cases_match_chromium` (the order of two
+  answers from different threads).
+- The hostile pages of `tools/swbtools/hostile_cases/removed_nodes.py`: more nodes than an arena has slots, 300,000 detached trees that
+  a script keeps, cycles through observers, deep chains and 2,000 documents, a page that is almost full, removed editors with an undo.
+
 ## Python tools: development
 
 - Package: `tools/swbtools/`. Tests: `tools/tests/`. Run `just tools-check`

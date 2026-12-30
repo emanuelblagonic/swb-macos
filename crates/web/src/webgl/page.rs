@@ -47,6 +47,16 @@ pub(crate) enum Owner {
     Offscreen(u64),
 }
 
+impl Owner {
+    /// The canvas element.
+    pub(crate) fn node(self) -> Option<NodeId> {
+        match self {
+            Owner::Element(node) => Some(node),
+            Owner::Offscreen(_) => None,
+        }
+    }
+}
+
 /// The place of the context of an `OffscreenCanvas` in the page's table.
 /// It lives in the data of the context object, so the place ends when the
 /// object is collected.

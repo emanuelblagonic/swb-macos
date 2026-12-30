@@ -102,6 +102,17 @@ pub(crate) struct WheelNotches {
     pub(crate) time: f64,
 }
 
+impl Scrollers {
+    /// Forgets the elements that left the arena `dom`.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        self.offsets.retain(|node, _| dom.has(*node));
+        self.boxes.retain(|node, _| dom.has(*node));
+        self.transformed.retain(|node| dom.has(*node));
+        self.snapped.retain(|node, _| dom.has(*node));
+        self.wheel_notches.retain(|node, _| dom.has(*node));
+    }
+}
+
 impl Default for Scrollers {
     fn default() -> Self {
         Self {

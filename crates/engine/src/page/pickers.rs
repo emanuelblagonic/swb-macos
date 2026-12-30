@@ -81,6 +81,17 @@ pub(super) struct Pickers {
 
 type Target = (FrameId, ClientId, NodeId);
 
+impl Pickers {
+    /// The fields of `frame` that wait for an answer.
+    pub(super) fn waiting_fields(&self, frame: FrameId) -> impl Iterator<Item = NodeId> + '_ {
+        let shown = self.shown.as_ref().map(|shown| &shown.target);
+        let targets = self.asked.iter().chain(shown);
+        targets
+            .filter(move |(of, ..)| *of == frame)
+            .map(|(_, _, node)| *node)
+    }
+}
+
 /// A panel that the front end shows.
 #[derive(Clone, Copy, Debug)]
 struct Shown {

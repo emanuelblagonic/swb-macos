@@ -391,6 +391,20 @@ pub(crate) struct Forms {
 }
 
 impl Forms {
+    /// Forgets the controls that left the arena `dom`. The states of the others stay valid.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        self.controls.retain(|node, _| dom.has(*node));
+        self.containers.retain(|node| dom.has(*node));
+        self.option_select
+            .retain(|option, select| dom.has(*option) && dom.has(*select));
+        if self.files.has_gone(dom) {
+            Rc::make_mut(&mut self.files).drop_gone(dom);
+        }
+        self.custom.drop_gone(dom);
+    }
+}
+
+impl Forms {
     /// The controls of `doc` with their default state.
     #[cfg(test)]
     pub(crate) fn new(doc: &Document) -> Forms {

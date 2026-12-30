@@ -496,6 +496,64 @@ impl Registry {
         any
     }
 
+    /// The observers without a record whose registrations are all on nodes of the document
+    /// `document`, with these nodes.
+    pub(crate) fn observers_in(&self, document: u32) -> Vec<(u32, Vec<NodeId>)> {
+        let quiet = self.entries.iter().filter(|(_, e)| e.records.is_empty());
+        quiet
+            .filter_map(|(id, entry)| {
+                let places = entry.nodes.iter().chain(&entry.transient_nodes);
+                let nodes = places.map(|place| (place.key == document).then_some(place.node));
+                Some((*id, nodes.collect::<Option<Vec<_>>>()?))
+            })
+            .collect()
+    }
+
+    /// Adds the nodes of the document `document` that the waiting records name.
+    pub(crate) fn waiting_nodes(&self, document: u32, nodes: &mut HashSet<NodeId>) {
+        let records = self.entries.values().flat_map(|entry| &entry.records);
+        for record in records.filter(|record| record.document == document) {
+            nodes.insert(record.target);
+            nodes.extend(record.added.iter().chain(&record.removed));
+            nodes.extend(record.previous_sibling.iter().chain(&record.next_sibling));
+        }
+    }
+
+    /// Ends the registrations of the nodes of the document `document` that left its arena
+    /// `dom`. Returns the observers that have none left; they are gone.
+    pub(crate) fn drop_gone(&mut self, document: u32, dom: &Document) -> Vec<u32> {
+        let gone = |place: &&Place| place.key == document && !dom.has(place.node);
+        let gone: Vec<Place> = self.nodes.keys().filter(gone).copied().collect();
+        let mut touched = BTreeSet::new();
+        for place in gone {
+            for registration in self.nodes.remove(&place).into_iter().flatten() {
+                touched.insert(registration.observer);
+                let transient = registration.source.is_some();
+                self.transients -= usize::from(transient);
+                if let Some(entry) = self.entries.get_mut(&registration.observer) {
+                    let nodes = if transient {
+                        &mut entry.transient_nodes
+                    } else {
+                        &mut entry.nodes
+                    };
+                    nodes.remove(&place);
+                }
+            }
+        }
+        let is_empty = |observer: &u32| {
+            self.entries.get(observer).is_some_and(|entry| {
+                entry.nodes.is_empty()
+                    && entry.transient_nodes.is_empty()
+                    && entry.records.is_empty()
+            })
+        };
+        let ended: Vec<u32> = touched.into_iter().filter(is_empty).collect();
+        for &observer in &ended {
+            self.disconnect(observer);
+        }
+        ended
+    }
+
     /// Regular registrations moved (`sources`: the observer and the place before,
     /// and the place now): the transient registrations of those observers name
     /// the new places. One walk over each observer's transients, so the cost

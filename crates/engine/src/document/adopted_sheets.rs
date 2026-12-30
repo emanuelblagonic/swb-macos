@@ -45,6 +45,11 @@ struct RootSheets {
 }
 
 impl AdoptedSheets {
+    /// Forgets the shadow roots that left the arena `dom`.
+    pub(super) fn drop_gone(&mut self, dom: &Document) {
+        self.roots.retain(|root, _| dom.has(*root));
+    }
+
     /// The list of `scope` for a change by the bindings: the document's, or
     /// the list of a shadow root whose node document is the document (an
     /// empty one if the root moved since the last write). `None` for

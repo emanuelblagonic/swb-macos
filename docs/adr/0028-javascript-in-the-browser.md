@@ -277,19 +277,11 @@ Changes in `dom`:
   documents (adoption) changes that field only. The engine renders only
   the tree of `NodeId::DOCUMENT`.
 
-**Node lifetime.** Nodes stay immortal in M8: a node lives until its
-document's arena is dropped (section 2: with the document). Wrappers are
-strong (section 4). So no cycle between the DOM and the heap can be
-collected too early, and none needs to be collected within a document.
-The cost is memory for nodes that a script detaches and drops; on the
-surveyed pages it is small (the most that scripts add to one page is
-16,500 elements). Limits stop hostile growth (section 16). A page that
-rebuilds its DOM for hours reaches the limit; node reclamation is later
-work: `NodeId` gets a generation, the wrapper map becomes a weak table
-(ADR 0026 section 8), wrappers of attached nodes stay roots, a live
-wrapper of a detached node keeps its whole detached tree alive, and
-detached trees without live wrappers or engine references are freed
-after a collection.
+**Node lifetime.** A node lives while it is in the document, while a script
+can reach a node of its tree, or while the engine still works for it; then its
+memory comes back (ADR 0196, which replaces what stood here: nodes were
+immortal in M8). Wrappers are strong (section 4), so no cycle between the DOM
+and the heap is collected too early. Limits stop hostile growth (section 16).
 
 **Strings.** The DOM stores UTF-8. A JavaScript string with an unpaired
 surrogate becomes U+FFFD when it enters the DOM (a deviation for

@@ -10,9 +10,8 @@
 //! document key and a node id in the object's data, followed through
 //! [`state::settled`] when it is read.
 //!
-//! **Lifetime.** The object holds its filter (traced). The wrappers of the nodes live
-//! as long as their document (ADR 0031 section 5), so the root and the current
-//! node need no tracing and there is nothing to free.
+//! **Lifetime.** The object holds its filter (traced). It names the root and the
+//! current node for the collector, which holds their trees (ADR 0196).
 //!
 //! **Documents.** The walker is in the realm of the document that
 //! `createTreeWalker` was called on and walks the tree of the node it is at:

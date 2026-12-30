@@ -254,6 +254,11 @@ the `swb` executable sets the size of the main thread's stack (16 MiB), and
 
 ### dom
 
+A `nodeId` stays valid as long as its node exists. A node that left the document and that
+no script can reach goes after some time ([ADR 0196](adr/0196-memory-of-removed-nodes.md));
+its id is then an unknown node, and never names another one. Clients do not compare ids or
+derive an order from them.
+
 | Method | Parameters | Result |
 |--------|------------|--------|
 | `dom.querySelectorAll` | `selector` | `{"nodeIds": [...]}` in tree order (as `querySelectorAll`). Selectors with a pseudo-element match nothing. |

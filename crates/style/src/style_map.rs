@@ -273,6 +273,13 @@ impl StyleMap {
         self.container_readers.remove(&node);
     }
 
+    /// Removes what the map has for `node`, which leaves the arena: another node takes its
+    /// place in the table.
+    pub fn forget(&mut self, node: NodeId) {
+        self.clear_element(node);
+        self.root_uses.remove(&node);
+    }
+
     /// Removes the pseudo-element styles of `node`.
     pub(crate) fn remove_pseudos(&mut self, node: NodeId) {
         self.pseudos.remove(&node);

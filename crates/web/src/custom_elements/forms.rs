@@ -50,8 +50,11 @@ struct DocumentForms {
     /// Every element that was upgraded to a form-associated custom element
     /// in this document, connected or not. Elements that stopped being
     /// controls stay until [`is_control`] filters them. A change in a tree
-    /// outside the document asks these, not the nodes of the subtree.
-    all: HashSet<NodeId>,
+    /// outside the document asks these, not the nodes of the subtree. With
+    /// the number of the upgrade: the order of the callbacks (the ids do not
+    /// tell it, because a new node can take the slot of an old one).
+    all: HashMap<NodeId, u64>,
+    upgrades: u64,
 }
 
 /// What a change of the children concerns ([`Reactions::form_scan`]).
@@ -80,7 +83,35 @@ fn hash(value: &str) -> u64 {
     hasher.finish()
 }
 
+impl FormElements {
+    /// Drops the nodes of the document `key` that left its arena `dom`.
+    pub(super) fn drop_gone(&mut self, key: DocKey, dom: &Document) {
+        let Some(forms) = self.documents.get_mut(&key) else {
+            return;
+        };
+        forms.told.retain(|node, _| dom.has(*node));
+        forms.all.retain(|node, _| dom.has(*node));
+        let gone = |node: &&NodeId| !dom.has(**node);
+        let gone: Vec<NodeId> = forms.names.keys().filter(gone).copied().collect();
+        for node in gone {
+            forms.set_name(node, None);
+        }
+    }
+}
+
 impl DocumentForms {
+    /// `node` became a form-associated custom element.
+    fn upgraded(&mut self, node: NodeId) {
+        self.upgrades += 1;
+        self.all.insert(node, self.upgrades);
+    }
+
+    /// Puts `nodes` in the order in which they became custom elements, each once.
+    fn sort(&self, nodes: &mut Vec<NodeId>) {
+        nodes.sort_by_cached_key(|node| (self.all.get(node).copied(), *node));
+        nodes.dedup();
+    }
+
     /// Follows the `form` attribute of `node` and whether it is connected.
     fn index(&mut self, doc: &Document, node: NodeId) {
         let value = doc.element(node).and_then(|e| e.attr("form"));
@@ -125,7 +156,11 @@ const MAX_BY_ANCESTORS: usize = 64;
 /// the subtree size when it holds no control: the subtrees and the ancestors
 /// of the known controls are walked in turn with a doubling budget, and the
 /// cheaper walk ends it.
-fn controls_below(doc: &Document, all: &HashSet<NodeId>, roots: &[NodeId]) -> (Vec<NodeId>, usize) {
+fn controls_below(
+    doc: &Document,
+    all: &HashMap<NodeId, u64>,
+    roots: &[NodeId],
+) -> (Vec<NodeId>, usize) {
     let mut work = 0;
     let mut budget = 64;
     loop {
@@ -164,14 +199,14 @@ fn controls_below(doc: &Document, all: &HashSet<NodeId>, roots: &[NodeId]) -> (V
 /// [`MAX_BY_ANCESTORS`] controls. Also the steps made.
 fn controls_by_ancestors(
     doc: &Document,
-    all: &HashSet<NodeId>,
+    all: &HashMap<NodeId, u64>,
     roots: &[NodeId],
     budget: usize,
 ) -> (Option<Vec<NodeId>>, usize) {
     let position: HashMap<NodeId, usize> = roots.iter().enumerate().map(|(i, &r)| (r, i)).collect();
     let mut steps = 0;
     let mut found: Vec<(usize, NodeId)> = Vec::new();
-    for &control in all {
+    for &control in all.keys() {
         if !is_control(doc, control) {
             continue;
         }
@@ -216,7 +251,7 @@ impl FormElements {
             let index: HashMap<NodeId, NodeId> = pairs.iter().copied().collect();
             let mut after = Vec::new();
             for before in pairs.iter().map(|p| p.0) {
-                if old.all.remove(&before) {
+                if old.all.remove(&before).is_some() {
                     after.extend(index.get(&before).copied());
                 }
             }
@@ -235,7 +270,9 @@ impl FormElements {
         // Also without a moved control in the tables: they can be inserted.
         let target = self.documents.entry(to).or_default();
         target.told.extend(moved);
-        target.all.extend(all);
+        for node in all {
+            target.upgraded(node);
+        }
     }
 }
 
@@ -286,8 +323,7 @@ impl Reactions {
         }
         let mut outside: Vec<NodeId> = ids.iter().flat_map(|id| forms.named(id)).collect();
         self.work += visited + nodes.len() + outside.len();
-        outside.sort_unstable();
-        outside.dedup();
+        forms.sort(&mut outside);
         let inside: HashSet<NodeId> = nodes.iter().copied().collect();
         outside.retain(|n| !inside.contains(n));
         Some(FormScan {
@@ -339,8 +375,7 @@ impl Reactions {
         };
         // The callbacks of several elements come in the order of their
         // creation.
-        nodes.sort_unstable();
-        nodes.dedup();
+        forms.sort(&mut nodes);
         self.work += nodes.len();
         self.update_forms(key, doc, &nodes)
     }
@@ -397,7 +432,7 @@ pub(super) fn upgraded(rt: &mut Runtime, place: Place) -> VmResult<()> {
         let mut reactions = state(rt)?.custom.reactions.borrow_mut();
         let documents = &mut reactions.forms.documents;
         let forms = documents.entry(place.key).or_default();
-        forms.all.insert(place.node);
+        forms.upgraded(place.node);
         forms.index(doc, place.node);
         reactions.update_forms(place.key, doc, &[place.node])
     };
@@ -461,7 +496,7 @@ mod tests {
         let node = element(doc, "x-a");
         doc.set_form_associated(node, true);
         doc.set_custom_element_state(node, CustomElementState::Custom, Some(1));
-        r.forms.documents.entry(KEY).or_default().all.insert(node);
+        r.forms.documents.entry(KEY).or_default().upgraded(node);
         node
     }
 

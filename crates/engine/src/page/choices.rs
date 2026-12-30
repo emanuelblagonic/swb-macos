@@ -62,6 +62,16 @@ pub(super) struct Choices {
 
 type Target = (FrameId, ClientId, NodeId);
 
+impl Choices {
+    /// The selects of `frame` that wait for an answer.
+    pub(super) fn waiting_selects(&self, frame: FrameId) -> impl Iterator<Item = NodeId> + '_ {
+        let targets = self.asked.iter().chain(&self.shown);
+        targets
+            .filter(move |(of, ..)| *of == frame)
+            .map(|(_, _, node)| *node)
+    }
+}
+
 impl Page {
     /// Says whether the front end shows the lists of selects. Off by default.
     pub fn set_shows_choices(&mut self, enabled: bool) {

@@ -306,6 +306,15 @@ impl SmilDocument {
         }
     }
 
+    /// Forgets the nodes that left the arena `dom`.
+    pub fn drop_gone(&mut self, dom: &Document) {
+        self.roots.retain(|node| dom.has(*node));
+        self.timelines.retain(|node, _| dom.has(*node));
+        self.pending.retain(|node| dom.has(*node));
+        self.changed.retain(|node| dom.has(*node));
+        self.values.retain(|node, _| dom.has(*node));
+    }
+
     /// Notes that SVG content was removed or that an `id` changed: the next
     /// refresh reads the animation elements again.
     pub fn note_removed(&mut self) {

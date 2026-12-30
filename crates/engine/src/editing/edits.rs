@@ -46,6 +46,17 @@ pub(crate) enum Op {
 }
 
 impl Op {
+    /// The nodes that the op needs.
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = NodeId> {
+        let (node, parent, next) = match self {
+            Op::Insert { node, parent, next } | Op::Remove { node, parent, next } => {
+                (*node, Some(*parent), *next)
+            }
+            Op::Data { node, .. } | Op::Attr { node, .. } => (*node, None, None),
+        };
+        std::iter::once(node).chain(parent).chain(next)
+    }
+
     /// The memory that the op takes, about.
     pub(crate) fn bytes(&self) -> usize {
         let text = match self {

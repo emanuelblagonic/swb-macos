@@ -395,6 +395,22 @@ impl Default for Scripts {
 }
 
 impl Scripts {
+    /// The script elements that wait for their text or for their turn.
+    pub(crate) fn waiting_nodes(&self) -> impl Iterator<Item = NodeId> {
+        let loading = self.elements.iter().filter_map(|(node, element)| {
+            (element.graph_pending || element.loaded_graph.is_some()).then_some(*node)
+        });
+        self.pending_parsing_blocking
+            .iter()
+            .chain(&self.current_script)
+            .chain(&self.deferred)
+            .chain(&self.in_order)
+            .chain(&self.asap)
+            .chain(&self.module_ready_queue)
+            .copied()
+            .chain(loading)
+    }
+
     /// The document's parse ended without the runtime (it had no script when
     /// it got its realm): `loading` if its `load` event is to come.
     pub(crate) fn adopt_complete(&mut self, loading: bool) {

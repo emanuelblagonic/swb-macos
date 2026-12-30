@@ -55,7 +55,9 @@ pub(super) enum News {
     FilesTooLarge,
     /// The user opened a select.
     Choice(ChoiceRequest),
-    /// The panel for a date or a color; `None` closes the one that is open.
+    /// The panel for a date or a color; `None` closes the one that is open. Only macOS has these
+    /// panels: elsewhere the page never asks.
+    #[cfg_attr(not(target_os = "macos"), expect(dead_code))]
     Picker(Option<PickerRequest>),
     /// A script closed the window of the page.
     Close,

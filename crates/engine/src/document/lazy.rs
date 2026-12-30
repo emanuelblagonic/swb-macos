@@ -81,6 +81,12 @@ pub(crate) struct LazyImages {
 }
 
 impl LazyImages {
+    /// Forgets the elements that left the arena `dom`.
+    pub(super) fn drop_gone(&mut self, dom: &swb_dom::Document) {
+        self.deferred.retain(|node, _| dom.has(*node));
+        self.released.retain(|node| dom.has(*node));
+    }
+
     /// True if loads wait for the viewport.
     pub(crate) fn any_deferred(&self) -> bool {
         !self.deferred.is_empty()

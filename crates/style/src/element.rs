@@ -341,7 +341,7 @@ fn editing_hosts(doc: &Document) -> Vec<bool> {
         return vec![true; doc.len()];
     }
     let mut known = vec![0_u8; doc.len()];
-    for node in (0..known.len()).filter_map(NodeId::from_index) {
+    for node in doc.node_ids() {
         editing_host_state(doc, &mut known, node);
     }
     known.into_iter().map(|k| k == 2).collect()
@@ -376,7 +376,7 @@ impl<'a> StateSet<'a> {
             Vec::new()
         };
         for (index, range) in class_ranges.iter_mut().enumerate() {
-            let Some(e) = NodeId::from_index(index).and_then(|id| doc.get(id)?.as_element()) else {
+            let Some(e) = doc.node_in_slot(index).and_then(|id| doc.element(id)) else {
                 continue;
             };
             any_editable |= e.has_attr("contenteditable");

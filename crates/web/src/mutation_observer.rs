@@ -22,16 +22,16 @@
 //!
 //! **Lifetime.** An observer lives while it has registrations: the binding
 //! state holds it strongly from `observe()` until `disconnect()`, as the
-//! registered observer lists of the nodes do in the specification (nodes
-//! and their lists live as long as the document, ADR 0028 section 3). An
+//! registered observer lists of the nodes do in the specification. When the
+//! nodes that it observes go (ADR 0196), its registrations go with them. An
 //! observer that was never observed or was disconnected is collected as
 //! soon as script drops it.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
-use swb_dom::NodeId;
+use swb_dom::{Document, NodeId};
 use swb_js::{
     Gc, GenericData, HostData, NativeCall, NativeReturn, Object, Runtime, ScriptError, Tracer,
     Value, VmError, VmResult,
@@ -41,6 +41,7 @@ use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{MutationCallback, MutationObserverInit};
 use crate::mutation_registry::{Options, Record, Registry, Shared, Sink};
+use crate::reach::Search;
 use crate::state::{Place, WebState, dom_mut, state, state_mut};
 
 /// The mutation observer state of the agent.
@@ -98,10 +99,35 @@ impl MutationState {
         self.registry.borrow_mut().move_nodes(from, to, pairs)
     }
 
+    /// Adds the nodes of the document `document` that the waiting records name.
+    pub(crate) fn waiting_nodes(&self, document: u32, nodes: &mut HashSet<NodeId>) {
+        self.registry.borrow().waiting_nodes(document, nodes);
+    }
+
+    /// The observers without a record whose registrations are all on nodes of the document
+    /// `document`, with these nodes: they live as long as one of the nodes.
+    pub(crate) fn observers_in(&self, document: u32) -> Vec<(Gc<Object>, Vec<NodeId>)> {
+        let observers = self.registry.borrow().observers_in(document);
+        observers
+            .into_iter()
+            .filter_map(|(id, nodes)| Some((*self.kept.get(&id)?, nodes)))
+            .collect()
+    }
+
+    /// Ends the registrations of the nodes of the document `document` that left its arena
+    /// `dom`. An observer without registrations is no root.
+    pub(crate) fn drop_gone(&mut self, document: u32, dom: &Document) {
+        for observer in self.registry.borrow_mut().drop_gone(document, dom) {
+            self.kept.remove(&observer);
+        }
+    }
+
     /// Reports the handles that the state holds.
-    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
+    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>, search: Option<&Search>) {
         for observer in self.kept.values() {
-            tracer.object(*observer);
+            if search.is_none_or(|search| !search.holds_observer(*observer)) {
+                tracer.object(*observer);
+            }
         }
         if let Some(function) = self.notify_fn {
             tracer.object(function);
@@ -236,7 +262,7 @@ pub(crate) fn after_request(rt: &mut Runtime) -> VmResult<()> {
     }
     // A shadow root that moved to another document has no adopted sheets
     // (ADR 0036 "5c-2 implementation notes", moves).
-    let moved = dom_mut(rt).map(swb_dom::Document::take_moved_roots);
+    let moved = dom_mut(rt).map(Document::take_moved_roots);
     if let Ok(moved) = moved
         && !moved.is_empty()
     {
@@ -297,7 +323,7 @@ pub(crate) fn jobs_cleared(rt: &mut Runtime) {
     web.mutation.queued = false;
     web.mutation.registry.borrow_mut().want_microtask();
     // The signal slots wait too: the next call queues the microtask again.
-    let signals = crate::state::dom(rt).is_ok_and(swb_dom::Document::has_slot_signals);
+    let signals = crate::state::dom(rt).is_ok_and(Document::has_slot_signals);
     if signals {
         rt.host_signal_cell().set(true);
     }

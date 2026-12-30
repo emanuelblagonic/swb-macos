@@ -209,7 +209,7 @@ impl Page {
         bytes: usize,
         max_nodes: usize,
     ) -> (Parsed, Charge) {
-        let nodes = parsed.dom.len();
+        let nodes = parsed.dom.node_count();
         if nodes < max_nodes && self.frames.fits_nodes(id, nodes) {
             return (parsed, Charge { bytes, nodes });
         }

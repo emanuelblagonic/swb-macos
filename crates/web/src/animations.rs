@@ -100,6 +100,11 @@ impl AnimationObjects {
         }
     }
 
+    /// The wrapper of the live animation `id`, if a script has seen it.
+    pub(crate) fn wrapper(&self, id: u64) -> Option<Gc<Object>> {
+        self.wrappers.get(&id).copied()
+    }
+
     /// True if a promise of an animation waits and the records changed
     /// since the last settling (`epoch` is the engine's state epoch), or
     /// wrappers of ended animations wait for their last events.
@@ -314,14 +319,20 @@ fn free_unreachable(rt: &mut Runtime) -> VmResult<()> {
         let dom = engine(rt)?.dom();
         let search = Search::new(state(rt)?, dom, &candidates, FEWEST_UNOBSERVED);
         for id in search.map_or(Ok(Vec::new()), |search| reach::run(rt, search))? {
-            let objects = &mut state_mut(rt)?.doc.animations;
-            objects.wrappers.remove(&id);
-            objects.waiting.remove(&id);
-            // Never an error for this command.
-            let _ = engine_mut(rt)?.animation_command(id, AnimationCommand::Forget);
+            forget(rt, id)?;
         }
     }
     engine_mut(rt)?.animations_searched();
+    Ok(())
+}
+
+/// Drops the animation `id`, which nothing can observe.
+pub(crate) fn forget(rt: &mut Runtime, id: u64) -> VmResult<()> {
+    let objects = &mut state_mut(rt)?.doc.animations;
+    objects.wrappers.remove(&id);
+    objects.waiting.remove(&id);
+    // Never an error for this command.
+    let _ = engine_mut(rt)?.animation_command(id, AnimationCommand::Forget);
     Ok(())
 }
 

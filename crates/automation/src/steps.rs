@@ -269,7 +269,7 @@ fn find(
         .into_iter()
         .filter(|&(_, id)| {
             !form.visible || {
-                let node = usize::try_from(id).ok().and_then(NodeId::from_index);
+                let node = u32::try_from(id).ok().and_then(NodeId::from_bits);
                 node.and_then(|n| page.with_frame(frame_id, |p| p.is_visible(n)))
                     .unwrap_or(false)
             }

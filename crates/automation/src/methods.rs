@@ -689,31 +689,31 @@ fn matching(page: &Page, params: Value) -> Result<Vec<NodeId>, RpcError> {
 }
 
 fn query_selector_all(page: &Page, params: Value) -> MethodResult {
-    let nodes: Vec<usize> = matching(page, params)?
+    let nodes: Vec<u32> = matching(page, params)?
         .into_iter()
-        .map(NodeId::index)
+        .map(NodeId::bits)
         .collect();
     Ok(json!({ "nodeIds": nodes }))
 }
 
 fn query_selector(page: &Page, params: Value) -> MethodResult {
-    let node = matching(page, params)?.first().map(|n| n.index());
+    let node = matching(page, params)?.first().map(|n| n.bits());
     Ok(json!({ "nodeId": node }))
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NodeParams {
-    node_id: usize,
+    node_id: u32,
 }
 
 /// Resolves a node ID of the current document.
-fn node(page: &Page, id: usize) -> Result<NodeId, RpcError> {
+fn node(page: &Page, id: u32) -> Result<NodeId, RpcError> {
     let doc = page
         .document()
         .ok_or_else(|| RpcError::failed("no document is loaded"))?;
-    NodeId::from_index(id)
-        .filter(|&n| doc.get(n).is_some())
+    NodeId::from_bits(id)
+        .filter(|&n| doc.has(n))
         .ok_or_else(|| RpcError::failed(format!("no node {id}")))
 }
 
@@ -748,7 +748,7 @@ fn rect_json(r: Rect) -> Value {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ScrollElementParams {
-    node_id: usize,
+    node_id: u32,
     x: f32,
     y: f32,
 }
@@ -824,7 +824,7 @@ impl From<Button> for MouseButton {
 struct MouseParams {
     x: Option<f32>,
     y: Option<f32>,
-    node_id: Option<usize>,
+    node_id: Option<u32>,
     #[serde(default)]
     button: Button,
     #[serde(default = "one")]

@@ -3531,8 +3531,7 @@ findings to the area where they belong.
   observations (Chromium keeps them); a frame that is `display: none` gives a
   `ResizeObserver` no entry of size 0; a `MutationRecord` of a frame's
   observer that the parent reads has the observer's realm (Chromium: the
-  parent's); a subtree that moves back and forth ends at the node limit,
-  because each move leaves empty detached comments. (M9 feature 12b2)
+  parent's). (M9 feature 12b2)
 - Input in frames (measured in the 12b2 review; ADR 0031): no re-entrancy
   rule for focus changes that a `blur` or `focus` listener asks for while a
   change runs (Chromium ignores them; swb fires extra events, and a loop
@@ -6471,10 +6470,7 @@ findings to the area where they belong.
   document used (`FontUnits.used`) is never pruned; a script that sets ever
   new `font-family` names grows it with the document (bounded by the
   script's work, not by a limit). (M19 maintenance)
-- Canvases live as long as their document (nodes are never freed), so a
-  page that makes canvases in a loop reaches the budget of 512 MiB, and
-  later canvases get no bitmap; Chromium collects them. A page that really
-  draws more than 2^28 pixels in one task gets nothing drawn and zeros from
+- A page that really draws more than 2^28 pixels in one task gets nothing drawn and zeros from
   `getImageData` after that point (the work budget of the fix round). The
   reset of a canvas by `width` or `height` (a new bitmap, black for
   `{alpha: false}`) is not counted in the budget. A transform whose product
@@ -6482,21 +6478,20 @@ findings to the area where they belong.
   `getTransform()` then are not measured (add a probe case). (M18
   step 2a)
 - A removed, unreachable media element keeps its `MediaSource` and track
-  buffers until the document goes (nodes are never freed), so a page that
-  makes many players in a loop fills the 512 MiB media budget. The probe
+  buffers until the document goes (an attached `MediaSource` holds its element,
+  ADR 0196), so a page that makes many players in a loop fills the 512 MiB
+  media budget. The probe
   case `eviction-after-current-time` (nine 150 MiB buffers in one page)
   cannot run in swb for the same reason. (M15 step 3a)
 - DOM: the parser can create a few nodes past the node limit (the token at
   hand finishes; at most about the list of active formatting elements). The
   public change functions are exact. (M8)
-- Immortal nodes (ADR 0028 section 3): `Document::nodes` never shrinks and
-  the node limit counts every node ever created. An `innerHTML` write of
-  `<p>x` makes 2 nodes, so about 520,000 writes reach the node limit; each
-  `DOMParser` or `createHTMLDocument` call makes 4 to 8 nodes (150,000
-  calls). A page that re-renders for hours reaches the limit; node
-  reclamation is the fix. (M8 features 3a and 6b)
-- `web`: wrappers stay alive for the document's life (ADR 0028 section 4);
-  the wrapper vector, the side table and the window name cache are not
+- Nodes that nothing reaches go between two tasks (ADR 0196), so a loop that
+  makes more than 1,048,576 nodes in one task ends with an error; Chromium
+  frees them while the loop runs. A document that `document.open()` opened and
+  no script closed keeps all its nodes (its parser names open elements).
+- `web`: the wrapper of a connected node stays for the document's life (ADR
+  0028 section 4); the wrapper vector, the side table and the window name cache are not
   counted in `heap_size`, so the heap limit does not see them (the DOM node
   limit bounds them; the hostile wrapper case reaches 366 MiB RSS). (M8)
 - Engine: a script that makes 1,048,576 inline elements needs about 2.1 GB

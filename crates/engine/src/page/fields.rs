@@ -38,6 +38,13 @@ pub(super) struct SpinPress {
     changed: bool,
 }
 
+impl SpinPress {
+    /// The field, if it is in `frame`.
+    pub(super) fn node_in(&self, frame: FrameId) -> Option<NodeId> {
+        (self.frame == frame).then_some(self.node)
+    }
+}
+
 impl Page {
     /// True if `node` is a date or time field with parts.
     pub(super) fn is_date(&self, node: NodeId) -> bool {

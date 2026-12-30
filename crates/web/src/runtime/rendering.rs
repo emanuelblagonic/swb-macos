@@ -60,6 +60,24 @@ impl ScriptRuntime {
         });
     }
 
+    // ----- Memory -----
+
+    /// Frees the nodes of the current document that left it and that no script and nothing in
+    /// the engine reaches ([`crate::EngineHost::free_nodes`]). Returns how many. The engine
+    /// calls it between two tasks, with the changes of the DOM processed.
+    pub fn reclaim_nodes(&mut self) -> usize {
+        if self.ended() {
+            return 0;
+        }
+        let freed = crate::reclaim::run(&mut self.rt).unwrap_or_else(|error| {
+            log::warn!("the search for nodes that nothing reaches failed: {error:?}");
+            0
+        });
+        // The collection can make finalization cleanups due.
+        let _ = crate::event_loop::queue_finalization_cleanup(&mut self.rt);
+        freed
+    }
+
     // ----- Observers -----
 
     /// True if an intersection or resize observer has a target: the engine

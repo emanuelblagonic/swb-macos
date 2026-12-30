@@ -284,18 +284,18 @@ pub(crate) struct DocState {
     pub(crate) host: Option<Box<dyn EngineHost>>,
     /// The nodes that went to another document, by the id that they had here:
     /// the document and the id there. A list or a mutation record that holds
-    /// the old id finds the node through it. An id does not come back into use
-    /// (a taken node stays an empty comment in the arena).
-    moved: HashMap<NodeId, (DocKey, NodeId)>,
+    /// the old id finds the node through it. A taken node stays an empty comment in the arena
+    /// while something names it.
+    pub(crate) moved: HashMap<NodeId, (DocKey, NodeId)>,
     /// True once the dispatcher (`mutation_registry::Sink`) is the document's sink.
     pub(crate) mutation_sink: bool,
     /// True once a mutation observer observes a node of the document (the sink
     /// is installed for the custom element reactions as well).
     pub(crate) observing: bool,
     /// The wrapper of each node that a script has seen, by node index.
-    wrappers: Vec<Option<Gc<Object>>>,
+    wrappers: Vec<Option<(NodeId, Gc<Object>)>>,
     /// The `[SameObject]` objects of nodes.
-    side: HashMap<(NodeId, Slot), Gc<Object>>,
+    pub(crate) side: HashMap<(NodeId, Slot), Gc<Object>>,
     /// The cache of the `name` attributes of the window's named
     /// properties (`window[name]`): the DOM generation it was built for and
     /// the first element of each name.
@@ -334,7 +334,7 @@ pub(crate) struct DocState {
     /// (`getRangeAt(0)` returns the same object until the range changes).
     pub(crate) selection_range: Option<(u32, Gc<Object>)>,
     /// The event listener lists of nodes (a node with listeners has a
-    /// wrapper; both live as long as the document).
+    /// wrapper; both live as long as the node).
     pub(crate) listeners: HashMap<NodeId, Listeners>,
     /// The event listener list of the window.
     pub(crate) window_listeners: Listeners,
@@ -484,7 +484,7 @@ pub(crate) struct DocState {
     pub(crate) custom: crate::custom_elements::Registry,
     /// The elements that scripts set as `popoverTargetElement` or
     /// `commandForElement`, by invoker and attribute (`html/popover.rs`).
-    /// Node ids do not keep nodes alive: the arena keeps every node.
+    /// They hold neither the invoker nor the target.
     pub(crate) explicit_targets: HashMap<(NodeId, crate::html::popover::Association), NodeId>,
     /// The queued `toggle` task of each popover that has one
     /// (`html/popover.rs`): a new task replaces it.
@@ -508,6 +508,9 @@ impl WebState {
 
 impl HostState for WebState {
     fn trace(&self, tracer: &mut Tracer<'_>) {
+        if self.doc.search.is_some() {
+            tracer.collect_words();
+        }
         self.glue.trace(tracer);
         for value in &self.pinned {
             tracer.value(*value);
@@ -523,7 +526,7 @@ impl HostState for WebState {
         for function in self.adopted_traps.values().flatten() {
             tracer.object(*function);
         }
-        self.mutation.trace(tracer);
+        self.mutation.trace(tracer, self.doc.search.as_ref());
         self.custom.trace(tracer);
         self.streams.trace(tracer);
         self.bodies.trace(tracer);
@@ -574,14 +577,39 @@ impl DocState {
         self.io.is_observing() || self.ro.is_observing()
     }
 
+    /// The wrapper of `node`, if a script has seen the node.
+    #[inline]
+    pub(crate) fn wrapper(&self, node: NodeId) -> Option<Gc<Object>> {
+        // A slot of the arena can hold another node after its node was freed.
+        let (of, wrapper) = (*self.wrappers.get(node.index())?)?;
+        (of == node).then_some(wrapper)
+    }
+
+    /// Keeps `wrapper` as the wrapper of `node`.
+    pub(crate) fn set_wrapper(&mut self, node: NodeId, wrapper: Gc<Object>) {
+        if self.wrappers.len() <= node.index() {
+            self.wrappers.resize(node.index() + 1, None);
+        }
+        if let Some(slot) = self.wrappers.get_mut(node.index()) {
+            *slot = Some((node, wrapper));
+        }
+    }
+
+    /// Takes the wrapper of `node`, which leaves the arena.
+    pub(crate) fn take_wrapper(&mut self, node: NodeId) -> Option<Gc<Object>> {
+        let slot = self.wrappers.get_mut(node.index())?;
+        slot.take_if(|(of, _)| *of == node)
+            .map(|(_, wrapper)| wrapper)
+    }
+
     /// The objects that stay for a node: its wrapper, its `[SameObject]`
     /// objects and its attributes.
     pub(crate) fn node_objects(&self) -> impl Iterator<Item = (NodeId, Gc<Object>)> {
-        let wrappers = self.wrappers.iter().enumerate();
+        let wrappers = self.wrappers.iter().copied().flatten();
         wrappers
-            .filter_map(|(index, wrapper)| Some((NodeId::from_index(index)?, (*wrapper)?)))
             .chain(self.side.iter().map(|((node, _), object)| (*node, *object)))
             .chain(self.attr_objects.iter().map(|(key, o)| (key.0, *o)))
+            .chain(self.adopted.objects())
     }
 
     /// The functions that stay for a node: its listeners and handlers.
@@ -603,9 +631,6 @@ impl DocState {
     /// trees without those that it holds back.
     fn trace_nodes(&self, tracer: &mut Tracer<'_>) {
         let search = self.search.as_ref();
-        if search.is_some() {
-            tracer.collect_words();
-        }
         for (node, object) in self.node_objects().chain(self.node_callbacks()) {
             if search.is_none_or(|s| !s.holds_back(node)) {
                 tracer.object(object);
@@ -664,8 +689,8 @@ impl DocState {
         }
         self.animation_frames.trace(tracer);
         self.wasm_jobs.trace(tracer);
-        self.io.trace(tracer);
-        self.ro.trace(tracer);
+        self.io.trace(tracer, self.search.as_ref());
+        self.ro.trace(tracer, self.search.as_ref());
         for list in self.media_queries.values() {
             tracer.generic(*list);
         }
@@ -679,7 +704,7 @@ impl DocState {
         self.animations.trace(tracer, self.search.as_ref());
         self.mse.trace(tracer);
         self.text_tracks.trace(tracer);
-        self.adopted.trace(tracer);
+        self.adopted.trace(tracer, self.search.as_ref());
         self.messages.trace(tracer);
         for reader in self.readers.values() {
             tracer.object(*reader);
@@ -891,7 +916,7 @@ pub(crate) fn node_moved(rt: &Runtime, node: NodeId) -> VmResult<bool> {
 
 /// The wrapper of `node` of the current document if a script has seen it.
 pub(crate) fn existing_wrapper(rt: &Runtime, node: NodeId) -> VmResult<Option<Gc<Object>>> {
-    Ok(state(rt)?.doc.wrappers.get(node.index()).copied().flatten())
+    Ok(state(rt)?.doc.wrapper(node))
 }
 
 #[allow(
@@ -906,8 +931,8 @@ fn wrap_node_in(
     class: Option<ClassId>,
 ) -> VmResult<Gc<Object>> {
     let state = state(rt)?;
-    if let Some(Some(wrapper)) = state.doc.wrappers.get(node.index()) {
-        return Ok(*wrapper);
+    if let Some(wrapper) = state.doc.wrapper(node) {
+        return Ok(wrapper);
     }
     if !state.doc.moved.is_empty() && state.doc.moved.contains_key(&node) {
         return wrap_moved(rt, node);
@@ -915,7 +940,7 @@ fn wrap_node_in(
     let realm = objects_realm(rt)?;
     let key = state.doc.key;
     let dom = dom(rt)?;
-    if dom.get(node).is_none() {
+    if !dom.has(node) {
         return Err(VmError::type_error(
             "a wrapper of a node that does not exist",
         ));
@@ -927,13 +952,7 @@ fn wrap_node_in(
         None => rt.new_host_object(realm, class, data)?,
     };
     b::glue::install_unforgeables::<WebState>(rt, realm, class, wrapper)?;
-    let doc = &mut state_mut(rt)?.doc;
-    if doc.wrappers.len() <= node.index() {
-        doc.wrappers.resize(node.index() + 1, None);
-    }
-    if let Some(slot) = doc.wrappers.get_mut(node.index()) {
-        *slot = Some(wrapper);
-    }
+    state_mut(rt)?.doc.set_wrapper(node, wrapper);
     Ok(wrapper)
 }
 

@@ -1246,6 +1246,25 @@ impl Images {
         Some((pixels.width(), pixels.height()))
     }
 
+    /// Forgets the elements that left the arena `dom`.
+    pub(crate) fn drop_gone(&mut self, dom: &swb_dom::Document) {
+        self.by_node.retain(|node, _| dom.has(*node));
+        self.pending.retain(|node, _| dom.has(*node));
+        self.auto.retain(|(node, _)| dom.has(*node));
+        self.auto_set.retain(|node| dom.has(*node));
+        self.videos.retain(|node, _| dom.has(*node));
+        self.controls.retain(|node, _| dom.has(*node));
+        self.canvases.retain(|node, _| dom.has(*node));
+        self.waiting.retain(|_, nodes| {
+            nodes.retain(|node| dom.has(*node));
+            !nodes.is_empty()
+        });
+        self.generations.retain(|image, _| match image {
+            ImageRef::Node(node) => dom.has(*node),
+            ImageRef::Url(_) => true,
+        });
+    }
+
     /// Forgets the videos whose node `keep` does not accept (their media
     /// state is gone). Returns true if one that had a size went.
     pub(crate) fn retain_videos(&mut self, mut keep: impl FnMut(NodeId) -> bool) -> bool {

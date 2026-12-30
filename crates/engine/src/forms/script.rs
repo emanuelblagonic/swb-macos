@@ -60,6 +60,14 @@ pub(crate) struct Seeds {
 }
 
 impl Seeds {
+    /// Forgets the controls that left the arena `dom`.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        let gone: Vec<NodeId> = self.map.keys().filter(|n| !dom.has(**n)).copied().collect();
+        for node in gone {
+            self.remove(node);
+        }
+    }
+
     /// The value that a script wrote to `node`.
     pub(crate) fn value(&self, node: NodeId) -> Option<&str> {
         self.map.get(&node)?.value.as_deref()

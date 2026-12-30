@@ -185,11 +185,8 @@ impl Document {
             ..IdIndex::default()
         };
         let documents = self
-            .nodes
-            .iter()
-            .enumerate()
-            .filter(|(_, n)| matches!(n.data, NodeData::Document))
-            .filter_map(|(i, _)| NodeId::from_index(i));
+            .node_ids()
+            .filter(|&n| matches!(self.node(n).data, NodeData::Document));
         for document in documents {
             for n in self.descendants(document) {
                 if let Some(id) = self.element(n).and_then(ElementData::id) {
@@ -240,6 +237,12 @@ impl Document {
         if !found.is_empty() {
             self.ids.get_mut().remove_all(&found);
         }
+    }
+
+    /// The number of elements that the index has for `id`.
+    #[cfg(test)]
+    pub(crate) fn ids_with(&self, id: &str) -> usize {
+        self.ids.borrow().get(id).len()
     }
 
     /// Moves a connected element in the id index from `old` to `new`.

@@ -2,10 +2,11 @@
 //!
 //! Nodes are stored in a `Vec` owned by [`Document`]. Each node links to its
 //! parent, its first and last child, and its previous and next sibling. A
-//! removed node stays in the arena (detached); IDs are never reused, so a
-//! `NodeId` stays valid for the lifetime of the document.
+//! removed node stays in the arena (detached) until nothing reaches it
+//! (`reclaim.rs`). Its slot then takes another node, but its `NodeId` never
+//! comes back, so an ID names one node for the lifetime of the document.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fmt;
 use std::num::NonZeroU32;
@@ -17,33 +18,76 @@ use crate::custom::CustomElementState;
 use crate::id_index::IdIndex;
 use crate::journal::{Journal, MutationSink};
 
-/// Index of a node in its [`Document`].
+/// The bits of a [`NodeId`] for the slot: twice [`MAX_NODES`], because the parser
+/// can make a few nodes past the limit and a slot can be used up.
+const SLOT_BITS: u32 = 21;
+
+/// The most slots of an arena.
+pub(crate) const MAX_SLOTS: usize = 1 << SLOT_BITS;
+
+/// The last generation of a slot: a node that has it does not give its slot back.
+const LAST_GENERATION: u32 = (1 << (32 - SLOT_BITS)) - 2;
+
+/// A node of a [`Document`]: its slot in the arena and the generation of the slot
+/// (how many nodes were there before it).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 ///
-/// It holds the index plus one, so that `Option<NodeId>` takes four bytes:
-/// each node has five such links.
+/// It holds the generation above the slot, plus one, so that `Option<NodeId>`
+/// takes four bytes: each node has five such links.
 pub struct NodeId(NonZeroU32);
 
 impl NodeId {
     /// The document node. It is always the first node in the arena.
     pub const DOCUMENT: NodeId = NodeId(NonZeroU32::MIN);
 
-    /// The index of this node in the arena.
+    /// The index of the node's slot in the arena, for a table with a place for each
+    /// slot. Two nodes can have the same one, after each other: what identifies a
+    /// node is the ID, or [`NodeId::bits`].
+    #[inline]
     pub fn index(self) -> usize {
-        self.0.get() as usize - 1
+        (self.bits() as usize) & (MAX_SLOTS - 1)
     }
 
-    /// Creates an ID from a raw index, for example one received from the
-    /// automation API. Use [`Document::get`] to check that it is valid.
+    /// The generation of the node's slot.
+    #[inline]
+    fn generation(self) -> u32 {
+        self.bits() >> SLOT_BITS
+    }
+
+    /// The ID as a number, for data that holds numbers.
+    #[inline]
+    pub fn bits(self) -> u32 {
+        self.0.get() - 1
+    }
+
+    /// The ID of a number from [`NodeId::bits`], or for example from the automation
+    /// API. Use [`Document::get`] to check that it is valid.
+    #[inline]
+    pub fn from_bits(bits: u32) -> Option<NodeId> {
+        NonZeroU32::new(bits.checked_add(1)?).map(NodeId)
+    }
+
+    /// The first node of the slot `index`.
     pub fn from_index(index: usize) -> Option<NodeId> {
-        let raw = u32::try_from(index.checked_add(1)?).ok()?;
-        NonZeroU32::new(raw).map(NodeId)
+        (index < MAX_SLOTS)
+            .then(|| u32::try_from(index).ok().and_then(NodeId::from_bits))
+            .flatten()
+    }
+
+    /// The next node of this slot, unless its generations are used up.
+    fn successor(self) -> Option<NodeId> {
+        (self.generation() < LAST_GENERATION)
+            .then(|| NodeId::from_bits(self.bits() + (1 << SLOT_BITS)))
+            .flatten()
     }
 }
 
 impl fmt::Debug for NodeId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "#{}", self.index())
+        match self.generation() {
+            0 => write!(f, "#{}", self.index()),
+            generation => write!(f, "#{}.{generation}", self.index()),
+        }
     }
 }
 
@@ -459,6 +503,42 @@ impl NodeData {
     }
 }
 
+/// The number of element children, with the generation of the node's slot above it: a
+/// field of its own would make each node 8 bytes larger.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Elements(u32);
+
+impl Elements {
+    /// No children of the node `id`.
+    const fn new(id: NodeId) -> Elements {
+        Elements((id.0.get() - 1) & !(MAX_SLOTS as u32 - 1))
+    }
+
+    pub(crate) fn count(self) -> usize {
+        (self.0 as usize) & (MAX_SLOTS - 1)
+    }
+
+    #[inline]
+    fn generation(self) -> u32 {
+        self.0 >> SLOT_BITS
+    }
+
+    pub(crate) fn add(&mut self, count: u32) {
+        self.0 += count;
+    }
+
+    pub(crate) fn remove(&mut self, count: u32) {
+        self.0 -= count;
+    }
+}
+
+/// What the ID of a node that left the arena reads.
+static GONE: Node = Node::new(
+    NodeData::Comment(String::new()),
+    NodeId::DOCUMENT,
+    NodeId::DOCUMENT,
+);
+
 /// A node: its tree links, its node document and its data.
 #[derive(Clone, Debug)]
 pub struct Node {
@@ -471,7 +551,7 @@ pub struct Node {
     /// unlink primitives keep them, so that a script can read the length
     /// of `childNodes` and `children` without a walk.
     pub(crate) child_count: u32,
-    pub(crate) element_child_count: u32,
+    pub(crate) elements: Elements,
     /// The node document: a document node of the arena. A document node is
     /// its own node document.
     pub(crate) owner: NodeId,
@@ -480,7 +560,8 @@ pub struct Node {
 }
 
 impl Node {
-    pub(crate) fn new(data: NodeData, owner: NodeId) -> Self {
+    /// The node `id`.
+    pub(crate) const fn new(data: NodeData, owner: NodeId, id: NodeId) -> Self {
         Node {
             parent: None,
             first_child: None,
@@ -488,7 +569,7 @@ impl Node {
             prev_sibling: None,
             next_sibling: None,
             child_count: 0,
-            element_child_count: 0,
+            elements: Elements::new(id),
             owner,
             data,
         }
@@ -547,8 +628,8 @@ impl Node {
 /// past them; the parser stops at them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// The most nodes that the arena may hold (all nodes ever created,
-    /// since nodes are never freed).
+    /// The most nodes that the arena may hold, with the removed ones that
+    /// something can reach (or that no search has found yet, `reclaim.rs`).
     pub max_nodes: usize,
     /// The most bytes of character data (text, comments, processing
     /// instructions, doctypes), names and attributes that the arena may
@@ -591,6 +672,13 @@ pub struct EditingHost {
 /// the journal, the generation, the id index and the limits.
 pub struct Document {
     pub(crate) nodes: Vec<Node>,
+    /// The IDs of the next nodes of the slots that are free, the smallest last: it is the
+    /// next one, so that the nodes of one generation have their ids in the order of creation.
+    free: Vec<NodeId>,
+    /// The number of slots whose generations are used up: they stay empty.
+    used_up: usize,
+    /// Takes the changes of nodes that left the arena.
+    scrap: Node,
     /// The quirks mode of the document of [`NodeId::DOCUMENT`], set by the
     /// parser.
     pub quirks_mode: QuirksMode,
@@ -618,6 +706,8 @@ pub struct Document {
     /// (see [`Limits::max_text_bytes`]).
     pub(crate) text_bytes: usize,
     pub(crate) limits: Limits,
+    /// How often a limit refused a node or a text.
+    pub(crate) refusals: Cell<u64>,
     /// True once the parser gave an element a form element pointer
     /// ([`ElementData::parser_form`]); the change functions then clear the
     /// pointers of moved subtrees (HTML "reset the form owner").
@@ -644,8 +734,7 @@ pub struct Document {
     pub(crate) xml_declarations: HashMap<NodeId, crate::xml::XmlDeclaration>,
     /// An empty detached fragment that the markup setters give back for the
     /// next fragment parse, and the stand-in `body` context of
-    /// `insertAdjacentHTML`: nodes are never freed, so a loop of `innerHTML`
-    /// writes reuses them.
+    /// `insertAdjacentHTML`: a loop of `innerHTML` writes reuses them.
     pub(crate) scratch_fragment: Option<NodeId>,
     pub(crate) scratch_body: Option<NodeId>,
     /// The `NodeIterator` positions of the arena (`iterator.rs`).
@@ -681,7 +770,7 @@ pub struct Document {
     /// The pause cell of the parser of [`NodeId::DOCUMENT`] while it parses
     /// (`parser/token_sink.rs`): the mutation sink asks the parser through
     /// it to pause after the current token ([`Document::request_parser_pause`]).
-    pub(crate) parser_pause: Option<std::rc::Rc<std::cell::Cell<u8>>>,
+    pub(crate) parser_pause: Option<std::rc::Rc<Cell<u8>>>,
     /// The shadow roots and slots of the arena (`shadow.rs`, `slots.rs`;
     /// ADR 0036 section 1). `None` until the first shadow root: a page
     /// without one pays one test per change.
@@ -722,6 +811,14 @@ impl Default for Document {
     }
 }
 
+/// What the ID `id` of a node that left the arena reads.
+#[cold]
+#[inline(never)]
+fn gone(id: NodeId) -> &'static Node {
+    log::trace!("the node {id:?} is read after it left the arena");
+    &GONE
+}
+
 impl Document {
     /// Creates an empty document that contains only the document node,
     /// with the default limits.
@@ -732,7 +829,14 @@ impl Document {
     /// Creates an empty document with these limits.
     pub fn with_limits(limits: Limits) -> Self {
         Document {
-            nodes: vec![Node::new(NodeData::Document, NodeId::DOCUMENT)],
+            nodes: vec![Node::new(
+                NodeData::Document,
+                NodeId::DOCUMENT,
+                NodeId::DOCUMENT,
+            )],
+            free: Vec::new(),
+            used_up: 0,
+            scrap: GONE.clone(),
             quirks_mode: QuirksMode::NoQuirks,
             scripting: false,
             design_mode: false,
@@ -743,6 +847,7 @@ impl Document {
             ids: RefCell::default(),
             text_bytes: 0,
             limits,
+            refusals: Cell::new(0),
             parser_forms: false,
             subtrees_taken: false,
             mutation_sink: None,
@@ -797,9 +902,14 @@ impl Document {
         self.text_bytes
     }
 
+    /// How often a limit refused a node or a text: a host sees that a script needs room.
+    pub fn refusals(&self) -> u64 {
+        self.refusals.get()
+    }
+
     /// True if the arena has reached one of its limits.
     pub fn at_limit(&self) -> bool {
-        self.nodes.len() >= self.limits.max_nodes || self.text_bytes >= self.limits.max_text_bytes
+        self.node_count() >= self.limits.max_nodes || self.text_bytes >= self.limits.max_text_bytes
     }
 
     /// The generation: a counter that grows with every change. Derived
@@ -899,9 +1009,35 @@ impl Document {
         self.scripting = enabled;
     }
 
-    /// The number of nodes in the arena, including detached nodes.
+    /// The number of slots of the arena: the size of a table with a place for each
+    /// [`NodeId::index`].
     pub fn len(&self) -> usize {
         self.nodes.len()
+    }
+
+    /// The number of nodes in the arena, including detached nodes.
+    pub fn node_count(&self) -> usize {
+        self.nodes.len() - self.free.len() - self.used_up
+    }
+
+    /// The nodes of the arena, by slot.
+    pub fn node_ids(&self) -> impl Iterator<Item = NodeId> + '_ {
+        (0..self.nodes.len()).filter_map(|index| self.node_in_slot(index))
+    }
+
+    /// The node in the slot `index`, if one is there.
+    pub fn node_in_slot(&self, index: usize) -> Option<NodeId> {
+        let node = self.nodes.get(index)?;
+        let slot = u32::try_from(index).ok()?;
+        let id = NodeId::from_bits((node.elements.generation() << SLOT_BITS) | slot)?;
+        // Only a document is its own node document.
+        let free = node.owner == id && !matches!(node.data, NodeData::Document);
+        (!free).then_some(id)
+    }
+
+    /// True if the node is in the arena (it did not leave it: `reclaim.rs`).
+    pub fn has(&self, id: NodeId) -> bool {
+        self.node_in_slot(id.index()) == Some(id)
     }
 
     /// Always false: a document contains at least the document node.
@@ -914,18 +1050,74 @@ impl Document {
     /// # Panics
     ///
     /// Panics if the ID does not belong to this document. IDs come from this
-    /// document's own methods, so this is an internal invariant.
+    /// document's own methods, so this is an internal invariant. The ID of a
+    /// node that left the arena reads an empty detached comment.
+    #[inline]
     pub fn node(&self, id: NodeId) -> &Node {
-        &self.nodes[id.index()]
+        let node = &self.nodes[id.index()];
+        if node.elements.generation() == id.generation() {
+            node
+        } else {
+            gone(id)
+        }
     }
 
     /// The node with this ID, or `None` if the ID is out of range.
     pub fn get(&self, id: NodeId) -> Option<&Node> {
-        self.nodes.get(id.index())
+        (id.index() < self.nodes.len()).then(|| self.node(id))
     }
 
+    #[inline]
     pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
-        &mut self.nodes[id.index()]
+        let index = id.index();
+        if self.nodes[index].elements.generation() != id.generation() {
+            self.scrap = gone(id).clone();
+            return &mut self.scrap;
+        }
+        &mut self.nodes[index]
+    }
+
+    /// Puts a node into a free slot or a new one.
+    ///
+    /// # Panics
+    ///
+    /// Without a slot: `check_room` leaves enough for what the parser makes past it.
+    pub(crate) fn add_node(&mut self, data: NodeData, owner: NodeId) -> NodeId {
+        let is_document = matches!(data, NodeData::Document);
+        let own = |id: NodeId| if is_document { id } else { owner };
+        if let Some(id) = self.free.pop() {
+            self.nodes[id.index()] = Node::new(data, own(id), id);
+            return id;
+        }
+        let id = NodeId::from_index(self.nodes.len())
+            .expect("the node limits keep the arena below its slots");
+        self.nodes.push(Node::new(data, own(id), id));
+        id
+    }
+
+    /// The slots that can still take a node.
+    pub(crate) fn free_slots(&self) -> usize {
+        MAX_SLOTS - self.nodes.len() + self.free.len()
+    }
+
+    /// The node `id`, which has no links any more, leaves its slot.
+    pub(crate) fn free_slot(&mut self, id: NodeId) {
+        if id == NodeId::DOCUMENT || !self.has(id) {
+            return;
+        }
+        let empty = |id| Node::new(NodeData::Comment(String::new()), id, id);
+        if let Some(next) = id.successor() {
+            self.nodes[id.index()] = empty(next);
+            self.free.push(next);
+        } else {
+            self.nodes[id.index()] = empty(id);
+            self.used_up += 1;
+        }
+    }
+
+    /// The free slots are taken in the order of their ids.
+    pub(crate) fn sort_free_slots(&mut self) {
+        self.free.sort_unstable_by(|a, b| b.cmp(a));
     }
 
     /// The element data of a node, if it is an element.
@@ -967,7 +1159,7 @@ impl Document {
 
     /// The number of element children of a node (kept, no walk).
     pub fn element_child_count(&self, id: NodeId) -> usize {
-        self.node(id).element_child_count as usize
+        self.node(id).elements.count()
     }
 
     /// The node that follows `current` in tree order inside the subtree of

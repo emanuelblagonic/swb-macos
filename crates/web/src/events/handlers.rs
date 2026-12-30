@@ -238,6 +238,15 @@ impl Handlers {
         }
     }
 
+    /// Drops the handlers of the nodes that left the arena.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        self.entries.retain(|(key, _), _| match key {
+            Key::Node(node) => dom.has(*node),
+            Key::Window | Key::Constructed(_) => true,
+        });
+        self.synced.retain(|node| dom.has(*node));
+    }
+
     /// The functions of the handlers of nodes.
     pub(crate) fn node_functions(&self) -> impl Iterator<Item = (NodeId, Gc<Object>)> {
         let entries = self.entries.iter();

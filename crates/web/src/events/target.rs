@@ -4,7 +4,7 @@
 //!
 //! Where the listener list of a target lives depends on its kind: a node's
 //! list is in the binding state by `NodeId` (a node with listeners has a
-//! wrapper, and both live as long as the document); the window's list is
+//! wrapper, and both live as long as the node); the window's list is
 //! in the binding state too; a target made by `new EventTarget()` (or a
 //! subclass, and the other targets that are not nodes: `XMLHttpRequest`,
 //! `FileReader`, `AbortSignal`, `MediaQueryList`) keeps its list and its

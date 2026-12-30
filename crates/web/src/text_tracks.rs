@@ -51,7 +51,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 
-use swb_dom::{Attribute, ElementData, LocalName, NodeData, NodeId, QualName, ns};
+use swb_dom::{Attribute, Document, ElementData, LocalName, NodeData, NodeId, QualName, ns};
 use swb_js::{Gc, Object, Runtime, Tracer, Value, VmResult};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
@@ -226,6 +226,39 @@ pub(crate) struct TextTracks {
 }
 
 impl TextTracks {
+    /// Adds the elements that wait for an event or a load.
+    pub(crate) fn waiting_nodes(&self, nodes: &mut HashSet<NodeId>) {
+        for (media, tracks) in &self.medias {
+            if tracks.defaults_pending
+                || tracks.fire_queued
+                || !tracks.pending.is_empty()
+                || tracks.changes_queued > 0
+                || tracks.list_events_queued > 0
+            {
+                nodes.insert(*media);
+            }
+        }
+        for track in self.ids.values() {
+            if let Ok(track) = track.try_borrow()
+                && track.load_queued
+                && track.ready_state < 2
+            {
+                nodes.extend(track.media.iter().chain(&track.element));
+            }
+        }
+    }
+
+    /// Drops the tracks of the elements that left the arena.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        self.medias.retain(|media, _| dom.has(*media));
+        self.elements.retain(|element, _| dom.has(*element));
+        self.ids.retain(|_, track| {
+            track
+                .try_borrow()
+                .map_or(true, |track| track.media.is_none_or(|media| dom.has(media)))
+        });
+    }
+
     /// Reports the wrappers to the collector.
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
         for track in self.ids.values().chain(self.elements.values()) {
@@ -332,6 +365,21 @@ pub(crate) enum TrackTask {
     /// Fire the `enter`, `exit` and `cuechange` events that a change of a
     /// cue, a mode or a load left for the media element.
     Fire(NodeId),
+}
+
+impl TrackTask {
+    /// The element that the task names. A load names its track, whose element
+    /// [`TextTracks::waiting_nodes`] gives.
+    pub(crate) fn node(self) -> Option<NodeId> {
+        match self {
+            TrackTask::ListEvent { media: node, .. }
+            | TrackTask::Change(node)
+            | TrackTask::ElementEvent { node, .. }
+            | TrackTask::Defaults(node)
+            | TrackTask::Fire(node) => Some(node),
+            TrackTask::StartLoad(_) => None,
+        }
+    }
 }
 
 /// Runs a task of this module.

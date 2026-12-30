@@ -124,10 +124,13 @@ pub(crate) enum Validity {
 impl Document {
     /// Checks that `nodes` more nodes and `bytes` more bytes fit the limits.
     pub(crate) fn check_room(&self, nodes: usize, bytes: usize) -> Result<(), DomError> {
-        if self.nodes.len() + nodes > self.limits.max_nodes {
+        let refused = || self.refusals.set(self.refusals.get() + 1);
+        if self.node_count() + nodes > self.limits.max_nodes || self.free_slots() <= nodes {
+            refused();
             return Err(DomError::NodeLimit(self.limits.max_nodes));
         }
         if self.text_bytes + bytes > self.limits.max_text_bytes {
+            refused();
             return Err(DomError::ByteLimit(self.limits.max_text_bytes));
         }
         Ok(())
@@ -138,9 +141,6 @@ impl Document {
     /// HTML `template` element gets its template contents.
     #[inline]
     pub(crate) fn push_node(&mut self, data: NodeData, owner: NodeId) -> NodeId {
-        let id = NodeId::from_index(self.nodes.len())
-            .expect("the node limits keep the arena far below 2^32 nodes");
-        let is_document = matches!(data, NodeData::Document);
         // One test of the node kind for both element flags.
         let (is_template, undefined) = match &data {
             NodeData::Element(e) => {
@@ -159,8 +159,7 @@ impl Document {
         if undefined {
             self.note_custom_name(&data);
         }
-        let owner = if is_document { id } else { owner };
-        self.nodes.push(crate::tree::Node::new(data, owner));
+        let id = self.add_node(data, owner);
         if is_template {
             self.add_template_contents(id, owner);
         }
@@ -332,7 +331,7 @@ impl Document {
         let is_element = self.node(node).is_element();
         let p = self.node_mut(parent);
         p.child_count += 1;
-        p.element_child_count += u32::from(is_element);
+        p.elements.add(u32::from(is_element));
     }
 
     /// Unlinks `node` from its parent and removes its ids from the index if
@@ -374,7 +373,7 @@ impl Document {
         let is_element = n.is_element();
         let p = self.node_mut(parent);
         p.child_count -= 1;
-        p.element_child_count -= u32::from(is_element);
+        p.elements.remove(u32::from(is_element));
         if self.shadow.is_some() {
             self.shadow_removed(parent, node);
         }
@@ -850,6 +849,10 @@ impl Document {
         if let Some(child) = child
             && self.node(child).parent != Some(parent)
         {
+            return Err(DomError::NotFound);
+        }
+        if !self.has(node) {
+            // It left the arena (`reclaim.rs`).
             return Err(DomError::NotFound);
         }
         let parent_is_document = matches!(self.node(parent).data, NodeData::Document);

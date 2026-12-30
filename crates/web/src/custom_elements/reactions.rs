@@ -23,7 +23,7 @@ use std::collections::VecDeque;
 use std::collections::hash_map::{Entry, HashMap};
 use std::rc::Rc;
 
-use swb_dom::{LocalName, NodeId};
+use swb_dom::{Document, LocalName, NodeId};
 use swb_js::{NativeCall, NativeReturn, Runtime, ScriptError, Value, VmError, VmResult};
 
 use super::Callback;
@@ -177,6 +177,20 @@ pub(crate) struct Reactions {
 }
 
 impl Reactions {
+    /// True if reactions wait or run: they name their elements.
+    pub(crate) fn is_busy(&self) -> bool {
+        self.queued > 0
+            || self.depth > 0
+            || !self.queues.is_empty()
+            || !self.stack.is_empty()
+            || !self.backup.is_empty()
+    }
+
+    /// Drops what is kept for the nodes of the document `key` that left its arena `dom`.
+    pub(crate) fn drop_gone(&mut self, key: DocKey, dom: &Document) {
+        self.forms.drop_gone(key, dom);
+    }
+
     /// Pushes a new element queue on the reactions stack.
     pub(crate) fn push(&mut self) {
         self.marks.push(self.stack.len());

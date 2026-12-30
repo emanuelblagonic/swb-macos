@@ -88,6 +88,13 @@ pub(super) struct Exchange {
     outer: Option<Box<crate::document::DocumentState>>,
 }
 
+impl Exchange {
+    /// The input state of the page's document.
+    pub(super) fn input(&self) -> &super::input::InputState {
+        &self.input
+    }
+}
+
 /// A press of the primary button that started in a frame.
 #[derive(Clone, Debug)]
 pub(super) struct FramePress {

@@ -36,7 +36,7 @@
 
 use std::collections::HashMap;
 
-use swb_dom::{LocalName, NodeId, QualName, QuirksMode, ns};
+use swb_dom::{Document, LocalName, NodeId, QualName, QuirksMode, ns};
 use swb_js::{
     Attributes, Gc, GenericData, HostData, NativeCall, NativeReturn, Object, Runtime, Tracer,
     Value, VmError, VmResult,
@@ -83,6 +83,11 @@ impl StyleBlocks {
     /// attribute at the next read in its new document.
     pub(crate) fn forget(&mut self, node: NodeId) {
         self.map.remove(&node);
+    }
+
+    /// Drops the blocks of the nodes that left the arena.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        self.map.retain(|node, _| dom.has(*node));
     }
 }
 

@@ -375,8 +375,8 @@ mod item4_aspect_ratio {
     //! The tool run: step 4. Hostile: `aspect_ratio.py`, 3 cases: extreme values, 10,000 buttons
     //! in a wrapping flex container, grids nested 50 deep: at most 1 s and 229 MiB.
     //!
-    //! Departures: the 57 rows of `DEPARTURES` of `aspect_ratio_controls.rs` (61 before this port,
-    //! where a slider has its own size): the intrinsic
+    //! Departures: the 57 rows of `DEPARTURES` and `FIELDS` of `aspect_ratio_controls.rs` (61 before this port,
+    //! where a slider has its own size; on macOS 40, because the fields have the sizes of Chrome): the intrinsic
     //! sizes of `color` and `date` fields and of list boxes, `file` inputs as buttons,
     //! `min-width: auto` growth (`minw-*`), ratios of 1e-9, baselines of clipped inline controls,
     //! `1fr 2fr` columns with ratio items. Backlog line: "Layout, `aspect-ratio` (M28 step 4, ADR
@@ -1278,8 +1278,9 @@ mod guards {
             (super::NESTING, "DEPARTURES", 5),
             // Item 3: 5 entries.
             (super::ANIMATIONS, "DEPARTURES", 5),
-            // Item 4: 57 rows.
-            (super::ASPECT, "DEPARTURES", 57),
+            // Item 4: 38 + 19 = 57 rows (2 in place of the 19 on macOS).
+            (super::ASPECT, "DEPARTURES", 38),
+            (super::ASPECT, "FIELDS", 19),
             // Item 5: 16 + 14 = 30 rows.
             (super::SMALL, "DEPARTURES", 16),
             (super::SMALL, "OTHER_DEPARTURES", 14),

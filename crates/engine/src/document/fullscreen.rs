@@ -10,6 +10,8 @@
 //! a second request without a new activation rejects). The outcome of the
 //! checks is stored with the request; the update settles the promise.
 
+use std::collections::HashSet;
+
 use swb_dom::{Document, NodeId};
 use swb_web::FullscreenRejection;
 
@@ -44,6 +46,15 @@ pub(crate) struct FullscreenWork {
 }
 
 impl FullscreenWork {
+    /// Adds the elements of the waiting calls.
+    pub(super) fn add_nodes(&self, nodes: &mut HashSet<NodeId>) {
+        for (_, job) in &self.pending {
+            if let Job::Request { element, .. } = job {
+                nodes.insert(*element);
+            }
+        }
+    }
+
     /// True if calls wait.
     pub(crate) fn has_pending(&self) -> bool {
         !self.pending.is_empty()

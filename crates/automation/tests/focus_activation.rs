@@ -65,3 +65,25 @@ fn the_focus_step_gives_no_user_activation_and_the_eval_step_gives_one() {
         assert_eq!(state(&mut page), r#"[true,true,"a"]"#);
     });
 }
+
+#[test]
+fn a_step_finds_the_visible_one_of_nodes_in_used_slots() {
+    on_page_thread(|| {
+        let mut page = open();
+        // Enough nodes that go for a search, and new ones in their slots (ADR 0196).
+        run_steps(
+            &mut page,
+            &[json!({ "eval": "for (let i = 0; i < 30000; i++) document.createElement('i')" })],
+        )
+        .unwrap();
+        page.run_event_loop(Duration::from_millis(50), Duration::from_secs(30));
+        assert!(page.document().unwrap().node_count() < 1000, "they went");
+        let new = "document.body.innerHTML = '<input id=no style=\"display:none\"><input id=yes>'";
+        run_steps(
+            &mut page,
+            &[json!({ "eval": new }), json!({ "focus": "input:visible" })],
+        )
+        .unwrap();
+        assert!(state(&mut page).ends_with(r#""yes"]"#));
+    });
+}

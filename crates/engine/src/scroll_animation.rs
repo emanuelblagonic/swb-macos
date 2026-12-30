@@ -265,6 +265,21 @@ impl ScrollAnimations {
             || self.followed.contains_key(&node)
     }
 
+    /// Adds the scroll containers with an event to come.
+    pub(crate) fn add_waiting(&self, nodes: &mut std::collections::HashSet<NodeId>) {
+        nodes.extend(self.ended.keys().chain(self.cancelled.keys()).copied());
+        nodes.extend(self.settled.iter().map(|(node, _)| *node));
+        nodes.extend(self.rested.iter().copied());
+    }
+
+    /// Forgets the nodes that left the arena `dom`.
+    pub(crate) fn drop_gone(&mut self, dom: &swb_dom::Document) {
+        self.running.retain(|node, _| dom.has(*node));
+        self.wheel_gestures.retain(|node, _| dom.has(*node));
+        self.snap_wheels.retain(|node, _| dom.has(*node));
+        self.followed.retain(|node, _| dom.has(*node));
+    }
+
     /// True if `scrollend` of `node` is on its way (an animation ended, or
     /// an instant scroll stopped one).
     pub(crate) fn ends(&self, node: NodeId) -> bool {

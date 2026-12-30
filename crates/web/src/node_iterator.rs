@@ -10,9 +10,8 @@
 //! the filters.
 //!
 //! **Lifetime.** The object holds the id of its entry, its `whatToShow` value
-//! and its filter (traced). The wrappers of the nodes live as long as their
-//! document (ADR 0031 section 5), so the root and the reference need no
-//! tracing, and a document keeps its arena for the life of the runtime. The
+//! and its filter (traced). Its host word names the root, which holds the tree
+//! of the root and the reference (ADR 0196). The
 //! object's data ends the entry when the collector frees the object: it puts
 //! the id on a list that the arenas share ([`swb_dom::DeadIds`]; the
 //! collector cannot reach an arena), and the next removal in an arena drops the

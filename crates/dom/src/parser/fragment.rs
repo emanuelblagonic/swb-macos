@@ -84,7 +84,7 @@ pub fn parse_fragment(
 pub fn parse_document(doc: &mut Document, markup: &str) -> Result<NodeId, DomError> {
     let limits = doc.limits();
     let mut temp = Document::with_limits(Limits {
-        max_nodes: limits.max_nodes.saturating_sub(doc.len()) + TEMPORARY_NODES,
+        max_nodes: limits.max_nodes.saturating_sub(doc.node_count()) + TEMPORARY_NODES,
         max_text_bytes: limits.max_text_bytes.saturating_sub(doc.text_bytes()),
     });
     temp.set_journaling(false);
@@ -139,7 +139,7 @@ fn parse_into_temporary(
         doc.scripting_for(context) && !doc.is_html_element(context, &local_name!("template"));
     let limits = doc.limits();
     let mut temp = Document::with_limits(Limits {
-        max_nodes: limits.max_nodes.saturating_sub(doc.len()) + TEMPORARY_NODES,
+        max_nodes: limits.max_nodes.saturating_sub(doc.node_count()) + TEMPORARY_NODES,
         max_text_bytes: limits.max_text_bytes.saturating_sub(doc.text_bytes()) + context_bytes,
     });
     // The copy into `doc` is journaled; the temporary arena is not.

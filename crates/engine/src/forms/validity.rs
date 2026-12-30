@@ -209,6 +209,12 @@ pub(crate) struct ValidityCx {
 }
 
 impl ValidityCx {
+    /// Forgets the controls that left the arena `dom`.
+    pub(crate) fn drop_gone(&mut self, dom: &Document) {
+        self.custom.retain(|node, _| dom.has(*node));
+        self.custom_bytes = self.custom.values().map(String::len).sum();
+    }
+
     /// Starts a pass (a style update, a script call): gives the matches a
     /// new budget of steps and of compiles.
     pub(crate) fn begin_pass(&self) {

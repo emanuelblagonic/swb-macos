@@ -118,7 +118,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | Style sheets of `@import`, with `CSSImportRule.styleSheet`; `load` and `error` events of `<style>` elements | All | 657cfd24 | 0193 | No `scope()`; at most 32 levels and 96 MB of rules a document |
 | `alert`, `confirm`, `prompt` ask the user | macOS window (`Page::set_dialogs`) | 88484747 | none | Stops all tabs. Linux dismisses them as before |
 | List of a `<select>`, `showPicker()` | Interface all, window macOS | 36a3c7df | none | |
-| Number, date, time, month, week and color fields: arrows, entry by parts, calendar, clock and color panel; `::-webkit-inner-spin-button`, `::-webkit-calendar-picker-indicator`, `::-webkit-color-swatch` and its wrapper | macOS (`swb_style::FIELD_PARTS`) | this commit | 0195 | English texts; no `::-webkit-datetime-edit-…`; a number chooses the month |
+| Number, date, time, month, week and color fields: arrows, entry by parts, calendar, clock and color panel; `::-webkit-inner-spin-button`, `::-webkit-calendar-picker-indicator`, `::-webkit-color-swatch` and its wrapper | macOS (`swb_style::FIELD_PARTS`) | cbc7ce85 | 0195 | English texts; no `::-webkit-datetime-edit-…`; a number chooses the month |
 | `<input type=file>`, `FileList` | Interface all, window macOS | 36a3c7df | none | 64 MB a file, 256 MB a page; no drop, no `webkitdirectory` |
 | `window.hidden` events of background tabs | Engine all, used by the macOS window | 34845d1f | 0163 | |
 
@@ -188,6 +188,9 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
 - A layout keeps the results of the boxes that are the same (`layout/src/memory.rs`, `same.rs`), and the path data of inline
   SVG stays parsed (`layout/src/svg/mod.rs`, `ParsedPaths`): all systems, ADR 0190. On twelve real pages the layouts after
   the first take a third of the time together.
+- The memory of removed nodes comes back when no script reaches them and the engine does not need them (`dom/src/reclaim.rs`,
+  `web/src/reach.rs`, `web/src/reclaim.rs`, `engine/src/document/reclaim.rs`): all systems, ADR 0196. In the original a node
+  stays until its document goes, and a page that builds its content anew for hours comes to the limit of 1,048,576 nodes.
 - The address of a CSS image is parsed once, not at each use (long `data:` URLs): all systems (`engine/src/resources.rs`,
   `Addresses`).
 - Large layers composite on up to 8 threads: all systems, ec4716dc, ADR 0162.
@@ -234,6 +237,8 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
   `::placeholder`.
 - `Page::caret_area` counts the place of the text field in its parent. Before, the window of an input method was too far up and to
   the left for a field that does not begin at the corner of its parent.
+- A `WeakRef` to a removed element can lose it, and a `FinalizationRegistry` hears of it (ADR 0196). Before, nodes and their
+  wrappers lived as long as the document. An observer goes with the last node that it observes.
 - `rel=preload` makes requests that did not exist before.
 - `background-origin: content-box`; transition hints of linear gradients (ignored before) and radial ones (new curve).
 - `font-kerning: none` turns the kerning of a font off; before, it had no effect.
