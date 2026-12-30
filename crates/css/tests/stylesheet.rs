@@ -411,3 +411,46 @@ fn large_stylesheet_parses() {
     // Generous bound for unoptimized builds; release builds take a few ms.
     assert!(elapsed.as_secs() < 5, "parsing took {elapsed:?}");
 }
+
+/// Which rules end the part of a sheet where `@import` is allowed (Chromium 159).
+#[test]
+fn rules_before_an_import() {
+    for (before, allowed) in [
+        ("@charset 'x';", true),
+        ("@layer a, b;", true),
+        ("@layer 1;", true),
+        ("@import 'x';", true),
+        ("@import 1;", true),
+        ("@foo;", true),
+        ("@foo {}", true),
+        ("@media screen;", true),
+        ("@supports foo {}", true),
+        ("@keyframes {}", true),
+        ("@font-face;", true),
+        ("@property bad {}", true),
+        ("@counter-style {}", true),
+        ("@starting-style a {}", true),
+        ("@namespace;", true),
+        ("@namespace url(y) b;", true),
+        ("1 {}", true),
+        ("{}", true),
+        ("a {}", false),
+        ("@media {}", false),
+        ("@layer a {}", false),
+        ("@keyframes a {}", false),
+        ("@font-face {}", false),
+        ("@page {}", false),
+        ("@scope {}", false),
+        ("@starting-style {}", false),
+        ("@counter-style a {}", false),
+        ("@namespace 'a';", false),
+        ("@namespace x url(y);", false),
+    ] {
+        let sheet = parse_stylesheet(&format!("{before} @import 'last';"));
+        let found = sheet
+            .rules
+            .iter()
+            .any(|r| matches!(r, CssRule::Import(i) if i.url == "last"));
+        assert_eq!(found, allowed, "{before}");
+    }
+}

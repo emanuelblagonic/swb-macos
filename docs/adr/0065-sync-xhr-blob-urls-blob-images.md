@@ -105,7 +105,7 @@ message of a `MessageChannel` too).
   only its own blobs (measured: `getImageData` works).
 - Not in this step: `iframe` and `window.open()` of a Blob URL (backlog); media from a
   `blob:` URL of a `Blob` (the media loader reads no blobs; backlog); `@import` of a
-  `blob:` sheet (swb loads no `@import`).
+  `blob:` sheet (swb loaded no `@import` before ADR 0193).
 
 ### 3. Blob images that nothing names
 
@@ -137,8 +137,6 @@ the hostile case `blob-images-churn-js-on`.
 
 ## Departures (rows of `DEPARTURES` in `blob_sync_probe.rs`, `probe_net.rs`)
 
-- A style sheet is applied whatever its type, also for `http:` (Chromium in standards mode:
-  only `text/css` or none; the `load` event still fires).
 - An image takes the content of its blob after the microtasks of the task, not in the first
   one; an element that sets a revoked URL that another element loaded gets the image (swb
   shares the decoded image of a URL).

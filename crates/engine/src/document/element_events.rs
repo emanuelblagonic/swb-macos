@@ -330,7 +330,7 @@ impl DocumentState {
         }
     }
 
-    /// Queues the event of a style sheet load of the `link` element `owner`.
+    /// Queues the event of the style sheet of the `link` or `style` element `owner`.
     pub(crate) fn sheet_event(&mut self, owner: NodeId, ok: bool) {
         if self.dom.scripting() && self.element_events.queue.len() < MAX_WATCHES {
             self.element_events.queue.push_back((owner, ok));

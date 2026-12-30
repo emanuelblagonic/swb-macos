@@ -264,7 +264,7 @@ pub(crate) fn wrap_rule(cx: &mut Cx<'_>, rule: RuleRef) -> b::Result<Gc<Object>>
         RuleKind::Supports { .. } => g::CSS_SUPPORTS_RULE,
         RuleKind::LayerBlock { .. } => g::CSS_LAYER_BLOCK_RULE,
         RuleKind::LayerStatement { .. } => g::CSS_LAYER_STATEMENT_RULE,
-        RuleKind::Import(_) => g::CSS_IMPORT_RULE,
+        RuleKind::Import { .. } => g::CSS_IMPORT_RULE,
         RuleKind::FontFace(_) => g::CSS_FONT_FACE_RULE,
         RuleKind::Keyframes(_) => g::CSS_KEYFRAMES_RULE,
         RuleKind::Container { .. } => g::CSS_CONTAINER_RULE,
@@ -321,12 +321,13 @@ fn owned_object(
     Ok(cx.rt.new_host_object(realm, class, data)?)
 }
 
-/// Tells the engine that `sheet` changed if it belongs to the document or
-/// is a constructed sheet (which the document or its shadow roots may have
+/// Tells the engine that `sheet` changed if it belongs to the document (also through
+/// `@import`) or is a constructed sheet (which the document or its shadow roots may have
 /// adopted).
 fn sheet_changed(rt: &mut Runtime, sheet: &SheetRef) -> b::Result<()> {
     let applies = {
-        let sheet = sheet.borrow();
+        let root = model::root_sheet(sheet);
+        let sheet = root.borrow();
         sheet.owner.is_some() || sheet.is_constructed()
     };
     if applies {
@@ -432,6 +433,10 @@ fn insert_into_sheet(rt: &mut Runtime, sheet: &SheetRef, text: &str, index: u32)
     let at = StyleSheet::insert_rule(sheet, text, index)
         .map_err(|e| sheet_error(e, index, text, false))?;
     sheet_changed(rt, sheet)?;
+    let inserted = sheet.borrow().rules().get(at as usize).cloned();
+    if inserted.is_some_and(|r| matches!(r.borrow().kind, RuleKind::Import { .. })) {
+        engine_mut(rt)?.import_rule_inserted(sheet);
+    }
     Ok(at)
 }
 
@@ -559,16 +564,29 @@ impl g::style_sheet::StyleSheetImpl for WebState {
         Ok(sheet_of(cx.rt, this)?.borrow().owner)
     }
 
-    /// Always null: swb does not load the sheets of `@import`.
-    fn parent_style_sheet(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<Option<Gc<Object>>> {
-        Ok(None)
+    /// The sheet with the `@import` rule of an imported sheet.
+    fn parent_style_sheet(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
+        match model::outer_sheet(&sheet_of(cx.rt, this)?) {
+            Some(sheet) => Ok(Some(wrap_sheet(cx, sheet)?)),
+            None => Ok(None),
+        }
     }
 
     fn title(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<String>> {
         Ok(sheet_of(cx.rt, this)?.borrow().title.clone())
     }
 
+    /// An imported sheet shares the list with its rule (measured in Chromium).
     fn media(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        let import = sheet_of(cx.rt, this)?.borrow().import_rule();
+        if let Some(rule) = import {
+            let object = wrap_rule(cx, rule)?;
+            let (_, data) = cx
+                .rt
+                .host_object(Value::Object(object))
+                .ok_or(VmError::type_error("Illegal invocation"))?;
+            return rule_media(cx, Platform { object, data });
+        }
         let owner = this.object;
         same_member::<SheetData>(
             cx,
@@ -696,9 +714,13 @@ impl g::css_style_sheet::CSSStyleSheetImpl for WebState {
         sheet_changed(cx.rt, &sheet)
     }
 
-    /// Always null: swb does not load the sheets of `@import`.
-    fn owner_rule(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<Option<Gc<Object>>> {
-        Ok(None)
+    /// The `@import` rule of an imported sheet, until a script removes it.
+    fn owner_rule(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
+        let rule = sheet_of(cx.rt, this)?.borrow().owner_rule();
+        match rule {
+            Some(rule) => Ok(Some(wrap_rule(cx, rule)?)),
+            None => Ok(None),
+        }
     }
 
     fn css_rules(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
@@ -892,7 +914,7 @@ impl g::css_import_rule::CSSImportRuleImpl for WebState {
         let rule = rule_of(cx.rt, this)?;
         let rule = rule.borrow();
         Ok(match &rule.kind {
-            RuleKind::Import(import) => import.url.clone(),
+            RuleKind::Import { rule, .. } => rule.url.clone(),
             _ => String::new(),
         })
     }
@@ -901,10 +923,13 @@ impl g::css_import_rule::CSSImportRuleImpl for WebState {
         rule_media(cx, this)
     }
 
-    /// Always null: swb does not load imported sheets (departure; Chromium
-    /// gives the sheet once it loaded).
-    fn style_sheet(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<Option<Gc<Object>>> {
-        Ok(None)
+    /// Null until the sheet loaded, and for a rule that loads none; an empty sheet after a
+    /// failed load.
+    fn style_sheet(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
+        match model::imported_sheet(&rule_of(cx.rt, this)?) {
+            Some(sheet) => Ok(Some(wrap_sheet(cx, sheet)?)),
+            None => Ok(None),
+        }
     }
 
     /// Null without `layer`, the empty string for `layer`, else the name
@@ -913,7 +938,7 @@ impl g::css_import_rule::CSSImportRuleImpl for WebState {
         let rule = rule_of(cx.rt, this)?;
         let rule = rule.borrow();
         Ok(match &rule.kind {
-            RuleKind::Import(import) => import.layer.as_ref().map(|layer| match layer {
+            RuleKind::Import { rule, .. } => rule.layer.as_ref().map(|layer| match layer {
                 ImportLayer::Anonymous => String::new(),
                 ImportLayer::Named(name) => name.to_string(),
             }),
@@ -926,7 +951,7 @@ impl g::css_import_rule::CSSImportRuleImpl for WebState {
         let rule = rule_of(cx.rt, this)?;
         let rule = rule.borrow();
         Ok(match &rule.kind {
-            RuleKind::Import(import) => import.supports_text.clone(),
+            RuleKind::Import { rule, .. } => rule.supports_text.clone(),
             _ => None,
         })
     }
@@ -1113,7 +1138,7 @@ fn with_media<R>(
         Owner::Rule(rule) => {
             let (result, changed) = match &mut rule.borrow_mut().kind {
                 RuleKind::Media { media, .. } => f(media),
-                RuleKind::Import(import) => f(&mut import.media),
+                RuleKind::Import { rule, .. } => f(&mut rule.media),
                 _ => f(&mut MediaQueryList::default()),
             };
             if changed {

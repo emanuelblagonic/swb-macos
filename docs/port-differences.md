@@ -114,6 +114,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 |---|---|---|---|---|
 | IndexedDB, `navigator.storage.estimate()` | All; files only with a profile, so macOS. Linux: in memory (`gui/mod.rs`, `databases_in_memory`) | 1cc7b51b | 0169 | Files not encrypted; no `persist()` |
 | `window.open` with `opener`, messages between tabs, COOP | Interface all, window macOS (`gui/tabs.rs:85`). Linux: `window.open()` gives `null` | 34845d1f, 19c74969 | 0163, 0171 | No `popup.document`; no real sign-in provider was tried |
+| Style sheets of `@import`, with `CSSImportRule.styleSheet`; `load` and `error` events of `<style>` elements | All | this commit | 0193 | No `scope()`; at most 32 levels and 96 MB of rules a document |
 | `alert`, `confirm`, `prompt` ask the user | macOS window (`Page::set_dialogs`) | 88484747 | none | Stops all tabs. Linux dismisses them as before |
 | List of a `<select>`, `showPicker()` | Interface all, window macOS | 36a3c7df | none | |
 | `<input type=file>`, `FileList` | Interface all, window macOS | 36a3c7df | none | 64 MB a file, 256 MB a page; no drop, no `webkitdirectory` |
@@ -217,6 +218,9 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
 - `<script crossorigin>`, `<link rel=stylesheet crossorigin>` and `<img crossorigin>` are CORS requests. Without the
   header of the server they **fail**; before, they loaded (7097d25b, f244f73e; ADR 0172, 0176).
 - A file with a wrong `integrity` does not run; before, the attribute was ignored.
+- Style sheets of `@import` load and apply (ADR 0193); before, only the layer of the rule counted. `<style>` elements get a
+  `load` event. A `<link>` sheet whose type is not `text/css` is empty, except in quirks mode from the page's own origin, and one
+  without an encoding has that of the document, not UTF-8; `@charset` counts.
 - `rel=preload` makes requests that did not exist before.
 - `background-origin: content-box`; transition hints of linear gradients (ignored before) and radial ones (new curve).
 - `font-kerning: none` turns the kerning of a font off; before, it had no effect.

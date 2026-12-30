@@ -20,7 +20,7 @@
 //! | Item | Verdict |
 //! |------|---------|
 //! | 1. Network | met with departures: step 1; `referrer_probe.rs` (239 cases of `referrer.json`, 14 families), `page_refresh.rs`; the rows of `ENTRY_DEPARTURES` (10), `IGNORED_ENTRIES` (4) and `SKIPPED` (2); the certificate store of the first request has no test of its own |
-//! | 2. Fetch and Blob | met with departures: step 2; `blob_sync_probe.rs` (22 cases of `sync-xhr.json` and `blob-urls.json`; two departures); media and frames of Blob URLs are not in the scope (backlog) |
+//! | 2. Fetch and Blob | met with departures: step 2; `blob_sync_probe.rs` (22 cases of `sync-xhr.json` and `blob-urls.json`; one departure); media and frames of Blob URLs are not in the scope (backlog) |
 //! | 3. Script interfaces | met with departures: steps 3a and 3b; `script_interfaces.rs`, `streams.rs`, `resource_timing_probe.rs` and the departures of their tables (5, none, 10) |
 //! | 4. The JavaScript fast path | met: step 3a; `fast_paths.rs`, `fast_paths_hostile.rs`; `vm_bench` at a load of 3 to 8: typed array read-modify-write 458 to 363 ms and 461 to 381 ms, 4 x 4 matrix products 552 to 463 ms, array read-modify-write 277 to 241 ms, plain array reads 35.8 to 36.8 ms |
 //! | 5. Style and images | met with departures: step 4; the six probe files and their tests; rule lookup 1.27 s to 7 ms; the two measure-first items are on for all platforms; the initial-value table accepted at the M25 review, with the set values in M26 step 1 |
@@ -244,11 +244,10 @@ mod item2_blob {
     //! 300 blob images of 1 MiB, a loop that makes and revokes tiny blobs (the review fix: the
     //! count bound of the revoked entries).
     //!
-    //! Departures: two rows in `DEPARTURES` of `blob_sync_probe.rs`: a style sheet is applied
-    //! whatever its type (`sheet-types`), and a blob image takes its content after the microtasks
-    //! of the task and an element that sets a revoked URL gets the shared image (`img-revoke`);
-    //! backlog "`web`/`engine`: a style sheet is applied whatever its type". Not in the scope, in
-    //! the backlog: media from `blob:` URLs of a `Blob` ("`blob:` URLs of a `Blob` fail to load as
+    //! Departures: a row in `DEPARTURES` of `blob_sync_probe.rs`: a blob image takes its content
+    //! after the microtasks of the task and an element that sets a revoked URL gets the shared
+    //! image (`img-revoke`); backlog "`web`/`engine`: an image takes the content of its Blob URL".
+    //! Not in the scope, in the backlog: media from `blob:` URLs of a `Blob` ("`blob:` URLs of a `Blob` fail to load as
     //! media") and frames and `window.open()` of Blob URLs (the item that names
     //! `iframe.src = URL.createObjectURL`).
     //!
@@ -1087,7 +1086,7 @@ const BACKLOG: &[(&str, &str, &str)] = &[
     ),
     (
         "item 2",
-        "`web`/`engine`: a style sheet is applied whatever its type",
+        "`web`/`engine`: an image takes the content of its Blob URL",
         "Blob URL",
     ),
     (
@@ -1246,7 +1245,8 @@ mod guards {
             (super::REFERRER, "ENTRY_DEPARTURES", 10),
             (super::REFERRER, "IGNORED_ENTRIES", 4),
             (super::REFERRER, "SKIPPED", 2),
-            (super::BLOB_SYNC, "DEPARTURES", 2),
+            // The row of `sheet-types` went: swb takes the types of Chromium (ADR 0193).
+            (super::BLOB_SYNC, "DEPARTURES", 1),
             (super::SCRIPT_IFACES, "DEPARTURES", 5),
             (super::TIMING, "DEPARTURES", 10),
             // M26 step 1: `image-orientation: none` reads its set value, as in Chromium 148 (the

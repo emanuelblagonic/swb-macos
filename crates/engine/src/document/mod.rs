@@ -47,6 +47,7 @@ pub(crate) mod frames;
 mod geometry;
 mod history_api;
 mod image_animations;
+mod imports;
 mod inner_text;
 mod layers;
 mod lazy;
@@ -360,6 +361,7 @@ pub struct DocumentState {
     pub(crate) referrer_policy: swb_net::ReferrerPolicy,
     /// The URLs of the external style sheets, for the referrer of their requests.
     pub(crate) css_sources: crate::referrer::CssSources,
+    pub(super) imports: imports::ImportLoads,
     /// The declarative refresh that the document had when its refresh was armed, or at the
     /// last change of a `meta` element.
     pub(crate) refresh_seen: Option<frames::Refresh>,
@@ -680,6 +682,7 @@ impl DocumentState {
             dialogs: None,
             referrer_policy: init.referrer_policy,
             css_sources: crate::referrer::CssSources::default(),
+            imports: imports::ImportLoads::default(),
             refresh_seen: None,
             refresh_update: None,
             refresh_header: None,
@@ -1621,6 +1624,10 @@ impl swb_web::EngineHost for DocumentState {
     fn style_sheets_changed(&mut self) {
         self.flushes.sheet_changes = self.flushes.sheet_changes.saturating_add(1);
         self.invalidate_style();
+    }
+
+    fn import_rule_inserted(&mut self, sheet: &swb_style::cssom::sheet::SheetRef) {
+        self.import_inserted(sheet);
     }
 
     fn style_memory(&mut self) -> Option<swb_style::cssom::sheet::StyleMemory> {

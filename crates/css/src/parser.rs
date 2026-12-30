@@ -342,9 +342,15 @@ impl<'a> RuleParser<'a> {
             }
         };
         let lower = name.to_ascii_lowercase();
+        let before = out.len();
         self.handle_at_rule(&lower, &prelude, has_block, context, out);
-        if context == Context::TopLevel && closes_import_window(&lower, has_block) {
-            self.allow_import = false;
+        if context == Context::TopLevel {
+            let ends_imports = match out.get(before) {
+                Some(CssRule::Import(_) | CssRule::LayerStatement(_)) => false,
+                Some(_) => true,
+                None => is_dropped_rule(&lower, &prelude, has_block),
+            };
+            self.allow_import &= !ends_imports;
         }
     }
 
@@ -935,38 +941,36 @@ fn add_declaration(
     }
 }
 
-/// True if a valid top-level at-rule with this (lowercase) name ends the
-/// part of the stylesheet where `@import` is allowed. Only `@charset`,
-/// `@import` and `@layer` statements may come before `@import`; unknown
-/// (invalid) at-rules are ignored.
-/// <https://www.w3.org/TR/css-cascade-5/#at-import>
-fn closes_import_window(name: &str, has_block: bool) -> bool {
-    match name {
-        "charset" | "import" => false,
-        "layer" => has_block,
-        _ => KNOWN_AT_RULES.contains(&name),
+/// True for an at-rule that browsers keep and swb does not. All rules but `@import` and
+/// `@layer` statements end the part of the sheet where `@import` is allowed; an invalid or
+/// unknown one does not count. `name` is in lowercase.
+/// <https://www.w3.org/TR/css-cascade-5/#at-import> (which preludes are valid: measured in
+/// Chromium 159)
+fn is_dropped_rule(name: &str, prelude: &[ComponentValue], has_block: bool) -> bool {
+    let mut words = prelude.iter().filter(|v| !v.is_whitespace());
+    let is_url = |v: &ComponentValue| match v {
+        ComponentValue::String(_) | ComponentValue::Url(_) => true,
+        ComponentValue::Function(function) => function.name.eq_ignore_ascii_case("url"),
+        _ => false,
+    };
+    match (name, words.next(), words.next()) {
+        // A prefix can come before the URL.
+        ("namespace", Some(first), None) => !has_block && is_url(first),
+        ("namespace", Some(ComponentValue::Ident(_)), Some(second)) => !has_block && is_url(second),
+        ("starting-style" | "view-transition", first, _) => has_block && first.is_none(),
+        ("page" | "scope", ..) => has_block,
+        (
+            "counter-style"
+            | "font-feature-values"
+            | "font-palette-values"
+            | "position-try"
+            | "function",
+            first,
+            _,
+        ) => has_block && first.is_some(),
+        _ => false,
     }
 }
-
-/// At-rules that browsers support, whether or not swb keeps them.
-const KNOWN_AT_RULES: &[&str] = &[
-    "container",
-    "counter-style",
-    "font-face",
-    "font-feature-values",
-    "font-palette-values",
-    "keyframes",
-    "-webkit-keyframes",
-    "media",
-    "namespace",
-    "page",
-    "position-try",
-    "property",
-    "scope",
-    "starting-style",
-    "supports",
-    "view-transition",
-];
 
 fn closes(token: &Token, kind: BlockKind) -> bool {
     matches!(

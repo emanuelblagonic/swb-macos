@@ -31,8 +31,8 @@ use super::DocumentState;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum SheetKey<'a> {
     /// A sheet whose rules are the parse of its text: the text and the base
-    /// URL of its `url()` values.
-    Text(&'a str, &'a Url),
+    /// URL of its `url()` values, and what it imports.
+    Text(&'a str, &'a Url, Option<u64>),
     /// A sheet that a script changed, or an adopted sheet: its identity.
     Object(usize),
 }
@@ -142,12 +142,16 @@ impl DocumentState {
             }
         };
         let slot = self.sheets.get(index)?;
-        if let Some(sheet) = slot.existing_sheet()
-            && sheet.borrow().is_modified()
-        {
-            return Some(SheetKey::Object(Rc::as_ptr(sheet) as usize));
+        // A sheet that was not made yet has no imports.
+        let mut imports = None;
+        if let Some(sheet) = slot.existing_sheet() {
+            if sheet.borrow().is_modified() {
+                return Some(SheetKey::Object(Rc::as_ptr(sheet) as usize));
+            }
+            imports = sheet.borrow().imports_key();
         }
-        Some(SheetKey::Text(slot.css().unwrap_or(""), &slot.base_url))
+        let css = slot.css().unwrap_or("");
+        Some(SheetKey::Text(css, &slot.base_url, imports))
     }
 
     /// Builds the scoped stylist of the sheets of `list` and adds it to

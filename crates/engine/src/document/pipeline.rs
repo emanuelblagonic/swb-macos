@@ -1200,6 +1200,9 @@ impl DocumentState {
             {
                 continue;
             }
+            if self.sheets.get(index).is_none_or(|s| !s.is_settled()) {
+                continue;
+            }
             let Some(sheet) = self.cssom_sheet(index) else {
                 continue;
             };

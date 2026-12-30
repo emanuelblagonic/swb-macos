@@ -299,15 +299,15 @@ impl DocumentState {
             .retain(|_, pending| !matches!(pending, Pending::Script { .. }));
     }
 
-    /// True if a style sheet blocks scripts: the parser inserted its
-    /// `link`, it has not arrived or failed, and its media match.
+    /// True if a style sheet blocks scripts: the parser inserted its `link` or `style`,
+    /// the sheet or one of its imports has not arrived or failed, and its media match.
     pub(crate) fn style_sheets_block_scripts(&mut self) -> bool {
         // The sheets of the elements that scripts inserted come first.
         self.process_changes();
         let env = self.media_environment();
         self.sheets.iter().any(|sheet| {
             sheet.blocks_scripts
-                && !sheet.is_settled()
+                && sheet.is_loading()
                 && sheet
                     .media
                     .as_deref()

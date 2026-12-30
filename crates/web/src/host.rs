@@ -2609,6 +2609,10 @@ pub trait EngineHost: Any {
     /// next style flush.
     fn style_sheets_changed(&mut self) {}
 
+    /// A script inserted an `@import` rule into `sheet`: a sheet of the document, one that
+    /// it imports, or one that belongs to no document (any more).
+    fn import_rule_inserted(&mut self, _sheet: &SheetRef) {}
+
     /// The style memory of the document (ADR 0028 section 16), which the
     /// sheets of `new CSSStyleSheet()` share with the sheets of the page;
     /// `None` for a host without one (the bindings then use their own).

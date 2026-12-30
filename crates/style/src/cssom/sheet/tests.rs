@@ -637,3 +637,91 @@ fn constructed_sheets_refuse_inserted_imports() {
         Ok(0)
     );
 }
+
+/// Gives the first `@import` rule of `sheet` that has no sheet yet the text `css`.
+fn import(sheet: &SheetRef, css: &str) -> SheetRef {
+    let new = take_new_imports(sheet).remove(0);
+    let url = Url::parse("https://a.test/dir/i.css").unwrap();
+    let text = ImportedText {
+        css: ImportedCss::new(css.into()),
+        url: url.clone(),
+        base_url: url,
+        origin_clean: true,
+        quirks: false,
+        counted: false,
+        held: Vec::new(),
+    };
+    set_imported(&new.rule, text);
+    imported_sheet(&new.rule).unwrap()
+}
+
+#[test]
+fn an_import_rule_owns_its_sheet() {
+    let sheet = StyleSheet::parse("@import 'i.css'; a { top: 0 }", false);
+    let rule = Rc::clone(&sheet.borrow().rules()[0]);
+    assert!(imported_sheet(&rule).is_none());
+    let imported = import(&sheet, "@import 'j.css'; b { top: 0 }");
+    assert_eq!(texts(&imported)[1], "b { top: 0px; }");
+    assert!(Rc::ptr_eq(&imported_sheet(&rule).unwrap(), &imported));
+    assert!(Rc::ptr_eq(&imported.borrow().owner_rule().unwrap(), &rule));
+    let inner = import(&imported, "i { top: 0 }");
+    assert!(Rc::ptr_eq(&root_sheet(&inner), &sheet));
+    assert!(Rc::ptr_eq(&outer_sheet(&inner).unwrap(), &imported));
+    // Each rule is asked for once.
+    assert!(take_new_imports(&sheet).is_empty());
+    assert!(!sheet.borrow().is_modified());
+    StyleSheet::insert_rule(&inner, "u { top: 0 }", 0).unwrap();
+    assert!(sheet.borrow().is_modified());
+    // The sheet stays with its rule when the rule goes.
+    StyleSheet::delete_rule(&sheet, 0).unwrap();
+    assert!(imported.borrow().owner_rule().is_none());
+    assert!(outer_sheet(&imported).is_none());
+    assert!(imported_sheet(&rule).is_some());
+}
+
+#[test]
+fn new_imports_tell_the_sheets_around_them() {
+    let sheet = StyleSheet::parse("@import 'i.css'; @import 'x' supports(x: y);", false);
+    assert_eq!(take_new_imports(&sheet).len(), 1);
+    let sheet = StyleSheet::parse("@import 'i.css';", false);
+    let imported = import(&sheet, "@import 'j.css';");
+    let new = take_new_imports(&imported);
+    assert_eq!(new[0].url, "j.css");
+    let around: Vec<&str> = new[0].chain.iter().map(|(url, _)| url.as_str()).collect();
+    assert_eq!(around, ["https://a.test/dir/i.css"]);
+}
+
+#[test]
+fn the_key_of_the_imports_tells_what_loaded() {
+    let text = "@import 'i.css'; a { top: 0 }";
+    let key = |css: Option<&str>| {
+        let sheet = StyleSheet::parse(text, false);
+        if let Some(css) = css {
+            import(&sheet, css);
+        }
+        sheet.borrow().imports_key()
+    };
+    assert_eq!(key(None), key(None));
+    assert_eq!(key(Some("b {}")), key(Some("b {}")));
+    assert_ne!(key(None), key(Some("")));
+    assert_ne!(key(Some("b {}")), key(Some("i {}")));
+    assert_eq!(
+        StyleSheet::parse("a {}", false).borrow().imports_key(),
+        None
+    );
+}
+
+#[test]
+fn texts_with_imports() {
+    for (css, want) in [
+        ("@import 'a';", true),
+        ("a { } @IMPORT url(b);", true),
+        ("@\\69mport 'a';", true),
+        ("@media print { }", false),
+        ("a@b.c @imp", false),
+        ("@", false),
+        ("", false),
+    ] {
+        assert_eq!(may_import(css), want, "{css}");
+    }
+}

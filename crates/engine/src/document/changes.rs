@@ -367,6 +367,7 @@ impl DocumentState {
             self.reconcile_preload(node, false);
         }
         self.retain_preloads();
+        self.start_all_imports();
         self.start_plan(plan, true);
         // After the plan: the loads it starts keep their order.
         for node in images {
@@ -659,6 +660,8 @@ impl DocumentState {
         // The owners of the sheets that were placed in the list (new, or
         // reconciled because they were inserted or changed).
         let mut placed = Vec::new();
+        // The owners of the inline sheets that only got a new text.
+        let mut placed_text = Vec::new();
         // A `style` element that left the document and came back in this
         // drain gets a new sheet object, as in Chromium (measured: the
         // rules that a script inserted are gone); a `link` keeps its sheet
@@ -721,6 +724,7 @@ impl DocumentState {
         // The text of inline sheets that were not reconciled above.
         for owner in batch.sheet_text {
             stylist_dirty |= self.refresh_sheet_text(owner);
+            placed_text.push(owner);
         }
         if batch.removal {
             if batch.sheet_removed {
@@ -741,6 +745,7 @@ impl DocumentState {
         for node in links {
             self.reconcile_preload(node, moved.contains(&node));
         }
+        self.start_new_imports(&[placed, placed_text].concat());
         self.start_plan(plan, false);
         // After the plan: the loads it starts keep their order.
         for node in images {
@@ -778,6 +783,19 @@ impl DocumentState {
         }
         for node in batch.tracks {
             self.media.sync_tracks(node);
+        }
+    }
+
+    /// Starts the imports of the sheets of `owners` that have a new text.
+    fn start_new_imports(&mut self, owners: &[NodeId]) {
+        // Many sheets in one drain: one walk over the list, not a scan for each.
+        if owners.len() > super::imports::MANY_SHEETS {
+            return self.start_all_imports();
+        }
+        for &owner in owners {
+            if let Some(index) = self.sheets.position(owner) {
+                self.start_sheet_imports(index);
+            }
         }
     }
 
@@ -906,8 +924,10 @@ impl DocumentState {
                         (Some(slot), changed)
                     }
                     _ => {
-                        let mut slot = SheetSlot::inline(owner, css, base_url, media);
+                        let mut slot =
+                            SheetSlot::inline(owner, css, base_url, media, self.encoding);
                         slot.script_made = script;
+                        slot.blocks_scripts = self.parser_drain;
                         slot.title = title;
                         (Some(slot), true)
                     }

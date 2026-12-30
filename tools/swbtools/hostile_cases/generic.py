@@ -219,6 +219,30 @@ def import_chain() -> Page:
     return Page(doc("<i class=i0>x</i>", "@import url(s0.css);"), files)
 
 
+@case("stylesheets that import the next one twice, 32 deep, and 30,000 elements with one import")
+def import_tree() -> Page:
+    files: dict[str, str | bytes] = {
+        f"t{i}.css": f"@import url(t{i + 1}.css); @import url(t{i + 1}.css); .t{i}{{color:red}}"
+        for i in range(40)
+    }
+    files["one.css"] = ".m{color:red}" * 1000
+    styles = "<style>@import url(one.css);</style>" * 30_000
+    return Page(doc(styles + "<i class=t0>x</i>", "@import url(t0.css);"), files)
+
+
+@case("3,000 shadow trees that import a stylesheet of 300 KB, with 10 KB of rules each")
+def import_shadow_trees() -> Page:
+    files: dict[str, str | bytes] = {"big.css": "b{color:red}" * 25_000}
+    script = """<script>
+const css = '@import url(big.css);' + 'i{left:1px}'.repeat(900);
+for (let i = 0; i < 3000; i++) {
+  const host = document.body.appendChild(document.createElement('p'));
+  host.attachShadow({mode: 'open'}).innerHTML = `<style>${css}</style><b>x</b>`;
+}
+</script>"""
+    return Page(doc(script), files)
+
+
 @case("3,000 style elements and 3,000 inline style attributes of 1 KB")
 def many_style_elements() -> Page:
     styles = "".join(f"<style>.m{i}{{color:red}}</style>" for i in range(3000))

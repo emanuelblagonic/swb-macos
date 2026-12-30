@@ -944,6 +944,9 @@ by a stylist build or a script); the bindings read and change its rules,
 the stylist is built from the same rules, and a script's change makes the
 stylist dirty through `EngineHost::style_sheets_changed`. A slot that loses
 its sheet (new text, removed owner, new `href`) clears the sheet's owner.
+An `@import` rule owns its sheet (`swb_style::cssom::sheet::imports`);
+`document/imports.rs` loads the texts, and the slot counts what is on its way, for
+its events, for blocked scripts and, with a `link`, for when the sheet applies (ADR 0193).
 `getComputedStyle` (`document/resolved.rs`) reads
 the resolved value of a property through `EngineHost::resolved_value`:
 a style value needs that style query, a value that layout resolves a

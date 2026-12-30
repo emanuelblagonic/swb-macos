@@ -313,7 +313,7 @@ impl Page {
         let Some(pending) = doc.requests.pending.remove(&completion.id) else {
             return false;
         };
-        let sheet = matches!(pending, Pending::Stylesheet { .. });
+        let sheet = matches!(pending, Pending::Stylesheet { .. } | Pending::Import { .. });
         doc.note_resource_end(completion.id, completion.timing, completion.followed);
         doc.handle_completion(
             pending,

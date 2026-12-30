@@ -318,8 +318,6 @@ Found on the way and not fixed:
 - **`ex` of Times** is 0.4536 em, in Chrome 0.4487 em.
 - **Skia** (the font). Its weight axis goes from 0.48 to 3.2, not from 100
   to 900. swb clamps 400 to 3.2, so its text is always black.
-- **`@import` in style sheets** is not loaded, on any platform: its rules do not
-  exist.
 - **Color glyphs of web fonts** (COLR, CBDT, SVG) are not drawn, on any
   platform. `text-shadow` on an emoji draws a second emoji, not a shadow, and
   SVG text draws no emoji.
@@ -361,8 +359,7 @@ Candidates for the next round:
 1. A sandbox: a process for each page instead of a thread (ADR 0191 says what is missing).
 2. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
-3. What pages miss most: `@import` in style sheets, `<mask>` and text in
-   `<clipPath>` of SVG, `visualViewport` and
+3. What pages miss most: `<mask>` and text in `<clipPath>` of SVG, `visualViewport` and
    `document.open()` after the load, `@scope`, number, date and
    color fields.
 4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):

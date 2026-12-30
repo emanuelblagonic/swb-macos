@@ -24,7 +24,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use encoding_rs::Encoding;
-use swb_dom::NodeId;
+use swb_dom::{NodeId, QuirksMode};
 use swb_layout::{FragmentRef, FragmentTree};
 use swb_net::{
     Destination, Integrity, NetError, Prepared, Request, Reservation, Response, ResponseKind, Url,
@@ -53,6 +53,7 @@ impl DocumentState {
             Pending::Stylesheet { owner, serial } => {
                 self.stylesheet_arrived(owner, serial, result, kind);
             }
+            Pending::Import { url } => self.import_arrived(&url, result, kind),
             Pending::Font { url } => self.font_file_arrived(&url, result, fonts),
             Pending::Script { target, mode } => self.script_arrived(target, mode, result),
             Pending::Preload { key, serial } => self.preload_arrived(&key, serial, &result),
@@ -129,17 +130,17 @@ impl DocumentState {
                         return;
                     }
                 }
-                let charset = response.content_type().and_then(|c| c.charset);
-                let css = decode_css(&response.body, charset.as_deref());
-                let policy = swb_net::ReferrerPolicy::of_response(&response.headers);
-                self.css_sources.note(&css, &response.url, policy);
-                if !super::cssom::is_readable(&self.url, &response.url, kind) {
-                    self.resource_timings.note_unreadable_sheet();
+                let text = self.sheet_text(&response, kind, self.encoding);
+                let Some(index) = self.sheets.position(owner) else {
+                    return;
+                };
+                if let Some(sheet) = self.sheets.of(owner) {
+                    sheet.set_css(Some(text.css.to_string()), false);
+                    sheet.encoding = text.encoding;
+                    sheet.base_url = response.url;
+                    sheet.kind = kind;
                 }
-                sheet.set_css(Some(css), false);
-                sheet.base_url = response.url;
-                sheet.kind = kind;
-                self.sheet_event(owner, true);
+                self.start_sheet_imports(index);
             }
             Ok(response) => {
                 log::warn!(
@@ -157,6 +158,42 @@ impl DocumentState {
             }
         }
         self.invalidate_style();
+    }
+
+    /// The text of the style sheet in `response`, and its encoding: `fallback` if nothing
+    /// tells it. A response of another type is an empty sheet, but without an error
+    /// (measured in Chromium 159); a document in quirks mode takes any type from its own
+    /// origin.
+    pub(super) fn sheet_text(
+        &mut self,
+        response: &Response,
+        kind: ResponseKind,
+        fallback: &'static Encoding,
+    ) -> SheetText {
+        let content_type = response.content_type();
+        let readable = super::cssom::is_readable(&self.url, &response.url, kind);
+        if !readable {
+            self.resource_timings.note_unreadable_sheet();
+        }
+        let quirks = self.dom.quirks_mode == QuirksMode::Quirks;
+        if let Some(other) = content_type.as_ref().filter(|t| t.essence != "text/css")
+            && !(quirks && super::cssom::origin_clean(&self.url, &response.url))
+        {
+            log::warn!(
+                "{} is no style sheet: its type is {}",
+                response.url,
+                other.essence
+            );
+            return SheetText {
+                css: Arc::from(""),
+                encoding: fallback,
+            };
+        }
+        let charset = content_type.and_then(|c| c.charset);
+        let text = decode_css(&response.body, charset.as_deref(), fallback);
+        let policy = swb_net::ReferrerPolicy::of_response(&response.headers);
+        self.css_sources.note(&text.css, &response.url, policy);
+        text
     }
 
     /// Starts the loads that a drain of the journal found. `full` selects
@@ -404,7 +441,7 @@ impl DocumentState {
     pub(crate) fn stylesheets_settled(&self) -> bool {
         self.sheets
             .iter()
-            .all(|sheet| sheet.is_settled() || !sheet.blocks_scripts)
+            .all(|sheet| !sheet.blocks_scripts || !sheet.is_loading())
     }
 
     /// Cancels the running requests (the page stopped loading): sheets
@@ -421,11 +458,9 @@ impl DocumentState {
         // next selection or style computation.
         self.images.forget_cancelled(&HashSet::new());
         let mut sheets_dropped = false;
+        self.imports.cancel();
         for sheet in self.sheets.iter_mut() {
-            if !sheet.is_settled() {
-                sheet.failed = true;
-                sheets_dropped = true;
-            }
+            sheets_dropped |= sheet.stop_loading();
         }
         if sheets_dropped {
             self.invalidate_style();
@@ -719,13 +754,38 @@ fn content_widths(tree: &FragmentTree, nodes: &[NodeId]) -> HashMap<NodeId, f32>
     widths
 }
 
-fn decode_css(bytes: &[u8], charset: Option<&str>) -> String {
-    // CSS Syntax §3.2 (<https://www.w3.org/TR/css-syntax-3/#input-byte-stream>):
-    // BOM, then the protocol charset, then @charset, then UTF-8. The BOM
-    // (handled by `decode`), the protocol charset and UTF-8 are supported.
-    let encoding = charset
-        .and_then(|c| Encoding::for_label(c.as_bytes()))
-        .unwrap_or(encoding_rs::UTF_8);
-    let (text, _, _) = encoding.decode(bytes);
-    text.into_owned()
+/// The text of a style sheet.
+#[derive(Clone, Debug)]
+pub(super) struct SheetText {
+    pub(super) css: Arc<str>,
+    pub(super) encoding: &'static Encoding,
+}
+
+fn decode_css(bytes: &[u8], charset: Option<&str>, fallback: &'static Encoding) -> SheetText {
+    // CSS Syntax §3.2 (<https://www.w3.org/TR/css-syntax-3/#input-byte-stream>): BOM
+    // (handled by `decode`), then the protocol charset, then `@charset`, then the encoding
+    // of the sheet or the document that asks for this one.
+    let label = charset.and_then(|c| Encoding::for_label(c.as_bytes()));
+    let encoding = label.or_else(|| charset_rule(bytes)).unwrap_or(fallback);
+    let (text, encoding, _) = encoding.decode(bytes);
+    SheetText {
+        css: Arc::from(text),
+        encoding,
+    }
+}
+
+/// The encoding that the `@charset` rule at the start of `bytes` names.
+/// <https://www.w3.org/TR/css-syntax-3/#determine-the-fallback-encoding>
+fn charset_rule(bytes: &[u8]) -> Option<&'static Encoding> {
+    let rest = bytes.strip_prefix(b"@charset \"")?;
+    let rest = rest.get(..1024 - 10).unwrap_or(rest);
+    let end = rest.windows(2).position(|w| w == b"\";")?;
+    let encoding = Encoding::for_label(rest.get(..end)?)?;
+    // A sheet in UTF-16 could not have such a rule.
+    let is_utf16 = encoding == encoding_rs::UTF_16LE || encoding == encoding_rs::UTF_16BE;
+    Some(if is_utf16 {
+        encoding_rs::UTF_8
+    } else {
+        encoding
+    })
 }

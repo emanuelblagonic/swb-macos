@@ -90,6 +90,13 @@ impl Res {
             delay_ms: 0,
         }
     }
+
+    fn css(body: &str) -> Res {
+        Res {
+            content_type: "text/css".to_owned(),
+            ..Res::html(body)
+        }
+    }
 }
 
 /// Serves the resources by path on all three origins, with a cookie jar;
@@ -1474,7 +1481,7 @@ fn frame_style_sheets_share_a_budget() {
         &[
             ("/case/a.html", Res::html(frame_doc)),
             ("/case/b.html", Res::html(frame_doc)),
-            ("/case/big.css", Res::html(&css)),
+            ("/case/big.css", Res::css(&css)),
         ],
         false,
     );

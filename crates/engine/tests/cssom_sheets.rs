@@ -100,12 +100,6 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     ),
     (
         "link-sheets",
-        3,
-        r#"["CSSImportRule", "i.css", true, "@import url(\"i.css\");", "auto"]"#,
-        "swb does not load the sheets of `@import`",
-    ),
-    (
-        "link-sheets",
         4,
         r#"[[null, 4], true, 1, 5, "O/case-11/slow.css"]"#,
         "swb does not load alternate style sheets (one sheet fewer in the list)",

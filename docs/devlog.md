@@ -4,6 +4,23 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-30: the style sheets of `@import`
+
+- `@import` loads its sheet (ADR 0193). Before, swb read the rule and declared its layer, but the imported rules did not exist, so
+  a page that splits its style in this way showed without a part of it.
+- The specification does not say when the rest of the sheet applies, and Chromium has two answers: the sheet of a `link` waits for
+  all its imports, the rules of a `<style>` element do not. The events have a rule of their own too: only a failed import of the sheet
+  itself is an error.
+- Most of the work was in the model, not in the loading. The rule owns a sheet like any other, so that the stylist, the scripts and
+  the shadow trees each needed only a few lines.
+- Measured on the way and corrected: which rules end the part of a sheet where `@import` may stand, the type and the encoding of
+  linked sheets, and `@charset`.
+- A chain of imports has no natural end. The depth and the bytes have limits; 32 small files that each import the next one twice would
+  be four billion sheets.
+- 8,701 tests pass on macOS. Three more failed in the full check. Two of them had expected the old behaviour (a sheet of any type) and
+  are corrected; the third is load-sensitive and known (roadmap, "Load-sensitive tests").
+- Next: SVG masks and text in clip paths (docs/macos-port.md, "Next steps").
+
 ## 2026-12-30: the window scrolls the page while the page is busy
 
 - On macOS the wheel and the trackpad no longer wait for a script (ADR 0192). The window moves the kept layers of the last frame
@@ -21,7 +38,7 @@ in commit messages, ADRs and other docs.
   has a test now.
 - What still waits for the page: scroll containers and frames inside it, the keys, and pages that are one picture because their
   content blends with several layers (roadmap, "Kept layers").
-- Next: `@import` in style sheets (docs/macos-port.md, "Next steps").
+- Next: `@import` in style sheets.
 
 ## 2026-12-30: the original's M28 merged
 

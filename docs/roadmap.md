@@ -86,7 +86,7 @@ workstreams (ADRs 0015 to 0019), then a final pass on the page.
   breaking and text measurement.
 - Exit: geometry 0.9978 (4,052 element boxes), pixels 0.9936.
 
-`@font-face` came in M4 (ADR 0022). `@import` is still open (backlog).
+`@font-face` came in M4 (ADR 0022), `@import` in ADR 0193.
 
 Details: devlog, 2026-10-04 to 2026-10-08.
 
@@ -1298,8 +1298,7 @@ findings to the area where they belong.
 - CSSOM sheets: rule objects for the rules that the parser drops (`@page`,
   `@namespace`, keyframe rules) are missing from `cssRules` and are a
   `SyntaxError` in `insertRule` (Chromium: `@namespace` after rules is an
-  `InvalidStateError`); `CSSFontFaceRule.style`; `@import` loading
-  (`CSSImportRule.styleSheet`, `ownerRule`) and alternate style sheets;
+  `InvalidStateError`); `CSSFontFaceRule.style`; alternate style sheets;
   sheets of documents other than the window's (Ars Technica's GPT inserts a
   rule into a `createHTMLDocument` document and gets `null`); a `link` whose
   `href` changes keeps its old sheet until the new one loads in Chromium
@@ -1314,14 +1313,11 @@ findings to the area where they belong.
   the charge of script style data counts declarations that the cascade
   merges (an upper bound). Constructable sheets, `adoptedStyleSheets` (M10
   5c-2) and `@layer` rule objects are done. (M9 feature 6) Cascade layers
-  and `@import`: swb loads no `@import` sheets: the layer of an import is
-  declared, its rules do not exist. An `@import ... layer(a b)` that
+  and `@import`: an `@import ... layer(a b)` that
   `insertRule` adds: Chromium accepts it, swb keeps no layer and puts the
   function in the media list (it matches nothing). The hostile case
   `layers-many-names` (100,000 layers) uses 502 MiB, most of it the CSSOM
-  rules. (M10 feature 1) An at-rule that the parser drops (`@media screen;`,
-  `@supports` with an invalid condition) ends the part of the sheet where
-  `@import` is allowed (not checked against Blink). (M1 maintenance)
+  rules. (M10 feature 1) `@import` has no `scope()`. (ADR 0193)
 - `style`: the user-agent sheet has no `table { border-color: gray }`
   (Chromium's table borders are `rgb(128, 128, 128)` by default). Computed
   values lose what Chromium shows: CSS Color 4 functions become 8-bit sRGB,
@@ -3815,9 +3811,6 @@ findings to the area where they belong.
 - `link` with the `disabled` attribute still applies (older than M8). (M8)
 - `web`: SVG `script` elements. Chromium runs them; html5ever does not pause
   at their end tag. (M8 feature 5c)
-- `web`: a `<style>` with `@import` should block scripts until its imports
-  load (HTML "a style sheet that is blocking scripts"); swb counts only
-  `link` sheets. (M8 feature 5c)
 - `web`: the `charset` attribute of script elements (HTML uses it when the
   response has no charset). (M8 feature 5c)
 - DOM members (ADR 0173), still missing. Forms: the look of the file input
@@ -5675,8 +5668,7 @@ findings to the area where they belong.
   `link` makes no CORS request without `integrity` (images, scripts and sheets with
   `integrity` do: ADR 0176); `object` and `embed` load nothing; image maps do
   not work (a click on an `area`); the track of a `video` with
-  `preload=none` is not requested; the requests of a style sheet's `@import`
-  do not exist; a frame has no session-history
+  `preload=none` is not requested; a frame has no session-history
   entries of its own, so a refresh in a frame never adds one. A `data:` URL in
   a top-level refresh is refused (as Chromium), but a script's navigation to one
   is still allowed (the item about `is_loadable`).
@@ -5725,10 +5717,8 @@ findings to the area where they belong.
   document again. (M9 feature 14b; a `meta` refresh that the parser or a
   script adds to a frame document after its commit arms its timer since M25
   step 1, ADR 0064)
-- `web`/`engine`: a style sheet is applied whatever its type, also from
-  `http:` (Chromium in standards mode: only `text/css` or none, with a `load`
-  event); an image takes the content of its Blob URL after the microtasks of
-  the task and an element that sets a revoked Blob URL gets the image that
+- `web`/`engine`: an image takes the content of its Blob URL after the
+  microtasks of the task and an element that sets a revoked Blob URL gets the image that
   another element loaded (Chromium: after the first microtask, an error).
   (M25 step 2, ADR 0065, rows of
   `crates/automation/tests/blob_sync_probe.rs`) Found in the review, not

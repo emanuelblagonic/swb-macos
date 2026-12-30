@@ -393,6 +393,7 @@ struct App {
     old_page_until: Option<Instant>,
     /// The scroll offset of the page in the last frame of the window
     /// ([`scroll::WindowScroll`]).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
     scroll_shown: Option<Point>,
     /// The text that an input method composes in the page (`ime.rs`).
     composition: ime::Composition,
@@ -741,6 +742,7 @@ impl App {
 
     /// When the window shows its own scroll of the page, if the page does not come first
     /// ([`scroll`]).
+    #[cfg_attr(not(target_os = "macos"), allow(clippy::unused_self))]
     fn scroll_due(&self) -> Option<Instant> {
         #[cfg(target_os = "macos")]
         let due = {

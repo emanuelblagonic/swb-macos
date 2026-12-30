@@ -177,6 +177,7 @@ pub(super) struct Composer {
     pub(super) damage: Option<FrameDamage>,
     /// The last composition showed a part of the page that is not drawn yet
     /// (`compose_layers`).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
     pub(super) gaps: bool,
     /// The window rows that changed since the window buffer was last
     /// written, as ranges (`None`: all of them).

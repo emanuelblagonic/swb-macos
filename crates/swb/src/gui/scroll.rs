@@ -23,6 +23,7 @@ use super::host::Moved;
 
 /// How long the window waits for a page before it shows a part of it that the page has
 /// not drawn yet.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
 const PATIENCE_FOR_GAPS: Duration = Duration::from_millis(50);
 
 /// `SWB_WINDOW_SCROLL=off`: only the page scrolls, to compare.
@@ -49,6 +50,7 @@ enum Gesture {
 struct Pending {
     order: u64,
     by: (f32, f32),
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
     since: Instant,
 }
 
@@ -212,6 +214,7 @@ impl WindowScroll {
     /// When the window shows the movements that no frame has yet, after a frame at the
     /// offset `shown`; `None` if there are none. A page that is ready soon draws them
     /// itself, with what its scripts do for them. `gaps`: the last frame had some.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
     pub(super) fn due(&self, shown: Point, refresh: Duration, gaps: bool) -> Option<Instant> {
         if let Some(glide) = &self.glide {
             return Some(glide.start);

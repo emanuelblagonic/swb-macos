@@ -463,8 +463,7 @@ style and box rows again with JavaScript off).
   applies to `@layer` blocks; names of any length are linear in the input.
   Hostile pages: `layers-*` in `tools/swbtools/hostile_cases/generic.py`.
 - **`@font-face` in a layer** applies as if it were outside (Chromium).
-- **Departures.** swb loads no `@import` sheets, so the rules inside the
-  imported sheet do not exist (`CSSImportRule.styleSheet` is null).
+- **Departures.** (The sheets of `@import` load since ADR 0193.)
   `adoptedStyleSheets` (M10 feature 5) must add its sheets after the
   document's, to the same tree. Rules that swb's parser still drops (`@page`,
   `@namespace`, `@container`) have no CSSOM objects.

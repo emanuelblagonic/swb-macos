@@ -61,11 +61,16 @@ pub(crate) struct CssSource {
 #[derive(Debug, Default)]
 pub(crate) struct CssSources {
     urls: HashMap<Url, CssSource>,
+    /// The policies of the sheets whose responses had one.
+    policies: HashMap<Url, ReferrerPolicy>,
 }
 
 impl CssSources {
     /// Notes the `url()` values of `css`, a style sheet at `sheet`.
     pub(crate) fn note(&mut self, css: &str, sheet: &Url, policy: Option<ReferrerPolicy>) {
+        if let Some(policy) = policy {
+            self.policies.insert(sheet.clone(), policy);
+        }
         let source = CssSource {
             sheet: sheet.clone(),
             policy: policy.unwrap_or_default(),
@@ -90,6 +95,11 @@ impl CssSources {
                 self.urls.entry(url).or_insert_with(|| source.clone());
             }
         }
+    }
+
+    /// The policy of the response with the sheet at `sheet`, if it had one.
+    pub(crate) fn policy_of(&self, sheet: &Url) -> Option<ReferrerPolicy> {
+        self.policies.get(sheet).copied()
     }
 
     /// The sheet that names `url`, if an external sheet does.

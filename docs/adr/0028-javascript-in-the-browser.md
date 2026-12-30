@@ -5447,8 +5447,8 @@ swb with the departures in `SWB_VALUES`.
   parse such as `::-webkit-scrollbar`; `@layer` until M10 feature 1, which
   added `CSSLayerBlockRule` and `CSSLayerStatementRule`, ADR 0007);
   no `CSSKeyframeRule` (`CSSKeyframesRule` has `name` only) and no
-  `CSSFontFaceRule.style`; `@import` sheets and alternate style sheets are
-  not loaded (`styleSheet` is null, the alternate sheets are not in
+  `CSSFontFaceRule.style`; `@import` sheets (until ADR 0193) and alternate style sheets are
+  not loaded (the alternate sheets are not in
   `document.styleSheets`); no constructable sheets and no
   `adoptedStyleSheets`; sheets only for the elements of the window's
   document (a `createHTMLDocument` document has none); a `link` whose

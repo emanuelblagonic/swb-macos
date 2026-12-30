@@ -95,8 +95,7 @@ and of a `style` attribute: the document's URL and the default policy (cases
 `engine/src/referrer.rs` (`CssSources`) scans the text of a sheet that arrives for `url()`
 tokens and remembers which sheet named each URL (the first sheet that names it; at most
 20,000 per document). Chromium gives an `@import` the sheet's policy if the sheet has a header,
-else the document's; swb loads no `@import` sheets (backlog), so their requests do not
-exist.
+else the document's; swb did not load these sheets at that time, and does since ADR 0193.
 
 ### 4. Fetch Metadata
 

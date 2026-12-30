@@ -21,6 +21,8 @@
 //! change parses no declarations of the other rules again. The block of
 //! `CSSStyleRule.style` ([`StyleDeclarations`]) is built at its first use.
 //!
+//! An `@import` rule owns the sheet that it imports ([`imports`]).
+//!
 //! The rules are those of the stylesheet parser: style rules, `@media`,
 //! `@supports`, `@import`, `@font-face`, `@keyframes` and the cascade layer
 //! rules (`@layer` blocks, which hold rules, and `@layer` statements). Rules
@@ -49,6 +51,13 @@ use super::{StyleDeclarations, format_number};
 use crate::parse::ParserContext;
 use crate::properties::DeclarationBlock;
 use crate::registered::Registration;
+use imports::Imported;
+pub use imports::{
+    ImportedCss, ImportedSheet, ImportedText, NewImport, has_imports, imported_sheet, may_import,
+    outer_sheet, root_sheet, set_imported, take_new_imports,
+};
+
+mod imports;
 
 /// A shared style sheet.
 pub type SheetRef = Rc<RefCell<StyleSheet>>;
@@ -69,7 +78,7 @@ pub struct StyleSheet {
     /// The owner node (`ownerNode`): the `style` or `link` element, or
     /// `None` once the sheet left it.
     pub owner: Option<NodeId>,
-    /// The location (`href`) of a `link` element's sheet.
+    /// The location (`href`) of the sheet of a `link` element or an `@import` rule.
     pub href: Option<String>,
     /// The title (`title`) from the owner's `title` attribute; `None` when
     /// it is missing or empty.
@@ -92,6 +101,8 @@ pub struct StyleSheet {
     /// The data of a sheet that `new CSSStyleSheet()` made (CSSOM "constructed
     /// flag"); `None` for the sheets of `style` and `link` elements.
     constructed: Option<Constructed>,
+    /// The data of the sheet of an `@import` rule; `None` for other sheets.
+    imported: Option<Imported>,
 }
 
 /// The data of a constructed sheet.
@@ -148,8 +159,13 @@ pub enum RuleKind {
         /// The rules inside.
         rules: Vec<RuleRef>,
     },
-    /// `@import` (`CSSImportRule`). swb does not load imported sheets.
-    Import(ImportRule),
+    /// `@import` (`CSSImportRule`).
+    Import {
+        /// The rule.
+        rule: ImportRule,
+        /// Its sheet.
+        sheet: ImportedSheet,
+    },
     /// `@font-face` (`CSSFontFaceRule`).
     FontFace(FontFaceRule),
     /// `@property` (`CSSPropertyRule`); only valid rules are kept.
@@ -301,6 +317,7 @@ impl StyleSheet {
             memory: memory.clone(),
             hold: None,
             constructed,
+            imported: None,
         }
     }
 
@@ -379,18 +396,19 @@ impl StyleSheet {
         self.hold.as_ref().map_or(0, Hold::bytes)
     }
 
-    /// True after a script changed the rules: they may differ from the
-    /// parse of the sheet's text.
+    /// True after a script changed the rules or those of an imported sheet: they may
+    /// differ from the parse of the text.
     pub fn is_modified(&self) -> bool {
-        self.modified
+        self.modified || self.has_modified_import()
     }
 
     /// Benchmarks only (`restart_pipeline`): parses `css` again into the
     /// rules of a sheet that no script changed; returns false for a changed
-    /// one. A benchmark cannot make the sheet again instead: the sheet may
-    /// hold rules that scripts inserted, which the timed runs must keep.
+    /// one and for one that imports others. A benchmark cannot make the sheet again
+    /// instead: the sheet may hold rules that scripts inserted, which the timed runs must
+    /// keep.
     pub fn reparse(sheet: &SheetRef, css: &str) -> bool {
-        if sheet.borrow().modified {
+        if sheet.borrow().modified || sheet.borrow().imports_others() {
             return false;
         }
         let memory = sheet.borrow().memory.clone();
@@ -427,6 +445,10 @@ impl StyleSheet {
                     | RuleKind::LayerBlock { rules, .. } => {
                         clear(rules);
                     }
+                    RuleKind::Import {
+                        sheet: ImportedSheet::Sheet(sheet),
+                        ..
+                    } => clear(&sheet.borrow().rules),
                     _ => {}
                 }
             }
@@ -456,7 +478,7 @@ impl StyleSheet {
                 return Err(RuleError::ImportInConstructed);
             }
             let is_import = |r: Option<&RuleRef>| {
-                r.is_some_and(|r| matches!(r.borrow().kind, RuleKind::Import(_)))
+                r.is_some_and(|r| matches!(r.borrow().kind, RuleKind::Import { .. }))
             };
             let allowed = if matches!(parsed, CssRule::Import(_)) {
                 at == 0 || is_import(this.rules.get(at - 1))
@@ -530,7 +552,7 @@ impl Rule {
             RuleKind::Style(_) => rule_type::STYLE,
             RuleKind::Media { .. } => rule_type::MEDIA,
             RuleKind::Supports { .. } => rule_type::SUPPORTS,
-            RuleKind::Import(_) => rule_type::IMPORT,
+            RuleKind::Import { .. } => rule_type::IMPORT,
             RuleKind::FontFace(_) => rule_type::FONT_FACE,
             RuleKind::Keyframes(_) => rule_type::KEYFRAMES,
             RuleKind::Property(_)
@@ -631,7 +653,7 @@ impl Rule {
             RuleKind::Container { condition, rules } => {
                 grouping_text("@container", &condition.to_string(), rules, quirks)
             }
-            RuleKind::Import(import) => {
+            RuleKind::Import { rule: import, .. } => {
                 let mut out = String::from("@import url(");
                 serialize_string(&import.url, &mut out);
                 out.push(')');
@@ -1055,7 +1077,10 @@ fn convert_one(
             },
             Some(supports.rules),
         ),
-        CssRule::Import(import) => (RuleKind::Import(import), None),
+        CssRule::Import(rule) => {
+            let sheet = ImportedSheet::New;
+            (RuleKind::Import { rule, sheet }, None)
+        }
         CssRule::FontFace(face) => (RuleKind::FontFace(face), None),
         CssRule::Property(rule) => (RuleKind::Property(rule), None),
         CssRule::Keyframes(keyframes) => (RuleKind::Keyframes(keyframes), None),

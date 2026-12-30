@@ -769,7 +769,10 @@ impl Stylist {
                 CssRule::LayerStatement(s) => self.declare_layers(&s.names, scope),
                 CssRule::FontFace(rule) => self.add_font_face(rule, cx, scope),
                 CssRule::Property(rule) => self.add_registration(rule, scope),
-                CssRule::Import(import) => self.declare_import_layer(import, scope),
+                // Only the CSSOM sheets have the sheets of their imports.
+                CssRule::Import(import) => {
+                    self.enter_import(import, scope);
+                }
                 CssRule::Keyframes(k) => self.add_keyframes(k, cx, scope),
                 CssRule::Container(c) => {
                     let inner = Scope {
@@ -851,19 +854,14 @@ impl Stylist {
         }
     }
 
-    /// An `@import ... layer` declares its layer (swb loads no imports),
-    /// unless its `supports()` is false or its media do not match (measured
-    /// in Chromium 148: such an import does not count, a missing file does).
-    fn declare_import_layer(&mut self, import: &swb_css::ImportRule, scope: Scope) {
-        let Some(layer) = &import.layer else {
-            return;
-        };
-        if import
-            .supports
-            .as_ref()
-            .is_some_and(|c| !c.evaluate(&is_supported))
-        {
-            return;
+    /// The scope of the rules of an imported sheet: its media and its layer, which counts as
+    /// declared at the rule, also when the sheet does not load. `None` if they never apply:
+    /// `supports()` is false, or there are too many layers. (Measured in Chromium 148: such
+    /// an import declares no layer, and one whose media do not match neither.)
+    fn enter_import(&mut self, import: &swb_css::ImportRule, scope: Scope) -> Option<Scope> {
+        let supports = import.supports.as_ref();
+        if supports.is_some_and(|c| !c.evaluate(&is_supported)) {
+            return None;
         }
         let media = if import.media.is_empty() {
             scope.media
@@ -871,12 +869,18 @@ impl Stylist {
             Some(self.push_media(&import.media, scope.media))
         };
         let scope = Scope { media, ..scope };
-        match layer {
-            ImportLayer::Anonymous => {
-                self.enter_layer(None, scope);
-            }
-            ImportLayer::Named(name) => self.declare_layers(std::slice::from_ref(name), scope),
-        }
+        let layer = match &import.layer {
+            None => scope.layer,
+            Some(ImportLayer::Anonymous) => self.enter_layer(None, scope)?,
+            Some(ImportLayer::Named(name)) => self.enter_layer(Some(name), scope)?,
+        };
+        Some(Scope { layer, ..scope })
+    }
+
+    fn add_imported_sheet(&mut self, sheet: &StyleSheet, scope: Scope) {
+        let base_url = sheet.imported_base_url().map(Arc::clone);
+        let cx = ParserContext::author(base_url, self.quirks);
+        self.add_cssom_rules(sheet.rules(), &cx, scope, None);
     }
 
     /// Adds an author stylesheet from its CSSOM rules (ADR 0028 section
@@ -897,7 +901,9 @@ impl Stylist {
         parent: Option<&NestingParent>,
     ) {
         for rule in rules {
-            let mut rule = rule.borrow_mut();
+            let this = rule;
+            let mut rule = this.borrow_mut();
+            let imported = rule.imported_sheet(this);
             match &mut rule.kind {
                 RuleKind::Style(style) => {
                     let block = style.cascade_block(cx);
@@ -942,7 +948,13 @@ impl Stylist {
                 RuleKind::LayerStatement { names } => self.declare_layers(names, scope),
                 RuleKind::FontFace(face) => self.add_font_face(face, cx, scope),
                 RuleKind::Property(rule) => self.add_registration(rule, scope),
-                RuleKind::Import(import) => self.declare_import_layer(import, scope),
+                RuleKind::Import { rule, .. } => {
+                    if let Some(scope) = self.enter_import(rule, scope)
+                        && let Some(sheet) = imported
+                    {
+                        self.add_imported_sheet(&sheet.borrow(), scope);
+                    }
+                }
                 RuleKind::Keyframes(k) => self.add_keyframes(k, cx, scope),
                 RuleKind::Container { condition, rules } => {
                     let inner = Scope {

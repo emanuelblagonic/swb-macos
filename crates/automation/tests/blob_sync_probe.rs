@@ -39,32 +39,19 @@ type Departure = (
 
 const SWB_BLOB: &str = "tools/probes/blob-urls.json";
 
-const SHEET_TYPE: &str = "swb applies a style sheet whatever its type, also for http: Chromium in \
-     standards mode ignores one that is not `text/css` or empty (and fires `load`); quirks mode \
-     applies all (case `sheet-types-quirks`, equal)";
-
 const IMAGE_CAPTURE: &str = "swb takes the content of a blob image at the end of the task, after \
      the microtasks (Chromium: in the microtask after `src` is set, so a revoke in a microtask \
      that follows is too late), and shares the decoded image of a URL between the elements \
      (Chromium: an element that sets a revoked URL gets an error, also if another element \
      loaded it before)";
 
-const DEPARTURES: &[Departure] = &[
-    (
-        SWB_BLOB,
-        "img-revoke",
-        0,
-        r#"["error","error","load:1x1","load:1x1",["load:1x1",true]]"#,
-        IMAGE_CAPTURE,
-    ),
-    (
-        SWB_BLOB,
-        "sheet-types",
-        0,
-        r#"["text/css:load:rgb(1, 2, 3)","text/plain:load:rgb(1, 2, 3)","null:load:rgb(1, 2, 3)","text/html:load:rgb(1, 2, 3)","application/octet-stream:load:rgb(1, 2, 3)","image/png:load:rgb(1, 2, 3)"]"#,
-        SHEET_TYPE,
-    ),
-];
+const DEPARTURES: &[Departure] = &[(
+    SWB_BLOB,
+    "img-revoke",
+    0,
+    r#"["error","error","load:1x1","load:1x1",["load:1x1",true]]"#,
+    IMAGE_CAPTURE,
+)];
 
 /// The value that swb must give: the departure row, else Chromium's value.
 fn wanted(probe: Probe, case: &str, index: usize, chromium: &Value) -> Value {

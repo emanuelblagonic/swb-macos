@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use encoding_rs::Encoding;
 use swb_css::MediaQueryList;
 use swb_dom::NodeId;
 use swb_layout::NaturalSize;
@@ -33,6 +34,8 @@ pub(crate) enum Pending {
     /// The stylesheet of a `link` element, from its load number `serial`:
     /// a response for an older load of the element is ignored.
     Stylesheet { owner: NodeId, serial: u64 },
+    /// The style sheet of `@import` rules (`document/imports.rs`).
+    Import { url: Url },
     /// An image.
     Image { key: ImageKey },
     /// A web font file.
@@ -85,6 +88,29 @@ pub(crate) enum SheetSource {
     Link(Url),
 }
 
+/// The imports of a slot's sheet, the nested ones too (`document/imports.rs`).
+#[derive(Debug, Default)]
+pub(crate) struct SlotImports {
+    /// The sheets that have not arrived.
+    pub(crate) on_the_way: usize,
+    /// True if an import of the sheet itself failed.
+    pub(crate) failed: bool,
+    /// True if the element gets an event when all have ended.
+    pub(crate) due: bool,
+    /// What the sheet itself holds of a budget because it has imports.
+    pub(crate) own: Option<Arc<Reservation>>,
+}
+
+impl SlotImports {
+    /// Whether all imports loaded, if the event is due now.
+    pub(crate) fn take_end(&mut self) -> Option<bool> {
+        if self.on_the_way > 0 || !std::mem::take(&mut self.due) {
+            return None;
+        }
+        Some(!std::mem::take(&mut self.failed))
+    }
+}
+
 /// An author stylesheet: inline `<style>` text or a `<link>` load. The
 /// parsed sheet is kept, so that a rebuild of the stylist after a change
 /// does not parse the CSS again (ADR 0028 section 9); it is also the
@@ -116,9 +142,15 @@ pub(crate) struct SheetSlot {
     pub(crate) title: Option<String>,
     /// True if the load failed, was not allowed, or was stopped.
     pub(crate) failed: bool,
-    /// True if the parser inserted the element: until the sheet loads, it
+    /// True if the parser inserted the element: until the sheet and its imports load, it
     /// blocks scripts (HTML "a style sheet that is blocking scripts").
     pub(crate) blocks_scripts: bool,
+    /// True if nothing has looked at the imports of the text yet.
+    new_text: bool,
+    pub(crate) imports: SlotImports,
+    /// The encoding of the text; for a `style` element that of its document. An imported
+    /// sheet that does not tell its own has this one.
+    pub(crate) encoding: &'static Encoding,
     /// True if the next use parses the text again ([`SheetSlot::parse_again`]).
     parse_pending: bool,
     /// True if a script made the text (or changed it): its parsed form counts
@@ -135,7 +167,13 @@ pub(crate) struct SheetSlot {
 
 impl SheetSlot {
     /// The sheet of a `<style>` element.
-    pub(crate) fn inline(owner: NodeId, css: String, base_url: Url, media: Option<String>) -> Self {
+    pub(crate) fn inline(
+        owner: NodeId,
+        css: String,
+        base_url: Url,
+        media: Option<String>,
+        encoding: &'static Encoding,
+    ) -> Self {
         SheetSlot {
             owner,
             scope: NodeId::DOCUMENT,
@@ -148,6 +186,9 @@ impl SheetSlot {
             title: None,
             failed: false,
             blocks_scripts: false,
+            new_text: true,
+            imports: SlotImports::default(),
+            encoding,
             parse_pending: false,
             script_made: false,
             held: None,
@@ -169,6 +210,9 @@ impl SheetSlot {
             title: None,
             failed: false,
             blocks_scripts: false,
+            new_text: true,
+            imports: SlotImports::default(),
+            encoding: encoding_rs::UTF_8,
             parse_pending: false,
             script_made: false,
             held: None,
@@ -176,10 +220,33 @@ impl SheetSlot {
         }
     }
 
-    /// True if the sheet arrived or failed: rendering no longer waits for
-    /// it.
+    /// True if the sheet applies: that of a `link` arrived with all its imports, or
+    /// failed. The rules of a `style` do not wait for its imports (measured in Chromium).
     pub(crate) fn is_settled(&self) -> bool {
-        self.css.is_some() || self.failed
+        match self.source {
+            SheetSource::Inline => true,
+            SheetSource::Link(_) => !self.is_loading(),
+        }
+    }
+
+    /// True if the sheet or one of its imports has neither arrived nor failed.
+    pub(crate) fn is_loading(&self) -> bool {
+        self.css.is_none() && !self.failed || self.imports.on_the_way > 0
+    }
+
+    /// Stops the loads: what did not arrive is missing. True if there was some.
+    pub(crate) fn stop_loading(&mut self) -> bool {
+        let loading = self.is_loading();
+        self.failed |= self.css.is_none();
+        self.imports.on_the_way = 0;
+        loading
+    }
+
+    /// True once for each text; the event for it is due then.
+    pub(crate) fn take_new_text(&mut self) -> bool {
+        let new = self.css.is_some() && std::mem::take(&mut self.new_text);
+        self.imports.due |= new;
+        new
     }
 
     /// The CSS text, once available.
@@ -194,6 +261,14 @@ impl SheetSlot {
         self.detach();
         self.css = css;
         self.script_made = script;
+        self.new_text = true;
+        self.imports = SlotImports::default();
+    }
+
+    /// True if `sheet` is the sheet of this slot.
+    pub(crate) fn owns(&self, sheet: &SheetRef) -> bool {
+        let own = self.existing_sheet();
+        own.is_some_and(|own| Rc::ptr_eq(own, sheet))
     }
 
     /// True if the CSSOM sheet was made.
@@ -322,6 +397,9 @@ pub(crate) struct Sheets {
     /// other than [`Sheets::cssom_slot`]. A script that reads every sheet of
     /// the list builds it once.
     settled: Option<Vec<usize>>,
+    /// The index of the sheet of each owner, from [`Sheets::index_owners`] to the next
+    /// change of the order.
+    places: Option<HashMap<NodeId, usize>>,
 }
 
 impl Sheets {
@@ -378,7 +456,22 @@ impl Sheets {
         if !self.owners.contains(&owner) {
             return None;
         }
+        if let Some(places) = &self.places {
+            return places.get(&owner).copied();
+        }
         self.list.iter().rposition(|s| s.owner == owner)
+    }
+
+    /// Makes [`Sheets::position`] cheap for many lookups in a row.
+    pub(crate) fn index_owners(&mut self) {
+        let owners = self.list.iter().enumerate().map(|(i, s)| (s.owner, i));
+        self.places = Some(owners.collect());
+    }
+
+    /// The order or the settled state changes.
+    fn changed(&mut self) {
+        self.settled = None;
+        self.places = None;
     }
 
     /// The sheet of `owner`.
@@ -390,19 +483,19 @@ impl Sheets {
 
     /// Inserts `slot` at `index` (at most the length).
     pub(crate) fn insert(&mut self, index: usize, slot: SheetSlot) {
-        self.settled = None;
+        self.changed();
         self.owners.insert(slot.owner);
         self.list.insert(index.min(self.list.len()), slot);
     }
 
     pub(crate) fn push(&mut self, slot: SheetSlot) {
-        self.settled = None;
+        self.changed();
         self.owners.insert(slot.owner);
         self.list.push(slot);
     }
 
     pub(crate) fn remove(&mut self, index: usize) -> SheetSlot {
-        self.settled = None;
+        self.changed();
         let slot = self.list.remove(index);
         self.owners.remove(&slot.owner);
         slot
@@ -410,7 +503,7 @@ impl Sheets {
 
     /// Keeps the sheets for which `keep` is true.
     pub(crate) fn retain(&mut self, mut keep: impl FnMut(&SheetSlot) -> bool) {
-        self.settled = None;
+        self.changed();
         let owners = &mut self.owners;
         self.list.retain(|s| {
             let kept = keep(s);
@@ -423,7 +516,7 @@ impl Sheets {
 
     /// Takes all sheets out.
     pub(crate) fn take(&mut self) -> Vec<SheetSlot> {
-        self.settled = None;
+        self.changed();
         self.owners.clear();
         std::mem::take(&mut self.list)
     }
@@ -432,7 +525,7 @@ impl Sheets {
         &mut self,
         compare: impl FnMut(&SheetSlot, &SheetSlot) -> std::cmp::Ordering,
     ) {
-        self.settled = None;
+        self.changed();
         self.list.sort_by(compare);
     }
 }
