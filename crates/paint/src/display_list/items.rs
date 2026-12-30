@@ -9,7 +9,7 @@ use std::sync::Arc;
 use crate::border_image::BorderImage;
 use crate::hit_path::HitWork;
 use swb_dom::NodeId;
-use swb_layout::svg::{ClipPath, StrokeStyle, SvgPath};
+use swb_layout::svg::{ClipPath, DrawPaint, StrokeStyle, SvgPath};
 use swb_layout::{
     GroupTransform, Matrix, NaturalSize, NoScroll, Point, PositionedGlyph, Rect, ScrollOffsets,
     StickyCache,
@@ -318,8 +318,8 @@ pub enum DisplayItem {
         path: Arc<SvgPath>,
         /// From the path's coordinates to the list's coordinates.
         transform: Matrix,
-        /// The color.
-        color: Rgba,
+        /// The color, or a gradient or a pattern in the path's coordinates.
+        paint: DrawPaint,
         /// The fill rule.
         rule: FillRule,
         /// False to draw without anti-aliasing (`shape-rendering`).
@@ -332,8 +332,8 @@ pub enum DisplayItem {
         /// From the path's coordinates to the list's coordinates; it also
         /// applies to the stroke.
         transform: Matrix,
-        /// The color.
-        color: Rgba,
+        /// As for `FillPath`.
+        paint: DrawPaint,
         /// The stroke, in the path's coordinates.
         stroke: Arc<StrokeStyle>,
         /// False to draw without anti-aliasing (`shape-rendering`).

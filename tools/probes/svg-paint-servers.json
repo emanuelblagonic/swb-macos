@@ -1,0 +1,354 @@
+{
+  "viewport": [
+    800,
+    600
+  ],
+  "cases": [
+    {
+      "name": "svg-paint-servers",
+      "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:0;background:#fff}svg{position:absolute}</style><svg width=\"0\" height=\"0\" style=\"position:absolute\"><defs><linearGradient id=\"l1\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><linearGradient id=\"l2\" x2=\"0\" y2=\"1\"><stop offset=\"20%\" stop-color=\"red\"/><stop offset=\".8\" stop-color=\"blue\" stop-opacity=\".2\"/></linearGradient><linearGradient id=\"l3\" gradientUnits=\"userSpaceOnUse\" x1=\"10\" y1=\"10\" x2=\"40\" y2=\"40\" spreadMethod=\"reflect\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"lime\"/></linearGradient><linearGradient id=\"l4\" gradientUnits=\"userSpaceOnUse\" x1=\"10\" y1=\"10\" x2=\"40\" y2=\"10\" spreadMethod=\"repeat\" gradientTransform=\"rotate(30)\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"lime\"/></linearGradient><linearGradient id=\"l5\" href=\"#l1\" gradientTransform=\"rotate(45 .5 .5)\"/><linearGradient id=\"l6\" xlink:href=\"#l3\" x2=\"20\"/><linearGradient id=\"l7\"><stop offset=\".5\" stop-color=\"red\"/><stop offset=\".5\" stop-color=\"blue\"/></linearGradient><linearGradient id=\"l8\"><stop offset=\".7\" stop-color=\"red\"/><stop offset=\".3\" stop-color=\"blue\"/><stop offset=\"1\" stop-color=\"lime\"/></linearGradient><linearGradient id=\"l9\"><stop stop-color=\"orange\"/></linearGradient><linearGradient id=\"l10\"></linearGradient><linearGradient id=\"l11\" x1=\".5\" x2=\".5\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><linearGradient id=\"l12\"><stop style=\"color:teal;stop-color:currentColor;stop-opacity:.5\"/><stop offset=\"1\" stop-color=\"teal\"/></linearGradient><linearGradient id=\"l13\" style=\"display:none\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><linearGradient id=\"l14\"><stop stop-color=\"red\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><radialGradient id=\"r1\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r2\" cx=\".3\" cy=\".3\" r=\".3\" spreadMethod=\"repeat\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r3\" fx=\".2\" fy=\".5\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r4\" fx=\"-1\" fy=\".5\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r5\" fr=\".25\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r6\" r=\"0\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r8\" href=\"#l1\" gradientTransform=\"translate(.2)\"/><linearGradient id=\"c1\" href=\"#c2\"/><linearGradient id=\"c2\" href=\"#c1\"/><pattern id=\"p1\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\"><rect width=\"10\" height=\"10\" fill=\"red\"/><circle cx=\"15\" cy=\"15\" r=\"4\"/></pattern><pattern id=\"p2\" width=\".25\" height=\".5\" patternTransform=\"rotate(20)\"><rect width=\"10\" height=\"10\" fill=\"green\"/></pattern><pattern id=\"p3\" width=\".5\" height=\".5\" viewBox=\"0 0 10 10\"><rect width=\"5\" height=\"5\" fill=\"purple\"/></pattern><pattern id=\"p4\" width=\".5\" height=\".5\" patternContentUnits=\"objectBoundingBox\"><rect width=\".25\" height=\".25\" fill=\"navy\"/></pattern><pattern id=\"p5\" href=\"#p1\" x=\"5\" y=\"5\" width=\"30\"/><pattern id=\"p6\" width=\"0\" height=\"20\" patternUnits=\"userSpaceOnUse\"><rect width=\"10\" height=\"10\" fill=\"red\"/></pattern><pattern id=\"p7\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\"><rect width=\"20\" height=\"20\" fill=\"url(#l1)\"/></pattern><pattern id=\"p8\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\"><rect width=\"20\" height=\"20\" fill=\"url(#p8)\"/><rect width=\"5\" height=\"20\" fill=\"red\"/></pattern></defs></svg><svg id=f-l1 style=\"left:8px;top:8px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l1)\"/></svg><svg id=f-l2 style=\"left:116px;top:8px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l2)\"/></svg><svg id=f-l3 style=\"left:224px;top:8px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l3)\"/></svg><svg id=f-l4 style=\"left:332px;top:8px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l4)\"/></svg><svg id=f-l5 style=\"left:440px;top:8px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l5)\"/></svg><svg id=f-l6 style=\"left:548px;top:8px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l6)\"/></svg><svg id=f-l7 style=\"left:656px;top:8px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l7)\"/></svg><svg id=f-l8 style=\"left:8px;top:74px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l8)\"/></svg><svg id=f-l9 style=\"left:116px;top:74px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l9)\"/></svg><svg id=f-l10 style=\"left:224px;top:74px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l10)\"/></svg><svg id=f-l11 style=\"left:332px;top:74px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l11)\"/></svg><svg id=f-l12 style=\"left:440px;top:74px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l12)\"/></svg><svg id=f-l13 style=\"left:548px;top:74px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l13)\"/></svg><svg id=f-l14 style=\"left:656px;top:74px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#l14)\"/></svg><svg id=f-r1 style=\"left:8px;top:140px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#r1)\"/></svg><svg id=f-r2 style=\"left:116px;top:140px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#r2)\"/></svg><svg id=f-r3 style=\"left:224px;top:140px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#r3)\"/></svg><svg id=f-r4 style=\"left:332px;top:140px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#r4)\"/></svg><svg id=f-r5 style=\"left:440px;top:140px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#r5)\"/></svg><svg id=f-r6 style=\"left:548px;top:140px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#r6)\"/></svg><svg id=f-r8 style=\"left:656px;top:140px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#r8)\"/></svg><svg id=f-c1 style=\"left:8px;top:206px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#c1)\"/></svg><svg id=f-p1 style=\"left:116px;top:206px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#p1)\"/></svg><svg id=f-p2 style=\"left:224px;top:206px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#p2)\"/></svg><svg id=f-p3 style=\"left:332px;top:206px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#p3)\"/></svg><svg id=f-p4 style=\"left:440px;top:206px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#p4)\"/></svg><svg id=f-p5 style=\"left:548px;top:206px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#p5)\"/></svg><svg id=f-p6 style=\"left:656px;top:206px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#p6)\"/></svg><svg id=f-p7 style=\"left:8px;top:272px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#p7)\"/></svg><svg id=f-p8 style=\"left:116px;top:272px\" width=\"100\" height=\"60\"><rect x=\"5\" y=\"5\" width=\"90\" height=\"50\" fill=\"url(#p8)\"/></svg>",
+      "measure": [
+        {
+          "pixels": "#f-l1",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l2",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l3",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l4",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l5",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l6",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l7",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l8",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l9",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l10",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l11",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l12",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l13",
+          "step": 7
+        },
+        {
+          "pixels": "#f-l14",
+          "step": 7
+        },
+        {
+          "pixels": "#f-r1",
+          "step": 7
+        },
+        {
+          "pixels": "#f-r2",
+          "step": 7
+        },
+        {
+          "pixels": "#f-r3",
+          "step": 7
+        },
+        {
+          "pixels": "#f-r4",
+          "step": 7
+        },
+        {
+          "pixels": "#f-r5",
+          "step": 7
+        },
+        {
+          "pixels": "#f-r6",
+          "step": 7
+        },
+        {
+          "pixels": "#f-r8",
+          "step": 7
+        },
+        {
+          "pixels": "#f-c1",
+          "step": 7
+        },
+        {
+          "pixels": "#f-p1",
+          "step": 7
+        },
+        {
+          "pixels": "#f-p2",
+          "step": 7
+        },
+        {
+          "pixels": "#f-p3",
+          "step": 7
+        },
+        {
+          "pixels": "#f-p4",
+          "step": 7
+        },
+        {
+          "pixels": "#f-p5",
+          "step": 7
+        },
+        {
+          "pixels": "#f-p6",
+          "step": 7
+        },
+        {
+          "pixels": "#f-p7",
+          "step": 7
+        },
+        {
+          "pixels": "#f-p8",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "name": "svg-paint-uses",
+      "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:0;background:#fff}svg{position:absolute}</style><svg width=\"0\" height=\"0\" style=\"position:absolute\"><defs><linearGradient id=\"l1\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><linearGradient id=\"l2\" x2=\"0\" y2=\"1\"><stop offset=\"20%\" stop-color=\"red\"/><stop offset=\".8\" stop-color=\"blue\" stop-opacity=\".2\"/></linearGradient><linearGradient id=\"l3\" gradientUnits=\"userSpaceOnUse\" x1=\"10\" y1=\"10\" x2=\"40\" y2=\"40\" spreadMethod=\"reflect\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"lime\"/></linearGradient><linearGradient id=\"l4\" gradientUnits=\"userSpaceOnUse\" x1=\"10\" y1=\"10\" x2=\"40\" y2=\"10\" spreadMethod=\"repeat\" gradientTransform=\"rotate(30)\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"lime\"/></linearGradient><linearGradient id=\"l5\" href=\"#l1\" gradientTransform=\"rotate(45 .5 .5)\"/><linearGradient id=\"l6\" xlink:href=\"#l3\" x2=\"20\"/><linearGradient id=\"l7\"><stop offset=\".5\" stop-color=\"red\"/><stop offset=\".5\" stop-color=\"blue\"/></linearGradient><linearGradient id=\"l8\"><stop offset=\".7\" stop-color=\"red\"/><stop offset=\".3\" stop-color=\"blue\"/><stop offset=\"1\" stop-color=\"lime\"/></linearGradient><linearGradient id=\"l9\"><stop stop-color=\"orange\"/></linearGradient><linearGradient id=\"l10\"></linearGradient><linearGradient id=\"l11\" x1=\".5\" x2=\".5\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><linearGradient id=\"l12\"><stop style=\"color:teal;stop-color:currentColor;stop-opacity:.5\"/><stop offset=\"1\" stop-color=\"teal\"/></linearGradient><linearGradient id=\"l13\" style=\"display:none\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><linearGradient id=\"l14\"><stop stop-color=\"red\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><radialGradient id=\"r1\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r2\" cx=\".3\" cy=\".3\" r=\".3\" spreadMethod=\"repeat\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r3\" fx=\".2\" fy=\".5\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r4\" fx=\"-1\" fy=\".5\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r5\" fr=\".25\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r6\" r=\"0\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></radialGradient><radialGradient id=\"r8\" href=\"#l1\" gradientTransform=\"translate(.2)\"/><linearGradient id=\"c1\" href=\"#c2\"/><linearGradient id=\"c2\" href=\"#c1\"/><pattern id=\"p1\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\"><rect width=\"10\" height=\"10\" fill=\"red\"/><circle cx=\"15\" cy=\"15\" r=\"4\"/></pattern><pattern id=\"p2\" width=\".25\" height=\".5\" patternTransform=\"rotate(20)\"><rect width=\"10\" height=\"10\" fill=\"green\"/></pattern><pattern id=\"p3\" width=\".5\" height=\".5\" viewBox=\"0 0 10 10\"><rect width=\"5\" height=\"5\" fill=\"purple\"/></pattern><pattern id=\"p4\" width=\".5\" height=\".5\" patternContentUnits=\"objectBoundingBox\"><rect width=\".25\" height=\".25\" fill=\"navy\"/></pattern><pattern id=\"p5\" href=\"#p1\" x=\"5\" y=\"5\" width=\"30\"/><pattern id=\"p6\" width=\"0\" height=\"20\" patternUnits=\"userSpaceOnUse\"><rect width=\"10\" height=\"10\" fill=\"red\"/></pattern><pattern id=\"p7\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\"><rect width=\"20\" height=\"20\" fill=\"url(#l1)\"/></pattern><pattern id=\"p8\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\"><rect width=\"20\" height=\"20\" fill=\"url(#p8)\"/><rect width=\"5\" height=\"20\" fill=\"red\"/></pattern></defs></svg><svg id=stroke style=\"left:8px;top:8px\" width=\"100\" height=\"60\"><circle cx=\"50\" cy=\"30\" r=\"25\" fill=\"none\" stroke=\"url(#l1)\" stroke-width=\"8\"/></svg><svg id=line style=\"left:116px;top:8px\" width=\"100\" height=\"60\"><path d=\"M10 30H90\" stroke=\"url(#l1)\" stroke-width=\"8\"/></svg><svg id=line-fallback style=\"left:224px;top:8px\" width=\"100\" height=\"60\"><path d=\"M10 30H90\" stroke=\"url(#l1) green\" stroke-width=\"8\"/></svg><svg id=group style=\"left:332px;top:8px\" width=\"100\" height=\"60\"><g fill=\"url(#l1)\"><rect width=\"40\" height=\"60\"/><rect x=\"50\" width=\"50\" height=\"60\"/></g></svg><svg id=opacity style=\"left:440px;top:8px\" width=\"100\" height=\"60\"><rect width=\"90\" height=\"50\" fill=\"url(#l1)\" fill-opacity=\".5\" opacity=\".5\"/></svg><svg id=turned style=\"left:548px;top:8px\" width=\"100\" height=\"60\"><rect width=\"45\" height=\"25\" transform=\"scale(2) rotate(10)\" fill=\"url(#l1)\"/></svg><svg id=missing-fallback style=\"left:656px;top:8px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#none) lime\"/></svg><svg id=missing style=\"left:8px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#none)\" stroke=\"red\" stroke-width=\"10\"/></svg><svg id=empty-fallback style=\"left:116px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#l10) lime\"/></svg><svg id=hidden-fallback style=\"left:224px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#l13) lime\"/></svg><svg id=cycle-fallback style=\"left:332px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#c1) lime\"/></svg><svg id=two-paints style=\"left:440px;top:74px\" width=\"100\" height=\"60\"><circle cx=\"50\" cy=\"30\" r=\"22\" fill=\"url(#r3)\" stroke=\"url(#l2)\" stroke-width=\"8\" opacity=\".6\"/></svg><svg id=pattern-opacity style=\"left:548px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#p1)\" opacity=\".5\"/></svg><svg id=skewed style=\"left:656px;top:74px\" width=\"100\" height=\"60\"><rect width=\"90\" height=\"50\" fill=\"url(#l5)\" transform=\"skewX(20)\"/></svg><svg id=use style=\"left:8px;top:140px\" width=\"100\" height=\"60\"><defs><rect id=\"u\" width=\"40\" height=\"40\" fill=\"url(#l1)\"/></defs><use href=\"#u\" x=\"5\" y=\"5\"/><use href=\"#u\" x=\"50\" y=\"15\"/></svg><svg id=css style=\"left:116px;top:140px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" style=\"fill:url('#l1')\"/></svg><svg id=other-element style=\"left:224px;top:140px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#two) lime\"/><rect id=\"two\" width=\"0\" height=\"0\"/></svg>",
+      "measure": [
+        {
+          "pixels": "#stroke",
+          "step": 7
+        },
+        {
+          "pixels": "#line",
+          "step": 7
+        },
+        {
+          "pixels": "#line-fallback",
+          "step": 7
+        },
+        {
+          "pixels": "#group",
+          "step": 7
+        },
+        {
+          "pixels": "#opacity",
+          "step": 7
+        },
+        {
+          "pixels": "#turned",
+          "step": 7
+        },
+        {
+          "pixels": "#missing-fallback",
+          "step": 7
+        },
+        {
+          "pixels": "#missing",
+          "step": 7
+        },
+        {
+          "pixels": "#empty-fallback",
+          "step": 7
+        },
+        {
+          "pixels": "#hidden-fallback",
+          "step": 7
+        },
+        {
+          "pixels": "#cycle-fallback",
+          "step": 7
+        },
+        {
+          "pixels": "#two-paints",
+          "step": 7
+        },
+        {
+          "pixels": "#pattern-opacity",
+          "step": 7
+        },
+        {
+          "pixels": "#skewed",
+          "step": 7
+        },
+        {
+          "pixels": "#use",
+          "step": 7
+        },
+        {
+          "pixels": "#css",
+          "step": 7
+        },
+        {
+          "pixels": "#other-element",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "name": "svg-percentages",
+      "html": "<!DOCTYPE html><meta charset=utf-8><style>body{margin:0;background:#fff}svg{position:absolute}</style><svg width=\"160\" height=\"60\" style=\"top:500px\"><defs><linearGradient id=\"gw\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"25%\" y2=\"0\"><stop offset=\"1\" stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><pattern id=\"pw\" patternUnits=\"userSpaceOnUse\" width=\"25%\" height=\"100%\"><rect width=\"12.5%\" height=\"100%\" fill=\"red\"/></pattern><pattern id=\"vw\" patternUnits=\"userSpaceOnUse\" width=\"80\" height=\"60\" viewBox=\"0 0 80 60\"><rect width=\"25%\" height=\"60\" fill=\"red\"/></pattern><mask id=\"mw\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"25%\" height=\"200%\"><rect width=\"100\" height=\"60\" fill=\"white\"/></mask><mask id=\"nw\" maskContentUnits=\"objectBoundingBox\"><rect width=\".25%\" height=\"60\" fill=\"white\"/></mask><clipPath id=\"cw\"><rect width=\"25%\" height=\"60\"/></clipPath><clipPath id=\"dw\" clipPathUnits=\"objectBoundingBox\"><rect width=\".25%\" height=\"60\"/></clipPath></defs></svg><svg width=\"160\" height=\"60\" viewBox=\"0 0 120 30\" style=\"top:500px\"><defs><linearGradient id=\"gb\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"25%\" y2=\"0\"><stop offset=\"1\" stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><pattern id=\"pb\" patternUnits=\"userSpaceOnUse\" width=\"25%\" height=\"100%\"><rect width=\"12.5%\" height=\"100%\" fill=\"red\"/></pattern><pattern id=\"vb\" patternUnits=\"userSpaceOnUse\" width=\"80\" height=\"60\" viewBox=\"0 0 80 60\"><rect width=\"25%\" height=\"60\" fill=\"red\"/></pattern><mask id=\"mb\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"25%\" height=\"200%\"><rect width=\"100\" height=\"60\" fill=\"white\"/></mask><mask id=\"nb\" maskContentUnits=\"objectBoundingBox\"><rect width=\".25%\" height=\"60\" fill=\"white\"/></mask><clipPath id=\"cb\"><rect width=\"25%\" height=\"60\"/></clipPath><clipPath id=\"db\" clipPathUnits=\"objectBoundingBox\"><rect width=\".25%\" height=\"60\"/></clipPath></defs></svg><svg style=\"top:500px\"><defs><linearGradient id=\"ga\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"25%\" y2=\"0\"><stop offset=\"1\" stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><pattern id=\"pa\" patternUnits=\"userSpaceOnUse\" width=\"25%\" height=\"100%\"><rect width=\"12.5%\" height=\"100%\" fill=\"red\"/></pattern><pattern id=\"va\" patternUnits=\"userSpaceOnUse\" width=\"80\" height=\"60\" viewBox=\"0 0 80 60\"><rect width=\"25%\" height=\"60\" fill=\"red\"/></pattern><mask id=\"ma\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"25%\" height=\"200%\"><rect width=\"100\" height=\"60\" fill=\"white\"/></mask><mask id=\"na\" maskContentUnits=\"objectBoundingBox\"><rect width=\".25%\" height=\"60\" fill=\"white\"/></mask><clipPath id=\"ca\"><rect width=\"25%\" height=\"60\"/></clipPath><clipPath id=\"da\" clipPathUnits=\"objectBoundingBox\"><rect width=\".25%\" height=\"60\"/></clipPath></defs></svg><svg width=\"200\" height=\"60\" style=\"top:500px\"><symbol viewBox=\"0 0 10 10\"><defs><linearGradient id=\"gs\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"25%\" y2=\"0\"><stop offset=\"1\" stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><pattern id=\"ps\" patternUnits=\"userSpaceOnUse\" width=\"25%\" height=\"100%\"><rect width=\"12.5%\" height=\"100%\" fill=\"red\"/></pattern><pattern id=\"vs\" patternUnits=\"userSpaceOnUse\" width=\"80\" height=\"60\" viewBox=\"0 0 80 60\"><rect width=\"25%\" height=\"60\" fill=\"red\"/></pattern><mask id=\"ms\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"25%\" height=\"200%\"><rect width=\"100\" height=\"60\" fill=\"white\"/></mask><mask id=\"ns\" maskContentUnits=\"objectBoundingBox\"><rect width=\".25%\" height=\"60\" fill=\"white\"/></mask><clipPath id=\"cs\"><rect width=\"25%\" height=\"60\"/></clipPath><clipPath id=\"ds\" clipPathUnits=\"objectBoundingBox\"><rect width=\".25%\" height=\"60\"/></clipPath></defs></symbol></svg><svg style=\"top:500px;box-sizing:border-box;width:140px;height:80px;padding:10px\"><defs><linearGradient id=\"gp\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"25%\" y2=\"0\"><stop offset=\"1\" stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><pattern id=\"pp\" patternUnits=\"userSpaceOnUse\" width=\"25%\" height=\"100%\"><rect width=\"12.5%\" height=\"100%\" fill=\"red\"/></pattern><pattern id=\"vp\" patternUnits=\"userSpaceOnUse\" width=\"80\" height=\"60\" viewBox=\"0 0 80 60\"><rect width=\"25%\" height=\"60\" fill=\"red\"/></pattern><mask id=\"mp\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"25%\" height=\"200%\"><rect width=\"100\" height=\"60\" fill=\"white\"/></mask><mask id=\"np\" maskContentUnits=\"objectBoundingBox\"><rect width=\".25%\" height=\"60\" fill=\"white\"/></mask><clipPath id=\"cp\"><rect width=\"25%\" height=\"60\"/></clipPath><clipPath id=\"dp\" clipPathUnits=\"objectBoundingBox\"><rect width=\".25%\" height=\"60\"/></clipPath></defs></svg><svg id=gw- style=\"left:8px;top:8px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#gw)\"/></svg><svg id=pw- style=\"left:116px;top:8px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#pw)\"/></svg><svg id=vw- style=\"left:224px;top:8px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#vw)\"/></svg><svg id=mw- style=\"left:332px;top:8px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" mask=\"url(#mw)\"/></svg><svg id=nw- style=\"left:440px;top:8px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" mask=\"url(#nw)\"/></svg><svg id=cw- style=\"left:548px;top:8px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" clip-path=\"url(#cw)\"/></svg><svg id=dw- style=\"left:656px;top:8px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" clip-path=\"url(#dw)\"/></svg><svg id=gb- style=\"left:8px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#gb)\"/></svg><svg id=pb- style=\"left:116px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#pb)\"/></svg><svg id=vb- style=\"left:224px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#vb)\"/></svg><svg id=mb- style=\"left:332px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" mask=\"url(#mb)\"/></svg><svg id=nb- style=\"left:440px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" mask=\"url(#nb)\"/></svg><svg id=cb- style=\"left:548px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" clip-path=\"url(#cb)\"/></svg><svg id=db- style=\"left:656px;top:74px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" clip-path=\"url(#db)\"/></svg><svg id=ga- style=\"left:8px;top:140px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#ga)\"/></svg><svg id=pa- style=\"left:116px;top:140px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#pa)\"/></svg><svg id=va- style=\"left:224px;top:140px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#va)\"/></svg><svg id=ma- style=\"left:332px;top:140px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" mask=\"url(#ma)\"/></svg><svg id=na- style=\"left:440px;top:140px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" mask=\"url(#na)\"/></svg><svg id=ca- style=\"left:548px;top:140px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" clip-path=\"url(#ca)\"/></svg><svg id=da- style=\"left:656px;top:140px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" clip-path=\"url(#da)\"/></svg><svg id=gs- style=\"left:8px;top:206px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#gs)\"/></svg><svg id=ps- style=\"left:116px;top:206px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#ps)\"/></svg><svg id=vs- style=\"left:224px;top:206px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#vs)\"/></svg><svg id=ms- style=\"left:332px;top:206px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" mask=\"url(#ms)\"/></svg><svg id=ns- style=\"left:440px;top:206px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" mask=\"url(#ns)\"/></svg><svg id=cs- style=\"left:548px;top:206px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" clip-path=\"url(#cs)\"/></svg><svg id=ds- style=\"left:656px;top:206px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" clip-path=\"url(#ds)\"/></svg><svg id=gp- style=\"left:8px;top:272px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#gp)\"/></svg><svg id=pp- style=\"left:116px;top:272px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#pp)\"/></svg><svg id=vp- style=\"left:224px;top:272px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"url(#vp)\"/></svg><svg id=mp- style=\"left:332px;top:272px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" mask=\"url(#mp)\"/></svg><svg id=np- style=\"left:440px;top:272px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" mask=\"url(#np)\"/></svg><svg id=cp- style=\"left:548px;top:272px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" clip-path=\"url(#cp)\"/></svg><svg id=dp- style=\"left:656px;top:272px\" width=\"100\" height=\"60\"><rect width=\"100\" height=\"60\" fill=\"red\" clip-path=\"url(#dp)\"/></svg>",
+      "measure": [
+        {
+          "pixels": "#gw-",
+          "step": 7
+        },
+        {
+          "pixels": "#pw-",
+          "step": 7
+        },
+        {
+          "pixels": "#vw-",
+          "step": 7
+        },
+        {
+          "pixels": "#mw-",
+          "step": 7
+        },
+        {
+          "pixels": "#nw-",
+          "step": 7
+        },
+        {
+          "pixels": "#cw-",
+          "step": 7
+        },
+        {
+          "pixels": "#dw-",
+          "step": 7
+        },
+        {
+          "pixels": "#gb-",
+          "step": 7
+        },
+        {
+          "pixels": "#pb-",
+          "step": 7
+        },
+        {
+          "pixels": "#vb-",
+          "step": 7
+        },
+        {
+          "pixels": "#mb-",
+          "step": 7
+        },
+        {
+          "pixels": "#nb-",
+          "step": 7
+        },
+        {
+          "pixels": "#cb-",
+          "step": 7
+        },
+        {
+          "pixels": "#db-",
+          "step": 7
+        },
+        {
+          "pixels": "#ga-",
+          "step": 7
+        },
+        {
+          "pixels": "#pa-",
+          "step": 7
+        },
+        {
+          "pixels": "#va-",
+          "step": 7
+        },
+        {
+          "pixels": "#ma-",
+          "step": 7
+        },
+        {
+          "pixels": "#na-",
+          "step": 7
+        },
+        {
+          "pixels": "#ca-",
+          "step": 7
+        },
+        {
+          "pixels": "#da-",
+          "step": 7
+        },
+        {
+          "pixels": "#gs-",
+          "step": 7
+        },
+        {
+          "pixels": "#ps-",
+          "step": 7
+        },
+        {
+          "pixels": "#vs-",
+          "step": 7
+        },
+        {
+          "pixels": "#ms-",
+          "step": 7
+        },
+        {
+          "pixels": "#ns-",
+          "step": 7
+        },
+        {
+          "pixels": "#cs-",
+          "step": 7
+        },
+        {
+          "pixels": "#ds-",
+          "step": 7
+        },
+        {
+          "pixels": "#gp-",
+          "step": 7
+        },
+        {
+          "pixels": "#pp-",
+          "step": 7
+        },
+        {
+          "pixels": "#vp-",
+          "step": 7
+        },
+        {
+          "pixels": "#mp-",
+          "step": 7
+        },
+        {
+          "pixels": "#np-",
+          "step": 7
+        },
+        {
+          "pixels": "#cp-",
+          "step": 7
+        },
+        {
+          "pixels": "#dp-",
+          "step": 7
+        }
+      ]
+    }
+  ]
+}

@@ -28,6 +28,8 @@
 //! The check mode of the engine compares the result with a full layout
 //! ([`FragmentTree::first_difference`], in `paint_restyle/difference.rs`).
 
+use std::cell::OnceCell;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use swb_dom::{Document, NodeId};
@@ -89,6 +91,9 @@ struct Refresh<'a> {
     special: [Option<NodeId>; 2],
     /// A color of a table or a part of a table changed.
     table_colors: bool,
+    /// The addresses of the old styles, for the definitions of inline SVG,
+    /// which do not know their elements.
+    old_styles: OnceCell<HashSet<*const ComputedStyle>>,
 }
 
 impl<'a> Refresh<'a> {
@@ -124,6 +129,7 @@ impl<'a> Refresh<'a> {
             owners,
             special: [doc.document_element(), doc.body()],
             table_colors,
+            old_styles: OnceCell::new(),
         })
     }
 
@@ -311,11 +317,27 @@ impl<'a> Refresh<'a> {
         }
     }
 
+    /// True if a changed element had `style`.
+    fn is_old(&self, style: &Arc<ComputedStyle>) -> bool {
+        let old = self.old_styles.get_or_init(|| {
+            let old = self.pairs.iter().map(|pair| Arc::as_ptr(&pair.old));
+            old.collect()
+        });
+        old.contains(&Arc::as_ptr(style))
+    }
+
     /// The content of a box with the replaced styles that it holds; `None`
     /// if it holds none.
     fn refreshed_content(&self, b: &BoxFragment) -> Result<Option<BoxContent>, Unsupported> {
         let pair_of =
             |node: Option<NodeId>, style: &Arc<ComputedStyle>| self.pair_of_text(node?, style);
+        if let BoxContent::Svg(svg) = &b.content
+            && svg.any_definition_style(|style| self.is_old(style))
+        {
+            return Err(Unsupported(
+                "a clip path, a mask or a paint server of inline SVG changed",
+            ));
+        }
         match &b.content {
             BoxContent::TableCell(cell) => {
                 if !cell
@@ -442,6 +464,16 @@ impl FragmentTree {
         styles: &StyleMap,
     ) -> Result<bool, Unsupported> {
         let refresh = Refresh::new(changes, doc)?;
+        let mut new_boxes = changes.styles.iter().filter(|p| {
+            // Inline SVG has its own references (`SvgContent::replace_styles`).
+            p.pseudo.is_some() || !crate::svg::is_inside_svg(doc, p.node)
+        });
+        if new_boxes.any(|p| !self.svg_effects.cover(&p.new)) {
+            return Err(Unsupported("a new reference to a clip path or a mask"));
+        }
+        if self.svg_effects.any_style(|style| refresh.is_old(style)) {
+            return Err(Unsupported("a clip path or a mask of a box changed"));
+        }
         let mut moved = false;
         for b in self.root.iter_mut().chain(&mut self.top_layer) {
             let visited = refresh.visit_box(b, None)?;

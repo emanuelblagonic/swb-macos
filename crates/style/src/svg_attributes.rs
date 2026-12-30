@@ -14,7 +14,8 @@
 //! `shape-rendering`, the text properties (`font-family`, `font-size`,
 //! `font-style`, `font-weight`, `font-stretch`, `letter-spacing`,
 //! `word-spacing`, `text-anchor`, `dominant-baseline`), `vector-effect`,
-//! `color`, `overflow`, `transform` (in the SVG syntax of
+//! `color`, `overflow`, `mask`, `mask-type`, `stop-color`, `stop-opacity`,
+//! `transform` (in the SVG syntax of
 //! the attribute, parsed by `svgtypes`), and `width` and `height` of
 //! `svg` elements. The geometry attributes of shapes (`x`, `r`, `d`, ...)
 //! are read by layout, not mapped to properties.
@@ -53,10 +54,14 @@ const PROPERTY_ATTRIBUTES: &[&str] = &[
     "font-stretch",
     "font-style",
     "font-weight",
+    "mask",
+    "mask-type",
     "opacity",
     "overflow",
     "pointer-events",
     "shape-rendering",
+    "stop-color",
+    "stop-opacity",
     "stroke",
     "stroke-dasharray",
     "stroke-dashoffset",

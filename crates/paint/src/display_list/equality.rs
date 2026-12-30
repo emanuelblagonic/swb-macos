@@ -6,11 +6,22 @@
 
 use std::sync::Arc;
 
+use swb_layout::svg::DrawPaint;
+
 use super::items::DisplayItem;
 
 /// True if `a` and `b` point to the same value or hold equal values.
 fn same<T: PartialEq + ?Sized>(a: &Arc<T>, b: &Arc<T>) -> bool {
     Arc::ptr_eq(a, b) || **a == **b
+}
+
+fn same_paint(a: &DrawPaint, b: &DrawPaint) -> bool {
+    match (a, b) {
+        (DrawPaint::Color(a), DrawPaint::Color(b)) => a == b,
+        (DrawPaint::Gradient(a), DrawPaint::Gradient(b)) => same(a, b),
+        (DrawPaint::Pattern(a), DrawPaint::Pattern(b)) => same(a, b),
+        _ => false,
+    }
 }
 
 impl PartialEq for DisplayItem {
@@ -309,37 +320,43 @@ impl PartialEq for DisplayItem {
                 D::FillPath {
                     path,
                     transform,
-                    color,
+                    paint,
                     rule,
                     anti_alias,
                 },
                 D::FillPath {
                     path: p2,
                     transform: t2,
-                    color: c2,
+                    paint: c2,
                     rule: r2,
                     anti_alias: a2,
                 },
-            ) => transform == t2 && color == c2 && rule == r2 && anti_alias == a2 && same(path, p2),
+            ) => {
+                transform == t2
+                    && rule == r2
+                    && anti_alias == a2
+                    && same_paint(paint, c2)
+                    && same(path, p2)
+            }
             (
                 D::StrokePath {
                     path,
                     transform,
-                    color,
+                    paint,
                     stroke,
                     anti_alias,
                 },
                 D::StrokePath {
                     path: p2,
                     transform: t2,
-                    color: c2,
+                    paint: c2,
                     stroke: s2,
                     anti_alias: a2,
                 },
             ) => {
                 transform == t2
-                    && color == c2
                     && anti_alias == a2
+                    && same_paint(paint, c2)
                     && same(stroke, s2)
                     && same(path, p2)
             }

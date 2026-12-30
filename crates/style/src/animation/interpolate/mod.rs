@@ -436,6 +436,18 @@ fn interpolate_typed(
             });
             true
         }
+        L::StopColor => {
+            let (x, y) = (a.rare().stop_color, b.rare().stop_color);
+            rare::update(&mut s.rare, |r| r.stop_color = color::mix(x, y, current, p));
+            true
+        }
+        L::StopOpacity => {
+            let (x, y) = (a.rare().stop_opacity, b.rare().stop_opacity);
+            rare::update(&mut s.rare, |r| {
+                r.stop_opacity = lerp(x, y, p).clamp(0.0, 1.0);
+            });
+            true
+        }
         L::TextIndent => length!(text_indent, false),
         L::PaddingTop => length!(padding_top, true),
         L::PaddingRight => length!(padding_right, true),

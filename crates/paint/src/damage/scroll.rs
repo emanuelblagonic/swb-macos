@@ -42,7 +42,7 @@
 //!     the gradient's origin: they move if the origin moves exactly and the
 //!     viewport does not cut them.
 
-use swb_layout::svg::PathSegment;
+use swb_layout::svg::{DrawPaint, PathSegment};
 use swb_layout::{Matrix, Point, PositionedGlyph, Rect, has_rounded_corner};
 use swb_style::BorderStyle;
 use tiny_skia::Pixmap;
@@ -828,8 +828,16 @@ impl Walk<'_> {
                 .intersection(clip)
                 .is_none_or(|area| !cut && scrolled.shaded_moves(&state, &kept, (area, *tile))),
             DisplayItem::BackdropFilter { rect, .. } => same(*rect) && !cut,
-            DisplayItem::FillPath { transform, .. } | DisplayItem::StrokePath { transform, .. } => {
-                !cut && scrolled.floats_move(&device)
+            // The colors of a gradient and the pixels of a pattern depend on
+            // where the path is on the grid of the target.
+            DisplayItem::FillPath {
+                transform, paint, ..
+            }
+            | DisplayItem::StrokePath {
+                transform, paint, ..
+            } => {
+                !cut && matches!(paint, DrawPaint::Color(_))
+                    && scrolled.floats_move(&device)
                     && scrolled
                         .path_origins(&state, transform)
                         .is_some_and(|[old, new]| scrolled.exact(old, new))

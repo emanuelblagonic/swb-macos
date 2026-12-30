@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-30: gradients, patterns and masks of inline SVG
+
+- Inline SVG has paint servers, `<mask>` and text in `<clipPath>`, and boxes of HTML can refer to clip paths and masks with
+  `url(#id)` (ADR 0194). The label of the "Sign in" button of a payment company shows for the first time.
+- 142 cells were measured in Chrome 159, and swb has the same colors at every compared point. Three things were not what one would expect: a
+  missing mask hides a box of HTML but not an SVG element, a missing clip path still makes a stacking context, and
+  percentages in a definition refer to the `<svg>` around the definition. swb had the last one wrong for clip paths since
+  ADR 0023.
+- The new hostile pages found a fault that is older than this work, and also in the original: a single circle in a small `viewBox`
+  stopped the page, because the rasterizer calculates in fixed point. Far paths are now clipped before they reach it.
+- 8,714 tests pass on macOS. Five more failed in the full check: two had listed `stop-color` as missing and are corrected, three
+  are load-sensitive and known (roadmap, "Load-sensitive tests").
+- Next: number, date and color fields.
+
 ## 2026-12-30: the style sheets of `@import`
 
 - `@import` loads its sheet (ADR 0193). Before, swb read the rule and declared its layer, but the imported rules did not exist, so

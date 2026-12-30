@@ -56,7 +56,7 @@ fn stroke_item(path: &Arc<SvgPath>, transform: Matrix, style: Arc<StrokeStyle>) 
     DisplayItem::StrokePath {
         path: Arc::clone(path),
         transform,
-        color: BLUE,
+        paint: BLUE.into(),
         stroke: style,
         anti_alias: true,
     }
@@ -66,7 +66,7 @@ fn fill_item(path: &Arc<SvgPath>, rule: swb_style::FillRule) -> DisplayItem {
     DisplayItem::FillPath {
         path: Arc::clone(path),
         transform: Matrix::IDENTITY,
-        color: BLUE,
+        paint: BLUE.into(),
         rule,
         anti_alias: true,
     }

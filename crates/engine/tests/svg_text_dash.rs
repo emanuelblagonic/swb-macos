@@ -126,11 +126,6 @@ const DEPARTURES: &[(&str, usize, &str)] = &[
         "`paint-order` is not supported",
     ),
     (
-        "paint-gradient-fill",
-        0,
-        "paint servers (gradients) are not supported in inline SVG",
-    ),
-    (
         "text-rotate-attr",
         0,
         "the `rotate` attribute of text is not supported",

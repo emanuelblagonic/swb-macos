@@ -312,7 +312,7 @@ pub(super) fn line_icon(
             items.push(DisplayItem::StrokePath {
                 path,
                 transform: center,
-                color,
+                paint: color.into(),
                 stroke: Arc::new(StrokeStyle {
                     width: 1.6,
                     cap: StrokeLinecap::Round,
@@ -367,7 +367,7 @@ pub(super) fn star_icon(items: &mut Vec<DisplayItem>, r: Rect, filled: bool, col
             items.push(DisplayItem::FillPath {
                 path,
                 transform: Matrix::translate(r.x + r.width / 2.0, r.y + r.height / 2.0),
-                color,
+                paint: color.into(),
                 rule: FillRule::NonZero,
                 anti_alias: true,
             });

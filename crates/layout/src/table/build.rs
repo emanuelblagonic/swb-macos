@@ -174,12 +174,12 @@ fn pseudo(
     f: &mut dyn FnMut(Item<'_>, &mut BuildState),
 ) {
     if let Some(style) = ctx.styles.pseudo(node, kind) {
-        let base = BoxBase {
+        let base = state.numbered(BoxBase {
             node: Some(node),
             pseudo: Some(kind),
             style: Arc::clone(style),
-            id: state.next_id(),
-        };
+            id: 0,
+        });
         f(Item::Pseudo(base), state);
     }
 }

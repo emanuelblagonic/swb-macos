@@ -35,8 +35,8 @@ use crate::parse::{ParseResult, ParserContext, parse_integer};
 use crate::values::{
     BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BorderStyle,
     BreakBetween, BreakInside, Color, ColumnFill, ColumnSpan, FontKerning, FontOpticalSizing,
-    ForcedColorAdjust, Image, LengthContext, MixBlendMode, PaintOrder, PrintColorAdjust, Quotes,
-    ScrollBehavior, ScrollbarGutter, SliceEdge, SnapAlign, SnapAxis, SnapStop,
+    ForcedColorAdjust, Image, LengthContext, MaskType, MixBlendMode, PaintOrder, PrintColorAdjust,
+    Quotes, Rgba, ScrollBehavior, ScrollbarGutter, SliceEdge, SnapAlign, SnapAxis, SnapStop,
     SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering, TransformStyle,
 };
 
@@ -102,6 +102,12 @@ pub struct RareStyle {
     pub scroll_snap_align: [SnapAlign; 2],
     /// `scroll-snap-stop`.
     pub scroll_snap_stop: SnapStop,
+    /// `stop-color` of a gradient stop of inline SVG (SVG 2 §14.2.4.2).
+    pub stop_color: Color,
+    /// `stop-opacity`, 0 to 1.
+    pub stop_opacity: f32,
+    /// `mask-type` of an SVG `<mask>` element (CSS Masking 1 §8.4).
+    pub mask_type: MaskType,
 }
 
 impl Default for RareStyle {
@@ -129,6 +135,9 @@ impl Default for RareStyle {
             scroll_snap_type: None,
             scroll_snap_align: [SnapAlign::default(); 2],
             scroll_snap_stop: SnapStop::default(),
+            stop_color: Color::Rgba(Rgba::BLACK),
+            stop_opacity: 1.0,
+            mask_type: MaskType::default(),
         }
     }
 }
@@ -257,6 +266,9 @@ pub(crate) fn parse_longhand(
             V::ScrollSnapAlign([block, inline])
         }
         L::ScrollSnapStop => V::ScrollSnapStop(keyword(p, SnapStop::from_ident)?),
+        L::StopColor => V::StopColor(parse_color(p)?),
+        L::StopOpacity => V::StopOpacity(super::svg::parse_alpha(p)?),
+        L::MaskType => V::MaskType(keyword(p, MaskType::from_ident)?),
         L::CaretColor => V::CaretColor(auto_or(p, parse_color)?),
         L::ScrollbarColor => {
             V::ScrollbarColor(auto_or(p, |p| Ok([parse_color(p)?, parse_color(p)?]))?)
@@ -318,6 +330,9 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::ScrollSnapType(v) => update(&mut s.rare, |r| r.scroll_snap_type = *v),
         V::ScrollSnapAlign(v) => update(&mut s.rare, |r| r.scroll_snap_align = *v),
         V::ScrollSnapStop(v) => update(&mut s.rare, |r| r.scroll_snap_stop = *v),
+        V::StopColor(v) => update(&mut s.rare, |r| r.stop_color = *v),
+        V::StopOpacity(v) => update(&mut s.rare, |r| r.stop_opacity = v.clamp(0.0, 1.0)),
+        V::MaskType(v) => update(&mut s.rare, |r| r.mask_type = *v),
         V::CaretColor(v) => update(&mut s.rare_inherited, |r| r.caret_color = *v),
         V::ScrollbarColor(v) => update(&mut s.rare_inherited, |r| r.scrollbar_color = *v),
         V::TextAlignLast(v) => update(&mut s.rare_inherited, |r| r.text_align_last = *v),
@@ -383,6 +398,9 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
             }
         }
         L::ScrollSnapStop => r.scroll_snap_stop.as_str().to_owned(),
+        L::StopColor => color(r.stop_color),
+        L::StopOpacity => format_number(f64::from(r.stop_opacity)),
+        L::MaskType => r.mask_type.as_str().to_owned(),
         L::CaretColor => color(i.caret_color.unwrap_or(Color::CurrentColor)),
         L::ScrollbarColor => i.scrollbar_color.map_or_else(
             || "auto".to_owned(),

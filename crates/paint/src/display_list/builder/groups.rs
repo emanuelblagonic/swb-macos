@@ -110,7 +110,7 @@ impl Builder<'_> {
             && early.is_none()
             && opacity > 0.0
             && !b.style.has_mask()
-            && !b.style.clip_path.is_shape()
+            && b.style.clip_path.is_none()
             && !b.style.has_filter()
             && self.backdrop_item(b, origin, (0, opacity), outer_depth == 0);
         // A `mix-blend-mode` makes the same group, which blends when it
@@ -124,7 +124,7 @@ impl Builder<'_> {
             });
             self.list.len() - 1
         });
-        let clip = crate::clip_path::box_clip(b, origin);
+        let clip = crate::clip_path::box_clip(b, origin, &self.effects);
         let clip_pop = clip.map(|clip| {
             self.list.push(clip.push);
             clip.pop
@@ -142,7 +142,7 @@ impl Builder<'_> {
         let context = stacking_context
             || opacity_item.is_some()
             || mask_item.is_some()
-            || clip_pop.is_some()
+            || !b.style.clip_path.is_none()
             || filtered
             || b.style.has_backdrop_filter()
             || b.style.will_change_makes_stacking_context()
@@ -291,7 +291,7 @@ impl Builder<'_> {
                 })
                 .flatten();
             let boxes = MaskBoxes::of(b, origin, layered);
-            let layers = mask::layers(&b.style, &boxes, self.images);
+            let layers = mask::layers(&b.style, &boxes, (self.images, &self.effects));
             // The bounds are the content inside this extent (computed when
             // the list is finished, `group_bounds.rs`).
             let extent = layers

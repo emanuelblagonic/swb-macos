@@ -38,7 +38,7 @@ use crate::values::{
     FontOpticalSizing, FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures,
     FontVariantNumeric, ForcedColorAdjust, GridAutoFlow, GridLine, GridTemplateAreas, Hyphens,
     ImageRendering, InterpolateSize, Isolation, LineBreak, ListStylePosition, ListStyleType,
-    MaskClip, MaskMode, MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor,
+    MaskClip, MaskMode, MaskType, MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor,
     OverflowWrap, Overlay, OverscrollBehavior, PaintOrder, PointerEvents, Position,
     PrintColorAdjust, Quotes, Resize, Rotate, Scale, ScrollBehavior, ScrollbarGutter,
     ScrollbarWidth, ShapeRendering, SnapAlign, SnapStop, SpaceCollapse,
@@ -605,6 +605,9 @@ longhands! {
     ScrollSnapType "scroll-snap-type" reset rare scroll_snap_type: Option<SnapType>;
     ScrollSnapAlign "scroll-snap-align" reset rare scroll_snap_align: [SnapAlign; 2];
     ScrollSnapStop "scroll-snap-stop" reset rare scroll_snap_stop: SnapStop;
+    StopColor "stop-color" reset rare stop_color: Color;
+    StopOpacity "stop-opacity" reset rare stop_opacity: f32;
+    MaskType "mask-type" reset rare mask_type: MaskType;
     CaretColor "caret-color" inherited rare_inherited caret_color: Option<Color>;
     ScrollbarColor "scrollbar-color" inherited rare_inherited scrollbar_color: Option<[Color; 2]>;
     TextAlignLast "text-align-last" inherited rare_inherited text_align_last: TextAlignLast;

@@ -227,7 +227,6 @@ const EXTRA_LONGHANDS: &[(&str, Ser)] = &[
     ("text-underline-offset", Ser::Length),
     ("text-underline-position", Ser::Plain),
     ("text-decoration-skip-ink", Ser::Plain),
-    ("mask-type", Ser::Plain),
 ];
 
 /// Longhands that only shorthands set.
@@ -888,6 +887,7 @@ fn ser_of(name: &'static str) -> Ser {
         | "scroll-snap-type"
         | "scroll-snap-align"
         | "scroll-snap-stop"
+        | "mask-type"
         | "text-align-last"
         | "quotes"
         | "paint-order"
@@ -905,6 +905,7 @@ fn ser_of(name: &'static str) -> Ser {
         | "background-color"
         | "outline-color"
         | "column-rule-color"
+        | "stop-color"
         | "-webkit-text-stroke-color"
         | "-webkit-text-fill-color"
         | "-webkit-tap-highlight-color"
@@ -933,7 +934,7 @@ fn ser_of(name: &'static str) -> Ser {
         "clip-path" => Ser::ClipPath,
         "filter" | "backdrop-filter" => Ser::Filter,
         "z-index" | "-webkit-line-clamp" => Ser::Integer,
-        "opacity" | "fill-opacity" | "stroke-opacity" => Ser::Opacity,
+        "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity" => Ser::Opacity,
         "display" => Ser::Display,
         "text-decoration-line" => Ser::DecorationLine,
         "contain" => Ser::Contain,

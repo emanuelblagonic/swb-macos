@@ -238,7 +238,7 @@ fn path_item(r: &mut Rng) -> DisplayItem {
     DisplayItem::FillPath {
         path: Arc::new(path),
         transform,
-        color: color(r),
+        paint: color(r).into(),
         rule: FillRule::NonZero,
         anti_alias: true,
     }

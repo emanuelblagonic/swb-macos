@@ -43,7 +43,27 @@ const MAX_DETACHED_TIMELINES: usize = 10_000;
 /// §10); `width` and `height` of an `svg` element map to properties
 /// instead.
 const GEOMETRY: &[&str] = &[
-    "x", "y", "width", "height", "r", "rx", "ry", "cx", "cy", "x1", "y1", "x2", "y2", "d", "points",
+    "x",
+    "y",
+    "width",
+    "height",
+    "r",
+    "rx",
+    "ry",
+    "cx",
+    "cy",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "d",
+    "points",
+    "fx",
+    "fy",
+    "fr",
+    "offset",
+    "gradientTransform",
+    "patternTransform",
 ];
 
 /// The kind of an animation element.
@@ -915,10 +935,10 @@ const INHERITED: &[&str] = &[
 /// colors, for the value under an animation when nothing sets it.
 fn initial_value(attribute: &str) -> Option<&'static str> {
     Some(match attribute {
-        "opacity" | "fill-opacity" | "stroke-opacity" | "stroke-width" => "1",
+        "opacity" | "fill-opacity" | "stroke-opacity" | "stroke-width" | "stop-opacity" => "1",
         "stroke-miterlimit" => "4",
         "stroke-dashoffset" => "0",
-        "fill" => "black",
+        "fill" | "stop-color" => "black",
         _ => return None,
     })
 }
@@ -1019,7 +1039,7 @@ fn function_of(
     // from `100%` to `20%` has no effect, `type-number-opacity-percent`).
     let number_property = matches!(
         attribute,
-        "opacity" | "fill-opacity" | "stroke-opacity" | "stroke-miterlimit"
+        "opacity" | "fill-opacity" | "stroke-opacity" | "stroke-miterlimit" | "stop-opacity"
     );
     let property_valid = |v: &str| {
         crate::svg_attributes::presentation_declarations(attribute, v, context).is_some()
@@ -1092,7 +1112,12 @@ fn target_of(dom: &Document, node: NodeId, e: &ElementData) -> Option<NodeId> {
 fn channel_of(target: &ElementData, attribute: &str, kind: Kind) -> Option<Channel> {
     let is_svg_element = *target.local_name() == local_name!("svg");
     match kind {
-        Kind::AnimateTransform => (attribute == "transform").then_some(Channel::Hint),
+        Kind::AnimateTransform => match (attribute, &**target.local_name()) {
+            ("transform", _) => Some(Channel::Hint),
+            ("gradientTransform", "linearGradient" | "radialGradient")
+            | ("patternTransform", "pattern") => Some(Channel::Geometry),
+            _ => None,
+        },
         Kind::Animate | Kind::Set => {
             if crate::svg_attributes::is_presentation_attribute(attribute) {
                 Some(Channel::Property)
@@ -1103,6 +1128,9 @@ fn channel_of(target: &ElementData, attribute: &str, kind: Kind) -> Option<Chann
                 let applies = match attribute {
                     "d" => name == "path",
                     "points" => matches!(name, "polygon" | "polyline"),
+                    "fx" | "fy" | "fr" => name == "radialGradient",
+                    "offset" => name == "stop",
+                    "gradientTransform" | "patternTransform" => false,
                     _ => true,
                 };
                 applies.then_some(Channel::Geometry)

@@ -257,6 +257,7 @@ impl Rasterizer<'_> {
                 sticky: std::mem::take(&mut self.sticky),
                 image_blend: None,
                 nearest_images: false,
+                tile: None,
             };
             nested.run(group.items, group.range, group.ends, fonts, images);
             while !nested.layers.is_empty() {

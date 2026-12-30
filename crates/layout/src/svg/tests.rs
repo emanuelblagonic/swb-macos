@@ -37,6 +37,14 @@ fn draw(html: &str) -> Vec<SvgDrawItem> {
     items
 }
 
+/// The color of a paint that is one.
+fn solid(paint: &DrawPaint) -> Rgba {
+    match paint {
+        DrawPaint::Color(color) => *color,
+        _ => panic!("a color: {paint:?}"),
+    }
+}
+
 /// All drawing commands of the first `<svg>` of a document.
 fn draw_all(html: &str) -> Vec<SvgDrawItem> {
     let (svg, size) = svg_content(html);
@@ -68,7 +76,7 @@ fn paths_fill_black_with_the_view_box_transform() {
     let [
         SvgDrawItem::Fill {
             transform,
-            color,
+            paint,
             rule,
             path,
             ..
@@ -78,7 +86,7 @@ fn paths_fill_black_with_the_view_box_transform() {
         panic!("one fill: {items:?}");
     };
     assert_eq!(*transform, Matrix::new(5.0, 0.0, 0.0, 5.0, 25.0, 0.0));
-    assert_eq!(*color, Rgba::BLACK);
+    assert_eq!(solid(paint), Rgba::BLACK);
     assert_eq!(*rule, FillRule::NonZero);
     assert_eq!(path.segments().len(), 4);
 }
@@ -122,7 +130,7 @@ fn presentation_attributes_cascade_and_inherit() {
     let fills: Vec<(Rgba, FillRule)> = items
         .iter()
         .filter_map(|i| match i {
-            SvgDrawItem::Fill { color, rule, .. } => Some((*color, *rule)),
+            SvgDrawItem::Fill { paint, rule, .. } => Some((solid(paint), *rule)),
             _ => None,
         })
         .collect();
@@ -136,8 +144,8 @@ fn presentation_attributes_cascade_and_inherit() {
     let strokes: Vec<f32> = items
         .iter()
         .filter_map(|i| match i {
-            SvgDrawItem::Stroke { stroke, color, .. } => {
-                assert_eq!(*color, Rgba::rgb(0, 128, 0));
+            SvgDrawItem::Stroke { stroke, paint, .. } => {
+                assert_eq!(solid(paint), Rgba::rgb(0, 128, 0));
                 Some(stroke.width)
             }
             _ => None,
@@ -159,10 +167,12 @@ fn opacity_folds_into_one_paint_and_groups_two() {
         .map(|i| match i {
             SvgDrawItem::PushOpacity(o, _) => format!("push {o}"),
             SvgDrawItem::PopOpacity => "pop".to_owned(),
-            SvgDrawItem::Fill { color, .. } => format!("fill {}", color.a),
-            SvgDrawItem::Stroke { color, .. } => format!("stroke {}", color.a),
+            SvgDrawItem::Fill { paint, .. } => format!("fill {}", solid(paint).a),
+            SvgDrawItem::Stroke { paint, .. } => format!("stroke {}", solid(paint).a),
             SvgDrawItem::PushClip(_) => "clip".to_owned(),
             SvgDrawItem::PopClip => "unclip".to_owned(),
+            SvgDrawItem::PushMask(_) => "mask".to_owned(),
+            SvgDrawItem::PopMask => "unmask".to_owned(),
             SvgDrawItem::Hit(_) => "hit".to_owned(),
         })
         .collect();
@@ -438,7 +448,9 @@ fn opacity_layers_are_limited_per_document() {
         .iter()
         .rev()
         .filter_map(|i| match i {
-            SvgDrawItem::Fill { color, .. } | SvgDrawItem::Stroke { color, .. } => Some(color.a),
+            SvgDrawItem::Fill { paint, .. } | SvgDrawItem::Stroke { paint, .. } => {
+                Some(solid(paint).a)
+            }
             _ => None,
         })
         .take(4)
@@ -503,12 +515,13 @@ fn clip_paths_follow_chromium() {
     let shapes = "<clipPath id=a><circle cx=5 cy=5 r=5 /><rect width=2 height=2 />\
                   <g><rect width=9 height=9 /></g><rect width=3 height=3 style='display:none' />\
                   <rect width=4 height=4 visibility=hidden /><text>x</text></clipPath>";
-    // Two shapes count; `g`, `display: none`, hidden and text do not.
+    // Two shapes and the text count; `g`, `display: none` and hidden shapes do
+    // not.
     assert_eq!(
         commands(&format!(
             "<svg width=10 height=10>{shapes}<rect width=9 height=9 clip-path='url(#a)' /></svg>"
         )),
-        ["path 2", "unclip"]
+        ["path 3", "unclip"]
     );
     // An empty clip path clips everything.
     assert_eq!(
@@ -715,8 +728,8 @@ fn use_draws_a_translated_copy_with_inherited_styles() {
         .iter()
         .filter_map(|i| match i {
             SvgDrawItem::Fill {
-                color, transform, ..
-            } => Some((*color, *transform)),
+                paint, transform, ..
+            } => Some((solid(paint), *transform)),
             _ => None,
         })
         .collect();
@@ -1086,7 +1099,7 @@ fn symbol_content_inherits_from_the_use_and_the_symbol() {
     let colors: Vec<Rgba> = items
         .iter()
         .filter_map(|i| match i {
-            SvgDrawItem::Fill { color, .. } => Some(*color),
+            SvgDrawItem::Fill { paint, .. } => Some(solid(paint)),
             _ => None,
         })
         .collect();
@@ -1174,8 +1187,8 @@ fn fills(items: &[SvgDrawItem]) -> Vec<(Rgba, Matrix)> {
         .iter()
         .filter_map(|i| match i {
             SvgDrawItem::Fill {
-                color, transform, ..
-            } => Some((*color, *transform)),
+                paint, transform, ..
+            } => Some((solid(paint), *transform)),
             _ => None,
         })
         .collect()
@@ -1447,4 +1460,152 @@ fn path_data_stays_parsed_for_the_next_box_tree() {
     let mut third = SvgBudget::new(second.into_paths());
     assert!(third.paths.get(data).is_some());
     assert!(third.paths.get(other).is_none());
+}
+
+/// The style of the first box with a reference, and the effects of the document.
+fn with_effects<T>(html: &str, read: impl FnOnce(&ComputedStyle, &BoxEffectsPass<'_>) -> T) -> T {
+    let layout = layout_html(&body(html));
+    let mut style = None;
+    layout.tree.walk(|f, _| {
+        if let FragmentRef::Box(b) = f
+            && refers(&b.style)
+            && style.is_none()
+        {
+            style = Some(Arc::clone(&b.style));
+        }
+    });
+    let style = style.expect("a box with a reference");
+    read(&style, &BoxEffectsPass::new(&layout.tree.svg_effects))
+}
+
+const EFFECTS: &str = "<svg width=0 height=0><clipPath id=c><path d='M0 0h10v10z'/></clipPath>\
+    <clipPath id=b clipPathUnits=objectBoundingBox><path d='M0 0h1v1z'/></clipPath>\
+    <mask id=m><rect width=5 height=5 fill=white /></mask></svg>";
+
+#[test]
+fn the_clip_path_of_a_box_is_in_the_space_of_its_border_box() {
+    let size = Size::new(80.0, 40.0);
+    for (id, scale) in [("c", (1.0, 1.0)), ("b", (80.0, 40.0))] {
+        let html = format!("{EFFECTS}<div style='clip-path:url(#{id})'>x</div>");
+        let region = with_effects(&html, |style, effects| effects.clip(style, size));
+        let Some(ClipRegion::Path(clip)) = region else {
+            panic!("{region:?}");
+        };
+        let shape = &clip.shapes[0];
+        assert_eq!((shape.transform.a, shape.transform.d), scale, "{id}");
+    }
+    for id in ["none", "m"] {
+        let html = format!("{EFFECTS}<div style='clip-path:url(#{id})'>x</div>");
+        let region = with_effects(&html, |style, effects| effects.clip(style, size));
+        assert!(region.is_none(), "{id}: {region:?}");
+    }
+}
+
+/// How many of `uses` drawings of the clip path or the mask `id` of a box fit into
+/// one pass. `definitions` is in an `<svg>`.
+fn fitting(definitions: &str, id: &str, uses: usize) -> usize {
+    let html = format!(
+        "<svg width=0 height=0>{definitions}</svg>\
+         <div style='clip-path:url(#{id});mask:url(#{id})'>x</div>"
+    );
+    let size = Size::new(80.0, 40.0);
+    with_effects(&html, |style, pass| {
+        let fits = |_: &usize| {
+            let mask = pass.mask(id, (style, 0), size);
+            pass.clip(style, size).is_some() || matches!(mask, BoxMask::Layer(_))
+        };
+        (0..uses).filter(fits).count()
+    })
+}
+
+#[test]
+fn a_box_past_the_limits_has_no_clip_path_and_no_mask() {
+    let rects = "<rect width=5 height=5 fill=white />".repeat(1000);
+    for name in ["clipPath", "mask"] {
+        let definition = |content: &str| format!("<{name} id=i>{content}</{name}>");
+        assert_eq!(fitting(&definition(&rects), "i", 200), 100, "{name}");
+        // One without content hides each box.
+        assert_eq!(fitting(&definition(""), "i", 200_000), 200_000, "{name}");
+    }
+    // A stroke that no transform scales has its own path in each mask.
+    let path = format!(
+        "<path vector-effect=non-scaling-stroke stroke=white d='M0 0{}'/>",
+        "h1v1".repeat(4000)
+    );
+    let fits = fitting(&format!("<mask id=i>{path}</mask>"), "i", 200);
+    assert!((90..100).contains(&fits), "{fits}");
+}
+
+/// The cost of a clip path that refers to others grows by a power: it stays at the
+/// greatest number instead of starting again at 0.
+#[test]
+fn a_clip_path_with_an_endless_cost_is_past_the_limits() {
+    let clip_path = |i: usize| {
+        let before = match i {
+            0 => String::new(),
+            i => format!(" clip-path=url(#c{})", i - 1),
+        };
+        let rects = format!("<rect width=5 height=5{before} />").repeat(300);
+        // A text that each use places anew counts apart from the rest.
+        let text = if i == 7 { "<text x=1%>a</text>" } else { "" };
+        format!("<clipPath id=c{i}>{rects}{text}</clipPath>")
+    };
+    let clip_paths: String = (0..8).map(clip_path).collect();
+    let mask = "<mask id=m><rect width=5 height=5 fill=white clip-path=url(#c7) /></mask>";
+    let definitions = clip_paths + mask;
+    assert_eq!(fitting(&definitions, "c7", 1), 0);
+    assert_eq!(fitting(&definitions, "m", 2), 0);
+}
+
+#[test]
+fn a_missing_mask_of_a_box_is_no_mask_past_the_limits() {
+    for (id, layer) in [("m", true), ("none", false), ("c", false)] {
+        let html = format!("{EFFECTS}<div style='mask:url(#{id})'>x</div>");
+        let mask = with_effects(&html, |style, pass| {
+            pass.mask(id, (style, 0), Size::new(80.0, 40.0))
+        });
+        let right = match mask {
+            BoxMask::Layer(_) => layer,
+            BoxMask::Missing => !layer,
+            BoxMask::PastLimits => false,
+        };
+        assert!(right, "{id}: {mask:?}");
+    }
+}
+
+#[test]
+fn the_uses_of_a_clip_path_share_the_outline_of_its_text() {
+    let path = |region: Option<ClipRegion>| match region {
+        Some(ClipRegion::Path(clip)) => Arc::clone(&clip.shapes[0].path),
+        region => panic!("{region:?}"),
+    };
+    // The size of the `<svg>` is not known without its layout.
+    for (x, shared) in [("5", true), ("5%", false)] {
+        let html = format!(
+            "<svg style='width:100%;height:9px'><clipPath id=c><text x='{x}' y=20>abc</text>\
+             </clipPath></svg><div style='clip-path:url(#c)'>x</div>"
+        );
+        let (first, second) = with_effects(&html, |style, pass| {
+            let clip = |width| path(pass.clip(style, Size::new(width, 40.0)));
+            (clip(80.0), clip(90.0))
+        });
+        assert_eq!(Arc::ptr_eq(&first, &second), shared, "{x}");
+        assert_eq!(first == second, shared, "{x}");
+    }
+}
+
+#[test]
+fn a_gradient_has_at_most_the_stops_of_the_limit() {
+    let stops = "<stop offset=.5 stop-color=red />".repeat(1000);
+    let items = draw(&format!(
+        "<svg><linearGradient id=g>{stops}</linearGradient><rect width=9 height=9 fill=url(#g) />\
+         </svg>"
+    ));
+    let [SvgDrawItem::Fill { paint, .. }] = &items[..] else {
+        panic!("{items:?}");
+    };
+    let DrawPaint::Gradient(gradient) = paint else {
+        panic!("{paint:?}");
+    };
+    assert_eq!(gradient.stops.len(), 256);
 }

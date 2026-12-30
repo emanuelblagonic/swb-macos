@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use swb_dom::NodeId;
+use swb_layout::svg::BoxEffectsPass;
 use swb_layout::svg::{ClipPath, SvgPath};
 use swb_layout::{
     Ancestry, BoxContent, BoxFragment, CollapsedEdge, Fragment, FragmentTree, GroupTransform,
@@ -58,6 +59,7 @@ pub fn build_display_list(
     let mut builder = Builder {
         list: ItemRope::default(),
         images,
+        effects: BoxEffectsPass::new(&tree.svg_effects),
         highlights,
         caret: highlights.caret(),
         planes: Vec::new(),
@@ -100,7 +102,7 @@ pub fn build_display_list(
         if tree.root.as_ref().is_some_and(|r| {
             r.style.has_mask()
                 || r.style.opacity < 1.0
-                || r.style.clip_path.is_shape()
+                || !r.style.clip_path.is_none()
                 || r.style.has_filter()
         }) {
             builder.root_canvas = builder.list.split_off(start);
@@ -173,7 +175,7 @@ fn paint_kind(b: &BoxFragment) -> PaintKind {
         || style.has_filter_effect()
         || style.will_change_makes_stacking_context()
         || style.has_mask()
-        || style.clip_path.is_shape()
+        || !style.clip_path.is_none()
     {
         PaintKind::Atomic
     } else {
@@ -331,6 +333,7 @@ struct Builder<'a> {
     /// boxes between stacking contexts moves chunks (see `rope.rs`).
     list: ItemRope,
     images: &'a dyn ImageSizes,
+    effects: BoxEffectsPass<'a>,
     highlights: &'a dyn Highlights,
     /// The caret of editable content.
     caret: Option<CaretRect>,

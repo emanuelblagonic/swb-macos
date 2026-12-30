@@ -70,6 +70,7 @@
 //!   the budgets of the strip cover it. [`frame::MAX_FRAME_ITEMS`] bounds
 //!   the items of the frames of a strip.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use swb_dom::NodeId;
@@ -100,6 +101,7 @@ mod composited;
 mod conic;
 mod coverage;
 mod cull;
+mod far;
 mod filter_cache;
 mod filter_layer;
 mod frame;
@@ -118,6 +120,7 @@ mod shaded;
 mod share;
 mod strips;
 mod svg_clip;
+mod svg_paint;
 mod transform_layer;
 
 #[cfg(test)]
@@ -481,6 +484,8 @@ struct Rasterizer<'a> {
     /// `crisp-edges`) draws: [`Rasterizer::image`] samples the nearest
     /// pixel and uses no reduced level.
     nearest_images: bool,
+    /// The tile of the last pattern that a path was painted with.
+    tile: Option<Rc<svg_paint::Tile>>,
 }
 
 /// The nesting of frames at a point of the drawing: all the rasterizers of
@@ -798,7 +803,7 @@ impl Rasterizer<'_> {
             DisplayItem::Polygon { points, color } => self.polygon(points, *color),
             DisplayItem::FillPath { .. }
             | DisplayItem::StrokePath { .. }
-            | DisplayItem::PushSvgClip { .. } => self.svg_item(item),
+            | DisplayItem::PushSvgClip { .. } => self.svg_item(item, fonts, images),
             DisplayItem::Frame { node, rect, .. } => self.frame(*node, *rect, fonts, images),
             // `run` handles transform groups.
             DisplayItem::HitRegion { .. }

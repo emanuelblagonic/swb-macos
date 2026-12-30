@@ -340,7 +340,7 @@ Chromium 148 runs). Measured rules are marked (M); the rest is the design.
 - `calc(30deg + 10deg)` in a hue is invalid (as for other angles).
 - The `caret-color`, `column-rule-color`, `text-emphasis-color`,
   `accent-color`, `stop-color`, `flood-color` and `lighting-color`
-  properties do not exist in swb (none is on the page).
+  properties do not exist in swb (none is on the page). (`stop-color` does since ADR 0194.)
 - `background-origin: content-box` is painted as `padding-box` (older
   limit); `background-repeat: round` paints as `repeat`.
 - `CSS.supports('all', 'unset !important')` is true in Chromium and false

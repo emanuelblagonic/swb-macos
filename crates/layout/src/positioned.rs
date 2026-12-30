@@ -227,7 +227,7 @@ pub fn preserves_3d(fragment: &BoxFragment) -> bool {
             || style.has_backdrop_filter()
             || style.will_change_makes_stacking_context()
             || style.has_mask()
-            || style.clip_path.is_shape()
+            || !style.clip_path.is_none()
             || clip_property_area(fragment, Rect::default()).is_some())
 }
 
@@ -306,7 +306,7 @@ pub fn forms_stacking_context(fragment: &BoxFragment) -> bool {
         || style.has_filter_effect()
         || style.will_change_makes_stacking_context()
         || style.has_mask()
-        || style.clip_path.is_shape()
+        || !style.clip_path.is_none()
 }
 
 /// The padding box of a fragment, relative to its own border-box origin.

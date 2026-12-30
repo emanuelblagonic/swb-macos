@@ -1454,6 +1454,17 @@ keyword_enum! {
 }
 
 keyword_enum! {
+    /// `mask-type` (CSS Masking 1 §8.4,
+    /// <https://www.w3.org/TR/css-masking-1/#the-mask-type>): what of an SVG `<mask>` element
+    /// is the mask, for `mask-mode: match-source`.
+    MaskType {
+        Luminance = "luminance",
+        Alpha = "alpha",
+    }
+    default Luminance
+}
+
+keyword_enum! {
     /// The quote keywords of `content` (CSS Generated Content 3 §3.2,
     /// <https://drafts.csswg.org/css-content-3/#quote-values>).
     QuoteKind {

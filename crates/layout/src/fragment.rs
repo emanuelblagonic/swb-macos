@@ -55,6 +55,8 @@ pub struct FragmentTree {
     /// What the layout read of the natural sizes of images: an image that
     /// arrives and changes none of it leaves the tree valid.
     pub natural_uses: crate::NaturalUses,
+    /// The clip paths and masks of inline SVG that the boxes refer to.
+    pub svg_effects: crate::svg::BoxEffects,
 }
 
 /// The background that paints the canvas, and the element it comes from.

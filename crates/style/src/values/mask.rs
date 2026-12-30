@@ -1,6 +1,8 @@
 //! Computed values of the mask properties (CSS Masking 1 §7,
 //! <https://www.w3.org/TR/css-masking-1/#positioned-masks>).
 
+use std::sync::Arc;
+
 use super::Image;
 
 /// The number of mask layers that swb keeps and paints. The computed
@@ -20,8 +22,11 @@ pub enum MaskImage {
     None,
     /// An image.
     Image(Image),
-    /// A reference that never renders: an empty URL, or a reference to an
-    /// SVG `<mask>` element (`url(#id)`, not supported). It paints as an
+    /// A reference to an SVG `<mask>` element of the document: the `id` of
+    /// `url(#id)`. A layer whose element does not exist or is no `<mask>`
+    /// does not mask.
+    Reference(Arc<str>),
+    /// A reference that never renders: an empty URL. It paints as an
     /// image that failed to load: transparent black.
     Failed,
     /// A valid image that swb cannot draw (`-webkit-gradient()`,
@@ -34,8 +39,8 @@ pub enum MaskImage {
 /// <https://www.w3.org/TR/css-masking-1/#the-mask-mode>
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum MaskMode {
-    /// `match-source`: alpha for images (luminance only applies to SVG
-    /// `<mask>` elements, which are not supported).
+    /// `match-source`: alpha for images, the `mask-type` of the element for
+    /// an SVG `<mask>` element.
     #[default]
     MatchSource,
     /// `alpha`.

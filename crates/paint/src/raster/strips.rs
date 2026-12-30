@@ -411,6 +411,7 @@ pub(super) fn rasterize_strip(
         sticky: StickyCache::default(),
         image_blend: None,
         nearest_images: false,
+        tile: None,
     };
     r.run(&list.items, 0..list.items.len(), ends, fonts, images);
     // Close unbalanced groups.

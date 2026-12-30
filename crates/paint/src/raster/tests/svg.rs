@@ -25,7 +25,7 @@ fn fill_path(path: Arc<swb_layout::svg::SvgPath>, transform: Matrix, color: Rgba
     DisplayItem::FillPath {
         path,
         transform,
-        color,
+        paint: color.into(),
         rule: swb_style::FillRule::NonZero,
         anti_alias: true,
     }
@@ -55,7 +55,7 @@ fn svg_paths_fill_and_stroke_with_their_transform() {
     let p = render(vec![DisplayItem::StrokePath {
         path: square,
         transform: m,
-        color: BLUE,
+        paint: BLUE.into(),
         stroke: stroke(2.0, None),
         anti_alias: true,
     }]);
@@ -90,7 +90,7 @@ fn svg_paths_with_hostile_geometry_draw_nothing() {
             DisplayItem::StrokePath {
                 path: Arc::clone(&square),
                 transform: m,
-                color: RED,
+                paint: RED.into(),
                 stroke: stroke(1e30, Some(&[1e-30, 1e-30])),
                 anti_alias: true,
             },
@@ -113,7 +113,7 @@ fn svg_strokes_with_too_many_dashes_are_solid() {
     let item = |dashes: &[f32]| DisplayItem::StrokePath {
         path: Arc::clone(&line),
         transform: Matrix::IDENTITY,
-        color: RED,
+        paint: RED.into(),
         stroke: stroke(10.0, Some(dashes)),
         anti_alias: true,
     };
@@ -267,7 +267,7 @@ fn dense_svg_paths_cost_by_their_overlapping_edges() {
     let crisp = DisplayItem::FillPath {
         path: dense_path(40_000),
         transform: Matrix::IDENTITY,
-        color: RED,
+        paint: RED.into(),
         rule: swb_style::FillRule::NonZero,
         anti_alias: false,
     };
@@ -275,7 +275,7 @@ fn dense_svg_paths_cost_by_their_overlapping_edges() {
     let stroked = DisplayItem::StrokePath {
         path: dense_path(40_000),
         transform: Matrix::IDENTITY,
-        color: RED,
+        paint: RED.into(),
         stroke: stroke(2.0, None),
         anti_alias: true,
     };
@@ -332,7 +332,7 @@ fn realistic_dense_paths_are_drawn() {
     let stroked = |path, width| DisplayItem::StrokePath {
         path,
         transform: Matrix::IDENTITY,
-        color: RED,
+        paint: RED.into(),
         stroke: stroke(width, None),
         anti_alias: true,
     };
@@ -352,7 +352,7 @@ fn realistic_dense_paths_are_drawn() {
     let fill = |path| DisplayItem::FillPath {
         path,
         transform: Matrix::IDENTITY,
-        color: RED,
+        paint: RED.into(),
         rule: swb_style::FillRule::NonZero,
         anti_alias: true,
     };
@@ -391,7 +391,7 @@ fn fills_of_separate_thin_spans_are_charged() {
     let fill = |path, anti_alias| DisplayItem::FillPath {
         path,
         transform: Matrix::IDENTITY,
-        color: RED,
+        paint: RED.into(),
         rule: swb_style::FillRule::NonZero,
         anti_alias,
     };
@@ -434,7 +434,7 @@ fn strokes_of_thin_dashes_are_charged() {
     let stroked = |path, width, dashes: Option<&[f32]>| DisplayItem::StrokePath {
         path,
         transform: Matrix::IDENTITY,
-        color: RED,
+        paint: RED.into(),
         stroke: stroke(width, dashes),
         anti_alias: true,
     };
@@ -666,7 +666,7 @@ fn svg_fills_without_anti_aliasing_cover_the_pixels_with_centers_inside() {
     let item = |anti_alias| DisplayItem::FillPath {
         path: Arc::clone(&circle),
         transform: Matrix::IDENTITY,
-        color: Rgba::BLACK,
+        paint: Rgba::BLACK.into(),
         rule: swb_style::FillRule::NonZero,
         anti_alias,
     };

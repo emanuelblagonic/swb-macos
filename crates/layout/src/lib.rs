@@ -365,6 +365,8 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
             hide_contents(b);
         }
     }
+    let svg_effects = std::mem::take(&mut boxes.svg_effects);
+    svg_effects.shape_text(ctx.fonts);
     let complete = ctx.within_limits() && !boxes.text_cut;
     ctx.memory.end(boxes, complete);
     let scroll_size = scroll::viewport_scroll_size(root.iter().chain(&top_layer), input.viewport);
@@ -388,6 +390,7 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
         viewport: input.viewport,
         scale: ctx.scale,
         natural_uses: NaturalUses::after_layout(&build.natural_uses.borrow()),
+        svg_effects,
     }
 }
 

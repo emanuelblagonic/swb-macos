@@ -29,6 +29,7 @@ on macOS 26.4 with Rust 1.99.
 | WebAssembly | works in pages and workers, with an interpreter (ADR 0170); 2 to 12 times the time of V8 |
 | HTTP cache | in the window only (ADR 0172) |
 | Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0076, ADR 0077, ADR 0175, ADR 0177) |
+| Gradients, patterns and masks of inline SVG, also masks and clip paths on boxes of HTML | work (ADR 0194) |
 | `<select>` | its list opens as a menu of macOS |
 | `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0073, ADR 0168); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
@@ -359,9 +360,9 @@ Candidates for the next round:
 1. A sandbox: a process for each page instead of a thread (ADR 0191 says what is missing).
 2. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
-3. What pages miss most: `<mask>` and text in `<clipPath>` of SVG, `visualViewport` and
-   `document.open()` after the load, `@scope`, number, date and
-   color fields.
+3. What pages miss most: number, date and color fields, the `<image>` element and filters of
+   inline SVG, `visualViewport` and
+   `document.open()` after the load, `@scope`.
 4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
    video calls (`RTCPeerConnection`, `navigator.mediaDevices`), passkeys
    (`navigator.credentials`), `AudioContext`, service workers with `caches` and

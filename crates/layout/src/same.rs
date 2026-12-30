@@ -91,6 +91,7 @@ impl Matcher {
             last_id: _,
             text_cut: _,
             svg_paths: _,
+            svg_effects: _,
         } = new;
         match (root, &old.root) {
             (Some(root), Some(old)) if root.owner() == old.owner() => {

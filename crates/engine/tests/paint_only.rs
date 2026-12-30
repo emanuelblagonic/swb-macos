@@ -430,6 +430,18 @@ fn svg_fills_strokes_and_transforms_follow() {
     ));
 }
 
+/// The references of inline SVG are its own, not those of a box.
+#[test]
+fn svg_with_a_clip_path_and_a_mask_follows() {
+    assert_paint_only(page!(
+        "svg{display:block} svg:hover>rect{fill:#c00} svg:hover>g{color:#00c}",
+        "<svg width=100 height=100><clipPath id=c><circle cx=50 cy=50 r=40 /></clipPath>\
+         <mask id=m><rect width=100 height=60 fill=white /></mask>\
+         <rect width=100 height=100 fill='#0a0' clip-path='url(#c)' mask='url(#m)'/>\
+         <g clip-path='url(#c)'><path d='M0 0H50V50z' fill=currentColor /></g></svg>"
+    ));
+}
+
 #[test]
 fn svg_with_structure_changes_lays_out() {
     // A stroke width, `use` and `symbol`, and a `clipPath`: not paint

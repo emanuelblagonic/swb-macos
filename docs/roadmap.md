@@ -1419,12 +1419,12 @@ findings to the area where they belong.
 - Missing properties: `font-variant-east-asian`, `-position` and
   `-alternates` do not exist; `font-variant` accepts and ignores their
   keywords (`historical-forms` computes to `normal`). Also no
-  `text-emphasis-color`, `stop-color`,
+  `text-emphasis-color`,
   `flood-color`, `lighting-color`, and no computed values for `text-wrap`,
   `isolation`, `box-shadow`, `text-shadow`, the shorthands `column-rule` and
   `text-emphasis`; `getComputedStyle(details, '::details-content')` gives
   the initial style; a gradient with a `currentcolor` mix is written
-  unresolved. `getComputedStyle` lists 311 names, Chromium 456. No
+  unresolved. `getComputedStyle` lists 313 names, Chromium 456. No
   `isolation` property (a page cannot isolate a blend group; Chromium
   "auto"). None is on a target page. (M13 feature 2b, M10 7b, M12 feature 3
   and 4)
@@ -1961,17 +1961,16 @@ findings to the area where they belong.
   lower than in Chromium (60 px text: Chromium's underline at y + 69, swb's
   at y + 75). (M13 feature 2c)
 
-#### SVG masks and text in clip paths
+#### SVG paint servers and masks (ADR 0194)
 
-- Inline SVG has no `<mask>` element and no `mask` on SVG elements, and a
-  `<clipPath>` ignores `<text>`; Chrome 159 clips and masks by glyphs. On
-  stripe.com the "Sign in" button is a white box for this, and speedtest.net
-  uses both. Needs, in `crates/layout/src/svg`: a mask definition like
-  `ClipDef` (`maskUnits`, `maskContentUnits`, the region, `mask-type`), its
-  content as draw items (text as in `text.rs`), glyph outlines as
-  `ClipShape` paths for a text in a clip path, and in paint a group like
-  `PushSvgClip` whose coverage is the luminance of the content
-  (`mask::coverage` has it). Also `mask: url(#id)` on HTML boxes.
+- `overflow` of a `pattern` (it always clips to the tile); `color-interpolation`
+  (`linearRGB`); `href` of a gradient or pattern to another document.
+- Images in the `mask` of an SVG element (`mask-image: linear-gradient(...)`): the
+  layer has no effect; Chrome masks with it.
+- The `<image>` element draws nothing. Drawing programs export photos as a pattern
+  with an `<image>`, so a shape with such a pattern is empty.
+- A change of the style of a definition takes a new layout; the paint-only path does
+  not follow references.
 
 #### Images and decoders
 
@@ -2206,8 +2205,7 @@ findings to the area where they belong.
   `alignment-baseline` per element and `baseline-shift` (the baseline of
   the whole text is that of the first piece); `rotate` on glyphs and
   `textLength`; `direction: rtl`; text decoration and `paint-order` (also
-  for shapes); gradients and patterns as text fill (no paint servers in
-  inline SVG at all); `<textPath>`; synthetic bold of
+  for shapes); `<textPath>`; synthetic bold of
   outlines; Chromium's box includes the ink overhang of a glyph and is
   measured at the font size that the transform scale gives (up to 1 px in
   `getBBox()`); text in SVG image files (resvg has no fonts there).
@@ -2228,10 +2226,7 @@ findings to the area where they belong.
   resolution; a dash on a circle ends up to 0.2 px before Chromium's (its
   circle measure is 0.1 % to 0.16 % short, swb's is exact);
   `getTotalLength()` of a circle is 0.1 % above Chromium's. (M17 step 2)
-- Inline SVG paint servers and filters: no paint servers in inline SVG:
-  `fill="url(#id)"` with `linearGradient` or `radialGradient` (stops,
-  `gradientUnits`, `gradientTransform`, `spreadMethod`; about 400 lines; the
-  OSM pins' gloss). No filters (`feGaussianBlur`, the pins' shadows on the
+- Inline SVG has no filters (`feGaussianBlur`, the shadows of the OSM pins on the
   map). (M12 feature 3)
 - Inline SVG details: a nested `<svg>`, and the `refX`, `refY` and
   `clip-path` of a `symbol`, are ignored (not measured); percentages in the
@@ -2243,17 +2238,15 @@ findings to the area where they belong.
   lets `r: 40px` override the attribute), nested `svg` and `symbol` (also as
   a `use` target: Chromium gives a `use` of a `symbol` with `width` and
   `height` the viewport of the symbol, and its content clips to it),
-  gradients and patterns (`url()` paints use their fallback), `image`,
-  `foreignObject`, `switch`, markers, `mask` elements, `paint-order`,
+  `image`,
+  `foreignObject`, `switch`, markers, `paint-order`,
   `context-fill`, the `miter-clip` and `arcs` joins. The boxes of `text`,
   nested `svg`, `symbol`, `foreignObject`, `image` and `switch` are missing
   in the box dump (probe cases `box-other`, `box-switch-text-nested` and
   `box-use`: Chromium reports `text` with its glyph box, `foreignObject` and
   `image` with their x, y, width and height, `switch` as a group, and nested
   `svg` and the use of a `symbol` with the box of their content). (M4)
-- `clip-path` beyond ADR 0023: `clip-path: url(#id)` on HTML elements, which
-  Chromium resolves against an inline `clipPath` (probe case
-  `clip-other-svg`, the `div`), and the snapping of a clip rectangle of an
+- `clip-path` beyond ADR 0023: the snapping of a clip rectangle of an
   SVG clip path to device pixels, not anti-aliased (case `clip-frac`). (The
   basic shapes on SVG elements and HTML boxes: done in M8 feature 12b.) (M4)
 - Inline SVG anti-aliasing: tiny-skia's coverage differs from Chromium's on
@@ -7155,6 +7148,9 @@ findings to the area where they belong.
     `import-call-base-inserted` fails about every second time on a quiet Mac too (alone with two others:
     7 of 15 with ADR 0191, 9 of 15 before it): it expects two files that are asked for at the same moment to
     arrive in that order, and each has its own network thread.
+  - macOS, 2026-12-30, the check of ADR 0194 (six test programs at once): `real_input.rs` `probe_cases`
+    again and `tab_order_follows_the_focus_navigation_scopes` (the script of the page had not run yet; 3 of 3
+    alone), `probe_net` `module_graph_probe_cases_match_chromium` again (2 of 3 alone).
   - Linux, 2026-12-25, a container with 10 processors (aarch64), four test programs at once
     beside the media tests, load averages of 10 to 25: 6 of 7,426 tests failed. Five pass 3 of
     3 alone: `swb-js` `language_hostile` `locale_compare_of_long_strings`, `frames`

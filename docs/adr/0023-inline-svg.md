@@ -98,8 +98,8 @@ Both kinds load only if `type` is missing, empty or `text/css` (ASCII
 case-insensitive), and honor `media`.
 
 Properties (inherited unless noted): `fill` and `stroke` (`none`, a
-color, `url()` with an optional fallback; swb has no paint servers yet,
-so the fallback paints, and without one the paint is `none`, as Chromium
+color, `url()` with an optional fallback; swb had no paint servers when this
+was written (ADR 0194 has them), so the fallback painted, and without one the paint is `none`, as Chromium
 does for a missing reference), `fill-rule`, `fill-opacity`,
 `stroke-width`, `stroke-linecap`, `stroke-linejoin` (`miter`, `round`,
 `bevel`), `stroke-miterlimit` (a negative or invalid value is ignored;
@@ -810,7 +810,8 @@ before).
   Ars geometry 0.9963 (`missing` 0; the 4 elements left are divs) and BBC
   0.8786 (`missing` 229 again: the closed `details` of the menu, M5);
   pixels are unchanged, except for the 120 `crispEdges` icons of BBC.
-- Known gaps, for the backlog: `text`, `image`, `foreignObject`, `switch`,
+- Known gaps, for the backlog (gradients, patterns, `mask` and
+  `clip-path: url()` on HTML elements are done, ADR 0194): `text`, `image`, `foreignObject`, `switch`,
   nested `svg` and `symbol` (also as a `use` target), gradients and
   patterns (`url()` paints), markers, `mask` elements, the geometry
   properties in CSS (`r: 40px` overrides `r` in Chromium), `vector-effect`,

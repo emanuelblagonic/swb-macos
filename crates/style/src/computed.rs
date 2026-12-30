@@ -1011,7 +1011,7 @@ impl ComputedStyle {
             || self.has_filter()
             || self.has_backdrop_filter()
             || self.has_mask()
-            || self.clip_path.is_shape()
+            || !self.clip_path.is_none()
             || self.will_change_makes_stacking_context()
     }
 

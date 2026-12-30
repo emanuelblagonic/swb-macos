@@ -29,12 +29,15 @@
 use std::sync::Arc;
 
 use swb_layout::bezier::at_f32;
-use swb_layout::svg::{StrokeStyle, SvgPath};
+use swb_layout::svg::{DrawPaint, StrokeStyle, SvgPath};
 use swb_layout::{Matrix, Point, Rect};
-use swb_style::{FillRule, Rgba, StrokeLinecap, StrokeLinejoin};
+use swb_style::{FillRule, StrokeLinecap, StrokeLinejoin};
+use swb_text::Glyphs;
 use tiny_skia::{LineCap, LineJoin, Path, PathBuilder, Stroke, StrokeDash, Transform};
 
-use super::{LayerKind, NewLayer, REGION_SLACK, Rasterizer, SvgClipLayer, cull, solid_paint};
+use super::{
+    ImageSource, LayerKind, NewLayer, REGION_SLACK, Rasterizer, SvgClipLayer, cull, far, svg_paint,
+};
 use crate::display_list::{DisplayItem, path_bounds, stroke_extent};
 use crate::path_cost::edges::{Draw, EdgeSweep, Segment, flat_steps};
 use crate::path_cost::spans::{self, Rule};
@@ -90,22 +93,33 @@ impl Scan {
 impl Rasterizer<'_> {
     /// Draws an item of inline SVG content: a fill, a stroke, or the start
     /// of a clip group.
-    pub(super) fn svg_item(&mut self, item: &DisplayItem) {
+    pub(super) fn svg_item(
+        &mut self,
+        item: &DisplayItem,
+        fonts: &Glyphs<'_>,
+        images: &dyn ImageSource,
+    ) {
         match item {
             DisplayItem::FillPath {
                 path,
                 transform,
-                color,
+                paint,
                 rule,
                 anti_alias,
-            } => self.fill_svg_path(path, transform, (*color, *anti_alias), *rule),
+            } => {
+                let paint = (paint, *anti_alias);
+                self.fill_svg_path(path, transform, paint, *rule, (fonts, images));
+            }
             DisplayItem::StrokePath {
                 path,
                 transform,
-                color,
+                paint,
                 stroke,
                 anti_alias,
-            } => self.stroke_svg_path(path, transform, (*color, *anti_alias), stroke),
+            } => {
+                let paint = (paint, *anti_alias);
+                self.stroke_svg_path(path, transform, paint, stroke, (fonts, images));
+            }
             DisplayItem::PushSvgClip {
                 clip,
                 transform,
@@ -130,11 +144,12 @@ impl Rasterizer<'_> {
         &mut self,
         path: &SvgPath,
         transform: &Matrix,
-        (color, anti_alias): (Rgba, bool),
+        (paint, anti_alias): (&DrawPaint, bool),
         rule: FillRule,
+        (fonts, images): (&Glyphs<'_>, &dyn ImageSource),
     ) {
         let Some((device, bounds, work)) =
-            self.plan_path(path, transform, color, Scan::fill(anti_alias, rule))
+            self.plan_path(path, transform, paint, Scan::fill(anti_alias, rule))
         else {
             return;
         };
@@ -150,7 +165,9 @@ impl Rasterizer<'_> {
             return;
         }
         let rule = skia_rule(rule);
-        let paint = solid_paint(color, anti_alias);
+        let Some(paint) = self.path_paint(paint, &device, fonts, images) else {
+            return;
+        };
         if !anti_alias {
             // Without anti-aliasing, a pixel is in if its center is
             // inside the outline (what Chromium does: a circle covers
@@ -160,19 +177,25 @@ impl Rasterizer<'_> {
             let Some(flat) = flat_device_path(path, &device) else {
                 return;
             };
+            let Some(paint) = paint.paint(&device, anti_alias) else {
+                return;
+            };
             self.draw(bounds, |p, t, m| {
                 cull::count_drawn();
-                p.fill_path(&flat, &paint, rule, t, m);
+                far::fill_path(p, &flat, &paint, rule, t, m);
             });
             return;
         }
         let Some(sk_path) = skia_path(path) else {
             return;
         };
+        let Some(paint) = paint.paint(&Matrix::IDENTITY, anti_alias) else {
+            return;
+        };
         let ts = skia_transform(&device);
         self.draw(bounds, |p, t, m| {
             cull::count_drawn();
-            p.fill_path(&sk_path, &paint, rule, t.pre_concat(ts), m);
+            far::fill_path(p, &sk_path, &paint, rule, t.pre_concat(ts), m);
         });
     }
 
@@ -205,11 +228,12 @@ impl Rasterizer<'_> {
         &mut self,
         path: &SvgPath,
         transform: &Matrix,
-        (color, anti_alias): (Rgba, bool),
+        (paint, anti_alias): (&DrawPaint, bool),
         stroke: &StrokeStyle,
+        (fonts, images): (&Glyphs<'_>, &dyn ImageSource),
     ) {
         let scan = Scan::stroke(anti_alias, stroke.width, stroke_extent(stroke));
-        let Some((device, bounds, mut work)) = self.plan_path(path, transform, color, scan) else {
+        let Some((device, bounds, mut work)) = self.plan_path(path, transform, paint, scan) else {
             return;
         };
         work += SEGMENT * (STROKE_SEGMENTS - 1.0) * path.segments().len() as f64;
@@ -250,7 +274,12 @@ impl Rasterizer<'_> {
         if self.outside_region(path, &device, bounds, shape) {
             return;
         }
-        let paint = solid_paint(color, anti_alias);
+        let Some(paint) = self.path_paint(paint, &device, fonts, images) else {
+            return;
+        };
+        let Some(paint) = paint.paint(&Matrix::IDENTITY, anti_alias) else {
+            return;
+        };
         let ts = skia_transform(&device);
         // A stroke wider than a pixel is made with finer offset curves than
         // tiny-skia's own (see [`STROKE_RESOLUTION`]); a hairline is left to
@@ -261,7 +290,8 @@ impl Rasterizer<'_> {
         if let Some(outline) = outline {
             self.draw(bounds, |p, t, m| {
                 cull::count_drawn();
-                p.fill_path(
+                far::fill_path(
+                    p,
                     &outline,
                     &paint,
                     tiny_skia::FillRule::Winding,
@@ -274,7 +304,7 @@ impl Rasterizer<'_> {
         let sk_stroke = skia_stroke(stroke, dash);
         self.draw(bounds, |p, t, m| {
             cull::count_drawn();
-            p.stroke_path(&sk_path, &paint, &sk_stroke, t.pre_concat(ts), m);
+            far::stroke_path(p, &sk_path, &paint, &sk_stroke, t.pre_concat(ts), m);
         });
     }
 
@@ -289,10 +319,10 @@ impl Rasterizer<'_> {
         &mut self,
         path: &SvgPath,
         transform: &Matrix,
-        color: Rgba,
+        paint: &DrawPaint,
         scan: Scan,
     ) -> Option<(Matrix, Rect, f64)> {
-        if color.is_transparent() {
+        if svg_paint::is_transparent(paint) {
             return None;
         }
         let device = self.device_matrix(transform);
@@ -310,7 +340,9 @@ impl Rasterizer<'_> {
         let rows = (visible.y, visible.y + visible.height);
         let columns = (visible.x, visible.x + visible.width);
         let work = self.fill_work(path, &device, visible, (rows, columns), scan)?;
-        Some((device, bounds, work))
+        let pixels = f64::from(visible.width) * f64::from(visible.height);
+        let shading = BLEND * pixels * (svg_paint::pixel_work(paint) - 1.0);
+        Some((device, bounds, work + shading))
     }
 
     /// The work of a path with `visible` device px of area (its bounds

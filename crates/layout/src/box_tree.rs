@@ -418,6 +418,8 @@ pub(crate) struct BuildState {
     generated_cut: bool,
     /// The limits of inline SVG content.
     svg: SvgBudget,
+    /// The styles of the boxes that refer to a clip path or a mask.
+    effects: Vec<Arc<ComputedStyle>>,
     /// True for the content of a multi-column container: `column-span`
     /// applies.
     in_columns: bool,
@@ -460,6 +462,9 @@ impl BuildState {
     /// `base` with a new box number.
     pub(crate) fn numbered(&mut self, mut base: BoxBase) -> BoxBase {
         base.id = self.next_id();
+        if crate::svg::refers(&base.style) {
+            self.effects.push(Arc::clone(&base.style));
+        }
         base
     }
 
@@ -491,6 +496,8 @@ pub(crate) struct BoxTree {
     pub(crate) text_cut: bool,
     /// The path data of inline SVG, for the next box tree.
     pub(crate) svg_paths: ParsedPaths,
+    /// The clip paths and masks that the boxes refer to.
+    pub(crate) svg_effects: crate::svg::BoxEffects,
 }
 
 /// Builds the box of the root element and the boxes of the top layer (one
@@ -512,9 +519,13 @@ pub(crate) fn build_boxes(
     } else {
         Vec::new()
     };
+    let boxes = std::mem::take(&mut state.effects);
+    let svg_effects =
+        crate::svg::box_effects(ctx.doc, ctx.styles, ctx.smil, &boxes, &mut state.svg);
     BoxTree {
         root,
         top_layer,
+        svg_effects,
         overflow_source: ctx.overflow_source,
         last_id: state.last_id,
         text_cut: state.generated_cut,
@@ -589,12 +600,12 @@ fn build_top_layer_entry(
     state.depth = 1;
     let mut boxes = Vec::with_capacity(2);
     if let Some(backdrop) = ctx.styles.pseudo(node, PseudoKind::Backdrop) {
-        let base = BoxBase {
+        let base = state.numbered(BoxBase {
             node: Some(node),
             pseudo: Some(PseudoKind::Backdrop),
             style: Arc::clone(backdrop),
-            id: state.next_id(),
-        };
+            id: 0,
+        });
         boxes.push(build_independent(ctx, base, state));
     }
     let base = state.numbered(ctx.element_base(node, style));
@@ -1071,12 +1082,12 @@ impl ContainerBuilder {
         if state.depth >= MAX_BOX_DEPTH {
             return;
         }
-        let base = BoxBase {
+        let base = state.numbered(BoxBase {
             node: Some(node),
             pseudo: Some(kind),
             style: Arc::clone(style),
-            id: state.next_id(),
-        };
+            id: 0,
+        });
         state.depth += 1;
         self.push_box(ctx, base, state);
         state.depth -= 1;

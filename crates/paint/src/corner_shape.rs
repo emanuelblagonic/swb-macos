@@ -145,7 +145,7 @@ pub(crate) fn fill(rect: Rect, radii: Radii, k: [f32; 4], color: Rgba) -> Option
     Some(DisplayItem::FillPath {
         path: Arc::new(path(rect, radii, k)?),
         transform: Matrix::IDENTITY,
-        color,
+        paint: color.into(),
         rule: FillRule::NonZero,
         anti_alias: true,
     })
@@ -186,7 +186,7 @@ pub(crate) fn ring(
     Some(DisplayItem::FillPath {
         path: Arc::new(SvgPath::from_segments(&segments)?),
         transform: Matrix::IDENTITY,
-        color,
+        paint: color.into(),
         rule: FillRule::EvenOdd,
         anti_alias: true,
     })

@@ -1,6 +1,7 @@
 //! The drawing commands of inline SVG content for a content box of a given
 //! size: transforms composed into one matrix per shape, percentages
-//! resolved, paints resolved to colors, clip paths resolved to regions. The
+//! resolved, paints resolved to colors, gradients and patterns, clip paths
+//! resolved to regions, masks to the commands of their content. The
 //! same pass gives the bounding boxes of the elements (for the box dump).
 //!
 //! Painting follows SVG 2 §13 (<https://svgwg.org/svg2-draft/painting.html>):
@@ -33,15 +34,18 @@ use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_style::{
-    ComputedStyle, FillRule, LengthPercentage, MixBlendMode, PointerEvents, Rgba, ShapeRendering,
-    StrokeLinecap, StrokeLinejoin, SvgPaint, VectorEffect, Visibility,
+    CompositeOperator, ComputedStyle, FillRule, LengthPercentage, MaskImage, MaskMode,
+    MixBlendMode, PointerEvents, Rgba, ShapeRendering, StrokeLinecap, StrokeLinejoin, SvgPaint,
+    VectorEffect, Visibility,
 };
 
 use super::clip::{ClipEnv, ClipRegion, MAX_CLIP_SHAPES, rect_region, resolve};
+use super::home::{Home, Outer};
 use super::path::{self, SvgPath};
+use super::references::{DrawPaint, MaskDef, ServerKind, Target, Used};
 use super::text::{PlacedText, place};
 use super::{
-    Geometry, Group, GroupKind, Node, Shape, SvgContent, SymbolView, resolve_point,
+    Geometry, Group, GroupKind, MAX_COPIES, Node, Shape, SvgContent, SymbolView, resolve_point,
     view_box_transform,
 };
 use crate::geom::{Matrix, Point, Rect, Size, clamp_length};
@@ -103,6 +107,11 @@ pub enum SvgDrawItem {
     PushClip(ClipRegion),
     /// End the innermost clip.
     PopClip,
+    /// Start a group that `mask` elements hide in part: the layers of the mask,
+    /// the top one first.
+    PushMask(Arc<[SvgMaskLayer]>),
+    /// End the innermost masked group.
+    PopMask,
     /// Fill a path.
     Fill {
         /// The path in user units.
@@ -110,8 +119,8 @@ pub enum SvgDrawItem {
         /// From user units to the content box (its top-left corner is the
         /// origin).
         transform: Matrix,
-        /// The color, with `fill-opacity` (and a folded `opacity`).
-        color: Rgba,
+        /// The paint, with `fill-opacity` (and a folded `opacity`).
+        paint: DrawPaint,
         /// The fill rule.
         rule: FillRule,
         /// False for `shape-rendering: optimizeSpeed` and `crispEdges`:
@@ -124,8 +133,8 @@ pub enum SvgDrawItem {
         path: Arc<SvgPath>,
         /// From user units to the content box.
         transform: Matrix,
-        /// The color, with `stroke-opacity` (and a folded `opacity`).
-        color: Rgba,
+        /// The paint, with `stroke-opacity` (and a folded `opacity`).
+        paint: DrawPaint,
         /// The stroke in user units (the transform applies to it).
         stroke: Arc<StrokeStyle>,
         /// See `Fill`.
@@ -135,13 +144,110 @@ pub enum SvgDrawItem {
     Hit(Box<HitShape>),
 }
 
+/// The mask that one `mask` element makes for an element.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgMaskLayer {
+    /// True if the luminance of what `items` draw is the mask, false for its
+    /// alpha.
+    pub luminance: bool,
+    /// How the layer combines with those below it.
+    pub composite: CompositeOperator,
+    /// The content of the mask with the clip to its area, in the coordinates of
+    /// the content box. Empty for a mask that hides everything.
+    pub items: Vec<SvgDrawItem>,
+}
+
 /// The basis of percentages: the width and height of the SVG viewport and
 /// its normalized diagonal.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Viewport {
     pub(super) width: f32,
     pub(super) height: f32,
     pub(super) diagonal: f32,
+}
+
+impl Viewport {
+    pub(super) fn of(width: f32, height: f32) -> Self {
+        Viewport {
+            width,
+            height,
+            diagonal: f32::midpoint(width.powi(2), height.powi(2)).sqrt(),
+        }
+    }
+}
+
+/// What the commands of one `<svg>` share, also with those of the masks and
+/// patterns in it.
+struct Pass {
+    /// The `<svg>` element and its viewport.
+    outer: Outer,
+    /// The clip shapes that may still be resolved.
+    clip_shapes_left: usize,
+    /// Whether the limit of the clip shapes was reported.
+    warned: bool,
+    /// The groups and shapes of masks and patterns that may still be drawn.
+    copies_left: usize,
+    /// The commands of the content of a pattern, by its address and the size of
+    /// its viewport.
+    patterns: HashMap<(*const SvgContent, [u32; 2]), Arc<[SvgDrawItem]>>,
+}
+
+impl Pass {
+    fn new(outer: Outer) -> Self {
+        Pass {
+            outer,
+            clip_shapes_left: MAX_CLIP_SHAPES,
+            warned: false,
+            copies_left: MAX_COPIES,
+            patterns: HashMap::new(),
+        }
+    }
+
+    fn env(&mut self, r: &Resolved) -> ClipEnv<'_> {
+        ClipEnv {
+            outer: self.outer,
+            viewport: r.viewport,
+            reference: r.reference,
+            shapes_left: &mut self.clip_shapes_left,
+            warned: &mut self.warned,
+        }
+    }
+
+    /// The commands of `content`, which a mask or a pattern holds; none if it is
+    /// too much.
+    fn copy(
+        &mut self,
+        content: &SvgContent,
+        matrix: Matrix,
+        viewport: Viewport,
+    ) -> Vec<SvgDrawItem> {
+        let mut out = Vec::new();
+        let Some(left) = self.copies_left.checked_sub(content.weight) else {
+            log::debug!("inline SVG: the masks and patterns of an <svg> draw too much");
+            return out;
+        };
+        self.copies_left = left;
+        let space = Space {
+            base: matrix,
+            viewport,
+            reference: Rect::new(0.0, 0.0, viewport.width, viewport.height),
+        };
+        content.shaped().draw_in(&space, self, &mut out);
+        out
+    }
+
+    /// The commands of the content of a pattern, in its own space.
+    fn pattern(&mut self, content: &Arc<SvgContent>, viewport: Viewport) -> Arc<[SvgDrawItem]> {
+        let size = [viewport.width, viewport.height].map(f32::to_bits);
+        let key = (Arc::as_ptr(content), size);
+        if let Some(items) = self.patterns.get(&key) {
+            return Arc::clone(items);
+        }
+        let items = self.copy(content, Matrix::IDENTITY, viewport);
+        let items: Arc<[SvgDrawItem]> = Arc::from(items);
+        self.patterns.insert(key, Arc::clone(&items));
+        items
+    }
 }
 
 /// The geometry of one shape for a viewport.
@@ -170,7 +276,7 @@ impl ShapeGeometry {
 
     /// A shape that draws nothing and does not take part in the box of the
     /// parent group; `bbox` is its box.
-    fn nothing(bbox: Rect) -> Self {
+    pub(super) fn nothing(bbox: Rect) -> Self {
         ShapeGeometry {
             path: None,
             bbox,
@@ -223,6 +329,31 @@ impl Resolved {
             reference: Rect::default(),
             view_rect: None,
         }
+    }
+
+    /// The element as the target of a mask that is in the `<svg>` `home`: in
+    /// the space of the content box.
+    fn target(&self, home: &Home, outer: &Outer) -> Target {
+        Target {
+            matrix: self.total,
+            bbox: self.bbox,
+            viewport: home.viewport(outer),
+        }
+    }
+
+    /// The element as the target of a paint server in `home` that paints a path
+    /// which `transform` maps to the content box: in the space of the path.
+    /// `None` if the path has no area there.
+    fn path_target(&self, transform: &Matrix, home: &Home, outer: &Outer) -> Option<Target> {
+        let matrix = if *transform == self.total {
+            Matrix::IDENTITY
+        } else {
+            transform.invert()?.multiply(&self.total)
+        };
+        Some(Target {
+            matrix,
+            ..self.target(home, outer)
+        })
     }
 }
 
@@ -283,11 +414,7 @@ impl SvgContent {
         };
         Space {
             base,
-            viewport: Viewport {
-                width: reference.width,
-                height: reference.height,
-                diagonal: f32::midpoint(reference.width.powi(2), reference.height.powi(2)).sqrt(),
-            },
+            viewport: Viewport::of(reference.width, reference.height),
             reference: Rect::new(0.0, 0.0, reference.width, reference.height),
         }
     }
@@ -353,7 +480,7 @@ impl SvgContent {
                         other => shape_geometry(other, cur.viewport),
                     };
                     let contribution = geometry.contributes.then(|| own.map_rect(&geometry.bbox));
-                    let stroke_bbox = stroke_box(&shape.style, cur.viewport, geometry.bbox);
+                    let stroke_bbox = self.stroke_box(&shape.style, cur.viewport, geometry.bbox);
                     let stroke_contribution =
                         geometry.contributes.then(|| own.map_rect(&stroke_bbox));
                     if let Some(top) = open.last_mut() {
@@ -380,27 +507,25 @@ impl SvgContent {
     /// appended to `out`. Groups are balanced.
     pub fn draw(&self, size: Size, out: &mut Vec<SvgDrawItem>) {
         let space = self.space(size);
-        let resolved = self.resolve(&space);
-        let mut shapes_left = MAX_CLIP_SHAPES;
-        let mut warned = false;
-        let mut env = ClipEnv {
+        let mut pass = Pass::new(Outer {
+            svg: self.svg,
             viewport: space.viewport,
-            reference: space.reference,
-            shapes_left: &mut shapes_left,
-            warned: &mut warned,
-        };
-        // Whether each open group pushed a layer, how many clips it pushed,
-        // and the opacity that applied to the paints before it.
-        let mut stack: Vec<(bool, usize, f32)> = Vec::new();
+        });
+        self.draw_in(&space, &mut pass, out);
+    }
+
+    /// [`SvgContent::draw`] in the space `space`.
+    fn draw_in(&self, space: &Space, pass: &mut Pass, out: &mut Vec<SvgDrawItem>) {
+        let resolved = self.resolve(space);
+        // What each open group pushed.
+        let mut stack: Vec<OpenGroup> = Vec::new();
         // The opacity of the groups without a layer, which multiplies the
         // alpha of each paint.
         let mut folded = 1.0_f32;
         for (node, r) in self.nodes.iter().zip(&resolved) {
-            env.viewport = r.viewport;
-            env.reference = r.reference;
             match node {
                 Node::BeginGroup(group) => {
-                    let mut clips = usize::from(push_clip(group.clip.as_deref(), r, &mut env, out));
+                    let mut clips = usize::from(push_clip(group.clip.as_deref(), r, pass, out));
                     if let Some(region) = view_clip(group, r) {
                         out.push(SvgDrawItem::PushClip(region));
                         clips += 1;
@@ -411,37 +536,252 @@ impl SvgContent {
                         .as_ref()
                         .map_or(MixBlendMode::Normal, |s| s.mix_blend_mode);
                     let layer = group.layer && (opacity < 1.0 || blend != MixBlendMode::Normal);
-                    stack.push((layer, clips, folded));
+                    let mut open = OpenGroup {
+                        layer,
+                        clips,
+                        masked: false,
+                        folded,
+                    };
                     if layer {
                         out.push(SvgDrawItem::PushOpacity(opacity, blend));
                     } else if opacity < 1.0 {
                         folded *= opacity.max(0.0);
                     }
+                    if let (Some(style), GroupKind::Plain) = (&group.style, &group.kind) {
+                        open.masked = self.push_mask(style, r, pass, out);
+                    }
+                    stack.push(open);
                 }
                 Node::EndGroup => {
-                    if let Some((layer, clips, outer_folded)) = stack.pop() {
-                        folded = outer_folded;
-                        if layer {
-                            out.push(SvgDrawItem::PopOpacity);
-                        }
-                        out.extend((0..clips).map(|_| SvgDrawItem::PopClip));
+                    if let Some(open) = stack.pop() {
+                        folded = open.folded;
+                        open.end(out);
                     }
                 }
                 Node::Shape(shape) => {
-                    let clipped = push_clip(shape.clip.as_deref(), r, &mut env, out);
-                    draw_shape(shape, r, folded, out);
+                    let clipped = push_clip(shape.clip.as_deref(), r, pass, out);
+                    self.draw_shape(shape, r, folded, pass, out);
                     if clipped {
                         out.push(SvgDrawItem::PopClip);
                     }
                 }
             }
         }
-        while let Some((layer, clips, _)) = stack.pop() {
-            if layer {
-                out.push(SvgDrawItem::PopOpacity);
-            }
-            out.extend((0..clips).map(|_| SvgDrawItem::PopClip));
+        while let Some(open) = stack.pop() {
+            open.end(out);
         }
+    }
+
+    /// Pushes the masks of an element with `style`; false if it has none.
+    fn push_mask(
+        &self,
+        style: &ComputedStyle,
+        r: &Resolved,
+        pass: &mut Pass,
+        out: &mut Vec<SvgDrawItem>,
+    ) -> bool {
+        let mut layers = Vec::new();
+        for (i, image) in style.mask_image.iter().enumerate() {
+            if let MaskImage::Reference(id) = image
+                && let Some(Some(mask)) = self.references.masks.get(id)
+            {
+                layers.push(mask_layer(mask, style, i, r, pass));
+            }
+        }
+        if layers.is_empty() {
+            return false;
+        }
+        out.push(SvgDrawItem::PushMask(Arc::from(layers)));
+        true
+    }
+
+    /// What `paint` of an element with `style` gives for a path with
+    /// `transform`, with the opacity of the paint (`own`) and of the groups
+    /// (`folded`); `None` if it draws nothing.
+    fn draw_paint(
+        &self,
+        (paint, style): (&SvgPaint, &ComputedStyle),
+        (r, transform): (&Resolved, &Matrix),
+        (own, folded): (f32, f32),
+        pass: &mut Pass,
+    ) -> Option<DrawPaint> {
+        if let SvgPaint::Url { url, .. } = paint
+            && let Some(Some(server)) = self.references.servers.get(url)
+        {
+            let opacity = (own * folded).clamp(0.0, 1.0);
+            let target = r.path_target(transform, &server.home, &pass.outer)?;
+            let used = match &server.kind {
+                ServerKind::Nothing => Used::Nothing,
+                ServerKind::Gradient(gradient) => gradient.resolve(&target, opacity),
+                ServerKind::Pattern(pattern) => {
+                    let items = |content: &Arc<_>, viewport| pass.pattern(content, viewport);
+                    pattern.resolve(&target, opacity, items)
+                }
+            };
+            match used {
+                Used::Paint(paint) => return Some(paint),
+                Used::Nothing => return None,
+                Used::Fallback => {}
+            }
+        }
+        let color = with_alpha(paint.used_color(style.color)?, own);
+        (!color.is_transparent()).then(|| DrawPaint::Color(with_alpha(color, folded)))
+    }
+
+    /// True if `paint` of an element with `style` can draw something.
+    fn paints(&self, paint: &SvgPaint, style: &ComputedStyle, opacity: f32) -> bool {
+        if let SvgPaint::Url { url, .. } = paint
+            && let Some(Some(_)) = self.references.servers.get(url)
+        {
+            return opacity > 0.0;
+        }
+        paint
+            .used_color(style.color)
+            .is_some_and(|c| !with_alpha(c, opacity).is_transparent())
+    }
+
+    /// The fill box `bbox` of a shape grown by half its stroke width, if it
+    /// strokes. (The exact stroke box of a slanted line is tighter at its
+    /// ends; a rectangle's is exact.)
+    fn stroke_box(&self, style: &ComputedStyle, viewport: Viewport, bbox: Rect) -> Rect {
+        let strokes = self.paints(&style.stroke, style, 1.0);
+        match stroke_style(style, viewport).filter(|_| strokes) {
+            Some(s) => {
+                let half = s.width / 2.0;
+                Rect::new(
+                    bbox.x - half,
+                    bbox.y - half,
+                    bbox.width + s.width,
+                    bbox.height + s.width,
+                )
+            }
+            None => bbox,
+        }
+    }
+
+    /// The commands of one shape.
+    ///
+    /// `folded` is the opacity of the enclosing groups that have no layer.
+    fn draw_shape(
+        &self,
+        shape: &Shape,
+        r: &Resolved,
+        folded: f32,
+        pass: &mut Pass,
+        out: &mut Vec<SvgDrawItem>,
+    ) {
+        let viewport = r.viewport;
+        let style = &shape.style;
+        let Some(geometry) = r.geometry.as_ref() else {
+            return;
+        };
+        let hit_path = match &geometry.text {
+            Some(text) => text.hit.as_ref(),
+            None => geometry.path.as_ref(),
+        };
+        let Some(hit_path) = hit_path else {
+            return;
+        };
+        if let Some(node) = shape.node.or(shape.hit) {
+            hit_shape(node, style, hit_path, r.total, viewport, out);
+        }
+        let parts = parts_of(shape, geometry, r.total);
+        let anti_alias = !matches!(
+            style.shape_rendering,
+            ShapeRendering::OptimizeSpeed | ShapeRendering::CrispEdges
+        );
+        let opacity = style.opacity;
+        // With one paint, the opacity multiplies its alpha; with two, the
+        // shape is a group. A shape with a `mix-blend-mode` is a group too. A
+        // text is a group whenever it is translucent: its pieces can have
+        // their own paints and its glyphs can overlap.
+        let blend = style.mix_blend_mode;
+        let two = opacity < 1.0
+            && (geometry.text.is_some()
+                || self.paints(&style.fill, style, style.fill_opacity)
+                    && self.paints(&style.stroke, style, style.stroke_opacity)
+                    && stroke_style(style, viewport).is_some());
+        let layer = shape.layered && (two || blend != MixBlendMode::Normal);
+        let paint_opacity = if layer { folded } else { opacity * folded };
+        let mut inner = Vec::new();
+        for part in &parts {
+            self.paint_part(
+                &mut inner,
+                (part, shape),
+                r,
+                (paint_opacity, anti_alias),
+                pass,
+            );
+        }
+        if inner.is_empty() {
+            return;
+        }
+        if layer {
+            out.push(SvgDrawItem::PushOpacity(opacity, blend));
+        }
+        let masked = self.push_mask(style, r, pass, out);
+        out.append(&mut inner);
+        if masked {
+            out.push(SvgDrawItem::PopMask);
+        }
+        if layer {
+            out.push(SvgDrawItem::PopOpacity);
+        }
+    }
+
+    /// The fill and the stroke of one part, with `paint_opacity` folded into
+    /// the paint.
+    fn paint_part(
+        &self,
+        out: &mut Vec<SvgDrawItem>,
+        (part, shape): (&Part, &Shape),
+        r: &Resolved,
+        (paint_opacity, anti_alias): (f32, bool),
+        pass: &mut Pass,
+    ) {
+        let style = &*part.style;
+        if style.visibility != Visibility::Visible {
+            return;
+        }
+        let fill = (style.fill_opacity, paint_opacity);
+        let fill_paint = (&style.fill, style);
+        if let Some(paint) = self.draw_paint(fill_paint, (r, &part.transform), fill, pass) {
+            out.push(SvgDrawItem::Fill {
+                path: Arc::clone(&part.path),
+                transform: part.transform,
+                paint,
+                rule: style.fill_rule,
+                anti_alias,
+            });
+        }
+        let Some(mut stroke) = stroke_style(style, r.viewport) else {
+            return;
+        };
+        if let Some(scale) = dash_scale(shape.path_length, &part.path) {
+            stroke.scale_dashes(scale);
+        }
+        let (path, transform) = if style.vector_effect == VectorEffect::NonScalingStroke {
+            // The stroke is made in the space of the content box (SVG 2
+            // §13.8): the path goes there, and the width and dashes stay.
+            match part.path.transformed(&part.transform) {
+                Some(path) => (Arc::new(path), Matrix::IDENTITY),
+                None => return,
+            }
+        } else {
+            (Arc::clone(&part.path), part.transform)
+        };
+        let opacity = (style.stroke_opacity, paint_opacity);
+        let stroke_paint = (&style.stroke, style);
+        let Some(paint) = self.draw_paint(stroke_paint, (r, &transform), opacity, pass) else {
+            return;
+        };
+        out.push(SvgDrawItem::Stroke {
+            path,
+            transform,
+            paint,
+            stroke: Arc::new(stroke),
+            anti_alias,
+        });
     }
 
     /// The bounding box of every element of the `<svg>` that has a box in
@@ -520,6 +860,97 @@ impl SvgContent {
     }
 }
 
+/// What a group of [`SvgContent::draw_in`] pushed.
+struct OpenGroup {
+    layer: bool,
+    clips: usize,
+    masked: bool,
+    /// The opacity that applied to the paints before it.
+    folded: f32,
+}
+
+impl OpenGroup {
+    fn end(self, out: &mut Vec<SvgDrawItem>) {
+        if self.masked {
+            out.push(SvgDrawItem::PopMask);
+        }
+        if self.layer {
+            out.push(SvgDrawItem::PopOpacity);
+        }
+        out.extend((0..self.clips).map(|_| SvgDrawItem::PopClip));
+    }
+}
+
+/// Layer `index` of the masks of the element with `style`: what `mask` shows.
+fn mask_layer(
+    mask: &MaskDef,
+    style: &ComputedStyle,
+    index: usize,
+    r: &Resolved,
+    pass: &mut Pass,
+) -> SvgMaskLayer {
+    let at = |len: usize| index.checked_rem(len);
+    let mode = at(style.mask_mode.len()).and_then(|i| style.mask_mode.get(i));
+    let composite = at(style.mask_composite.len()).and_then(|i| style.mask_composite.get(i));
+    let mut items = Vec::new();
+    let target = r.target(&mask.home, &pass.outer);
+    if let Some(placed) = mask.place(&target) {
+        let content = pass.copy(placed.content, placed.matrix, target.viewport);
+        if !content.is_empty() {
+            items.push(SvgDrawItem::PushClip(rect_region(&r.total, placed.area)));
+            items.extend(content);
+            items.push(SvgDrawItem::PopClip);
+        }
+    }
+    SvgMaskLayer {
+        luminance: match mode {
+            Some(MaskMode::Alpha) => false,
+            Some(MaskMode::Luminance) => true,
+            _ => mask.luminance,
+        },
+        composite: composite.copied().unwrap_or_default(),
+        items,
+    }
+}
+
+/// What [`Pass`] and [`Resolved`] are for a box outside of inline SVG with a
+/// border box of `size`: the space is that of the border box.
+fn box_target(size: Size) -> (Resolved, Pass) {
+    let viewport = Viewport::of(size.width, size.height);
+    let rect = Rect::new(0.0, 0.0, size.width, size.height);
+    let resolved = Resolved {
+        bbox: Some(rect),
+        stroke_bbox: Some(rect),
+        viewport,
+        reference: rect,
+        ..Resolved::none()
+    };
+    let outer = Outer {
+        svg: None,
+        viewport,
+    };
+    (resolved, Pass::new(outer))
+}
+
+/// The region of the clip path `clip` for a box with a border box of `size`.
+pub(super) fn box_clip_region(clip: &super::ClipDef, size: Size) -> Option<ClipRegion> {
+    let (r, mut pass) = box_target(size);
+    let boxes = (r.bbox, r.stroke_bbox);
+    resolve(clip, &r.total, boxes, &mut pass.env(&r), 0)
+}
+
+/// Layer `index` of the masks of a box with `style` and a border box of
+/// `size`.
+pub(super) fn box_mask_layer(
+    mask: &MaskDef,
+    style: &ComputedStyle,
+    index: usize,
+    size: Size,
+) -> SvgMaskLayer {
+    let (r, mut pass) = box_target(size);
+    mask_layer(mask, style, index, &r, &mut pass)
+}
+
 /// Ends the group `frame`: stores its box and adds it to the group around.
 fn close_group(out: &mut [Resolved], open: &mut [Open], frame: &Open, content: &SvgContent) {
     let Some(Node::BeginGroup(group)) = content.nodes.get(frame.index) else {
@@ -543,25 +974,6 @@ fn close_group(out: &mut [Resolved], open: &mut [Open], frame: &Open, content: &
     }
     if let Some(b) = r.stroke_bbox {
         top.stroke_acc = union(top.stroke_acc, Some(r.own.map_rect(&b)));
-    }
-}
-
-/// The fill box `bbox` of a shape grown by half its stroke width, if it
-/// strokes. (The exact stroke box of a slanted line is tighter at its
-/// ends; a rectangle's is exact.)
-fn stroke_box(style: &ComputedStyle, viewport: Viewport, bbox: Rect) -> Rect {
-    let strokes = style.stroke.used_color(style.color).is_some();
-    match stroke_style(style, viewport).filter(|_| strokes) {
-        Some(s) => {
-            let half = s.width / 2.0;
-            Rect::new(
-                bbox.x - half,
-                bbox.y - half,
-                bbox.width + s.width,
-                bbox.height + s.width,
-            )
-        }
-        None => bbox,
     }
 }
 
@@ -639,11 +1051,7 @@ fn symbol_transform(
         ),
         _ => (Matrix::IDENTITY, (width, height)),
     };
-    let viewport = Viewport {
-        width: inner.0,
-        height: inner.1,
-        diagonal: f32::midpoint(inner.0.powi(2), inner.1.powi(2)).sqrt(),
-    };
+    let viewport = Viewport::of(inner.0, inner.1);
     (
         placed.multiply(&m),
         Some(SymbolSpace {
@@ -671,11 +1079,11 @@ fn view_clip(group: &Group, r: &Resolved) -> Option<ClipRegion> {
 fn push_clip(
     clip: Option<&super::ClipDef>,
     r: &Resolved,
-    env: &mut ClipEnv<'_>,
+    pass: &mut Pass,
     out: &mut Vec<SvgDrawItem>,
 ) -> bool {
-    let Some(region) = clip.and_then(|c| resolve(c, &r.total, (r.bbox, r.stroke_bbox), env, 0))
-    else {
+    let boxes = (r.bbox, r.stroke_bbox);
+    let Some(region) = clip.and_then(|c| resolve(c, &r.total, boxes, &mut pass.env(r), 0)) else {
         return false;
     };
     out.push(SvgDrawItem::PushClip(region));
@@ -723,132 +1131,6 @@ fn parts_of(shape: &Shape, geometry: &ShapeGeometry, total: Matrix) -> Vec<Part>
             style: Arc::clone(&shape.style),
         })
         .collect()
-}
-
-/// The fill color of `style` with `fill-opacity`, if it fills.
-fn fill_color(style: &ComputedStyle) -> Option<Rgba> {
-    style
-        .fill
-        .used_color(style.color)
-        .map(|c| with_alpha(c, style.fill_opacity))
-        .filter(|c| !c.is_transparent())
-}
-
-/// The stroke color of `style` with `stroke-opacity` and its stroke, if it
-/// strokes.
-fn stroke_of(style: &ComputedStyle, viewport: Viewport) -> Option<(Rgba, StrokeStyle)> {
-    stroke_style(style, viewport).and_then(|s| {
-        style
-            .stroke
-            .used_color(style.color)
-            .map(|c| (with_alpha(c, style.stroke_opacity), s))
-            .filter(|(c, _)| !c.is_transparent())
-    })
-}
-
-/// The commands of one shape.
-///
-/// `folded` is the opacity of the enclosing groups that have no layer.
-fn draw_shape(shape: &Shape, r: &Resolved, folded: f32, out: &mut Vec<SvgDrawItem>) {
-    let viewport = r.viewport;
-    let style = &shape.style;
-    let Some(geometry) = r.geometry.as_ref() else {
-        return;
-    };
-    let hit_path = match &geometry.text {
-        Some(text) => text.hit.as_ref(),
-        None => geometry.path.as_ref(),
-    };
-    let Some(hit_path) = hit_path else {
-        return;
-    };
-    if let Some(node) = shape.node.or(shape.hit) {
-        hit_shape(node, style, hit_path, r.total, viewport, out);
-    }
-    let parts = parts_of(shape, geometry, r.total);
-    let anti_alias = !matches!(
-        style.shape_rendering,
-        ShapeRendering::OptimizeSpeed | ShapeRendering::CrispEdges
-    );
-    let opacity = style.opacity;
-    // With one paint, the opacity multiplies its alpha; with two, the
-    // shape is a group. A shape with a `mix-blend-mode` is a group too. A
-    // text is a group whenever it is translucent: its pieces can have
-    // their own paints and its glyphs can overlap.
-    let blend = style.mix_blend_mode;
-    let two = opacity < 1.0
-        && (geometry.text.is_some()
-            || fill_color(style).is_some() && stroke_of(style, viewport).is_some());
-    let layer = shape.layered && (two || blend != MixBlendMode::Normal);
-    let paint_opacity = if layer { folded } else { opacity * folded };
-    let mut inner = Vec::new();
-    for part in &parts {
-        paint_part(
-            &mut inner,
-            part,
-            shape,
-            viewport,
-            (paint_opacity, anti_alias),
-        );
-    }
-    if inner.is_empty() {
-        return;
-    }
-    if layer {
-        out.push(SvgDrawItem::PushOpacity(opacity, blend));
-    }
-    out.append(&mut inner);
-    if layer {
-        out.push(SvgDrawItem::PopOpacity);
-    }
-}
-
-/// The fill and the stroke of one part, with `paint_opacity` folded into
-/// the alpha.
-fn paint_part(
-    out: &mut Vec<SvgDrawItem>,
-    part: &Part,
-    shape: &Shape,
-    viewport: Viewport,
-    (paint_opacity, anti_alias): (f32, bool),
-) {
-    let style = &part.style;
-    if style.visibility != Visibility::Visible {
-        return;
-    }
-    let fold = |c: Rgba| with_alpha(c, paint_opacity);
-    if let Some(color) = fill_color(style).map(fold) {
-        out.push(SvgDrawItem::Fill {
-            path: Arc::clone(&part.path),
-            transform: part.transform,
-            color,
-            rule: style.fill_rule,
-            anti_alias,
-        });
-    }
-    let Some((color, mut stroke)) = stroke_of(style, viewport) else {
-        return;
-    };
-    if let Some(scale) = dash_scale(shape.path_length, &part.path) {
-        stroke.scale_dashes(scale);
-    }
-    let (path, transform) = if style.vector_effect == VectorEffect::NonScalingStroke {
-        // The stroke is made in the space of the content box (SVG 2
-        // §13.8): the path goes there, and the width and dashes stay.
-        match part.path.transformed(&part.transform) {
-            Some(path) => (Arc::new(path), Matrix::IDENTITY),
-            None => return,
-        }
-    } else {
-        (Arc::clone(&part.path), part.transform)
-    };
-    out.push(SvgDrawItem::Stroke {
-        path,
-        transform,
-        color: fold(color),
-        stroke: Arc::new(stroke),
-        anti_alias,
-    });
 }
 
 /// The factor that `pathLength` gives to the dash lengths and the offset: the
@@ -904,7 +1186,7 @@ fn hit_shape(
 }
 
 /// `color` with its alpha multiplied by `alpha`.
-fn with_alpha(color: Rgba, alpha: f32) -> Rgba {
+pub(super) fn with_alpha(color: Rgba, alpha: f32) -> Rgba {
     if alpha >= 1.0 {
         return color;
     }
@@ -952,7 +1234,7 @@ fn dashes(array: &[LengthPercentage], diagonal: f32) -> Option<Arc<[f32]>> {
 
 /// The places of the pieces of a `<text>` with `style` and the box of the
 /// text, for a viewport.
-fn text_geometry(
+pub(super) fn text_geometry(
     block: &super::text::TextBlock,
     style: &ComputedStyle,
     viewport: Viewport,

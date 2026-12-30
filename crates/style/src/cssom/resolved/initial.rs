@@ -13,7 +13,7 @@
 //! The table leaves out the new properties that pages detect in a computed
 //! style (anchor positioning, scroll and view timelines, view transitions,
 //! `corner-*-shape`, `text-box-*`), and the SVG properties that swb reads
-//! from the elements when it draws them (`stop-color`, `marker-*`, `cx`).
+//! from the elements when it draws them (`flood-color`, `marker-*`, `cx`).
 //! A property that swb learns leaves the table (the unit test checks it).
 
 /// Name and value, sorted by name. `currentcolor` stands for the element's

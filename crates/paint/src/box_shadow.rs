@@ -161,7 +161,7 @@ fn even_odd(segments: &[PathSegment], color: Rgba) -> Option<DisplayItem> {
     Some(DisplayItem::FillPath {
         path: Arc::new(SvgPath::from_segments(segments)?),
         transform: Matrix::IDENTITY,
-        color,
+        paint: color.into(),
         rule: FillRule::EvenOdd,
         anti_alias: true,
     })

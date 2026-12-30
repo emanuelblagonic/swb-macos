@@ -31,7 +31,8 @@
 
 use std::sync::Arc;
 
-use swb_layout::{BoxFragment, Matrix, NaturalSize, Point, Rect, StickyCache};
+use swb_layout::svg::{BoxEffectsPass, BoxMask};
+use swb_layout::{BoxFragment, Matrix, NaturalSize, Point, Rect, Size, StickyCache};
 use swb_style::{
     BackgroundBox, BorderStyle, CompositeOperator, ComputedStyle, ConicGradient, Image,
     LinearGradient, MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode, RadialGradient, Rgba,
@@ -44,6 +45,7 @@ use crate::display_list::{
 };
 use crate::group_bounds::union_areas;
 use crate::image::mul_255;
+use crate::inline_svg;
 
 /// One layer of a mask, in document coordinates (CSS px).
 #[derive(Clone, Debug, PartialEq)]
@@ -114,12 +116,13 @@ pub enum MaskLayerImage {
         /// The size and origin of one tile.
         tile: Rect,
     },
-    /// Shapes that the rasterizer draws in opaque white, for
-    /// `background-clip: text` (ADR 0046): the glyphs of the box's text,
-    /// their strokes and decoration lines, as `Text`, `TextStroke` and
-    /// `Rect` items. The coverage of the union is the mask.
+    /// What items draw: for `background-clip: text` (ADR 0046) the glyphs of
+    /// the box's text, their strokes and decoration lines, in opaque white,
+    /// as `Text`, `TextStroke` and `Rect` items; for a `mask` element of
+    /// inline SVG (ADR 0194) its content.
     Content {
-        /// The items, all in white.
+        /// The items. Groups are balanced and have their bounds; there are no
+        /// transform groups.
         items: Arc<[DisplayItem]>,
         /// The area outside which the layer is transparent: it contains
         /// everything the items draw.
@@ -366,22 +369,49 @@ fn is_group_start(item: &DisplayItem) -> bool {
 pub(crate) fn layers(
     style: &ComputedStyle,
     boxes: &MaskBoxes,
-    images: &dyn ImageSizes,
+    (images, effects): (&dyn ImageSizes, &BoxEffectsPass<'_>),
 ) -> Vec<MaskLayer> {
-    style
-        .mask_image
-        .iter()
-        .take(MAX_MASK_LAYERS)
-        .enumerate()
-        .map(|(i, image)| MaskLayer {
+    let layers = style.mask_image.iter().take(MAX_MASK_LAYERS).enumerate();
+    let layers = layers.map(|(i, image)| {
+        if let MaskImage::Reference(id) = image {
+            return element_layer((style, i), id, boxes.border, effects);
+        }
+        MaskLayer {
             image: without_empty_tiles(layer_image(style, i, image, boxes, images)),
             luminance: layer_value(&style.mask_mode, i) == Some(&MaskMode::Luminance),
             composite: layer_value(&style.mask_composite, i)
                 .copied()
                 .unwrap_or_default(),
             clip: layer_value(&style.mask_clip, i).and_then(|&clip| boxes.clip_area(clip)),
-        })
-        .collect()
+        }
+    });
+    layers.collect()
+}
+
+/// Layer `i` for the `mask` element `id`; transparent if there is none, opaque if it
+/// is past the limits.
+fn element_layer(
+    (style, i): (&ComputedStyle, usize),
+    id: &str,
+    border: Rect,
+    effects: &BoxEffectsPass<'_>,
+) -> MaskLayer {
+    let size = Size::new(border.width, border.height);
+    let image = match effects.mask(id, (style, i), size) {
+        BoxMask::Layer(layer) => {
+            return inline_svg::mask_layer(&layer, &Matrix::translate(border.x, border.y));
+        }
+        BoxMask::Missing => MaskLayerImage::Empty,
+        BoxMask::PastLimits => MaskLayerImage::Opaque(UNBOUNDED),
+    };
+    MaskLayer {
+        image,
+        luminance: false,
+        composite: layer_value(&style.mask_composite, i)
+            .copied()
+            .unwrap_or_default(),
+        clip: None,
+    }
 }
 
 /// `Empty` for an image of size zero: Chromium leaves such a layer out of
@@ -427,7 +457,8 @@ fn layer_image(
         repeat,
     };
     match image {
-        MaskImage::None | MaskImage::Failed => MaskLayerImage::Empty,
+        // (The caller draws a `mask` element.)
+        MaskImage::None | MaskImage::Failed | MaskImage::Reference(_) => MaskLayerImage::Empty,
         MaskImage::Unsupported => MaskLayerImage::Opaque(painting),
         MaskImage::Image(Image::Url(url)) => {
             let image = ImageRef::Url(Arc::clone(url));

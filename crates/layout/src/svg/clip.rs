@@ -22,8 +22,8 @@
 //!   the bounding box mapping.
 //! - The clip is the union of the fill geometry of the children `path`,
 //!   `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and `use`
-//!   that refers directly to one of these; `g`, `text` and the rest are
-//!   ignored. A child with `display: none` or a `visibility` other than
+//!   that refers directly to one of these, and the glyphs of `text` (the
+//!   `visible` ones); `g` and the rest are ignored. A child with `display: none` or a `visibility` other than
 //!   `visible` is skipped. `fill`, `stroke` and `opacity` do not matter.
 //!   The fill rule is `clip-rule`, inherited from the `clipPath`'s own
 //!   ancestors. An empty clip path clips everything.
@@ -43,16 +43,18 @@
 //! rectangle ([`ClipRegion::Rect`]); any other clip needs a layer.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use swb_dom::{ElementData, NodeId, ns};
 use swb_style::{
     BasicShape, ClipPath as ClipPathValue, ComputedStyle, Display, FillRule, GeometryBox,
-    ShapeClip, Visibility,
+    InstanceId, ShapeClip, Visibility,
 };
 
-use super::draw::{Viewport, shape_geometry};
+use super::draw::{Viewport, shape_geometry, text_geometry};
+use super::home::{Home, Outer};
 use super::path::{PathSegment, SvgPath};
+use super::text::TextBlock;
 use super::{Builder, Geometry, MAX_CLIP_DEPTH, attribute_length, rotates};
 use crate::geom::{Matrix, Point, Rect};
 use crate::positioned::style_transform;
@@ -75,11 +77,23 @@ pub(crate) struct ClipDef {
     shapes: Vec<ClipShapeDef>,
     /// The `clip-path` of the `clipPath` element.
     outer: Option<Arc<ClipDef>>,
+    /// The `<svg>` that it is in, for the percentages.
+    home: Home,
     /// True if the clip can be one axis-aligned rectangle, if the matrix of
     /// the clipped element does not rotate: it then needs no layer.
     pub(super) maybe_rect: bool,
     /// The most clip paths behind each other in it, with itself.
     pub(super) depth: usize,
+    /// The shapes in it and in the clip paths that it refers to, each as often
+    /// as it is used, and one.
+    pub(super) cost: usize,
+    /// The bytes of the texts in it that each use places anew: those with a
+    /// position in percentages. Counted as `cost`.
+    pub(super) placed: usize,
+    /// True if a shape is a `<text>`, also in the clip paths of the clip path.
+    pub(super) has_text: bool,
+    /// Set by the first [`ClipDef::shape_text`].
+    text_shaped: OnceLock<()>,
 }
 
 /// A child of a `clipPath`.
@@ -94,7 +108,14 @@ struct ClipShapeDef {
     clip: Option<Arc<ClipDef>>,
     /// For a `use` child: the `clip-path` of the shape that it refers to.
     target_clip: Option<Arc<ClipDef>>,
+    /// For a `<text>`: its text with the glyphs ([`ClipDef::shape_text`]).
+    shaped: OnceLock<TextBlock>,
+    /// For a `<text>` that no viewport moves: its place, found by the first use.
+    fixed: OnceLock<TextOutline>,
 }
+
+/// The visible glyphs of a text in one path, and its bounding box.
+type TextOutline = (Option<Arc<SvgPath>>, Rect);
 
 /// The `use` element of a `use` child of a `clipPath`.
 #[derive(Debug)]
@@ -104,12 +125,13 @@ struct UseDef {
     y: swb_style::LengthPercentage,
 }
 
-/// Compares the clip paths of two box trees. Each pair is compared once:
-/// many elements can use one clip path, and the children of a clip path can
-/// have clip paths, so that a few elements describe a very large tree.
+/// Compares the clip paths, paint servers and masks of two box trees. Each
+/// pair is compared once: many elements can use one clip path, and the
+/// children of a clip path can have clip paths, so that a few elements describe
+/// a very large tree.
 #[derive(Debug, Default)]
 pub(crate) struct SameClips {
-    pairs: HashMap<(*const ClipDef, *const ClipDef), bool>,
+    pairs: HashMap<(*const (), *const ()), bool>,
     /// True to take equal styles for the same, false for the same objects
     /// only (see `same.rs`).
     by_value: bool,
@@ -142,36 +164,68 @@ impl SameClips {
         }
     }
 
-    /// True if `new` and `old` clip the same way, with the same styles.
-    pub(crate) fn same(&mut self, new: Option<&Arc<ClipDef>>, old: Option<&Arc<ClipDef>>) -> bool {
+    /// The answer of `compare` for two definitions, asked once for each pair.
+    pub(super) fn compared<T>(
+        &mut self,
+        new: Option<&Arc<T>>,
+        old: Option<&Arc<T>>,
+        compare: impl FnOnce(&mut Self, &T, &T) -> bool,
+    ) -> bool {
         let (new, old) = match (new, old) {
             (Some(new), Some(old)) => (new, old),
             (None, None) => return true,
             _ => return false,
         };
-        let pair = (Arc::as_ptr(new), Arc::as_ptr(old));
+        let pair = (Arc::as_ptr(new).cast(), Arc::as_ptr(old).cast());
         if let Some(&same) = self.pairs.get(&pair) {
             return same;
         }
-        let ClipDef {
-            units_bbox,
-            style,
-            basic,
-            shapes,
-            outer,
-            maybe_rect,
-            depth,
-        } = &**new;
-        let same = *units_bbox == old.units_bbox
-            && *maybe_rect == old.maybe_rect
-            && *depth == old.depth
-            && self.optional_style(style.as_ref(), old.style.as_ref())
-            && *basic == old.basic
-            && shapes.len() == old.shapes.len()
-            && shapes.iter().zip(&old.shapes).all(|s| self.same_shape(s))
-            && self.same(outer.as_ref(), old.outer.as_ref());
+        let same = compare(self, new, old);
         self.pairs.insert(pair, same);
         same
+    }
+
+    /// True if two shapes have the same geometry, with the same styles.
+    pub(super) fn same_geometry(&self, new: &Geometry, old: &Geometry) -> bool {
+        match (new, old) {
+            (Geometry::Text(new), Geometry::Text(old)) => {
+                let mut styles = new.styles().zip(old.styles());
+                styles.all(|(new, old)| self.style(new.1, old.1)) && new == old
+            }
+            (new, old) => new == old,
+        }
+    }
+
+    /// True if `new` and `old` clip the same way, with the same styles.
+    pub(crate) fn same(&mut self, new: Option<&Arc<ClipDef>>, old: Option<&Arc<ClipDef>>) -> bool {
+        self.compared(new, old, |this, new, old| {
+            let ClipDef {
+                units_bbox,
+                style,
+                basic,
+                shapes,
+                outer,
+                home,
+                maybe_rect,
+                depth,
+                cost,
+                placed,
+                has_text,
+                text_shaped: _,
+            } = new;
+            *units_bbox == old.units_bbox
+                && *home == old.home
+                && *maybe_rect == old.maybe_rect
+                && *depth == old.depth
+                && *cost == old.cost
+                && *placed == old.placed
+                && *has_text == old.has_text
+                && this.optional_style(style.as_ref(), old.style.as_ref())
+                && *basic == old.basic
+                && shapes.len() == old.shapes.len()
+                && shapes.iter().zip(&old.shapes).all(|s| this.same_shape(s))
+                && this.same(outer.as_ref(), old.outer.as_ref())
+        })
     }
 
     fn same_shape(&mut self, (new, old): (&ClipShapeDef, &ClipShapeDef)) -> bool {
@@ -181,6 +235,8 @@ impl SameClips {
             geometry,
             clip,
             target_clip,
+            shaped: _,
+            fixed: _,
         } = new;
         let same_use = match (use_element, &old.use_element) {
             (Some(new), Some(old)) => {
@@ -192,7 +248,7 @@ impl SameClips {
         };
         same_use
             && self.style(style, &old.style)
-            && *geometry == old.geometry
+            && self.same_geometry(geometry, &old.geometry)
             && self.same(clip.as_ref(), old.clip.as_ref())
             && self.same(target_clip.as_ref(), old.target_clip.as_ref())
     }
@@ -257,6 +313,9 @@ impl Builder<'_> {
         if (!def.maybe_rect || self.rotated) && !self.budget.take_clip_layer() {
             return None;
         }
+        if def.placed > 0 && !self.budget.take_copies(def.placed) {
+            return None;
+        }
         Some(def)
     }
 
@@ -303,15 +362,35 @@ impl Builder<'_> {
         let maybe_rect =
             outer.is_none() && !rotates(style) && matches!(&shapes[..], [one] if one.maybe_rect());
         let inner = shapes.iter().flat_map(|s| [&s.clip, &s.target_clip]);
-        let depth = inner.chain([&outer]).flatten().map(|def| def.depth).max();
+        let inner = inner.chain([&outer]).flatten();
+        let start = (0, (shapes.len() + 1, 0), false);
+        let (depth, cost, inner_text) = inner.fold(start, |(depth, cost, text), def| {
+            let cost = (
+                def.cost.saturating_add(cost.0),
+                def.placed.saturating_add(cost.1),
+            );
+            (depth.max(def.depth), cost, text || def.has_text)
+        });
+        let (cost, inner_placed) = cost;
+        let placed = shapes.iter().map(|s| match &s.geometry {
+            Geometry::Text(block) if !block.is_fixed() => block.len(),
+            _ => 0,
+        });
+        let placed = placed.fold(inner_placed, usize::saturating_add);
+        let is_text = |s: &ClipShapeDef| matches!(s.geometry, Geometry::Text(_));
         Some(ClipDef {
+            has_text: inner_text || shapes.iter().any(is_text),
+            text_shaped: OnceLock::new(),
             units_bbox: e.attr("clipPathUnits") == Some("objectBoundingBox"),
             style: Some(Arc::clone(style)),
             basic: None,
             shapes,
             outer,
+            home: self.home(node),
             maybe_rect,
-            depth: depth.unwrap_or(0) + 1,
+            depth: depth + 1,
+            cost,
+            placed,
         })
     }
 
@@ -323,14 +402,16 @@ impl Builder<'_> {
         if !paints_clip(style) {
             return None;
         }
-        if SHAPE_NAMES.contains(&&**e.local_name()) {
-            let geometry = self.clip_geometry(child, e, style)?;
+        if clips(e) {
+            let geometry = self.clip_geometry(child, e, style, None)?;
             return Some(ClipShapeDef {
                 style: Arc::clone(style),
                 use_element: None,
                 geometry,
                 clip: self.clip_reference(style),
                 target_clip: None,
+                shaped: OnceLock::new(),
+                fixed: OnceLock::new(),
             });
         }
         if &**e.local_name() != "use" {
@@ -341,12 +422,12 @@ impl Builder<'_> {
         let target = styles.instance_target(instance)?;
         let target_element = doc
             .element(target)
-            .filter(|t| t.name.ns == ns!(svg) && SHAPE_NAMES.contains(&&**t.local_name()))?;
+            .filter(|t| t.name.ns == ns!(svg) && clips(t))?;
         let target_style = styles.style_in(Some(instance), target)?;
         if !paints_clip(target_style) {
             return None;
         }
-        let geometry = self.clip_geometry(target, target_element, target_style)?;
+        let geometry = self.clip_geometry(target, target_element, target_style, Some(instance))?;
         let length = |name: &str| attribute_length(e, name, style.font_size);
         Some(ClipShapeDef {
             style: Arc::clone(target_style),
@@ -358,24 +439,43 @@ impl Builder<'_> {
             geometry,
             clip: self.clip_reference(style),
             target_clip: self.clip_reference(target_style),
+            shaped: OnceLock::new(),
+            fixed: OnceLock::new(),
         })
     }
 
     /// The geometry of a shape in a clip path, counted against the shape
-    /// and segment limits of the document.
+    /// and segment limits of the document. `scope` is the copy of a `use` that
+    /// the shape is in.
     fn clip_geometry(
         &mut self,
         node: NodeId,
         e: &ElementData,
-        style: &ComputedStyle,
+        style: &Arc<ComputedStyle>,
+        scope: Option<InstanceId>,
     ) -> Option<Geometry> {
         if self.budget.shapes.left == 0 {
             return None;
         }
-        let geometry = self.geometry(node, e, style.font_size)?;
+        let geometry = if &**e.local_name() == "text" {
+            // The text is no content of the `<svg>` that the element is in.
+            let saved = (self.scope, self.copy);
+            (self.scope, self.copy) = (scope, true);
+            let block = self.text_geometry(node, e, style);
+            (self.scope, self.copy) = saved;
+            Geometry::Text(Arc::new(block))
+        } else {
+            self.geometry(node, e, style.font_size)?
+        };
         self.budget.shapes.left -= 1;
         Some(geometry)
     }
+}
+
+/// True if the SVG element `e` has a geometry that a clip path takes.
+fn clips(e: &ElementData) -> bool {
+    let name = &**e.local_name();
+    name == "text" || SHAPE_NAMES.contains(&name)
 }
 
 /// True if a child of a `clipPath` with `style` takes part in the clip.
@@ -399,8 +499,54 @@ impl ClipDef {
             basic: Some(Arc::clone(shape)),
             shapes: Vec::new(),
             outer: None,
+            home: Home::default(),
             maybe_rect: rectangular,
             depth: 1,
+            cost: 1,
+            placed: 0,
+            has_text: false,
+            text_shaped: OnceLock::new(),
+        }
+    }
+
+    /// The styles of the clip path and of its shapes, without those of the clip
+    /// paths that it refers to.
+    pub(super) fn styles(&self) -> impl Iterator<Item = &Arc<ComputedStyle>> {
+        let shapes = self.shapes.iter().flat_map(|shape| {
+            let text = match &shape.geometry {
+                Geometry::Text(block) => Some(block.styles().map(|(_, style)| style)),
+                _ => None,
+            };
+            [&shape.style]
+                .into_iter()
+                .chain(shape.use_element.as_ref().map(|u| &u.style))
+                .chain(text.into_iter().flatten())
+        });
+        self.style.iter().chain(shapes)
+    }
+
+    /// The clip paths that the clip path and its shapes refer to.
+    pub(super) fn inner(&self) -> impl Iterator<Item = &Arc<ClipDef>> {
+        let shapes = self.shapes.iter().flat_map(|s| [&s.clip, &s.target_clip]);
+        shapes.chain([&self.outer]).flatten()
+    }
+
+    /// Shapes the characters of the `<text>` elements, the first time.
+    pub(super) fn shape_text(&self, fonts: &mut swb_text::FontContext, segments: &mut usize) {
+        if !self.has_text || self.text_shaped.set(()).is_err() {
+            return;
+        }
+        for shape in &self.shapes {
+            if let Geometry::Text(block) = &shape.geometry {
+                shape.shaped.get_or_init(|| {
+                    let mut block = TextBlock::clone(block);
+                    block.shape(fonts, segments);
+                    block
+                });
+            }
+        }
+        for clip in self.inner() {
+            clip.shape_text(fonts, segments);
         }
     }
 }
@@ -475,10 +621,45 @@ impl ClipShapeDef {
         };
         self.clip.is_none() && self.target_clip.is_none() && transforms_keep_axes && rectangular
     }
+
+    /// The path and the bounding box in a viewport: for a `<text>`, the visible
+    /// glyphs in one path.
+    fn place(&self, viewport: Viewport) -> TextOutline {
+        if !matches!(self.geometry, Geometry::Text(_)) {
+            let placed = shape_geometry(&self.geometry, viewport);
+            return (placed.path, placed.bbox);
+        }
+        match self.shaped.get() {
+            // Many elements can use one long text.
+            Some(block) if block.is_fixed() => {
+                let outline = self.fixed.get_or_init(|| self.outline(block, viewport));
+                outline.clone()
+            }
+            Some(block) => self.outline(block, viewport),
+            None => (None, Rect::default()),
+        }
+    }
+
+    /// The visible glyphs of `block`, the text of the shape, in one path.
+    fn outline(&self, block: &TextBlock, viewport: Viewport) -> TextOutline {
+        let placed = text_geometry(block, &self.style, viewport);
+        let pieces = placed.text.iter().flat_map(|text| &text.pieces);
+        let mut segments: Vec<PathSegment> = Vec::new();
+        for piece in pieces.filter(|p| p.style.visibility == Visibility::Visible) {
+            let offset = Matrix::translate(piece.offset.x, piece.offset.y);
+            if let Some(path) = piece.path.as_ref().and_then(|p| p.transformed(&offset)) {
+                segments.extend_from_slice(path.segments());
+            }
+        }
+        let path = SvgPath::from_segments(&segments).map(Arc::new);
+        (path, placed.bbox)
+    }
 }
 
 /// What [`resolve`] needs from the drawing pass.
 pub(super) struct ClipEnv<'a> {
+    pub(super) outer: Outer,
+    /// The viewport of the element that is clipped.
     pub(super) viewport: Viewport,
     /// The reference box of percentages in `transform`.
     pub(super) reference: Rect,
@@ -507,7 +688,6 @@ pub(super) fn resolve(
     if depth > 2 * MAX_CLIP_DEPTH {
         return None;
     }
-    let bbox = boxes.0;
     if let Some(basic) = &def.basic {
         if *env.shapes_left == 0 {
             return None;
@@ -515,13 +695,37 @@ pub(super) fn resolve(
         *env.shapes_left -= 1;
         return Some(resolve_basic(basic, matrix, boxes, env.viewport));
     }
+    // The percentages of the clip path refer to the `<svg>` that it is in.
+    let used_in = (env.viewport, env.reference);
+    env.viewport = def.home.viewport(&env.outer);
+    env.reference = Rect::new(0.0, 0.0, env.viewport.width, env.viewport.height);
+    let shapes = resolve_reference(def, matrix, boxes.0, env, depth);
+    (env.viewport, env.reference) = used_in;
+    let shapes = shapes?;
+    let outer = def
+        .outer
+        .as_ref()
+        .and_then(|o| resolve(o, matrix, boxes, env, depth + 1));
+    Some(region(shapes, outer))
+}
+
+/// The shapes of the `clipPath` element `def` for an element with the fill
+/// bounding box `bbox`: none clip everything. `None` is a limit: the clip path is
+/// ignored.
+fn resolve_reference(
+    def: &ClipDef,
+    matrix: &Matrix,
+    bbox: Option<Rect>,
+    env: &mut ClipEnv<'_>,
+    depth: usize,
+) -> Option<Vec<ClipShape>> {
     let mut space = *matrix;
     if let Some(style) = def.style.as_ref().filter(|s| !s.transform.is_empty()) {
         space = space.multiply(&style_transform(style, env.reference));
     }
     if def.units_bbox {
         let Some(b) = bbox.filter(|b| b.width > 0.0 && b.height > 0.0) else {
-            return Some(ClipRegion::Rect(Rect::default()));
+            return Some(Vec::new());
         };
         space = space.multiply(&Matrix::new(b.width, 0.0, 0.0, b.height, b.x, b.y));
     }
@@ -541,11 +745,7 @@ pub(super) fn resolve(
             shapes.push(resolved);
         }
     }
-    let outer = def
-        .outer
-        .as_ref()
-        .and_then(|o| resolve(o, matrix, boxes, env, depth + 1));
-    Some(region(shapes, outer))
+    Some(shapes)
 }
 
 /// Resolves one child of a clip path in user space `space`.
@@ -571,10 +771,14 @@ fn resolve_shape(
     if shape.use_element.is_none() {
         clip_space = m;
     }
-    let geometry = shape_geometry(&shape.geometry, env.viewport);
-    let path = geometry.path?;
-    let rule = shape.style.clip_rule;
-    let own_box = Some(geometry.bbox);
+    let (path, bbox) = shape.place(env.viewport);
+    let path = path?;
+    let rule = match &shape.geometry {
+        // Glyphs that overlap do not make holes.
+        Geometry::Text(_) => FillRule::NonZero,
+        _ => shape.style.clip_rule,
+    };
+    let own_box = Some(bbox);
     let mut resolve_in =
         |c: &Arc<ClipDef>, space: &Matrix| resolve(c, space, (own_box, own_box), env, depth + 1);
     let own = shape.clip.as_ref().and_then(|c| resolve_in(c, &clip_space));

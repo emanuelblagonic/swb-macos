@@ -2784,7 +2784,7 @@ serializer's tests are in `swb_style::cssom::resolved`):
   rules do not apply). The auto margins of flex items in the main axis and
   of grid items are `0px`. Properties that swb accepts and does not
   compute (`text-decoration-thickness`, `text-underline-offset`,
-  `mask-type`, the `border-image-*` longhands) give their initial values.
+  the `border-image-*` longhands) give their initial values.
   Values that swb's parsers or computed values do not keep: CSS Color 4
   functions as `rgb()`, `aspect-ratio` as one number over 1, no oblique
   angle, no `cursor` images, no `safe`, `last baseline` and `legacy`, no

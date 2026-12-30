@@ -118,3 +118,4 @@ number that the original repository gives to one of its own.
 | 0191 | [Each page of the window of macOS has a thread of its own](0191-pages-on-their-own-threads.md) | 2026-12-29 | accepted (amends ADR 0028 section 2, ADR 0163 and ADR 0187) |
 | 0192 | [The window scrolls the page while the page is busy](0192-the-window-scrolls-the-page.md) | 2026-12-30 | accepted (continues ADR 0187 and ADR 0191) |
 | 0193 | [The style sheets of `@import`](0193-imported-style-sheets.md) | 2026-12-30 | accepted (continues ADR 0007 and ADR 0028 section 9) |
+| 0194 | [Gradients, patterns and masks of inline SVG](0194-paint-servers-and-masks.md) | 2026-12-30 | accepted (continues ADR 0018 and ADR 0023) |

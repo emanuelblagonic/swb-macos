@@ -130,6 +130,27 @@ impl TextBlock {
         self.pieces.iter().map(|p| (p.node, &p.style))
     }
 
+    /// True if the places of the characters do not depend on the viewport.
+    pub(super) fn is_fixed(&self) -> bool {
+        let fixed =
+            |v: &Option<LengthPercentage>| matches!(v, None | Some(LengthPercentage::Px(_)));
+        let mut pieces = self.pieces.iter();
+        pieces.all(|p| [&p.x, &p.y, &p.dx, &p.dy].into_iter().all(fixed))
+    }
+
+    /// The bytes of the text.
+    pub(super) fn len(&self) -> usize {
+        self.pieces.iter().map(|p| p.text.len()).sum()
+    }
+
+    /// What one more drawing of the text costs, in shapes (`Node::weight`).
+    pub(super) fn weight(&self) -> usize {
+        let pieces = self.pieces.iter();
+        let outlines = pieces.filter(|p| super::keeps_stroke_width(&p.style));
+        let copied: usize = outlines.map(|p| p.text.len()).sum();
+        self.pieces.len().saturating_add(copied)
+    }
+
     /// Gives the pieces the styles of `new` where it has one, in the order
     /// of [`TextBlock::styles`]. The shaped glyphs stay: the caller changes
     /// only paint properties.

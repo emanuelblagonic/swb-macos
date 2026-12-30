@@ -833,6 +833,7 @@ fn rasterizer<'a>(
         sticky: StickyCache::default(),
         image_blend: None,
         nearest_images: false,
+        tile: None,
     }
 }
 

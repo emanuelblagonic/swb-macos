@@ -18,13 +18,15 @@
 //!   percentage or `auto` margin counts as 0), with the radii grown by
 //!   them. Chromium's curvature for it was not measured.
 
+use swb_layout::svg::BoxEffectsPass;
 use swb_layout::{
-    BoxFragment, CornerRadii, Edges, Point, Rect, ShapeGeometry, box_geometry, has_rounded_corner,
-    shape_geometry,
+    BoxFragment, CornerRadii, Edges, Matrix, Point, Rect, ShapeGeometry, Size, box_geometry,
+    has_rounded_corner, shape_geometry,
 };
 use swb_style::{ClipPath as ClipPathValue, GeometryBox, LengthPercentage, LengthPercentageOrAuto};
 
 use crate::display_list::{DisplayItem, path_clip_item, resolve_radii};
+use crate::inline_svg;
 
 /// The items that start and end the clip group of a box.
 pub(crate) struct BoxClip {
@@ -35,10 +37,23 @@ pub(crate) struct BoxClip {
 }
 
 /// The clip of `b`, whose parent's border-box origin is `origin`, if its
-/// `clip-path` is a basic shape or a geometry box.
-pub(crate) fn box_clip(b: &BoxFragment, origin: Point) -> Option<BoxClip> {
-    let ClipPathValue::Shape(clip) = &b.style.clip_path else {
-        return None;
+/// `clip-path` is a basic shape or a geometry box, or refers to one of the clip
+/// paths `effects`.
+pub(crate) fn box_clip(
+    b: &BoxFragment,
+    origin: Point,
+    effects: &BoxEffectsPass<'_>,
+) -> Option<BoxClip> {
+    let clip = match &b.style.clip_path {
+        ClipPathValue::Shape(clip) => clip,
+        ClipPathValue::Url(_) => {
+            let (rect, _) = reference_box(b, origin, GeometryBox::BorderBox);
+            let region = effects.clip(&b.style, Size::new(rect.width, rect.height))?;
+            let to_list = Matrix::translate(rect.x, rect.y);
+            let [push, pop] = inline_svg::clip_items(region, &to_list)?;
+            return Some(BoxClip { push, pop });
+        }
+        ClipPathValue::None => return None,
     };
     let (rect, radii) = reference_box(b, origin, clip.reference_box());
     let geometry = match &clip.shape {

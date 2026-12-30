@@ -93,12 +93,6 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
         "swb's `font-style` has no oblique angle",
     ),
     (
-        "values-longhand-keywords",
-        53,
-        r#"["alpha => luminance"]"#,
-        "swb does not compute `mask-type`",
-    ),
-    (
         "values-longhand-numbers",
         7,
         r#"["4 => 4","10px => 8","0 => 0"]"#,
@@ -249,8 +243,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "pseudo",
         12,
-        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 317","::before  =>   0"," ::before => rgb(0, 128, 0) normal 317",":after => rgb(0, 0, 255) none 317","::-webkit-scrollbar => rgb(0, 128, 0) normal 317",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 317",":first-line => rgb(0, 128, 0) normal 317","::backdrop => rgb(0, 128, 0) normal 317","::part(x) => rgb(0, 128, 0) normal 317","::slotted(p) => rgb(0, 128, 0) normal 317","::details-content => rgb(0, 128, 0) normal 317"]"#,
-        "a declaration lists swb's properties (317; Chromium 456); `::first-line` is not styled",
+        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 319","::before  =>   0"," ::before => rgb(0, 128, 0) normal 319",":after => rgb(0, 0, 255) none 319","::-webkit-scrollbar => rgb(0, 128, 0) normal 319",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 319",":first-line => rgb(0, 128, 0) normal 319","::backdrop => rgb(0, 128, 0) normal 319","::part(x) => rgb(0, 128, 0) normal 319","::slotted(p) => rgb(0, 128, 0) normal 319","::details-content => rgb(0, 128, 0) normal 319"]"#,
+        "a declaration lists swb's properties (319; Chromium 456); `::first-line` is not styled",
     ),
     (
         "quirks",
@@ -261,7 +255,7 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "extra",
         13,
-        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,311,-1]"#,
+        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,313,-1]"#,
         "a declaration lists swb's properties (Chromium also `-webkit-border-image`, `mask-position`, ...)",
     ),
     (

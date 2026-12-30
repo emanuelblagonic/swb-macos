@@ -133,13 +133,6 @@ const SMIL_DEPARTURES: &[&str] = &[
     // serialized as `color(srgb ...)` (swb's `color-mix()`), Chromium's is
     // `rgb(...)`; the painted colors are equal.
     "type-color-fill-currentcolor",
-    // No paint servers in inline SVG (the backlog of M13): `stop-color`,
-    // `offset` and `gradientTransform` of a gradient, a mask and a
-    // pattern.
-    "structure-animate-in-mask-and-pattern",
-    "transform-gradient-transform",
-    "type-color-stop-color",
-    "type-offset-gradient",
     // Geometry as CSS properties (the backlog of M17): an author rule or an
     // `!important` declaration of `width` on an SVG shape (swb's layout
     // reads the attribute only).

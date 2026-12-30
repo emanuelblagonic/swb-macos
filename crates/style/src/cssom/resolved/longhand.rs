@@ -933,7 +933,6 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         | "text-underline-offset"
         | "text-underline-position"
         | "text-decoration-skip-ink" => "auto".to_owned(),
-        "mask-type" => "luminance".to_owned(),
         "will-change" | "touch-action" => LonghandId::from_name(name)
             .and_then(|id| InertStyle::text(s, id))
             .unwrap_or_default()
@@ -1163,6 +1162,7 @@ pub(super) fn composite(c: CompositeOperator) -> &'static str {
 pub(super) fn mask_image(m: &MaskImage) -> String {
     match m {
         MaskImage::Image(i) => image(i),
+        MaskImage::Reference(id) => url(&format!("#{id}")),
         MaskImage::None | MaskImage::Failed | MaskImage::Unsupported => "none".to_owned(),
     }
 }

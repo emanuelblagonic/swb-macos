@@ -41,13 +41,16 @@
 //! `clip-path: url(#id)` (`clip.rs`) refers to a `clipPath` element of
 //! the document, also in another `<svg>`. The references are resolved when
 //! the content is built; the clip geometry is resolved with the matrices
-//! when the commands are made.
+//! when the commands are made. The paint servers of `fill` and `stroke` and
+//! the `mask` elements (`references.rs`, ADR 0194) work the same way.
 //!
 //! Limits, for hostile documents: per box tree (document) at most
 //! [`MAX_SHAPES`] shapes, [`MAX_GROUPS`] groups and [`MAX_SEGMENTS`] path
 //! segments; groups nest at most [`MAX_DEPTH`] deep below the `<svg>`
 //! element (a `use` is two groups); `clip-path` references nest at most
-//! [`MAX_CLIP_DEPTH`] deep and a reference cycle is dropped. Content beyond
+//! [`MAX_CLIP_DEPTH`] deep and a reference cycle is dropped; so do the
+//! references of `fill`, `stroke` and `mask`, which draw at most
+//! [`MAX_COPIES`] groups and shapes. Content beyond
 //! a limit is not drawn and a warning is logged once per box tree. The
 //! style crate bounds the copies of `use` (`MAX_INSTANCE_ELEMENTS`,
 //! `MAX_USE_DEPTH`). Paint bounds the rasterization work (`swb_paint`).
@@ -64,27 +67,37 @@
 
 mod clip;
 mod draw;
+mod effects;
+mod home;
 mod path;
+mod references;
 mod text;
 mod viewport;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::Arc;
 
 use swb_dom::{Document, ElementData, NodeId, ns};
 use swb_style::smil::SmilDocument;
-use swb_style::{ComputedStyle, Display, InstanceId, LengthPercentage, Overflow, StyleMap};
+use swb_style::{
+    ComputedStyle, Display, InstanceId, LengthPercentage, Overflow, StyleMap, SvgPaint,
+    VectorEffect,
+};
 
 pub(crate) use clip::{ClipDef, SameClips};
 pub use clip::{ClipPath, ClipRegion, ClipShape};
-pub use draw::{HitShape, StrokeStyle, SvgDrawItem};
+pub use draw::{HitShape, StrokeStyle, SvgDrawItem, SvgMaskLayer};
+pub use effects::{BoxEffects, BoxEffectsPass, BoxMask};
+pub(crate) use effects::{box_effects, refers};
 pub use path::{PathSegment, SvgPath, path_from_data, path_segments};
 pub(crate) use path::{ellipse_segments, rounded_rect_segments};
+pub use references::{DrawPaint, GradientLine, GradientPaint, PatternPaint, SpreadMethod};
 pub(crate) use viewport::natural_size;
 pub(crate) use viewport::{PreserveAspectRatio, view_box_transform};
 
 use crate::geom::Point;
+use references::{MaskDef, References, Server};
 
 /// The most shapes that the inline SVG of one document draws.
 pub(crate) const MAX_SHAPES: usize = 50_000;
@@ -110,6 +123,21 @@ pub(crate) const MAX_LAYERS: usize = 256;
 /// rectangle without a layer). A clip past the limit is ignored.
 pub(crate) const MAX_CLIP_LAYERS: usize = 256;
 
+/// The most uses of `mask` elements by the inline SVG of one document. A
+/// mask past the limit is ignored.
+pub(crate) const MAX_MASK_LAYERS: usize = 1024;
+
+/// The most groups and shapes that the uses of the `mask` and `pattern`
+/// elements of one document draw besides the content itself: a few elements
+/// that refer to each other can describe a very large drawing. The clip paths
+/// and masks of the boxes outside of inline SVG have the same limit for each
+/// display list ([`BoxEffectsPass`]).
+pub(crate) const MAX_COPIES: usize = 100_000;
+
+/// The segments of a path that count as one shape against [`MAX_COPIES`] if each
+/// drawing has its own copy of the path: they take as much memory.
+const COPIED_SEGMENTS: usize = 8;
+
 /// The longest chain of `clip-path` references: an element's clip path,
 /// the clip path of that clip path, and so on; also the nesting of
 /// the `clip-path` of a shape inside a clip path. A cycle is cut where it
@@ -126,8 +154,15 @@ pub struct SvgContent {
     pub(crate) preserve_aspect_ratio: PreserveAspectRatio,
     /// The groups and shapes in paint order.
     nodes: Vec<Node>,
-    /// True if a shape is a `<text>`: layout shapes its characters
-    /// ([`SvgContent::with_text_shaped`]).
+    /// What the styles of the nodes refer to.
+    references: References,
+    /// For the content of a mask or a pattern: what each drawing of its nodes takes
+    /// from [`MAX_COPIES`], without what its references draw.
+    weight: usize,
+    /// The `<svg>` element; `None` for the content of a mask or a pattern.
+    svg: Option<NodeId>,
+    /// True if a shape is a `<text>`, also in a clip path, a mask or a pattern:
+    /// layout shapes its characters ([`SvgContent::with_text_shaped`]).
     has_text: bool,
     /// The content with its text shaped, made by the first
     /// [`SvgContent::with_text_shaped`] of a layout: the box of an `<svg>` is laid
@@ -163,19 +198,12 @@ fn same_node(nodes: (&Node, &Node), clips: &mut SameClips) -> bool {
                 clip,
                 hit,
             } = &**new;
-            let same_geometry = match (geometry, &old.geometry) {
-                (Geometry::Text(new), Geometry::Text(old)) => {
-                    let mut styles = new.styles().zip(old.styles());
-                    styles.all(|(new, old)| clips.style(new.1, old.1)) && new == old
-                }
-                (new, old) => new == old,
-            };
             clips.style(style, &old.style)
                 && *layered == old.layered
                 && *path_length == old.path_length
                 && *node == old.node
                 && *hit == old.hit
-                && same_geometry
+                && clips.same_geometry(geometry, &old.geometry)
                 && clips.same(clip.as_ref(), old.clip.as_ref())
         }
         (Node::EndGroup, Node::EndGroup) => true,
@@ -208,13 +236,40 @@ pub(crate) type StyleReplacer<'a> =
     dyn FnMut(Option<NodeId>, &Arc<ComputedStyle>) -> Option<Arc<ComputedStyle>> + 'a;
 
 impl SvgContent {
+    /// A content without a viewport of its own.
+    fn empty() -> SvgContent {
+        SvgContent {
+            view_box: None,
+            preserve_aspect_ratio: PreserveAspectRatio::default(),
+            nodes: Vec::new(),
+            references: References::default(),
+            weight: 0,
+            svg: None,
+            has_text: false,
+            shaped: ShapedCache::default(),
+        }
+    }
+
+    /// Sets `has_text`, once the nodes are complete.
+    fn find_text(&mut self) {
+        self.has_text = self.nodes.iter().any(Node::has_text)
+            || self.references.contents().any(|content| content.has_text);
+    }
+
+    /// Sets `weight`, once the nodes are complete.
+    fn weigh(&mut self) {
+        let weights = self.nodes.iter().map(Node::weight);
+        self.weight = weights.fold(0, usize::saturating_add);
+    }
+
     /// Calls `f` for the style of each group and shape; if it gives a new
     /// style, that replaces the old one (a paint-only restyle, ADR 0044
     /// section 9). Fails, with the content in an unspecified state, if a new
     /// style changes what [`build`] derived from the old one: the opacity
-    /// layers, whether a shape has two paints, the clip path, whether the
-    /// transform rotates.
+    /// layers, whether a shape has two paints, the clip path, a paint server or
+    /// a mask that nothing referred to, whether the transform rotates.
     pub(crate) fn replace_styles(&mut self, f: &mut StyleReplacer<'_>) -> Result<(), &'static str> {
+        let references = &self.references;
         for node in &mut self.nodes {
             let (element, slot) = match node {
                 Node::BeginGroup(group) => (group.node, group.style.as_mut()),
@@ -224,7 +279,10 @@ impl SvgContent {
             if let Some(slot) = slot
                 && let Some(new) = f(element, slot)
             {
-                if structure(slot) != structure(&new) || slot.clip_path != new.clip_path {
+                if structure(slot) != structure(&new)
+                    || slot.clip_path != new.clip_path
+                    || !references.cover(&new)
+                {
                     return Err("an SVG style changes the structure of the content");
                 }
                 *slot = new;
@@ -232,7 +290,7 @@ impl SvgContent {
             if let Node::Shape(shape) = node
                 && let Geometry::Text(block) = &mut shape.geometry
             {
-                replace_text_styles(block, f)?;
+                replace_text_styles(block, references, f)?;
             }
         }
         Ok(())
@@ -246,10 +304,15 @@ impl SvgContent {
             view_box,
             preserve_aspect_ratio,
             nodes,
+            references,
+            // It follows from the nodes.
+            weight: _,
+            svg,
             has_text,
             shaped: _,
         } = self;
         *view_box == old.view_box
+            && *svg == old.svg
             && *preserve_aspect_ratio == old.preserve_aspect_ratio
             && *has_text == old.has_text
             && nodes.len() == old.nodes.len()
@@ -257,6 +320,7 @@ impl SvgContent {
                 .iter()
                 .zip(&old.nodes)
                 .all(|nodes| same_node(nodes, clips))
+            && clips.same_references(references, &old.references)
     }
 
     /// True if one of the styles of the content satisfies `pred`, which
@@ -282,6 +346,20 @@ impl SvgContent {
         })
     }
 
+    /// True if one of the styles of the clip paths, paint servers and masks
+    /// that the content refers to satisfies `pred`. A paint-only restyle cannot
+    /// replace them: they are shared.
+    pub(crate) fn any_definition_style(
+        &self,
+        pred: impl FnMut(&Arc<ComputedStyle>) -> bool,
+    ) -> bool {
+        DefinitionStyles {
+            pred,
+            seen: HashSet::new(),
+        }
+        .around(self)
+    }
+
     /// The content with the characters of its `<text>` elements shaped with
     /// `fonts`; `content` itself without text. Layout calls it for each
     /// layout of the box; the first call of a box tree shapes, the others
@@ -303,10 +381,59 @@ impl SvgContent {
                 {
                     Arc::make_mut(block).shape(fonts, &mut segments);
                 }
+                if let Some(clip) = node.clip() {
+                    clip.shape_text(fonts, &mut segments);
+                }
+            }
+            for content in copy.references.contents() {
+                SvgContent::with_text_shaped(content, fonts);
             }
             Arc::new(copy)
         });
         Arc::clone(shaped)
+    }
+
+    /// The copy of [`SvgContent::with_text_shaped`], if there is one: for a
+    /// content that others refer to.
+    fn shaped(&self) -> &SvgContent {
+        self.shaped.0.get().map_or(self, |shaped| shaped)
+    }
+}
+
+/// The walk of [`SvgContent::any_definition_style`]. It visits each
+/// definition once: they are shared, also by each other.
+struct DefinitionStyles<F> {
+    pred: F,
+    seen: HashSet<*const ()>,
+}
+
+impl<F: FnMut(&Arc<ComputedStyle>) -> bool> DefinitionStyles<F> {
+    /// The definitions that `content` refers to.
+    fn around(&mut self, content: &SvgContent) -> bool {
+        let mut clips = content.nodes.iter().filter_map(Node::clip);
+        clips.any(|clip| self.clip(clip)) || self.references(&content.references)
+    }
+
+    /// The paint servers and masks of `references`.
+    fn references(&mut self, references: &References) -> bool {
+        references
+            .servers()
+            .any(|server| self.first(server) && server.styles().any(|s| (self.pred)(s)))
+            || references.contents().any(|inner| {
+                self.first(inner)
+                    && (inner.any_style(|_, style| (self.pred)(style)) || self.around(inner))
+            })
+    }
+
+    /// True for the first visit of `definition`.
+    fn first<T>(&mut self, definition: &Arc<T>) -> bool {
+        self.seen.insert(Arc::as_ptr(definition).cast())
+    }
+
+    fn clip(&mut self, clip: &Arc<ClipDef>) -> bool {
+        self.first(clip)
+            && (clip.styles().any(|style| (self.pred)(style))
+                || clip.inner().any(|inner| self.clip(inner)))
     }
 }
 
@@ -316,6 +443,7 @@ impl SvgContent {
 /// new style changes the structure of a piece.
 fn replace_text_styles(
     block: &mut Arc<text::TextBlock>,
+    references: &References,
     f: &mut StyleReplacer<'_>,
 ) -> Result<(), &'static str> {
     let new: Vec<Option<Arc<ComputedStyle>>> = block.styles().map(|(n, s)| f(n, s)).collect();
@@ -324,7 +452,7 @@ fn replace_text_styles(
     }
     for ((_, old), new) in block.styles().zip(&new) {
         if let Some(new) = new
-            && structure(old) != structure(new)
+            && (structure(old) != structure(new) || !references.cover(new))
         {
             return Err("an SVG text style changes the structure of the content");
         }
@@ -354,6 +482,49 @@ enum Node {
     EndGroup,
     /// A shape.
     Shape(Box<Shape>),
+}
+
+impl Node {
+    fn clip(&self) -> Option<&Arc<ClipDef>> {
+        match self {
+            Node::BeginGroup(group) => group.clip.as_ref(),
+            Node::Shape(shape) => shape.clip.as_ref(),
+            Node::EndGroup => None,
+        }
+    }
+
+    /// True for a `<text>` and for a node with one in its clip path.
+    fn has_text(&self) -> bool {
+        let is_text =
+            matches!(self, Node::Shape(shape) if matches!(shape.geometry, Geometry::Text(_)));
+        is_text || self.clip().is_some_and(|clip| clip.has_text)
+    }
+
+    /// What one more drawing of the node costs, in groups and shapes: also the
+    /// shapes of its clip path, and the parts of a path or a text that the
+    /// drawings do not share.
+    fn weight(&self) -> usize {
+        let clip = self
+            .clip()
+            .map_or(0, |clip| clip.cost.saturating_add(clip.placed));
+        let own = match self {
+            Node::Shape(shape) => match &shape.geometry {
+                Geometry::Text(block) => block.weight(),
+                Geometry::Path(path) if keeps_stroke_width(&shape.style) => {
+                    path.segments().len() / COPIED_SEGMENTS
+                }
+                _ => 0,
+            },
+            _ => 0,
+        };
+        clip.saturating_add(own).saturating_add(1)
+    }
+}
+
+/// True if a drawing of a path with `style` has its own copy of the path, in the
+/// space where the stroke is made.
+fn keeps_stroke_width(style: &ComputedStyle) -> bool {
+    style.vector_effect == VectorEffect::NonScalingStroke
 }
 
 /// A group: `g`, `a`, `use`, and the translation inside a `use`.
@@ -525,6 +696,8 @@ pub(crate) struct SvgBudget {
     depth: Counter,
     layers: Counter,
     clip_layers: Counter,
+    mask_layers: Counter,
+    copies: Counter,
     /// The characters of `<text>` elements.
     text_chars: Counter,
     /// The element for each `id` of the document, built when the first
@@ -535,6 +708,11 @@ pub(crate) struct SvgBudget {
     clips: HashMap<NodeId, Option<Arc<ClipDef>>>,
     /// The `clipPath` elements being built (to cut cycles).
     clip_stack: Vec<NodeId>,
+    /// The paint servers and masks built so far, by element.
+    servers: HashMap<NodeId, Option<Arc<Server>>>,
+    masks: HashMap<NodeId, Option<Arc<MaskDef>>>,
+    /// The paint server and mask elements being built (to cut cycles).
+    reference_stack: Vec<NodeId>,
     paths: ParsedPaths,
 }
 
@@ -581,10 +759,15 @@ impl Default for SvgBudget {
             depth: Counter::new(0),
             layers: Counter::new(MAX_LAYERS),
             clip_layers: Counter::new(MAX_CLIP_LAYERS),
+            mask_layers: Counter::new(MAX_MASK_LAYERS),
+            copies: Counter::new(MAX_COPIES),
             text_chars: Counter::new(text::MAX_TEXT_CHARS),
             ids: None,
             clips: HashMap::new(),
             clip_stack: Vec::new(),
+            servers: HashMap::new(),
+            masks: HashMap::new(),
+            reference_stack: Vec::new(),
             paths: ParsedPaths::default(),
         }
     }
@@ -656,6 +839,30 @@ impl SvgBudget {
         )
     }
 
+    /// Takes one use of a mask; false (with a warning, once) if there is none
+    /// left.
+    fn take_mask_layer(&mut self) -> bool {
+        self.mask_layers.take(
+            1,
+            format_args!(
+                "inline SVG: more than {MAX_MASK_LAYERS} uses of masks in the document; the \
+                 rest are ignored"
+            ),
+        )
+    }
+
+    /// Takes `n` groups and shapes of the content of masks and patterns;
+    /// false (with a warning, once) if fewer are left.
+    fn take_copies(&mut self, n: usize) -> bool {
+        self.copies.take(
+            n,
+            format_args!(
+                "inline SVG: masks and patterns draw more than {MAX_COPIES} groups and shapes in \
+                 the document; the rest are ignored"
+            ),
+        )
+    }
+
     /// Takes one group; false (with a warning, once) if there is none
     /// left.
     fn take_group(&mut self) -> bool {
@@ -695,6 +902,13 @@ impl SvgBudget {
     }
 }
 
+/// True if `node` is part of the content of an `<svg>`, not an element with a box
+/// of its own.
+pub(crate) fn is_inside_svg(doc: &Document, node: NodeId) -> bool {
+    let is_svg = |n: NodeId| doc.element(n).is_some_and(|e| e.name.ns == ns!(svg));
+    is_svg(node) && doc.parent(node).is_some_and(is_svg)
+}
+
 /// Builds the content of the outer `<svg>` element `node`.
 pub(crate) fn build(
     doc: &Document,
@@ -709,9 +923,8 @@ pub(crate) fn build(
         preserve_aspect_ratio: element
             .map(viewport::preserve_aspect_ratio)
             .unwrap_or_default(),
-        nodes: Vec::new(),
-        has_text: false,
-        shaped: ShapedCache::default(),
+        svg: Some(node),
+        ..SvgContent::empty()
     };
     let mut builder = Builder {
         doc,
@@ -719,16 +932,14 @@ pub(crate) fn build(
         smil,
         budget,
         nodes: &mut content.nodes,
+        references: &mut content.references,
         scope: None,
         copy: false,
         rotated: false,
         hit: None,
     };
     builder.children(node, 0);
-    content.has_text = content
-        .nodes
-        .iter()
-        .any(|n| matches!(n, Node::Shape(s) if matches!(s.geometry, Geometry::Text(_))));
+    content.find_text();
     content
 }
 
@@ -739,6 +950,7 @@ struct Builder<'a> {
     smil: Option<&'a SmilDocument>,
     budget: &'a mut SvgBudget,
     nodes: &'a mut Vec<Node>,
+    references: &'a mut References,
     /// The instance tree whose styles the elements have: `None` for the
     /// document, else the copy that a `use` draws.
     scope: Option<InstanceId>,
@@ -757,7 +969,11 @@ impl Builder<'_> {
     /// `depth` groups below the `<svg>` element.
     fn children(&mut self, parent: NodeId, depth: usize) {
         let doc = self.doc;
-        for child in doc.element_children(parent) {
+        for child in doc.children(parent) {
+            // The content of a pattern is read for each pattern that refers to it.
+            if self.copy && self.charge(1).is_none() {
+                return;
+            }
             self.element(child, depth);
         }
     }
@@ -809,6 +1025,7 @@ impl Builder<'_> {
         let rotated = self.rotated;
         self.rotated |= rotates(style);
         let clip = self.clip_for(style);
+        self.mask_references(style);
         let start = self.nodes.len();
         self.nodes.push(Node::BeginGroup(Box::new(Group {
             style: Some(Arc::clone(style)),
@@ -858,6 +1075,7 @@ impl Builder<'_> {
         let rotated = self.rotated;
         self.rotated |= rotates(style);
         let clip = self.clip_for(style);
+        self.mask_references(style);
         let length = |name: &str| attribute_length(e, name, style.font_size);
         let offset = (
             length("x").unwrap_or(LengthPercentage::ZERO),
@@ -1032,6 +1250,15 @@ impl Builder<'_> {
         self.rotated |= rotates(style);
         let clip = self.clip_for(style);
         self.rotated = rotated;
+        self.mask_references(style);
+        match &geometry {
+            Geometry::Text(block) => {
+                for (_, style) in block.styles() {
+                    self.paint_references(style);
+                }
+            }
+            _ => self.paint_references(style),
+        }
         // `pathLength` belongs to the shapes, not to text (SVG 2 §8.9.2).
         let path_length = if is_text {
             None
@@ -1152,9 +1379,10 @@ fn rotates(style: &ComputedStyle) -> bool {
 /// conservative answer: the drawing code can find that one is invisible).
 fn has_two_paints(style: &ComputedStyle) -> bool {
     let stroke_width_zero = matches!(style.stroke_width, LengthPercentage::Px(w) if w <= 0.0);
-    style.fill.used_color(style.color).is_some()
-        && style.stroke.used_color(style.color).is_some()
-        && !stroke_width_zero
+    let paints = |paint: &SvgPaint| {
+        matches!(paint, SvgPaint::Url { .. }) || paint.used_color(style.color).is_some()
+    };
+    paints(&style.fill) && paints(&style.stroke) && !stroke_width_zero
 }
 
 /// True for a negative length or percentage.

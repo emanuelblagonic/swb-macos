@@ -23,17 +23,14 @@
 //!   `-webkit-mask-position`, like the `mask` shorthand, accepts the
 //!   three-value position that `mask-position` rejects.
 //!
-//! `mask-type` (for SVG `<mask>` elements, which swb does not support) is
-//! validated and ignored. `mask-border` and `-webkit-mask-box-image` are
-//! not supported.
+//! `mask-type` (of SVG `<mask>` elements) is in `super::rare`.
+//! `mask-border` and `-webkit-mask-box-image` are not supported.
 
 use std::sync::Arc;
 
 use swb_css::{ComponentValue, ParseError, Parser};
 
-use super::CssWideKeyword;
 use super::compute::ComputeContext;
-use super::has_references;
 use super::ids::{LonghandId, LonghandValue};
 use super::longhand::{
     keyword, list, parse_background_repeat, parse_background_size, parse_bg_position,
@@ -63,6 +60,8 @@ pub(crate) enum SpecifiedMaskImage {
     None,
     /// An image.
     Image(SpecifiedImage),
+    /// A reference to an SVG `<mask>` element: its `id`.
+    Reference(Arc<str>),
     /// A reference that never renders (see [`MaskImage::Failed`]).
     Failed,
     /// An image that swb cannot draw (see [`MaskImage::Unsupported`]).
@@ -74,6 +73,7 @@ impl SpecifiedMaskImage {
         match self {
             SpecifiedMaskImage::None => MaskImage::None,
             SpecifiedMaskImage::Image(image) => MaskImage::Image(image.compute(lengths)),
+            SpecifiedMaskImage::Reference(id) => MaskImage::Reference(Arc::clone(id)),
             SpecifiedMaskImage::Failed => MaskImage::Failed,
             SpecifiedMaskImage::Unsupported => MaskImage::Unsupported,
         }
@@ -191,25 +191,8 @@ fn truncated<T: Clone>(list: &Arc<[T]>) -> Arc<[T]> {
     }
 }
 
-/// For a property that swb accepts but ignores: `Some(valid)`. Only
-/// `mask-type` (`alpha | luminance`).
-/// <https://www.w3.org/TR/css-masking-1/#the-mask-type>
-pub(crate) fn ignored_property(name: &str, value: &[ComponentValue]) -> Option<bool> {
-    if name != "mask-type" {
-        return None;
-    }
-    if CssWideKeyword::from_value(value).is_some() || has_references(value) {
-        return Some(true);
-    }
-    let mut p = Parser::new(value);
-    Some(
-        p.parse_entirely(|p| p.expect_one_of(&[("alpha", ()), ("luminance", ())]))
-            .is_ok(),
-    )
-}
-
-/// `<mask-reference>`: `none | <image>` (and `url()` references to SVG
-/// `<mask>` elements, which fail). Chromium rejects `element()`,
+/// `<mask-reference>`: `none | <image> | <mask-source>` (a `url()`
+/// reference to an SVG `<mask>` element). Chromium rejects `element()`,
 /// `paint()` and `cross-fade()` here.
 fn parse_mask_image(p: &mut Parser<'_>, cx: &ParserContext) -> ParseResult<SpecifiedMaskImage> {
     if p.expect_ident_matching("none").is_ok() {
@@ -219,7 +202,10 @@ fn parse_mask_image(p: &mut Parser<'_>, cx: &ParserContext) -> ParseResult<Speci
         let url = url.trim();
         // A fragment-only URL refers to a `<mask>` element in the
         // document (CSS Values 4 §4.5.1); an empty URL fails to load.
-        if url.is_empty() || url.starts_with('#') {
+        if let Some(id) = url.strip_prefix('#') {
+            return Ok(SpecifiedMaskImage::Reference(Arc::from(id)));
+        }
+        if url.is_empty() {
             return Ok(SpecifiedMaskImage::Failed);
         }
         return Ok(SpecifiedMaskImage::Image(SpecifiedImage::Url(
@@ -608,10 +594,6 @@ mod tests {
         ("-webkit-mask-composite", "plus-lighter", true),
         ("-webkit-mask-composite", "add", false),
         ("-webkit-mask-composite", "plus-darker", false),
-        ("mask-type", "alpha", true),
-        ("mask-type", "luminance", true),
-        ("mask-type", "match-source", false),
-        ("mask-type", "alpha, luminance", false),
         ("mask-border", "url(a.png) 30 repeat", false),
         ("mask", "none", true),
         ("mask", "none, none", true),
@@ -706,7 +688,7 @@ mod tests {
             v,
             [LonghandValue::MaskImage(Arc::from([
                 SpecifiedMaskImage::None,
-                SpecifiedMaskImage::Failed,
+                SpecifiedMaskImage::Reference("m".into()),
                 SpecifiedMaskImage::Failed,
                 SpecifiedMaskImage::Unsupported,
             ]))]

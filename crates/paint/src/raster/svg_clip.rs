@@ -21,7 +21,7 @@ use tiny_skia::{IntRect, IntSize, Mask, Pixmap, PixmapPaint, Transform};
 use super::cache::{Charges, Coverage, CoverageKey, RasterCache};
 use super::coverage::multiply;
 use super::path::{Scan, skia_path, skia_rule, skia_transform};
-use super::{ImageSource, Rasterizer, skia_rect, solid_paint};
+use super::{ImageSource, Rasterizer, far, skia_rect, solid_paint};
 use crate::display_list::path_bounds;
 use crate::image::mul_255;
 use crate::path_cost::BLEND;
@@ -273,7 +273,8 @@ impl Rasterizer<'_> {
                 let mut pixmap = self.layer_pixmap(size.width(), size.height())?;
                 if let Some(path) = rect_path(rect) {
                     let ts = skia_transform(to_layer);
-                    pixmap.fill_path(
+                    far::fill_path(
+                        &mut pixmap.as_mut(),
                         &path,
                         &solid_paint(Rgba::BLACK, true),
                         tiny_skia::FillRule::Winding,
@@ -315,7 +316,8 @@ impl Rasterizer<'_> {
         let Some(sk_path) = skia_path(path) else {
             return;
         };
-        pixmap.fill_path(
+        far::fill_path(
+            &mut pixmap.as_mut(),
             &sk_path,
             &solid_paint(Rgba::BLACK, true),
             skia_rule(rule),

@@ -425,7 +425,7 @@ pub(crate) const DECLARATION_ENTRY_BYTES: usize = size_of::<PropertyDeclaration>
 /// not custom properties): its own, aliases and the accepted but ignored
 /// ones.
 pub(crate) fn is_known_property(name: &str) -> bool {
-    lookup_property(name).is_some() || IGNORED_PROPERTIES.contains(&name) || name == "mask-type"
+    lookup_property(name).is_some() || IGNORED_PROPERTIES.contains(&name)
 }
 
 /// True if a value contains `var()` or `env()` references.
@@ -458,9 +458,6 @@ pub(crate) fn parse_declaration(
         return true;
     }
     let Some((property, canonical)) = lookup_property(name) else {
-        if let Some(valid) = mask::ignored_property(name, value) {
-            return valid;
-        }
         if IGNORED_PROPERTIES.contains(&name) {
             return true;
         }

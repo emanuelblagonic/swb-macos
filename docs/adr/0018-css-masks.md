@@ -69,7 +69,8 @@ The names and syntaxes were checked with `CSS.supports()` and
   text` is stored as `border-box` (swb does not clip to text, as for
   `background-clip: text`).
 - `mask-type` (for `<mask>` elements) is validated (`alpha | luminance`)
-  and ignored, so that `@supports` answers as in Chromium. `mask-border`
+  and ignored, so that `@supports` answers as in Chromium (computed and used
+  since ADR 0194, which also has the references to `<mask>` elements). `mask-border`
   is not supported (also not in Chromium); `-webkit-mask-box-image` is not
   supported (Chromium supports it).
 - A `mask-image` layer is `None`, an image, `Failed` (an empty URL or a

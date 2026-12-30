@@ -15,9 +15,8 @@ pub enum SvgPaint {
     None,
     /// A color.
     Color(Color),
-    /// `url(...)` with an optional fallback. swb has no paint servers yet,
-    /// so the fallback paints; without one the paint is `none`, as Chromium
-    /// does for a reference to a missing element.
+    /// `url(...)` with an optional fallback: a paint server (ADR 0194). The
+    /// fallback paints if there is none; without one the paint is `none`.
     Url {
         /// The reference as written.
         url: Arc<str>,
@@ -43,10 +42,10 @@ pub enum ClipPath {
 }
 
 impl ClipPath {
-    /// True if the value is a basic shape or a geometry box, which clips
-    /// the element and makes it a stacking context.
-    pub fn is_shape(&self) -> bool {
-        matches!(self, ClipPath::Shape(_))
+    /// True for `none`. Any other value makes the element a stacking context,
+    /// also a reference to an element that does not exist.
+    pub fn is_none(&self) -> bool {
+        matches!(self, ClipPath::None)
     }
 }
 
