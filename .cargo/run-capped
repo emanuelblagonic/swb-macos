@@ -4,11 +4,21 @@
 # test that allocates without bound is killed alone and not the terminal
 # with every process in it (a unit test reached 117 GB on 2026-11-13).
 # Without a systemd user manager (CI) it runs the program directly.
-# SWB_MEMORY_MAX changes the limit.
+# SWB_MEMORY_MAX changes the limit; SWB_CPUS limits the CPU threads of the
+# program.
+#
+# A test program, and a program that a low-priority command starts, runs in
+# the slice of this tree at the lowest priority (tools/slice.sh, ADR 0078).
+# `cargo run` in a terminal (`just run`) keeps the normal priority.
 set -euo pipefail
-if [[ -n "${XDG_RUNTIME_DIR:-}" && -S "$XDG_RUNTIME_DIR/systemd/private" ]] \
-    && command -v systemd-run >/dev/null; then
-    exec systemd-run --user --scope --quiet --collect \
-        -p MemoryMax="${SWB_MEMORY_MAX:-24G}" -p MemorySwapMax=0 -- "$@"
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=tools/slice.sh
+source "$root/tools/slice.sh"
+swb_have_systemd || exec "$@"
+options=(-p MemoryMax="${SWB_MEMORY_MAX:-24G}" -p MemorySwapMax=0)
+[[ -z "${SWB_CPUS:-}" ]] || options+=(-p CPUQuota="${SWB_CPUS}00%")
+if [[ "$1" == */deps/* ]] || swb_in_slice; then
+    swb_set_slice "$root"
+    exec systemd-run --user --scope --quiet --collect --slice="$swb_slice" "${options[@]}" -- ionice -c 3 "$@"
 fi
-exec "$@"
+exec systemd-run --user --scope --quiet --collect "${options[@]}" -- "$@"

@@ -44,6 +44,13 @@ MIN_ZOOM, MAX_ZOOM = 0.25, 5.0
 KILL_FACTOR = 2.0
 """The watchdog kills swb after this many times the time limit."""
 
+MAX_TIME_LIMIT_S = 40.0
+"""The highest time limit of a case: the budget of a document's long tasks is 30 s (ADR 0028
+section 16)."""
+
+MAX_RSS_LIMIT_MIB = 2048
+"""The highest memory limit of a case without media and WebGL."""
+
 MAX_RSS_CAP_MIB = 4096
 """The memory cap is twice the case's limit, but never above this."""
 
@@ -144,6 +151,24 @@ def classify(case: Case, run: RunResult) -> str:
     if expected is not None and any(text not in run.log for text in expected):
         return INACTIVE
     return OK
+
+
+def limit_problem(case: Case) -> str | None:
+    """What is wrong with the description or the limits of a case. `hostile` asks before it
+    runs anything, so that the author of a new case knows at once."""
+    # A media build may hold up to the runner's cap (the frame budget of the pipelines is
+    # 2 GiB, M14 feature 10a); so may a WebGL case, whose GPU process counts too (its data
+    # limit is 3 GiB, M23 step 5a4b).
+    most = MAX_RSS_CAP_MIB if case.media_only or case.webgl else MAX_RSS_LIMIT_MIB
+    if not case.description.strip():
+        return "the case has no description"
+    if not 0 < case.time_limit_s <= MAX_TIME_LIMIT_S:
+        return f"time_limit_s is {case.time_limit_s:g}, the maximum is {MAX_TIME_LIMIT_S:g}"
+    if not 0 < case.rss_limit_mib <= most:
+        return f"rss_limit_mib is {case.rss_limit_mib}, the maximum is {most}"
+    if case.known_failure is not None and not case.known_failure.strip():
+        return "known_failure has no text"
+    return None
 
 
 def verdict(case: Case, outcome: str, zoom: float = 1.0) -> tuple[str, bool]:
@@ -555,6 +580,9 @@ def hostile(
         return list_cases(media, webgl)
     cases = select(names, media, webgl)
     if cases is None:
+        return 2
+    if problems := [f"{case.name}: {text}" for case in cases if (text := limit_problem(case))]:
+        log.error("bad cases (docs/testing.md, Hostile-page set):\n  %s", "\n  ".join(problems))
         return 2
     binary = swb.find_swb(swb_path)
     if binary is None:

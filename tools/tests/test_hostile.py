@@ -38,17 +38,26 @@ def test_names_are_unique_and_safe_as_directory_names():
 
 
 def test_cases_have_descriptions_and_sane_limits():
-    for case in CASES:
-        assert case.description.strip(), case.name
-        # 40 s: the budget of a document's long tasks is 30 s (ADR 0028 section 16).
-        assert 0 < case.time_limit_s <= 40, case.name
-        # A media build may hold up to the runner's cap (the frame budget of
-        # the pipelines is 2 GiB, M14 feature 10a); so may a WebGL case,
-        # whose GPU process counts too (its data limit is 3 GiB, M23 step
-        # 5a4b).
-        most = hostile.MAX_RSS_CAP_MIB if case.media_only or case.webgl else 2048
-        assert 0 < case.rss_limit_mib <= most, case.name
-        assert case.known_failure is None or case.known_failure.strip(), case.name
+    assert [problem for case in CASES if (problem := hostile.limit_problem(case))] == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "text"),
+    [
+        ({"time_limit_s": 40.5}, "time_limit_s is 40.5, the maximum is 40"),
+        ({"rss_limit_mib": 2049}, "rss_limit_mib is 2049, the maximum is 2048"),
+        ({"rss_limit_mib": 4097, "media_only": True}, "the maximum is 4096"),
+        ({"description": " "}, "no description"),
+        ({"known_failure": ""}, "known_failure"),
+    ],
+)
+def test_a_case_past_the_limits_is_refused_before_any_run(changes, text, monkeypatch, caplog):
+    case = fake_case(**changes)
+    assert text in (hostile.limit_problem(case) or "")
+    monkeypatch.setattr(hostile, "select", lambda *_: [case])
+    monkeypatch.setattr(hostile.swb, "find_swb", lambda _: pytest.fail("looked for the binary"))
+    assert hostile.hostile([case.name], None, list_only=False, keep=False) == 2
+    assert text in caplog.text
 
 
 def test_every_case_generates_a_bounded_page():

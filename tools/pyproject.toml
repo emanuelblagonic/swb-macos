@@ -22,6 +22,7 @@ swbtools = "swbtools.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=9.0",
+    "pytest-xdist>=3.8",
     "ruff>=0.16",
 ]
 

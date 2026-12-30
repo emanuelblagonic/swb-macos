@@ -235,7 +235,12 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just tools js-time-zone-names` | `js-time-zone-names`             | Writes `crates/js/src/date/zone_names_data.rs` (the long English time zone names: the standard and daylight names of 191 metazones, three zone names, the metazone of each of 573 zone names with the aliases) from CLDR 48 (`common/main/en.xml`, `common/supplemental/metaZones.xml`, `common/bcp47/timezone.xml`, from `https://unicode.org/Public/cldr/48/cldr-common-48.zip`, downloaded into `out/cldr/48/`). `just fmt` formats the file. |
 | `just tools khronos-registry` | `khronos-registry`                  | Writes `crates/gl-ffi/tests/data/khronos-commands.txt`, the extract of the Khronos API registry that the declaration test of `swb-gl-ffi` reads (see "The EGL and OpenGL ES boundary (M23 step 5a1)"). Downloads `egl.xml` and `gl.xml` at the pinned commits into `out/khronos/COMMIT/` once. |
 | `just tools js-unicode-tables` | `js-unicode-tables`                  | Writes `crates/js-text/src/unicode/tables.rs` (ID_Start, ID_Continue, Zs), `case_tables.rs` (case mapping, case folding, Cased, Case_Ignorable), `norm_tables.rs` (combining classes, decompositions, compositions, quick check), `property_names.rs` (the names and aliases of the properties of `\p{...}`) and `property_data.rs` (their code point sets and the emoji strings, `js_property_sets.py`) from the UCD 17.0.0; downloads `UnicodeData.txt`, `SpecialCasing.txt`, `CaseFolding.txt`, `DerivedCoreProperties.txt`, `DerivedNormalizationProps.txt`, `PropertyAliases.txt`, `PropertyValueAliases.txt`, `DerivedGeneralCategory.txt`, `Scripts.txt`, `ScriptExtensions.txt`, `PropList.txt`, `DerivedBinaryProperties.txt`, `emoji-data.txt`, `emoji-sequences.txt` and `emoji-zwj-sequences.txt` (the last two from the `emoji/` directory of 17.0.0) into `out/ucd/17.0.0/`. The generator checks its case runs against the source mappings. The generated files are formatted by `just fmt` (the committed `case_tables.rs`, `norm_tables.rs` and `property_names.rs` differ from the raw output only in formatting; `property_data.rs` is stable under `rustfmt`). |
-| `just tools-check`           |                                        | ruff lint, ruff format check and pytest of `tools/`. |
+| `just job NAME COMMAND...`, `just wait NAME`, `just jobs`, `just stop-job NAME` | | Long commands without `sleep` (see "Long commands: `just job`"). |
+| `just t FILE [FILTER]`, `just t-lib CRATE [FILTER]` |                 | The edit loop: the tests of one test file (of every crate that has it), the unit tests of one crate. With media: `just features=swb/media t FILE` (also for `t-lib` and `test-crates`). |
+| `just test-crates CRATE...`, `just retry-undecided` |                 | All tests of some crates, 6 programs at a time (see "Tests in parallel"). |
+| `just tools-check`           |                                        | ruff lint, ruff format check and pytest of `tools/`, 4 tests at a time. |
+| `just tools-check-data`      |                                        | The same with only the tests that read `tools/probes/` or `tools/swbtools/hostile_cases/`, when nothing else in `tools/` changed (otherwise it runs `tools-check`). |
+| `just link-fixtures`         |                                        | In a new worktree: links the page fixtures and the FFmpeg build that git ignores from the main repository. |
 | `just tools-fmt`             |                                        | Formats `tools/` and applies safe lint fixes. |
 | `just snapshot DIR`          |                                        | Writes swb's rendering of all fixtures and layout tests to `DIR` (`tools/snapshot.sh`; no Python packages, no Chromium). |
 
@@ -9019,6 +9024,48 @@ IDL.
   limit of waiting faces); each expects its `m26 fonts` line in the log. A
   page of a file cannot `fetch`: the cases that need the font decode it from base64.
 
+## Long commands: `just job`
+
+Builds and tests run at the lowest priority, in the systemd slice
+`swb.slice` (`tools/low`, ADR 0078): the other programs of the machine go
+first. The recipes of the `justfile` do that themselves; put `tools/low`
+before a raw `cargo` command.
+
+Never wait with `sleep`; a hook of Claude Code refuses it. For a command
+that can take more than a minute:
+
+    just job tests just test-crates style web engine
+    just wait tests
+
+`just job` starts the command and returns when it ends, or after 110 s.
+`just wait` waits again in the same way. Both print the exit code, the
+lines of the log that name a failure, and the end of the log. The exit code
+75 means that the job still runs. The output is in `tmp/jobs/NAME.log`.
+
+## Tests in parallel
+
+`just test-crates CRATE...` (`tools/swbtools/test_run.py`, ADR 0078) builds
+the test programs with cargo and runs 6 at a time. Each failed test then
+runs again alone, up to 3 times, and gets a verdict:
+
+| Verdict | What to do |
+|---|---|
+| `passed alone` | Nothing: `tools/load_sensitive.toml` lists the test. The exit code is 0. |
+| `NOT LISTED` | It passed alone, but it is not on the list. Read the message. A time limit under load: add the test to the list. A wrong value is a real failure until its cause is known. |
+| `REAL FAILURE` | Fix it. |
+| `UNDECIDED` | It failed alone while other programs kept the machine busy. `just retry-undecided` waits for a quiet machine and repeats it. Only the commit waits for that. |
+
+`just retry-undecided` takes all kept runs (5) that ended and that tested
+the files of now, except docs; it names the runs that it does not use.
+
+The logs of all programs, and `result.json`, are in
+`tmp/test-run/latest/`. `tmp/test-run/passed-alone.log` collects every
+failure that only the load caused.
+
+A test that fails falsely a second time is repaired in the same milestone.
+A repaired test leaves the list. A test with `alone = true` runs after all
+others, one at a time: for tests that measure real time.
+
 ## Python tools: development
 
 - Package: `tools/swbtools/`. Tests: `tools/tests/`. Run `just tools-check`
@@ -9033,7 +9080,7 @@ IDL.
 - Dependencies (licenses): playwright (Apache-2.0), pillow (MIT-CMU),
   numpy (BSD-3-Clause), websockets (BSD-3-Clause), fonttools (MIT).
   Development: pytest
-  (MIT), ruff (MIT).
+  (MIT), pytest-xdist (MIT), ruff (MIT).
 
 ## Review worktree
 
@@ -9062,7 +9109,10 @@ Build output and the Python environment contain absolute paths. After you
 move or rename the worktree (`git worktree move`), delete its `target/`
 and `tools/.venv`.
 Sub-agents that implement a feature work in their own worktrees
-(`.claude/worktrees/`), each with its own target directory.
+(`.claude/worktrees/`), each with its own target directory. The worktree
+stays until the commit of the step: the fix round continues the same agent
+there, and the orchestrator runs `just test-crates` in it beside the review
+(ADR 0078). After the commit the orchestrator removes it.
 
 ### Editable content (M27 step 4)
 

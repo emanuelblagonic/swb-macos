@@ -4,6 +4,7 @@ The settings make Chromium output stable and comparable with swb. The
 reasons for each one are in docs/testing.md ("Chromium settings").
 """
 
+import asyncio
 import base64
 import io
 import logging
@@ -21,10 +22,12 @@ from PIL import Image
 from playwright.async_api import (
     Browser,
     BrowserContext,
+    CDPSession,
     Page,
     Playwright,
     async_playwright,
 )
+from playwright.async_api import Error as PlaywrightError
 
 from swbtools import paths, webgl
 from swbtools.boxes import COLLECT_JS, BoxDump, from_page_data
@@ -37,6 +40,10 @@ PAGE_VIEWPORT = (1280, 800)
 
 LAYOUT_VIEWPORT = (800, 600)
 """Viewport for layout tests, in CSS px."""
+
+CAPTURE_TRIES = 25
+CAPTURE_PAUSE_S = 0.2
+"""How often `_capture` asks for a screenshot of a page without a frame, and the pause."""
 
 CHROMIUM_ARGS = [
     # Linear (unhinted) glyph advances also for fallback fonts. Without it,
@@ -430,6 +437,19 @@ async def collect_boxes(page: Page, url: str) -> BoxDump:
     return from_page_data(url, await page.evaluate(COLLECT_JS))
 
 
+async def _capture(session: CDPSession, parameters: dict[str, Any]) -> dict[str, Any]:
+    """`Page.captureScreenshot`. Chromium refuses it ("Unable to capture screenshot") while the
+    page has no frame yet, as under load (ADR 0078): then asks again, for at most about 5 s."""
+    for _ in range(CAPTURE_TRIES - 1):
+        try:
+            return await session.send("Page.captureScreenshot", parameters)
+        except PlaywrightError as error:
+            if "Unable to capture screenshot" not in str(error):
+                raise
+        await asyncio.sleep(CAPTURE_PAUSE_S)
+    return await session.send("Page.captureScreenshot", parameters)
+
+
 async def viewport_png(
     page: Page, window: tuple[int, int] = PAGE_VIEWPORT, scale: float = 1.0
 ) -> bytes:
@@ -444,9 +464,8 @@ async def viewport_png(
     try:
         # A margin of 0.4 device px: DevTools cuts the area to whole device pixels.
         clip = {"x": 0, "y": 0, "width": (width + 0.4) / scale, "height": (height + 0.4) / scale}
-        answer = await session.send(
-            "Page.captureScreenshot",
-            {"format": "png", "clip": {**clip, "scale": 1}, "captureBeyondViewport": False},
+        answer = await _capture(
+            session, {"format": "png", "clip": {**clip, "scale": 1}, "captureBeyondViewport": False}
         )
     finally:
         await session.detach()

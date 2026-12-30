@@ -6363,227 +6363,43 @@ findings to the area where they belong.
 
 ### Flaky tests
 
-- Load-sensitive tests (CLAUDE.md names this item). Tests that failed once
-  or a few times under load and passed alone. A new failure of a test in the
-  "fixed" list is real until shown otherwise. (M6 to M22)
-  - Fixed in M22 step 3.5: `script_location.rs`
-    `at_most_sixty_four_traversals_wait_and_reloads_are_one` (the test
-    counted requests that the next navigation may cancel: 4 document
-    requests where it allows 3; it was the most frequent load-sensitive
-    failure, 44 % of runs failed before, 200 of 200 pass now); the browser's
-    5 s task limit in tests that compare values (`AgentLimits::for_tests`,
+- Load-sensitive tests: `tools/load_sensitive.toml` lists them, one entry for
+  each test with what fails, the cause if known and every false failure (ADR
+  0078; the list was here until then). `just test-crates` reads it. A failure
+  of a test that is not in the file is real until shown otherwise.
+  - Most of them have one of three causes: a time limit in real time stops
+    work that is only slow; the test waits a fixed time instead of for the
+    event; the order of the network threads.
+  - Fixed, so a failure is real: `script_location.rs`
+    `at_most_sixty_four_traversals_wait_and_reloads_are_one` and the 5 s
+    task limit in tests that compare values (`AgentLimits::for_tests`,
     `ScriptLimits`, `STRESS_TIME`; `range.rs` `probe_cases`,
-    `craigslist_posting.rs`, `race_frames.rs`, `race_game.rs` pass beside a
-    busy Chrome); `css_transitions.rs` `transition_probe_rows` (the
-    animation tests run in virtual time). `videojs_player.rs`
-    `the_settings_menu_and_the_mute_button_give_chromiums_states` was a real
-    bug, fixed in M15 step 7b2.
-  - Still open for all tests below: real-time waits in tests and completions
-    in the order of the network threads.
-  - `craigslist_posting` (5 s task limit; failed once in a full parallel
-    workspace run, M8 feature 12b); `test_probe_reads_pixels_in_chromium`
-    (`KeyError: 'pixels'`, next to a cargo build);
-    `ars_technica_works_with_javascript_on` ("grid settings: active element
-    differs"; twice); `network_frames`, `osm_zagreb`, `bbc.rs` and
-    `probe_net` module graph (M16 step 2c, load average about 16);
-    `media_element.rs`; `rts_game.rs`.
-  - `frame_outdated.rs` `images_and_lazy_images_arrive_later` (real-time 50
-    ms run after a lazy image; a wait for an idle page would remove the
-    race).
-  - `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch` (empty log
-    or index out of bounds; failed in M16 step 4, M19 step 2, M20 steps 4a
-    and 7a, M22 steps 5.1 and 5.3, M23 step 4d; M23 step 9b in `just
-    check-media`, and then once in 3 runs alone on a quiet machine; the M23
-    closing commit in `just check` (`slow_replay.rs:450`), 3 of 3 alone; the
-    M24 step 6 commit and the M24 maintenance in `just check`
-    (`slow_replay.rs:450`), 3 of 3 alone each; M26 step 5b in a run of
-    `swb-engine` beside a clippy run, 3 of 3 alone; M26 step 7 in a run of
-    `swb-engine`, 2 of 3 alone; M27 step 5 in `just check` while an agent
-    built, then 1 of 3 and 8 of 10 alone, and 4 of 10 at the step 4 commit
-    (the base) under the same load; M28 step 2 in `just
-    check-media-no-asan` while two agents built, 1 of 3 alone; M28 step 3a
-    in the implementer's `cargo test -p swb-engine` under load; M28 step 7
-    in a run of `swb-engine` after a release build, then 0 of 4 alone under
-    `cargo test` at once and 4 of 5 and 3 of 3 a minute later; a test that
-    waits for the abort's rejection instead of 30 ms of quiet would close
-    it), `a_late_frame_document_ends_the_event_loop_wait_by_a_jump` (the
-    assertion "no real waiting": the run took more than 4 s of real time
-    for 4 s of page time; M28 step 2 in `just check-media-no-asan` while two
-    agents built; 3 of 3 alone, each in 0.01 s, so the clock jumps; a bound
-    on the real time under load) and
-    `after_and_count_choose_the_late_requests` (two late completions of
-    equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
-    while an agent built in parallel, 3 of 3 alone; M23 step 8c, 3 of 3
-    alone; M25 step 1 in a run of `swb-engine` and `swb-net`, 3 of 3
-    alone). `aborted_stalled_requests_release_their_responses` (the log
-    stops at an early wave and the test ends after 20 s; M25 step 2 in
-    `just check` and 3 of 3 alone while an agent ran tests (load 7 on 20
-    cores), then 3 of 3 pass at load 4; pinned to one CPU with `taskset`
-    it fails 5 of 5 at step 1 (816c3a1e) as well as with step 2, so the
-    cause is older than step 2: a real-time wait of the stalled network
-    threads; M26 step 1 in `just check` at load 9 while an agent built, 3
-    of 3 alone; M26 step 5b in `just check` while an agent built, 3 of 3
-    alone).
-  - `youtube_watch.rs` `the_comments_load_and_match_chromium_through_the_scroll`
-    ("description close: comments" at y 244, Chromium 298; the first
-    failure of this test, in the M25 step 3b check at load 9.5 on 20 cores;
-    then 13 of 13 pass: 3 alone, 3 pinned to one CPU, 3 pinned to two, 4
-    runs of the whole binary; cause not found; M28 step 1 in `just check`
-    while three agents built: "description close" gave `scrollY` 1734
-    (Chromium 495), and the test
-    `the_interactions_match_chromium_and_the_heap_stays_below_its_mark`
-    failed in the same group; the binary passes 2 of 2 alone; M28 step 4
-    the same two tests while two agents built ("description close":
-    `scrollY` 549; "scroll to the comments": 1695, Chromium 2195), the
-    binary 3 of 3 alone. It failed in 2 of the 2 full checks of M28 so
-    far, and in none of the 5 of M27: if it fails in the next check too,
-    measure it at 8460f381 and at 58787c54 under the same load).
-  - `zoom.rs` `srcset_candidates_follow_the_zoom` (after five zoom steps
-    the request of `b.png` was not in the list yet: the fetcher records a
-    request on one of the two network threads, and the test reads the list
-    without a wait; M28 step 1 in `just check` while three agents built, 3
-    of 3 alone). Fix: wait until the request arrives, with a time limit.
+    `craigslist_posting.rs`, `race_frames.rs`, `race_game.rs`), M22 step
+    3.5; `css_transitions.rs` `transition_probe_rows` (virtual time);
+    `videojs_player.rs`
+    `the_settings_menu_and_the_mute_button_give_chromiums_states` (a real
+    bug, M15 step 7b2); `swb-net`
+    `media::tests::a_failed_resource_still_serves_its_cache` (the full checks
+    of M27 step 2, step 3, step 5, M27 step 6 and step 7 and 3 of the 10 of
+    M28; the M28 maintenance fixed it: the test waits until the request has
+    failed and the cache holds the three blocks).
+  - Not in the file, because nobody noted which test of the program failed:
+    `network_frames.rs`, `bbc.rs` and `rts_game.rs` (once each, M16 step 2c,
+    load 16). `race_frames.rs`: before M22 step 3.5, four copies at once
+    failed 3 tests (the race never started). Python:
+    `test_probe_reads_pixels_in_chromium` (`KeyError: 'pixels'`, beside a
+    cargo build).
+  - `race_game.rs` takes about 6 minutes of `just check` (each case boots the
+    game: 3 s of interpreter in release, more in the test profile);
+    near-duplicate cases (`demo-t1`, `demo-t2`, `demo-t5`, the three
+    `loading-*` cases, some `drive-*` variants) could go; it retries a case
+    that reached a limit; `demo-t75-finish` and `demo-track-4` run only in
+    the ignored release test. (M18 step 5)
   - The hostile case `pointer-lock-motion` (`moves` 1000 of the 2,500:
     the page exits and asks for the lock again at the 1,000th motion, and
     the steps send the later motions while the new lock is pending, so they
     are not motions of a lock; the case sends them without a wait for the
     lock; M26 exit in `just hostile` at load 5 to 7, 3 of 3 alone).
-  - `webgl_voxel.rs` `the_voxel_page_loads_and_draws_a_frame` (`just
-    check-webgl`; the first animation frame drew nothing: `passes[..2]` on
-    a list of 1; the test ran 6.6 s, and its setup runs the page's tasks for
-    at most 5 s of real time, `run_due_tasks`, which is the likely cause;
-    M26 step 8a while an agent built and tested in parallel, 3 of 3 alone
-    in 3.1 s, as on the base commit).
-  - `osm_zagreb_matches_chromium_without_webgl` and
-    `osm_zagreb_without_the_transport_map_matches_chromium` (the markers
-    `#1` and `#2` of `.leaflet-marker-pane`, at equal y, come in the other
-    order; once also one sample pixel on a marker; the first failed in 2 of
-    2 runs while the `swb-engine` tests ran in parallel, 0 of 4 on an idle
-    machine, once in 13 runs in the first review; M13 feature 6 review, M14
-    feature 8, M16 step 3b1). Find what orders them by timing. M23 step
-    5a3b (the second, with an agent's build and tests in parallel): another
-    symptom, 1 of 24 tiles loaded and the map's content off place (845
-    problems); 3 of 3 alone. M24 maintenance, the first in `just check`
-    (markers `#1` and `#2` swapped, one sample pixel on a marker), 3 of 3
-    alone. M26 maintenance, the second in `just check-media`
-    (markers `#1` and `#2` swapped), 3 of 3 alone. M28 maintenance, the
-    second in `just check-media` (markers `#1` and `#2` swapped), 2 of 3
-    alone while another program used about 2.7 cores (load 8.7).
-  - `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` (case
-    `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
-    against a server that sleeps 30 ms or more per request).
-  - `probe_net` `module_graph_probe_cases_match_chromium`
-    (`import-call-base-inserted`: two module loads in the other order, a 900
-    ms timer; failed in a loaded `just check-media` run, then in M14 feature
-    7b, M15 step 5 (passed alone), M16 step 3a (`im` before `is`; passed
-    alone) and M18 steps 2b and 4; M14 feature 4).
-  - `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does`:
-    failed once in the `just check-media-no-asan` of M16 step 3c, 2 of 20
-    times alone, and 5 of 30 times on the base commit f7546af: the
-    `buffered` ends of the default and the `metadata` element differ by two
-    cache blocks (0.125 s) when their read-ahead races, and the test asserts
-    "within one block". Fix: wait until both elements suspend, or allow two
-    blocks. (M16 step 3a) M25 step 5, in `just check-media`: the two
-    `metadata` elements ended at 5.06 and 6.19 s (1.1 s apart, not two
-    blocks); alone 1 of 10 fails at step 4 (9a7415f8) and 3 of 10 with
-    step 5, with the same values, so the wider race is older than step 5.
-    A fix needs more than two blocks of tolerance, or the wait. M27
-    maintenance, in `just check-media-no-asan`: the two `metadata` elements
-    ended at 6.25 and 5.06 s; 3 of 3 alone.
-  - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache`
-    (an assertion on the bytes; failed once in the M19 step 5b check, in the
-    full checks of M27 step 2, M27 step 3, M27 step 5, M27 step 6 and M27
-    step 7, in 3 of the 10 of M28, and 2 of 3 alone under load; fixed in the M28
-    maintenance: the test waits, with a time limit, until the request has
-    failed and the cache holds the three blocks; 30 of 30 alone. A failure
-    of it now is real until shown otherwise).
-  - `race_frames.rs` (3 of 5 tests failed in the full check of M19 step 4b:
-    the race never started, `Game.screen.race` undefined; passed alone 3 of
-    3; four copies at once fail the same 3 tests in about 14 s, also at
-    older commits; older than M19 step 4) and `race_game.rs` (script limits;
-    `real-keys-menu-letters` in M21 step 2; `real-keys-pause-and-quit` in
-    the `just check-media-no-asan` of M28 step 7 while an agent built: the
-    cars of the state at other places, 175 against 227; the same code
-    passed in `just check` and 1 of 1 alone). Probable cause: the game's boot
-    tasks of 1 to 5 s reach the 5 s task limit (not verified); a retry as in
-    `race_game.rs`, or a longer time limit for the test's page, would close
-    it. `race_game.rs` also takes about 6 minutes of `just check` (each case
-    boots the game: 3 s of interpreter in release, more in the test
-    profile); near-duplicate cases (`demo-t1`, `demo-t2`, `demo-t5`, the
-    three `loading-*` cases, some `drive-*` variants) could go; it retries a
-    case that reached a limit; `demo-t75-finish` and `demo-track-4` run only
-    in the ignored release test. (M18 step 5)
-  - `restyle_oracle.rs` (in `just check`): failed once on the GitHub JS
-    fixture and passed in 52 later runs; the JS runs use real-time timers,
-    so a rare failure may come back. Its message names the difference
-    (`StyleMap::first_difference`). (M11 feature 5)
-  - `crates/automation/tests/focus_fixup.rs`
-    `many_focus_changes_end_in_time` (a 5 s time limit): failed in the full
-    check of M23 step 4c at a load average of about 35 (the owner's video
-    encoding), and alone 2 of 3 times under the same load. The change of
-    that step was the crate `swb-glsl`, which `swb-automation` does not
-    use. It failed again in the orchestrator's check of step 4c (load
-    average about 40) and passed alone 3 of 3 on the quiet machine. M26
-    step 5a: failed in `just check` while two agents built (load 10 to 15),
-    3 of 3 alone. In the same check `crates/engine/tests/event_loop.rs`
-    `timers_fire_through_the_pump_in_real_time` failed (real-time timers
-    pumped with a 5 s limit) and passed alone 3 of 3; `swb-engine` does not
-    use `swb-glsl` either. M27 step 2: failed in `just check` while two
-    agents built, 3 of 3 alone. M28 step 4: the same while two agents
-    built, 3 of 3 alone. (M23 step 4c)
-  - `crates/automation/tests/real_input.rs` `probe_cases`, case
-    `javascript-link-targets`: gave `click@p` before `ran-s` once under the
-    load of `just check`: the task of the `javascript:` URL of one click ran
-    after the next click (passed 5 of 5 runs alone). Make the step runner
-    run the queued tasks before the next input step, as Chromium does
-    between real clicks. (M10 3a-3)
-  - `long_digit_strings_parse_in_bounded_memory_and_time` in
-    `language_hostile.rs` fails about 1 run in 6 when the whole file runs
-    (its tests in parallel): a `while (true) parseInt(d)` or `parseFloat(z)`
-    loop over 16M units ends 213 to 243 ms after start, against a 100 ms
-    deadline plus 100 ms slack. Alone it passes. The cause is not checked
-    yet (the length of one call in the dev profile under load, or the
-    granularity of the step charge). The 12a review saw the same with
-    `time_limit_object_keys_of_a_big_string_object` in `vm_limits.rs` (a 250
-    ms bound) at a load average of 12; it passes alone and with
-    `--test-threads=1`. The 13b session saw `long_strings_to_parse` in
-    `date_hostile.rs` (`Date.parse('x'.repeat(100_000_000))`) reach its
-    deadline while test262 ran on all CPUs. Again in the full check of M19
-    step 1b (2026-12-08). The time-limit tests (`2 x deadline + 50 ms`) can
-    fail on a loaded machine. M26 step 1: `costly_number_conversions_in_loops_end_at_the_deadline`
-    (`while (true) Number.MIN_VALUE.toString(2)` took 77 ms) in `just check`
-    at load 9 while an agent built, 3 of 3 alone. M26 step 4:
-    `long_digit_strings_parse_in_bounded_memory_and_time` and
-    `locale_compare_of_long_strings` (3.1 s) in `just check` at load 15 to
-    17 (three agents built), 3 of 3 alone each. M26 step 5a:
-    `long_strings_to_parse` (`date_hostile.rs`) in `just check` while two
-    agents built, 3 of 3 alone; M28 step 3b the same (0.9 s alone; the step
-    changed the collector of `swb-js`, but this test has no host that asks
-    for the late phase). (M6/M7 found 2026-10-18,
-    also at 788905a)
-  - Script time limits in `swb-web` tests under load (M26 step 4, the full
-    check at load 15 to 17 while three agents built; step 4 changed none of
-    their code): `node_iterator.rs`
-    `a_million_iterators_made_and_dropped_all_work` ("the time limit was
-    exceeded"; 3 of 3 alone), `osm_gaps_limits.rs`
-    `thousands_of_workers_with_large_messages_stay_bounded` (3 of 3 alone)
-    and `an_element_with_many_attributes_reads_as_nodes` (20,000
-    `setAttribute` calls and the spread of `attributes`, quadratic: 2.4 s
-    for the whole test binary at load 8 against the script limit of 5 s;
-    2 of 3 alone at load 10 to 15, then 3 of 3 at load 8; M28 step 8 in
-    `just check` while an agent built, 3 of 3 alone in 2.4 s).
-  - M27 step 2, in `just check-media-no-asan` while two agents built (the
-    step changed neither test's code path): `blob_sync_probe.rs`
-    `blob_scripts` (case `script-referrer`: the simulated server logged the
-    `fetch()` and the `XMLHttpRequest` of one blob script in the other
-    order, the order of the network threads; 3 of 3 alone with and without
-    media) and `videojs_player.rs`
-    `a_slow_replay_stalls_the_hero_and_shows_the_spinner` (other appends
-    at 6 s of the slow replay, real-time waits; 3 of 3 alone).
-  - `websocket_probe.rs` `handshakes`, case `ws-cross-origin`: the
-    `close` event did not come within the case's real-time wait of 3 s
-    in the full check of M27 step 4 (the step changed no socket code);
-    5 of 5 alone. A longer wait in the probe case would close it.
   - Hostile cases that depend on a quiet machine (the hostile set checks the
     limits in real time): cases of 4 to 5 s are `inactive` beside another
     program with 8 or more busy cores (M22 step 3.5);

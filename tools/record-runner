@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# A runner for cargo that does not run the test program: it records its
+# arguments, directory and environment in $SWB_RECORD_DIR, for
+# tools/swbtools/test_run.py, which runs the programs in parallel.
+set -euo pipefail
+entry=$(mktemp -d "$SWB_RECORD_DIR/XXXXXXXXXX")
+cat /proc/self/environ >"$entry/environ"
+printf '%s\0' "$@" >"$entry/argv"
+pwd >"$entry/cwd"

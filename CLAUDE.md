@@ -25,6 +25,16 @@ root. Git ignores it, and Claude Code loads it after this file.
   test binaries nor the other steps (see "Checks" below for what to do
   with a failure).
 - `just fmt`, `just lint`, `just test`: the individual steps.
+- `just t FILE [FILTER]`, `just t-lib CRATE [FILTER]`: the tests of one
+  test file or the unit tests of one crate, for the edit loop. `just
+  test-crates CRATE...`: all tests of some crates, 6 programs at a time;
+  it runs failed tests again alone and gives each a verdict
+  (docs/testing.md, "Tests in parallel").
+- `just job NAME COMMAND...`, then `just wait NAME`: every command that can
+  take more than a minute. They return when the command ends. Never wait
+  with `sleep`: a hook refuses it.
+- Builds and tests run at the lowest priority (ADR 0078). The recipes do
+  that; put `tools/low` before a raw `cargo` command.
 - `just run <url>`: build and run the browser.
 - `just ffmpeg`: download, check and build the pinned FFmpeg into
   `out/ffmpeg/` (once; needs a C compiler, `make`, `nasm`). Media builds
@@ -92,11 +102,16 @@ more often than this:
 
 - Implementers (of a feature or of a fix round) do not run the full
   checks. They run clippy for both feature sets (`just lint`, and
-  `just lint-media` for media code), the tests of the crates that they
-  changed (`cargo test -p <crate>`, with `--features swb/media` for
-  media code), and `just tools-check` when they changed `tools/`. For
-  WebGL code: `just lint-webgl` and the WebGL tests of the changed
+  `just lint-media` for media code), the test files that they changed or
+  expect to be affected (`just t`, `just t-lib`; for media code
+  `just features=swb/media t ...`), and `just tools-check` when they changed
+  `tools/` (`just tools-check-data` when they changed only case files).
+  For WebGL code: `just lint-webgl` and the WebGL tests of the changed
   crates with the environment of `just test-webgl`.
+- The orchestrator runs all tests of the changed crates (`just
+  test-crates`; for media code a second time as `just features=swb/media
+  test-crates`) in the implementer's worktree beside the review. Their
+  failures go into the same fix round as the findings of the review.
 - The orchestrator runs the full checks once in main on the final code
   (after the review fixes), before the commit. When that code is
   byte-identical to a tree in which the full checks passed (compare the
@@ -106,12 +121,14 @@ more often than this:
 - The next step does not wait for this run: its implementer can start
   in its own worktree on top of the checked code. (M24: the
   orchestrator's checks took 3.6 h in which nothing else ran.)
-- A failed test: run it alone up to 3 times. If it passes and it is in
-  the item "Load-sensitive tests" of the roadmap backlog area "Flaky
-  tests" (or another item of that area), add a line to that item, and
-  the run counts as
-  green: do not run the whole check again. Any other failure is a real
-  failure until shown otherwise.
+- A failed test: run it alone up to 3 times. If it passes and
+  `tools/load_sensitive.toml` lists it, add the step to its entry, and the
+  run counts as green: do not run the whole check again. Any other failure
+  is a real failure until shown otherwise. When other programs keep the
+  machine busy, repeat a failed timing test on a quiet machine (`just
+  retry-undecided`): the commit waits for that, the next step does not.
+- A test that fails falsely a second time is repaired in the same
+  milestone (ADR 0078).
 - Do not `cargo clean` before a check: incremental builds are reliable.
   Clean only for disk space (below 60 GB free).
 
@@ -133,9 +150,14 @@ Sub-agent types (`.claude/agents/`). Always pass a type:
 
 Rules for sub-agents:
 
+- A fix round continues the implementer of the step (a message to the same
+  agent): its worktree still has the build. Start a new agent only when
+  that one is gone or its transcript is very long.
 - A task must be small enough to finish in one session. If a sub-agent
   stops (for example at a usage limit) and its transcript is long, a new
   sub-agent continues from the patch and the notes file.
+- The common rules of a milestone's tasks come from
+  [docs/agent-brief.md](docs/agent-brief.md).
 - Report in at most 30 lines: what changed, scores, open issues. Details go
   to a notes file in the scratchpad, which the orchestrator reads only when
   needed.

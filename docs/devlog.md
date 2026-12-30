@@ -4,6 +4,37 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-30: Faster checks, part 1: the sessions of the implementers
+
+- The owner found the last milestones too slow (M27 10.4 h, M28 14 h). An
+  analysis of both: the implementers waited for 60 % of their time (builds,
+  tests, `sleep` after the job had ended); the full check used 2 of 20
+  threads; 17 of 20 full checks were red, almost always from tests that
+  fail only under load. The owner approved a plan in three commits: the
+  sessions of the implementers (this one), the repair of the flaky tests,
+  the full check in parallel. The level of proof stays the same.
+- ADR 0078: all builds and tests run at the lowest priority, so that the
+  owner's programs go first; `just job` and `just wait` instead of
+  `sleep`, which a hook refuses; `just test-crates` runs 6 test programs at
+  a time and repeats failures alone; the list of load-sensitive tests is a
+  data file; one build for all commands of the edit loop; the Python tests
+  run 4 at a time.
+- Measured: all 398 test programs 9.5 minutes (28 one after another), with
+  the same programs and the same number of tests; the 204 of `style`, `web`
+  and `engine` about 3; the Python tests 77 s (274).
+- Changed from the plan: no kept worktrees for the implementers. Claude
+  Code pins an agent to the worktree in which it starts. A fix round
+  continues the same agent instead, so its build stays warm.
+- Found by the parallel run: Chromium refuses a screenshot of a page that
+  has no frame yet; the capture helper asks again.
+- The review found two ways to a false green in the new test runner (failed
+  doc tests that `just retry-undecided` forgot; a crash after a failed test
+  that passed alone) and some smaller faults; all fixed, each with a test.
+- The full check, one program after another for the last time: three tests
+  failed, all on the list, and passed alone (`aborted_stalled_requests_...`
+  1 of 3, beside other work).
+- Next: the repair of the flaky tests.
+
 ## 2026-12-29: M28 accepted; the M28 records
 
 - The owner accepted M28 and the seven decisions of its review as

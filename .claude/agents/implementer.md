@@ -25,12 +25,19 @@ Standing rules:
   Use the specifications and black-box measurements in Chromium with the
   shared probe tool (docs/testing.md); add probe cases instead of writing
   new scripts.
-- Build only with your worktree's own target directory.
+- Build only with your worktree's own target directory. Run `just
+  link-fixtures` first: without it the tests on page fixtures skip.
+- Edit loop: `just t FILE [FILTER]` and `just t-lib CRATE [FILTER]`. Start
+  every command that can take more than a minute with `just job NAME
+  COMMAND...` and wait with `just wait NAME`. Never wait with `sleep`.
 - Tests: unit tests, layout tests against Chromium for the scope's cases,
   the hostile-page set. Run the checks that CLAUDE.md "Checks" names for
-  implementers: clippy, the tests of the crates that you changed, and
-  `just tools-check` when you changed `tools/`. Do not run the full
-  checks; the orchestrator runs them in main.
+  implementers: clippy, the test files that you changed or expect to be
+  affected, and `just tools-check` (`just tools-check-data` for case files
+  alone) when you changed `tools/`. Do not run all tests of a crate; the
+  orchestrator runs them beside the review, and the full checks in main.
+- Your worktree stays after your report. The orchestrator can send you the
+  findings of the review as the next message: fix them in the same tree.
 - Do not run your own review rounds; the orchestrator starts one review.
 - Report in at most 30 lines: what changed, tests, scores, open issues,
   proposed text for docs that you must not edit. Put details in a notes
