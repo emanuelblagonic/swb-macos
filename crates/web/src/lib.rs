@@ -214,7 +214,9 @@ pub use editing::{
     CompositionStep, EditKind, EditOutcome, EditSettings, EditState, EditTarget, EditUnit,
     SelectionStep,
 };
-pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, modifiers};
+pub use events::{
+    DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, WheelListeners, modifiers,
+};
 pub use fetch::{Wait, WaitedFetch};
 pub use file_api::{BlobUrlStore, MAX_BLOB_BYTES};
 pub use host::{

@@ -2,16 +2,22 @@
 //! that put them together. The thread of the page draws it, the window shows it, and
 //! shows it again with another toolbar without the page.
 
+use std::collections::VecDeque;
 use std::ops::Range;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use swb_engine::{FrameDamage, MediaSync, Page, PageLayers, Pixmap};
+use swb_engine::{FrameDamage, MediaSync, MovingPage, Page, PageLayers, Pixmap};
 use swb_layout::{Matrix, Rect};
 use swb_paint::PixelRect;
 use swb_paint::scene::{PictureClip, Quad, Step, TextureId, Textures};
 
 /// Bytes per pixel in `Pixmap` data (RGBA, 8 bits per channel).
 const BYTES_PER_PIXEL: usize = 4;
+
+/// How many frames the thread of the page keeps, so that the window does not free the
+/// lists of a large page.
+const KEPT: usize = 3;
 
 /// The page as one texture.
 pub(super) const PAGE: TextureId = PageLayers::NAMES;
@@ -35,6 +41,13 @@ pub(super) struct PageFrame {
     pub(super) changes: Vec<TextureChange>,
     /// In px of the page area.
     pub(super) steps: Vec<Step>,
+    /// The same as a picture that the window can scroll (ADR 0192); `None` for a page
+    /// that is one texture.
+    pub(super) moving: Option<Arc<MovingPage>>,
+    /// The number of the last order that it shows.
+    pub(super) seen: u64,
+    /// It shows the same as the frame before, but the window can scroll further.
+    pub(super) ahead: bool,
     pub(super) damage: FrameDamage,
     /// How long the page took to draw.
     pub(super) took: Duration,
@@ -97,6 +110,8 @@ pub(super) struct Painter {
     pixels: Option<Pixmap>,
     /// The size of the texture [`PAGE`], while there is one.
     whole: Option<(u32, u32)>,
+    /// The last frames that were layers, the newest last.
+    kept: VecDeque<Arc<MovingPage>>,
 }
 
 impl Painter {
@@ -113,25 +128,88 @@ impl Painter {
             .layered
             .then(|| page.render_layers(&mut self.layers, size, &mut textures))
             .flatten();
-        let (steps, damage) = match picture {
-            Some(picture) => {
-                if self.whole.take().is_some() {
-                    textures.remove(PAGE);
-                }
-                let drawn = self.layers.stats().drawn;
-                (picture.steps, FrameDamage::layers(size, drawn))
+        let (steps, damage) = if let Some(picture) = picture {
+            if self.whole.take().is_some() {
+                textures.remove(PAGE);
             }
-            None => self.draw_whole(page, size, &mut textures),
+            let drawn = self.layers.stats().drawn;
+            (picture.steps, FrameDamage::layers(size, drawn))
+        } else {
+            self.kept.clear();
+            self.draw_whole(page, size, &mut textures)
         };
+        let layered = self.whole.is_none();
         PageFrame {
             run,
             size,
             changes: textures.changes,
             steps,
+            moving: layered.then(|| self.moving(page, size)).flatten(),
+            seen: 0,
+            ahead: false,
             damage,
             took: started.elapsed(),
             sync: Vec::new(),
         }
+    }
+
+    /// The last frame, whose layers are up to date, as a picture that can scroll.
+    fn moving(&mut self, page: &mut Page, size: (u32, u32)) -> Option<Arc<MovingPage>> {
+        if !super::scroll::enabled() {
+            return None;
+        }
+        let moving = Arc::new(page.moving_page(&mut self.layers, size)?);
+        if self.kept.len() == KEPT {
+            self.kept.pop_front();
+        }
+        self.kept.push_back(Arc::clone(&moving));
+        Some(moving)
+    }
+
+    /// Draws something near the viewport of the last frame, so that the window can scroll
+    /// there without the page. `None` if there is nothing to draw. The page must not have
+    /// changed since that frame.
+    pub(super) fn draw_ahead(
+        &mut self,
+        page: &mut Page,
+        target: Target,
+        run: u32,
+    ) -> Option<PageFrame> {
+        if !self.has_layers(target) {
+            return None;
+        }
+        let started = Instant::now();
+        let mut textures = Recorder {
+            changes: Vec::new(),
+            max_side: target.max_side,
+        };
+        if !page.draw_ahead(&mut self.layers, target.size, &mut textures) {
+            return None;
+        }
+        Some(PageFrame {
+            run,
+            size: target.size,
+            changes: textures.changes,
+            steps: Vec::new(),
+            moving: self.moving(page, target.size),
+            seen: 0,
+            ahead: true,
+            damage: FrameDamage::default(),
+            took: started.elapsed(),
+            sync: Vec::new(),
+        })
+    }
+
+    /// When [`Painter::draw_ahead`] has something to do again although nothing happens.
+    pub(super) fn ahead_due(&self, page: &Page, target: Target) -> Option<Instant> {
+        self.has_layers(target)
+            .then(|| page.ahead_due(&self.layers))
+            .flatten()
+    }
+
+    /// True if the last frame was a picture that can scroll.
+    fn has_layers(&self, target: Target) -> bool {
+        target.layered && self.whole.is_none() && !self.kept.is_empty()
     }
 
     /// Draws the page's frame as one picture, and copies the damage into the texture.

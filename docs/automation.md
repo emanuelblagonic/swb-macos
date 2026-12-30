@@ -428,6 +428,7 @@ in CSS px from the top left of the window. `modifiers` is a list of `Shift`,
 |--------|------------|--------|
 | `window.move` | `x`, `y` | `{}` |
 | `window.press`, `window.release` | `button` (`left`, `middle`, `right`), `modifiers` | `{}`; at the place of the last `window.move` |
+| `window.wheel` | `dx`, `dy` (CSS px at zoom 1, to the right and down; default 0), `notches` (default false: with it, `dx` and `dy` are turns of a mouse wheel), `phase` (`start` and `end` of a gesture on a trackpad) | `{}`; at the place of the last `window.move` |
 | `window.key` | `key` (a character or one of `Enter`, `Escape`, `Tab`, `Backspace`, `ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`, `Home`, `End`), `modifiers` | `{}` after the press and the release |
 | `window.state` | — | `tabs` (titles), `active`, `address`, `addressFocused`, `zoom`, `find` (`current/count` or null) |
 | `window.screenshot` | `path` of the PNG file to write, `shown` (default false) | `width`, `height` in device px. The window is drawn again in software; with `shown`, it is the last frame as the graphics card draws it (ADR 0187; an error without the card) |
@@ -437,7 +438,7 @@ user.
 
 On macOS a window with `--remote-port` does not come to the front when it opens, so that it does not
 take the keyboard from the user, and a slow page does not hold up the methods `window.*`
-(ADR 0191). So the answer of `window.key`, `window.press` and `window.release` does not mean that the
+(ADR 0191). So the answer of `window.key`, `window.press`, `window.release` and `window.wheel` does not mean that the
 page has seen the event or that its result shows: wait for a state, or for the answer of a method of
 the page. The exception is `window.screenshot` without `shown`, which waits for the page to draw. A page that
 stops working answers its requests with the error -32000 "the page is gone".

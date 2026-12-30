@@ -29,6 +29,7 @@ mod pointer;
 mod profile;
 mod remember;
 mod screen;
+mod scroll;
 mod suggest;
 mod tabs;
 mod toolbar;
@@ -42,14 +43,16 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use swb_automation::Automation;
 use swb_engine::{
-    ClockMode, Cursor, FindStep, Modifiers, Page, PageClock, Pixmap, Size, TextEdit, Url, ZoomStep,
+    ClockMode, Cursor, FindStep, Modifiers, Page, PageClock, Pixmap, Point, Size, TextEdit, Url,
+    ZoomStep,
 };
 use swb_net::Fetcher;
 use swb_text::FontContext;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{
-    DeviceEvent, DeviceId, ElementState, KeyEvent, MouseScrollDelta, StartCause, WindowEvent,
+    DeviceEvent, DeviceId, ElementState, KeyEvent, MouseScrollDelta, StartCause, TouchPhase,
+    WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey, SmolStr};
@@ -388,6 +391,9 @@ struct App {
     run: u32,
     /// Until when the window shows the page of the last tab.
     old_page_until: Option<Instant>,
+    /// The scroll offset of the page in the last frame of the window
+    /// ([`scroll::WindowScroll`]).
+    scroll_shown: Option<Point>,
     /// The text that an input method composes in the page (`ime.rs`).
     composition: ime::Composition,
     /// The window allows input methods that show candidates (`ime.rs`).
@@ -523,6 +529,7 @@ impl App {
             composer: None,
             run: 1,
             old_page_until: None,
+            scroll_shown: None,
             composition: ime::Composition::None,
             ime_allowed: MAC,
             caret_area: None,
@@ -560,6 +567,22 @@ impl App {
     /// `Focused` when it minimizes, and untested on a real one).
     fn read_minimized(&mut self) {
         self.minimized = self.gfx.as_ref().and_then(|g| g.window.is_minimized());
+    }
+
+    /// The wheel turned, or fingers moved on the trackpad.
+    fn wheel(&mut self, delta: MouseScrollDelta, phase: TouchPhase) {
+        self.frame_log.counts_mut().wheels += 1;
+        self.before_input(Input::Wheel);
+        // Only macOS says for sure when a gesture ends.
+        if MAC {
+            self.batch.note_phase(phase);
+        }
+        // On macOS Ctrl + wheel scrolls (it is the zoom of the system).
+        if self.modifiers.control_key() && !MAC {
+            self.zoom_wheel(delta);
+        } else {
+            self.scroll_wheel(delta);
+        }
     }
 
     /// A wheel event without Ctrl: the delta in CSS px of the page, noted
@@ -711,7 +734,24 @@ impl App {
         if key.size.0 == 0 || key.size.1 == 0 {
             return false;
         }
-        self.drawn.as_ref() != Some(&key) || self.page_has_frame()
+        self.drawn.as_ref() != Some(&key)
+            || self.page_has_frame()
+            || self.scroll_due().is_some_and(|due| due <= Instant::now())
+    }
+
+    /// When the window shows its own scroll of the page, if the page does not come first
+    /// ([`scroll`]).
+    fn scroll_due(&self) -> Option<Instant> {
+        #[cfg(target_os = "macos")]
+        let due = {
+            let gaps = self.composer.as_ref().is_some_and(|c| c.gaps);
+            let refresh = self.gfx.as_ref()?.screen.refresh();
+            let scroll = self.page.window_scroll();
+            scroll.due(self.scroll_shown?, refresh, gaps)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let due = None;
+        due
     }
 
     /// True if the page has something new to show.
@@ -1104,6 +1144,8 @@ impl App {
         for frame in &frames {
             self.frame_log.sync(|| frame.sync.clone());
         }
+        self.page.step_wheel();
+        let scroll = self.page.window_scroll().offset();
         let state = self.page.state();
         let mut ui = compose::Ui {
             toolbar: &self.toolbar,
@@ -1114,8 +1156,11 @@ impl App {
         let (Some(gfx), Some(composer)) = (&mut self.gfx, &mut self.composer) else {
             return Ok(Frame::Later);
         };
-        gfx.screen
-            .present(&gfx.window, size, composer, (frames, &mut ui))
+        let shown = gfx
+            .screen
+            .present(&gfx.window, size, composer, (frames, scroll, &mut ui))?;
+        self.scroll_shown = scroll;
+        Ok(shown)
     }
 
     /// The frames of the page start again, without textures.
@@ -1158,6 +1203,12 @@ impl App {
                 && self.gfx.as_mut().is_some_and(|gfx| gfx.screen.ready())
             {
                 self.page.ask_frame(self.run, target);
+            }
+            let ahead = self.page.take_ahead(self.run);
+            if !ahead.is_empty()
+                && let Some(gfx) = &mut self.gfx
+            {
+                gfx.screen.take_ahead(ahead);
             }
         }
         // A window that has no place for a frame yet wakes the loop when it does.
@@ -2127,6 +2178,8 @@ impl ApplicationHandler<UserEvent> for App {
         let next_frame = self.next_frame.filter(|at| *at > Instant::now());
         let deadline = earliest(deadline, next_frame);
         let deadline = earliest(deadline, self.old_page_until);
+        let scroll = self.scroll_due().filter(|at| *at > Instant::now());
+        let deadline = earliest(deadline, scroll);
         let deadline = earliest(deadline, find);
         let deadline = wake_deadline(deadline, Instant::now(), changed || frame);
         event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
@@ -2225,20 +2278,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
                 self.handle_mouse_button(button, state);
             }
-            WindowEvent::MouseWheel { delta, phase, .. } => {
-                self.frame_log.counts_mut().wheels += 1;
-                self.before_input(Input::Wheel);
-                // Only macOS says for sure when a gesture ends.
-                if MAC {
-                    self.batch.note_phase(phase);
-                }
-                // On macOS Ctrl + wheel scrolls (it is the zoom of the system).
-                if self.modifiers.control_key() && !MAC {
-                    self.zoom_wheel(delta);
-                } else {
-                    self.scroll_wheel(delta);
-                }
-            }
+            WindowEvent::MouseWheel { delta, phase, .. } => self.wheel(delta, phase),
             _ => {}
         }
         self.sync_page_focus();

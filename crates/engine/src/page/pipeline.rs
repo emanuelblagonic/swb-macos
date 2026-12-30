@@ -2,12 +2,14 @@
 //! list, raster; in `crate::document`) driven for frames and screenshots;
 //! the viewport, its accepted limits, and screenshots.
 
+use std::time::Instant;
+
 use swb_layout::Size;
 use swb_paint::Pixmap;
 use swb_paint::scene::{Picture, Textures};
 
 use super::{FlushCounters, Page, StageTimings};
-use crate::document::{DocumentState, FrameDamage, PageLayers, PaintStamp, Rendering};
+use crate::document::{DocumentState, FrameDamage, MovingPage, PageLayers, PaintStamp, Rendering};
 use crate::frames::FrameId;
 
 /// The inputs of a render of the page (see [`Page::frame_outdated`]): the
@@ -114,6 +116,62 @@ impl Page {
             layers.clear(textures);
         }
         picture
+    }
+
+    /// The last frame of [`Page::render_layers`], with the same arguments, as a picture
+    /// that a window can scroll without the page (ADR 0192). `None` if the page is one
+    /// picture or has changed since.
+    pub fn moving_page(&mut self, layers: &mut PageLayers, size: (u32, u32)) -> Option<MovingPage> {
+        self.update_wheel_regions(layers);
+        self.doc.as_deref()?.moving_page(layers, size)
+    }
+
+    /// Prepares what a window needs to scroll the last frame of [`Page::render_layers`]
+    /// further: one row of tiles, for example. True if there is a new
+    /// [`Page::moving_page`]; false if there is nothing more to do now. For a page that
+    /// is not outdated and has nothing else to do.
+    pub fn draw_ahead(
+        &mut self,
+        layers: &mut PageLayers,
+        size: (u32, u32),
+        textures: &mut dyn Textures,
+    ) -> bool {
+        let regions = self.update_wheel_regions(layers);
+        let Some(doc) = self.doc.as_deref_mut() else {
+            return false;
+        };
+        doc.draw_ahead(layers, size, textures, &mut self.fonts, &self.frames) || regions
+    }
+
+    /// When [`Page::draw_ahead`] has something to do again although nothing happens;
+    /// `None` if it has nothing.
+    pub fn ahead_due(&self, layers: &PageLayers) -> Option<Instant> {
+        let doc = self.doc.as_deref()?;
+        let due = [self.wheel_regions_due(layers), doc.ahead_due(layers)];
+        due.into_iter().flatten().min()
+    }
+
+    fn wheel_regions_due(&self, layers: &PageLayers) -> Option<Instant> {
+        let script = self.frame_runtime(FrameId::TOP);
+        let serial = script.map_or(0, |(script, _)| script.wheel_serial());
+        self.doc.as_deref()?.wheel_regions_due(layers, serial)
+    }
+
+    /// True if there are new ones.
+    fn update_wheel_regions(&mut self, layers: &mut PageLayers) -> bool {
+        let started = Instant::now();
+        if self
+            .wheel_regions_due(layers)
+            .is_none_or(|due| due > Instant::now())
+        {
+            return false;
+        }
+        let script = self.frame_runtime(FrameId::TOP);
+        let listeners = script.map(|(script, _)| script.blocking_wheel_listeners());
+        if let Some(doc) = self.doc.as_deref_mut() {
+            doc.update_wheel_regions(layers, &listeners.unwrap_or_default(), started);
+        }
+        true
     }
 
     /// Rasterizes the parts `rects` (device px) of the viewport into

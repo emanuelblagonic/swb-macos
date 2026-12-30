@@ -142,6 +142,34 @@ impl Running {
     }
 }
 
+/// The way of the content after notches of the wheel, for a window that moves the page
+/// itself (ADR 0192).
+#[derive(Clone, Debug)]
+pub struct WheelGlide(Running);
+
+impl WheelGlide {
+    /// The way to `to` from (0, 0). `again`: the content moves already.
+    pub fn new(to: Point, again: bool) -> WheelGlide {
+        WheelGlide(Running {
+            from: Point::default(),
+            to,
+            motion: Motion::Wheel { again },
+            start: Some(0.0),
+            order: 0,
+        })
+    }
+
+    /// Where the content is after `ms` milliseconds, and whether that is the end.
+    pub fn at(&self, ms: f64) -> (Point, bool) {
+        self.0.at(ms)
+    }
+
+    /// The end.
+    pub fn to(&self) -> Point {
+        self.0.to
+    }
+}
+
 /// The running scrolls of a document, and the scroll containers that wait
 /// for their `scrollend` event. The maps are by node, so that a page with
 /// thousands of scroll containers costs a constant for each lookup; the
@@ -212,6 +240,14 @@ impl ScrollAnimations {
         self.ended.remove(&node);
         self.cancelled.remove(&node);
         self.followed.insert(node, REST_FRAMES);
+    }
+
+    /// `node` follows the wheel without a gesture of the trackpad: the scroll ends about
+    /// 520 ms after the start of the last notch, which moves for [`WHEEL_MS`].
+    pub(crate) fn follow_wheel(&mut self, node: NodeId) {
+        self.follow(node);
+        let moving = (WHEEL_MS * 0.06).ceil() as u16;
+        self.followed.insert(node, WHEEL_GESTURE_FRAMES - moving);
     }
 
     /// The scroll containers whose scroll by a gesture of the trackpad ended

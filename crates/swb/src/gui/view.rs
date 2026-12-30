@@ -12,14 +12,16 @@ use std::time::Instant;
 
 use swb_engine::{
     ChosenFile, CompositionStep, Cursor, DialogHandler, FontContext, LoadState, MediaCounters,
-    Modifiers, MouseButton, NewWindow, Page, Size, Url,
+    Modifiers, MouseButton, NewWindow, Page, Point, Size, Url,
 };
 
 use super::clipboard::{SharedClipboard, SystemClipboardHandle};
 use super::frame::{PageFrame, Target};
 use super::host::{self, Host, Mailbox, Message, News, Order, Place};
+use super::scroll::WindowScroll;
 use super::tabs::{PageMaker, PageParts};
 use super::toolbar::{ToolbarState, zoom_percent};
+use super::window_to_page;
 
 /// What a page is about to do about the pointer lock ([`super::lock::LockState`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -267,6 +269,9 @@ pub(super) struct View {
     frames: Vec<PageFrame>,
     /// The page has the wish for a frame.
     asked: bool,
+    /// The run of the frames that the window takes.
+    run: u32,
+    scroll: WindowScroll,
     media: MediaCounters,
     /// What the page was told last, so that it hears only of changes.
     window_hidden: Option<bool>,
@@ -312,6 +317,8 @@ impl View {
             news: Vec::new(),
             frames: Vec::new(),
             asked: false,
+            run: 0,
+            scroll: WindowScroll::default(),
             media: MediaCounters::default(),
             window_hidden: None,
             frame_rate: None,
@@ -600,7 +607,37 @@ impl View {
     /// The wheel turned at `place`; without one the page itself scrolls. `notches`: see
     /// [`Order::Wheel`].
     pub(super) fn wheel(&mut self, place: Option<Place>, by: (f32, f32), notches: bool) {
-        self.give(Order::Wheel { place, by, notches });
+        let zoom = self.state.shown_zoom as f32;
+        let point = place.map(|p| {
+            let (x, y) = window_to_page(p.position, p.rows, p.scale * zoom);
+            Point::new(x, y.max(0.0))
+        });
+        let moved = self.scroll.turn(self.sent + 1, point, by, notches);
+        self.give(Order::Wheel {
+            place,
+            by,
+            notches,
+            moved: moved.map(|by| self.scroll.moved_by(by)),
+        });
+    }
+
+    /// Moves the page on its way after a notch of the wheel ([`WindowScroll::step`]).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
+    pub(super) fn step_wheel(&mut self) {
+        if let Some(moved) = self.scroll.step(self.sent + 1) {
+            self.give(Order::Wheel {
+                place: None,
+                by: (0.0, 0.0),
+                notches: true,
+                moved: Some(self.scroll.moved_by(moved)),
+            });
+        }
+    }
+
+    /// How far the window has scrolled the page.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
+    pub(super) fn window_scroll(&self) -> &WindowScroll {
+        &self.scroll
     }
 
     /// The files that the user chose; `None` if they canceled the panel.
@@ -613,6 +650,7 @@ impl View {
     }
 
     pub(super) fn wheel_gesture(&mut self, running: bool) {
+        self.scroll.gesture(running);
         self.tell(move |h| h.page.wheel_gesture(running));
     }
 
@@ -646,8 +684,7 @@ impl View {
     fn forget_told(&mut self) {
         self.window_hidden = None;
         self.frame_rate = None;
-        self.frames.clear();
-        self.asked = false;
+        self.forget_frames();
     }
 
     // ----- The event loop of the window -----
@@ -684,7 +721,12 @@ impl View {
         self.news.extend(posted.news);
         // Nobody shows the frame of a page behind another.
         if !self.parked {
-            self.frames.extend(posted.frames);
+            for frame in posted.frames {
+                if frame.run == self.run {
+                    self.scroll.take(&frame);
+                    self.frames.push(frame);
+                }
+            }
         }
         self.media = posted.media.unwrap_or(self.media);
         if posted.gone {
@@ -725,6 +767,7 @@ impl View {
             return;
         }
         self.asked = true;
+        self.run = run;
         self.tell(move |h| h.ask_frame(run, target));
         if let Link::Inline(host) = &mut self.link {
             host.publish(true);
@@ -735,22 +778,33 @@ impl View {
     /// The frames of the run `run` that arrived, in order.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
     pub(super) fn take_frames(&mut self, run: u32) -> Vec<PageFrame> {
+        self.asked &= !self.has_frames();
         let mut frames = std::mem::take(&mut self.frames);
         frames.retain(|frame| frame.run == run);
-        self.asked &= frames.is_empty();
         frames
     }
 
-    /// True if frames wait.
+    /// What the page drew ahead of the last frame that the window took, if no other
+    /// frame waits ([`View::take_frames`] gives them then).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
+    pub(super) fn take_ahead(&mut self, run: u32) -> Vec<PageFrame> {
+        if self.has_frames() || run != self.run {
+            return Vec::new();
+        }
+        std::mem::take(&mut self.frames)
+    }
+
+    /// True if a frame with something new to show waits.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
     pub(super) fn has_frames(&self) -> bool {
-        !self.frames.is_empty()
+        self.frames.iter().any(|frame| !frame.ahead)
     }
 
     /// The wish for a frame of an old run is void.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "macOS only"))]
     pub(super) fn forget_frames(&mut self) {
         self.frames.clear();
+        self.scroll.forget();
         self.asked = false;
     }
 
@@ -925,6 +979,52 @@ mod tests {
             view.expected.is_empty()
         });
         assert!(!view.is_loading());
+    }
+
+    #[test]
+    fn a_busy_page_scrolls_in_the_window() {
+        let mut view = view(parts(), true);
+        view.navigate(page("<title>one</title><div style='height:3000px'></div>"));
+        until_title(&mut view, "one");
+        until(&mut view, &mut Vec::new(), |view, _| !view.is_loading());
+        let target = Target {
+            size: (400, 300),
+            layered: true,
+            max_side: 8192,
+        };
+        // A frame, and what the page draws ahead of it.
+        view.ask_frame(1, target);
+        until(&mut view, &mut Vec::new(), |view, _| {
+            view.frames.iter().any(|frame| frame.ahead)
+        });
+        let first = view.take_frames(1);
+        assert!(!first[0].ahead && first[1].ahead, "{}", first.len());
+
+        let (go_on, waits) = mpsc::channel::<()>();
+        view.tell(move |_| {
+            let _ = waits.recv_timeout(SECONDS);
+        });
+        let place = Place {
+            position: winit::dpi::PhysicalPosition::new(20.0, 200.0),
+            rows: 40.0,
+            scale: 1.0,
+        };
+        for _ in 0..3 {
+            view.wheel(Some(place), (0.0, 25.0), false);
+        }
+        let there = Some(Point::new(0.0, 75.0));
+        assert_eq!(view.window_scroll().offset(), there);
+        assert!(!view.has_frames(), "the page is busy");
+        view.ask_frame(1, target);
+        go_on.send(()).expect("the page waits");
+        until(&mut view, &mut Vec::new(), |view, _| {
+            let last = view.frames.last();
+            last.is_some_and(|frame| frame.seen == view.sent)
+        });
+        let frames = view.take_frames(1);
+        let last = frames.last().and_then(|frame| frame.moving.as_deref());
+        assert_eq!(last.map(swb_engine::MovingPage::scroll), there);
+        assert_eq!(view.window_scroll().offset(), there);
     }
 
     #[test]

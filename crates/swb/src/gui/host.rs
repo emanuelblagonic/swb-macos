@@ -9,7 +9,7 @@
 //! The page of a tab behind the active one goes on loading and runs its timers at most
 //! once a second, as in other browsers, but it paints nothing.
 
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -34,6 +34,9 @@ const HIDDEN_MEDIA_TURN: Duration = Duration::from_millis(100);
 /// How often such a page runs for messages and the network between two turns of its
 /// timers: two pages can answer each other without end.
 const HIDDEN_ROUNDS: u32 = 50;
+/// A page draws ahead only if it has nothing to do for this time: about what a row of
+/// tiles takes.
+const ROOM_AHEAD: Duration = Duration::from_millis(5);
 /// The most bytes of the text of a dialog that go to the window, which shows less.
 const MAX_DIALOG_TEXT: usize = 64 * 1024;
 
@@ -281,14 +284,24 @@ pub(super) enum Order {
     /// The mouse moved by this much (CSS px) while the page has the pointer.
     Motion(f32, f32),
     /// The wheel turned: `by` CSS px at `place`, or for the page itself.
-    /// `notches`: each turn is a step, which moves over some frames.
+    /// `notches`: each turn is a step, which moves over some frames. `moved`: `None` if
+    /// the page decides what scrolls.
     Wheel {
         place: Option<Place>,
         by: (f32, f32),
         notches: bool,
+        moved: Option<Moved>,
     },
     /// Anything else.
     Run(Box<dyn FnOnce(&mut Host) + Send>),
+}
+
+/// How far the window has moved the viewport of a document for an order (ADR 0192).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Moved {
+    /// [`swb_engine::MovingPage::document`].
+    pub(super) document: u64,
+    pub(super) by: (f32, f32),
 }
 
 /// Adds an order to those that wait. The page of a slow script finds one move, one motion
@@ -316,15 +329,28 @@ fn add(waiting: &mut Vec<Order>, order: Order) {
             *y += dy;
         }
         (
-            Some(Order::Wheel { place, by, notches }),
+            Some(Order::Wheel {
+                place,
+                by,
+                notches,
+                moved,
+            }),
             Order::Wheel {
                 place: at,
                 by: (dx, dy),
                 notches: also,
+                moved: more,
             },
-        ) if place == at && notches == also => {
+        ) if place == at
+            && notches == also
+            && moved.map(|m| m.document) == more.map(|m| m.document) =>
+        {
             by.0 += dx;
             by.1 += dy;
+            if let (Some(moved), Some(more)) = (moved, more) {
+                moved.by.0 += more.by.0;
+                moved.by.1 += more.by.1;
+            }
         }
         _ => waiting.push(order),
     }
@@ -459,8 +485,21 @@ impl Host {
             }
             Order::Wheel {
                 place,
+                by,
+                moved: Some(moved),
+                ..
+            } => {
+                let place = place.map(|place| place.on(page));
+                let place = place.map(|(x, y)| (x, y.max(0.0)));
+                page.wheel_moved(moved.document, place, by, moved.by);
+                // The window waits for a frame with this order, also if it looks the same.
+                self.stale = true;
+            }
+            Order::Wheel {
+                place,
                 by: (dx, dy),
                 notches,
+                moved: None,
             } => {
                 let smooth = page.smooth_user_scroll();
                 page.set_smooth_user_scroll(smooth && notches);
@@ -659,10 +698,37 @@ impl Host {
         self.asked = false;
         self.stale = false;
         let mut frame = self.painter.draw(&mut self.page, target, self.run);
+        frame.seen = self.seen;
         if self.log_media {
             frame.sync = self.page.media_sync_samples();
         }
         Some(frame)
+    }
+
+    /// Where the window shows the last frame of the page, if that is up to date.
+    fn shown_target(&self) -> Option<Target> {
+        let current = self.hidden.is_none() && !self.stale && !self.page.frame_outdated();
+        self.target.filter(|_| current)
+    }
+
+    /// When [`Host::draw_ahead`] has something to do again although nothing happens.
+    fn ahead_due(&self) -> Option<Instant> {
+        self.painter.ahead_due(&self.page, self.shown_target()?)
+    }
+
+    /// Draws something near the viewport while the page has nothing to do, so that the
+    /// window can scroll there without the page (ADR 0192). False if there is nothing.
+    fn draw_ahead(&mut self) -> bool {
+        let Some(target) = self.shown_target() else {
+            return false;
+        };
+        let Some(mut frame) = self.painter.draw_ahead(&mut self.page, target, self.run) else {
+            return false;
+        };
+        frame.seen = self.seen;
+        self.mailbox
+            .post(self.own_thread, |posted| posted.frames.push(frame));
+        true
     }
 
     /// Gives the window what changed, and a frame if one is due (`draw`). The answers to
@@ -802,13 +868,7 @@ pub(super) fn run(make: impl FnOnce() -> Host, inbox: &Receiver<Message>) {
     host.set_importance(host.hidden.is_none());
     let mut next = Some(Instant::now());
     loop {
-        let first = match next {
-            Some(at) => match inbox.recv_timeout(at.saturating_duration_since(Instant::now())) {
-                Err(RecvTimeoutError::Timeout) => None,
-                message => Some(message.unwrap_or(Message::End)),
-            },
-            None => Some(inbox.recv().unwrap_or(Message::End)),
-        };
+        let first = wait(&mut host, inbox, next);
         let messages = first.into_iter().chain(inbox.try_iter());
         let Some(progress) = with_pool(|| round(&mut host, messages)) else {
             break;
@@ -816,6 +876,30 @@ pub(super) fn run(make: impl FnOnce() -> Host, inbox: &Receiver<Message>) {
         next = wake_deadline(host.next_turn(), Instant::now(), progress);
     }
     with_pool(move || drop(host));
+}
+
+/// Waits for a message, at most until `next`. The page draws ahead in that time.
+fn wait(host: &mut Host, inbox: &Receiver<Message>, next: Option<Instant>) -> Option<Message> {
+    let ended = |message: Option<Message>| Some(message.unwrap_or(Message::End));
+    loop {
+        match inbox.try_recv() {
+            Err(TryRecvError::Empty) => {}
+            message => return ended(message.ok()),
+        }
+        let room = next.is_none_or(|next| next > Instant::now() + ROOM_AHEAD);
+        if room && with_pool(|| host.draw_ahead()) {
+            continue;
+        }
+        let again = host.ahead_due().filter(|_| room);
+        let Some(until) = earliest(next, again) else {
+            return ended(inbox.recv().ok());
+        };
+        match inbox.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Err(RecvTimeoutError::Timeout) if next == Some(until) => return None,
+            Err(RecvTimeoutError::Timeout) => {}
+            message => return ended(message.ok()),
+        }
+    }
 }
 
 /// One round of the loop: the messages that wait, a turn of the page, a frame.
@@ -883,6 +967,16 @@ mod tests {
             place: Some(place(x)),
             by,
             notches: true,
+            moved: None,
+        };
+        let moved = |document, by: (f32, f32)| Order::Wheel {
+            place: Some(place(3.0)),
+            by,
+            notches: true,
+            moved: Some(Moved {
+                document,
+                by: (0.0, by.1 / 2.0),
+            }),
         };
         let mut waiting = Vec::new();
         add(&mut waiting, Order::Move(place(1.0)));
@@ -891,6 +985,10 @@ mod tests {
         add(&mut waiting, wheel(2.0, (1.0, 7.0)));
         // Another place can have another scroller.
         add(&mut waiting, wheel(3.0, (0.0, 1.0)));
+        // The window has moved the viewport for these.
+        add(&mut waiting, moved(1, (0.0, 4.0)));
+        add(&mut waiting, moved(1, (0.0, 6.0)));
+        add(&mut waiting, moved(2, (0.0, 2.0)));
         add(&mut waiting, Order::Motion(1.0, 2.0));
         add(&mut waiting, Order::Motion(3.0, 4.0));
         // Nothing moves past an order between.
@@ -902,6 +1000,11 @@ mod tests {
                 Order::Move(place) => format!("move {}", place.position.x),
                 Order::Viewport { .. } => "viewport".to_owned(),
                 Order::Motion(x, y) => format!("motion {x} {y}"),
+                Order::Wheel {
+                    by: (x, y),
+                    moved: Some(Moved { by: (dx, dy), .. }),
+                    ..
+                } => format!("wheel {x} {y} moved {dx} {dy}"),
                 Order::Wheel { by: (x, y), .. } => format!("wheel {x} {y}"),
                 Order::Run(_) => "run".to_owned(),
             })
@@ -910,6 +1013,8 @@ mod tests {
             "move 2",
             "wheel 1 12",
             "wheel 0 1",
+            "wheel 0 10 moved 0 5",
+            "wheel 0 2 moved 0 1",
             "motion 4 6",
             "run",
             "motion 5 6",

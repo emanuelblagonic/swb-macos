@@ -175,6 +175,9 @@ pub(super) struct Composer {
     /// What the page raster of the last composition drew (`None`: the page
     /// was not drawn), for the frame log.
     pub(super) damage: Option<FrameDamage>,
+    /// The last composition showed a part of the page that is not drawn yet
+    /// (`compose_layers`).
+    pub(super) gaps: bool,
     /// The window rows that changed since the window buffer was last
     /// written, as ranges (`None`: all of them).
     changed: Option<Vec<std::ops::Range<usize>>>,
@@ -233,6 +236,7 @@ impl Composer {
             overlay: None,
             rasters: Rasters::default(),
             damage: None,
+            gaps: false,
             changed: None,
         })
     }
@@ -871,8 +875,8 @@ mod tests {
         use swb_paint::scene::software::Software;
         window_of_textures(|| {
             let mut software = Software::default();
-            Box::new(move |composer, page, frames, ui| {
-                let picture = composer.compose_layers(page, &mut software, frames, ui);
+            Box::new(move |composer, page, (frames, scroll), ui| {
+                let picture = composer.compose_layers(page, &mut software, (frames, scroll), ui);
                 software.draw(&picture).expect("a picture")
             })
         });
@@ -885,9 +889,9 @@ mod tests {
         use crate::gui::card::{Card, frame_of};
         window_of_textures(|| {
             let mut card = swb_macos::Compositor::offscreen().expect("a graphics card");
-            Box::new(move |composer, page, frames, ui| {
+            Box::new(move |composer, page, (frames, scroll), ui| {
                 let mut textures = Card(&mut card);
-                let picture = composer.compose_layers(page, &mut textures, frames, ui);
+                let picture = composer.compose_layers(page, &mut textures, (frames, scroll), ui);
                 let pixels = card.pixels(&frame_of(&picture)).expect("a frame");
                 let size = tiny_skia::IntSize::from_wh(picture.size.0, picture.size.1);
                 Pixmap::from_vec(pixels, size.expect("a size")).expect("all pixels")
@@ -895,7 +899,12 @@ mod tests {
         });
     }
 
-    type Draw = dyn FnMut(&mut Composer, &mut PageTextures, Vec<PageFrame>, &mut Ui<'_>) -> Pixmap;
+    type Draw = dyn FnMut(
+        &mut Composer,
+        &mut PageTextures,
+        (Vec<PageFrame>, Option<Point>),
+        &mut Ui<'_>,
+    ) -> Pixmap;
 
     /// Checks the frames of a function that `new_draw` makes on the thread of the
     /// page.
@@ -927,7 +936,7 @@ mod tests {
             let mut check = |what: &str, composer: &mut Composer, page: &mut Page, toolbar: &_| {
                 let outdated = std::mem::take(&mut first) || page.frame_outdated();
                 let frame = outdated.then(|| painter.draw(page, target, 1));
-                let frames = frame.into_iter().collect();
+                let frames = (frame.into_iter().collect(), None);
                 let got = draw(composer, &mut textures, frames, &mut Ui::of(page, toolbar));
                 let mut want =
                     compose_window(page, toolbar, size, scale).expect("the reference frame fits");
@@ -960,6 +969,30 @@ mod tests {
             check("a new composer", &mut composer, page, toolbar);
             page.mouse_leave();
             check("no bubble", &mut composer, page, toolbar);
+            // The window scrolls, the page follows.
+            let mut frames = vec![painter.draw(page, target, 1)];
+            while let Some(ahead) = painter.draw_ahead(page, target, 1) {
+                frames.push(ahead);
+            }
+            let from = page.scroll_position();
+            for (by, gaps) in [(-90.0, false), (-100_000.0, false), (100_000.0, true)] {
+                let moving = frames.last().and_then(|f: &PageFrame| f.moving.clone());
+                let moving = moving.expect("layers");
+                let (document, to) = (moving.document(), moving.scrolled(from, (0.0, by)));
+                let taken = std::mem::take(&mut frames);
+                let ui = &mut Ui::of(page, toolbar);
+                let got = draw(&mut composer, &mut textures, (taken, Some(to)), ui);
+                assert_eq!(composer.gaps, gaps, "by {by}");
+                page.wheel_moved(document, None, (0.0, 0.0), (0.0, to.y - from.y));
+                assert_eq!(page.scroll_position(), to);
+                let want = compose_window(page, toolbar, size, scale).expect("the frame fits");
+                let strange = strange(&got, &want);
+                // The page is white at its end, as its canvas.
+                assert!(strange <= 40, "the window by {by}: {strange} pixels");
+                frames.push(painter.draw(page, target, 1));
+                page.wheel_moved(document, None, (0.0, 0.0), (0.0, from.y - to.y));
+                frames.push(painter.draw(page, target, 1));
+            }
         });
     }
 

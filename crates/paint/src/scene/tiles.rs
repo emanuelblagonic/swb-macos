@@ -10,12 +10,15 @@
 //! - The parts of a layer that a frame draws are one raster of parts
 //!   (`rasterize_part`), on several threads if it is large.
 //! - A tile without a pixel that shows has no texture.
+//! - Tiles near the viewport are drawn before they show, while the page has nothing to
+//!   do ([`SceneCache::draw_ahead`]), so that a scroll finds them ready.
 //! - Tiles that do not show are kept until the textures are larger than
 //!   [`SceneCache::limit`]; then the ones that have not shown for the longest time
 //!   go first.
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use swb_layout::{Matrix, Point, Rect};
 use swb_style::Rgba;
@@ -24,7 +27,8 @@ use tiny_skia::Pixmap;
 
 use super::build::{Layer, LayerKey, SceneBackdrop, SceneStep};
 use super::{
-    Backdrop, Picture, PictureClip, Quad, Scene, Scrolls, Step, TextureId, Textures, filter_steps,
+    Backdrop, MovingPicture, Picture, PictureClip, Quad, Scene, Scrolls, Step, TextureId, Textures,
+    filter_steps,
 };
 use crate::damage::{MediaKeys, Side, backdrop_boxes, list_damage, media_keys};
 use crate::display_list::DisplayList;
@@ -65,9 +69,17 @@ const MAX_PARTS: usize = 24;
 /// The bytes of textures that are always kept.
 const MIN_LIMIT: u64 = 256 << 20;
 
+/// A tile that does not show is drawn again when nothing in it changed for this time: a
+/// video there would be drawn for nobody.
+pub(super) const QUIET: Duration = Duration::from_millis(300);
+
+/// A tile that does not show is not drawn again after so many drawings that left
+/// something out: a budget that is too small stays too small.
+const MAX_LEFT_OUT: u8 = 3;
+
 /// A rectangle of layer px.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Area {
+pub(super) struct Area {
     x0: i32,
     y0: i32,
     x1: i32,
@@ -97,7 +109,7 @@ impl Area {
         self.x1 <= self.x0 || self.y1 <= self.y0
     }
 
-    fn intersection(&self, other: &Area) -> Option<Area> {
+    pub(super) fn intersection(&self, other: &Area) -> Option<Area> {
         let area = Area {
             x0: self.x0.max(other.x0),
             y0: self.y0.max(other.y0),
@@ -137,7 +149,7 @@ impl Area {
         self.y1.saturating_sub(self.y0).max(0) as u32
     }
 
-    fn pixels(&self) -> u64 {
+    pub(super) fn pixels(&self) -> u64 {
         u64::from(self.width()) * u64::from(self.height())
     }
 
@@ -164,9 +176,30 @@ struct Tile {
     stale: Option<Area>,
     /// The frame that showed it last.
     shown: u64,
+    /// When its content changed.
+    changed: Option<Instant>,
+    /// How often in a row a budget left something of it out since then.
+    left_out: u8,
 }
 
 impl Tile {
+    /// `part` of its content changed at `time`.
+    fn change(&mut self, part: Area, time: Instant) {
+        self.stale = Some(self.stale.map_or(part, |s| s.union(&part)));
+        self.changed = Some(time);
+        self.left_out = 0;
+    }
+
+    /// Its part `stale` is drawn; `incomplete`: not all of it.
+    fn drawn(&mut self, stale: Area, incomplete: bool) {
+        self.stale = incomplete.then_some(stale);
+        self.left_out = if incomplete {
+            self.left_out.saturating_add(1)
+        } else {
+            0
+        };
+    }
+
     fn bytes(&self) -> u64 {
         self.texture
             .map_or(0, |_| self.area.outset(BORDER).pixels() * 4)
@@ -240,17 +273,32 @@ pub struct SceneCache {
     covered: (usize, u64),
     /// The next frames that do not try layers.
     pause: u32,
+    /// See [`SceneCache::ahead_due`].
+    ahead_due: Option<Instant>,
 }
 
 /// Why a page is drawn as one picture.
-struct Unfit(&'static str);
+pub(super) struct Unfit(&'static str);
 
 /// The parts of a frame that every step needs.
-struct Frame<'a> {
-    input: SceneInput<'a>,
+pub(super) struct Frame<'a> {
     scene: &'a Scene,
+    scale: f32,
+    /// The size of the target.
+    size: (u32, u32),
     /// From the coordinates of each space to target px.
     places: Vec<Matrix>,
+}
+
+/// What a frame shows of a layer.
+pub(super) struct Visible {
+    pub(super) clip: PictureClip,
+    /// From layer px to target px.
+    pub(super) to_target: Matrix,
+    /// Where the layer has pixels.
+    extent: Area,
+    /// The part of `extent` that shows.
+    pub(super) area: Area,
 }
 
 impl SceneCache {
@@ -353,18 +401,12 @@ impl SceneCache {
         images: &dyn ImageSource,
         textures: &mut dyn Textures,
     ) -> Result<Vec<Step>, Unfit> {
-        // The page moves by whole px, and what is fixed or sticky with it.
-        let s = input.params.scale;
-        let whole = |v: f32| (v * s).round() / s;
-        let scroll = input.params.viewport_scroll;
-        let scroll = Point::new(whole(scroll.x), whole(scroll.y));
-        let to_target = Matrix::new(s, 0.0, 0.0, s, -scroll.x * s, -scroll.y * s);
-        let places = scene.places(scroll);
-        let frame = Frame {
-            input: *input,
+        let frame = Frame::new(
             scene,
-            places: places.iter().map(|m| to_target.multiply(m)).collect(),
-        };
+            input.params.scale,
+            input.size,
+            input.params.viewport_scroll,
+        );
         self.stats.layers = scene.layers.len();
         self.covered = (0, 0);
         for layer in &scene.layers {
@@ -412,9 +454,10 @@ impl SceneCache {
             seen: now,
         });
         kept.seen = now;
+        let time = Instant::now();
         let all = |kept: &mut Kept| {
             for tile in kept.tiles.values_mut() {
-                tile.stale = Some(tile.area.outset(BORDER));
+                tile.change(tile.area.outset(BORDER), time);
             }
         };
         let same = Arc::ptr_eq(&kept.list, &layer.list) && kept.keys == keys;
@@ -438,7 +481,7 @@ impl SceneCache {
                 for area in changed.filter_map(|r| Area::around(r.outset(1.0))) {
                     for tile in kept.tiles.values_mut() {
                         if let Some(part) = tile.area.outset(BORDER).intersection(&area) {
-                            tile.stale = Some(tile.stale.map_or(part, |s| s.union(&part)));
+                            tile.change(part, time);
                         }
                     }
                 }
@@ -462,39 +505,16 @@ impl SceneCache {
         let Some(kept) = self.layers.get_mut(&layer.key) else {
             return Ok(());
         };
-        let clip = frame.clip(layer.clip)?;
-        let k = 1.0 / layer.scale;
-        let to_target = frame
-            .place(layer.space)
-            .multiply(&Matrix::new(k, 0.0, 0.0, k, 0.0, 0.0));
-        let to_target = frame.on_pixels(layer.space, to_target);
-        let screen = Rect::new(
-            0.0,
-            0.0,
-            frame.input.size.0 as f32,
-            frame.input.size.1 as f32,
-        );
-        let extent = if opaque {
-            // The background of the page is everywhere.
-            to_target.invert().map(|m| m.map_visible(&screen))
-        } else {
-            // One px more for the smooth edge of a resampled layer.
-            let b = layer.bounds;
-            let s = layer.scale;
-            Some(Rect::new(b.x * s, b.y * s, b.width * s, b.height * s).outset(1.0))
-        };
-        let Some(extent) = extent.and_then(Area::around) else {
+        let Some(visible) = frame.visible(layer, opaque)? else {
             return Ok(());
         };
-        // One px more for bilinear sampling.
-        let visible = clip.rect.intersection(&screen).and_then(|shown| {
-            let shown = to_target.invert()?.map_visible(&shown);
-            Area::around(shown.outset(1.0))?.intersection(&extent)
-        });
-        let Some(visible) = visible else {
-            return Ok(());
-        };
-        let target = u64::from(frame.input.size.0) * u64::from(frame.input.size.1);
+        let Visible {
+            clip,
+            to_target,
+            extent,
+            area: visible,
+        } = visible;
+        let target = u64::from(frame.size.0) * u64::from(frame.size.1);
         if visible.pixels() > (target * MAX_SHOWN).max(1 << 24) {
             return Err(Unfit("a layer is drawn much smaller than it is"));
         }
@@ -533,36 +553,123 @@ impl SceneCache {
             return Ok(());
         }
         for cell in &cells {
-            let Some((tile, texture)) = kept
-                .tiles
-                .get(cell)
-                .and_then(|tile| Some((tile, tile.texture?)))
-            else {
-                continue;
-            };
-            let area = tile.area;
-            let corner = Matrix::translate((area.x0 - BORDER) as f32, (area.y0 - BORDER) as f32);
-            steps.push(Step::Quad(Quad {
-                texture,
-                source: Rect::new(
-                    BORDER as f32,
-                    BORDER as f32,
-                    area.width() as f32,
-                    area.height() as f32,
-                ),
-                matrix: to_target.multiply(&corner),
-                opacity,
-                clip: clip.clone(),
-            }));
+            if let Some(tile) = kept.tiles.get(cell)
+                && let Some(texture) = tile.texture
+            {
+                let place = (tile.area, texture);
+                steps.push(Step::Quad(quad(place, &to_target, opacity, &clip)));
+            }
         }
         Ok(())
+    }
+
+    /// The last frame ([`SceneCache::frame`] of `input`) as a picture that can scroll.
+    /// `None` for an `input` without a version, and if the page is one picture.
+    pub fn moving(&self, input: &SceneInput<'_>) -> Option<MovingPicture> {
+        let divided = self.divided.as_ref()?;
+        if Some(divided.version) != input.version {
+            return None;
+        }
+        let tiles = |layer: &Layer| {
+            let kept = self.layers.get(&layer.key);
+            let tiles = kept.into_iter().flat_map(|kept| kept.tiles.values());
+            let mut tiles: Vec<_> = tiles.filter_map(|t| Some((t.area, t.texture?))).collect();
+            tiles.sort_unstable_by_key(|(area, _)| (area.y0, area.x0));
+            tiles
+        };
+        Some(MovingPicture {
+            scene: Arc::clone(&divided.scene),
+            scale: input.params.scale,
+            size: input.size,
+            opaque: input.opaque,
+            tiles: divided.scene.layers.iter().map(tiles).collect(),
+        })
+    }
+
+    /// Draws the first row of tiles that is missing or old and that would show with the
+    /// viewport at one of `offsets` (CSS px). `input` is that of the last frame. False
+    /// if there is none, or no room for more tiles.
+    pub fn draw_ahead(
+        &mut self,
+        input: &SceneInput<'_>,
+        offsets: &[Point],
+        (fonts, images): (&mut FontContext, &dyn ImageSource),
+        textures: &mut dyn Textures,
+    ) -> bool {
+        self.ahead_due = None;
+        let now = Instant::now();
+        let same = |d: &&Divided| Some(d.version) == input.version;
+        let Some(divided) = self.divided.as_ref().filter(same) else {
+            return false;
+        };
+        let scene = Arc::clone(&divided.scene);
+        let target = u64::from(input.size.0) * u64::from(input.size.1);
+        if self.stats.bytes > SceneCache::limit(input.size) / 4 * 3 {
+            return false;
+        }
+        for offset in offsets {
+            let frame = Frame::new(&scene, input.params.scale, input.size, *offset);
+            for (number, layer) in scene.layers.iter().enumerate() {
+                let opaque = input.opaque && number == 0;
+                let Ok(Some(visible)) = frame.visible(layer, opaque) else {
+                    continue;
+                };
+                let Some(kept) = self.layers.get_mut(&layer.key) else {
+                    continue;
+                };
+                if visible.area.pixels() > target * 2 {
+                    continue;
+                }
+                let cells = tiles_of(&visible.area);
+                let mut row = None;
+                for &cell in &cells {
+                    match kept.wants(cell, now) {
+                        Some(due) if due <= now => {
+                            row = Some(cell.1);
+                            break;
+                        }
+                        Some(due) => {
+                            let first = self.ahead_due.map_or(due, |first| first.min(due));
+                            self.ahead_due = Some(first);
+                        }
+                        None => {}
+                    }
+                }
+                let Some(row) = row else {
+                    continue;
+                };
+                let cells: Vec<_> = cells.into_iter().filter(|cell| cell.1 == row).collect();
+                let before = kept.bytes();
+                for &cell in &cells {
+                    kept.make_tile(cell, &visible.extent, opaque, self.frame, textures);
+                }
+                let tiles = cells.iter().filter_map(|cell| kept.tiles.get(cell));
+                let stale = tiles.filter_map(|tile| tile.stale).collect();
+                let mut draw = Draw {
+                    kept,
+                    scratch: &mut self.scratch,
+                    next: &mut self.next,
+                    stats: &mut self.stats,
+                    opaque,
+                };
+                let drawn = draw.parts(&cells, stale, (fonts, images), textures);
+                self.stats.bytes = (self.stats.bytes + kept.bytes()).saturating_sub(before);
+                return drawn.is_ok();
+            }
+        }
+        false
+    }
+
+    /// When [`SceneCache::draw_ahead`], which has just returned false, has something to
+    /// draw again: a tile that changed a moment ago.
+    pub fn ahead_due(&self) -> Option<Instant> {
+        self.ahead_due
     }
 
     /// Drops the tiles that have not shown for the longest time while there are
     /// too many.
     fn evict(&mut self, size: (u32, u32), textures: &mut dyn Textures) {
-        let tiles = |kept: &Kept| kept.tiles.values().map(Tile::bytes).sum::<u64>();
-        let mut bytes = self.layers.values().map(tiles).sum::<u64>();
+        let mut bytes = self.layers.values().map(Kept::bytes).sum::<u64>();
         let limit = SceneCache::limit(size);
         if bytes > limit {
             let mut old: Vec<(u64, LayerKey, (i32, i32))> = Vec::new();
@@ -588,6 +695,24 @@ impl SceneCache {
             }
         }
         self.stats.bytes = bytes;
+    }
+}
+
+/// The step that shows a tile.
+pub(super) fn quad(
+    (area, texture): (Area, TextureId),
+    to_target: &Matrix,
+    opacity: f32,
+    clip: &PictureClip,
+) -> Quad {
+    let border = BORDER as f32;
+    let corner = Matrix::translate((area.x0 - BORDER) as f32, (area.y0 - BORDER) as f32);
+    Quad {
+        texture,
+        source: Rect::new(border, border, area.width() as f32, area.height() as f32),
+        matrix: to_target.multiply(&corner),
+        opacity,
+        clip: clip.clone(),
     }
 }
 
@@ -623,6 +748,21 @@ fn tiles_of(area: &Area) -> Vec<(i32, i32)> {
 }
 
 impl Kept {
+    /// The bytes of the textures.
+    fn bytes(&self) -> u64 {
+        self.tiles.values().map(Tile::bytes).sum()
+    }
+
+    /// From when on the tile `cell`, which does not show, needs a drawing: it is not
+    /// there, or old. `None`: it needs none.
+    fn wants(&self, cell: (i32, i32), now: Instant) -> Option<Instant> {
+        match self.tiles.get(&cell) {
+            None => Some(now),
+            Some(tile) if tile.stale.is_none() || tile.left_out >= MAX_LEFT_OUT => None,
+            Some(tile) => Some(tile.changed.map_or(now, |at| at + QUIET)),
+        }
+    }
+
     /// Makes the tile `cell` hold the part of `extent` in it.
     fn make_tile(
         &mut self,
@@ -663,6 +803,8 @@ impl Kept {
             area,
             stale: Some(area.outset(BORDER)),
             shown: now,
+            changed: None,
+            left_out: 0,
         };
         let old = self.tiles.insert(cell, tile);
         if let Some(texture) = old.and_then(|tile| tile.texture) {
@@ -751,7 +893,7 @@ impl Draw<'_> {
             if tile.texture.is_none() {
                 if !self.opaque && is_blank(&target, from) {
                     // What it did not hold before is transparent too.
-                    tile.stale = report.incomplete.then_some(stale);
+                    tile.drawn(stale, report.incomplete);
                     continue;
                 }
                 let id = *self.next;
@@ -771,7 +913,7 @@ impl Draw<'_> {
                     textures.write(texture, at, pixels, stride);
                 }
             }
-            tile.stale = report.incomplete.then_some(stale);
+            tile.drawn(stale, report.incomplete);
         }
         *self.scratch = Some(target);
         Ok(())
@@ -863,7 +1005,62 @@ fn join(mut parts: Vec<Area>) -> Vec<Area> {
     parts
 }
 
-impl Frame<'_> {
+impl<'a> Frame<'a> {
+    /// The frame of a target of `size` px with the viewport at `scroll`.
+    pub(super) fn new(scene: &'a Scene, scale: f32, size: (u32, u32), scroll: Point) -> Frame<'a> {
+        // The page moves by whole px, and what is fixed or sticky with it.
+        let whole = |v: f32| (v * scale).round() / scale;
+        let scroll = Point::new(whole(scroll.x), whole(scroll.y));
+        let (x, y) = (-scroll.x * scale, -scroll.y * scale);
+        let to_target = Matrix::new(scale, 0.0, 0.0, scale, x, y);
+        let places = scene.places(scroll);
+        Frame {
+            scene,
+            scale,
+            size,
+            places: places.iter().map(|m| to_target.multiply(m)).collect(),
+        }
+    }
+
+    fn screen(&self) -> Rect {
+        Rect::new(0.0, 0.0, self.size.0 as f32, self.size.1 as f32)
+    }
+
+    /// What shows of `layer`; `None` if nothing does. `opaque`: it is the lowest
+    /// layer of a page.
+    pub(super) fn visible(&self, layer: &Layer, opaque: bool) -> Result<Option<Visible>, Unfit> {
+        let clip = self.clip(layer.clip)?;
+        let k = 1.0 / layer.scale;
+        let to_target = self
+            .place(layer.space)
+            .multiply(&Matrix::new(k, 0.0, 0.0, k, 0.0, 0.0));
+        let to_target = self.on_pixels(layer.space, to_target);
+        let screen = self.screen();
+        let extent = if opaque {
+            // The background of the page is everywhere.
+            to_target.invert().map(|m| m.map_visible(&screen))
+        } else {
+            // One px more for the smooth edge of a resampled layer.
+            let b = layer.bounds;
+            let s = layer.scale;
+            Some(Rect::new(b.x * s, b.y * s, b.width * s, b.height * s).outset(1.0))
+        };
+        let Some(extent) = extent.and_then(Area::around) else {
+            return Ok(None);
+        };
+        // One px more for bilinear sampling.
+        let area = clip.rect.intersection(&screen).and_then(|shown| {
+            let shown = to_target.invert()?.map_visible(&shown);
+            Area::around(shown.outset(1.0))?.intersection(&extent)
+        });
+        Ok(area.map(|area| Visible {
+            clip,
+            to_target,
+            extent,
+            area,
+        }))
+    }
+
     /// From the coordinates of `space` to target px.
     fn place(&self, space: usize) -> Matrix {
         self.places.get(space).copied().unwrap_or(Matrix::IDENTITY)
@@ -885,8 +1082,7 @@ impl Frame<'_> {
 
     /// The clip `clip` with those around it, in target px.
     fn clip(&self, clip: Option<usize>) -> Result<PictureClip, Unfit> {
-        let (width, height) = self.input.size;
-        let mut rect = Rect::new(0.0, 0.0, width as f32, height as f32);
+        let mut rect = self.screen();
         let mut rounded = Vec::new();
         let mut next = clip;
         while let Some(clip) = next.and_then(|c| self.scene.clips.get(c)) {
@@ -897,7 +1093,7 @@ impl Frame<'_> {
             let edges = match clip.radii {
                 None => snap(shown),
                 Some(radii) => {
-                    rounded.push((shown, scale_radii(&radii, self.input.params.scale)));
+                    rounded.push((shown, scale_radii(&radii, self.scale)));
                     snap_out(shown)
                 }
             };
@@ -911,8 +1107,8 @@ impl Frame<'_> {
     }
 
     /// A `backdrop-filter`; `None` if it does not show.
-    fn backdrop(&self, b: &SceneBackdrop) -> Result<Option<Backdrop>, Unfit> {
-        let scale = self.input.params.scale;
+    pub(super) fn backdrop(&self, b: &SceneBackdrop) -> Result<Option<Backdrop>, Unfit> {
+        let scale = self.scale;
         let ops = filter::device_ops(&b.filter, b.current_color, scale);
         let mut clip = self.clip(b.clip)?;
         let shown = self.place(b.space).multiply(&b.local).map_rect(&b.rect);
@@ -924,8 +1120,7 @@ impl Frame<'_> {
         if let Some(radii) = &b.radii {
             clip.rounded.push((shown, scale_radii(radii, scale)));
         }
-        let (width, height) = self.input.size;
-        let screen = Rect::new(0.0, 0.0, width as f32, height as f32);
+        let screen = self.screen();
         let shows = clip.rect.intersection(&rect).is_some();
         let Some(rect) = rect.intersection(&screen).filter(|_| shows) else {
             return Ok(None);

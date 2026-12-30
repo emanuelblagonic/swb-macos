@@ -6,6 +6,7 @@
 //! is scrolled by `DocumentState` (`document/queries.rs`). Design: ADR 0019.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use swb_dom::{Document, NodeId};
 use swb_layout::{
@@ -40,6 +41,16 @@ pub(crate) struct ScrollBox {
     pub(crate) user_x: bool,
     /// True if the user can scroll vertically.
     pub(crate) user_y: bool,
+}
+
+impl ScrollBox {
+    /// The axes on which the user can scroll it now.
+    pub(crate) fn user_axes(&self) -> (bool, bool) {
+        (
+            self.user_x && self.max.x > 0.0,
+            self.user_y && self.max.y > 0.0,
+        )
+    }
 }
 
 /// The scroll containers of a document and their scroll offsets.
@@ -115,6 +126,22 @@ impl Scrollers {
     /// The scroll container of element `node`, if it is one.
     pub(crate) fn get(&self, node: NodeId) -> Option<&ScrollBox> {
         self.boxes.get(&node)
+    }
+
+    /// A number that stands for the scroll containers that the user can scroll, and their
+    /// axes.
+    pub(crate) fn user_serial(&self) -> u64 {
+        // The order in the map is not fixed.
+        self.boxes.iter().fold(0, |sum, (node, b)| {
+            let (x, y) = b.user_axes();
+            let mut hasher = DefaultHasher::new();
+            (node, x, y).hash(&mut hasher);
+            if x || y {
+                sum.wrapping_add(hasher.finish())
+            } else {
+                sum
+            }
+        })
     }
 
     /// The scroll offset of `node` (zero if it is not scrolled).

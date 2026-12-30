@@ -2,6 +2,7 @@
 //! and random lists.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use swb_layout::{GroupTransform, Matrix, Point, Rect, Size, StickyConstraints};
 use swb_style::{FilterFunction, MixBlendMode, Rgba};
@@ -10,11 +11,12 @@ use tiny_skia::Pixmap;
 
 use super::build::Undivided;
 use super::software::Software;
-use super::{Scene, SceneCache, SceneInput, Scrolls};
+use super::{MovedPicture, Picture, Scene, SceneCache, SceneInput, Scrolls};
 use crate::damage::group_ends;
 use crate::damage::random_bands::enrich;
 use crate::damage::random_pairs::{NoImages, PAGE, Rng, finished, generate, mutate};
 use crate::display_list::{DisplayItem, DisplayList};
+use crate::mask::{MaskLayer, MaskLayerImage};
 use crate::raster::{RasterParams, rasterize};
 
 fn params(scroll: Point, scale: f32) -> RasterParams {
@@ -102,18 +104,50 @@ impl Harness {
         size: (u32, u32),
         scrolls: Scrolls,
     ) -> Option<Pixmap> {
-        let input = SceneInput {
+        let picture = self.frame(list, p, size, scrolls)?;
+        self.textures.draw(&picture)
+    }
+
+    /// The same as steps.
+    fn frame(
+        &mut self,
+        list: &DisplayList,
+        p: RasterParams,
+        size: (u32, u32),
+        scrolls: Scrolls,
+    ) -> Option<Picture> {
+        let input = self.input(list, p, size, scrolls);
+        self.cache
+            .frame(input, &mut self.fonts, &NoImages, &mut self.textures)
+    }
+
+    fn input<'a>(
+        &self,
+        list: &'a DisplayList,
+        params: RasterParams,
+        size: (u32, u32),
+        scrolls: Scrolls,
+    ) -> SceneInput<'a> {
+        SceneInput {
             list,
             version: Some(self.version),
-            params: p,
+            params,
             size,
             scrolls,
             opaque: true,
-        };
-        let picture = self
-            .cache
-            .frame(input, &mut self.fonts, &NoImages, &mut self.textures)?;
-        self.textures.draw(&picture)
+        }
+    }
+
+    /// Draws one more row for the viewport at `offsets`.
+    fn ahead(&mut self, input: &SceneInput<'_>, offsets: &[Point]) -> bool {
+        let with = (&mut self.fonts, &NoImages as _);
+        self.cache
+            .draw_ahead(input, offsets, with, &mut self.textures)
+    }
+
+    /// The last frame, of `input`, with the viewport at `scroll`.
+    fn moved(&self, input: &SceneInput<'_>, scroll: Point) -> Option<MovedPicture> {
+        self.cache.moving(input)?.at(scroll)
     }
 }
 
@@ -221,6 +255,139 @@ fn a_scroll_draws_only_what_comes_into_view() {
     assert!(drawn[0] > 0 && drawn[1] == 0 && drawn[2] == 0, "{drawn:?}");
     assert!(drawn[3] < drawn[0], "{drawn:?}");
     assert_eq!(drawn[4], 0, "{drawn:?}");
+}
+
+/// A page of 200 rows below a fixed bar, with a sticky box.
+fn long_page() -> DisplayList {
+    let mut items = Vec::new();
+    for row in 0..200 {
+        let color = Rgba::new((row % 7 * 30) as u8, (row % 5 * 50) as u8, 90, 255);
+        items.push(rect(3.0, row as f32 * 20.0, 100.0, 17.0, color));
+    }
+    let constraints = StickyConstraints {
+        rect: Rect::new(20.0, 720.0, 60.0, 20.0),
+        limit: Rect::new(0.0, 600.0, 160.0, 900.0),
+        insets: [Some(25.0), None, None, None],
+        scrollport: None,
+        viewport: Size::new(160.0, 600.0),
+        shift_box: None,
+        shift_containing_block: None,
+    };
+    for (transform, y) in [
+        (GroupTransform::Sticky(Arc::new(constraints)), 720.0),
+        (GroupTransform::Fixed, 0.0),
+    ] {
+        items.push(push(transform, false));
+        items.push(rect(0.0, y, 160.0, 20.0, GREEN));
+        items.push(DisplayItem::PopTransform);
+    }
+    finished(&items)
+}
+
+#[test]
+fn a_frame_moves_without_the_page_as_far_as_its_tiles_go() {
+    let list = long_page();
+    let size = (160, 600);
+    let at = |y: f32| Point::new(0.0, y);
+    let mut h = Harness::new();
+    let p = params(at(100.0), 1.0);
+    let picture = h.frame(&list, p, size, DOWN).expect("the list is divided");
+    let input = h.input(&list, p, size, DOWN);
+    let same = h.moved(&input, at(100.0)).expect("it can move");
+    assert_eq!((same.steps, same.gaps), (picture.steps, false));
+
+    // The tiles of the window end at 768.
+    assert!(!h.moved(&input, at(160.0)).expect("it can move").gaps);
+    assert!(h.moved(&input, at(700.0)).expect("it can move").gaps);
+
+    let near = [at(700.0), at(0.0)];
+    let mut rows = 0;
+    while h.ahead(&input, &near) {
+        rows += 1;
+    }
+    // Three rows of the page, and the sticky box.
+    assert_eq!(rows, 4);
+    for y in [0.0, 100.0, 299.0, 700.0] {
+        let moved = h.moved(&input, at(y)).expect("it can move");
+        assert!(!moved.gaps, "scroll {y}");
+        let steps = moved.steps;
+        let picture = h.textures.draw(&Picture { size, steps });
+        let expected = full(&list, params(at(y), 1.0), size, &mut h.fonts);
+        let picture = picture.expect("a picture");
+        assert_eq!(difference(&picture, &expected, 0), (0, 0), "scroll {y}");
+    }
+    let next = h.frame(&list, params(at(700.0), 1.0), size, DOWN);
+    assert!(next.is_some());
+    assert_eq!(h.cache.stats().drawn, 0, "the frame has nothing to draw");
+
+    // Another list is another page.
+    h.version += 1;
+    let input = h.input(&list, p, size, DOWN);
+    assert!(h.moved(&input, at(0.0)).is_none() && !h.ahead(&input, &near));
+}
+
+#[test]
+fn an_old_tile_that_does_not_show_waits_until_it_is_quiet() {
+    let size = (160, 600);
+    let at = |y: f32| Point::new(0.0, y);
+    let mut h = Harness::new();
+    let mut list = long_page();
+    let p = params(at(0.0), 1.0);
+    assert!(h.frame(&list, p, size, DOWN).is_some());
+    let input = h.input(&list, p, size, DOWN);
+    while h.ahead(&input, &[at(1000.0)]) {}
+    // Below the bar and the sticky box: in the layer of the page.
+    list.items.insert(200, rect(0.0, 1100.0, 50.0, 50.0, BLUE));
+    let list = finished(&list.items);
+    h.version += 1;
+    assert!(h.frame(&list, p, size, DOWN).is_some());
+    let input = h.input(&list, p, size, DOWN);
+    assert!(!h.ahead(&input, &[at(1000.0)]), "it changed just now");
+    let due = h.cache.ahead_due().expect("it is drawn later");
+    std::thread::sleep(due.saturating_duration_since(Instant::now()));
+    assert!(h.ahead(&input, &[at(1000.0)]), "it is quiet");
+    while h.ahead(&input, &[at(1000.0)]) {}
+    assert_eq!(h.cache.ahead_due(), None);
+    let steps = h.moved(&input, at(1000.0)).expect("it can move").steps;
+    let picture = h.textures.draw(&Picture { size, steps });
+    let expected = full(&list, params(at(1000.0), 1.0), size, &mut h.fonts);
+    assert_eq!(
+        difference(&picture.expect("a picture"), &expected, 0),
+        (0, 0)
+    );
+}
+
+#[test]
+fn what_a_budget_leaves_out_is_not_drawn_ahead_for_ever() {
+    // 2000 masks on each row of tiles, 81 Mpx of 64 Mpx for a raster.
+    let mut items = vec![rect(0.0, 0.0, 160.0, 4000.0, RED)];
+    let area = Rect::new(0.0, 1100.0, 160.0, 600.0);
+    let mask = MaskLayer {
+        image: MaskLayerImage::Opaque(area),
+        luminance: false,
+        composite: swb_style::CompositeOperator::default(),
+        clip: None,
+    };
+    let layers: Arc<[MaskLayer]> = Arc::from(vec![mask]);
+    for _ in 0..2000 {
+        items.push(DisplayItem::PushMask {
+            bounds: area,
+            layers: Arc::clone(&layers),
+        });
+        items.push(rect(0.0, 1100.0, 160.0, 600.0, GREEN));
+        items.push(DisplayItem::PopMask);
+    }
+    let list = finished(&items);
+    let size = (160, 600);
+    let mut h = Harness::new();
+    let p = params(Point::default(), 1.0);
+    assert!(h.frame(&list, p, size, DOWN).is_some());
+    let input = h.input(&list, p, size, DOWN);
+    let below = [Point::new(0.0, 1000.0)];
+    let rows = (0..50).take_while(|_| h.ahead(&input, &below)).count();
+    assert!(h.cache.stats().incomplete, "within the budget");
+    assert!(rows < 20, "{rows}");
+    assert_eq!(h.cache.ahead_due(), None);
 }
 
 #[test]
@@ -500,6 +667,7 @@ fn fix_some(r: &mut Rng, items: &mut Vec<DisplayItem>) {
 #[test]
 fn random_lists_in_layers_look_like_one_raster() {
     let mut divided = 0;
+    let mut moves = 0;
     let mut worst = (0, 0, 0);
     for seed in 0..150u64 {
         let mut r = Rng(0x9e37_79b9_7f4a_7c15 ^ (seed + 1).wrapping_mul(0x2545_f491_4f6c_dd1d));
@@ -520,7 +688,17 @@ fn random_lists_in_layers_look_like_one_raster() {
                 let sideways = [0.0, 0.0, 9.0][r.below(3)];
                 let scroll = Point::new(sideways, r.below(4) as f32 * 7.0);
                 let p = params(scroll, scale);
-                let picture = h.draw(&list, p, size, BOTH);
+                // What the last frame shows there is what this one will show.
+                let input = h.input(&list, p, size, BOTH);
+                while h.ahead(&input, &[scroll]) {}
+                let moved = h.moved(&input, scroll);
+                let picture = h.frame(&list, p, size, BOTH);
+                if let Some(moved) = moved {
+                    let steps = picture.as_ref().map(|p| &p.steps);
+                    assert_eq!(steps, Some(&moved.steps), "{seed} {step}");
+                    moves += 1;
+                }
+                let picture = picture.and_then(|p| h.textures.draw(&p));
                 if let Some(picture) = picture.filter(|_| !not_comparable(&items)) {
                     divided += 1;
                     let expected = full(&list, p, size, &mut h.fonts);
@@ -534,6 +712,7 @@ fn random_lists_in_layers_look_like_one_raster() {
         }
     }
     assert!(divided > 100, "only {divided} lists were divided");
+    assert!(moves > 100, "only {moves} frames were moved");
     // A layer and what is next to it may round to a gap of one row.
     assert!(worst.0 < 100, "{worst:?}: px, seed, step");
 }

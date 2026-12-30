@@ -5965,8 +5965,6 @@ findings to the area where they belong.
 
 #### Pages on their own threads (ADR 0191)
 
-- The scroll of a busy page waits for its script. The window has the kept layers and could move them itself; the page would
-  then hear of a scroll that has happened, and what is not drawn yet would be empty for a moment.
 - A process for each page: it needs messages in place of the closures of the orders, the storage, the cookies and the network behind
   messages, and textures that another process can show. A sandbox needs it.
 - A change to a tab whose page is busy shows a white page after 150 ms. The last picture of each tab could show in its
@@ -5984,9 +5982,13 @@ findings to the area where they belong.
 - The first frame of an animated image is decoded twice, once on the page thread (ADR 0188 section 3).
 - The first drawing of a large SVG background takes 160 to 186 ms at two device px per CSS px. It could be drawn in
   bands, or ahead of the scroll.
-- Tiles are drawn when they show. Drawing the next row while the window has time would take the work out of the scroll.
-- An `iframe`, a scroll container inside the page and a video are content of a layer, so a scroll inside them draws. As
-  layers of their own they would move.
+- An `iframe`, a scroll container inside the page and a video are content of a layer, so a scroll inside them draws and
+  waits for the page's script. As layers of their own they would move, and the window could scroll them (ADR 0192).
+- A page with content that reads several layers (a blend mode or a `backdrop-filter` across them) is one picture: each frame
+  draws, and the window cannot scroll it (ADR 0192). The page of a payment company is one for a part of its length. Such
+  content could be a group with what it reads.
+- The keys that scroll, the scroll bar and a selection that is dragged to the edge wait for the page (ADR 0192 has the wheel and
+  the trackpad only).
 - An `iframe` whose content reads the pixels below it (a blend mode) sees only those of its own layer.
 - A display faster than 60 Hz gets 60 frames a second, and the grid of the page's frames has no phase in common with the
   display.
@@ -7486,6 +7488,10 @@ findings to the area where they belong.
     `ws-cross-origin`; 3 of 3 alone) and `probe_net`
     `module_graph_probe_cases_match_chromium` (the order of two scripts in
     `import-call-base-inserted`; 2 of 3 alone) failed.
+  - On the Mac, 6 test programs at once (the check of ADR 0192, 2026-12-30):
+    `probe_net` `module_graph_probe_cases_match_chromium` again
+    (`import-call-base-cors-absolute` #0; 2 of 3 alone) and `webgl.rs`
+    `query_results_and_syncs_come_in_a_later_task` again (3 of 3 alone).
   - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
     limit in the full hostile run of the M28 exit: 619 MiB over the limit of
     600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit

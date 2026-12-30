@@ -538,7 +538,7 @@ fn set_value(
         removed: Cell::new(false),
         handler: Some(name),
     };
-    state_mut(rt)?.listened.note(name.event);
+    state_mut(rt)?.listened.note(name.event, passive);
     with_listeners(rt, target, |list| list.add(name.event, listener))?;
     if in_document {
         state_mut(rt)?.doc.listener_count += 1;

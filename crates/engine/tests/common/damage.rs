@@ -177,7 +177,7 @@ fn differences(a: &Pixmap, b: &Pixmap) -> String {
 
 /// The places of the pixels of `got` that are outside the range of the 9 pixels
 /// around them in `full` by more than [`LAYER_LEVELS`].
-fn wrong_pixels(got: &Pixmap, full: &Pixmap) -> Vec<(usize, usize)> {
+pub(crate) fn wrong_pixels(got: &Pixmap, full: &Pixmap) -> Vec<(usize, usize)> {
     let (width, height) = (full.width() as usize, full.height() as usize);
     let want = full.data().as_chunks::<4>().0;
     let pixels = got.data().as_chunks::<4>().0.iter().zip(want).enumerate();

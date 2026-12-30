@@ -36,7 +36,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use swb_layout::{Point, Rect};
+use swb_layout::Point;
 use swb_paint::{
     Damage, DisplayList, ImageSource, MediaKeys, PixelRect, Pixmap, RasterParams, RasterReport,
     Shift, Side,
@@ -46,7 +46,6 @@ use swb_text::FontContext;
 use super::DocumentState;
 use crate::frames::Frames;
 use crate::frames::paint::FrameSource;
-use crate::scrollers::scroll_range_scaled;
 
 /// What the last frame of a document drew.
 pub(crate) struct LastFrame {
@@ -214,36 +213,12 @@ impl DocumentState {
         drawn
     }
 
-    /// The overlay scroll indicators of the viewport (the same indicators
-    /// as those of scroll containers), in viewport coordinates; none
-    /// without layout or when the GUI does not show them.
+    /// [`DocumentState::viewport_thumbs`] as one list.
     pub(crate) fn viewport_indicators(&self) -> DisplayList {
-        let none = DisplayList::default();
-        if !self.view.indicators {
-            return none;
-        }
-        let Some(fragments) = &self.fragments else {
-            return none;
-        };
-        if fragments.viewport_scrollbar_hidden {
-            return none;
-        }
-        let viewport = self.view.viewport;
-        let port = Rect::new(0.0, 0.0, viewport.width, viewport.height);
-        // No indicator on axes with `overflow: hidden`.
-        let user = self.viewport_user_axes();
-        let colors = fragments.viewport_scrollbar_colors;
-        let size = fragments.scroll_size;
+        let [horizontal, vertical] = self.viewport_thumbs();
+        let both = [vertical, horizontal].into_iter().flatten();
         DisplayList {
-            // The range that the viewport scrolls by: whole device px.
-            items: swb_paint::scroll_indicators_in(
-                port,
-                size,
-                self.scroll,
-                scroll_range_scaled(size, viewport, self.view.scale),
-                user,
-                colors,
-            ),
+            items: both.flat_map(|thumb| thumb.items).collect(),
         }
     }
 

@@ -15,12 +15,16 @@
 //! - The caller draws the picture: on macOS with Metal (`swb-macos`,
 //!   `Compositor`); [`software::Software`] does it on the CPU, for the tests and to compare.
 //!
+//! - [`MovingPicture`] is a frame that a window can show at another scroll offset without
+//!   the page, whose script may be running.
+//!
 //! Not every list can be divided: what reads the pixels below it (blend modes)
 //! or is drawn as one group (filters, masks) must not have movers inside or
 //! below it. [`SceneCache::frame`] gives `None` then, and the caller draws the
 //! page as one picture ([`crate::rasterize_frame`]).
 
 mod build;
+mod moving;
 pub mod software;
 #[cfg(test)]
 mod tests;
@@ -32,6 +36,7 @@ use crate::display_list::Radii;
 use crate::filter;
 
 pub use build::Scene;
+pub use moving::{MovedPicture, MovingPicture};
 pub use tiles::{SceneCache, SceneInput, SceneStats};
 
 /// The directions in which a page can scroll.

@@ -290,7 +290,8 @@ pub(crate) fn dispatch_trusted(
             // listener on its path can cancel it.
             if user.kind == super::user::UserKind::Wheel && init.cancelable {
                 let kind = kind_of(rt, target_object)?;
-                init.cancelable = super::user::has_blocking_listener(rt, kind, &event.kind)?;
+                init.cancelable =
+                    !user.scrolled && super::user::has_blocking_listener(rt, kind, &event.kind)?;
             }
             let (class, fields) = super::user::fields_of(rt, user)?;
             (class, Extra::Ui(Box::new(fields)))

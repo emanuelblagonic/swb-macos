@@ -78,7 +78,7 @@ pub use raster::{
     RasterReport, cull_counts, rasterize, rasterize_frame, rasterize_in_strips, rasterize_region,
 };
 pub use reduce::reduced_copy;
-pub use scroll_indicator::scroll_indicators_in;
+pub use scroll_indicator::{ScrollThumb, scroll_indicators_in, scroll_thumbs};
 pub use svg::{CountBudget, VectorCache};
 pub use tiny_skia::Pixmap;
 pub use visible_images::images_near;

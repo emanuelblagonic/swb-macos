@@ -116,3 +116,4 @@ number that the original repository gives to one of its own.
 | 0189 | [An image that arrives keeps a layout that read nothing of it](0189-images-that-keep-the-layout.md) | 2026-12-29 | accepted (continues ADR 0188) |
 | 0190 | [A layout keeps the results of the boxes that are the same](0190-layout-of-the-changed-part.md) | 2026-12-29 | accepted (continues ADR 0042 and ADR 0189) |
 | 0191 | [Each page of the window of macOS has a thread of its own](0191-pages-on-their-own-threads.md) | 2026-12-29 | accepted (amends ADR 0028 section 2, ADR 0163 and ADR 0187) |
+| 0192 | [The window scrolls the page while the page is busy](0192-the-window-scrolls-the-page.md) | 2026-12-30 | accepted (continues ADR 0187 and ADR 0191) |

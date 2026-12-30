@@ -53,8 +53,10 @@ mod lazy;
 mod loads;
 mod media;
 mod media_controls;
+mod moving;
 pub use frame_damage::FrameDamage;
 pub use layers::PageLayers;
+pub use moving::MovingPage;
 pub(crate) mod fullscreen;
 #[cfg(debug_assertions)]
 mod paint_check;

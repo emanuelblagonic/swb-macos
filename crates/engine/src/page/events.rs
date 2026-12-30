@@ -857,6 +857,15 @@ impl Page {
         self.fire("wheel", target, event)
     }
 
+    /// Fires `wheel` for a scroll that the window has done: no listener can cancel it.
+    pub(super) fn fire_wheel_after(&mut self, target: NodeId, point: Point, by: (f32, f32)) {
+        let mut event = self.mouse_event("wheel", target, point, None, 0, 0, (0.0, 0.0));
+        event.delta = (f64::from(by.0), f64::from(by.1));
+        event.pointer_id = 0;
+        event.scrolled = true;
+        self.fire("wheel", target, event);
+    }
+
     /// Fires the `wheel` event of a Ctrl + wheel zoom at `target` (ADR 0063
     /// section 2): `ctrlKey` is set by the caller, `deltaX` is -0 and
     /// `deltaY` is `delta` (measured in Chromium 148, `wheel-*` cases).

@@ -354,6 +354,18 @@ impl Compositor {
             .inspect_err(|e| self.failure = Some(e.to_string()))
     }
 
+    /// Sends the writes since the last frame to the graphics card, if there are any.
+    ///
+    /// # Errors
+    ///
+    /// The graphics card takes no commands.
+    pub fn flush(&mut self) -> Result<(), CompositorError> {
+        if self.uploads.is_empty() && self.clears.is_empty() {
+            return Ok(());
+        }
+        autoreleasepool(|_| self.send_writes())
+    }
+
     /// Sends the writes to the graphics card without a frame.
     fn send_writes(&mut self) -> Result<(), CompositorError> {
         let commands = self.gpu.commands()?;

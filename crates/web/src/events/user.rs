@@ -84,6 +84,8 @@ pub struct UserEvent {
     pub pressure: f32,
     /// `deltaX` and `deltaY` of a wheel event.
     pub delta: (f64, f64),
+    /// The scroll of a wheel event is done: no listener can cancel it.
+    pub scrolled: bool,
     /// `key` of a keyboard event.
     pub key: String,
     /// `code`.

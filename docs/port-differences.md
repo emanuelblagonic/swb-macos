@@ -177,6 +177,9 @@ The code is for all systems; on Linux it ran only in the tests, on llvmpipe. The
   `view.rs`), ADR 0191. While a page loads or runs a script, the toolbar and the other tabs work; before, the window stood
   still for 0.6 to 3.5 of the first 8 seconds of large pages. A panic in a page ends that page, not the browser.
   `SWB_PAGE_THREADS=off` runs the pages as on Linux.
+- The window scrolls the picture of the page itself, also while a script of the page runs: macOS only
+  (`swb/src/gui/scroll.rs`, `engine/src/document/moving.rs`), ADR 0192. On a page whose script works 400 of each 450 ms,
+  a scroll of 3.5 s shows 206 frames; 31 when only the page scrolls. `SWB_WINDOW_SCROLL=off` leaves it to the page.
 - An image that arrives keeps the layout if the layout read nothing of its size that is different (`layout/src/replaced.rs`,
   `NaturalUses`): all systems, ADR 0189.
 - A layout keeps the results of the boxes that are the same (`layout/src/memory.rs`, `same.rs`), and the path data of inline
@@ -452,6 +455,9 @@ code or in the GPU process.
   - the rasterizer takes `&swb_text::Glyphs`, not `&mut FontContext`, and `ImageSource` is `Sync`.
 - Kept layers (ADR 0187): `swb_paint::scene` and `Page::render_layers` are there on Linux, but no window uses them. The
   frame oracles (`engine/tests/common/damage.rs`) and `--bench` do, so both do more work.
+- The scroll of the window (ADR 0192): `MovingPage`, `Page::wheel_moved` and `Page::draw_ahead` are there on Linux, but no window uses
+  them. The scroll indicators of the viewport come from a new function with the same rectangles, and the page counts its
+  `wheel` listeners.
 - The window of Linux decodes images on other threads too and shares its turns (ADR 0188). The pixels are the same; the
   `load` event of an image comes after its decode, as before, but no longer in the order of the responses. Runs without a
   window are unchanged. Not measured on Linux.

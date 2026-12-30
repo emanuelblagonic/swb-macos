@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use swb_automation::{RpcError, WindowRequest};
 use swb_engine::Pixmap;
 use winit::dpi::PhysicalPosition;
-use winit::event::{ElementState, MouseButton};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey};
 
@@ -36,6 +36,20 @@ struct Typed {
     key: String,
     #[serde(default)]
     modifiers: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Wheel {
+    /// CSS px at zoom 1, to the right and down; with `notches`, turns of a wheel.
+    #[serde(default)]
+    dx: f64,
+    #[serde(default)]
+    dy: f64,
+    #[serde(default)]
+    notches: bool,
+    /// `start` and `end` of a gesture on a trackpad.
+    #[serde(default)]
+    phase: String,
 }
 
 #[derive(Deserialize)]
@@ -166,6 +180,24 @@ impl App {
                     key.pressed = false;
                     app.handle_key(event_loop, &key);
                 });
+                json!({})
+            }),
+            "wheel" => parse(params).map(|p: Wheel| {
+                let scale = f64::from(self.scale());
+                let delta = if p.notches {
+                    MouseScrollDelta::LineDelta(-p.dx as f32, -p.dy as f32)
+                } else {
+                    MouseScrollDelta::PixelDelta(PhysicalPosition::new(
+                        -p.dx * scale,
+                        -p.dy * scale,
+                    ))
+                };
+                let phase = match p.phase.as_str() {
+                    "start" => TouchPhase::Started,
+                    "end" => TouchPhase::Ended,
+                    _ => TouchPhase::Moved,
+                };
+                self.wheel(delta, phase);
                 json!({})
             }),
             "state" => {

@@ -770,6 +770,17 @@ impl ScriptRuntime {
         crate::events::node_has_blocking_listener(&mut self.rt, node, kind).unwrap_or(true)
     }
 
+    /// The listeners of the current document that can cancel a `wheel` event.
+    pub fn blocking_wheel_listeners(&self) -> crate::WheelListeners {
+        crate::events::blocking_wheel_listeners(&self.rt).unwrap_or_default()
+    }
+
+    /// The number of [`ScriptRuntime::blocking_wheel_listeners`] now
+    /// ([`crate::WheelListeners::serial`]).
+    pub fn wheel_serial(&self) -> u64 {
+        crate::events::wheel_serial(&self.rt).unwrap_or_default()
+    }
+
     /// The events of a navigation within the document that the page carried
     /// out (HTML "navigate to a fragment" and "update document for history
     /// step application"): `popstate` with the state of the entry that

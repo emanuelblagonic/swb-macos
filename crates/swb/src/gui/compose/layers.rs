@@ -8,9 +8,12 @@
 //! at once. So they do not depend on the page below them, and change without it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use swb_layout::{Matrix, Rect};
-use swb_paint::scene::{Picture, PictureClip, Quad, Step, TextureId, Textures};
+use swb_engine::MovingPage;
+use swb_layout::{Matrix, Point, Rect};
+use swb_paint::scene::{MovedPicture, Picture, PictureClip, Quad, Step, TextureId, Textures};
+use swb_style::Rgba;
 
 use super::super::frame::{PAGE, PageFrame, TextureChange};
 use super::{BYTES_PER_PIXEL, Composer, PixelRect, Ui};
@@ -18,6 +21,10 @@ use super::{BYTES_PER_PIXEL, Composer, PixelRect, Ui};
 const TOOLBAR: TextureId = PAGE + 1;
 const BUBBLE: TextureId = PAGE + 2;
 const NOTICE: TextureId = PAGE + 3;
+/// One color: the page where it is not drawn yet.
+const CANVAS: TextureId = PAGE + 4;
+/// The side of its texture: the px in the middle have the same px around them.
+const CANVAS_SIDE: u32 = 4;
 
 /// What the graphics card has of the page. It lives as long as the textures, also when
 /// the window gets another size, and shows the page of the last tab until the next one
@@ -31,6 +38,10 @@ pub(in crate::gui) struct PageTextures {
     last: TextureId,
     /// The page in the last frame, in px of the page area.
     steps: Vec<Step>,
+    /// The same as a picture that can scroll, with the names of the page.
+    moving: Option<Arc<MovingPage>>,
+    /// The color of the texture [`CANVAS`].
+    canvas: Option<Rgba>,
 }
 
 impl PageTextures {
@@ -64,6 +75,14 @@ impl PageTextures {
                 }
             }
         }
+        if !frame.ahead {
+            self.steps = self.named(frame.steps);
+        }
+        self.moving = frame.moving;
+    }
+
+    /// The steps of the page with the names of the window.
+    fn named(&self, steps: Vec<Step>) -> Vec<Step> {
         let named = |step| match step {
             Step::Quad(quad) => {
                 let texture = *self.names.get(&quad.texture)?;
@@ -71,7 +90,29 @@ impl PageTextures {
             }
             step => Some(step),
         };
-        self.steps = frame.steps.into_iter().filter_map(named).collect();
+        steps.into_iter().filter_map(named).collect()
+    }
+
+    /// The steps of the page with the viewport at `scroll`, and whether a part of it is
+    /// not drawn yet.
+    fn at(&mut self, scroll: Option<Point>, textures: &mut dyn Textures) -> (Vec<Step>, bool) {
+        let moving = self.moving.clone();
+        let moving = moving
+            .zip(scroll)
+            .filter(|(m, scroll)| m.scroll() != *scroll);
+        let moved = moving.and_then(|(m, scroll)| Some((m.canvas(), m.at(scroll)?)));
+        let Some((color, MovedPicture { steps, gaps })) = moved else {
+            return (self.steps.clone(), false);
+        };
+        if gaps && self.canvas != Some(color) {
+            let side = CANVAS_SIDE;
+            self.canvas = textures.create(CANVAS, side, side).then_some(color);
+            let pixel = [color.r, color.g, color.b, 255];
+            let whole = swb_paint::PixelRect::from_edges(0, 0, side, side);
+            let pixels = pixel.repeat((side * side) as usize);
+            textures.write(CANVAS, whole, &pixels, side as usize * BYTES_PER_PIXEL);
+        }
+        (self.named(steps), gaps)
     }
 
     /// The page area is empty until the next frame.
@@ -80,25 +121,29 @@ impl PageTextures {
             textures.remove(own);
         }
         self.steps.clear();
+        self.moving = None;
     }
 }
 
 impl Composer {
     /// Brings the textures up to date with the frames of the page and with the UI.
-    /// Returns the picture of the window.
+    /// Returns the picture of the window, with the page at `scroll` if it can be moved
+    /// there.
     pub(in crate::gui) fn compose_layers(
         &mut self,
         page: &mut PageTextures,
         textures: &mut dyn Textures,
-        frames: Vec<PageFrame>,
+        (frames, scroll): (Vec<PageFrame>, Option<Point>),
         ui: &mut Ui<'_>,
     ) -> Picture {
         self.layered = true;
         self.damage = None;
         for frame in frames {
-            self.damage = Some(frame.damage.clone());
+            if !frame.ahead {
+                self.damage = Some(frame.damage.clone());
+                self.rasters.page += 1;
+            }
             page.take(frame, textures);
-            self.rasters.page += 1;
         }
         let before = self.rasters;
         self.draw_toolbar(ui, false);
@@ -118,8 +163,13 @@ impl Composer {
             self.copy_chrome(NOTICE, notice, textures);
         }
         let area = self.window(self.toolbar_rows);
-        let steps = page.steps.iter();
-        let mut steps: Vec<Step> = steps.map(|step| moved(step.clone(), &area)).collect();
+        let (its_steps, gaps) = page.at(scroll, textures);
+        self.gaps = gaps;
+        let mut steps = Vec::with_capacity(its_steps.len() + 4);
+        if gaps {
+            steps.push(canvas(area));
+        }
+        steps.extend(its_steps.into_iter().map(|step| moved(step, &area)));
         let toolbar = self.toolbar_visible.then(|| self.toolbar_rect());
         let bubble = self.bubble.as_ref().map(|b| b.rect);
         let over = [(TOOLBAR, toolbar), (BUBBLE, bubble), (NOTICE, self.notice)];
@@ -174,6 +224,24 @@ impl Composer {
             textures.write(texture, whole, pixels, stride);
         }
     }
+}
+
+/// The page area in the color of the page.
+fn canvas(area: Rect) -> Step {
+    let inner = CANVAS_SIDE as f32 / 2.0;
+    let from = inner / 2.0;
+    let (x, y) = (area.width / inner, area.height / inner);
+    let scale = Matrix::new(x, 0.0, 0.0, y, area.x, area.y);
+    Step::Quad(Quad {
+        texture: CANVAS,
+        source: Rect::new(from, from, inner, inner),
+        matrix: scale.multiply(&Matrix::translate(-from, -from)),
+        opacity: 1.0,
+        clip: PictureClip {
+            rect: area,
+            rounded: Vec::new(),
+        },
+    })
 }
 
 /// `step` of the page, in px of the window: the page fills `area`.

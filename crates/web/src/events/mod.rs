@@ -43,7 +43,8 @@ pub(crate) use handlers::{
     Handlers, attribute_changed as handler_attribute_changed,
     before_attribute_change as handler_before_attribute_change,
 };
-pub(crate) use listened::Listened;
+pub use listened::WheelListeners;
+pub(crate) use listened::{Listened, blocking_wheel_listeners, wheel_serial};
 pub(crate) use listeners::Listeners;
 pub(crate) use mouse::new_click_event;
 pub(crate) use target::{TargetData, has_listener_for, remove_listener};

@@ -712,6 +712,13 @@ rasterization.
   texture with damage. The window asks for a frame when the display can take one
   (`gui/screen.rs`), and the page has the rate of the display
   (`Page::set_frame_rate`).
+- On macOS the window scrolls the viewport itself (ADR 0192), so that the wheel does not wait for a
+  script. Each frame brings a `MovingPage` (`document/moving.rs`): the picture for other scroll
+  offsets, and the boxes in which the page has to decide about the wheel first. `gui/scroll.rs`
+  (`WindowScroll`) shows the offset of the last frame plus the movements that this frame does not
+  have, and each order of the wheel tells the page how far the window has moved
+  (`Page::wheel_moved`). An idle page draws tiles ahead of the scroll (`Page::draw_ahead`).
+  `SWB_WINDOW_SCROLL=off` turns it off.
 - On macOS the window has tabs and a menu bar (ADR 0163). `gui/tabs.rs` keeps
   the pages of the tabs behind the active one, whose event loops run at a
   lower rate; `gui/chrome.rs` draws the tab strip and the toolbar,

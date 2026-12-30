@@ -249,6 +249,55 @@ impl Page {
         scrolled || generation != self.dom_generation()
     }
 
+    /// The wheel turned by `by` at `place` as in [`Page::wheel`] (`None`: as in
+    /// [`Page::wheel_page`]), and the window has already moved the viewport by `moved`
+    /// for it ([`MovingPage`](crate::MovingPage)): the page follows, and no listener can
+    /// cancel that. `document`: [`MovingPage::document`](crate::MovingPage::document); if
+    /// the page shows another one now, nothing happens. Returns true if the page scrolled.
+    pub fn wheel_moved(
+        &mut self,
+        document: u64,
+        place: Option<(f32, f32)>,
+        by: (f32, f32),
+        moved: (f32, f32),
+    ) -> bool {
+        let doc = self.doc.as_deref();
+        if !doc.is_some_and(|doc| doc.is_document(document)) {
+            return false;
+        }
+        let point = place.map(|(x, y)| self.point_while_locked(Point::new(x, y)));
+        if point.is_some() {
+            self.input.pointer = point;
+        }
+        // The target is the one before the scroll. The documents above a frame get no
+        // event.
+        let in_page = point.filter(|&point| {
+            by != (0.0, 0.0)
+                && self.script_input()
+                && !(self.frames.count() > 0 && self.route_at(point).in_frame())
+        });
+        let target = in_page.and_then(|point| Some((point, self.pointer_target(point)?)));
+        let scrolled = self.parts().is_some_and(|(doc, fonts)| {
+            doc.update_layout(fonts);
+            let by = Point::new(finite_or_zero(moved.0), finite_or_zero(moved.1));
+            let to = doc.scroll + by;
+            let scrolled = by != Point::default() && doc.gesture_scroll(NodeId::DOCUMENT, to);
+            if scrolled && !doc.scroll_animations.in_gesture() {
+                // One `scrollend` for all the steps of a notch.
+                doc.scroll_animations.follow_wheel(NodeId::DOCUMENT);
+            }
+            scrolled
+        });
+        if scrolled {
+            self.update_hover(false);
+            self.note_scroll(None);
+        }
+        if let Some((point, target)) = target {
+            self.fire_wheel_after(target, point, by);
+        }
+        scrolled
+    }
+
     /// Scrolls so that the element is visible, as Chromium does for focus
     /// navigation: every scroll container that contains it, then the
     /// viewport, with "center if needed" on each axis (no scroll if it is

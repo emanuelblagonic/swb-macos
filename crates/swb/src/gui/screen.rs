@@ -46,6 +46,7 @@ pub(super) use mac::Screen;
 mod mac {
     use std::sync::Arc;
 
+    use swb_engine::Point;
     use swb_macos::{Compositor, CompositorError, Surface};
 
     use super::super::card::{Card, frame_of};
@@ -107,6 +108,11 @@ mod mac {
             }
         }
 
+        /// The time between two pictures of the display.
+        pub(in crate::gui) fn refresh(&self) -> Duration {
+            self.refresh
+        }
+
         /// True if the window can take a frame now.
         pub(in crate::gui) fn ready(&mut self) -> bool {
             match &mut self.way {
@@ -159,13 +165,27 @@ mod mac {
             }
         }
 
-        /// Shows the page with the frames since the last call, and the toolbar.
+        /// Takes the frames that show nothing new, whose pixels are for the next scroll.
+        pub(in crate::gui) fn take_ahead(&mut self, frames: Vec<PageFrame>) {
+            let Some(Way::Card(card)) = &mut self.way else {
+                return;
+            };
+            for frame in frames {
+                card.page.take(frame, &mut Card(&mut card.compositor));
+            }
+            if let Err(e) = card.compositor.flush() {
+                log::warn!("the graphics card did not take pixels: {e}");
+            }
+        }
+
+        /// Shows the page with the frames since the last call and the viewport at
+        /// `scroll` (`None`: as in the last frame), and the toolbar.
         pub(in crate::gui) fn present(
             &mut self,
             window: &Window,
             (width, height): (NonZeroU32, NonZeroU32),
             composer: &mut Composer,
-            (frames, ui): (Vec<PageFrame>, &mut Ui<'_>),
+            (frames, scroll, ui): (Vec<PageFrame>, Option<Point>, &mut Ui<'_>),
         ) -> Result<Frame> {
             let render = frames.iter().map(|frame| frame.took).sum();
             let card = match &mut self.way {
@@ -185,7 +205,8 @@ mod mac {
                 }
             };
             let mut textures = Card(&mut card.compositor);
-            let picture = composer.compose_layers(&mut card.page, &mut textures, frames, ui);
+            let picture =
+                composer.compose_layers(&mut card.page, &mut textures, (frames, scroll), ui);
             let frame = card.frame.insert(frame_of(&picture));
             let composed = Instant::now();
             window.pre_present_notify();

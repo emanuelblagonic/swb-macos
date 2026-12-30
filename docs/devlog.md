@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-30: the window scrolls the page while the page is busy
+
+- On macOS the wheel and the trackpad no longer wait for a script (ADR 0192). The window moves the kept layers of the last frame
+  itself and tells the page how far. On a page whose script works 400 of each 450 ms, a scroll of 3.5 seconds shows 206 frames
+  in place of 31, and the time in which the picture stands still falls from 2.9 seconds to 2 ms.
+- The page has to know the wheel first where a listener can cancel it, and where something inside the page scrolls. So
+  each frame brings the boxes of these places. The rest of the design follows from one rule: when the window is not sure, the
+  page decides, as before.
+- Nothing has to be corrected when the page catches up: an order says how far the window has moved, a frame says which orders it
+  has, and both sides round with the same function.
+- An idle page draws the next rows of tiles ahead, so that the window has something to show.
+- The review found five real faults: a page with too much work in one tile drew it again for ever while it was idle; what had
+  changed below the viewport a moment before was never drawn ahead; a panel that opened got the wheel only after up to
+  0.4 seconds; boxes far below were unknown to a window that is far ahead; and a movement could reach the next document. Each
+  has a test now.
+- What still waits for the page: scroll containers and frames inside it, the keys, and pages that are one picture because their
+  content blends with several layers (roadmap, "Kept layers").
+- Next: `@import` in style sheets (docs/macos-port.md, "Next steps").
+
 ## 2026-12-30: the original's M28 merged
 
 - The 14 commits of senko/swb up to b36795f1 are in: CSS nesting, the exact move of the pixels at a scroll, the Web

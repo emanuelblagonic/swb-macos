@@ -15,6 +15,7 @@ on macOS 26.4 with Rust 1.99.
 | Application (`swb.app`) | works, for the machine that built it |
 | Emoji | in color, with the sizes of Chrome |
 | Threads | each page has its own, so a slow page stops neither the window nor the other tabs (ADR 0191) |
+| Scrolling | the window moves the kept layers itself, also while a script of the page runs (ADR 0192) |
 | Drawing | kept layers, put together with Metal (ADR 0187); what is new is drawn on 8 cores (ADR 0186); images are decoded on 4 threads (ADR 0188) |
 | Keyboard | the keys of macOS (README "Use") |
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |
@@ -172,6 +173,8 @@ GPU process; without it the accelerated renderer is first.
 - **Threads**: each page has a thread of its own, and the window never waits for a
   page (ADR 0191). A process for each page is the next step of the same way; it is also
   what a sandbox needs. `SWB_PAGE_THREADS=off` runs all pages on the thread of the window, as on Linux.
+- **Scrolling**: the window moves the kept layers under the fingers and tells the page how far (ADR 0192), except where a
+  listener can cancel the wheel or something else scrolls. `SWB_WINDOW_SCROLL=off` leaves it to the page.
 - **Images**: other threads decode them before their load ends, and a turn of the window
   spends about 8 ms on responses, so that images do not stop a scroll (ADR 0188).
 - **Browser UI**: tabs, menus and the find bar are on only on macOS, so that
@@ -320,8 +323,9 @@ Found on the way and not fixed:
 - **Color glyphs of web fonts** (COLR, CBDT, SVG) are not drawn, on any
   platform. `text-shadow` on an emoji draws a second emoji, not a shadow, and
   SVG text draws no emoji.
-- **A slow page.** It does not stop the window or the other tabs (ADR 0191), but its own scroll
-  still waits for its script. The window could move the kept layers itself.
+- **A slow page.** It does not stop the window or the other tabs (ADR 0191), and the wheel and the trackpad scroll it
+  while its script runs (ADR 0192). The keys, the scroll bar, and scroll containers and frames inside the page still wait for the
+  script.
 - **Tabs.** `storage`
   events do not go from tab to tab. The find bar
   marks only the current match. The page does not see the keys that the menu
@@ -354,8 +358,7 @@ Found on the way and not fixed:
 WebGL was completed on 2026-12-24 (docs/devlog.md), with nothing half done.
 Candidates for the next round:
 
-1. A sandbox: a process for each page instead of a thread (ADR 0191 says what is missing). A
-   smaller step on the way: the window scrolls the kept layers of a busy page itself.
+1. A sandbox: a process for each page instead of a thread (ADR 0191 says what is missing).
 2. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
 3. What pages miss most: `@import` in style sheets, `<mask>` and text in

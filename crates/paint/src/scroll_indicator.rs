@@ -66,37 +66,60 @@ pub fn scroll_indicators_in(
     content: Size,
     offset: Point,
     max: Point,
-    (user_x, user_y): (bool, bool),
+    user: (bool, bool),
     colors: Option<[Rgba; 2]>,
 ) -> Vec<DisplayItem> {
-    let vertical = user_y && max.y > 0.0;
-    let horizontal = user_x && max.x > 0.0;
+    let [horizontal, vertical] = scroll_thumbs(port, content, offset, max, user, colors);
+    let both = [vertical, horizontal].into_iter().flatten();
+    both.flat_map(|thumb| thumb.items).collect()
+}
+
+/// The indicator of one axis.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScrollThumb {
+    /// What it draws.
+    pub items: Vec<DisplayItem>,
+    /// How far it moves along the axis for each px of the scroll offset.
+    pub travel: f32,
+}
+
+/// The indicators of [`scroll_indicators_in`]: the horizontal and the vertical one.
+pub fn scroll_thumbs(
+    port: Rect,
+    content: Size,
+    offset: Point,
+    max: Point,
+    (user_x, user_y): (bool, bool),
+    colors: Option<[Rgba; 2]>,
+) -> [Option<ScrollThumb>; 2] {
+    let has_y = user_y && max.y > 0.0;
+    let has_x = user_x && max.x > 0.0;
     // Both thumbs leave the corner free.
-    let corner = THICKNESS + MARGIN;
-    let mut items = Vec::new();
-    if vertical {
-        let track = port.height - 2.0 * MARGIN - if horizontal { corner } else { 0.0 };
-        if let Some((start, length)) = thumb(track, port.height, content.height, offset.y, max.y) {
-            let x = port.right() - MARGIN - THICKNESS;
-            push_thumb(
-                &mut items,
-                colors,
-                Rect::new(x, port.y + MARGIN + start, THICKNESS, length),
-            );
-        }
-    }
-    if horizontal {
-        let track = port.width - 2.0 * MARGIN - if vertical { corner } else { 0.0 };
-        if let Some((start, length)) = thumb(track, port.width, content.width, offset.x, max.x) {
-            let y = port.bottom() - MARGIN - THICKNESS;
-            push_thumb(
-                &mut items,
-                colors,
-                Rect::new(port.x + MARGIN + start, y, length, THICKNESS),
-            );
-        }
-    }
-    items
+    let corner = |other: bool| if other { THICKNESS + MARGIN } else { 0.0 };
+    let vertical = || {
+        let track = port.height - 2.0 * MARGIN - corner(has_x);
+        let (start, length) = thumb(track, port.height, content.height, offset.y, max.y)?;
+        let x = port.right() - MARGIN - THICKNESS;
+        let rect = Rect::new(x, port.y + MARGIN + start, THICKNESS, length);
+        Some(ScrollThumb {
+            items: thumb_items(colors, rect),
+            travel: (track - length) / max.y,
+        })
+    };
+    let horizontal = || {
+        let track = port.width - 2.0 * MARGIN - corner(has_y);
+        let (start, length) = thumb(track, port.width, content.width, offset.x, max.x)?;
+        let y = port.bottom() - MARGIN - THICKNESS;
+        let rect = Rect::new(port.x + MARGIN + start, y, length, THICKNESS);
+        Some(ScrollThumb {
+            items: thumb_items(colors, rect),
+            travel: (track - length) / max.x,
+        })
+    };
+    [
+        has_x.then(horizontal).flatten(),
+        has_y.then(vertical).flatten(),
+    ]
 }
 
 /// The indicators of scroll container `b` (border box `rect` in the
@@ -140,24 +163,24 @@ fn thumb(track: f32, view: f32, content: f32, offset: f32, max: f32) -> Option<(
     Some((start, length))
 }
 
-fn push_thumb(items: &mut Vec<DisplayItem>, colors: Option<[Rgba; 2]>, rect: Rect) {
+fn thumb_items(colors: Option<[Rgba; 2]>, rect: Rect) -> Vec<DisplayItem> {
     let radius = (THICKNESS / 2.0, THICKNESS / 2.0);
-    items.push(DisplayItem::Rect {
+    let mut items = vec![DisplayItem::Rect {
         rect,
         radii: [radius; 4],
         color: colors.map_or(FILL, |[thumb, _]| thumb),
-    });
+    }];
     // The outline is for the contrast of the own color.
-    if colors.is_some() {
-        return;
+    if colors.is_none() {
+        items.push(DisplayItem::Border {
+            rect,
+            widths: [1.0; 4],
+            colors: [OUTLINE; 4],
+            styles: [BorderStyle::Solid; 4],
+            radii: [radius; 4],
+        });
     }
-    items.push(DisplayItem::Border {
-        rect,
-        widths: [1.0; 4],
-        colors: [OUTLINE; 4],
-        styles: [BorderStyle::Solid; 4],
-        radii: [radius; 4],
-    });
+    items
 }
 
 #[cfg(test)]
