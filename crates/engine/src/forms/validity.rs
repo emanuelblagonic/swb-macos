@@ -26,8 +26,10 @@ use swb_dom::{Document, ElementData, NodeId, is_html_whitespace, is_valid_float}
 use swb_js_regexp::{Flags, Matcher, Outcome, Regex};
 use swb_js_text::Str16;
 
+use swb_style::FIELD_PARTS;
+
 use super::values::{format_native, native_value};
-use super::{ControlState, ControlType, DateType, InputType, state_value};
+use super::{ControlState, ControlType, DateType, InputType, dates, state_value};
 
 /// The bytes of custom validity messages in one document (a row of the
 /// limits table in ADR 0028 section 16).
@@ -364,7 +366,13 @@ pub(crate) fn validity(s: &Subject<'_>, cx: &ValidityCx) -> Validity {
             v.range_overflow = r.overflow;
             v.step_mismatch = r.step_mismatch;
         }
-        v.bad_input = bad_input(ty, s.state.edit.text(), &value);
+        v.bad_input = match ty {
+            InputType::Date(_) if FIELD_PARTS => {
+                let entry = s.state.date.as_deref();
+                value.is_empty() && entry.is_some_and(dates::DateEntry::is_incomplete)
+            }
+            ty => bad_input(ty, s.state.edit.text(), &value),
+        };
     }
     if s.state.user_edited && s.has_length() {
         let length = utf16_len(&value);

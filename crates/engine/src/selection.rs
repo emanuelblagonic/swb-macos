@@ -14,8 +14,8 @@ use std::collections::{HashMap, HashSet};
 
 use swb_dom::{Boundary, Document, NodeData, NodeId, is_html_whitespace, local_name};
 use swb_layout::{
-    BoxContent, BoxFragment, Fragment, FragmentRef, FragmentTree, NoScroll, Point, Rect,
-    ScrollOffsets, ScrollState, TextFragment, clip_property_area, forms_stacking_context,
+    BoxContent, BoxFragment, ControlPart, Fragment, FragmentRef, FragmentTree, NoScroll, Point,
+    Rect, ScrollOffsets, ScrollState, TextFragment, clip_property_area, forms_stacking_context,
     is_absolute_containing_block, is_fixed_containing_block,
 };
 use swb_style::{ComputedStyle, Display, StyleMap, Visibility, WhiteSpace};
@@ -193,6 +193,8 @@ pub(crate) struct Highlight<'a> {
     pub(crate) composed: Option<(NodeId, u32, u32)>,
     /// The caret of editable content.
     pub(crate) caret: Option<swb_paint::CaretRect>,
+    /// The arrow of a number field that the pointer is on.
+    pub(crate) spin: Option<(NodeId, swb_paint::SpinState)>,
     pub(crate) order: &'a TreeOrder,
     pub(crate) doc: &'a Document,
 }
@@ -214,6 +216,12 @@ impl swb_paint::Highlights for Highlight<'_> {
 
     fn caret(&self) -> Option<swb_paint::CaretRect> {
         self.caret
+    }
+
+    fn spin(&self, node: NodeId) -> Option<swb_paint::SpinState> {
+        self.spin
+            .filter(|(n, _)| *n == node)
+            .map(|(_, state)| state)
     }
 
     fn composed(&self, node: NodeId) -> Option<(u32, u32)> {
@@ -604,8 +612,8 @@ fn walk_inside<'a>(
     }
 }
 
-/// The box of form control `control` and its origin in document coordinates
-/// (scroll offsets applied).
+/// The box of form control `control` and what it is placed against, in document
+/// coordinates (scroll offsets applied).
 fn control_box<'a>(
     tree: &'a FragmentTree,
     offsets: &dyn ScrollOffsets,
@@ -636,8 +644,56 @@ pub(crate) fn control_caret(
         BoxContent::Control(c) => c.caret,
         _ => None,
     };
-    let size = Rect::new(0.0, 0.0, b.border_rect.width, b.border_rect.height);
-    Some(caret.unwrap_or(size).translate(origin))
+    let rect = b.border_rect.translate(origin);
+    // The caret is relative to the border box.
+    let at = |caret: Rect| caret.translate(Point::new(rect.x, rect.y));
+    Some(caret.map_or(rect, at))
+}
+
+/// What a point in a form control is on (ADR 0195).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum PartHit {
+    /// The piece of a date field with this index.
+    Piece(usize),
+    /// The icon, the arrows or the swatch, and their box in document coordinates.
+    Part(ControlPart, Rect),
+}
+
+/// What `point` (document coordinates, scroll offsets applied) is on in form control
+/// `control`; `None` next to all, and on a part that a page hides from the pointer.
+pub(crate) fn control_part_at(
+    tree: &FragmentTree,
+    offsets: &dyn ScrollOffsets,
+    control: NodeId,
+    point: Point,
+) -> Option<PartHit> {
+    let (b, origin) = control_box(tree, offsets, control)?;
+    let rect = b.border_rect.translate(origin);
+    let origin = Point::new(rect.x, rect.y);
+    let at = Point::new(point.x - origin.x, point.y - origin.y);
+    b.children.iter().rev().find_map(|child| {
+        let Fragment::Box(child) = child else {
+            return None;
+        };
+        let rect = child.border_rect;
+        if !rect.contains(at) {
+            return None;
+        }
+        if let BoxContent::Part(part) = child.content {
+            let style = &child.style;
+            if style.visibility != Visibility::Visible || !style.receives_pointer_events() {
+                return None;
+            }
+            return Some(PartHit::Part(part, rect.translate(origin)));
+        }
+        // The area of the parts of a date.
+        let at = Point::new(at.x - rect.x, at.y - rect.y);
+        let has = |piece: &Fragment| match piece {
+            Fragment::Box(piece) => piece.border_rect.contains(at),
+            Fragment::Text(_) => false,
+        };
+        child.children.iter().position(has).map(PartHit::Piece)
+    })
 }
 
 /// The offset in the shown text of form control `control` nearest to

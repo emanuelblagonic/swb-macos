@@ -76,14 +76,17 @@ pub(crate) fn native_look(
                 // The computed background stays `Field`.
                 rounded(&mut items, DISABLED_FILL, style, rect, FIELD_RADIUS);
             }
-            ControlKind::TextField { .. } | ControlKind::TextArea { .. } | ControlKind::Select => {
+            ControlKind::TextField { .. }
+            | ControlKind::TextArea { .. }
+            | ControlKind::Select
+            | ControlKind::Date => {
                 if MAC {
                     rounded(&mut items, background(style), style, rect, FIELD_RADIUS);
                 } else {
                     field(&mut items, style, rect);
                 }
             }
-            ControlKind::Button | ControlKind::ButtonElement => {
+            ControlKind::Button | ControlKind::ButtonElement | ControlKind::Color(_) => {
                 rounded(&mut items, background(style), style, rect, RADIUS);
             }
             ControlKind::Checkbox => checkbox(&mut items, control, accent(style), rect),

@@ -172,6 +172,10 @@ enum UserEvent {
     /// Another application opens this URL.
     #[cfg(target_os = "macos")]
     OpenUrl(String),
+    /// The user did something in the panel for the request with this number, for a date or a
+    /// color.
+    #[cfg(target_os = "macos")]
+    Picked(u32, swb_macos::Pick),
     /// The thread of the download with this number says something.
     Download(u32, downloads::News),
 }
@@ -333,6 +337,10 @@ struct App {
     quit: bool,
     #[cfg(target_os = "macos")]
     native: Option<mac::Native>,
+    /// The tab whose page has a panel for a date or a color open, and the number of the
+    /// page's request.
+    #[cfg(target_os = "macos")]
+    picking: Option<(u32, u32)>,
     start_url: Option<Url>,
     gfx: Option<Gfx>,
     toolbar: Toolbar,
@@ -504,6 +512,8 @@ impl App {
             quit: false,
             #[cfg(target_os = "macos")]
             native: None,
+            #[cfg(target_os = "macos")]
+            picking: None,
             start_url,
             gfx: None,
             toolbar: Toolbar::default(),
@@ -1283,6 +1293,11 @@ impl App {
                 self.say_files_too_large();
             }
             News::Choice(request) if active => self.show_choices(&request),
+            #[cfg(target_os = "macos")]
+            News::Picker(request) if active => match request {
+                Some(request) => self.show_picker(id, &request),
+                None => self.close_picker(),
+            },
             News::Close => {
                 if let Some(index) = self.tabs.index_of(id) {
                     self.close_by_script(index);
@@ -1311,7 +1326,11 @@ impl App {
             News::Selected(text) => self.copy(text, true),
             News::Find(selected) if active => self.find_answer(selected.as_deref()),
             News::Found { text, found } if active => self.note_found(&text, found),
-            News::Windows(_) | News::Choice(_) | News::Find(_) | News::Found { .. } => {}
+            News::Windows(_)
+            | News::Choice(_)
+            | News::Picker(_)
+            | News::Find(_)
+            | News::Found { .. } => {}
             News::ContextMenu(menu) => {
                 #[cfg(target_os = "macos")]
                 if active && std::mem::take(&mut self.menu_wanted) {
@@ -1346,7 +1365,12 @@ impl App {
         {
             return;
         }
-        let focused = self.window_focused && !self.toolbar.has_focus();
+        // A panel for a date or a color belongs to the page.
+        #[cfg(target_os = "macos")]
+        let panel = self.picking.is_some();
+        #[cfg(not(target_os = "macos"))]
+        let panel = false;
+        let focused = (self.window_focused || panel) && !self.toolbar.has_focus();
         if focused != self.page_focus_sent {
             self.page_focus_sent = focused;
             self.page.set_window_focus(focused);
@@ -2109,6 +2133,8 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Menu(id) => self.run_menu(event_loop, id),
             #[cfg(target_os = "macos")]
             UserEvent::OpenUrl(url) => self.open_from_outside(&url),
+            #[cfg(target_os = "macos")]
+            UserEvent::Picked(request, pick) => self.picked(request, pick),
         }
         self.process_automation(event_loop);
         // The frame decision comes at the end of the batch (`about_to_wait`).

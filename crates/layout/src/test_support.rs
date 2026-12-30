@@ -243,6 +243,8 @@ impl FormControls for TestControls<'_> {
             scroll: Point::default(),
             checked: e.has_attr("checked"),
             disabled: e.has_attr("disabled"),
+            spin: false,
+            date: None,
         })
     }
 }

@@ -489,6 +489,7 @@ fn out_of_flow_boxes(root: &IndependentBox) -> HashMap<usize, &IndependentBox> {
                             stack.extend(items.iter().map(Item::Box));
                         }
                         crate::control::ControlContents::None
+                        | crate::control::ControlContents::Date { .. }
                         | crate::control::ControlContents::Text { .. } => {}
                     },
                     IndependentContents::Replaced(_) => {}

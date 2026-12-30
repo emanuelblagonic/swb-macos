@@ -6,12 +6,12 @@
 //! The css crate does not know which properties and values are supported,
 //! so [`SupportsCondition::evaluate`] asks the caller about each
 //! declaration. `selector()` is evaluated here: a selector is supported if
-//! it parses. `<general-enclosed>` (including `font-tech()` and
+//! it parses and has no unknown `::-webkit-` pseudo-element. `<general-enclosed>` (including `font-tech()` and
 //! `font-format()`) evaluates to false.
 
 use crate::cursor::{ParseError, Parser};
 use crate::parser::parse_declaration_from_values;
-use crate::selector::SelectorList;
+use crate::selector::{PseudoElement, Selector, SelectorList};
 use crate::stylesheet::Declaration;
 use crate::values::{BlockKind, ComponentValue};
 
@@ -26,7 +26,7 @@ pub enum SupportsCondition {
     Or(Vec<SupportsCondition>),
     /// `(property: value)`.
     Declaration(Declaration),
-    /// `selector(...)`: true if the selector parses.
+    /// `selector(...)`: true if the selector is supported.
     Selector(bool),
     /// `<general-enclosed>`: always false.
     Unknown,
@@ -100,7 +100,8 @@ fn parse_in_parens(p: &mut Parser<'_>) -> Result<SupportsCondition, ParseError> 
     } else if let Some(f) = value.as_function() {
         if f.name.eq_ignore_ascii_case("selector") {
             let list = SelectorList::parse(&f.arguments);
-            SupportsCondition::Selector(list.is_ok_and(|l| l.len() == 1))
+            let known = |s: &Selector| s.pseudo_element() != Some(PseudoElement::Vendor);
+            SupportsCondition::Selector(list.is_ok_and(|l| l.len() == 1 && l.iter().all(known)))
         } else {
             SupportsCondition::Unknown
         }
@@ -173,6 +174,7 @@ mod tests {
             ("selector(a > b)", Some(true)),
             ("selector(:has(a))", Some(true)),
             ("selector(::-webkit-scrollbar)", Some(false)),
+            ("selector(::-webkit-inner-spin-button)", Some(true)),
             ("selector(a, b)", Some(false)),
             ("not selector(:focus-visible)", Some(false)),
             ("font-tech(color-COLRv1)", Some(false)),

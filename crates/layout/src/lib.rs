@@ -90,7 +90,8 @@ use swb_text::FontContext;
 pub use box_tree::transform_text;
 pub use columns::{Fragmentation, Slice, SlicePiece};
 pub use control::{
-    Control, ControlKind, FormControls, MAX_SELECT_OPTIONS, MeterLevel, NoFormControls,
+    Control, ControlKind, ControlPart, DateField, DatePiece, FormControls, MAX_SELECT_OPTIONS,
+    MeterLevel, NoFormControls,
 };
 pub use fonts::font_unit_ratios;
 pub use fragment::{

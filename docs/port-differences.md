@@ -106,7 +106,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 |---|---|---|---|---|
 | Multi-column layout | All | 6dba543a | 0177 | No `box-decoration-break: clone`; no page of the hostile set has columns; scores of page fixtures with columns not measured |
 | `accent-color` | Parsed: all. Drawn: macOS (`engine/src/forms/bars.rs:14`) | 88484747 | none | |
-| Gradients, patterns, `<mask>` and text in `<clipPath>` of inline SVG; `clip-path: url(#id)` and `mask: url(#id)` on boxes of HTML; `stop-color`, `stop-opacity`, `mask-type` as computed properties | All | this commit | 0194 | No `<image>` in patterns, no `color-interpolation`, no `overflow` of patterns |
+| Gradients, patterns, `<mask>` and text in `<clipPath>` of inline SVG; `clip-path: url(#id)` and `mask: url(#id)` on boxes of HTML; `stop-color`, `stop-opacity`, `mask-type` as computed properties | All | 5da47add | 0194 | No `<image>` in patterns, no `color-interpolation`, no `overflow` of patterns |
 | Sliders, `<progress>`, `<meter>` as in Chrome; round fields | macOS (`bars::ON`, `paint/src/control.rs:43`, `ua-macos.css`) | 88484747 | none | Parts cannot be styled |
 
 ### DOM and web APIs
@@ -118,6 +118,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | Style sheets of `@import`, with `CSSImportRule.styleSheet`; `load` and `error` events of `<style>` elements | All | 657cfd24 | 0193 | No `scope()`; at most 32 levels and 96 MB of rules a document |
 | `alert`, `confirm`, `prompt` ask the user | macOS window (`Page::set_dialogs`) | 88484747 | none | Stops all tabs. Linux dismisses them as before |
 | List of a `<select>`, `showPicker()` | Interface all, window macOS | 36a3c7df | none | |
+| Number, date, time, month, week and color fields: arrows, entry by parts, calendar, clock and color panel; `::-webkit-inner-spin-button`, `::-webkit-calendar-picker-indicator`, `::-webkit-color-swatch` and its wrapper | macOS (`swb_style::FIELD_PARTS`) | this commit | 0195 | English texts; no `::-webkit-datetime-edit-…`; a number chooses the month |
 | `<input type=file>`, `FileList` | Interface all, window macOS | 36a3c7df | none | 64 MB a file, 256 MB a page; no drop, no `webkitdirectory` |
 | `window.hidden` events of background tabs | Engine all, used by the macOS window | 34845d1f | 0163 | |
 
@@ -227,6 +228,12 @@ globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among the
   element. Percentages in a `<clipPath>` refer to its own `<svg>` (ADR 0194).
 - A shape of inline SVG or a `clip-path: path()` with points more than 1e7 px away is clipped before it is drawn. Before, points
   beyond about 5e8 px stopped the page, and sometimes the browser (`paint/src/raster/far.rs`).
+- A selector with an unknown `::-webkit-…` pseudo-element is valid and matches nothing (`css/src/selector/`, ADR 0195). Before, it
+  made the whole rule invalid, also for the other selectors of its list; `selectorText` shows it.
+  `CSS.supports('selector(::-webkit-inner-spin-button)')` is true, and `::-webkit-input-placeholder` is another name of
+  `::placeholder`.
+- `Page::caret_area` counts the place of the text field in its parent. Before, the window of an input method was too far up and to
+  the left for a field that does not begin at the corner of its parent.
 - `rel=preload` makes requests that did not exist before.
 - `background-origin: content-box`; transition hints of linear gradients (ignored before) and radial ones (new curve).
 - `font-kerning: none` turns the kerning of a font off; before, it had no effect.

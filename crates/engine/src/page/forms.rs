@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use swb_dom::{ClickRole, ClickTarget, Document, LabelMemo, NodeId, local_name, ns};
 use swb_layout::{FragmentRef, Point};
-use swb_style::{PseudoKind, is_actually_disabled};
+use swb_style::{FIELD_PARTS, PseudoKind, is_actually_disabled};
 
 use super::{Page, mac_keys};
 use crate::document::LinkDownload;
@@ -217,9 +217,9 @@ impl Page {
 
     /// The focused text control, if it can be edited.
     pub(super) fn editable_focus(&self) -> Option<NodeId> {
-        let node = self.focused_element().filter(|&n| !self.is_slider(n))?;
+        let node = self.focused_element()?;
         let e = self.document()?.element(node)?;
-        self.forms()?.get(node)?.is_editable(e).then_some(node)
+        self.forms()?.get(node)?.takes_typing(e).then_some(node)
     }
 
     /// Called when the focus moved from `old` to the current focus. A text
@@ -256,6 +256,12 @@ impl Page {
             doc.forms.value_mut().reveal_focus = true;
             doc.invalidate_layout();
         }
+        if let Some(old) = old.filter(|&o| Some(o) != new && self.is_date(o)) {
+            self.leave_date(old);
+        }
+        if let Some(new) = new.filter(|&n| Some(n) != old && self.is_date(n)) {
+            self.enter_date(new, false);
+        }
         involves_control
     }
 
@@ -270,13 +276,20 @@ impl Page {
         }
     }
 
+    /// Tab gave the control `node` the focus, or Shift+Tab (`backward`).
+    pub(super) fn tabbed_into(&mut self, node: NodeId, backward: bool) {
+        self.select_field_text(node);
+        if backward && self.is_date(node) {
+            self.enter_date(node, true);
+        }
+    }
+
     /// Keyboard focus selects the whole text of a text field (not of a
     /// text area), as in Chromium.
     pub(super) fn select_field_text(&mut self, node: NodeId) {
-        if !self.is_slider(node)
-            && let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node))
-            && let ControlType::Input(t) = state.ty
-            && t.is_text()
+        if let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node))
+            && state.ty != ControlType::TextArea
+            && state.ty.has_caret()
         {
             state.edit.select_all();
             self.invalidate_layout();
@@ -420,6 +433,7 @@ impl Page {
         match self.control_type(n) {
             Some(_) if self.is_disabled(n) => ClickRole::Blocked,
             Some(ControlType::Input(InputType::File)) => ClickRole::Toggle,
+            Some(ControlType::Input(InputType::Color)) if FIELD_PARTS => ClickRole::Toggle,
             Some(ControlType::Input(InputType::Color)) => ClickRole::Blocked,
             Some(t) if t.is_checkable() => ClickRole::Toggle,
             Some(t) if self.acts_as_button(n, t) => ClickRole::Button,
@@ -639,6 +653,7 @@ impl Page {
                 changed
             }
             ControlType::Input(InputType::File) => self.ask_files(self.active_frame, node),
+            ControlType::Input(InputType::Color) => self.ask_picker(node),
             t if t.is_submit_button() => owner
                 .is_some_and(|form| self.submit_form(form, Submitter::Button { node, coordinate })),
             ControlType::Input(InputType::Reset) | ControlType::Button(ButtonType::Reset) => {
@@ -661,6 +676,12 @@ impl Page {
     pub(super) fn control_key(&mut self, key: &Key, modifiers: Modifiers) -> Option<bool> {
         let node = self.focused_element()?;
         let ty = self.control_type(node)?;
+        if self.is_date(node) {
+            return self.date_key(node, key, modifiers);
+        }
+        if ty == ControlType::Input(InputType::Number) && self.number_key(node, key, modifiers) {
+            return Some(true);
+        }
         let translated;
         let (key, modifiers) = if mac_keys::ON && ty.is_text() {
             translated = mac_keys::editing_key(key, modifiers);
@@ -671,10 +692,11 @@ impl Page {
         if modifiers.alt {
             return None;
         }
-        let button = ty.is_button() || ty == ControlType::Input(InputType::File);
+        let opens = matches!(ty, ControlType::Input(InputType::File | InputType::Color));
+        let button = ty.is_button() || opens;
         match ty {
             _ if self.is_slider(node) => return self.slider_key(node, key, modifiers),
-            t if t.is_text() => return self.text_key(node, t, key, modifiers),
+            t if t.has_caret() => return self.text_key(node, t, key, modifiers),
             ControlType::Select if self.choice_key(node, key, modifiers) => return Some(true),
             ControlType::Select => return self.select_key(node, key, modifiers),
             ControlType::Input(InputType::Radio)

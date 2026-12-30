@@ -38,6 +38,7 @@ use swb_style::{
     copy_inherited_paint_properties, copy_paint_properties,
 };
 
+use crate::control::ControlKind;
 use crate::fragment::{
     BoxContent, BoxFragment, CellPaint, Fragment, FragmentTree, PartBackground, TextFragment,
 };
@@ -66,6 +67,9 @@ struct Parent {
     /// The parent is a form control: its text holds a style derived from
     /// the control's.
     control: bool,
+    /// The parent is a text field: the anonymous box in it that clips the text
+    /// of a number holds such text too.
+    text_field: bool,
     /// The parent is an anonymous or a generated box: its own style object
     /// belongs to it alone, so the text that holds it follows it.
     own_style: bool,
@@ -229,11 +233,17 @@ impl<'a> Refresh<'a> {
             if let BoxContent::Control(control) = &mut copy.content {
                 control.native = crate::control::has_native_look(control.kind, &new);
             }
+            let text_field = matches!(
+                &b.content,
+                BoxContent::Control(c) if matches!(c.kind, ControlKind::TextField { .. })
+            );
+            let in_field = b.node.is_none() && parent.is_some_and(|p| p.text_field);
             Parent {
                 old: Arc::clone(old),
                 new,
                 inherited,
-                control: matches!(b.content, BoxContent::Control(_)),
+                control: in_field || matches!(b.content, BoxContent::Control(_)),
+                text_field,
                 own_style: b.node.is_none() || b.pseudo.is_some(),
             }
         });

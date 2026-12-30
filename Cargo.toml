@@ -172,10 +172,10 @@ winit = "0.30"
 # macOS only (ADR 0162): the bindings of Apple's frameworks that winit,
 # softbuffer and arboard use too, MIT or Zlib/Apache-2.0/MIT.
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSText", "NSTextField", "NSTextInputContext", "NSTextView", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSColor", "NSColorPanel", "NSColorSpace", "NSControl", "NSDatePicker", "NSDatePickerCell", "NSEvent", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPopover", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSText", "NSTextField", "NSTextInputContext", "NSTextView", "NSView", "NSViewController", "NSWindow", "objc2-core-foundation"] }
 objc2-core-foundation = "0.3"
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "objc2", "CGColorSpace", "CGError", "CGRemoteOperation", "libc"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSObject", "NSString", "NSThread", "NSURL", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSCalendar", "NSDate", "NSDateFormatter", "NSDictionary", "NSEnumerator", "NSError", "NSFormatter", "NSGeometry", "NSLocale", "NSNotification", "NSObject", "NSString", "NSThread", "NSTimeZone", "NSURL", "objc2-core-foundation"] }
 objc2-io-surface = { version = "0.3", default-features = false, features = ["std", "IOSurfaceRef", "IOSurfaceTypes", "libc", "objc2", "objc2-core-foundation"] }
 # The compositor of the window (ADR 0187).
 objc2-metal = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDevice", "MTLDrawable", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLTexture", "MTLTypes"] }

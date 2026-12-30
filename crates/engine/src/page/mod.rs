@@ -41,6 +41,7 @@ mod completions;
 mod downloads;
 mod editing;
 mod events;
+mod fields;
 mod files;
 mod find;
 mod forms;
@@ -59,6 +60,7 @@ mod loading;
 mod mac_keys;
 mod media;
 mod new_window;
+mod pickers;
 mod pipeline;
 mod pointer_lock;
 mod popovers;
@@ -95,6 +97,7 @@ pub use editing::{ClipboardContents, SystemClipboard};
 pub use find::{FindStep, Found};
 pub(crate) use frames::clamp_viewport;
 pub use new_window::NewWindow;
+pub use pickers::{DatePicker, Picked, PickerKind, PickerRequest};
 pub use pipeline::{
     MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, ScreenshotError, ViewportError,
     check_scale, check_viewport_size, device_size,
@@ -552,6 +555,10 @@ pub struct Page {
     downloads: downloads::Downloads,
     file_chooser: files::FileChooser,
     choices: choices::Choices,
+    /// The panels for dates and colors (`pickers.rs`).
+    pickers: pickers::Pickers,
+    /// The press on an arrow of a number field (`fields.rs`).
+    spin: Option<fields::SpinPress>,
     /// A listener canceled the `contextmenu` event of the last press of the
     /// secondary button, in any document.
     menu_canceled: bool,
@@ -670,6 +677,8 @@ impl Page {
             downloads: downloads::Downloads::default(),
             file_chooser: files::FileChooser::default(),
             choices: choices::Choices::default(),
+            pickers: pickers::Pickers::default(),
+            spin: None,
             menu_canceled: false,
             frame_user_activated: false,
             exchange: None,

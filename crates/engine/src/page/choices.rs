@@ -94,21 +94,34 @@ impl Page {
     /// [`Page::give_choice`].
     pub fn take_choice_request(&mut self) -> Option<ChoiceRequest> {
         let (frame, client, node) = self.choices.asked.take()?;
+        let rect = self.control_rect(frame, client, node)?;
+        let items = self.in_frame(frame, |page| Some(items(page.doc.as_deref()?, node)))??;
+        if items.is_empty() {
+            return None;
+        }
+        self.choices.shown = Some((frame, client, node));
+        Some(ChoiceRequest { rect, items })
+    }
+
+    /// Where the control `node` of the document of `client` in `frame` is, in the viewport
+    /// of the page. `None` if that document is gone.
+    pub(super) fn control_rect(
+        &mut self,
+        frame: FrameId,
+        client: ClientId,
+        node: NodeId,
+    ) -> Option<Rect> {
         let origin = self.frame_origin(frame)?;
-        let request = self.in_frame(frame, |page| {
+        self.in_frame(frame, |page| {
+            page.doc.as_deref().filter(|doc| doc.client == client)?;
             let rect = page.element_box(node)?;
             let scroll = page.scroll_position();
-            let doc = page.doc.as_deref().filter(|doc| doc.client == client)?;
-            let items = items(doc, node);
-            let rect = Rect {
+            Some(Rect {
                 x: origin.x + rect.x - scroll.x,
                 y: origin.y + rect.y - scroll.y,
                 ..rect
-            };
-            (!items.is_empty()).then_some(ChoiceRequest { rect, items })
-        })??;
-        self.choices.shown = Some((frame, client, node));
-        Some(request)
+            })
+        })?
     }
 
     /// The user chose the option `index` of the list, or closed it (`None`).

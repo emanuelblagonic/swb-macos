@@ -568,6 +568,20 @@ pub trait Highlights {
     fn composed(&self, _node: NodeId) -> Option<(u32, u32)> {
         None
     }
+
+    /// What the pointer does with the arrows of number field `node`.
+    fn spin(&self, _node: NodeId) -> Option<SpinState> {
+        None
+    }
+}
+
+/// The arrow of a number field that the pointer is over or presses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpinState {
+    /// True for the upper arrow.
+    pub up: bool,
+    /// True while the pointer presses it.
+    pub pressed: bool,
 }
 
 /// No selection.

@@ -749,6 +749,12 @@ rasterization.
   `Page::give_choice` (`page/choices.rs`), `Page::take_file_request` and
   `Page::give_files` (`page/files.rs`). `forms/files.rs` reads the files and holds
   them for the document. A front end that does not turn the requests on gets none.
+- Number, date and color fields have parts on macOS (ADR 0195). `swb-style` gives the
+  parts their styles (`element_kinds.rs`), `swb-layout` their boxes
+  (`control/parts.rs`), `swb-paint` their look (`control_parts.rs`). `forms/dates.rs`
+  holds what the user entered in a date, `page/fields.rs` has the keys and presses. The
+  calendar and the color panel are in `crates/macos/src/picker.rs`; the page asks
+  with `Page::take_picker_request` and gets `Page::give_picked` (`page/pickers.rs`).
 - The automation server accepts connections on its own thread and runs one
   thread per connection. Each request goes to the page thread through a
   channel and wakes it (the GUI through its event loop proxy, which gives a

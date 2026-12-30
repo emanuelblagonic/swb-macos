@@ -43,7 +43,7 @@ impl Page {
     /// A script shows the picker of the control `node` of `frame`.
     pub(super) fn show_picker(&mut self, frame: FrameId, node: NodeId) {
         if !self.ask_files(frame, node) {
-            self.in_frame(frame, |page| page.ask_choice(node));
+            self.in_frame(frame, |page| page.ask_choice(node) || page.ask_picker(node));
         }
     }
 

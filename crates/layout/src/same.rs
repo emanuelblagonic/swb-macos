@@ -23,13 +23,13 @@ use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use swb_dom::NodeId;
-use swb_style::{AspectRatio, PseudoKind};
+use swb_style::{AspectRatio, ComputedStyle, PseudoKind};
 
 use crate::box_tree::{
     BlockContainer, BlockInInline, BlockLevelBox, BoxBase, BoxTree, IndependentBox,
     IndependentContents, InlineFormattingContext, InlineItem, Marker, Replaced,
 };
-use crate::control::{ControlBox, ControlContents};
+use crate::control::{ControlBox, ControlContents, DateCell};
 use crate::svg::SameClips;
 
 /// The kind of a box, its element (of an anonymous box, the first element or
@@ -303,6 +303,7 @@ impl ControlContents {
         match self {
             ControlContents::None => {}
             ControlContents::Text { ifc, .. } => ids.push(ifc.id),
+            ControlContents::Date { cells, .. } => ids.extend(cells.iter().map(|c| c.ifc.id)),
             ControlContents::Flow(container) => container_ids(container, ids),
             ControlContents::Flex(items) | ControlContents::Grid(items) => {
                 for item in items {
@@ -545,7 +546,11 @@ fn same_replaced(
 
 /// Compares two form controls.
 fn control(new: &mut ControlBox, old: &ControlBox, m: &mut Matcher) -> bool {
-    let ControlBox { control, contents } = new;
+    let ControlBox {
+        control,
+        contents,
+        parts,
+    } = new;
     let inside = match (contents, &old.contents) {
         (ControlContents::None, ControlContents::None) => true,
         (
@@ -555,11 +560,27 @@ fn control(new: &mut ControlBox, old: &ControlBox, m: &mut Matcher) -> bool {
                 style: old_style,
             },
         ) => {
-            // The text has the style of the control's text, an object of its
-            // own.
-            let same_style = Arc::ptr_eq(style, old_style) || **style == **old_style;
-            let same = same_style && same_control_text(ifc, old_ifc);
+            let same = same_made_style(style, old_style) && same_control_text(ifc, old_ifc);
             m.number(&mut ifc.id, old_ifc.id, same);
+            same
+        }
+        (
+            ControlContents::Date { cells, area },
+            ControlContents::Date {
+                cells: old_cells,
+                area: old_area,
+            },
+        ) => {
+            let mut same = cells.len() == old_cells.len() && same_made_style(area, old_area);
+            for (new, old) in cells.iter_mut().zip(old_cells) {
+                let DateCell { ifc, style } = new;
+                let same_cell =
+                    same_made_style(style, &old.style) && same_control_text(ifc, &old.ifc);
+                m.number(&mut ifc.id, old.ifc.id, same_cell);
+                same &= same_cell;
+            }
+            let rest = old_cells.iter().skip(cells.len());
+            m.gone.extend(rest.map(|cell| cell.ifc.id));
             same
         }
         (ControlContents::Flow(new), ControlContents::Flow(old)) => m.container(new, old),
@@ -570,7 +591,12 @@ fn control(new: &mut ControlBox, old: &ControlBox, m: &mut Matcher) -> bool {
             false
         }
     };
-    inside && *control == old.control
+    inside && *control == old.control && parts.same(&old.parts)
+}
+
+/// Compares the styles of the text of two controls: each is an object of its own.
+fn same_made_style(new: &Arc<ComputedStyle>, old: &Arc<ComputedStyle>) -> bool {
+    Arc::ptr_eq(new, old) || **new == **old
 }
 
 /// Compares the generated text of two controls: text items and line breaks

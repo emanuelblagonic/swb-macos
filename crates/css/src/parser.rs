@@ -1590,9 +1590,12 @@ mod tests {
     #[test]
     fn invalid_selector_drops_rule() {
         let rules =
-            style_rules("a, ::-webkit-scrollbar { x: y } b { x: y } c:-moz-focusring { x: y }");
+            style_rules("a, ::-moz-progress-bar { x: y } b { x: y } c:-moz-focusring { x: y }");
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].selectors.to_string(), "b");
+        // A `::-webkit-` pseudo-element is valid (Selectors 4, "Compatibility").
+        let rules = style_rules("a, ::-webkit-scrollbar { x: y }");
+        assert_eq!(rules.len(), 1);
     }
 
     #[test]

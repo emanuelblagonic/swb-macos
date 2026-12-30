@@ -485,10 +485,25 @@ pub enum PseudoElement {
     SpellingError,
     /// `::grammar-error`.
     GrammarError,
+    /// `::-webkit-input-placeholder`: another name of `::placeholder`.
+    InputPlaceholder,
+    /// `::-webkit-inner-spin-button`: the arrows of a number field.
+    SpinButton,
+    /// `::-webkit-calendar-picker-indicator`: the icon of a date or time field.
+    PickerIndicator,
+    /// `::-webkit-color-swatch-wrapper`: the box around the color of a color field.
+    SwatchWrapper,
+    /// `::-webkit-color-swatch`: the color of a color field.
+    Swatch,
+    /// Another `::-webkit-` pseudo-element, or one with pseudo-classes after it. Such
+    /// a selector is valid and matches nothing
+    /// (<https://www.w3.org/TR/selectors-4/#compat>); its name is a component
+    /// ([`Component::VendorPseudo`]).
+    Vendor,
 }
 
 impl PseudoElement {
-    const ALL: [(&'static str, PseudoElement); 12] = [
+    const ALL: [(&'static str, PseudoElement); 17] = [
         ("before", PseudoElement::Before),
         ("after", PseudoElement::After),
         ("marker", PseudoElement::Marker),
@@ -501,6 +516,14 @@ impl PseudoElement {
         ("target-text", PseudoElement::TargetText),
         ("spelling-error", PseudoElement::SpellingError),
         ("grammar-error", PseudoElement::GrammarError),
+        ("-webkit-input-placeholder", PseudoElement::InputPlaceholder),
+        ("-webkit-inner-spin-button", PseudoElement::SpinButton),
+        (
+            "-webkit-calendar-picker-indicator",
+            PseudoElement::PickerIndicator,
+        ),
+        ("-webkit-color-swatch-wrapper", PseudoElement::SwatchWrapper),
+        ("-webkit-color-swatch", PseudoElement::Swatch),
     ];
 
     /// Looks up a pseudo-element by name (without `::`), ASCII
@@ -512,12 +535,17 @@ impl PseudoElement {
             .map(|&(_, pe)| pe)
     }
 
-    /// The name, without `::`.
+    /// The name, without `::`; empty for [`PseudoElement::Vendor`].
     pub fn name(self) -> &'static str {
         Self::ALL
             .iter()
             .find(|&&(_, pe)| pe == self)
             .map_or("", |&(n, _)| n)
+    }
+
+    /// True for the pseudo-elements that start with `-webkit-`.
+    pub(crate) fn is_vendor(self) -> bool {
+        self == PseudoElement::Vendor || self.name().starts_with(VENDOR_PREFIX)
     }
 
     /// True for the pseudo-elements that also have a legacy single-colon
@@ -533,6 +561,9 @@ impl PseudoElement {
     }
 }
 
+/// The start of the names of vendor pseudo-elements.
+pub(crate) const VENDOR_PREFIX: &str = "-webkit-";
+
 /// One part of a selector.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Component {
@@ -546,6 +577,9 @@ pub(crate) enum Component {
     Class(Box<str>),
     Attribute(Box<AttributeSelector>),
     PseudoClass(PseudoClass),
+    /// A `::-webkit-` pseudo-element that matches nothing, in lowercase
+    /// ([`PseudoElement::Vendor`]).
+    VendorPseudo(Box<str>),
 }
 
 /// A type selector's name.

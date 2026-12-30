@@ -203,6 +203,7 @@ pub(super) fn is_solid(b: &BoxFragment) -> bool {
             | BoxContent::Svg(_)
             | BoxContent::Frame(_)
             | BoxContent::Control(_)
+            | BoxContent::Part(_)
     ) || crate::scroll::is_scroll_container(&b.style)
         || b.style.has_size_containment()
 }

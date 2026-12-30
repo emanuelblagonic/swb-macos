@@ -94,7 +94,7 @@ pub use dom_changes::DomChanges;
 pub use element::{
     CONTROL_STATES, DisabledElements, ElementStates, is_actually_disabled, query_selector_all,
 };
-pub use element_kinds::is_replaced_element;
+pub use element_kinds::{FIELD_PARTS, is_replaced_element};
 pub use font_face::{
     FontDisplay, FontFace, FontFaceSource, FontFaceStyle, family_name_text, font_display_name,
     unicode_range_text,

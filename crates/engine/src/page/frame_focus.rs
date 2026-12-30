@@ -377,13 +377,13 @@ impl Page {
                         .filter(|&c| self.doc_of(c).is_some());
                     match child {
                         Some(child) => (frame, start) = (child, TabStart::Edge),
-                        None => return self.finish_tab(frame, Some(node)),
+                        None => return self.finish_tab(frame, Some(node), backward),
                     }
                 }
                 // A frame that was entered and has no focusable element is
                 // a stop of its own.
                 TabStep::End if matches!(start, TabStart::Edge) => {
-                    return self.finish_tab(frame, None);
+                    return self.finish_tab(frame, None, backward);
                 }
                 TabStep::End => {
                     let up = self
@@ -395,7 +395,7 @@ impl Page {
                             (frame, start) = (parent, TabStart::After(container));
                         }
                         // The page's own document: the focus leaves the page.
-                        None => return self.finish_tab(FrameId::TOP, None),
+                        None => return self.finish_tab(FrameId::TOP, None, backward),
                     }
                 }
             }
@@ -428,7 +428,7 @@ impl Page {
     /// Focuses `node` of the document of `frame` for a Tab (`None`: the
     /// frame itself, or, for the page's own document, nothing: the focus
     /// leaves the page).
-    fn finish_tab(&mut self, frame: FrameId, node: Option<NodeId>) -> bool {
+    fn finish_tab(&mut self, frame: FrameId, node: Option<NodeId>, backward: bool) -> bool {
         if frame == FrameId::TOP {
             let leaving = node.is_none()
                 && (self.focused_element().is_some() || self.input.focus_frame.is_some());
@@ -438,7 +438,7 @@ impl Page {
                 self.blur_window();
             }
             if let Some(node) = node {
-                self.select_field_text(node);
+                self.tabbed_into(node, backward);
             }
             return true;
         }
@@ -446,7 +446,7 @@ impl Page {
         self.in_frame(frame, |p| {
             p.focus(node, true);
             if let Some(node) = node {
-                p.select_field_text(node);
+                p.tabbed_into(node, backward);
             }
         });
         self.scroll_frame_into_view(frame);

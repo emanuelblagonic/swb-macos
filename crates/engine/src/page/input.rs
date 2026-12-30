@@ -446,7 +446,9 @@ impl Page {
                 .and_then(|h| self.element_of(h.node))
                 .or_else(|| self.root_element());
             changed |= self.update_states(|s| s.hover = hover);
-            changed |= self.controls_pointer(hit.as_ref().map(|h| h.node), pointer);
+            let node = hit.as_ref().map(|h| h.node);
+            changed |= self.controls_pointer(node, pointer);
+            changed |= self.point_at_arrow(node, pointer);
         }
         // After the restyle: a `:hover` rule can change the cursor.
         self.input.cursor = self.cursor_for(hit.as_ref());
@@ -467,6 +469,7 @@ impl Page {
         let mut changed = self.input.hovered_link.take().is_some();
         changed |= self.clear_frame_hover();
         changed |= self.controls_leave();
+        changed |= self.point_at_arrow(None, Point::default());
         changed | self.update_states(|s| s.hover = None)
     }
 
@@ -568,10 +571,13 @@ impl Page {
         self.input.last_press = hit.as_ref().map(|h| h.node);
         // A text control gets the caret; the page selection goes away.
         let slider = focus.filter(|&n| self.is_slider(n));
-        let control = focus.filter(|&n| slider.is_none() && self.is_text_control(n));
+        // A press on an arrow of a number leaves its caret.
+        let arrow = focus.and_then(|n| Some((n, self.arrow_at(n, point)?)));
+        let parts = arrow.is_some() || focus.is_some_and(|n| self.lacks_caret(n));
+        let control = focus.filter(|&n| !parts && self.is_text_control(n));
         let (selection, anchor) = match control {
             Some(_) => (None, None),
-            None if !allowed || slider.is_some() => (None, None),
+            None if !allowed || parts => (None, None),
             None => self.press_selection(point, modifiers, click_count),
         };
         // The offset in the text as shown before the focus changes (which
@@ -633,7 +639,11 @@ impl Page {
         if allowed && let Some(slider) = slider {
             self.press_slider(slider, point);
         }
+        if let Some((node, up)) = arrow {
+            self.press_arrow(node, up);
+        }
         if let Some(focus) = focus {
+            self.press_date(focus, point);
             self.ask_choice(focus);
         }
         let made = self.selection_made();
@@ -751,6 +761,7 @@ impl Page {
         }
         self.input.press = None;
         self.release_slider();
+        self.release_arrow();
         self.update_states(|s| s.active = None)
     }
 
@@ -779,6 +790,7 @@ impl Page {
         }
         let press = self.input.press.take();
         self.release_slider();
+        self.release_arrow();
         let mut changed = self.update_states(|s| s.active = None) | dismissed;
         // The release of a press on a default control of a media element.
         if self.controls_up(point) {
@@ -799,6 +811,7 @@ impl Page {
         };
         if !activated && let Some(origin) = origin {
             changed |= self.controls_picture_click(origin);
+            self.click_icon(origin, point);
         }
         (changed, activated)
     }
@@ -831,6 +844,7 @@ impl Page {
         let on_control = button == MouseButton::Primary && self.controls_pressed();
         let up = self.scripted_up(point, button, dragging);
         if button == MouseButton::Primary {
+            self.release_arrow();
             self.release_slider();
         }
         changed |= generation != self.dom_generation();
@@ -842,6 +856,7 @@ impl Page {
         // unless a listener canceled the click.
         if proceed && button == MouseButton::Primary {
             changed |= self.controls_picture_click(target);
+            self.click_icon(target, point);
         }
         let mut activated = proceed && button == MouseButton::Middle && self.middle_click(target);
         if proceed && button == MouseButton::Primary {

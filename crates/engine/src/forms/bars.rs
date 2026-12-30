@@ -39,6 +39,8 @@ pub(crate) fn control(doc: &Document, node: NodeId) -> Option<Control> {
         checked: false,
         disabled: false,
         content_fit: None,
+        spin: false,
+        date: None,
     })
 }
 

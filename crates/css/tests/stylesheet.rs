@@ -158,7 +158,8 @@ fn rule_counts() {
             "style",
             "style",
             "style",
-            "style", // ::-webkit-scrollbar and the -moz- list are dropped
+            "style",
+            "style", // the -moz- list is dropped, ::-webkit-scrollbar is not
             "media",
             "media",
             "media",
@@ -173,7 +174,7 @@ fn rule_counts() {
         ]
     );
     // The `@layer base` block holds a style rule.
-    assert_eq!(style_rules(&sheet.rules).len(), 15);
+    assert_eq!(style_rules(&sheet.rules).len(), 16);
 }
 
 #[test]

@@ -446,6 +446,7 @@ impl DocumentState {
             if state.edit.text() != value {
                 state.edit.replace_text(&value);
             }
+            state.date_written(&value);
             state.dirty = true;
             // The value was not last changed by a user edit: no `tooLong`
             // or `tooShort` (HTML, the `maxlength` attribute).

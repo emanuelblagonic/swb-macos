@@ -472,6 +472,8 @@ pub struct DocumentState {
     /// The caret of editable content that [`DocumentState::display_list`]
     /// shows.
     pub(crate) display_caret: Option<crate::editing::CaretPoint>,
+    /// The arrow of a number field that the display list shows as hovered or pressed.
+    pub(crate) shown_arrow: Option<(NodeId, swb_paint::SpinState)>,
     /// The editor of editable content (ADR 0073).
     pub(crate) editor: crate::editing::Editor,
     pub(crate) stylist: Option<Stylist>,
@@ -723,6 +725,7 @@ impl DocumentState {
             display_fullscreen: false,
             display_selection: (0, None),
             display_caret: None,
+            shown_arrow: None,
             editor: crate::editing::Editor::default(),
             stylist: None,
             animations: RefCell::new(init.animations.records()),

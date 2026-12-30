@@ -4,10 +4,12 @@
 use std::rc::Rc;
 
 use swb_engine::{
-    ChoiceItem, ChoiceRequest, ChosenFile, Dialog, DialogAnswer, DialogHandler, DialogKind,
-    FileRequest, NewWindow, Url, read_files,
+    ChoiceItem, ChoiceRequest, ChosenFile, DateFormat, Dialog, DialogAnswer, DialogHandler,
+    DialogKind, FileRequest, NewWindow, Picked, PickerKind, PickerRequest, Url, read_files,
 };
-use swb_macos::{Application, Item, Line, Menu, Question, Standard};
+use swb_macos::{
+    Application, DatePanel, Item, Line, Menu, Panel, Pick, Picker, Question, Standard,
+};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::platform::macos::WindowAttributesExtMacOS;
 use winit::window::WindowAttributes;
@@ -36,6 +38,8 @@ pub(super) fn window_attributes(attributes: WindowAttributes) -> WindowAttribute
 /// The application as macOS sees it.
 pub(super) struct Native {
     app: Rc<Application>,
+    /// The panels for dates and colors.
+    picker: Picker,
     /// What the menu bar shows.
     shown: Option<MenuState>,
     /// What the items of the open context menu act on.
@@ -204,8 +208,18 @@ impl Native {
                 let _ = url.send_event(UserEvent::OpenUrl(text));
             },
         )?;
+        let picked = proxy.clone();
+        let picker = Picker::new(move |request, pick| {
+            let _ = picked.send_event(UserEvent::Picked(request, pick));
+        })?;
+        let (date, time) = swb_macos::date_patterns();
+        match DateFormat::from_patterns(&date, &time) {
+            Some(format) => swb_engine::set_date_format(format),
+            None => log::warn!("the format of dates is unknown: {date:?}"),
+        }
         Some(Native {
             app: Rc::new(app),
+            picker,
             shown: None,
             context: Context::default(),
         })
@@ -317,6 +331,66 @@ impl App {
         let at = (f64::from(x), f64::from(y));
         let width = f64::from(rect.width + CHECK_MARK);
         native.app.choose(&*gfx.window, &lines, at, width)
+    }
+
+    /// Shows the panel for a date or a color at its field in the page of the tab `id`.
+    pub(super) fn show_picker(&mut self, id: u32, request: &PickerRequest) {
+        self.end_lock();
+        // The page already counts the panel before as closed; `show` closes it.
+        self.picking = None;
+        let (Some(native), Some(gfx)) = (&self.native, &self.gfx) else {
+            return;
+        };
+        let panel = match &request.kind {
+            PickerKind::Color(color) => Panel::Color(*color),
+            PickerKind::Date(date) => Panel::Date(DatePanel {
+                day: date.day,
+                time: date.time,
+                value: date.value,
+                min: date.min,
+                max: date.max,
+            }),
+        };
+        let rect = self.page_rect_in_window(request.rect);
+        let place = [rect.x, rect.y, rect.width, rect.height].map(f64::from);
+        let request = request.id;
+        if native.picker.show(&*gfx.window, place, (request, &panel)) {
+            self.picking = Some((id, request));
+        } else {
+            self.page
+                .tell(move |h| h.page.give_picked(request, Picked::Closed));
+        }
+    }
+
+    /// Closes the panel for a date or a color.
+    pub(super) fn close_picker(&mut self) {
+        if let Some(native) = &self.native {
+            native.picker.close();
+        }
+        // Going to another tab closes the panel: its page is the one that shows.
+        let active = self.tabs.slots.active_id();
+        if let Some((_, request)) = self.picking.take().filter(|&(tab, _)| tab == active) {
+            self.page
+                .tell(move |h| h.page.give_picked(request, Picked::Closed));
+        }
+    }
+
+    /// The user did `pick` in the panel for the request `request`.
+    pub(super) fn picked(&mut self, request: u32, pick: Pick) {
+        // What comes from the panel before the open one is late.
+        if self.picking != Some((self.tabs.slots.active_id(), request)) {
+            return;
+        }
+        let picked = match pick {
+            Pick::Color(color) => Picked::Color(color),
+            Pick::Time(time) => Picked::Time(time),
+            Pick::Nothing => Picked::Nothing,
+            Pick::Closed => {
+                self.picking = None;
+                Picked::Closed
+            }
+        };
+        self.page.tell(move |h| h.page.give_picked(request, picked));
     }
 
     /// Clears the data of the browser if the user confirms it.

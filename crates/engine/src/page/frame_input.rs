@@ -481,7 +481,7 @@ impl Page {
                     .or_else(|| p.root_element());
                 let changed = p.update_states(|s| s.hover = element);
                 // The hover state of the default controls of media elements.
-                p.controls_pointer(node, point) | changed
+                p.controls_pointer(node, point) | p.point_at_arrow(node, point) | changed
             };
             changed |= self.in_frame(step.frame, hover).unwrap_or(false);
         }
@@ -509,7 +509,7 @@ impl Page {
             }
             p.input.pointer = None;
             p.input.cursor = swb_style::Cursor::Auto;
-            let left = p.controls_leave();
+            let left = p.controls_leave() | p.point_at_arrow(None, Point::default());
             p.update_states(|s| s.hover = None) | left
         })
         .unwrap_or(false)

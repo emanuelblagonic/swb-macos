@@ -76,8 +76,8 @@ pub(crate) enum Kind {
     Submit,
     Reset,
     Label,
-    /// An `input` of the type `file`: it asks the user for files.
-    File,
+    /// An `input` of the type `file`, or `color` where it has a panel: the panel asks the user.
+    Picker,
     /// The first `summary` child of a `details` element.
     Summary,
     /// A `button` or `input` of type `button`: it acts only as the invoker
@@ -146,7 +146,8 @@ fn kind_of(dom: &Document, node: NodeId) -> Option<Kind> {
             Some("submit" | "image") => Some(Kind::Submit),
             Some("reset") => Some(Kind::Reset),
             Some("button") => Some(Kind::Invoker),
-            Some("file") => Some(Kind::File),
+            Some("file") => Some(Kind::Picker),
+            Some("color") if swb_style::FIELD_PARTS => Some(Kind::Picker),
             _ => None,
         },
         "button" if e.is_command_button() => Some(Kind::Invoker),
@@ -251,7 +252,7 @@ fn role_of(
         Kind::Label if skip_labels => ClickRole::Plain,
         Kind::Label => labels.role(has_for(dom, node), || labeled_control(dom, node).is_some()),
         Kind::Summary => ClickRole::Summary,
-        Kind::Checkbox | Kind::Radio | Kind::File => ClickRole::Toggle,
+        Kind::Checkbox | Kind::Radio | Kind::Picker => ClickRole::Toggle,
         // A button without a form owner acts as an invoker only, and an
         // invoker does not stop a link (see `find_target`).
         Kind::Submit | Kind::Reset => {
@@ -416,7 +417,7 @@ pub(crate) fn after_dispatch(
                 None => Ok(()),
             }
         }
-        Kind::File => {
+        Kind::Picker => {
             if !is_disabled(rt, a.node)? {
                 engine_mut(rt)?.request_picker(a.node);
             }

@@ -1972,6 +1972,26 @@ findings to the area where they belong.
 - A change of the style of a definition takes a new layout; the paint-only path does
   not follow references.
 
+#### Number, date and color fields (macOS, ADR 0195)
+
+- The pieces of a date have no pseudo-elements (`::-webkit-datetime-edit`,
+  `::-webkit-datetime-edit-fields-wrapper`, `-day-field` and so on): rules for them are
+  valid and have no effect. `::-webkit-outer-spin-button` and `::-webkit-date-and-time-value`
+  neither.
+- `::-webkit-calendar-picker-indicator:hover` and other pseudo-classes after the four parts that
+  swb has are valid and match nothing. Chrome 159 gives the part under the pointer its style.
+- `showPicker()` on a date field with `readonly` does nothing. In Chrome it throws
+  `InvalidStateError`.
+- `color-scheme: dark` does not darken the fields, and the border of a field with a background of its
+  own has two grays in place of a dark and a light side (all text fields; seen next to Chrome 159).
+- Month names, placeholders (`mm/dd/yyyy`) and AM/PM are in English in every language.
+- `<datalist>` has no list in a number, date or color field, nor in a text field.
+- The icon of a date field is no stop of Tab. In Chrome it is, after the parts.
+- A click on a day in the calendar, with a hand and not in a test, was not tried yet; nor
+  VoiceOver in the fields.
+- On Linux the fields are text fields as before: `swb_style::FIELD_PARTS`, and the window has no
+  panels.
+
 #### Images and decoders
 
 - A failed `img` with `alt`: Chromium lays it out as an inline box with
@@ -3389,7 +3409,8 @@ findings to the area where they belong.
   control states are rebuilt (ADR 0028 "Feature 9b2 notes", bounds). (M8
   feature 9b2)
 - Forms: `readonly` blocks editing of range and color fields (shown as text
-  fields); it does not apply to them. (M2 maintenance)
+  fields); it does not apply to them. (M2 maintenance; on macOS they are
+  controls of their own, ADR 0195)
 - Forms: list boxes (`<select multiple>` or `size` > 1 look like drop-downs)
   and the popup list of a select (the keyboard changes the selection); date,
   time, color, range and file inputs (text fields or a button); image
@@ -7478,6 +7499,9 @@ findings to the area where they belong.
     `probe_net` `module_graph_probe_cases_match_chromium` again
     (`import-call-base-cors-absolute` #0; 2 of 3 alone) and `webgl.rs`
     `query_results_and_syncs_come_in_a_later_task` again (3 of 3 alone).
+  - On the Mac, 6 test programs at once beside a build in another tree (the
+    check of ADR 0195, 2026-12-30): `webgl.rs`
+    `query_results_and_syncs_come_in_a_later_task` again.
   - The hostile case `dialog-modal-over-100000-nodes` failed on its memory
     limit in the full hostile run of the M28 exit: 619 MiB over the limit of
     600 MiB. Alone it passes with 519, 523 and 543 MiB at the same commit

@@ -6,6 +6,7 @@
 //!   shows them in a window (ADR 0187).
 //! - [`Application`]: the menu bar, context menus, and the URLs that other
 //!   applications open.
+//! - [`Picker`]: the panels for dates, times and colors (ADR 0195).
 //! - [`take_title_bar`]: a window that draws its own title bar gets the clicks
 //!   there.
 //! - [`discard_composition`], [`allow_only_layouts`]: the input methods of a
@@ -17,6 +18,7 @@
 mod application;
 mod compositor;
 mod input_method;
+mod picker;
 mod surface;
 mod threads;
 mod title_bar;
@@ -27,6 +29,7 @@ pub use compositor::{
     PixelArea, Quad, RoundedBox, Step, TargetArea, TextureId,
 };
 pub use input_method::{allow_only_layouts, discard_composition};
+pub use picker::{DatePanel, Panel, Pick, Picker, date_patterns};
 pub use surface::{Frame, Surface, SurfaceError};
 pub use threads::{set_thread_shown, with_pool};
 pub use title_bar::take_title_bar;

@@ -92,7 +92,11 @@ fn sum(components: &[Component]) -> Specificity {
     let mut total = Specificity::default();
     for component in components {
         let part = match component {
-            Component::Combinator(_) | Component::Universal | Component::Nesting => continue,
+            // A vendor pseudo-element counts in `compute`.
+            Component::Combinator(_)
+            | Component::Universal
+            | Component::Nesting
+            | Component::VendorPseudo(_) => continue,
             Component::Id(_) => ID,
             Component::Class(_) | Component::Attribute(_) => CLASS,
             Component::LocalName(_) => TYPE,

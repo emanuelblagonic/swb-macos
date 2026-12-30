@@ -163,7 +163,8 @@ impl g::html_input_element::HTMLInputElementImpl for WebState {
         crate::file_api::set_files_of_input(cx, this, files)
     }
 
-    /// Only file inputs have a picker of swb; the others follow the rules and show nothing.
+    /// File inputs have a picker, and on macOS dates and colors (ADR 0195); the others
+    /// follow the rules and show nothing.
     fn show_picker(cx: &mut Cx<'_>, this: NodeId) -> b::Result<()> {
         show_picker(cx, this, "HTMLInputElement")
     }

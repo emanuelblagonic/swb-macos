@@ -42,11 +42,21 @@ pub enum PseudoKind {
     /// containing block, right before the element's box (ADR 0037
     /// section 8).
     Backdrop,
+    /// `::-webkit-inner-spin-button`: the arrows of a number field. This kind and
+    /// those below are the boxes in the fields of [`crate::FIELD_PARTS`] (ADR
+    /// 0195). Every such field has their styles; layout builds the boxes.
+    SpinButton,
+    /// `::-webkit-calendar-picker-indicator`: the icon of a date or time field.
+    PickerIndicator,
+    /// `::-webkit-color-swatch-wrapper`: the box around the color of a color field.
+    SwatchWrapper,
+    /// `::-webkit-color-swatch`: the color of a color field.
+    Swatch,
 }
 
 impl PseudoKind {
     /// All kinds.
-    pub const ALL: [PseudoKind; 7] = [
+    pub const ALL: [PseudoKind; 11] = [
         PseudoKind::Before,
         PseudoKind::After,
         PseudoKind::Marker,
@@ -54,11 +64,15 @@ impl PseudoKind {
         PseudoKind::DetailsSummary,
         PseudoKind::DetailsContent,
         PseudoKind::Backdrop,
+        PseudoKind::SpinButton,
+        PseudoKind::PickerIndicator,
+        PseudoKind::SwatchWrapper,
+        PseudoKind::Swatch,
     ];
 }
 
 /// The pseudo-element styles of one element, indexed by [`PseudoKind`].
-pub(crate) type PseudoStyles = [Option<Arc<ComputedStyle>>; 7];
+pub(crate) type PseudoStyles = [Option<Arc<ComputedStyle>>; PseudoKind::ALL.len()];
 
 /// The index of `kind` in [`PseudoStyles`].
 fn slot(kind: PseudoKind) -> usize {
@@ -348,7 +362,7 @@ impl StyleMap {
     }
 
     /// The pseudo-element styles of `node`, by kind.
-    pub(crate) fn pseudos_of(&self, node: NodeId) -> [Option<Arc<ComputedStyle>>; 7] {
+    pub(crate) fn pseudos_of(&self, node: NodeId) -> PseudoStyles {
         self.pseudos.get(&node).cloned().unwrap_or_default()
     }
 

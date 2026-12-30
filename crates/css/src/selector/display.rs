@@ -11,7 +11,7 @@ use std::fmt::{self, Write as _};
 
 use super::{
     AnB, AttrCase, AttrOperator, Combinator, Component, Direction, LocalName, PseudoClass,
-    STATE_PSEUDO_CLASSES, Selector, SelectorList, ShadowPseudo,
+    PseudoElement, STATE_PSEUDO_CLASSES, Selector, SelectorList, ShadowPseudo,
 };
 use crate::serialize::{serialize_identifier, serialize_string};
 
@@ -87,7 +87,11 @@ impl Writer {
             }
             None => {}
         }
-        if let Some(pe) = selector.pseudo_element {
+        // The name of a vendor pseudo-element is a component.
+        if let Some(pe) = selector
+            .pseudo_element
+            .filter(|pe| *pe != PseudoElement::Vendor)
+        {
             out.push_str("::");
             out.push_str(pe.name());
         }
@@ -161,6 +165,10 @@ impl Writer {
             Component::PseudoClass(pc) => {
                 out.push(':');
                 self.pseudo_class(pc, out);
+            }
+            Component::VendorPseudo(name) => {
+                out.push_str("::");
+                serialize_identifier(name, out);
             }
         }
     }

@@ -1292,10 +1292,13 @@ impl<'a> Styler<'a> {
         if data.in_top_layer() {
             kinds.push(PseudoKind::Backdrop);
         }
+        let field_parts = crate::element_kinds::field_parts(data);
+        kinds.extend(field_parts);
         for kind in kinds {
             // Markers and placeholders always have a box (the user-agent
             // sheet has rules for both).
-            let always = matches!(kind, PseudoKind::Marker | PseudoKind::Placeholder);
+            let always = matches!(kind, PseudoKind::Marker | PseudoKind::Placeholder)
+                || field_parts.contains(&kind);
             // A backdrop's parent box is the initial containing block.
             let layout_parent = if kind == PseudoKind::Backdrop {
                 None
@@ -1361,7 +1364,14 @@ impl<'a> Styler<'a> {
         } else {
             self.depth(self.scope)
         };
-        let boxed = matches!(kind, PseudoKind::Marker | PseudoKind::Placeholder);
+        let field_part = matches!(
+            kind,
+            PseudoKind::SpinButton
+                | PseudoKind::PickerIndicator
+                | PseudoKind::SwatchWrapper
+                | PseudoKind::Swatch
+        );
+        let boxed = field_part || matches!(kind, PseudoKind::Marker | PseudoKind::Placeholder);
         // `::before` and `::after` have a box only with a `content` other
         // than `normal` and `none`, and `content: normal` is the value
         // without a matched declaration that sets `content`: no cascade
@@ -1417,7 +1427,10 @@ impl<'a> Styler<'a> {
                 if kind == PseudoKind::Backdrop {
                     top_layer_fixup(&mut pseudo, false);
                 }
-                if !boxed {
+                if field_part {
+                    // Layout places these boxes itself (ADR 0195).
+                    fix_border_widths(&mut pseudo);
+                } else if !boxed {
                     apply_fixups(&mut pseudo, false, pseudo_layout_parent);
                 }
                 Some(pseudo)
@@ -2326,6 +2339,24 @@ fn adjust_legacy_box(style: &mut ComputedStyle) {
     };
 }
 
+/// Border widths compute to zero for `none` and `hidden` styles.
+/// <https://www.w3.org/TR/css-backgrounds-3/#border-width> (The outline
+/// width does not: CSS UI 4 removed that rule, and Chromium follows it.)
+fn fix_border_widths(style: &mut ComputedStyle) {
+    if style.border_top_style.has_no_width() {
+        style.border_top_width = 0.0;
+    }
+    if style.border_right_style.has_no_width() {
+        style.border_right_width = 0.0;
+    }
+    if style.border_bottom_style.has_no_width() {
+        style.border_bottom_width = 0.0;
+    }
+    if style.border_left_style.has_no_width() {
+        style.border_left_width = 0.0;
+    }
+}
+
 /// Computed-value fixups that depend on several properties and on the
 /// parent box.
 fn apply_fixups(style: &mut ComputedStyle, is_root: bool, layout_parent: Option<Display>) {
@@ -2358,21 +2389,7 @@ fn apply_fixups(style: &mut ComputedStyle, is_root: bool, layout_parent: Option<
             style.display = Display::FlowRoot;
         }
     }
-    // Border widths compute to zero for `none` and `hidden` styles.
-    // <https://www.w3.org/TR/css-backgrounds-3/#border-width> (The outline
-    // width does not: CSS UI 4 removed that rule, and Chromium follows it.)
-    if style.border_top_style.has_no_width() {
-        style.border_top_width = 0.0;
-    }
-    if style.border_right_style.has_no_width() {
-        style.border_right_width = 0.0;
-    }
-    if style.border_bottom_style.has_no_width() {
-        style.border_bottom_width = 0.0;
-    }
-    if style.border_left_style.has_no_width() {
-        style.border_left_width = 0.0;
-    }
+    fix_border_widths(style);
     // `visible` and `clip` compute to `auto` and `hidden` if the other axis
     // is scrollable. <https://www.w3.org/TR/css-overflow-3/#overflow-properties>
     let scrollable =

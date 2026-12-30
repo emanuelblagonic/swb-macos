@@ -768,6 +768,10 @@ impl Page {
         if down.is_none_or(|d| d.compat) && !disabled {
             self.fire_mouse("mouseup", target, point, None, index, count, (0.0, 0.0));
         }
+        if button == MouseButton::Primary {
+            // Its `change` comes between `mouseup` and `click` (measured).
+            self.release_arrow();
+        }
         self.implicit_release(point);
         let down = down?;
         // A disabled control gets no `click`, but `auxclick` (measured).
@@ -950,6 +954,10 @@ impl Page {
         }
         if node != old {
             self.finish_in_document();
+            // Its events come before `blur`.
+            if let Some(date) = old.filter(|&old| self.is_date(old)) {
+                self.leave_date(date);
+            }
         }
         if node.is_some() {
             self.regain_window_focus();

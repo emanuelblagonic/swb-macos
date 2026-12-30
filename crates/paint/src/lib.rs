@@ -32,6 +32,7 @@ mod box_shadow;
 mod canvas_export;
 mod clip_path;
 mod control;
+mod control_parts;
 mod corner_shape;
 mod damage;
 mod display_list;
@@ -63,7 +64,7 @@ pub use damage::{
 };
 pub use display_list::{
     CaretRect, DisplayItem, DisplayList, Highlights, Hit, ImageRef, ImageSizes, NoHighlights,
-    Radii, SELECTION_BACKGROUND, Scrolling, build_display_list,
+    Radii, SELECTION_BACKGROUND, Scrolling, SpinState, build_display_list,
 };
 pub use group_bounds::transform_ends;
 pub use hit_path::HitWork;

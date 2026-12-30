@@ -98,6 +98,7 @@ impl PageParts {
         page.set_takes_downloads(super::BROWSER_UI);
         page.set_chooses_files(super::BROWSER_UI);
         page.set_shows_choices(super::BROWSER_UI);
+        page.set_shows_pickers(super::BROWSER_UI);
         page.set_dialogs(dialogs);
         page.set_broadcast_group(&self.broadcasts);
         if super::BROWSER_UI {
@@ -485,6 +486,8 @@ impl App {
         self.page_aux_pressed = [false; 2];
         self.last_press = None;
         self.close_find();
+        #[cfg(target_os = "macos")]
+        self.close_picker();
         self.page.mouse_leave();
         // The end of a trackpad gesture goes to the next tab.
         self.page.wheel_gesture(false);

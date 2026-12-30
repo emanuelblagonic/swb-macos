@@ -388,6 +388,8 @@ pub enum BoxContent {
     GeometryOnly,
     /// A form control. Its text (value, label) is in its children.
     Control(ControlContent),
+    /// A box inside of a form control: the box of a pseudo-element (ADR 0195).
+    Part(crate::ControlPart),
     /// A media element (`<video>`, `<audio>`): its poster and controls,
     /// painted into the content box.
     Media(Arc<MediaContent>),

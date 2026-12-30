@@ -13,13 +13,15 @@
 //! others take the defaults of their new attributes.
 //!
 //! <https://html.spec.whatwg.org/multipage/forms.html>. Deliberate
-//! simplifications: date, time, color and range inputs are text fields;
-//! file inputs are buttons without a file; list boxes (`<select multiple>`
+//! simplifications: date, time, color and range inputs are text fields
+//! (not on macOS: `bars.rs`, `dates.rs`); file inputs are buttons without a
+//! file; list boxes (`<select multiple>`
 //! or `size` > 1) look like drop-downs; image buttons show their `alt`
 //! text instead of the image.
 
 pub(crate) mod bars;
 mod custom;
+pub(crate) mod dates;
 pub(crate) mod encode;
 pub(crate) mod files;
 pub(crate) mod numbers;
@@ -36,7 +38,7 @@ use std::rc::Rc;
 use swb_css::ElementState;
 use swb_dom::{Document, ElementData, NodeId, local_name, parse_non_negative_u32};
 use swb_layout::Point;
-use swb_style::DisabledElements;
+use swb_style::{DisabledElements, FIELD_PARTS};
 
 use crate::edit::TextEdit;
 use swb_web::ChosenFile;
@@ -51,7 +53,7 @@ pub(crate) use submit::{
     form_submission, form_submission_with,
 };
 pub(crate) use validity::{MAX_CUSTOM_BYTES, Subject, Validity, ValidityCx, message, validity};
-pub(crate) use view::{LayoutControls, display_offset, value_offset};
+pub(crate) use view::{LayoutControls, color, display_offset, value_offset};
 
 use select::select_options;
 use values::sanitize;
@@ -214,6 +216,17 @@ impl ControlType {
         }
     }
 
+    /// True for the fields that the user edits as text, with a caret. On macOS a slider,
+    /// a color and a date or time have parts of their own instead.
+    pub(crate) fn has_caret(self) -> bool {
+        let parts = match self {
+            ControlType::Input(InputType::Range) => bars::ON,
+            ControlType::Input(InputType::Color | InputType::Date(_)) => FIELD_PARTS,
+            _ => false,
+        };
+        self.is_text() && !parts
+    }
+
     /// True for submit buttons: `input` of type submit or image, and
     /// `<button>` of type submit.
     pub(crate) fn is_submit_button(self) -> bool {
@@ -325,6 +338,9 @@ pub(crate) struct ControlState {
     pub(crate) dirty: bool,
     /// For a file input: the files that the user or a script chose.
     pub(crate) files: Rc<[ChosenFile]>,
+    /// For a date or time field on macOS: the parts that the user is filling
+    /// ([`dates::DateEntry::of`] gives the ones that count).
+    pub(crate) date: Option<Box<dates::DateEntry>>,
 }
 
 impl ControlState {
@@ -333,6 +349,21 @@ impl ControlState {
     /// element.
     pub(crate) fn is_editable(&self, e: &ElementData) -> bool {
         self.ty.is_text() && !self.disabled && !e.has_attr("readonly")
+    }
+
+    /// True for a control that can be edited as text ([`ControlType::has_caret`]).
+    pub(crate) fn takes_typing(&self, e: &ElementData) -> bool {
+        self.ty.has_caret() && self.is_editable(e)
+    }
+
+    /// A script wrote the value `value`: that ends an entry of the user, except one
+    /// that has this value.
+    pub(crate) fn date_written(&mut self, value: &str) {
+        if let Some(date) = &mut self.date
+            && (date.value() != value || date.is_incomplete())
+        {
+            date.clear(true);
+        }
     }
 }
 
@@ -448,6 +479,7 @@ impl Forms {
             }
             state.scroll = previous.scroll;
             state.interacted = previous.interacted;
+            state.date.clone_from(&previous.date);
             if state.ty == ControlType::Select {
                 merge_options(doc, *node, state, previous, seeds);
             }
@@ -557,9 +589,9 @@ impl Forms {
         self.get(node).map(|s| s.ty)
     }
 
-    /// Gives slider `node` the value nearest to `value`, as a change of the user. True if
-    /// it changed.
-    pub(crate) fn set_slider(&mut self, doc: &Document, node: NodeId, value: &str) -> bool {
+    /// Gives the slider, number or color field `node` the value nearest to `value`, as a
+    /// change of the user. True if it changed.
+    pub(crate) fn set_by_user(&mut self, doc: &Document, node: NodeId, value: &str) -> bool {
         let Some(element) = doc.element(node) else {
             return false;
         };
@@ -575,6 +607,23 @@ impl Forms {
         state.dirty = true;
         state.interacted = true;
         true
+    }
+
+    /// Gives the date or time field `node` the entry `entry`, which the user `edited` or
+    /// only moved in. True if its value changed.
+    pub(crate) fn set_date(&mut self, node: NodeId, entry: dates::DateEntry, edited: bool) -> bool {
+        let Some(state) = self.get_mut(node) else {
+            return false;
+        };
+        let value = entry.value().to_owned();
+        state.date = Some(Box::new(entry));
+        state.user_edited |= edited;
+        let changed = value != state.edit.text();
+        if changed {
+            state.edit.replace_text(&value);
+            state.dirty = true;
+        }
+        changed
     }
 
     /// True if `node` is a text field or a text area.
@@ -1266,6 +1315,7 @@ fn default_state(
         interacted: false,
         dirty: false,
         files: Rc::default(),
+        date: None,
     }
 }
 

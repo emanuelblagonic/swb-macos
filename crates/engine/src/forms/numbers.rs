@@ -161,7 +161,7 @@ fn date_text(kind: DateType, ms: f64) -> String {
 /// not zero and the milliseconds if they are not zero: three digits for a
 /// `time` (`10:00:00.500`), without the trailing zeros for a `datetime-local`
 /// (`10:00:00.5`; both measured in Chromium 148).
-fn time_text(ms: f64, padded: bool) -> String {
+pub(super) fn time_text(ms: f64, padded: bool) -> String {
     let ms = (ms.floor() as i64).rem_euclid(86_400_000);
     let mut out = format!("{:02}:{:02}", ms / 3_600_000, ms / 60_000 % 60);
     if ms % 60_000 != 0 {
@@ -241,7 +241,7 @@ pub(crate) fn stepped(
     if !has_numbers(ty) {
         return Err(StepError::NotSteppable);
     }
-    let mut b = if ty == InputType::Range {
+    let b = if ty == InputType::Range {
         let (min, max) = range_bounds(e);
         Bounds {
             min: Some(min),
@@ -253,6 +253,33 @@ pub(crate) fn stepped(
         bounds(e, ty)
     };
     let step = b.step.ok_or(StepError::NoStep)?;
+    Ok(steps_from(e, ty, value, count, (b, step)))
+}
+
+/// The value that an arrow gives a number field (`<input type=number>`): one step more
+/// than `value`, or one less (`down`). `None` if the value stays. Without steps
+/// (`step=any`) an arrow adds or takes 1 (measured in Chrome 159).
+pub(crate) fn stepped_by_user(e: &ElementData, value: &str, down: bool) -> Option<String> {
+    let ty = InputType::Number;
+    let mut b = bounds(e, ty);
+    let step = b.step.unwrap_or_else(|| {
+        b.base = numeric(ty, value).unwrap_or(0.0);
+        1.0
+    });
+    let count = if down { -1.0 } else { 1.0 };
+    // At a limit nothing happens.
+    steps_from(e, ty, value, count, (b, step))
+        .filter(|next| numeric(ty, next) != numeric(ty, value))
+}
+
+/// The value `count` steps from `value` within the bounds; `None` if it stays.
+fn steps_from(
+    e: &ElementData,
+    ty: InputType,
+    value: &str,
+    count: f64,
+    (mut b, step): (Bounds, f64),
+) -> Option<String> {
     let (least, greatest) = implicit_limits(ty);
     b.min = b.min.or(Some(least));
     b.max = b.max.or(Some(greatest));
@@ -278,7 +305,7 @@ pub(crate) fn stepped(
     };
     let (min, max) = (b.min.map(above), b.max.map(below));
     if count == 0.0 || matches!((min, max), (Some(min), Some(max)) if min > max) {
-        return Ok(None);
+        return None;
     }
     let before = if ty == InputType::Range {
         value.parse().ok()
@@ -305,7 +332,7 @@ pub(crate) fn stepped(
     if !next.is_finite()
         || before.is_some_and(|v| (aligned && against(v)) || (!clamped && next == v))
     {
-        return Ok(None);
+        return None;
     }
     if matches!(ty, InputType::Number | InputType::Range) {
         let places = ["min", "step", "value"]
@@ -319,7 +346,7 @@ pub(crate) fn stepped(
             next = format!("{next:.places$}").parse().unwrap_or(next);
         }
     }
-    Ok(Some(from_native(ty, next)))
+    Some(from_native(ty, next))
 }
 
 #[cfg(test)]

@@ -127,7 +127,7 @@ const MAX_WEEK: (u32, u32) = (275_760, 37);
 /// a `datetime-local` value normalized: `T` between date and time, the
 /// shortest time).
 /// <https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#dates-and-times>
-fn normalized_date(kind: DateType, value: &str) -> Option<String> {
+pub(super) fn normalized_date(kind: DateType, value: &str) -> Option<String> {
     let valid = match kind {
         DateType::Date => parse_date(value).is_some(),
         DateType::Month => parse_month(value).is_some(),
@@ -354,7 +354,7 @@ pub(super) fn native_value(kind: DateType, s: &str) -> Option<f64> {
     }
 }
 
-const MONTH_NAMES: [&str; 12] = [
+pub(super) const MONTH_NAMES: [&str; 12] = [
     "January",
     "February",
     "March",

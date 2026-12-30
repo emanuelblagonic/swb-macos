@@ -736,6 +736,28 @@ fn animations_of_layout_properties_lay_out() {
     });
 }
 
+/// The text of a number is in a box of its own before the arrows (ADR 0195).
+#[test]
+fn colors_of_the_fields_with_parts() {
+    for html in [
+        page!(
+            "input{width:100px;height:60px;color:#333} input:hover{color:#f00}",
+            "<input type=number value=5>"
+        ),
+        page!(
+            "input{width:200px;height:60px;color:#333} input:hover{color:#f00}",
+            "<input type=date value=2026-05-20>"
+        ),
+        page!(
+            "button{width:200px;height:60px;color:#333} button::before{content:'x';color:#0f0} \
+             button:hover{color:#f00}",
+            "<button>text<div>block</div></button>"
+        ),
+    ] {
+        assert_paint_only(html);
+    }
+}
+
 #[test]
 fn a_dom_change_that_keeps_the_layout_refreshes_too() {
     on_page_thread(|| {

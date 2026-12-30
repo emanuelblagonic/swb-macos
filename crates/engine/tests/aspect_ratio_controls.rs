@@ -50,97 +50,6 @@ const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
         "swb takes the width of a slider from its height and the ratio; in Chromium it is not narrower than the slider without a ratio (129 px)",
     ),
     (
-        "ctl-color-width",
-        0,
-        "0,0 100x27",
-        "0,0 100x50",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-color-height",
-        0,
-        "0,0 50x50",
-        "0,0 207x50",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-color-auto",
-        0,
-        "0,0 50x27",
-        "0,0 207x103.5",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-color-border-box",
-        0,
-        "0,0 100x27",
-        "0,0 100x50",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-color-default-edges",
-        0,
-        "0,0 100x27",
-        "0,0 100x50",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-color-min-max",
-        1,
-        "100,70 100x10",
-        "100,35 100x10",
-        "the baseline of an inline control that is smaller than its line box (the line is 20 px high, the control 10 or 50 px): Chromium and swb give the same size, only y differs (35 px against 70 px for range and color, 30 px against 0 for file)",
-    ),
-    (
-        "ctl-color-min-max",
-        2,
-        "200,30 40x50",
-        "200,15 40x50",
-        "the baseline of an inline control that is smaller than its line box (the line is 20 px high, the control 10 or 50 px): Chromium and swb give the same size, only y differs (35 px against 70 px for range and color, 30 px against 0 for file)",
-    ),
-    (
-        "ctl-color-flex",
-        0,
-        "0,0 100x27",
-        "0,0 100x50",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-color-flex-stretch",
-        0,
-        "0,0 50x27",
-        "0,0 207x80",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-color-flex-column",
-        0,
-        "0,0 50x27",
-        "0,0 120x60",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-color-grid",
-        0,
-        "0,0 50x27",
-        "0,0 150x75",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-color-inline",
-        0,
-        "13.34,0 50x40",
-        "13.34,0 207x40",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-color-abs",
-        0,
-        "0,0 50x50",
-        "0,0 100x50",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
         "ctl-file-height",
         0,
         "0,0 303x50",
@@ -181,41 +90,6 @@ const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
         "13.34,0 303x40",
         "13.34,0 80x40",
         "swb lays out a file input as a button (\"Choose File\") with the button rules and follows the ratio in both axes; Chromium uses the intrinsic width of 303 px and ignores the ratio for the width (backlog)",
-    ),
-    (
-        "ctl-date-height",
-        0,
-        "0,0 133x50",
-        "0,0 207x50",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-date-auto",
-        0,
-        "0,0 133x66.5",
-        "0,0 207x103.5",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-date-default-edges",
-        0,
-        "0,0 105x54",
-        "0,0 108x56",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-date-flex-stretch",
-        0,
-        "0,0 160x80",
-        "0,0 207x80",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
-        "ctl-date-inline",
-        0,
-        "13.34,0 133x40",
-        "13.34,0 207x40",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
     ),
     (
         "ctl-select-auto",
@@ -323,13 +197,6 @@ const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
         "a ratio of 1e-9 gives a height beyond the maximum length: Chromium gives 0 or the content height, swb clamps to 33,554,432 px",
     ),
     (
-        "color-width-only",
-        0,
-        "0,0 200x27",
-        "0,0 200x100",
-        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
-    ),
-    (
         "block-extreme-small",
         0,
         "0,0 10x0",
@@ -429,6 +296,163 @@ const DEPARTURES: &[(&str, usize, &str, &str, &str)] = &[
     ),
 ];
 
+/// The date and color fields where they are text fields (`swb_style::FIELD_PARTS` is off).
+#[cfg(not(target_os = "macos"))]
+const FIELDS: &[(&str, usize, &str, &str, &str)] = &[
+    (
+        "ctl-color-width",
+        0,
+        "0,0 100x27",
+        "0,0 100x50",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-color-height",
+        0,
+        "0,0 50x50",
+        "0,0 207x50",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-color-auto",
+        0,
+        "0,0 50x27",
+        "0,0 207x103.5",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-color-border-box",
+        0,
+        "0,0 100x27",
+        "0,0 100x50",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-color-default-edges",
+        0,
+        "0,0 100x27",
+        "0,0 100x50",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-color-min-max",
+        1,
+        "100,70 100x10",
+        "100,35 100x10",
+        "the baseline of an inline control that is smaller than its line box (the line is 20 px high, the control 10 or 50 px): Chromium and swb give the same size, only y differs (35 px against 70 px for range and color, 30 px against 0 for file)",
+    ),
+    (
+        "ctl-color-min-max",
+        2,
+        "200,30 40x50",
+        "200,15 40x50",
+        "the baseline of an inline control that is smaller than its line box (the line is 20 px high, the control 10 or 50 px): Chromium and swb give the same size, only y differs (35 px against 70 px for range and color, 30 px against 0 for file)",
+    ),
+    (
+        "ctl-color-flex",
+        0,
+        "0,0 100x27",
+        "0,0 100x50",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-color-flex-stretch",
+        0,
+        "0,0 50x27",
+        "0,0 207x80",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-color-flex-column",
+        0,
+        "0,0 50x27",
+        "0,0 120x60",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-color-grid",
+        0,
+        "0,0 50x27",
+        "0,0 150x75",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-color-inline",
+        0,
+        "13.34,0 50x40",
+        "13.34,0 207x40",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-color-abs",
+        0,
+        "0,0 50x50",
+        "0,0 100x50",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-date-height",
+        0,
+        "0,0 133x50",
+        "0,0 207x50",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-date-auto",
+        0,
+        "0,0 133x66.5",
+        "0,0 207x103.5",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-date-default-edges",
+        0,
+        "0,0 105x54",
+        "0,0 108x56",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-date-flex-stretch",
+        0,
+        "0,0 160x80",
+        "0,0 207x80",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "ctl-date-inline",
+        0,
+        "13.34,0 133x40",
+        "13.34,0 207x40",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+    (
+        "color-width-only",
+        0,
+        "0,0 200x27",
+        "0,0 200x100",
+        "swb lays out range, color and date fields as text fields: their intrinsic size differs (range 129 px, date 133 px, color 50x27 without a ratio) (backlog)",
+    ),
+];
+
+/// The date fields where they have parts (ADR 0195).
+#[cfg(target_os = "macos")]
+const FIELDS: &[(&str, usize, &str, &str, &str)] = &[
+    (
+        "ctl-date-height",
+        0,
+        "0,0 133x50",
+        "0,0 100x50",
+        "swb takes the width of a date field from its height and the ratio; in Chromium it is not narrower than the field without a ratio (133 px)",
+    ),
+    (
+        "ctl-date-inline",
+        0,
+        "13.34,0 133x40",
+        "13.34,0 80x40",
+        "swb takes the width of a date field from its height and the ratio; in Chromium it is not narrower than the field without a ratio (133 px)",
+    ),
+];
+
 const PROBE: &str = "tools/probes/aspect-ratio-controls.json";
 
 fn open(html: &str, size: Size) -> Page {
@@ -449,7 +473,8 @@ fn departure(
     &'static str,
     &'static str,
 )> {
-    DEPARTURES.iter().find(|d| d.0 == case && d.1 == row)
+    let mut rows = DEPARTURES.iter().chain(FIELDS);
+    rows.find(|d| d.0 == case && d.1 == row)
 }
 
 /// A border box as `X,Y WxH` (document coordinates, rounded to 0.01 px).

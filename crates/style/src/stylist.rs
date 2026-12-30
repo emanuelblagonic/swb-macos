@@ -295,6 +295,10 @@ impl RuleTarget {
             RuleTarget::Pseudo(PseudoKind::Marker) => Some(3),
             RuleTarget::Pseudo(PseudoKind::Placeholder) => Some(4),
             RuleTarget::Pseudo(PseudoKind::Backdrop) => Some(5),
+            RuleTarget::Pseudo(PseudoKind::SpinButton) => Some(6),
+            RuleTarget::Pseudo(PseudoKind::PickerIndicator) => Some(7),
+            RuleTarget::Pseudo(PseudoKind::SwatchWrapper) => Some(8),
+            RuleTarget::Pseudo(PseudoKind::Swatch) => Some(9),
             RuleTarget::Pseudo(PseudoKind::DetailsSummary | PseudoKind::DetailsContent) => None,
         }
     }
@@ -307,15 +311,24 @@ impl RuleTarget {
             Some(PseudoElement::Before) => RuleTarget::Pseudo(PseudoKind::Before),
             Some(PseudoElement::After) => RuleTarget::Pseudo(PseudoKind::After),
             Some(PseudoElement::Marker) => RuleTarget::Pseudo(PseudoKind::Marker),
-            Some(PseudoElement::Placeholder) => RuleTarget::Pseudo(PseudoKind::Placeholder),
+            Some(PseudoElement::Placeholder | PseudoElement::InputPlaceholder) => {
+                RuleTarget::Pseudo(PseudoKind::Placeholder)
+            }
+            Some(PseudoElement::SpinButton) => RuleTarget::Pseudo(PseudoKind::SpinButton),
+            Some(PseudoElement::PickerIndicator) => RuleTarget::Pseudo(PseudoKind::PickerIndicator),
+            Some(PseudoElement::SwatchWrapper) => RuleTarget::Pseudo(PseudoKind::SwatchWrapper),
+            Some(PseudoElement::Swatch) => RuleTarget::Pseudo(PseudoKind::Swatch),
             Some(PseudoElement::Backdrop) => RuleTarget::Pseudo(PseudoKind::Backdrop),
             Some(_) => return None,
         })
     }
 }
 
+/// The number of the pseudo-elements that are boxes in fields.
+const FIELD_PART_KINDS: usize = 4;
+
 /// The number of [`RuleTarget`]s that have rules.
-const TARGETS: usize = 6;
+const TARGETS: usize = 10;
 
 /// The sets of rules of a stylist that match across a shadow boundary (ADR
 /// 0036 section 5): rules whose subject is the featureless host (`:host`,
@@ -387,6 +400,8 @@ pub struct Stylist {
     marker_rules: RuleMap,
     placeholder_rules: RuleMap,
     backdrop_rules: RuleMap,
+    /// The rules of the boxes in fields, from `PseudoKind::SpinButton` on.
+    field_part_rules: [RuleMap; FIELD_PART_KINDS],
     /// No rules: the pseudo-elements of `details` have no rules.
     no_rules: RuleMap,
     /// All media query lists that rules depend on.
@@ -430,7 +445,7 @@ pub struct Stylist {
     scope_of_root: HashMap<swb_dom::NodeId, ScopeIndex>,
     /// The pseudo-element targets that some scoped stylist has rules for
     /// (bits by [`RuleTarget::index`]).
-    scoped_targets: u8,
+    scoped_targets: u16,
     /// What the scoped stylists hold of the document's style memory.
     scope_holds: Vec<Hold>,
     /// The dependencies of the selectors on the element states and the
@@ -543,6 +558,7 @@ impl Stylist {
             marker_rules: RuleMap::default(),
             placeholder_rules: RuleMap::default(),
             backdrop_rules: RuleMap::default(),
+            field_part_rules: Default::default(),
             no_rules: RuleMap::default(),
             media_lists: Vec::new(),
             media_chains: Vec::new(),
@@ -584,6 +600,10 @@ impl Stylist {
             PseudoKind::Marker,
             PseudoKind::Placeholder,
             PseudoKind::Backdrop,
+            PseudoKind::SpinButton,
+            PseudoKind::PickerIndicator,
+            PseudoKind::SwatchWrapper,
+            PseudoKind::Swatch,
         ] {
             let target = RuleTarget::Pseudo(target);
             if scope.has_rules(target)
@@ -1282,6 +1302,10 @@ impl Stylist {
                 RuleTarget::Pseudo(PseudoKind::After) => &mut self.after_rules,
                 RuleTarget::Pseudo(PseudoKind::Marker) => &mut self.marker_rules,
                 RuleTarget::Pseudo(PseudoKind::Backdrop) => &mut self.backdrop_rules,
+                RuleTarget::Pseudo(PseudoKind::SpinButton) => &mut self.field_part_rules[0],
+                RuleTarget::Pseudo(PseudoKind::PickerIndicator) => &mut self.field_part_rules[1],
+                RuleTarget::Pseudo(PseudoKind::SwatchWrapper) => &mut self.field_part_rules[2],
+                RuleTarget::Pseudo(PseudoKind::Swatch) => &mut self.field_part_rules[3],
                 RuleTarget::Pseudo(_) => &mut self.placeholder_rules,
             };
         }
@@ -1415,6 +1439,10 @@ impl Stylist {
             RuleTarget::Pseudo(PseudoKind::Marker) => &self.marker_rules,
             RuleTarget::Pseudo(PseudoKind::Placeholder) => &self.placeholder_rules,
             RuleTarget::Pseudo(PseudoKind::Backdrop) => &self.backdrop_rules,
+            RuleTarget::Pseudo(PseudoKind::SpinButton) => &self.field_part_rules[0],
+            RuleTarget::Pseudo(PseudoKind::PickerIndicator) => &self.field_part_rules[1],
+            RuleTarget::Pseudo(PseudoKind::SwatchWrapper) => &self.field_part_rules[2],
+            RuleTarget::Pseudo(PseudoKind::Swatch) => &self.field_part_rules[3],
             RuleTarget::Pseudo(PseudoKind::DetailsSummary | PseudoKind::DetailsContent) => {
                 &self.no_rules
             }

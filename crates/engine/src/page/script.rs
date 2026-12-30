@@ -1048,6 +1048,7 @@ impl Page {
         changed |= self.deliver_frame_element_events();
         changed |= self.deliver_font_events();
         changed |= self.pump_media();
+        changed |= self.repeat_arrow();
         // The media steps may have ended the hold of the completions that
         // waited for a `MediaSource`'s pipeline: they go now, not at the next
         // completion (which may never come).
@@ -1241,6 +1242,7 @@ impl Page {
         // A completion that a slow replay made late comes due like a timer
         // (`late.rs`).
         let late = self.late_next_due();
+        let arrow = self.arrow_due();
         // The declarative refreshes (also with JavaScript off).
         let refresh = self.next_refresh();
         // The suspend of an idle media pipeline (ADR 0047 section 6; also
@@ -1248,7 +1250,7 @@ impl Page {
         let media = self.media_next_due();
         if !self.agents.enabled {
             // The animations run without scripts (ADR 0044 section 2).
-            return [refresh, self.frame_time(), media, late]
+            return [refresh, self.frame_time(), media, late, arrow]
                 .into_iter()
                 .flatten()
                 .reduce(f64::min);
@@ -1259,6 +1261,7 @@ impl Page {
             refresh,
             media,
             late,
+            arrow,
             self.next_task_of_all(),
         ]
         .into_iter()

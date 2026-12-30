@@ -4,14 +4,14 @@
 //!
 //! The parser reads component values (the prelude of a style rule or the
 //! arguments of a functional pseudo-class). Unknown pseudo-classes and
-//! pseudo-elements, including vendor-prefixed ones, make the selector
-//! invalid, as in browsers that do not support them.
+//! pseudo-elements make the selector invalid, except pseudo-elements with
+//! the prefix `-webkit-`, which match nothing.
 
 use super::nesting::imply_nesting;
 use super::{
     AttrCase, AttrOperator, AttributeSelector, Combinator, Component, Direction, LocalName, Nth,
     PseudoClass, PseudoElement, RelativeSelector, STATE_PSEUDO_CLASSES, Selector, SelectorList,
-    ShadowPseudo,
+    ShadowPseudo, VENDOR_PREFIX,
 };
 use crate::cursor::{ParseError, Parser};
 use crate::parser::MAX_NESTING_DEPTH;
@@ -422,9 +422,15 @@ fn parse_compound(
         // allows some pseudo-classes there; they are rare and not supported.)
         // After `::slotted()` and `::part()` only pseudo-classes and
         // pseudo-elements may follow ([`Pseudos::push_pseudo_class`]).
-        if pseudos.element.is_some()
-            || (pseudos.shadow.is_some() && !matches!(value, ComponentValue::Colon))
-        {
+        // Pseudo-classes may also follow a `-webkit-` pseudo-element (Chromium).
+        if let Some(pe) = pseudos.element {
+            if !pe.is_vendor() || !matches!(value, ComponentValue::Colon) {
+                return Err(ParseError::Invalid);
+            }
+            if pe != PseudoElement::Vendor {
+                add_vendor(pseudos, out, pe.name())?;
+            }
+        } else if pseudos.shadow.is_some() && !matches!(value, ComponentValue::Colon) {
             return Err(ParseError::Invalid);
         }
         p.next_including_whitespace();
@@ -495,8 +501,17 @@ fn parse_pseudo(
     match p.next_including_whitespace() {
         Some(ComponentValue::Colon) => match p.next_including_whitespace() {
             Some(ComponentValue::Ident(name)) => {
-                let pe = PseudoElement::from_name(name).ok_or(ParseError::Invalid)?;
-                set_pseudo_element(pseudos, pe, options)
+                if let Some(pe) = PseudoElement::from_name(name) {
+                    return set_pseudo_element(pseudos, pe, options);
+                }
+                let name = name.to_ascii_lowercase();
+                if !options.allow_pseudo_element
+                    || pseudos.element.is_some()
+                    || !name.starts_with(VENDOR_PREFIX)
+                {
+                    return Err(ParseError::Invalid);
+                }
+                add_vendor(pseudos, out, &name)
             }
             Some(ComponentValue::Function(f)) => {
                 if !options.allow_pseudo_element || pseudos.shadow.is_some() {
@@ -520,12 +535,26 @@ fn parse_pseudo(
     }
 }
 
+/// Ends the compound with the pseudo-element `name`, which matches nothing.
+fn add_vendor(
+    pseudos: &mut Pseudos,
+    out: &mut Vec<Component>,
+    name: &str,
+) -> Result<(), ParseError> {
+    if pseudos.shadow.is_some() {
+        return Err(ParseError::Invalid);
+    }
+    out.push(Component::VendorPseudo(name.into()));
+    pseudos.element = Some(PseudoElement::Vendor);
+    Ok(())
+}
+
 fn set_pseudo_element(
     pseudos: &mut Pseudos,
     pe: PseudoElement,
     options: Options,
 ) -> Result<(), ParseError> {
-    if !options.allow_pseudo_element {
+    if !options.allow_pseudo_element || pseudos.element.is_some() {
         return Err(ParseError::Invalid);
     }
     pseudos.element = Some(pe);
@@ -1064,7 +1093,13 @@ mod tests {
             "a:hovr",
             "a::",
             "a::bfore",
-            "::-webkit-scrollbar",
+            "::-moz-focus-inner",
+            "::-webkit-foo.a",
+            "::-webkit-foo b",
+            "::-webkit-foo::before",
+            "::before::-webkit-foo",
+            ":not(::-webkit-foo)",
+            "::slotted(a)::-webkit-foo",
             ":-moz-focusring",
             "::-moz-selection",
             ":-webkit-any(a)",
@@ -1200,6 +1235,34 @@ mod tests {
                 "{css}"
             );
         }
+    }
+
+    /// The values of `selectorText` in Chrome 159.
+    #[test]
+    fn vendor_pseudo_elements() {
+        for (css, text) in [
+            ("INPUT::-webkit-FOO", "input::-webkit-foo"),
+            (".a, b::-webkit-foo:hover", ".a, b::-webkit-foo:hover"),
+            (
+                "::-webkit-inner-spin-button:hover:active",
+                "::-webkit-inner-spin-button:hover:active",
+            ),
+            ("::-WEBKIT-color-swatch", "::-webkit-color-swatch"),
+        ] {
+            let list = parse(css).unwrap_or_else(|e| panic!("{css}: {e}"));
+            assert_eq!(list.cssom_text(), text);
+        }
+        let pseudo = |css: &str| parse(css).expect("valid").selectors()[0].pseudo_element();
+        assert_eq!(
+            pseudo("::-webkit-inner-spin-button"),
+            Some(PseudoElement::SpinButton)
+        );
+        for css in ["::-webkit-inner-spin-button:hover", "a::-webkit-foo"] {
+            assert_eq!(pseudo(css), Some(PseudoElement::Vendor), "{css}");
+        }
+        let specificity =
+            parse("a::-webkit-foo:hover").expect("valid").selectors()[0].specificity();
+        assert_eq!(specificity, Specificity::new(0, 1, 2));
     }
 
     #[test]

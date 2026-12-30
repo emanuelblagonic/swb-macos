@@ -4,6 +4,24 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-30: number, date and color fields
+
+- The fields for numbers, dates, times and colors are no longer text fields on macOS (ADR 0195): a number has arrows, a date has
+  parts that digits and arrow keys fill, and the panels are the calendar, the clock and the color panel of macOS.
+- The parts are boxes of layout with the pseudo-elements of Chrome, because pages hide the arrows and stretch the icon
+  over the whole field. The keys, the events and the sizes were measured in Chrome 159.
+- All unit tests passed while every date field was 6 px too high. Only the picture next to Chrome's showed it: the boxes of the parts
+  counted the initial `border-width` although they have no border. The sizes of all types have a test against Chrome now.
+- The review found ten faults. The two that matter most: what the user did in a second panel was lost, and a script could open
+  panels again and again without a click. Each has a test.
+- Found on the way: `Page::caret_area` did not count the place of a field in its parent, so the window of an input method
+  was in the wrong place, also in the original. A selector with an unknown `::-webkit-…` pseudo-element made its whole
+  rule invalid.
+- 8,744 tests pass on macOS. Three more failed in the full check: two had listed the sizes of a color field and the rule
+  `::-webkit-scrollbar` as differences from Chromium, which they no longer are; the third is load-sensitive and known (roadmap,
+  "Load-sensitive tests"). On Linux, where the fields are text fields, the old sizes stay in the test.
+- Next: the memory of removed nodes (docs/macos-port.md, "Next steps").
+
 ## 2026-12-30: gradients, patterns and masks of inline SVG
 
 - Inline SVG has paint servers, `<mask>` and text in `<clipPath>`, and boxes of HTML can refer to clip paths and masks with

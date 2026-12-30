@@ -11,6 +11,8 @@
 
 use swb_dom::{ElementData, local_name, ns, parse_integer};
 
+use crate::style_map::PseudoKind;
+
 /// True for the replaced elements that swb lays out as replaced boxes:
 /// `img`, `video`, `audio`, `iframe` (its content is the frame's document,
 /// ADR 0031 section 4), `canvas` (only if `scripting` is true: with
@@ -129,6 +131,34 @@ pub(crate) fn generates_content_pseudos(element: &ElementData) -> bool {
                     | "br"
                     | "wbr"
             ))
+}
+
+/// True if number, date, time and color fields have the boxes and the pseudo-elements
+/// of Chromium: on macOS only (ADR 0195). Elsewhere they are plain text fields.
+pub const FIELD_PARTS: bool = cfg!(target_os = "macos");
+
+/// The pseudo-elements of the boxes in the field `element`.
+pub(crate) fn field_parts(element: &ElementData) -> &'static [PseudoKind] {
+    if !FIELD_PARTS || !element.is_html_named(&local_name!("input")) {
+        return &[];
+    }
+    let is = |ty: &&str| {
+        element
+            .attr("type")
+            .is_some_and(|t| t.eq_ignore_ascii_case(ty))
+    };
+    if is(&"number") {
+        &[PseudoKind::SpinButton]
+    } else if is(&"color") {
+        &[PseudoKind::SwatchWrapper, PseudoKind::Swatch]
+    } else if ["date", "month", "week", "time", "datetime-local"]
+        .iter()
+        .any(is)
+    {
+        &[PseudoKind::PickerIndicator]
+    } else {
+        &[]
+    }
 }
 
 #[cfg(test)]

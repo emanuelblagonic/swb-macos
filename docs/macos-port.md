@@ -31,6 +31,7 @@ on macOS 26.4 with Rust 1.99.
 | Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0076, ADR 0077, ADR 0175, ADR 0177) |
 | Gradients, patterns and masks of inline SVG, also masks and clip paths on boxes of HTML | work (ADR 0194) |
 | `<select>` | its list opens as a menu of macOS |
+| Number, date, time and color fields | arrows, entry by parts, the calendar, clock and color panel of macOS (ADR 0195) |
 | `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0073, ADR 0168); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
@@ -305,8 +306,8 @@ Found on the way and not fixed:
 - **Controls.** The parts of sliders and progress bars cannot be styled
   (`::-webkit-slider-thumb`, `::-webkit-progress-bar` and the like). A
   progress bar without a value stands still.
-  Number and date fields have the width of a text field and no buttons, and
-  `type=color` shows its value as text.
+  The texts of date fields are in English, and the pieces of a date cannot be
+  styled (`::-webkit-datetime-edit-…`).
 - **Keyboard.** A dead key gives scripts no `keydown`. In
   a read-only text field, Command with the left and right arrows moves in the
   history, not in the field.
@@ -360,7 +361,7 @@ Candidates for the next round:
 1. A sandbox: a process for each page instead of a thread (ADR 0191 says what is missing).
 2. A person uses the browser for some days: sign-in with a real account, files,
    sound, menus. No automatic check covers these.
-3. What pages miss most: number, date and color fields, the `<image>` element and filters of
+3. What pages miss most: the `<image>` element and filters of
    inline SVG, `visualViewport` and
    `document.open()` after the load, `@scope`.
 4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):

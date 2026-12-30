@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use swb_automation::{PageRequests, WindowRequest};
 use swb_engine::{
     ChoiceRequest, ClipboardContents, Dialog, DialogAnswer, DialogHandler, DialogKind, Download,
-    FileRequest, Found, Key, MediaCounters, Modifiers, NewWindow, Page, Pixmap, Size,
-    SystemClipboard, Url,
+    FileRequest, Found, Key, MediaCounters, Modifiers, NewWindow, Page, Picked, PickerRequest,
+    Pixmap, Size, SystemClipboard, Url,
 };
 use swb_layout::Rect;
 use winit::dpi::PhysicalPosition;
@@ -55,6 +55,8 @@ pub(super) enum News {
     FilesTooLarge,
     /// The user opened a select.
     Choice(ChoiceRequest),
+    /// The panel for a date or a color; `None` closes the one that is open.
+    Picker(Option<PickerRequest>),
     /// A script closed the window of the page.
     Close,
     /// A script asked for the page to come to the front.
@@ -661,6 +663,12 @@ impl Host {
         }
         if let Some(request) = page.take_choice_request().filter(|_| shown) {
             news.push(News::Choice(request));
+        }
+        match page.take_picker_request() {
+            Some(request) if shown => news.push(News::Picker(Some(request))),
+            Some(request) => page.give_picked(request.id, Picked::Closed),
+            None if page.take_picker_end() => news.push(News::Picker(None)),
+            None => {}
         }
         if page.wants_close() && !std::mem::replace(&mut self.closing, true) {
             news.push(News::Close);

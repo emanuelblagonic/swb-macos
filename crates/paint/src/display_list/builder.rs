@@ -11,10 +11,11 @@ use swb_dom::NodeId;
 use swb_layout::svg::BoxEffectsPass;
 use swb_layout::svg::{ClipPath, SvgPath};
 use swb_layout::{
-    Ancestry, BoxContent, BoxFragment, CollapsedEdge, Fragment, FragmentTree, GroupTransform,
-    ListSymbol, ListSymbolShape, Matrix, Point, Rect, ScrollOffsets, ScrollState, TextFragment,
-    clip_property_area, forms_stacking_context, has_rounded_corner, is_absolute_containing_block,
-    is_fixed_containing_block, makes_transform_context, preserves_3d, rounded_path,
+    Ancestry, BoxContent, BoxFragment, CollapsedEdge, ControlPart, Fragment, FragmentTree,
+    GroupTransform, ListSymbol, ListSymbolShape, Matrix, Point, Rect, ScrollOffsets, ScrollState,
+    TextFragment, clip_property_area, forms_stacking_context, has_rounded_corner,
+    is_absolute_containing_block, is_fixed_containing_block, makes_transform_context, preserves_3d,
+    rounded_path,
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{
@@ -35,7 +36,7 @@ use crate::mask::{self, MaskBoxes, MaskLayer};
 use crate::resize_handle::resize_handle;
 use crate::rope::ItemRope;
 use crate::scroll_indicator::element_scroll_indicators;
-use crate::{background, box_shadow, control, corner_shape, media};
+use crate::{background, box_shadow, control, control_parts, corner_shape, media};
 
 mod background_layers;
 mod columns;
@@ -880,6 +881,7 @@ impl Builder<'_> {
             | BoxContent::Image(_)
             | BoxContent::GeometryOnly
             | BoxContent::Control(_)
+            | BoxContent::Part(_)
             | BoxContent::Media(_)
             | BoxContent::Svg(_)
             | BoxContent::Frame(_)
@@ -898,7 +900,14 @@ impl Builder<'_> {
             self.list.push(DisplayItem::PushClip(area));
         }
         self.outer_shadows(painted, border_rect, radii, native);
-        if !paints_canvas && !native {
+        if let BoxContent::Part(ControlPart::Swatch(color)) = b.content {
+            // The color of the field, whatever background the page gives it.
+            self.list.push(DisplayItem::Rect {
+                rect: border_rect,
+                radii,
+                color,
+            });
+        } else if !paints_canvas && !native {
             self.box_background(b, origin, &areas, radii);
         }
         self.inner_shadows(painted, border_rect, radii, native);
@@ -933,6 +942,11 @@ impl Builder<'_> {
         }
         let content = b.content_rect().translate(origin);
         match &b.content {
+            BoxContent::Part(part) => {
+                let spin = b.node.and_then(|node| self.highlights.spin(node));
+                self.list
+                    .extend(control_parts::items(*part, style, content, spin));
+            }
             BoxContent::Image(node) => {
                 let rounded = content_radii(b, origin, content);
                 if rounded.is_some() {

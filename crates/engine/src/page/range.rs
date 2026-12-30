@@ -154,7 +154,7 @@ impl Page {
     fn set_slider(&mut self, node: NodeId, value: &str, events: &[&'static str]) -> bool {
         let changed = self
             .dom_and_forms()
-            .is_some_and(|(doc, forms)| forms.set_slider(doc, node, value));
+            .is_some_and(|(doc, forms)| forms.set_by_user(doc, node, value));
         if changed {
             self.control_changed();
             if self.script_input() {

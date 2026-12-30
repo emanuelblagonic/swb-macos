@@ -49,6 +49,7 @@
 //! - Checkboxes and radio buttons are 13 × 13 px; their baseline is the
 //!   bottom of the border box.
 //! - A slider is 129 × 16 px with the same baseline (Chrome 159 on macOS).
+//! - The parts of number, date, time and color fields: see [`parts`].
 //!
 //! The baseline of a text field, a button or a select is the baseline of
 //! its text (the bottom of the content box for an empty `<button>`); a
@@ -77,6 +78,11 @@ use crate::fragment::{BoxContent, BoxFragment, ControlContent, Fragment};
 use crate::geom::{Point, Rect, clamp_length};
 use crate::inline;
 use crate::intrinsic::{self, ContentSizes};
+
+mod parts;
+
+pub use parts::{ControlPart, DateField, DatePiece};
+pub(crate) use parts::{DateCell, PartStyles};
 
 /// The states of form controls, supplied by the engine.
 pub trait FormControls {
@@ -128,6 +134,10 @@ pub enum ControlKind {
     Radio,
     /// A drop-down `<select>`: the selected option and an arrow.
     Select,
+    /// A date or time field ([`Control::date`]).
+    Date,
+    /// A color field: its color.
+    Color(Rgba),
     /// A slider (`<input type=range>`).
     Range {
         /// Where the thumb is, from 0 (the start) to 1.
@@ -169,6 +179,7 @@ impl ControlKind {
                 | ControlKind::Range { .. }
                 | ControlKind::Progress { .. }
                 | ControlKind::Meter { .. }
+                | ControlKind::Color(_)
         )
     }
 }
@@ -208,6 +219,10 @@ pub struct Control {
     /// buttons that the field keeps while it shows a value or nothing (the
     /// spin buttons of a number field, the cancel button of a search field).
     pub content_fit: Option<f32>,
+    /// True for a number field with arrows ([`ControlPart::Spin`]).
+    pub spin: bool,
+    /// What a [`ControlKind::Date`] shows.
+    pub date: Option<DateField>,
 }
 
 /// The box of a form control.
@@ -215,6 +230,8 @@ pub struct Control {
 pub(crate) struct ControlBox {
     pub(crate) control: Control,
     pub(crate) contents: ControlContents,
+    /// The styles of the boxes of its pseudo-elements.
+    pub(crate) parts: PartStyles,
 }
 
 /// The content of a control box.
@@ -226,6 +243,11 @@ pub(crate) enum ControlContents {
     Text {
         ifc: InlineFormattingContext,
         style: Arc<ComputedStyle>,
+    },
+    /// The pieces of a date field, and the style of the box around them.
+    Date {
+        cells: Vec<DateCell>,
+        area: Arc<ComputedStyle>,
     },
     /// The DOM content of a `<button>`.
     Flow(BlockContainer),
@@ -365,6 +387,10 @@ pub(crate) fn build(
             }
             _ => ControlContents::Flow(build_block_container(ctx, base, state)),
         },
+        ControlKind::Date => match &control.date {
+            Some(field) => parts::build_date(node, &base.style, field, state),
+            None => ControlContents::None,
+        },
         _ => {
             let style = text_style(ctx, node, &base.style, &control);
             let selectable = !control.placeholder
@@ -376,9 +402,11 @@ pub(crate) fn build(
             ControlContents::Text { ifc, style }
         }
     };
+    let parts = PartStyles::of(ctx, node, &base.style, &control);
     Some(IndependentContents::Control(Box::new(ControlBox {
         control,
         contents,
+        parts,
     })))
 }
 
@@ -432,6 +460,11 @@ pub(crate) fn content_sizes(
         }
         (ControlKind::Button, ControlContents::Text { ifc, style }) => {
             inline::content_sizes(ctx, ifc, style).max
+        }
+        (ControlKind::Date, _) => {
+            let text = control.control.date.as_ref();
+            let text = text.map_or(0.0, |date| parts::date_width(ctx, style, date));
+            text + control.parts.room(0.0)
         }
         (ControlKind::ButtonElement, ControlContents::Flow(container)) => {
             return intrinsic::container_content_sizes(ctx, container, style);
@@ -545,7 +578,7 @@ pub(crate) fn layout(
     let pad = select_padding(ctx, style);
     let text_width = match kind {
         ControlKind::Select => (content_width - pad.left - pad.right).max(0.0),
-        _ => content_width,
+        _ => (content_width - control.parts.room(content_width)).max(0.0),
     };
     let ratio_height = match content_height {
         None => crate::aspect::auto_height(style, &edges, content_width, cb.height),
@@ -561,6 +594,7 @@ pub(crate) fn layout(
     let (inner, height) = container.unwrap_or_else(|| {
         let mut inner = layout_inner(ctx, base.node, control, style, text_width);
         inner.height = (inner.height - gap).max(0.0);
+        let least = control.parts.height().max(inner.height);
         let height = content_height.unwrap_or_else(|| {
             let fit = fits_content(style, control).then(|| {
                 (
@@ -568,7 +602,7 @@ pub(crate) fn layout(
                     control.control.text.matches('\n').count() + 1,
                 )
             });
-            let intrinsic = intrinsic_height(ctx, style, kind, inner.height, fit);
+            let intrinsic = intrinsic_height(ctx, style, kind, least, fit);
             let vertical = edge_sum.vertical();
             let specified = resolve_size(&style.height, cb.height, style.box_sizing, vertical);
             let height = match ratio_height {
@@ -586,13 +620,25 @@ pub(crate) fn layout(
     } else {
         content_position(pad, kind, height, inner.height)
     };
-    let scroll = scroll_offset(&control.control, &inner, content_width, height);
+    let scroll = scroll_offset(&control.control, &inner, text_width, height);
     let dx = x - scroll.x;
     let dy = y - scroll.y - (gap / 2.0 * ctx.scale).floor() / ctx.scale;
     let mut children = inner.fragments;
     for child in &mut children {
         child.move_by(dx, dy);
     }
+    children = parts::clip_text(
+        &control.parts,
+        children,
+        (text_width, height),
+        &edges.padding,
+    );
+    children.extend(parts::boxes(
+        base,
+        control,
+        (content_width, height),
+        &edges.padding,
+    ));
     let baseline_of = |baseline: Option<f32>| match kind {
         ControlKind::TextArea { .. } => None,
         kind if kind.is_drawn() => Some(height + edge_sum.vertical()),
@@ -733,6 +779,10 @@ fn layout_inner(
             inner.last_baseline = children.baselines.last;
             inner
         }
+        ControlContents::Date { cells, area } => match &control.control.date {
+            Some(field) => parts::layout_date(ctx, (cells, area), (field, style), width),
+            None => Inner::boxes(Vec::new(), 0.0, 0.0, None),
+        },
         ControlContents::Text { ifc, style } => {
             layout_text(ctx, node, &control.control, ifc, style, width)
         }
@@ -1135,7 +1185,10 @@ pub(crate) fn has_native_look(kind: ControlKind, style: &ComputedStyle) -> bool 
         ControlKind::Progress { .. } | ControlKind::Meter { .. } => {
             (BorderStyle::None, 0.0, &[Rgba::TRANSPARENT])
         }
-        ControlKind::TextField { .. } => (BorderStyle::Inset, 2.0, &FIELD_BACKGROUNDS),
+        ControlKind::TextField { .. } | ControlKind::Date => {
+            (BorderStyle::Inset, 2.0, &FIELD_BACKGROUNDS)
+        }
+        ControlKind::Color(_) => (BorderStyle::Solid, 1.0, &BUTTON_BACKGROUNDS),
         ControlKind::TextArea { .. } | ControlKind::Select => {
             (BorderStyle::Solid, 1.0, &FIELD_BACKGROUNDS)
         }

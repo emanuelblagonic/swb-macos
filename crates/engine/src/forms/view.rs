@@ -5,9 +5,13 @@
 use swb_dom::{Document, ElementData, NodeId, local_name, parse_non_negative_u32};
 use swb_layout::{Control, ControlKind, FormControls, MAX_SELECT_OPTIONS, Point};
 
-use super::bars;
+use swb_style::{FIELD_PARTS, Rgba};
 
-use super::{ControlState, ControlType, Forms, InputType, normalize_newlines, option_label};
+use super::bars;
+use super::dates::DateEntry;
+use super::{
+    ControlState, ControlType, Forms, InputType, normalize_newlines, option_label, sanitize_value,
+};
 
 /// The width of the spin buttons of a number field and of the cancel
 /// button of a search field, which `field-sizing: content` keeps (measured
@@ -59,6 +63,8 @@ impl Forms {
             checked: state.checked,
             disabled: state.disabled,
             content_fit: None,
+            spin: false,
+            date: None,
         };
         match state.ty {
             ControlType::Input(InputType::Hidden) => return None,
@@ -67,6 +73,15 @@ impl Forms {
             ControlType::Input(InputType::Range) if bars::ON => {
                 let position = bars::Slider::of(e, state.edit.text()).position() as f32;
                 control.kind = ControlKind::Range { position };
+            }
+            ControlType::Input(InputType::Date(kind)) if FIELD_PARTS => {
+                let entry = DateEntry::of(e, kind, state);
+                control.kind = ControlKind::Date;
+                control.date = Some(entry.field(focus == Some(node)));
+            }
+            ControlType::Input(InputType::Color) if FIELD_PARTS => {
+                let value = sanitize_value(e, state.ty, state.edit.text());
+                control.kind = ControlKind::Color(color(&value));
             }
             ControlType::Input(t) if !t.is_text() => control.text = button_label(e, state, t),
             ControlType::Input(t) => {
@@ -78,6 +93,7 @@ impl Forms {
                     20
                 };
                 control.kind = ControlKind::TextField { size };
+                control.spin = FIELD_PARTS && t == InputType::Number;
                 // The types of `field-sizing: content` (the other types that
                 // swb shows as text fields keep their size); a number field
                 // and a search field keep room for their inner buttons.
@@ -123,6 +139,13 @@ impl Forms {
         }
         Some(control)
     }
+}
+
+/// The color `#rrggbb`; black for another text.
+pub(crate) fn color(value: &str) -> Rgba {
+    let number = u32::from_str_radix(value.trim_start_matches('#'), 16).unwrap_or(0);
+    let [_, red, green, blue] = number.to_be_bytes();
+    Rgba::rgb(red, green, blue)
 }
 
 /// The label of an `input` button.

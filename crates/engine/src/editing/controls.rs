@@ -42,7 +42,7 @@ impl DocumentState {
         self.forms
             .value()
             .get(node)
-            .is_some_and(|state| state.is_editable(e))
+            .is_some_and(|state| state.takes_typing(e))
     }
 
     /// `queryCommandEnabled` in the text control `node`.

@@ -696,6 +696,7 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
             Component::Attribute(attr) => match_attribute(attr, element),
             Component::Nesting => self.match_pseudo_class(&PseudoClass::Scope, element),
             Component::PseudoClass(pc) => self.match_pseudo_class(pc, element),
+            Component::VendorPseudo(_) => false,
         }
     }
 

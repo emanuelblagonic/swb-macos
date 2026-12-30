@@ -1118,12 +1118,15 @@ impl DocumentState {
                 rect: mark.local,
             });
         let composed = self.control_composition();
-        if page.is_some() || control.is_some() || caret.is_some() || composed.is_some() {
+        let spin = self.shown_arrow;
+        let marks = caret.is_some() || composed.is_some() || spin.is_some();
+        if page.is_some() || control.is_some() || marks {
             let highlight = Highlight {
                 page,
                 control,
                 composed,
                 caret,
+                spin,
                 order,
                 doc: &self.dom,
             };
@@ -1133,11 +1136,25 @@ impl DocumentState {
         }
     }
 
+    /// The pointer is on an arrow of a number field, or on none. True if that changes the
+    /// picture.
+    pub(crate) fn show_arrow(
+        &mut self,
+        arrow: Option<(swb_dom::NodeId, swb_paint::SpinState)>,
+    ) -> bool {
+        let changed = self.shown_arrow != arrow;
+        if changed {
+            self.shown_arrow = arrow;
+            self.display_list = None;
+        }
+        changed
+    }
+
     /// The selection in the focused text control, as offsets in its shown
     /// text (for the highlight).
     pub(crate) fn control_selection(&self) -> Option<(swb_dom::NodeId, u32, u32)> {
         let node = self.states.focus?;
-        let state = self.forms.value().get(node).filter(|s| s.ty.is_text())?;
+        let state = self.forms.value().get(node).filter(|s| s.ty.has_caret())?;
         if state.edit.shown_composition().is_some() {
             // The composed text shows in the place of the selection.
             return None;
@@ -1149,7 +1166,7 @@ impl DocumentState {
     /// offsets in its shown text (for the underline).
     fn control_composition(&self) -> Option<(swb_dom::NodeId, u32, u32)> {
         let node = self.states.focus?;
-        let state = self.forms.value().get(node).filter(|s| s.ty.is_text())?;
+        let state = self.forms.value().get(node).filter(|s| s.ty.has_caret())?;
         let shown = state.edit.shown_composition()?;
         shown_range(node, state, &shown.text, shown.composed)
     }
@@ -1158,7 +1175,7 @@ impl DocumentState {
     /// box while a range is selected. The layout must be current.
     pub(crate) fn control_caret(&self) -> Option<swb_layout::Rect> {
         let node = self.states.focus?;
-        self.forms.value().get(node).filter(|s| s.ty.is_text())?;
+        self.forms.value().get(node).filter(|s| s.ty.has_caret())?;
         let offsets = self.scroll_offsets();
         let rect = crate::selection::control_caret(self.fragments.as_ref()?, offsets, node)?;
         Some(rect.translate(Point::new(-self.scroll.x, -self.scroll.y)))

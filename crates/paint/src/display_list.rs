@@ -65,7 +65,7 @@ pub(crate) use builder::outline_radii;
 pub(crate) use builder::{layer_value, path_clip_item, resolve_radii, with_descendants};
 pub use items::{
     CaretRect, DisplayItem, DisplayList, Highlights, Hit, ImageRef, ImageSizes, NoHighlights,
-    Radii, SELECTION_BACKGROUND, Scrolling,
+    Radii, SELECTION_BACKGROUND, Scrolling, SpinState,
 };
 pub(crate) use items::{UNBOUNDED, path_bounds, stroke_extent};
 

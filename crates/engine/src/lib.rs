@@ -42,6 +42,7 @@ pub use dialogs::{Dialog, DialogAnswer, DialogHandler, DialogKind};
 pub use document::restyle_check::{layout_checks, paint_checks, restyle_checks, set_restyle_check};
 pub use document::{DocumentState, FrameDamage, MovingPage, PageLayers};
 pub use edit::{ShownText, TextEdit};
+pub use forms::dates::{DateFormat, set_date_format};
 pub use forms::files::{FileRequest, read_files};
 pub use frames::{
     DEFAULT_FRAME_VIEWPORT, FrameId, MAX_DEPTH, MAX_FONT_BYTES, MAX_FRAMES, MAX_IMAGE_BYTES,
@@ -51,12 +52,12 @@ pub use hit_test::HitResult;
 pub use input::{Key, KeypadButton, Modifiers, MouseButton, Side};
 pub use media::{MediaCounters, MediaSync};
 pub use page::{
-    AgentLimits, ChoiceItem, ChoiceRequest, ClipboardContents, Download, ElementScroll, FindStep,
-    FlushCounters, Found, LoadState, MAX_AGENTS, MAX_SCALE, MAX_SCREENSHOT_PIXELS,
-    MAX_VIEWPORT_SIDE, MAX_ZOOM, MIN_ZOOM, NewWindow, OpenDownload, Page, PageConfig,
-    PointerLockHost, Pump, RestylePaths, ScreenshotError, StageTimings, SystemClipboard,
-    ViewportError, WHEEL_NOTCH, ZOOM_STEPS, ZoomHosts, ZoomStep, check_scale, check_viewport_size,
-    device_size, zoom_key,
+    AgentLimits, ChoiceItem, ChoiceRequest, ClipboardContents, DatePicker, Download, ElementScroll,
+    FindStep, FlushCounters, Found, LoadState, MAX_AGENTS, MAX_SCALE, MAX_SCREENSHOT_PIXELS,
+    MAX_VIEWPORT_SIDE, MAX_ZOOM, MIN_ZOOM, NewWindow, OpenDownload, Page, PageConfig, Picked,
+    PickerKind, PickerRequest, PointerLockHost, Pump, RestylePaths, ScreenshotError, StageTimings,
+    SystemClipboard, ViewportError, WHEEL_NOTCH, ZOOM_STEPS, ZoomHosts, ZoomStep, check_scale,
+    check_viewport_size, device_size, zoom_key,
 };
 pub use scroll_animation::WheelGlide;
 pub use selection::{Selection, TextPosition};
