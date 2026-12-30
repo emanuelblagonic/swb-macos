@@ -216,10 +216,11 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just probe FILE...`         | `probe FILE... [--case NAME]... [--with-swb] [--tolerance PX] [--json] [--chromium-arg=FLAG]... [--shots-dir DIR] [--webgl NAME]` | Asks Chromium (and with `--with-swb`, swb) about the cases of JSON files: boxes, line fragments, computed styles, JS values, ink and the colors at points (`pixels`); cases with `"javascript": true` run their scripts (see "Probe Chromium behaviour"). |
 | `just tools media-cpu FILE...` | `media-cpu FILE... [--window WxH] [--seconds N] [--out FILE]` | Chromium's CPU and memory while a media file plays, is paused and has ended (see "Media: test files, real files and probes"). |
 | `just tools media-fixture FIXTURE URL FILE` | `media-fixture FIXTURE URL FILE [--content-type TYPE]` | Records a media file as one whole response (status 200) to `GET URL` in a fixture directory; `capture` cannot record media. swb's replay answers `Range` requests from it (see "Media: test files, real files and probes"). |
-| `just hostile [NAME...]`     | `hostile [NAME...] [--swb PATH] [--list] [--keep] [--media] [--webgl-build] [--zoom Z]` | Runs swb on the hostile-page set and checks time and memory limits (see "Hostile-page set"). `just` builds swb first. |
+| `just hostile [NAME...]`     | `hostile [NAME...] [--swb PATH] [--list] [--keep] [--media] [--webgl-build] [--zoom Z] [--jobs N]` | Runs swb on the hostile-page set and checks time and memory limits (see "Hostile-page set"). `just` builds swb first. |
 | `just wpt [SET...]` | `wpt [SET...] [--scope window\|worker] [--chromium] [--diff] [--update] [--dir DIR] [--swb PATH]` | Runs a subset of the web platform tests in swb and compares the pass counts with `tools/wpt/scores.json` (see "The APIs of M22 and the web platform tests"). `just` builds swb and fetches the tests once. |
 | `just webgl-cts-record` | `webgl-cts record [--dir DIR] [--out FILE]` | Records the shader compiles and links of the 60 pages of `conformance2/glsl3` of the Khronos WebGL conformance suite in Chromium (SwiftShader and llvmpipe) into `crates/glsl/tests/data/khronos-glsl3.json` (see "Khronos GLSL ES 3.00 verdicts (M23 step 4a)"). `just` clones the suite once. |
 | `just glsl-scores [--update] [--list]` |                     | Scores `swb-glsl`'s compile and link verdicts and its reflection against Chromium's on the recorded Khronos shaders (`cargo test -p swb-glsl --test khronos`); `--update` writes `crates/glsl/tests/data/khronos-glsl3-scores.json` (see "The conformance score of the shader checker"). |
+| `just check-all [--media [--no-asan]] [--webgl]` |                    | Every check of a commit with one summary (see "Tests in parallel"). |
 | `just check-webgl`           |                                        | Every check of a WebGL commit (with `just check`): clippy with the WebGL features, cargo-deny, the WebGL tests on llvmpipe, the WebGL hostile cases (`just lint-webgl`, `just test-webgl`, `just hostile-webgl`; see "The GPU process (M23 step 5a2)"). Needs EGL and Mesa's llvmpipe; fails with the name of what is missing. |
 | `just hostile-webgl [NAME...]` | `hostile --webgl-build [NAME...] --swb target/debug/swb` | Runs the WebGL hostile cases with the WebGL build of the tests; the GPU process runs on llvmpipe (see "Hostile-page set", "WebGL builds of the set"). |
 | `just build-full`, `just run-full [ARGS]` |                        | The release binary with every optional feature: `--all-features` of the crate `swb` (today `media` and `webgl`), so that a new feature of `swb` is in it without a change of the recipes. FFmpeg first (`just ffmpeg`). The binary is `target/release/swb`, which the next `just build` or `just run` replaces. |
@@ -4257,7 +4258,7 @@ it and need no C library.
 |---|---|
 | `just ffmpeg` | `tools/ffmpeg/build.sh`: download `ffmpeg-VERSION.tar.xz` and its `.asc` into `out/ffmpeg/` when missing, check the size, the SHA-256 and (with `gpg`; a signature by a subkey of the pinned key counts) the signature against `tools/ffmpeg/release-key.asc`, configure with `tools/ffmpeg/configure.txt`, `make -j` (at most 8), install into `out/ffmpeg/VERSION/` with `swb-build.txt`. A no-op when that file matches the pins. 30 s here (8 jobs, 2 min 44 s of CPU); 25 MB in `out/ffmpeg/` with the tarball. `SWB_FFMPEG_DIR` points the build at another install prefix. |
 | `just build-media`, `just run-media ARGS` | The release binary with media. |
-| `just test-media` | `cargo test --no-fail-fast --features swb/media` of the crates that the feature builds again (`swb-media-ffi`, `swb-media`, `swb-engine`, `swb-automation`, `swb`). The other crates build without a change, so their test binaries are the ones that `just test` runs (measured: a workspace build after this one compiles nothing). A new crate that depends on `swb-media` goes on the list. |
+| `just test-media` | The tests with `--features swb/media` (as `just test`, 6 programs at a time) of the crates that the feature builds again (`swb-media-ffi`, `swb-media`, `swb-engine`, `swb-automation`, `swb`). The other crates build without a change, so their test binaries are the ones that `just test` runs (measured: a workspace build after this one compiles nothing). A new crate that depends on `swb-media` goes on the list. |
 | `just lint-media` | clippy of the workspace with media. |
 | `just media-asan` | The tests of `swb-media-ffi` and `swb-media` with `-fsanitize=address,undefined` on the C boundary (FFmpeg itself is not instrumented), in `target/media-asan/`; leaks are checked. |
 | `just check-media` | `ffmpeg`, `lint-media`, `lint-full` (clippy with every optional feature, media and WebGL together), `deny`, `media-asan`, `test-media` (the tests last, so a failing test does not skip the other steps). A commit that changes media code passes it as well as `just check`. The maintenance of each milestone runs it too: `just check` does not build the media tests of the engine, and a media test that a change of the virtual clock broke in M19 went unseen until M22. |
@@ -6715,6 +6716,14 @@ Paths, clips and gradients (ADR 0051 section 10): `canvas-path-million-segments`
 (0.3 s), `canvas-text-many-fonts` (0.5 s), `canvas-fonts-load-in-a-loop` (100,000 `load` and `check` calls;
 2.5 s) and `canvas-to-data-url-huge` (huge canvases with and without a context in loops).
 
+The runner takes 4 cases at a time (`--jobs N`). A case that goes past its
+time or memory limit beside the others, or that is `inactive` (a script's time
+limit stopped it before the limit that the case is for), runs again alone at
+the end, and that run counts; a panic or an error counts at once. The times of such a run are not
+measurements: use `--jobs 1` to compare times. When other programs kept the
+machine busy during a run alone that failed, the line says so: repeat that
+case when the machine is quiet.
+
 The limits depend on the machine, so the set is not part of `just check`.
 Implementers run `just hostile` after a change to layout, style, paint or
 the DOM, and reviewers run it as part of the review checklist. A failing case
@@ -9044,8 +9053,10 @@ lines of the log that name a failure, and the end of the log. The exit code
 
 ## Tests in parallel
 
-`just test-crates CRATE...` (`tools/swbtools/test_run.py`, ADR 0078) builds
-the test programs with cargo and runs 6 at a time. Each failed test then
+`just test`, `just test-media` and `just test-crates CRATE...`
+(`tools/swbtools/test_run.py`, ADR 0078) build the test programs with cargo
+and run 6 at a time (fewer on a machine with fewer than 18 threads, 1 in CI),
+the longest first. Each failed test then
 runs again alone, up to 3 times, and gets a verdict:
 
 | Verdict | What to do |
@@ -9055,12 +9066,23 @@ runs again alone, up to 3 times, and gets a verdict:
 | `REAL FAILURE` | Fix it. |
 | `UNDECIDED` | It failed alone while other programs kept the machine busy. `just retry-undecided` waits for a quiet machine and repeats it. Only the commit waits for that. |
 
-`just retry-undecided` takes all kept runs (5) that ended and that tested
-the files of now, except docs; it names the runs that it does not use.
+`just retry-undecided` takes the newest run of each selection of tests that
+tested the files of now, except docs (10 runs are kept). A run that did not end
+makes it red.
 
 The logs of all programs, and `result.json`, are in
 `tmp/test-run/latest/`. `tmp/test-run/passed-alone.log` collects every
 failure that only the load caused.
+
+`just check-all` (`tools/swbtools/check_all.py`) runs every check of a commit,
+also after a failed one. First the checks without Rust tests run, in two
+lanes at the same time; then `just test`, and with `--media` and `--webgl`
+their tests. The logs are in `tmp/check/latest/`. Its last line is `PASSED`,
+`UNDECIDED` (exit code 3; all other checks passed) or `FAILED`, with the git
+tree of the checked files. A file other than docs that changes during the run
+makes it red. Before the commit, `git diff --cached --stat TREE` may show only
+docs. The exit tests read the docs: run `just t 'm*_exit'` when they changed
+after the check.
 
 A test that fails falsely a second time is repaired in the same milestone.
 A repaired test leaves the list. A test with `alone = true` runs after all

@@ -90,6 +90,24 @@ seen = ["M26 step 8a"]
 # --- swb-engine ---
 
 [[test]]
+program = "engine/media_playback_api"
+name = "more_promises_than_the_bound_reject_the_rest_at_once"
+note = "The time limit of the probe helper: 70,000 promises did not settle in time (media build)."
+seen = ["parallel run"]
+
+[[test]]
+program = "engine/workers"
+name = "the_probe_cases_match_chromium"
+note = "`terminate.ticks`: the case waits 100 ms for the first ticks of a worker, whose thread starts late under load."
+seen = ["parallel run"]
+
+[[test]]
+program = "engine/script_animations"
+name = "the_most_animations_of_a_page"
+note = "The script limit of 5 s: 70,000 of 100,010 animations were made."
+seen = ["parallel run"]
+
+[[test]]
 program = "engine/slow_replay"
 name = "an_abort_controller_cancels_a_late_fetch"
 note = "Empty log or index out of bounds: 30 ms of quiet in real time. Also fails alone at times (1 of 3, 8 of 10)."

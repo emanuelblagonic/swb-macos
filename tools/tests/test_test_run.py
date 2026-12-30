@@ -1,15 +1,19 @@
 """The parallel test runner (tools/swbtools/test_run.py): the parts that need no cargo, and
 runs of small scripts in place of test programs."""
 
+import json
 import os
 import re
 import stat
 import subprocess
+import time
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 from swbtools import paths, test_run
+from swbtools.jobs import start_ticks
 from swbtools.test_run import Attempt, Listed, Program, Result, Retry, Verdict
 
 PASSED = """running 3 tests
@@ -177,12 +181,14 @@ def test_a_program_that_crashes_after_its_result_runs_again_as_a_whole(program, 
 
 
 def test_a_program_over_the_time_limit_is_killed_with_its_children(program, tmp_path, monkeypatch):
-    monkeypatch.setattr(test_run, "PROGRAM_LIMIT_S", 0.5)
+    monkeypatch.setattr(test_run, "PROGRAM_LIMIT_S", 2)
     slow = program("slow", f"sleep 987 &\necho $! >{tmp_path}/child\nwait\n")
     assert not test_run.run(slow, [], tmp_path / "log").ok
-    child = Path(f"/proc/{(tmp_path / 'child').read_text().strip()}/stat")
-    # A killed process can stay a moment as a zombie.
-    assert not child.exists() or child.read_text().rpartition(")")[2].split()[0] == "Z"
+    child = int((tmp_path / "child").read_text())
+    deadline = time.monotonic() + 10
+    while start_ticks(child) is not None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert start_ticks(child) is None
 
 
 def test_a_program_stays_in_the_process_group_of_the_runner(program, tmp_path):
@@ -215,7 +221,7 @@ def test_a_test_that_runs_alone_is_left_out_of_the_parallel_run(program, tmp_pat
 def test_the_result_file_keeps_the_verdicts(program, tmp_path):
     good = program("good", script(PASSED, 0))
     retry = Retry(good, "a", "why", test_run.stamp(good), [Attempt(False, True)])
-    result = Result("5af3", 0, [retry])
+    result = Result(0, [retry])
     test_run.write_result(tmp_path, result)
     assert test_run.read_result(tmp_path) == result
 
@@ -230,6 +236,11 @@ def tree(tmp_path, monkeypatch):
     monkeypatch.setattr(test_run, "wait_until_quiet", lambda: True)
     monkeypatch.setattr(test_run, "is_busy", lambda others, threads: False)
     root.mkdir(exist_ok=True)
+    (root / "tmp").mkdir()
+    cargo = tmp_path / "cargo"
+    cargo.write_text(f'#!/bin/sh\necho "$@" >>{root}/tmp/cargo\nexit ${{CARGO_CODE:-0}}\n')
+    cargo.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     (root / ".gitignore").write_text("/tmp\n")
     (root / "list.toml").write_text("")
     for command in (["init", "--quiet"], ["add", "--all"]):
@@ -237,27 +248,55 @@ def tree(tmp_path, monkeypatch):
     return root
 
 
-def a_run(name: str, doc_code: int = 0, retries: list[Retry] | None = None) -> None:
+def a_run(
+    name: str, retries: list[Retry] | None = None, doc_code: int = 0, tests: str = "--workspace"
+) -> Path:
     directory = test_run.RUNS / name
     directory.mkdir(parents=True)
-    test_run.write_result(directory, Result(test_run.tree_of_files(), doc_code, retries or []))
+    start = test_run.Start(test_run.tree_of_files(), [], [tests])
+    (directory / "start.json").write_text(json.dumps(asdict(start)))
+    test_run.write_result(directory, Result(doc_code, retries or []))
+    return directory
 
 
 ONE = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured\n"
 
 
+def undecided(program: Program, test: str) -> Retry:
+    return Retry(program, test, "why", test_run.stamp(program))
+
+
 def test_undecided_tests_of_every_run_of_these_files_run_again(program, tree, capsys):
     good, bad = program("good", script(ONE, 0)), program("bad", script(FAILED, 101))
-    a_run("1", retries=[Retry(good, "a", "why", test_run.stamp(good))])
-    # A later run without an undecided test does not hide the first.
-    a_run("2")
+    a_run("1", [undecided(good, "a")])
+    # A later run of other tests does not hide the first.
+    a_run("2", tests="--features=swb/media")
     assert test_run.retry_undecided() == test_run.EXIT_FAILED
     assert "NOT LISTED: web/good a (1 of 1 alone)" in capsys.readouterr().out
     (tree / "list.toml").write_text('[[test]]\nprogram = "web/good"\nname = "a"\n')
-    a_run("3", retries=[Retry(good, "a", "why", test_run.stamp(good))])
+    a_run("3", [undecided(good, "a")])
     assert test_run.retry_undecided() == 0
-    a_run("4", retries=[Retry(bad, "c", "why", test_run.stamp(bad))])
+    a_run("4", [undecided(bad, "c")])
     assert test_run.retry_undecided() == test_run.EXIT_FAILED
+
+
+def test_a_later_run_of_the_same_tests_replaces_the_first(program, tree):
+    a_run("1", [undecided(program("bad", script(FAILED, 101)), "c")], doc_code=101)
+    a_run("2")
+    assert test_run.retry_undecided() == 0
+
+
+def test_the_build_of_the_run_comes_back_first(program, tree, monkeypatch, capsys):
+    good = program("good", script(ONE, 0))
+    a_run("1", [undecided(good, "a")])
+    monkeypatch.setenv("CARGO_CODE", "1")
+    assert test_run.retry_undecided() == test_run.EXIT_FAILED
+    assert "the build for 1 failed" in capsys.readouterr().out
+    monkeypatch.delenv("CARGO_CODE")
+    Path(good.argv[0]).write_text("another build")
+    assert test_run.retry_undecided() == test_run.EXIT_FAILED
+    assert "built again since the test run" in capsys.readouterr().out
+    assert (tree / "tmp" / "cargo").read_text().split("\n")[0].endswith("--workspace --no-run")
 
 
 def test_failed_doc_tests_stay_a_failure(tree):
@@ -265,23 +304,49 @@ def test_failed_doc_tests_stay_a_failure(tree):
     assert test_run.retry_undecided() == test_run.EXIT_FAILED
 
 
-def test_a_run_of_other_files_or_without_an_end_does_not_count(tree, capsys):
+def test_a_run_without_an_end_is_a_failure(tree, capsys):
     a_run("1")
-    (test_run.RUNS / "2").mkdir()
+    (a_run("2", tests="--features=swb/media") / "result.json").unlink()
+    assert test_run.retry_undecided() == test_run.EXIT_FAILED
+    assert "a run did not end, run its tests again: 2" in capsys.readouterr().out
+
+
+def test_a_run_of_other_files_does_not_count(tree, capsys):
+    a_run("1")
     (tree / "README.md").write_text("docs may change")
     assert test_run.retry_undecided() == 0
-    assert "2 did not end" in capsys.readouterr().out
     (tree / "lib.rs").write_text("fn f() {}")
     assert test_run.retry_undecided() == 2
     assert "files changed since: lib.rs" in capsys.readouterr().out
+
+
+def test_two_runs_at_the_same_time_are_refused(tmp_path):
+    with (
+        test_run.only_run(tmp_path),
+        pytest.raises(SystemExit, match="another run"),
+        test_run.only_run(tmp_path),
+    ):
+        pass
+    with test_run.only_run(tmp_path):
+        pass
+
+
+def test_ci_shows_the_output_of_a_failed_test(program, tmp_path, monkeypatch, capsys):
+    bad = program("bad", script(FAILED, 101))
+    outcome = test_run.run(bad, [], tmp_path / "log")
+    test_run.failures_of(bad, outcome)
+    assert capsys.readouterr().out == ""
+    monkeypatch.setenv("CI", "true")
+    test_run.failures_of(bad, outcome)
+    assert "--- web/bad m::b\n" in (text := capsys.readouterr().out) and "left: 1" in text
 
 
 def test_only_directories_of_runs_are_deleted(tree, monkeypatch):
     names = [f"2026010{day}-000000" for day in range(1, 8)]
     for name in [*names, "record-1", "other"]:
         (test_run.RUNS / name).mkdir(parents=True)
-    directory = test_run.new_directory()
-    kept = [path.name for path in test_run.kept_runs()]
+    directory = test_run.new_directory(test_run.RUNS)
+    kept = [path.name for path in test_run.kept_runs(test_run.RUNS)]
     assert kept == [*names[-(test_run.KEPT_RUNS - 1) :], directory.name]
     assert (test_run.RUNS / "record-1").exists() and (test_run.RUNS / "other").exists()
 

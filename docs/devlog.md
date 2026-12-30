@@ -4,6 +4,34 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-30: Faster checks, part 2: the full check in parallel
+
+- `just check-all` (ADR 0078 sections 7 and 8) runs every check of a commit
+  with one summary, bound to the git tree of the files. `just test` and
+  `just test-media` run 6 programs at a time and repeat each failure alone.
+  `just hostile` runs 4 cases at a time and repeats alone what the load can
+  cause.
+- Measured, each time while the owner's programs or an agent used the
+  machine: the last check one after another took 46 minutes, the same
+  checks with `just check-all` 16, 24 (the race game failed under load and
+  ran again) and 14. All ran the same 398 programs and 7,202 tests. With
+  media 24 minutes (60 to 65 before).
+- Proof: a test and a build broken on purpose, each reported as REAL
+  FAILURE. New load-sensitive tests: `script_animations`, `workers` and
+  `media_playback_api`, all time limits or fixed waits.
+- The hostile set in parallel: 16 minutes beside a full check (31 alone
+  before). 10 of the 1,022 cases stopped at the 5 s script limit on the busy
+  machine; all others gave the result of the M28 exit or better. The 10 run
+  again on a quiet machine with the repair of the flaky tests.
+- The review found no way to a false green in the run itself, but gaps
+  after it: the comparison with the commit, a run that did not end, and
+  undecided tests after a media build. All fixed, each with a test.
+- CLAUDE.md "Maintenance": the end of a milestone runs its parts at the
+  same time.
+- This part came before the repair of the flaky tests, because that takes
+  longer; so the repair already gets the fast check.
+- Next: the repair of the flaky tests, then M29.
+
 ## 2026-12-30: Faster checks, part 1: the sessions of the implementers
 
 - The owner found the last milestones too slow (M27 10.4 h, M28 14 h). An

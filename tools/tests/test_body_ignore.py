@@ -67,6 +67,8 @@ def test_other_urls_and_other_bodies_keep_the_plain_hash(tmp_path):
         gzip.compress(body("1"))[:-12],  # truncated gzip
         b"[" * 100_000 + b"]" * 100_000,  # deeper than the recursion limit
     ],
+    # The gzip data holds the time, and all workers must give a test the same name.
+    ids=["corrupt gzip", "truncated gzip", "too deep"],
 )
 def test_a_body_that_does_not_parse_keeps_the_plain_hash(tmp_path, raw):
     fixture = fixture_with_rule(tmp_path)

@@ -34,9 +34,13 @@ fmt-check:
 lint:
     {{low}} cargo clippy --workspace --all-targets --locked -- -D warnings
 
-# Run all tests. A failing test binary does not stop the others (CLAUDE.md "Checks": what to do with a failure).
+# Every check of a commit in one command, with one summary: the checks of `just check`, with --media also those of `check-media` (--no-asan: without the sanitizers), with --webgl also those of `check-webgl`. Every check runs, also after a failed one. Example: just job full just check-all --media
+check-all *ARGS:
+    @{{low}} env PYTHONPATH=tools python3 -m swbtools.check_all {{ARGS}}
+
+# Run all tests, 6 programs at a time; a failed test runs again alone (docs/testing.md, "Tests in parallel").
 test:
-    {{low}} cargo test --workspace --locked --no-fail-fast
+    {{low}} python3 tools/swbtools/test_run.py run -- --workspace
 
 # Run the tests of one test file (the edit loop), of every crate that has a file with this name. It builds with the features of the whole workspace, so every such command uses the same build. Example: just t css_transitions transition_probe
 [positional-arguments]
@@ -52,7 +56,7 @@ t-lib CRATE *FILTER:
 test-crates +CRATES:
     {{low}} python3 tools/swbtools/test_run.py run {{prepend("--crate ", CRATES)}} -- {{feature_args}}
 
-# Run the tests again that the last test run could not decide, because other programs kept the machine busy. Waits until the machine is quiet.
+# Run the tests again that a test run could not decide, because other programs kept the machine busy. Waits until the machine is quiet.
 retry-undecided:
     {{low}} python3 tools/swbtools/test_run.py retry-undecided
 
@@ -94,7 +98,7 @@ run-media *ARGS: ffmpeg
 
 # Run the tests with media of the crates that depend on swb-media. The other crates build without a change, so their test binaries are the ones of `just test` (measured: a workspace build after this one compiles nothing).
 test-media: ffmpeg
-    {{low}} cargo test --locked --no-fail-fast --features swb/media -p swb-media-ffi -p swb-media -p swb-engine -p swb-automation -p swb
+    {{low}} python3 tools/swbtools/test_run.py run -- --features swb/media -p swb-media-ffi -p swb-media -p swb-engine -p swb-automation -p swb
 
 # Run clippy with media on all crates and targets; warnings are errors.
 lint-media: ffmpeg
@@ -321,7 +325,7 @@ update-scores: build
 perf *NAMES: build
     uv run --project tools swbtools perf {{NAMES}}
 
-# Run swb on the hostile-page set (default: all cases) and check time and memory limits. Pages and logs: out/hostile/.
+# Run swb on the hostile-page set (default: all cases), 4 cases at a time, and check time and memory limits (--jobs 1: to compare times). Pages and logs: out/hostile/.
 hostile *NAMES: build
     {{low}} uv run --project tools swbtools hostile {{NAMES}}
 

@@ -3,6 +3,7 @@
 import os
 import re
 import sys
+import threading
 import time
 
 import pytest
@@ -565,3 +566,85 @@ def test_a_fractional_zoom_gives_the_viewport_of_scaled_viewport(tmp_path, zoom)
     # The window in device px: the viewport times the zoom is 1280 x 800 within rounding.
     assert abs(got_width * f32(zoom) - 1280) < 0.01
     assert abs(got_height * f32(zoom) - 800) < 0.01
+
+
+# --- Several cases at a time -------------------------------------------------
+
+
+@pytest.fixture
+def runs(monkeypatch, tmp_path):
+    """`hostile()` with four plain cases, whose runs the test gives: `plan[NAME]` is the list of
+    the results of its runs, in order."""
+    plan: dict[str, list[hostile.RunResult]] = {}
+    seen: list[str] = []
+    lock = threading.Lock()
+
+    def run_case(case, binary, root, with_webgl, zoom):
+        with lock:
+            seen.append(case.name)
+            return plan[case.name].pop(0)
+
+    monkeypatch.setattr(hostile, "run_case", run_case)
+    monkeypatch.setattr(hostile, "zoom_root", lambda z: tmp_path / "out")
+
+    def go(jobs: int, **results: list[hostile.RunResult]) -> tuple[int, list[str]]:
+        seen.clear()
+        plan.clear()
+        plan.update({name: [fake_run()] for name in "abcd"} | results)
+        monkeypatch.setattr(hostile, "CASES", [fake_case(name=name) for name in "abcd"])
+        code = hostile.hostile([], fake_swb(tmp_path, "swb 0.1.0"), False, False, jobs=jobs)
+        return code, list(seen)
+
+    return go
+
+
+def test_a_case_past_a_limit_beside_others_runs_again_alone(runs, capsys):
+    slow, big = fake_run(wall_s=9.0), fake_run(peak_mib=2000.0)
+    code, seen = runs(3, b=[slow, fake_run()], c=[big, fake_run()])
+    assert code == 0 and sorted(seen[:4]) == list("abcd") and seen[4:] == ["b", "c"]
+    text = capsys.readouterr().out
+    assert "slow beside other cases, runs again" in text
+    assert "memory beside other cases, runs again" in text
+    assert "3 at a time" in text and "2 again alone" in text and "4 cases, 4.0 s: 4 ok" in text
+
+
+def test_a_case_past_a_limit_alone_fails(runs, capsys, monkeypatch):
+    slow = fake_run(wall_s=9.0)
+    monkeypatch.setattr(hostile, "is_busy", lambda others, threads: False)
+    assert runs(4, d=[slow, slow])[0] == 1
+    text = capsys.readouterr().out
+    assert "FAILED: d (" in text and hostile.BUSY_NOTE not in text
+    monkeypatch.setattr(hostile, "is_busy", lambda others, threads: True)
+    assert runs(4, d=[slow, slow])[0] == 1
+    assert hostile.BUSY_NOTE in capsys.readouterr().out
+    # One at a time, the first run counts.
+    code, seen = runs(1, d=[slow])
+    assert code == 1 and seen == list("abcd")
+
+
+@pytest.mark.parametrize("bad", [{"log": "thread 'main' panicked at x.rs"}, {"returncode": 1}])
+def test_a_panic_or_an_error_beside_others_does_not_run_again(bad, runs, capsys):
+    code, seen = runs(4, a=[fake_run(**bad)])
+    assert code == 1 and len(seen) == 4
+    assert "FAILED: a (" in capsys.readouterr().out
+
+
+def test_a_case_whose_limit_did_not_act_beside_others_runs_again():
+    assert hostile.can_be_load(fake_case(expect_log="too many"), fake_run())
+
+
+def test_a_slow_case_that_also_failed_in_another_way_does_not_run_again():
+    assert hostile.can_be_load(fake_case(), fake_run(wall_s=9.0))
+    assert hostile.can_be_load(fake_case(), fake_run(wall_s=10.0, killed="time", returncode=-9))
+    assert not hostile.can_be_load(fake_case(), fake_run(wall_s=9.0, returncode=-11))
+    assert not hostile.can_be_load(fake_case(forbid_log="bad"), fake_run(wall_s=9.0, log="bad"))
+
+
+def test_the_results_come_in_the_order_of_the_cases(runs, capsys):
+    assert runs(4)[0] == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split()[0] for line in lines[:4]] == list("abcd")
+
+
+def test_the_number_of_jobs_must_be_positive(runs):
+    assert runs(0)[0] == 2

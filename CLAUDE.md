@@ -18,12 +18,15 @@ root. Git ignores it, and Claude Code loads it after this file.
 
 ## Commands
 
-- `just check`: format check, clippy (warnings are errors), cargo-deny,
-  the lint and tests of the Python tools (`just tools-check`: ruff,
-  pytest), all tests. Must pass before every commit. The tests run last and
-  with `--no-fail-fast`: a failing test binary stops neither the other
-  test binaries nor the other steps (see "Checks" below for what to do
-  with a failure).
+- `just check-all`: every check that must pass before a commit, with one
+  summary: format check, clippy (warnings are errors), cargo-deny, the lint
+  and tests of the Python tools (`just tools-check`: ruff, pytest), all
+  tests, 6 programs at a time. A failed check does not stop the others (see
+  "Checks" below for what to do with a failure). With `--media` it also
+  runs the checks of `just check-media` (`--no-asan`: without the
+  sanitizers), with `--webgl` those of `just check-webgl`.
+- `just check`: the same checks one after another; it stops at the first
+  that fails (CI).
 - `just fmt`, `just lint`, `just test`: the individual steps.
 - `just t FILE [FILTER]`, `just t-lib CRATE [FILTER]`: the tests of one
   test file or the unit tests of one crate, for the edit loop. `just
@@ -95,8 +98,8 @@ Findings outside the feature's scope go to the backlog in
 
 ### Checks
 
-The full checks (`just check`, and `just check-media` for media code)
-take about 20 minutes each, mostly test time. Each commit gets one
+The full checks (`just check-all`, with `--media` for media code) take
+about 15 minutes, with media about 25. Each commit gets one
 green run of them on the exact code that it commits. Do not run them
 more often than this:
 
@@ -113,20 +116,22 @@ more often than this:
   test-crates`) in the implementer's worktree beside the review. Their
   failures go into the same fix round as the findings of the review.
 - The orchestrator runs the full checks once in main on the final code
-  (after the review fixes), before the commit. When that code is
-  byte-identical to a tree in which the full checks passed (compare the
-  patches with `cmp`) and only docs changed since, it does not run them
-  again. A failure in a crate that the implementer did not test goes to
+  (after the review fixes), before the commit: `just job full just
+  check-all` with the options that the change needs. The summary names the
+  git tree that passed. When the staged files differ from it only in docs
+  and `tools/load_sensitive.toml` (`git diff --cached --stat TREE`), it does
+  not run them again, only the tests that read these files (`just t
+  'm*_exit'`, `tools/tests/test_test_run.py`). A failure in a crate that the implementer did not test goes to
   a fix round like a review finding.
 - The next step does not wait for this run: its implementer can start
   in its own worktree on top of the checked code. (M24: the
   orchestrator's checks took 3.6 h in which nothing else ran.)
-- A failed test: run it alone up to 3 times. If it passes and
-  `tools/load_sensitive.toml` lists it, add the step to its entry, and the
-  run counts as green: do not run the whole check again. Any other failure
-  is a real failure until shown otherwise. When other programs keep the
-  machine busy, repeat a failed timing test on a quiet machine (`just
-  retry-undecided`): the commit waits for that, the next step does not.
+- The run repeats a failed test alone and gives a verdict (docs/testing.md,
+  "Tests in parallel"). `passed alone` counts as green: add the step to the
+  entry in `tools/load_sensitive.toml`. `UNDECIDED`: other programs kept the
+  machine busy; `just retry-undecided` repeats the test on a quiet machine,
+  and the commit waits for that, the next step does not. Any other verdict
+  is a real failure until shown otherwise.
 - A test that fails falsely a second time is repaired in the same
   milestone (ADR 0078).
 - Do not `cargo clean` before a check: incremental builds are reliable.
@@ -207,8 +212,21 @@ Maintenance: at the end of each milestone, review the whole codebase for
 duplication, dead code, unclear names and outdated docs, and clean up. Use
 at most two `reviewer` sub-agents (read-only, each with a part of the
 crates), make the changes yourself or with one `implementer`, and show
-with `just snapshot` that behaviour is unchanged. The maintenance runs
-`just check-media` as well as `just check`.
+with `just snapshot` that behaviour is unchanged.
+
+The end of a milestone does not run one step after another (ADR 0078):
+
+1. The two reviews of the codebase start when the last feature goes to its
+   review.
+2. When the fixes of that feature are in, the cleanup and the exit test
+   start, each in its own worktree.
+3. The exit measurements (`compare`, `perf`, `just hostile`) start when the
+   last feature is committed, beside the cleanup. If the cleanup changes
+   behaviour after all, repeat the measurements that it touches.
+4. The cleanup and the exit test are one commit after one `just check-all
+   --media` (and `--webgl` when WebGL code changed in the milestone). If it
+   is red and the cause is not clear, run the failed programs without the
+   patch of the exit test.
 
 ## Code conventions
 

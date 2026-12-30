@@ -63,8 +63,8 @@ Each failed test runs again alone, up to 3 times. The result is one of:
 | UNDECIDED | It failed alone while other programs left fewer than 8 threads free. |
 
 `just retry-undecided` waits until the machine has been quiet for 60 s and repeats the undecided
-tests of every kept run of the same files. The result of a run names the git tree of its files, so
-that a later change cannot use it. A program that ends without its result line, or that crashes, is
+tests of the kept runs of the same files. Each run names the git tree of its files, so that a later
+change cannot use its result. A program that ends without its result line, or that crashes, is
 a failure and runs again as a whole. A run in which cargo starts no program is red.
 
 The list of load-sensitive tests was prose in the roadmap (269 lines). It is now a data file with
@@ -94,6 +94,31 @@ pin could write into the main repository by mistake, so we keep the pin.
 one after another. `just tools-check-data` runs only the tests that read case files, for a change
 that touches nothing else in `tools/`. `just hostile` checks the limits of a case before it runs
 anything: 9 sessions of M27 and M28 learned about the maximum of 40 s from the last test run.
+
+### 7. The full check in parallel
+
+`just test` and `just test-media` use the runner of section 3. `just check-all` runs every check of a
+commit and prints one summary. The checks without Rust tests run in two lanes: those that use the
+debug build one after another, and beside them those with a build of their own (the Python tools
+with the release binary, the sanitizers). The Rust tests come after them, because a compiler beside
+them makes tests with a time limit fail. The WebGL tests still run one program after another: only
+commits that change WebGL code need them, and they took 3.6 minutes in M23.
+
+The result belongs to a git tree, which the summary names. A file (other than docs) that changes
+during the run makes it red.
+
+`just hostile` runs 4 cases at a time. A case past its time or memory limit, or stopped before the
+limit that it is for, runs again alone, and that run counts. A panic or an error counts at once.
+
+`just check` stays as it was for CI, where the runner takes one program at a time (a third of the
+threads, at most 6) and prints the output of a failed test.
+
+### 8. A shorter end of the milestone
+
+In M28 the end took 3.4 hours, one task after another. The reviews of the codebase now start with
+the review of the last feature, the cleanup and the exit test run at the same time, the exit
+measurement runs beside them, and both go into one commit after one full check (CLAUDE.md,
+"Maintenance").
 
 ## Consequences
 

@@ -1,5 +1,5 @@
-"""`just test-crates`, `just retry-undecided` and `just t-lib`: the Rust test
-programs of the workspace, several at a time (ADR 0078).
+"""`just test`, `just test-media`, `just test-crates`, `just retry-undecided` and
+`just t-lib`: the Rust test programs of the workspace, several at a time (ADR 0078).
 
 `cargo test` runs one test program after another. Here cargo builds them and
 passes each to a runner that only records it (`tools/record-runner`): the
@@ -22,6 +22,7 @@ Only the standard library, so that it runs without the environment of
 
 import argparse
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -34,9 +35,10 @@ import tempfile
 import threading
 import time
 import tomllib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 
@@ -44,8 +46,8 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / "tmp" / "test-run"
 LOAD_SENSITIVE = ROOT / "tools" / "load_sensitive.toml"
 
-JOBS = 6
-"""Programs at a time."""
+JOBS = max(1, min(6, (os.cpu_count() or 1) // 3))
+"""Programs at a time: 6 on the development machine (20 threads), 1 on a small machine (CI)."""
 
 CPUS = 8
 """CPU threads that one program sees (`available_parallelism`)."""
@@ -69,7 +71,7 @@ QUIET_S = 60.0
 GIVE_UP_S = 6 * 3600.0
 """and ends after this time without it."""
 
-KEPT_RUNS = 5
+KEPT_RUNS = 10
 
 EXIT_FAILED, EXIT_UNDECIDED = 1, 3
 
@@ -288,13 +290,17 @@ def parse(output: str) -> tuple[int, int, list[str], bool]:
     return passed, ignored, names, len(names) == failed
 
 
+def part_of(output: str, test: str | None) -> str:
+    """What a test printed; without a `test`, or without its part, the whole output."""
+    if test is not None and (mark := f"---- {test} stdout ----") in output:
+        return re.split(r"\n(?:---- |failures:\n)", output.partition(mark)[2], maxsplit=1)[0]
+    return output
+
+
 def message_of(output: str, test: str | None) -> str:
     """The line that says why a test failed: the panic message of its part of
     the output, or the last line."""
-    part = output
-    if test is not None and (mark := f"---- {test} stdout ----") in output:
-        part = re.split(r"\n(?:---- |failures:\n)", output.partition(mark)[2], maxsplit=1)[0]
-    lines = part.splitlines()
+    lines = part_of(output, test).splitlines()
     for index, line in enumerate(lines):
         if "panicked at " in line:
             text = " ".join(lines[index + 1 : index + 3]).strip()
@@ -456,24 +462,28 @@ def failures_of(program: Program, outcome: Outcome) -> list[Retry]:
     # Another exit code with failed tests: the program also crashed after its result line.
     reliable = outcome.failed and outcome.complete and outcome.code == LIBTEST_FAILED
     tests: list[str | None] = [*outcome.failed] if reliable else [None]
+    if os.environ.get("CI"):  # Nobody can read the logs of a CI run later.
+        for test in tests:
+            print(f"--- {program.label} {test or ''}\n{part_of(output, test)[-10_000:]}")
     return [Retry(program, test, message_of(output, test), stamp(program)) for test in tests]
 
 
 # --- The commands ---------------------------------------------------------
 
 
-def kept_runs() -> list[Path]:
+def kept_runs(parent: Path) -> list[Path]:
     """The directories of the runs, the newest last."""
-    return sorted(path for path in RUNS.glob("[0-9]*") if path.is_dir())
+    return sorted(path for path in parent.glob("[0-9]*") if path.is_dir())
 
 
-def new_directory() -> Path:
-    RUNS.mkdir(parents=True, exist_ok=True)
-    for old in kept_runs()[: -(KEPT_RUNS - 1)]:
+def new_directory(parent: Path) -> Path:
+    """A new directory for a run, with the link `latest` to it; deletes the oldest ones."""
+    parent.mkdir(parents=True, exist_ok=True)
+    for old in kept_runs(parent)[: -(KEPT_RUNS - 1)]:
         shutil.rmtree(old)
-    directory = RUNS / time.strftime("%Y%m%d-%H%M%S")
+    directory = parent / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     directory.mkdir()
-    latest = RUNS / "latest"
+    latest = parent / "latest"
     latest.unlink(missing_ok=True)
     latest.symlink_to(directory.name)
     return directory
@@ -498,17 +508,43 @@ def tree_of_files() -> str:
 
 
 def changed_files(before: str, after: str) -> list[str]:
-    """The files that differ, without docs."""
+    """The files that differ, without docs. (The notices are in the program.)"""
     names = git("diff", "--name-only", before, after).splitlines()
-    return [name for name in names if not name.startswith("docs/") and not name.endswith(".md")]
+    return [
+        name
+        for name in names
+        if name == "THIRD_PARTY_NOTICES.md"
+        or not (name.startswith("docs/") or name.endswith(".md"))
+    ]
+
+
+@contextlib.contextmanager
+def only_run(parent: Path) -> Iterator[None]:
+    """Refuses a second run at the same time: both would use the build of this tree."""
+    parent.mkdir(parents=True, exist_ok=True)
+    with (parent / "lock").open("w") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit(f"another run in this tree uses {parent}: wait for it (`just jobs`)")
+        yield
+
+
+@dataclass
+class Start:
+    """What `start.json` holds; it is written before the build."""
+
+    tree: str
+    """The files that the run tests (`tree_of_files`)."""
+    crates: list[str]
+    selection: list[str]
+    """The arguments of `cargo test`."""
 
 
 @dataclass
 class Result:
     """What `result.json` holds; it is written when the run is complete."""
 
-    tree: str
-    """The files that the run tested (`tree_of_files`)."""
     doc_code: int
     """The exit code of the doc tests."""
     retries: list[Retry]
@@ -531,7 +567,7 @@ def read_result(directory: Path) -> Result:
         )
         for entry in data["retries"]
     ]
-    return Result(data["tree"], data["doc_code"], retries)
+    return Result(data["doc_code"], retries)
 
 
 def report(retries: list[Retry], doc_failed: list[Path]) -> int:
@@ -583,7 +619,8 @@ def run_tests(cargo_args: list[str], crates: list[str], jobs: int, doc: bool) ->
         cargo_args = ["--workspace", *cargo_args]
     else:
         selection = [*cargo_args, "--tests"]
-    directory = new_directory()
+    directory = new_directory(RUNS)
+    (directory / "start.json").write_text(json.dumps(asdict(Start(tree, crates, selection))))
     print(f"building; the output of each program goes to {directory}", flush=True)
     programs = record(selection)
     if isinstance(programs, int):
@@ -630,7 +667,9 @@ def run_tests(cargo_args: list[str], crates: list[str], jobs: int, doc: bool) ->
         command = ["cargo", "test", "--locked", "--no-fail-fast", "--doc", *cargo_args]
         with (directory / "doc-tests.log").open("wb") as log:
             doc_code = subprocess.run(command, cwd=ROOT, stdout=log, stderr=log).returncode
-    write_result(directory, Result(tree, doc_code, retries))
+        if doc_code != 0 and os.environ.get("CI"):
+            print((directory / "doc-tests.log").read_text(errors="replace")[-10_000:])
+    write_result(directory, Result(doc_code, retries))
     end = time.monotonic()
     print()
     code = report(retries, [directory] if doc_code else [])
@@ -660,49 +699,73 @@ def wait_until_quiet() -> bool:
     return False
 
 
-def runs_of_these_files() -> dict[Path, Result]:
-    """The complete runs whose files are those of now (docs may differ)."""
+def runs_of_these_files() -> dict[Path, Start]:
+    """The kept runs of the files of now (docs may differ); of the runs with the same tests only
+    the newest."""
     tree = tree_of_files()
-    found = {}
-    for directory in kept_runs():
-        if not (directory / "result.json").exists():
-            print(f"not used: {directory.name} did not end")
-        elif changed := changed_files((result := read_result(directory)).tree, tree):
+    newest: dict[str, tuple[Path, Start]] = {}
+    for directory in kept_runs(RUNS):
+        try:
+            start = Start(**json.loads((directory / "start.json").read_text()))
+        except FileNotFoundError:
+            continue
+        if changed := changed_files(start.tree, tree):
             print(f"not used: {directory.name}, files changed since: {', '.join(changed[:5])}")
         else:
-            found[directory] = result
-    return found
+            newest[json.dumps([start.crates, start.selection])] = (directory, start)
+    return dict(newest.values())
+
+
+def repeat_undecided(directory: Path, start: Start, result: Result) -> bool:
+    """Runs the undecided tests of a run alone; False if its build is not there any more."""
+    undecided = [retry for retry in result.retries if retry.verdict is Verdict.UNDECIDED]
+    # Another run can have replaced the commands that the tests start, with other features. Cargo
+    # puts those of this run back; the test programs do not change.
+    command = ["cargo", "test", "--locked", "--quiet", *start.selection, "--no-run"]
+    if subprocess.run(command, cwd=ROOT).returncode != 0:
+        print(f"REAL FAILURE: the build for {directory.name} failed")
+        return False
+    if changed := [r.program.label for r in undecided if stamp(r.program) != r.stamp]:
+        print(f"built again since the test run, run the tests again: {', '.join(changed)}")
+        return False
+    listed = load_list(LOAD_SENSITIVE)
+    for retry in undecided:
+        run_alone(retry, ATTEMPTS, is_listed(listed, retry.program, retry.test), directory)
+    write_result(directory, result)
+    note_flakes(undecided)
+    return True
 
 
 def retry_undecided() -> int:
-    results = runs_of_these_files()
-    if not results:
-        print("no complete test run of these files: run the tests again", file=sys.stderr)
+    runs = runs_of_these_files()
+    if not runs:
+        print("no test run of these files: run the tests again", file=sys.stderr)
         return 2
+    results = {d: read_result(d) for d in runs if (d / "result.json").exists()}
+    waiting = {
+        directory: result
+        for directory, result in results.items()
+        if any(retry.verdict is Verdict.UNDECIDED for retry in result.retries)
+    }
+    count = sum(r.verdict is Verdict.UNDECIDED for x in waiting.values() for r in x.retries)
+    print(f"{count} undecided tests in {len(runs)} runs of these files", flush=True)
+    if waiting:
+        print(f"waiting until the machine is quiet for {QUIET_S:.0f} s", flush=True)
+        if not wait_until_quiet():
+            print(f"UNDECIDED: the machine was not quiet for {minutes(GIVE_UP_S)}; tell the owner")
+            return EXIT_UNDECIDED
+        done = [
+            repeat_undecided(directory, runs[directory], waiting[directory])
+            for directory in waiting
+        ]
+        if not all(done):
+            return EXIT_FAILED
     retries = [retry for result in results.values() for retry in result.retries]
-    doc_failed = [directory for directory, result in results.items() if result.doc_code]
-    undecided = [retry for retry in retries if retry.verdict is Verdict.UNDECIDED]
-    if not undecided:
-        print("no undecided test")
-        return report(retries, doc_failed)
-    if changed := [r.program.label for r in undecided if stamp(r.program) != r.stamp]:
-        print(f"built again since the test run, run the tests again: {', '.join(changed)}")
-        return EXIT_FAILED
-    print(
-        f"{len(undecided)} undecided; waiting until the machine is quiet for {QUIET_S:.0f} s",
-        flush=True,
-    )
-    if not wait_until_quiet():
-        print(f"UNDECIDED: the machine was not quiet for {minutes(GIVE_UP_S)}; tell the owner")
-        return EXIT_UNDECIDED
-    listed = load_list(LOAD_SENSITIVE)
-    for directory, result in results.items():
-        for retry in result.retries:
-            if retry.verdict is Verdict.UNDECIDED:
-                run_alone(retry, ATTEMPTS, is_listed(listed, retry.program, retry.test), directory)
-        write_result(directory, result)
-    note_flakes(undecided)
-    return report(retries, doc_failed)
+    code = report(retries, [directory for directory, x in results.items() if x.doc_code])
+    if dead := [directory.name for directory in runs if directory not in results]:
+        print(f"REAL FAILURE: a run did not end, run its tests again: {', '.join(dead)}")
+        code = EXIT_FAILED
+    return code
 
 
 def run_library(crate: str, features: list[str], arguments: list[str]) -> int:
@@ -735,12 +798,14 @@ def main(argv: list[str]) -> int:
     own, _, cargo_args = (argv, None, []) if "--" not in argv else split_at(argv, "--")
     args = parser.parse_args(own)
     if args.command == "retry-undecided":
-        return retry_undecided()
+        with only_run(RUNS):
+            return retry_undecided()
     if args.command == "lib":
         features = [part for name in args.features for part in ("--features", name)]
         return run_library(crate_name(args.crate), features, args.arguments)
     crates = [crate_name(text) for text in args.crate]
-    return run_tests(cargo_args, crates, args.jobs, not args.no_doc)
+    with only_run(RUNS):
+        return run_tests(cargo_args, crates, args.jobs, not args.no_doc)
 
 
 def split_at(argv: list[str], mark: str) -> tuple[list[str], str, list[str]]:

@@ -1,10 +1,12 @@
 """`swbtools hostile`: runs swb on the hostile-page set and checks limits.
 
 Each case (`hostile_cases/`) is a page that goes just past a documented
-limit of swb. The runner loads it with the release binary, one case at a
+limit of swb. The runner loads it with the release binary, `JOBS` cases at a
 time, and measures the wall time and the peak resident memory. A case
 passes when swb finishes within the time and memory limits of the case
-without a panic. A watchdog kills swb when it exceeds twice the time limit
+without a panic. A case that failed beside others in a way that the load
+can cause (`LOAD_OUTCOMES`) runs again alone after them, and that run counts. A
+watchdog kills swb when it exceeds twice the time limit
 or the memory cap, so that a bug cannot take the machine down.
 
 Known failures (open bugs) must fail; a known failure that passes is an
@@ -21,6 +23,8 @@ import socketserver
 import subprocess
 import threading
 import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,6 +35,7 @@ from swbtools.hostile_cases.referrer import serve_refresh
 from swbtools.hostile_cases.sockets import serve_socket
 from swbtools.procfs import status_kib
 from swbtools.reference import scaled_viewport
+from swbtools.test_run import Load, is_busy
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +45,9 @@ VIEWPORT = (1280, 800)
 MIN_ZOOM, MAX_ZOOM = 0.25, 5.0
 """The page zoom limits of the engine (`MIN_ZOOM`, `MAX_ZOOM` of `page/zoom.rs`);
 `--zoom` takes values between them."""
+
+JOBS = 4
+"""Cases at a time. The times of a run with more than 1 are not measurements."""
 
 KILL_FACTOR = 2.0
 """The watchdog kills swb after this many times the time limit."""
@@ -64,6 +72,10 @@ LOG_READ_LIMIT = 8 << 20
 """At most this many bytes of swb's log are read back."""
 
 OK, SLOW, MEMORY, PANIC, ERROR, INACTIVE = "ok", "slow", "memory", "panic", "error", "inactive"
+LOAD_OUTCOMES = (SLOW, MEMORY, INACTIVE)
+"""What the other cases of a run can cause: past a limit of the case, or stopped by the time
+limit of a script before the limit that the case is for. A panic or an error counts at once."""
+BUSY_NOTE = " (other programs kept the machine busy: run it again)"
 KNOWN = "known failure"
 UNEXPECTED_PASS = "unexpected pass"
 PASSES_AT_ZOOM = "passes (known failure at 100 %)"
@@ -151,6 +163,14 @@ def classify(case: Case, run: RunResult) -> str:
     if expected is not None and any(text not in run.log for text in expected):
         return INACTIVE
     return OK
+
+
+def can_be_load(case: Case, run: RunResult) -> bool:
+    """Whether the cases beside this one can have caused its failure. A run with a bad exit
+    status or a forbidden warning also failed in another way."""
+    crashed = run.returncode != 0 and run.killed is None
+    forbidden = case.forbid_log is not None and case.forbid_log in run.log
+    return classify(case, run) in LOAD_OUTCOMES and not crashed and not forbidden
 
 
 def limit_problem(case: Case) -> str | None:
@@ -543,6 +563,32 @@ def select(names: list[str], media: bool = False, webgl: bool = False) -> list[C
     return [by_name[name] for name in names]
 
 
+def skip_reason(case: Case, media: bool, webgl: bool, zoom: float) -> str | None:
+    """Why a build with or without `media` and `webgl` does not run `case` at `zoom`."""
+    if case.media_only and not media:
+        return "needs a media build: just hostile-media"
+    if case.webgl and not webgl:
+        return "needs a WebGL build: just hostile-webgl"
+    if zoom != 1 and sets_own_size(case):
+        return "its own --size or --scale; not run at a zoom"
+    return None
+
+
+def run_cases(
+    cases: list[Case], jobs: int, run: Callable[[Case], RunResult]
+) -> Iterator[tuple[Case, RunResult]]:
+    """Runs `jobs` cases at a time and gives the results in the order of `cases`."""
+    if jobs == 1:
+        yield from ((case, run(case)) for case in cases)
+        return
+    pool = ThreadPoolExecutor(jobs)
+    try:
+        yield from zip(cases, pool.map(run, cases), strict=True)
+    finally:
+        # Ctrl+C: the cases that run end within their limits, the others do not start.
+        pool.shutdown(cancel_futures=True)
+
+
 def list_cases(media: bool = False, webgl: bool = False) -> int:
     """Prints the cases (with `media`, those that need a media build; with
     `webgl`, those that need a WebGL build) with their limits and
@@ -566,8 +612,9 @@ def hostile(
     media: bool = False,
     webgl: bool = False,
     zoom: float = 1.0,
+    jobs: int = JOBS,
 ) -> int:
-    """Runs the cases (with `media` and no names: the cases that need a media
+    """Runs the cases, `jobs` at a time (with `media` and no names: the cases that need a media
     build; with `webgl`, those that need a WebGL build) and prints one line
     per case and a summary. With `zoom` other than 1 each case runs in a 1280 x 800
     device px window at that page zoom (ADR 0063 section 6; results in
@@ -575,6 +622,9 @@ def hostile(
     Returns 1 if a case fails that is not a known failure, or a known failure passes."""
     if not valid_zoom(zoom):
         log.error("--zoom must be from %g to %g", MIN_ZOOM, MAX_ZOOM)
+        return 2
+    if jobs < 1:
+        log.error("--jobs must be 1 or more")
         return 2
     if list_only:
         return list_cases(media, webgl)
@@ -596,28 +646,45 @@ def hostile(
     total = 0.0
     with_media = has_media(binary)
     with_webgl = has_webgl(binary)
+    runnable = []
     for case in cases:
-        if case.media_only and not with_media:
-            print(f"{case.name:34} skipped (needs a media build: just hostile-media)")
+        if reason := skip_reason(case, with_media, with_webgl, zoom):
+            print(f"{case.name:34} skipped ({reason})")
             counts[SKIPPED] = counts.get(SKIPPED, 0) + 1
-            continue
-        if case.webgl and not with_webgl:
-            print(f"{case.name:34} skipped (needs a WebGL build: just hostile-webgl)")
-            counts[SKIPPED] = counts.get(SKIPPED, 0) + 1
-            continue
-        if zoom != 1 and sets_own_size(case):
-            print(f"{case.name:34} skipped (its own --size or --scale; not run at a zoom)")
-            counts[SKIPPED] = counts.get(SKIPPED, 0) + 1
-            continue
-        run = run_case(case, binary, root, with_webgl, zoom)
+        else:
+            runnable.append(case)
+
+    def run_one(case: Case) -> RunResult:
+        return run_case(case, binary, root, with_webgl, zoom)
+
+    def finish(case: Case, run: RunResult, busy: bool = False) -> None:
+        nonlocal total
         result, passed = verdict(case, classify(case, run), zoom)
-        print(format_line(case, run, result), flush=True)
+        note = BUSY_NOTE if busy and not passed else ""
+        print(format_line(case, run, result + note), flush=True)
         counts[result] = counts.get(result, 0) + 1
         total += run.wall_s
         if not passed:
             failed.append(case.name)
         if passed and not keep:
             shutil.rmtree(root / case.name, ignore_errors=True)
+
+    start = time.monotonic()
+    jobs = min(jobs, max(1, len(runnable)))
+    again = []
+    for case, run in run_cases(runnable, jobs, run_one):
+        if jobs > 1 and can_be_load(case, run):
+            result = f"{classify(case, run)} beside other cases, runs again"
+            print(format_line(case, run, result), flush=True)
+            again.append(case)
+        else:
+            finish(case, run)
+    for case in again:
+        load = Load()
+        run = run_one(case)
+        finish(case, run, is_busy(load.others(), os.cpu_count() or 1))
+    if jobs > 1:
+        print(f"{jobs} at a time, {time.monotonic() - start:.0f} s, {len(again)} again alone")
     summary = ", ".join(f"{count} {result}" for result, count in counts.items())
     print(f"{len(cases)} cases, {total:.1f} s: {summary}")
     if failed:
